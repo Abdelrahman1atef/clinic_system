@@ -1,4 +1,4 @@
--- Audit CLN-05 (finish plan D12, MVP v1.62): perio bleeding becomes "not recorded" until it is entered, so an exam where nobody looked at bleeding is never read as
+-- Audit CLN-05 (finish plan D12, MVP v1.61.3): perio bleeding becomes "not recorded" until it is entered, so an exam where nobody looked at bleeding is never read as
 -- "no bleeding" and never suggests "health". Column only changes nullability; the data step turns the old default `false` into "not recorded" where it cannot be told apart
 -- from a recorded "no": every site of an exam in which no site anywhere has bleeding = true. An exam with at least one bleeding mark keeps its false values (the examiner
 -- was recording bleeding). Rollback: prisma/rollback/20261103120000_perio_bleeding_not_recorded.sql -- rollback-safe: nulls are read back as false, nothing is lost
