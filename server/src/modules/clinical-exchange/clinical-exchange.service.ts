@@ -4,6 +4,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './clinical-exchange.repository';
 import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
+import { addDays, parseDate, startOfDayInZone } from '../../shared/time';
 import {
   BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION,
   type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
@@ -273,8 +274,13 @@ const cohortPseudonyms = () => {
 
 /** Audit F-004 (D20, MVP v1.61.5 section 10 X2): the cohort file holds the chart and periodontal content, always anonymised. */
 const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Record<string, unknown>[]> => {
-  const from = new Date(input.from);
-  const to = new Date(input.to);
+  // The range is the clinic's own calendar days (from the start of the first to the end of the last): a condition or procedure is an instant, so the
+  // bounds are the start of the first day and the start of the day after the last, in the organisation's time zone; a perio exam date is a plain date.
+  const timezone = (await repo.findOrganizationTimezone(user.organization_id))?.timezone ?? 'Asia/Riyadh';
+  const firstDay = input.from.slice(0, 10);
+  const lastDay = input.to.slice(0, 10);
+  const from = startOfDayInZone(firstDay, timezone);
+  const to = startOfDayInZone(addDays(lastDay, 1), timezone);
   const who = cohortPseudonyms();
 
   if (input.kind === 'chart') {
@@ -306,7 +312,7 @@ const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Rec
     ];
   }
 
-  const exams = await repo.findCohortPerioExams(user.organization_id, from, to, input.exam_type);
+  const exams = await repo.findCohortPerioExams(user.organization_id, parseDate(firstDay), parseDate(lastDay), input.exam_type);
   if (input.kind === 'perio') {
     return exams.flatMap((exam) =>
       exam.teeth.flatMap((tooth) =>

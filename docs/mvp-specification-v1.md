@@ -3029,7 +3029,7 @@ condition is created from an exam.
 - **P14 — Exam type**: initial, re-evaluation, maintenance or custom with a label; shown wherever the exam is listed.
   *v1.61.5* (audit F-019): a new exam started with no type given is *Initial* for a patient with no completed exam, a
   *Re-evaluation* after a completed Initial, and *Maintenance* after any other (judged by the latest completed exam by date;
-  drafts and deleted exams do not count); a type that is given always wins and can be changed on the exam.
+  drafts and deleted exams do not count); a type that is given always wins and can be changed on the exam (planner decision 2026-11-03; the owner may revisit it in the clinical review).
 - **P15 — Probing order**: per user (§6 rule 9). `standard` is rule P5. `bern` is upper buccal right → left, upper
   palatal left → right, lower buccal left → right, lower lingual right → left (the patient's sides; research
   confirms it against the reference). `right_to_left` takes every segment from the patient's right to left. `custom`
@@ -3202,7 +3202,8 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
   notations, mobility, site, probing depth, recession, bleeding; optional `exam_type`), *stability* (one row per completed
   exam with the figures stored at completion; optional `exam_type`). Each row carries the pseudonym of its patient
   (one per patient inside one file, new in the next file), the birth year and the sex; an event is dated by its month,
-  never its day; no name, number, phone, address or free text. The audit entry records the kind, the format, the patient
+  never its day; no name, number, phone, address or free text. The range is the clinic's own calendar days (first day from its start, last day to its end,
+  in the organisation's time zone; a perio exam date is a plain date, both days included). The audit entry records the kind, the format, the patient
   count and the row count.
 - **X3 — QR code**: a periodontal exam's anonymised readings, encoded compactly so one code holds a full mouth.
 - **X4 — Import** (Clinical Data *Import*): a FHIR R4 file for one patient is read into a **preview**

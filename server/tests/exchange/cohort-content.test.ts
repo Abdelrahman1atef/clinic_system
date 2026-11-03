@@ -107,4 +107,47 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
     expect(text.split('\n')[0]).toContain('probing_depth');
     expect(text.split('\n')[0]).toContain('tooth_fdi');
   });
+
+  /**
+   * The range is the clinic's own calendar days (the organisation is in Asia/Riyadh, UTC+3): a page sends date-only from / to, so the last day must be whole
+   * and the first day must start at the clinic's midnight - not 00:00 UTC.
+   */
+  describe('the range is read as the clinic days (Asia/Riyadh)', () => {
+    const at = (iso: string) => new Date(iso);
+    let toothRecordId: string;
+
+    beforeAll(async () => {
+      const patient = await prisma.patient.create({
+        data: { branch_id: ctx.branchId, patient_number: 'P-COH-00009', first_name: 'Range', last_name: 'Tester', phone: '+966500009009', date_of_birth: new Date('1985-05-05'), gender: 'male' },
+      });
+      const chart = await prisma.dentalChart.create({ data: { patient_id: patient.id } });
+      toothRecordId = (await prisma.toothRecord.create({ data: { dental_chart_id: chart.id, tooth_number: 8 } })).id;
+      // Clinic days of February 2027 (UTC+3): 10 Feb 00:30 local = 9 Feb 21:30Z; 10 Feb 23:30 local = 10 Feb 20:30Z; 11 Feb 00:30 local = 10 Feb 21:30Z.
+      const procedure = (performed_at: string, surfaces: string[]) => prisma.toothProcedure.create({ data: { tooth_record_id: toothRecordId, kind: 'filling', surfaces, performed_at: at(performed_at) } });
+      await procedure('2027-02-09T20:30:00Z', ['M']); // 9 Feb 23:30 local: the day before
+      await procedure('2027-02-09T21:30:00Z', ['D']); // 10 Feb 00:30 local: the first minutes of the 10th
+      await procedure('2027-02-10T20:30:00Z', ['B']); // 10 Feb 23:30 local: the last minutes of the 10th
+      await procedure('2027-02-10T21:30:00Z', ['L']); // 11 Feb 00:30 local: the day after
+    });
+
+    const surfacesIn = async (from: string, to: string) =>
+      rowsOf(await cohort({ kind: 'chart', from, to }))
+        .filter((r) => r.entry === 'procedure')
+        .map((r) => (r.surfaces as string[])[0])
+        .sort();
+
+    it('includes the whole last day (23:30 local) and leaves out the next local day (00:30), though both are before 00:00 UTC of the next day', async () => {
+      expect(await surfacesIn('2027-02-10', '2027-02-10')).toEqual(['B', 'D']);
+    });
+
+    it('starts the first day at the clinic midnight: 00:30 local on the first day is in, 23:30 local the day before is out', async () => {
+      expect(await surfacesIn('2027-02-10', '2027-02-11')).toEqual(['B', 'D', 'L']);
+      expect(await surfacesIn('2027-02-09', '2027-02-09')).toEqual(['M']);
+    });
+
+    it('from = to = the same day returns that day work (the page default is today to today)', async () => {
+      expect((await surfacesIn('2027-02-09', '2027-02-10')).length).toBe(4);
+      expect(await surfacesIn('2027-02-11', '2027-02-11')).toEqual(['L']);
+    });
+  });
 });
