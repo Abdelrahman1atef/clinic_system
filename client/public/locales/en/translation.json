@@ -931,7 +931,7 @@
     "analyze": "Analyze",
     "import": "Import",
     "export": "Export",
-    "export_anonymised": "Export anonymised",
+    "export_anonymised": "Export pseudonymised",
     "export_cohort": "Export cohort",
     "manage": "Manage",
     "delete_confirm": "Confirm deletion",
@@ -3811,7 +3811,8 @@
       "format_csv": "CSV",
       "format_fhir": "FHIR",
       "format_xlsx": "Excel (.xlsx)",
-      "anonymise": "Anonymise",
+      "anonymise": "Pseudonymise",
+      "pseudonymised_note": "Names, numbers and contact details are removed and every date is moved by the same number of days. Gender, birth year and the clinical content remain, so this is pseudonymised data, not anonymous data.",
       "download": "Download"
     },
     "qr": {
@@ -3827,7 +3828,7 @@
     },
     "cohort": {
       "title": "Export clinical data",
-      "subtitle": "Export anonymised clinical data for a cohort of patients",
+      "subtitle": "Export pseudonymised clinical data for a cohort of patients",
       "kind": "Data set",
       "kind_chart": "Chart",
       "kind_perio": "Perio",

@@ -164,4 +164,26 @@ describe('clinical-exchange toFhirBundle (FR-088, R29)', () => {
       expect(patientResource.birthDate).toMatch(/^\d{4}$|^\d{4}-01-01$/);
     }
   });
+
+  /** Audit C4-20: an anonymised file is pseudonymised - it says so, and every date moves by the same days. */
+  it('moves every date of an anonymised export by the same number of days and tags the bundle as pseudonymised', () => {
+    const bundle = toFhirBundle({ ...input({ anonymise: true }), dateShiftDays: 10 });
+    const resources = bundle.entry.map((e: { resource: any }) => e.resource);
+    expect(bundle.meta.security[0]).toMatchObject({ code: 'PSEUDED' });
+    expect(resources.find((r: any) => r.id === 'condition-cond-1').onsetDateTime).toBe('2026-01-25T00:00:00.000Z');
+    expect(resources.find((r: any) => r.id === 'procedure-proc-1').performedDateTime).toBe('2026-01-30T00:00:00.000Z');
+    const exam = resources.find((r: any) => r.resourceType === 'Observation' && r.code?.coding?.[0]?.code === '86603-8');
+    expect(exam.effectiveDate).toBe('2026-03-11');
+    // the interval between the condition (15 Jan) and the procedure (20 Jan) is still five days
+    expect(Date.parse('2026-01-30T00:00:00.000Z') - Date.parse('2026-01-25T00:00:00.000Z')).toBe(5 * 86_400_000);
+  });
+
+  it('shifts by a random non-zero number of days when none is fixed, and leaves an identified export exactly as it was', () => {
+    const shifted = toFhirBundle(input({ anonymise: true }));
+    const onset = shifted.entry.map((e: { resource: any }) => e.resource).find((r: any) => r.id === 'condition-cond-1').onsetDateTime;
+    expect(onset).not.toBe('2026-01-15T00:00:00.000Z');
+    const identified = toFhirBundle(input({ anonymise: false }));
+    expect(identified).not.toHaveProperty('meta');
+    expect(identified.entry.map((e: { resource: any }) => e.resource).find((r: any) => r.id === 'condition-cond-1').onsetDateTime).toBe('2026-01-15T00:00:00.000Z');
+  });
 });
