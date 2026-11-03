@@ -20,6 +20,10 @@ class FakeS3Client implements S3LikeClient {
   readonly objects = new Map<string, { body: Buffer; contentType?: string; metadata?: Record<string, string>; sse?: string }>();
   bucketExists = true;
   nextGetError: Error | null = null;
+  /** D3 (SSE check): a store that refuses the encryption header - the bundled MinIO without a KMS key. */
+  refuseSse = false;
+  /** How many PutObject calls the fake has taken (the readiness probe's memo is counted through it). */
+  puts = 0;
 
   private key(bucket: string, k: string) {
     return `${bucket}/${k}`;
@@ -40,6 +44,10 @@ class FakeS3Client implements S3LikeClient {
     }
     if (command instanceof PutObjectCommand) {
       const { Bucket, Key, Body, ContentType, Metadata, ServerSideEncryption } = command.input;
+      this.puts += 1;
+      if (this.refuseSse && ServerSideEncryption) {
+        throw Object.assign(new Error('Server side encryption specified but KMS is not configured'), { name: 'S3ServiceException' });
+      }
       this.objects.set(this.key(Bucket!, Key!), {
         body: Buffer.isBuffer(Body) ? Body : Buffer.from(Body as Uint8Array),
         contentType: ContentType,
@@ -134,6 +142,65 @@ describe('S3FileStorage (R18, FR-021–FR-022) — unit, in-memory fake client',
     await expect(store.ready()).resolves.toBe(true);
     client.bucketExists = false;
     await expect(store.ready()).resolves.toBe(false);
+  });
+
+  describe('ready() also proves an upload works the way uploads are sent (D3 SSE check)', () => {
+    it('writes a tiny probe object with the configured encryption and deletes it again', async () => {
+      const probeClient = new FakeS3Client();
+      const encrypted = new S3FileStorage('clinic-bucket', probeClient, 'AES256');
+      await expect(encrypted.ready()).resolves.toBe(true);
+      expect(probeClient.puts).toBe(1);
+      expect([...probeClient.objects.keys()]).toEqual([]); // the probe object is gone
+    });
+
+    it('is not ready when the store refuses the encryption header, though the bucket answers HeadBucket', async () => {
+      const refusing = new FakeS3Client();
+      refusing.refuseSse = true;
+      const encrypted = new S3FileStorage('clinic-bucket', refusing, 'AES256');
+      await expect(encrypted.ready()).resolves.toBe(false);
+    });
+
+    it('is ready with the encryption left empty on the same store (the bundled MinIO case)', async () => {
+      const refusing = new FakeS3Client();
+      refusing.refuseSse = true;
+      const plain = new S3FileStorage('clinic-bucket', refusing, '');
+      await expect(plain.ready()).resolves.toBe(true);
+    });
+
+    it('repeats a failed probe at the next check, and holds a successful one for five minutes', async () => {
+      const probeClient = new FakeS3Client();
+      probeClient.refuseSse = true;
+      const encrypted = new S3FileStorage('clinic-bucket', probeClient, 'AES256');
+      const clock = jest.spyOn(Date, 'now');
+      try {
+        clock.mockReturnValue(1_000_000);
+        await expect(encrypted.ready()).resolves.toBe(false);
+        await expect(encrypted.ready()).resolves.toBe(false);
+        expect(probeClient.puts).toBe(2); // a failure is probed again every time
+
+        probeClient.refuseSse = false;
+        await expect(encrypted.ready()).resolves.toBe(true);
+        expect(probeClient.puts).toBe(3);
+
+        clock.mockReturnValue(1_000_000 + 4 * 60 * 1000);
+        await expect(encrypted.ready()).resolves.toBe(true);
+        expect(probeClient.puts).toBe(3); // inside the five minutes: no new write
+
+        clock.mockReturnValue(1_000_000 + 5 * 60 * 1000 + 1);
+        await expect(encrypted.ready()).resolves.toBe(true);
+        expect(probeClient.puts).toBe(4);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+
+    it('is not ready when the bucket itself is missing, without writing anything', async () => {
+      const missing = new FakeS3Client();
+      missing.bucketExists = false;
+      const encrypted = new S3FileStorage('clinic-bucket', missing, 'AES256');
+      await expect(encrypted.ready()).resolves.toBe(false);
+      expect(missing.puts).toBe(0);
+    });
   });
 
   it('passes the ServerSideEncryption parameter through to PutObject when configured', async () => {
