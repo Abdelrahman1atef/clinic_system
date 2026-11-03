@@ -121,7 +121,7 @@ describe('WhatsApp stop replies (US7)', () => {
     await startAudit();
     ctx = await seedOrgBranchAdmin();
     staffId = ctx.userId;
-    // 027 (D-1): the shared platform number belongs to the organisations on it; a stop on it is for the one that last messaged the phone.
+    // 027 (D-1): the shared platform number belongs to the organisations on it; a stop on it is for the clinic whose message was replied to, else every clinic that messaged the phone in the last 30 days (E1, D8).
     await useSharedWhatsAppNumber(ctx.organizationId);
     byWhatsApp = await newPatient(ctx.branchId, { phone: '+966500009999', phone_normalized: '+966500009999', whatsapp_number: E164, whatsapp_normalized: E164 });
     byPhone = await newPatient(ctx.branchId, { phone: '0500001111', phone_normalized: E164 });
@@ -259,13 +259,13 @@ describe('WhatsApp stop replies (US7)', () => {
         'junk',
       ]);
       expect(incomingOf(payload)).toEqual([
-        { from: E164, type: 'text', values: ['STOP'] },
-        { from: E164, type: 'button', values: ['Stop promotions', 'Stop promotions'] },
-        { from: E164, type: 'interactive', values: ['stop_promotions', 'Stop promotions'] },
+        { from: E164, type: 'text', values: ['STOP'], contextId: null },
+        { from: E164, type: 'button', values: ['Stop promotions', 'Stop promotions'], contextId: null },
+        { from: E164, type: 'interactive', values: ['stop_promotions', 'Stop promotions'], contextId: null },
       ]);
       expect(incomingOf(null)).toEqual([]);
       expect(incomingOf({ entry: [{ changes: [{ value: { messages: [text('STOP', 'not-a-number')] } }] }] })).toEqual([]);
-      expect(incomingOf({ entry: [{ changes: [{ value: { messages: [text('STOP', '+966 50 000 1111')] } }] }] })).toEqual([{ from: E164, type: 'text', values: ['STOP'] }]);
+      expect(incomingOf({ entry: [{ changes: [{ value: { messages: [text('STOP', '+966 50 000 1111')] } }] }] })).toEqual([{ from: E164, type: 'text', values: ['STOP'], contextId: null }]);
     });
   });
 });

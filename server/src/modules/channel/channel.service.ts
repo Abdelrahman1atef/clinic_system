@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { assertPublicHttpsUrl, resolveVettedAddress, UnsafeRequestError } from '../../shared/http-guard';
+import { smtpSecurity } from '../../shared/mailer';
 import { isSecretBox, open, seal, type SecretBox } from '../../shared/secret-box';
 import * as channelRepository from './channel.repository';
 import type { SettingRow } from './channel.repository';
@@ -280,7 +281,7 @@ export const saveCredentials = async (organization_id: string, channel: MessageC
     if (await channelRepository.phoneNumberIdTakenBy(phoneNumberId, organization_id)) throw conflict('errors.phone_number_id_taken');
   }
   const existing = await channelRepository.findSetting(organization_id, channel);
-  const row = await channelRepository.saveSetting(organization_id, channel, {
+  const row = await savingNumber(organization_id, channel, {
     provider: input.provider,
     connection: 'manual',
     status: 'not_connected',
@@ -297,6 +298,19 @@ export const saveCredentials = async (organization_id: string, channel: MessageC
     updated_by: adminId,
   });
   return { ...presentSetting(row), webhook: webhookOf(row) };
+};
+
+/**
+ * E1 (audit C6-15): `phoneNumberIdTakenBy` and the save are two steps, so two clinics connecting the same number at once both pass the check and the
+ * unique index refuses the second - which was a 500. It is the same answer as the check gives: 409 `errors.phone_number_id_taken`.
+ */
+const savingNumber = async (organization_id: string, channel: MessageChannel, data: Parameters<typeof channelRepository.saveSetting>[2]) => {
+  try {
+    return await channelRepository.saveSetting(organization_id, channel, data);
+  } catch (err) {
+    if (channelRepository.isDuplicateKey(err)) throw conflict('errors.phone_number_id_taken');
+    throw err;
+  }
 };
 
 /** The transports a verification uses — replaceable in tests. */
@@ -321,7 +335,7 @@ export const verifiers = {
       host: address,
       port: credentials.port,
       tls: { servername: credentials.host },
-      secure: credentials.port === 465,
+      ...smtpSecurity(credentials.port),
       auth: credentials.user ? { user: credentials.user, pass: credentials.password } : undefined,
     });
     await transport.verify();
@@ -416,7 +430,7 @@ export const connectWhatsApp = async (organization_id: string, input: { code: st
     const details = await graph('GET', `/${input.phone_number_id}`, { token, query: { fields: 'display_phone_number,verified_name' } });
     if (!details.ok) return fail(new Error(graphErrorText(details)));
     const credentials: MetaCredentials = { access_token: token, pin };
-    const row = await channelRepository.saveSetting(organization_id, 'whatsapp', {
+    const row = await savingNumber(organization_id, 'whatsapp', {
       provider: 'meta',
       connection: 'embedded_signup',
       status: 'connected',

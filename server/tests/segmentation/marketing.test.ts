@@ -1,28 +1,57 @@
 import i18next from '../../src/config/i18n';
-import { STOP_BUTTON_PAYLOADS, STOP_WORDS, isStopButton, isStopReply, optOutLineKey } from '../../src/shared/marketing';
+import { STOP_BUTTON_PAYLOADS, STOP_WORDS, isStopButton, isStopReply, normaliseReply, optOutLineKey } from '../../src/shared/marketing';
 
 /** 024 T005 (research R11; MVP v1.19 §14 rules 16 and 20): stop replies, stop buttons and the opt-out line. */
 describe('marketing opt-out rules', () => {
-  it('lists the stop words of rule 20', () => {
-    expect(STOP_WORDS).toEqual(['stop', 'إيقاف', 'ايقاف']);
-    expect(STOP_BUTTON_PAYLOADS).toEqual(['STOP', 'Stop promotions']);
+  // E1 (audit MSG-08, decision D7): the list is the owner's, spelled out.
+  it('lists the stop words of rule 20 / D7 and the stop buttons', () => {
+    expect(STOP_WORDS).toEqual(['stop', 'unsubscribe', 'cancel', 'end', 'quit', 'opt out', 'إيقاف', 'ايقاف', 'توقف', 'الغاء', 'إلغاء', 'الغاء الاشتراك']);
+    expect(STOP_BUTTON_PAYLOADS).toEqual(['STOP', 'Stop promotions', 'إيقاف العروض', 'إيقاف الرسائل الترويجية']);
   });
 
-  it.each(['stop', ' STOP ', 'Stop', 'STOP\n', 'إيقاف', 'ايقاف', ' إيقاف ', 'إِيقاف', 'أيقاف'])('stops on %j', (text) => {
+  it.each([
+    'stop', ' STOP ', 'Stop', 'STOP\n', 'STOP.', 'Stop!', '"stop"', 'stop 🛑', '  stop...  ', 'Unsubscribe', 'UNSUBSCRIBE.', 'cancel', 'End', 'QUIT', 'opt out', 'Opt-Out', 'OPT   OUT',
+    'إيقاف', 'ايقاف', ' إيقاف ', 'إِيقاف', 'أيقاف', 'إيقاف.', 'توقف', 'توقّف', 'توقف!', 'الغاء', 'إلغاء', 'إلغاء.', 'الغاء الاشتراك', 'إلغاء الاشتراك', 'الغاء  الاشتراك؟',
+  ])('stops on %j', (text) => {
     expect(isStopReply(text)).toBe(true);
   });
 
-  it.each(['cancel', 'stop it', 'please stop', 'STOP.', 'stopp', 'إيقاف العروض', 'لا', '', '   ', 'unsubscribe'])('does not stop on %j', (text) => {
-    expect(isStopReply(text)).toBe(false);
+  it.each(['stop it', 'please stop', 'stopp', 'please cancel', 'cancel my appointment', 'إيقاف العروض', 'لا', '', '   ', '...', '🛑', 'stop and go', 'أريد الغاء الموعد'])(
+    'does not stop on %j (the whole text must be a stop word)',
+    (text) => {
+      expect(isStopReply(text)).toBe(false);
+    }
+  );
+
+  it('normalises case, spaces, Arabic letter forms, diacritics, punctuation and emoji', () => {
+    expect(normaliseReply('  STOP!!  ')).toBe('stop');
+    expect(normaliseReply('إِلغاء.')).toBe('الغاء');
+    expect(normaliseReply('Opt-Out 🛑')).toBe('opt out');
+    expect(normaliseReply('')).toBe('');
   });
 
   it('ignores anything that is not text', () => {
     for (const value of [null, undefined, 1, true, {}, ['stop']]) expect(isStopReply(value)).toBe(false);
   });
 
-  it('recognises the stop button payloads ignoring case and spaces, and nothing else', () => {
-    for (const payload of ['STOP', 'Stop', 'stop', 'Stop promotions', 'STOP PROMOTIONS', ' stop  promotions ']) expect(isStopButton(payload)).toBe(true);
-    for (const payload of ['Book now', 'promotions', '', 'Stop the promotions', null, undefined, 1]) expect(isStopButton(payload)).toBe(false);
+  it('recognises the stop button payloads ignoring case, spaces and punctuation, and nothing else', () => {
+    for (const payload of ['STOP', 'Stop', 'stop', 'Stop promotions', 'STOP PROMOTIONS', ' stop  promotions ', 'Stop promotions.', 'إيقاف العروض', 'ايقاف العروض!', 'إيقاف الرسائل الترويجية'])
+      expect(isStopButton(payload)).toBe(true);
+    for (const payload of ['Book now', 'promotions', '', 'Stop the promotions', 'حجز موعد', null, undefined, 1]) expect(isStopButton(payload)).toBe(false);
+  });
+
+  // E1: CANCEL / END / إلغاء are stop words, and in a clinic they often mean "cancel my appointment" - the confirmation says only promotions stopped.
+  it('words the opt-out confirmation in both languages: promotions stopped, appointment and care messages continue, contact the clinic to change or cancel one', () => {
+    for (const lng of ['en', 'ar'] as const) {
+      const t = i18next.getFixedT(lng);
+      const generic = t('campaign.opt_out_confirmed');
+      const named = t('campaign.opt_out_confirmed_clinic', { clinic: 'Smile Clinic', interpolation: { escapeValue: false } });
+      for (const key of ['campaign.opt_out_confirmed', 'campaign.opt_out_confirmed_clinic']) expect(t(key)).not.toBe(key);
+      expect(named).toContain('Smile Clinic');
+      expect(generic).not.toContain('{{');
+      const expected = lng === 'en' ? ['Promotional messages', 'appointment and care messages continue', 'change or cancel an appointment', 'contact the clinic'] : ['الرسائل الترويجية', 'تستمر رسائل المواعيد والرعاية', 'لتعديل موعد أو إلغائه', 'التواصل مع العيادة'];
+      for (const text of [generic, named]) for (const phrase of expected) expect(text).toContain(phrase);
+    }
   });
 
   it('picks the opt-out line by channel, with the clinic-name variant when the branch has no phone', () => {

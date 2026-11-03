@@ -774,6 +774,7 @@
     "free_text": "Free text",
     "custom_text": "Your text",
     "custom_text_hint": "Inserted where the template says {{placeholder}}",
+    "care_only_hint": "For care messages only (appointments, instructions, results). Offers and promotions go out as campaigns, with the patient's marketing consent.",
     "subject": "Subject",
     "body": "Message",
     "preview": "Preview",
@@ -845,7 +846,10 @@
       "channel_not_connected": "This clinic has not connected this channel",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent",
-      "plan_limit": "The monthly message allowance of the plan is used up"
+      "plan_limit": "The monthly message allowance of the plan is used up",
+      "expired": "The message waited too long and was not sent",
+      "appointment_changed": "The appointment was cancelled, completed or had already started",
+      "outcome_unknown": "The provider did not answer in time, so the message may or may not have been delivered - check with the patient before sending it again"
     },
     "placeholders": {
       "patient_name": "Patient name",

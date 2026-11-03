@@ -5,6 +5,7 @@ import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setu
 import { setLimitOverride } from '../../src/middleware/rate-limit.middleware';
 import { PLATFORM_API, createAdmin, platformBearer, platformSignIn, stepUp, type PlatformSessionInfo } from '../setup/platform';
 import * as channelService from '../../src/modules/channel/channel.service';
+import * as channelRepository from '../../src/modules/channel/channel.repository';
 import { seal } from '../../src/shared/secret-box';
 
 /**
@@ -24,7 +25,7 @@ const row = (channel: string) => prisma.tenantChannelSetting.findUniqueOrThrow({
 
 const TOKEN = 'EAAG-super-secret-token-7f3a';
 const APP_SECRET = 'clinic-meta-app-secret-55';
-const meta = (phone = '1000001') => ({ provider: 'meta', sender: 'Al Noor', whatsapp_business_account_id: 'waba-1', whatsapp_phone_number_id: phone, credentials: { access_token: TOKEN, app_secret: APP_SECRET } });
+const meta = (phone = '1000001') => ({ provider: 'meta', sender: 'Al Noor', whatsapp_business_account_id: '2000001', whatsapp_phone_number_id: phone, credentials: { access_token: TOKEN, app_secret: APP_SECRET } });
 
 const originals = { ...channelService.verifiers };
 
@@ -65,6 +66,30 @@ describe('saving credentials', () => {
     const first = (await row('whatsapp')).endpoint_token;
     await put('whatsapp', { ...meta(), credentials: { access_token: 'another-token-1234', app_secret: APP_SECRET } });
     expect((await row('whatsapp')).endpoint_token).toBe(first);
+  });
+
+  // E1 (audit C6-15): Graph ids are digits (at most 40 - the column's length), so a longer or non-numeric id is a 400, never a 500 or a Graph path.
+  it.each(['', 'abc', '123/456', '../1', '1'.repeat(41), '12 34'])('refuses the phone number id %j with a validation error', async (id) => {
+    const res = await put('whatsapp', { ...meta(), whatsapp_phone_number_id: id });
+    expect(res.status).toBe(400);
+  });
+
+  it('refuses a business account id that is not digits, and accepts 40 digits', async () => {
+    expect((await put('whatsapp', { ...meta(), whatsapp_business_account_id: 'waba-1' })).status).toBe(400);
+    expect((await put('whatsapp', { ...meta('1'.repeat(40)), whatsapp_business_account_id: '2'.repeat(40) })).status).toBe(200);
+  });
+
+  it('answers 409, not 500, when the unique index refuses a number another clinic connected between the check and the save', async () => {
+    const other = await prisma.organization.create({ data: { name: 'Racing clinic', slug: 'racing-clinic' } });
+    await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: '3000001', status: 'connected' } });
+    // The pre-check is bypassed: it sees nothing (as when the other clinic's row is written a moment later).
+    const spy = jest.spyOn(channelRepository, 'phoneNumberIdTakenBy').mockResolvedValue(false as never);
+    try {
+      const res = await put('whatsapp', meta('3000001'));
+      expect(res.status).toBe(409);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('refuses a phone number that belongs to another clinic', async () => {

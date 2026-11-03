@@ -6,12 +6,12 @@ import { PermanentChannelError, TemporaryChannelError, type Channel, type Channe
  */
 export const sentMessages: OutgoingMessage[] = [];
 
-type ScriptedFailure = { kind: 'temporary' | 'permanent'; message: string };
+type ScriptedFailure = { kind: 'temporary' | 'permanent'; message: string; code?: string | number };
 const scripted: Record<Channel, ScriptedFailure[]> = { whatsapp: [], sms: [], email: [] };
 
 /** The next send on `channel` throws a Temporary- or PermanentChannelError with this text (queued: call it twice for two). */
-export const failNext = (channel: Channel, kind: 'temporary' | 'permanent', message = `scripted ${kind} failure`): void => {
-  scripted[channel].push({ kind, message });
+export const failNext = (channel: Channel, kind: 'temporary' | 'permanent', message = `scripted ${kind} failure`, code?: string | number): void => {
+  scripted[channel].push({ kind, message, ...(code === undefined ? {} : { code }) });
 };
 
 /** Empties the outbox and drops any scripted failure. */
@@ -30,7 +30,8 @@ export const memoryDriver = (channel: Channel, identity?: Record<string, unknown
   async send(message) {
     const failure = scripted[channel].shift();
     if (failure) {
-      throw failure.kind === 'temporary' ? new TemporaryChannelError(failure.message, 'scripted') : new PermanentChannelError(failure.message, 'scripted');
+      const code = failure.code ?? 'scripted';
+      throw failure.kind === 'temporary' ? new TemporaryChannelError(failure.message, code) : new PermanentChannelError(failure.message, code);
     }
     sentMessages.push(message);
     if (identity) sentIdentity.set(message.id, identity);

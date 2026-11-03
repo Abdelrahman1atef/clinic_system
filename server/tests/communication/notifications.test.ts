@@ -258,15 +258,18 @@ describe('staff notifications', () => {
       expect(await notificationsOf(receptionist.userId)).toHaveLength(1);
     });
 
+    const INSIDE_WINDOW = new Date('2030-03-10T07:00:00.000Z');
+
     it('tells nobody about an automatic message that failed', async () => {
       const row = await prisma.message.create({
         data: {
           branch_id: ctx.branchId, patient_id: patientId, template_type: 'appointment_reminder', channel: 'sms', recipient: '+966500001000', body: 'Hi',
-          status: 'queued', trigger: 'appointment_reminder_24h',
+          status: 'queued', trigger: 'appointment_reminder_24h', created_at: INSIDE_WINDOW,
         },
       });
       failNext('sms', 'permanent', 'refused');
-      await expect(processMessage(row.id)).rejects.toBeInstanceOf(UnrecoverableError);
+      // E1 (MSG-03): an automatic message is sent inside the clinic's message window (08:00-21:00 local) - 10:00 in Riyadh, whatever the clock says now.
+      await expect(processMessage(row.id, INSIDE_WINDOW)).rejects.toBeInstanceOf(UnrecoverableError);
       expect(await prisma.notification.count()).toBe(0);
     });
   });

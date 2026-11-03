@@ -106,7 +106,7 @@ describe('appointment reminders while a large campaign is sending (SC-006)', () 
     expect(tick.queued).toBe(1);
     const reminder = await prisma.message.findFirstOrThrow({ where: { patient_id: patientId, trigger: 'appointment_reminder_24h' } });
     expect(reminder).toMatchObject({
-      status: 'queued', template_type: 'appointment_reminder', dedup_key: `r24:${patientId}:2030-05-15`, related_entity_id: appointmentId, campaign_id: null,
+      status: 'queued', template_type: 'appointment_reminder', dedup_key: `r24:${patientId}:2030-05-15:10:00`, related_entity_id: appointmentId, campaign_id: null,
     });
 
     // The send queue: the reminder's job, and no more than `rate` campaign jobs that could stand ahead of it.
@@ -117,6 +117,8 @@ describe('appointment reminders while a large campaign is sending (SC-006)', () 
     expect(jobs).toHaveLength(rate + 1);
 
     // The worker sends it at once (no rate limit of its own stands in the way).
+    // E1 (MSG-03): a message's age is measured from its creation; the tick wrote it at the real clock, the test lives at NOW.
+    await prisma.message.update({ where: { id: reminder.id }, data: { created_at: NOW } });
     expect(await processMessage(reminder.id, NOW)).toBe('sent');
     expect(sentMessages.map((m) => m.id)).toEqual([reminder.id]);
   }, 120_000);

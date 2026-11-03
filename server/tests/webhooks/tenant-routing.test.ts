@@ -1,6 +1,8 @@
 import request from 'supertest';
+import i18next from '../../src/config/i18n';
 import { createHmac } from 'crypto';
 import app from '../../src/app';
+import * as channelDriver from '../../src/modules/channel/channel.driver';
 import { env } from '../../src/config/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
@@ -44,7 +46,9 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
       },
     ],
   });
-  const stop = () => ({ from: PHONE, id: `wamid.IN${++n}`, timestamp: String(TS), type: 'text', text: { body: 'STOP' } });
+  const stop = (contextId?: string) => ({
+    from: PHONE, id: `wamid.IN${++n}`, timestamp: String(TS), type: 'text', text: { body: 'STOP' }, ...(contextId ? { context: { from: '966500000000', id: contextId } } : {}),
+  });
   const delivered = (id: string) => ({ id, status: 'delivered', timestamp: String(TS), recipient_id: PHONE });
 
   const patientIn = async (branch_id: string, tag: string) =>
@@ -93,7 +97,10 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     saved = { WHATSAPP_PROVIDER: env.WHATSAPP_PROVIDER, WHATSAPP_APP_SECRET: env.WHATSAPP_APP_SECRET };
     setEnv({ WHATSAPP_PROVIDER: 'meta', WHATSAPP_APP_SECRET: SECRET });
   });
-  afterEach(() => setEnv(saved));
+  afterEach(() => {
+    setEnv(saved);
+    jest.restoreAllMocks();
+  });
   afterAll(disconnectDb);
 
   it('D-1: a STOP sent to A\'s number opts out only A\'s patient, though B has a patient with the same phone', async () => {
@@ -102,6 +109,34 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     expect(res.body.data).toMatchObject({ opted_out: 1 });
     expect(await marketingOf(patientA)).toBe(false);
     expect(await marketingOf(patientB)).toBe(true);
+  });
+
+  // The fixtures' connected rows hold no credentials, so WhatsApp counts as unavailable to the message module - the confirmation tests say it is set up.
+  const whatsappAvailable = () => jest.spyOn(channelDriver, 'isChannelAvailable').mockResolvedValue(true);
+
+  // E1 (decision D7): each patient a STOP switches off gets one confirmation text; a repeated STOP switches nobody off and sends nothing more.
+  it('confirms the opt-out once, in the patient\'s language, and a repeated STOP sends no second confirmation', async () => {
+    whatsappAvailable();
+    const confirmations = () => prisma.message.findMany({ where: { patient_id: patientA, dedup_key: { startsWith: 'optout-confirm:' } } });
+    await post(entryFor('PNID-A', { messages: [stop()] }));
+    const [first] = await confirmations();
+    expect(first).toMatchObject({ channel: 'whatsapp', recipient: E164, status: 'queued', trigger: null, sent_by: null, template_type: 'general' });
+    // One clinic was reached: the text names it (the patient's language is Arabic; the clinic's Arabic name when it has one).
+    const clinic = await prisma.organization.findUniqueOrThrow({ where: { id: orgA } });
+    expect(first.body).toBe(i18next.getFixedT('ar')('campaign.opt_out_confirmed_clinic', { clinic: clinic.name_ar || clinic.name, interpolation: { escapeValue: false } }));
+    await post(entryFor('PNID-A', { messages: [stop()] }));
+    expect(await confirmations()).toHaveLength(1);
+    // The other clinic\'s patient was not switched off and hears nothing.
+    expect(await prisma.message.count({ where: { patient_id: patientB, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(0);
+  });
+
+  it('two patients of the same clinic on one phone are both opted out and hear one confirmation between them', async () => {
+    whatsappAvailable();
+    const sibling = await patientIn((await prisma.patient.findUniqueOrThrow({ where: { id: patientA } })).branch_id, 'A2');
+    await consentOn(sibling);
+    const res = await post(entryFor('PNID-A', { messages: [stop()] }));
+    expect(res.body.data).toMatchObject({ opted_out: 2 });
+    expect(await prisma.message.count({ where: { patient_id: { in: [patientA, sibling] }, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(1);
   });
 
   it('D-1: a STOP sent to B\'s number opts out only B\'s patient', async () => {
@@ -151,13 +186,71 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     expect(await statusOf(messageA)).toBe('sent');
   });
 
-  it('the shared platform number: a STOP opts out only the organisation that last messaged the phone', async () => {
-    await prisma.tenantChannelSetting.updateMany({ where: { organization_id: { in: [orgA, orgB] } }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
-    await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2030-03-16T10:00:00Z') } });
-    await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2030-03-17T10:00:00Z') } });
-    const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
-    expect(res.body.data).toMatchObject({ opted_out: 1 });
-    expect(await marketingOf(patientA)).toBe(true);
-    expect(await marketingOf(patientB)).toBe(false);
+  // E1 (audit MSG-07, decision D8): on the shared platform number a STOP belongs to the clinic whose message the patient replied to; without that
+  // it is applied to every clinic that messaged the patient from the number in the last 30 days.
+  describe('the shared platform number (D8)', () => {
+    beforeEach(async () => {
+      await prisma.tenantChannelSetting.updateMany({ where: { organization_id: { in: [orgA, orgB] } }, data: { status: 'platform_default', whatsapp_phone_number_id: null } });
+      await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2030-03-16T10:00:00Z') } });
+      await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2030-03-17T10:00:00Z') } });
+    });
+
+    it('a reply to one clinic\'s message (context.id) opts the patient out of that clinic only', async () => {
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.A1')] }));
+      expect(res.body.data).toMatchObject({ opted_out: 1 });
+      expect(await marketingOf(patientA)).toBe(false);
+      expect(await marketingOf(patientB)).toBe(true);
+    });
+
+    it('a reply to the other clinic\'s message opts out of that one only', async () => {
+      await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.B1')] }));
+      expect(await marketingOf(patientA)).toBe(true);
+      expect(await marketingOf(patientB)).toBe(false);
+    });
+
+    it('without context, every clinic that messaged the phone in the last 30 days is opted out of - each records its own opt-out, the sender gets ONE confirmation', async () => {
+    whatsappAvailable();
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+      expect(res.body.data).toMatchObject({ opted_out: 2 });
+      expect(await marketingOf(patientA)).toBe(false);
+      expect(await marketingOf(patientB)).toBe(false);
+      // Each clinic's own consent row carries the patient reply as its method (a clinic's record is its own).
+      const methods = await prisma.marketingConsent.findMany({ where: { patient_id: { in: [patientA, patientB] } }, select: { patient_id: true, marketing_method: true } });
+      expect(methods.map((m) => m.marketing_method)).toEqual(['patient_reply', 'patient_reply']);
+      // One text for the stop, not one per clinic.
+      const confirmations = await prisma.message.findMany({ where: { patient_id: { in: [patientA, patientB] }, dedup_key: { startsWith: 'optout-confirm:' } } });
+      expect(confirmations).toHaveLength(1);
+      // Several clinics were reached: the text is generic - it names none of them.
+      expect(confirmations[0].body).toBe(i18next.getFixedT('ar')('campaign.opt_out_confirmed'));
+    });
+
+    it('a clinic that did not message the phone in the last 30 days is not touched at all - nor does it send anything', async () => {
+      await prisma.message.update({ where: { id: messageB }, data: { sent_at: new Date('2020-01-01T10:00:00Z') } });
+      await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+      expect(await marketingOf(patientB)).toBe(true);
+      expect((await prisma.marketingConsent.findUniqueOrThrow({ where: { patient_id: patientB } })).marketing_method).not.toBe('patient_reply');
+      expect(await prisma.message.count({ where: { patient_id: patientB, dedup_key: { startsWith: 'optout-confirm:' } } })).toBe(0);
+    });
+
+    it('a clinic whose last message to the phone is older than 30 days is left alone', async () => {
+      await prisma.message.update({ where: { id: messageA }, data: { sent_at: new Date('2020-01-01T10:00:00Z') } });
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop()] }));
+      expect(res.body.data).toMatchObject({ opted_out: 1 });
+      expect(await marketingOf(patientA)).toBe(true);
+      expect(await marketingOf(patientB)).toBe(false);
+    });
+
+    it('a context.id that no clinic owns falls back to the 30-day rule', async () => {
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.UNKNOWN')] }));
+      expect(res.body.data).toMatchObject({ opted_out: 2 });
+    });
+
+    it('nobody messaged the phone: nothing changes', async () => {
+      await prisma.message.updateMany({ where: { id: { in: [messageA, messageB] } }, data: { sent_at: new Date('2020-01-01T10:00:00Z') } });
+      const res = await post(entryFor('PLATFORM-NUMBER', { messages: [stop('wamid.UNKNOWN')] }));
+      expect(res.body.data).toMatchObject({ opted_out: 0 });
+      expect(await marketingOf(patientA)).toBe(true);
+      expect(await marketingOf(patientB)).toBe(true);
+    });
   });
 });
