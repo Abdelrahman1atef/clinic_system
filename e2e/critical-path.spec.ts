@@ -115,11 +115,15 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
     await page.locator('input[name="default_new_consultation_fee"]').fill('0');
-    await page.locator('input[name="default_follow_up_fee"]').fill('0');
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
     await page.locator('#billing-settings-form').locator('button[type="submit"]').click();
     expect((await saved).status()).toBe(200);
     await expect(page.getByText(/invoices cannot be issued before/)).toHaveCount(0);
+    // 054 (MVP v1.54 §5): the follow-up fee left the billing form for the Follow-up policy card, which saves with its own button.
+    const policySaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
+    await page.locator('input[name="default_follow_up_fee_policy"]').fill('0');
+    await page.getByRole('button', { name: 'Save follow-up policy', exact: true }).click();
+    expect((await policySaved).status()).toBe(200);
   });
 
   await test.step('4. register a new patient', async () => {
