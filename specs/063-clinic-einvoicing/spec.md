@@ -41,7 +41,7 @@ The clinic Owner opens *Administration → ZATCA e-invoicing*, enters the clinic
 3. **Given** a valid one-time code, **When** the Owner submits it, **Then** the clinic's certificate request and its private key are created, the key is stored sealed and is never shown or exported, and the screen moves to the compliance checks.
 4. **Given** the compliance checks pass, **When** the Owner requests the production certificate, **Then** the clinic shows *Onboarded* with the environment, the certificate's expiry date and the number of days left.
 5. **Given** a user who is not the Owner (Admin, Accountant, Doctor, Receptionist), **When** they open the screen or call its actions, **Then** they are refused; an Accountant may read the status only.
-6. **Given** an onboarded clinic, **When** the Owner revokes or renews the certificate, **Then** the action needs the Owner to confirm, is audited, and invoices issued meanwhile are kept pending until a valid certificate exists (never lost, never sent unsigned).
+6. **Given** an onboarded clinic, **When** the Owner renews the certificate, **Then** the old certificate stays valid and invoices keep being issued and signed with it until the new one is installed — nothing waits; **When** the certificate has expired or been revoked, **Then** the certificate rule decides what the desk can do (Clarifications, Q4: by default issuing is blocked with a clear message, or the audited emergency switch lets Phase 1 invoices go out with a warning). Revoking needs the Owner's confirmation and is audited. An invoice is never signed later: its printed copy carries its QR at generation.
 
 ---
 
@@ -62,6 +62,7 @@ When an invoice (or credit note) is issued in an onboarded clinic, the system bu
 5. **Given** a credit note on an issued invoice, **When** it is created, **Then** its document references the original invoice's number and carries the reason, takes the next chain place and has its own QR.
 6. **Given** a clinic that is not onboarded or has the switch off, **When** an invoice is issued, **Then** it is issued as before; if the clinic has entered its VAT number the print carries the Phase 1 QR (basic seller / date / total / VAT), otherwise the print is unchanged; nothing is signed or reported and nothing about the issue flow changes.
 7. **Given** any issued invoice in an e-invoicing clinic, **When** a user tries to cancel it, **Then** the system refuses and points to *Credit note* (a draft can still be cancelled).
+8. **Given** an onboarded clinic and a patient under the citizen exemption who has no national ID, **When** the receptionist opens the Today card, checks the patient in, or opens the payment dialog, **Then** the missing national ID is shown there with a link to fix the patient, and if the invoice is issued anyway the refusal names the missing ID and the ways forward (fix the patient, *Admit unpaid*), so the check-in payment flow is never stuck.
 
 ---
 
@@ -149,7 +150,7 @@ E-invoicing is a per-clinic switch, off by default. Turning it on needs an onboa
 - **FR-002**: The clinic's tax details MUST be stored and validated before any contact with ZATCA: VAT registration number (15 digits), legal name (Arabic, English optional), national address (building number, street, district, city, postal code), and optionally the commercial registration number. These are new clinic settings; they are not invented from other fields.
 - **FR-003**: The system MUST support the three ZATCA environments (sandbox simulation provided by our own sandbox provider, ZATCA's simulation, and production) and keep each environment's certificate, secret and chain separate.
 - **FR-004**: The clinic's private key, certificate secret and certificates MUST be stored sealed with the existing secret mechanism, MUST never be returned by any API, shown, logged, exported, or included in a tenant export, and MUST be unusable by platform staff.
-- **FR-005**: The system MUST run the compliance checks ZATCA requires for the document types the clinic will issue and show their results; the check documents are generated for the test only and are never saved as clinic invoices.
+- **FR-005**: The system MUST run the compliance checks ZATCA requires for the document types the clinic will issue and show their results; the check documents are generated for the test only, are signed with the *compliance* certificate, use their own throw-away counter and hash chain, and never touch the clinic's production chain or any clinic invoice.
 - **FR-006**: The Owner MUST be able to renew and revoke the clinic's certificate; both need confirmation, are audited, and a renewal warning appears 30 days before expiry.
 - **FR-007**: The switch *Send invoices to ZATCA* MUST be per clinic, off by default, and turn on only for an onboarded clinic with a valid certificate; turning it off or on MUST be audited.
 
@@ -184,13 +185,16 @@ E-invoicing is a per-clinic switch, off by default. Turning it on needs an onboa
 - **FR-029**: An invoice with a service line exempt for a reason other than the citizen exemption MUST NOT be issued as an e-invoice in an onboarded clinic; the refusal names the service and appears as an item for the Owner and Accountant to fix; no category is guessed (planner decision 2026-11-03).
 - **FR-030**: The clinic's solution unit MUST be a record of its own, one per clinic and environment, with an optional branch left empty in the first release, so per-branch units can be added without migrating any chain.
 - **FR-031**: The two undecided rules — what documents an insured visit produces (Open decision A) and what happens when the certificate is not valid (Clarifications) — MUST each live in one clearly named place in the product, so the owner's answer changes that one place only.
+- **FR-032**: In an onboarded clinic the desk MUST be told *before* issue what would stop an invoice from being issued as an e-invoice: a patient under the citizen exemption with no national ID is flagged on the Today card, at check-in and in the payment dialog; a refused issue (missing national ID, a service line that cannot be e-invoiced, a certificate that is not valid, an amount mismatch) shows a message that points to the existing ways forward (fix the patient, *Admit unpaid*, ask the Owner) and never leaves a patient stuck at the front desk.
+- **FR-033**: A printed or PDF simplified invoice MUST show, in Arabic (any other language may be added), every field ZATCA's Annex 2 marks *Required* in human-readable form: the title *Simplified Tax Invoice* (credit note: *Credit Note*), the invoice number, the QR, the issue date, the supply date when it differs, the seller's name, address and VAT number, the buyer's name and national ID for private healthcare to citizens, per line the description, unit price, quantity and the subtotal with the statement *inclusive of VAT*, the taxable amount per rate or exemption, the VAT total, the gross total with the statement *Amount includes VAT* when no VAT total is shown, and for a credit note the reference to the original invoice and the reason.
+- **FR-034**: The clinic's signed XML and an index of its e-invoice documents MUST be part of the clinic's data export; key and secret material is never exported. On clinic deletion the documents follow the existing data lifecycle; the deletion confirmation tells the Owner that the clinic, as the taxpayer, must itself keep the archive for the statutory period (planner decision 2026-11-03; the retention article and period to be verified in the VAT Implementing Regulations).
 - **FR-028**: Everything new MUST be available in English and Arabic, follow the design system, and be protected by the permission rules (Owner manage; Accountant read; nobody else).
 
 ### Key Entities
 
 - **E-invoicing settings (per clinic)**: switch, environment, tax details, certificate expiry and status, the Open-decision-A mode; never any secret in clear.
 - **Solution unit (per clinic and environment)**: the clinic's registered signing identity — certificate, sealed private key, sealed secret, chain position (last number and last hash).
-- **E-invoice document**: one signed document per buyer for an invoice or credit note — type (simplified / standard), kind (invoice / credit note), chain place, previous hash, id, hash, XML, QR, status (pending / reported / cleared / rejected / pending-no-certificate), attempts, ZATCA's answers and times.
+- **E-invoice document**: one signed document per buyer for an invoice or credit note — type (simplified / standard), kind (invoice / credit note), chain place, previous hash, id, hash, XML, QR, status (pending / reported / cleared / rejected), attempts, ZATCA's answers and times.
 - **Submission attempt**: each try to report or clear — time, outcome, ZATCA's message — kept for audit and for the 24-hour clock.
 - **Clinic invoice / credit note (existing)**: unchanged records; they gain a link to their document(s) and a status summary.
 - **Platform e-invoicing (existing)**: the shared chain, QR and provider code the platform already uses.
@@ -218,7 +222,7 @@ E-invoicing is a per-clinic switch, off by default. Turning it on needs an onboa
 - The standard (B2B) invoice flow exists only if Open decision A says so; the clinic has no debit notes today and the product will not offer them (Open decision C).
 - Platform staff cannot read or use a clinic's keys; only the clinic's own process signs.
 - Real contact with ZATCA's simulation and production environments is outside the automated tests; those tests use the sandbox provider and recorded ZATCA answers. The owner or planner runs one real simulation onboarding before the first production clinic.
-- Invoice print layouts keep their design; the QR placement and the "test document" mark are the only additions.
+- Invoice and credit-note prints keep their design but gain the fields ZATCA requires to be *visible* (FR-033), a bilingual title with Arabic always present, the QR and the "test document" mark; this is more than the QR (corrected after the planner's review).
 
 ## Cited facts *(from ZATCA's own documents unless marked secondary)*
 
@@ -233,6 +237,12 @@ Read and extracted on 2026-11-03; text copies kept in the session scratchpad.
 - §4.3: credit and debit notes are issued for tax and simplified invoices, must reference the original invoice(s), and follow the type of the invoice.
 - Tables in §5 and §6: Phase 1 has no cryptographic stamp, no UUID, no hash, no device registration, and a QR with basic invoice and taxpayer information; Phase 2 requires the stamp, UUID and hash in the invoice, and a device registered through onboarding. An EGS unit "must not generate more than one sequence … linked using 'Previous Invoice Hash' into a single chain". "Once invoices are generated, they should not be deleted or altered by any user."
 - If a simplified invoice cannot be reported within 24 hours the seller notifies ZATCA "via a dedicated form on ZATCA's website".
+
+**ZATCA — E-Invoicing Resolution, Annex 2 (version of 2023-05-19)** — <https://zatca.gov.sa/en/E-Invoicing/Introduction/LawsAndRegulations/Documents/20230519_E-Invoicing%20Implementation%20Resolution%20English.pdf>
+
+- Simplified Tax Invoice fields with *Visibility on invoice = Required* (items 1.1, 2.1, 2.4, 3.1, 3.3, 4.1–4.3, 5.1, 5.3, 7.1, 7.3, 7.4, 7.11, 8.3–8.5): the document title *Simplified Tax Invoice*; the invoice reference number (unique, sequential); the QR code; issue date (YYYY-MM-DD); supply date when different; seller name, address and VAT number; buyer name and **national ID mandatory for private healthcare to citizens**; line description, unit price, quantity; line subtotal inclusive of VAT "with a statement saying 'inclusive of VAT'"; invoice taxable amount per rate or exemption; VAT total; gross total with the statement "Amount includes VAT" where no VAT total is shown. Issue *time* is mandatory in the data but *not required* on the print. Credit / debit notes add: title *Credit Note* / *Debit Note*, a reference to the original invoice (13.1) and the reason for issuance (13.2, mandatory).
+- Detailed Guidelines §2.3 footnote 1 (primary): buyer details "may be required in specific cases where Simplified Tax Invoices are issued towards Supply of Private Education and Private Health Care services to Saudi Citizens. These services are having a special tax treatment (treated as 'Zero Rated') and the Kingdom bears the VAT for such services."
+- Detailed Guidelines (human-readable form): "provided that it is in Arabic (in addition to any other language) and Arabic or Hindi numerals can be used"; a PDF e-invoice must be PDF/A-3 with the XML embedded.
 
 **ZATCA — Security Features Implementation Standards v1.2 (2023-05-19)** — <https://zatca.gov.sa/ar/E-Invoicing/SystemsDevelopers/Documents/20230519_ZATCA_Electronic_Invoice_Security_Features_Implementation_Standards_vF.pdf>
 

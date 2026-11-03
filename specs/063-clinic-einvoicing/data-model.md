@@ -104,7 +104,9 @@ Constraints: one live document per `(invoice_id, buyer_kind)` and per `(credit_n
 
 ## Locking order (resolves the chain-lock design point)
 
-`invoice row` (existing) → `patient billing lock` (existing, when taken) → **`einvoice_units` row** (new, last). The unit lock is taken last and held only for the few statements that take the place and insert the document, so it cannot invert an existing order and its contention window is milliseconds. Credit notes: `invoice row` → `einvoice_units row`.
+`invoice row` (existing) → `patient billing lock` (existing, when taken) → **`einvoice_units` row** (new, last). Postgres row locks last until COMMIT, so the unit lock is taken in the **last block of the issue / credit transaction, after every other write** (status, number, items, balances); between taking it and COMMIT only the document insert, the unit update and the commit run. Anything slow stays outside: `admitIfPaid`, dashboard invalidation, notifications and every ZATCA call run after COMMIT, as today. Two issues for different patients therefore wait on each other only for the document build, which is milliseconds. Credit notes: `invoice row` → `einvoice_units row` in the same last-block position.
+
+**Compliance-check documents** (onboarding) are signed with the compliance certificate, numbered by a throw-away counter inside the check run, and never read or write `einvoice_units.last_icv` / `last_hash` or any document row.
 
 ## Seams (the two undecided rules)
 
