@@ -1,7 +1,7 @@
 import { Download, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge, Button, EmptyState, Table, TableBody, TableCard, TableCell, TableHead, TableHeaderCell, TableRow, type BadgeVariant } from '../ui';
-import { dateLocale } from '../../utils/date';
+import { issueTimeText } from '../../reports/einvoiceLines';
 import type { EInvoiceDocStatus, EInvoiceDocumentRow } from '../../api/einvoicing';
 
 export const STATUS_BADGE: Record<EInvoiceDocStatus, BadgeVariant> = { pending: 'warning', reported: 'success', cleared: 'success', rejected: 'danger' };
@@ -18,7 +18,8 @@ interface Props {
 export default function DocumentsTable({ items, canManage, busyId, onRetry, onDownload }: Props) {
   const { t, i18n } = useTranslation();
   if (items.length === 0) return <EmptyState title={t('einvoicing.documents_none')} />;
-  const when = (iso: string) => new Date(iso).toLocaleString(dateLocale(i18n.language));
+  // Saudi time, the value the signed document carries (research R11), whatever this device's clock says.
+  const when = (iso: string) => issueTimeText(iso, i18n.language);
   return (
     <TableCard>
       <Table>
