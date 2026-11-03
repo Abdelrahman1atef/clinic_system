@@ -84,7 +84,7 @@ describe('owner account rail and owner-only grants (audit AUD-18, AUD-19)', () =
     const grantsOf = (resource: string, action: string) => [{ resource: 'users', action: 'read', scope: 'all' }, { resource, action, scope: 'all' }];
     const putPermissions = (roleId: string, permissions: unknown[]) => request(app).put(`/api/v1/roles/${roleId}/permissions`).set(bearer(ownerToken)).send({ permissions });
 
-    it.each([['organization', 'write'], ['domains', 'write']])('refuses giving a role %s:%s (400 errors.owner_only_grant)', async (resource, action) => {
+    it.each([['organization', 'write'], ['domains', 'write'], ['einvoicing', 'manage']])('refuses giving a role %s:%s (400 errors.owner_only_grant)', async (resource, action) => {
       const created = await request(app).post('/api/v1/roles').set(bearer(ownerToken)).send({ name: `Custom ${resource}`, slug: `custom_${resource}` });
       expect(created.status).toBe(201);
       for (const roleId of [created.body.data.id as string, ctx.roles.admin]) {

@@ -235,7 +235,7 @@ export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RES
  * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
  * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
  */
-export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write'];
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage'];
 /** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
 export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
 /** A grant no role but the Owner may carry: an Owner-only resource or pair. */

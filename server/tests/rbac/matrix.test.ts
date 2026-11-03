@@ -530,6 +530,21 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/subscription/cancel', permission: 'subscription:manage' },
   { method: 'post', path: () => '/api/v1/subscription/resume', permission: 'subscription:manage' },
   { method: 'post', path: () => '/api/v1/subscription/card', permission: 'subscription:manage' },
+  // 063 (MVP v1.63 §12 rule 43, §20 *E-invoicing* Read — Owner, Admin, Accountant; Manage — Owner only): the clinic's ZATCA setup and its documents.
+  { method: 'get', path: () => '/api/v1/einvoicing/status', permission: 'einvoicing:read' },
+  { method: 'get', path: () => '/api/v1/einvoicing/documents', permission: 'einvoicing:read' },
+  { method: 'get', path: () => '/api/v1/einvoicing/documents/00000000-0000-4000-8000-0000000000ad', permission: 'einvoicing:read' },
+  { method: 'get', path: () => '/api/v1/einvoicing/documents/00000000-0000-4000-8000-0000000000ad/xml', permission: 'einvoicing:read' },
+  { method: 'put', path: () => '/api/v1/einvoicing/settings', permission: 'einvoicing:manage', body: () => ({ legal_name: 'Probe' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/start', permission: 'einvoicing:manage' },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/compliance-csid', permission: 'einvoicing:manage', body: () => ({ otp: '123456' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/compliance-checks', permission: 'einvoicing:manage' },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/production-csid', permission: 'einvoicing:manage' },
+  { method: 'post', path: () => '/api/v1/einvoicing/certificate/renew', permission: 'einvoicing:manage', body: () => ({ otp: '123456' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/certificate/revoke', permission: 'einvoicing:manage', body: () => ({ confirm: true, reason: 'Probe reason' }) },
+  { method: 'put', path: () => '/api/v1/einvoicing/switch', permission: 'einvoicing:manage', body: () => ({ enabled: false }) },
+  { method: 'put', path: () => '/api/v1/einvoicing/emergency', permission: 'einvoicing:manage', body: () => ({ on: false, reason: 'Probe reason' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/documents/00000000-0000-4000-8000-0000000000ad/retry', permission: 'einvoicing:manage' },
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
   { method: 'get', path: () => '/api/v1/communication/channels', permission: 'message_templates:write' },
@@ -869,7 +884,8 @@ describe('spec §20 permission matrix', () => {
     // Admin lacks `organization:write`, since 028 `support_access:read|manage`, since 032 `subscription:read|manage` (Owner
     // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
     // 058: nor `additional_costs:record_consent` / `approve` (Owner-led; the Owner may grant `approve` to the Admin role in the role editor).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 10);
+    // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 11);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
     expect(grants('admin').has('tenant_data:export')).toBe(false);
