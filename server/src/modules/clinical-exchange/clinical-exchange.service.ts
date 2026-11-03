@@ -248,14 +248,95 @@ export interface CohortExportInput {
   from: string;
   to: string;
   format: CohortFormat;
+  /** Perio kinds only: one exam type. */
+  exam_type?: string;
 }
 
+/** The month a clinical event happened in ("2026-10") - an anonymised file never carries the exact day (a birth date is already reduced to the year). */
+const monthOf = (d: Date | string | null | undefined) => toIso(d)?.slice(0, 7) ?? null;
+
+type CohortPatient = { id: string; date_of_birth: Date | null; gender: string | null };
+
+/** One pseudonym per patient inside one file, so the rows of one patient can be followed without naming them; a new file gets new tokens. */
+const cohortPseudonyms = () => {
+  const known = new Map<string, { patient_token: string; birth_year: number | null; gender: string | null }>();
+  return (patient: CohortPatient) => {
+    let entry = known.get(patient.id);
+    if (!entry) {
+      const anon = anonymise({ date_of_birth: patient.date_of_birth, gender: patient.gender });
+      entry = { patient_token: anon.patient_token, birth_year: anon.birth_year, gender: patient.gender };
+      known.set(patient.id, entry);
+    }
+    return entry;
+  };
+};
+
+/** Audit F-004 (D20, MVP v1.61.5 section 10 X2): the cohort file holds the chart and periodontal content, always anonymised. */
+const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Record<string, unknown>[]> => {
+  const from = new Date(input.from);
+  const to = new Date(input.to);
+  const who = cohortPseudonyms();
+
+  if (input.kind === 'chart') {
+    const [conditions, procedures] = await Promise.all([
+      repo.findCohortConditions(user.organization_id, from, to),
+      repo.findCohortProcedures(user.organization_id, from, to),
+    ]);
+    return [
+      ...conditions.map((c) => ({
+        ...who(c.tooth_record.dental_chart.patient),
+        entry: 'condition',
+        ...teethColumns(c.tooth_record.tooth_number),
+        name: c.condition,
+        severity: c.severity,
+        surfaces: c.surfaces,
+        status: c.status,
+        month: monthOf(c.diagnosed_at),
+      })),
+      ...procedures.map((p) => ({
+        ...who(p.tooth_record.dental_chart.patient),
+        entry: 'procedure',
+        ...teethColumns(p.tooth_record.tooth_number),
+        name: p.kind,
+        severity: null,
+        surfaces: p.surfaces,
+        status: null,
+        month: monthOf(p.performed_at),
+      })),
+    ];
+  }
+
+  const exams = await repo.findCohortPerioExams(user.organization_id, from, to, input.exam_type);
+  if (input.kind === 'perio') {
+    return exams.flatMap((exam) =>
+      exam.teeth.flatMap((tooth) =>
+        tooth.sites.map((site) => ({
+          ...who(exam.patient),
+          exam_type: exam.exam_type,
+          month: monthOf(exam.exam_date),
+          ...teethColumns(tooth.tooth_number),
+          mobility: tooth.mobility,
+          site: site.site,
+          probing_depth: site.probing_depth,
+          recession: site.gingival_margin,
+          bleeding: site.bleeding,
+        }))
+      )
+    );
+  }
+  // stability: one row per exam, the figures stored at completion.
+  return exams.map((exam) => ({
+    ...who(exam.patient),
+    exam_type: exam.exam_type,
+    month: monthOf(exam.exam_date),
+    ...Object.fromEntries(
+      Object.entries((exam.summary ?? {}) as Record<string, unknown>).filter(([, v]) => v === null || ['number', 'string', 'boolean'].includes(typeof v))
+    ),
+  }));
+};
+
 export const exportCohort = async (user: AuthUser, input: CohortExportInput) => {
-  const patients = await repo.findPatientsForCohort(user.organization_id, new Date(input.from), new Date(input.to));
-  const rows = patients.map((p) => {
-    const anon = anonymise(p as unknown as Record<string, unknown>);
-    return { patient_token: anon.patient_token, birth_year: anon.birth_year, gender: anon.gender };
-  });
+  const rows = await cohortRows(user, input);
 
   await auditService.record({
     organization_id: user.organization_id,
@@ -265,7 +346,14 @@ export const exportCohort = async (user: AuthUser, input: CohortExportInput) => 
     entity_type: 'cohort',
     entity_id: user.branch_id,
     description: `export cohort ${input.kind} (${input.format})`,
-    changes: { kind: input.kind, format: input.format, anonymised: true, patient_count: rows.length } as never,
+    changes: {
+      kind: input.kind,
+      format: input.format,
+      anonymised: true,
+      patient_count: new Set(rows.map((r) => r.patient_token)).size,
+      row_count: rows.length,
+      ...(input.exam_type ? { exam_type: input.exam_type } : {}),
+    } as never,
   });
 
   const payload = input.format === 'csv' ? toCsv(rows, { guardFormulas: true }) : rows;

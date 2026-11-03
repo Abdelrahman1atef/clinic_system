@@ -56,16 +56,41 @@ export const findPerioExamsForPatient = (patient_id: string) =>
     orderBy: { exam_date: 'asc' },
   });
 
+/** Audit F-004 (D20, MVP v1.61.5 section 10 X2): the cohort export rows - the patient is read only for the birth year, the sex and one stable token per file. */
+const COHORT_PATIENT = { select: { id: true, date_of_birth: true, gender: true } } as const;
+
+export const findCohortConditions = (organization_id: string, from: Date, to: Date) =>
+  prisma.toothCondition.findMany({
+    where: { diagnosed_at: { gte: from, lte: to }, tooth_record: { dental_chart: { patient: { branch: { organization_id } } } } },
+    include: { tooth_record: { select: { tooth_number: true, dental_chart: { select: { patient: COHORT_PATIENT } } } } },
+    orderBy: { diagnosed_at: 'asc' },
+  });
+
+export const findCohortProcedures = (organization_id: string, from: Date, to: Date) =>
+  prisma.toothProcedure.findMany({
+    where: { performed_at: { gte: from, lte: to }, deleted_at: null, tooth_record: { dental_chart: { patient: { branch: { organization_id } } } } },
+    include: { tooth_record: { select: { tooth_number: true, dental_chart: { select: { patient: COHORT_PATIENT } } } } },
+    orderBy: { performed_at: 'asc' },
+  });
+
+/** Completed periodontal exams dated inside the range, optionally of one type. */
+export const findCohortPerioExams = (organization_id: string, from: Date, to: Date, exam_type?: string) =>
+  prisma.perioExam.findMany({
+    where: {
+      deleted_at: null,
+      status: 'completed',
+      exam_date: { gte: from, lte: to },
+      branch: { organization_id },
+      ...(exam_type ? { exam_type: exam_type as never } : {}),
+    },
+    include: { patient: COHORT_PATIENT, teeth: { include: { sites: true } } },
+    orderBy: { exam_date: 'asc' },
+  });
+
 export const findPerioExamById = (id: string, organization_id: string) =>
   prisma.perioExam.findFirst({
     where: { id, branch: { organization_id } },
     include: { teeth: { include: { sites: true } } },
-  });
-
-export const findPatientsForCohort = (organization_id: string, from: Date, to: Date) =>
-  prisma.patient.findMany({
-    where: { branch: { organization_id }, created_at: { gte: from, lte: to } },
-    select: PATIENT_FULL_SELECT,
   });
 
 // ---- imports ---------------------------------------------------------------------------------

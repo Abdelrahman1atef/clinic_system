@@ -1,6 +1,6 @@
 import { body, query } from 'express-validator';
 import { enumIn, msg, uuidBody, uuidParam } from '../../shared/validation';
-import { REPORT_KINDS, REPORT_FORMATS, EXPORT_FORMATS, COHORT_KINDS, COHORT_FORMATS, BUSINESS_REPORT, PRINTABLE_TABS } from './clinical-exchange.constants';
+import { REPORT_KINDS, REPORT_FORMATS, EXPORT_FORMATS, COHORT_KINDS, COHORT_FORMATS, COHORT_EXAM_TYPES, BUSINESS_REPORT, PRINTABLE_TABS } from './clinical-exchange.constants';
 
 const isBusinessReport = body('kind').equals(BUSINESS_REPORT);
 const isPatientReport = body('kind').not().equals(BUSINESS_REPORT);
@@ -52,6 +52,7 @@ export const validateCohortExport = [
   body('from').isISO8601().withMessage(msg('validation.invalid_value', 'from')),
   body('to').isISO8601().withMessage(msg('validation.invalid_value', 'to')),
   body('format').isIn(COHORT_FORMATS as unknown as string[]).withMessage(msg('validation.invalid_value', 'format')),
+  body('exam_type').optional().isIn(COHORT_EXAM_TYPES as unknown as string[]).withMessage(msg('validation.invalid_value', 'exam_type')),
 ];
 
 export const validateImportPatientId = [uuidParam('id')];
