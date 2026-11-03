@@ -31,7 +31,7 @@ beforeAll(async () => {
   a = await seedOrgBranchAdmin();
   bOrganizationId = (await prisma.organization.create({ data: { name: 'Clinic B', slug: 'clinic-b' } })).id;
   patientOfA = (await prisma.patient.create({ data: { branch_id: a.branchId, patient_number: 'PA-P', first_name: 'A', last_name: 'Patient', phone: '+966500000012' } })).id;
-  invoiceOfA = (await prisma.invoice.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patientOfA, status: 'draft', subtotal: 0, total: 0, balance_due: 0 } as never })).id;
+  invoiceOfA = (await prisma.invoice.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patientOfA, created_by: a.userId, invoice_date: new Date(), status: 'draft', subtotal: 0, total: 0 } as never })).id;
 });
 afterAll(async () => {
   await app.$disconnect();
