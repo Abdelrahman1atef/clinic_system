@@ -92,6 +92,8 @@ export const getStatus = async (actor: Actor, now = new Date()) => {
 
 export const updateSettings = async (actor: Actor, input: Record<string, unknown>, meta: Meta) => {
   const before = await repo.findSettings(actor.organization_id);
+  // The insurer split waits for the owner's answer to Open decision A (T049-T051): a clinic cannot switch to a mode that would refuse every issue.
+  if (input.insurer_share_mode === 'split') throw new AppError(409, 'einvoicing.split_not_built');
   if (input.environment && before && input.environment !== before.environment) {
     if (await repo.findLiveUnit(actor.organization_id, before.environment as Environment)) throw new AppError(409, 'einvoicing.environment_locked');
     if (before.enabled) throw new AppError(409, 'einvoicing.switch_on');

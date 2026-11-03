@@ -58,6 +58,14 @@ describe('clinic e-invoicing: switching and the time before (063)', () => {
     expect((await api('put', ctx.ownerToken, 'einvoicing/emergency', { on: false, reason: 'Renewed' })).body.data.settings.emergency_phase1).toBe(false);
   });
 
+  it('the insurer split cannot be switched on before it is built: a clear refusal, and the mode stays patient-only', async () => {
+    const refused = await api('put', ctx.ownerToken, 'einvoicing/settings', { insurer_share_mode: 'split' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toMatch(/not available yet/i);
+    const status = await api('get', ctx.ownerToken, 'einvoicing/status');
+    expect(status.body.data.settings.insurer_share_mode).toBe('patient_only');
+  });
+
   it('no issued invoice is ever cancelled, with the switch on or off', async () => {
     const issued = await issueFor(app, ctx);
     expect((await api('post', ctx.accountant.token, `invoices/${issued.id}/cancel`, { reason: 'Mistake' })).status).toBe(409);
