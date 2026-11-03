@@ -598,16 +598,16 @@ const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string;
  * patient can no longer be resolved has no fee to wait for. 049 (MVP v1.47 §8 rule 22, §5 SR5 a): a fee never chosen is refused
  * with `setup_required` before anything is written — the desk cannot tell whether to collect.
  */
-export const checkInPaymentDue = async ({ appointment_id, actor, force = false, category }: CheckInPaymentQuery): Promise<boolean> => {
-  const settings = await settingsOrThrow(actor.organization_id);
+export const checkInPaymentDue = async ({ appointment_id, actor, force = false, category, tx }: CheckInPaymentQuery): Promise<boolean> => {
+  const settings = await settingsOrThrow(actor.organization_id, tx);
   // 046 (MVP v1.44 §8 rule 28): an arrival on another day (moved to today) pays first even when the clinic does not ask it.
   if (!settings.checkin_payment_required && !force) return false;
-  const apt = await repo.findAppointment(appointment_id, actor.organization_id);
+  const apt = await repo.findAppointment(appointment_id, actor.organization_id, tx);
   if (!apt) return false;
   const day = nowInZone(settings.timezone).date;
   // An early arrival (force) is checked in today: its booked date is moved in the same write.
   if (!force && isoDate(apt.date) !== day) return false;
-  const live = await repo.findLiveByAppointment(apt.id);
+  const live = await repo.findLiveByAppointment(apt.id, tx);
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
   let fee: number | null;
   try {
@@ -1872,9 +1872,9 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
  * differing terms only, as `{ before, after }`, for the refusal `invoice.vat_changed`. Inside the caller's transaction, under the lock.
  */
 const vatDrift = async (tx: repo.Tx, invoice: Awaited<ReturnType<typeof repo.findPlain>>, organization_id: string) => {
-  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id), repo.findItems(tx, invoice.id)]);
+  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id, tx), repo.findItems(tx, invoice.id)]);
   if (!patient) return null;
-  const country = await repo.branchCountry(patient.branch_id);
+  const country = await repo.branchCountry(patient.branch_id, tx);
   const serviceIds = items.map((i) => i.service_id).filter((id): id is string => !!id);
   const services = new Map((serviceIds.length ? await repo.findServicesTx(tx, serviceIds, organization_id) : []).map((s) => [s.id, s.vat_exempt]));
   const before: Record<string, unknown> = {};

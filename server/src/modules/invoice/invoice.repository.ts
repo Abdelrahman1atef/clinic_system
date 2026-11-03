@@ -350,8 +350,8 @@ export type BillingEncounter = Prisma.EncounterGetPayload<{ select: typeof ENCOU
  * 037 (MVP v1.33 §12 rule 28): an appointment as its check-in invoice needs it — status, day, patient, provider with their fees,
  * and its visit (the one not cancelled) when it started; `null` when it is not the organisation's.
  */
-export const findAppointment = (id: string, organization_id: string) =>
-  prisma.appointment.findFirst({
+export const findAppointment = (id: string, organization_id: string, tx?: Tx) =>
+  (tx ?? prisma).appointment.findFirst({
     where: { id, branch: { organization_id } },
     select: {
       id: true, status: true, date: true, branch_id: true, patient_id: true, provider_id: true,
@@ -421,8 +421,8 @@ export const findBillingStates = (encounter_ids: string[]) =>
     },
   });
 
-export const findPatient = (id: string, organization_id: string) =>
-  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });
+export const findPatient = (id: string, organization_id: string, tx?: Tx) =>
+  (tx ?? prisma).patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });
 
 /** Audit 2026-10-19 (AUD-14): `db` = the caller's transaction when it holds one (never a second pooled connection). */
 export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = prisma) =>
@@ -437,7 +437,7 @@ export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = pri
     },
   });
 
-export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
+export const branchCountry = async (branch_id: string, tx?: Tx) => (await (tx ?? prisma).branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
 
 /** The invoices a "billed elsewhere" read leaves out — one id or (052, a visit's own invoices) several. */
 export type ExceptInvoices = string | readonly string[] | undefined;
