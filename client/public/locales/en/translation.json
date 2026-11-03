@@ -881,6 +881,7 @@
   },
   "resources": {
     "organization": "Organization",
+    "einvoicing": "E-invoicing",
     "branches": "Branches",
     "users": "Users",
     "roles": "Roles",

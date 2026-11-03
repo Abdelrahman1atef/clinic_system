@@ -27,7 +27,6 @@ type Settings = NonNullable<Awaited<ReturnType<typeof repo.findSettings>>>;
 
 const aad = (organization_id: string, unitId: string, purpose: 'key' | 'compliance' | 'production') => `einvoice:${organization_id}:${unitId}:${purpose}`;
 
-/** The gateway an environment talks to. `sandbox` never reaches the network; production refuses it unless the pilot flag allows it (as the platform does). */
 /** The unit's production certificate and secret for the reporting run - the secret box is opened here, with the other secret reads (architecture test), never in the worker. */
 export const productionCredentialsOf = async (organization_id: string, unitId: string): Promise<UnitCredentials | null> => {
   const unit = await repo.findUnitSecrets(unitId, organization_id);
@@ -35,6 +34,7 @@ export const productionCredentialsOf = async (organization_id: string, unitId: s
   return { certificatePem: unit.production_certificate, secret: open(unit.production_secret_box as never, aad(organization_id, unit.id, 'production')) };
 };
 
+/** The gateway an environment talks to. `sandbox` never reaches the network; production refuses it unless the pilot flag allows it (as the platform does). */
 export const gatewayFor = (environment: Environment): ZatcaGateway => {
   if (environment === 'sandbox') {
     if (isProduction && !env.ALLOW_SANDBOX_EINVOICING) throw new AppError(409, 'einvoicing.sandbox_refused_in_production');

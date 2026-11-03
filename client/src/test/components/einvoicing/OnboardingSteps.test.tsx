@@ -66,7 +66,8 @@ describe('<OnboardingSteps>', () => {
     const handlers = show({ status: statusAt(3, unit('compliance')), checks: failed });
     expect(screen.getByText(/BR-KSA-12 seller address/)).toBeInTheDocument();
     expect(screen.getByText(/Some checks are not done yet/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Get production certificate' })).toBeDisabled();
+    // the production step is not offered while a check is open
+    expect(screen.queryByRole('button', { name: 'Get production certificate' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Run checks' }));
     expect(handlers.onChecks).toHaveBeenCalledTimes(1);
   });

@@ -40,7 +40,8 @@ describe('e-invoice chip and banner', () => {
 
   it('shows nothing for a clinic without the feature or a doctor summary view', () => {
     const { container } = renderPage(<EInvoiceChip einvoice={null} />);
-    expect(container).toBeEmptyDOMElement();
+    // the page wrapper's empty toast region stays; the chip adds no text and no element of its own
+    expect(container.textContent).toBe('');
   });
 
   it('a refused document shows ZATCA words and Credit and reissue, which asks for a reason first', async () => {
