@@ -29,6 +29,10 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
     const sara = await patient('P-COH-00001', 'Sara', '1990-03-04', 'female');
     const omar = await patient('P-COH-00002', 'Omar', '1975-11-20', 'male');
 
+    // A chart procedure comes from a visit or from an import (tooth_procedures_source_check); the test records them as imported.
+    const imported = await prisma.clinicalImport.create({
+      data: { patient_id: sara.id, branch_id: ctx.branchId, imported_by: doctor.id, file_name: 'cohort-test.json', format: 'fhir_r4', status: 'applied', items: [], applied_at: new Date() },
+    });
     // Chart: Sara - a caries on tooth 3 (Universal) in March 2026 and a filling in April 2026; Omar - a fracture on tooth 30 in 2024 (outside the range).
     const chartOf = async (patient_id: string, teeth: number[]) => {
       const chart = await prisma.dentalChart.create({ data: { patient_id } });
@@ -39,7 +43,7 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
     await prisma.toothCondition.create({ data: { tooth_record_id: saraTeeth[3].id, condition: 'caries', severity: 'moderate', status: 'active', diagnosed_at: new Date('2026-03-15T09:30:00Z') } });
     await prisma.toothCondition.create({ data: { tooth_record_id: omarTeeth[30].id, condition: 'fracture', severity: 'moderate', status: 'active', diagnosed_at: new Date('2024-06-10T09:30:00Z') } });
     await prisma.toothProcedure.create({
-      data: { tooth_record_id: saraTeeth[3].id, kind: 'filling', surfaces: ['O'], performed_at: new Date('2026-04-02T10:00:00Z') },
+      data: { tooth_record_id: saraTeeth[3].id, clinical_import_id: imported.id, kind: 'filling', surfaces: ['O'], performed_at: new Date('2026-04-02T10:00:00Z') },
     });
 
     // Perio: Sara - a completed initial exam (March 2026) and a completed maintenance exam (June 2026); Omar - a draft exam, never in a file.
@@ -115,15 +119,22 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
   describe('the range is read as the clinic days (Asia/Riyadh)', () => {
     const at = (iso: string) => new Date(iso);
     let toothRecordId: string;
+    let importId: string;
 
     beforeAll(async () => {
       const patient = await prisma.patient.create({
         data: { branch_id: ctx.branchId, patient_number: 'P-COH-00009', first_name: 'Range', last_name: 'Tester', phone: '+966500009009', date_of_birth: new Date('1985-05-05'), gender: 'male' },
       });
       const chart = await prisma.dentalChart.create({ data: { patient_id: patient.id } });
+      const doctor = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId } });
+      importId = (
+        await prisma.clinicalImport.create({
+          data: { patient_id: patient.id, branch_id: ctx.branchId, imported_by: doctor.id, file_name: 'range-test.json', format: 'fhir_r4', status: 'applied', items: [], applied_at: new Date() },
+        })
+      ).id;
       toothRecordId = (await prisma.toothRecord.create({ data: { dental_chart_id: chart.id, tooth_number: 8 } })).id;
       // Clinic days of February 2027 (UTC+3): 10 Feb 00:30 local = 9 Feb 21:30Z; 10 Feb 23:30 local = 10 Feb 20:30Z; 11 Feb 00:30 local = 10 Feb 21:30Z.
-      const procedure = (performed_at: string, surfaces: string[]) => prisma.toothProcedure.create({ data: { tooth_record_id: toothRecordId, kind: 'filling', surfaces, performed_at: at(performed_at) } });
+      const procedure = (performed_at: string, surfaces: string[]) => prisma.toothProcedure.create({ data: { tooth_record_id: toothRecordId, clinical_import_id: importId, kind: 'filling', surfaces, performed_at: at(performed_at) } });
       await procedure('2027-02-09T20:30:00Z', ['M']); // 9 Feb 23:30 local: the day before
       await procedure('2027-02-09T21:30:00Z', ['D']); // 10 Feb 00:30 local: the first minutes of the 10th
       await procedure('2027-02-10T20:30:00Z', ['B']); // 10 Feb 23:30 local: the last minutes of the 10th
@@ -141,7 +152,7 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
     });
 
     it('dates an event by its clinic month: 00:30 local on 1 March (28 February in UTC) is exported as March', async () => {
-      await prisma.toothProcedure.create({ data: { tooth_record_id: toothRecordId, kind: 'filling', surfaces: ['I'], performed_at: new Date('2027-02-28T21:30:00Z') } });
+      await prisma.toothProcedure.create({ data: { tooth_record_id: toothRecordId, clinical_import_id: importId, kind: 'filling', surfaces: ['I'], performed_at: new Date('2027-02-28T21:30:00Z') } });
       const rows = rowsOf(await cohort({ kind: 'chart', from: '2027-03-01', to: '2027-03-01' })).filter((r) => r.entry === 'procedure');
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ surfaces: ['I'], month: '2027-03' });
@@ -156,7 +167,7 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
     });
 
     it('from = to = the same day returns that day work (the page default is today to today)', async () => {
-      expect((await surfacesIn('2027-02-09', '2027-02-10')).length).toBe(4);
+      expect(await surfacesIn('2027-02-09', '2027-02-10')).toEqual(['B', 'D', 'M']); // L (00:30 local on the 11th) is the next day
       expect(await surfacesIn('2027-02-11', '2027-02-11')).toEqual(['L']);
     });
   });
