@@ -6,7 +6,7 @@ import * as appointmentsApi from '../../../api/appointments';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { makeApiError } from '../../mocks/api';
-import { addDays, localToday } from '../../../utils/date';
+import { addDays, formatDay, localToday } from '../../../utils/date';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../api/appointments')>()),
@@ -52,7 +52,7 @@ describe('<AppointmentDialog> — 046 reception decisions', () => {
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
     expect(appointmentsApi.checkIn).not.toHaveBeenCalled();
     const confirm = await screen.findByRole('dialog', { name: 'Please confirm' });
-    expect(confirm).toHaveTextContent(later);
+    expect(confirm).toHaveTextContent(formatDay(later, 'en')); // F-014: a date reads as every other date, never the ISO text
     expect(confirm).toHaveTextContent(/moves it to today/);
     await user.click(within(confirm).getByRole('button', { name: 'Check in today' }));
     await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1', { early: true }));
