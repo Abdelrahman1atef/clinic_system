@@ -6852,6 +6852,19 @@
       "reissue_help": "Credits everything that remains of this invoice and makes a new draft with the same lines, so a corrected invoice can be issued. An issued invoice is never cancelled.",
       "pending": "The e-invoice is waiting to be sent to ZATCA. It is sent automatically; you can keep working.",
       "reissued": "A credit note was issued and a new draft was created."
+    },
+    "filter_label": "E-invoice state",
+    "filter_all": "All e-invoice states",
+    "filter_states": {
+      "none": "No e-invoice",
+      "pending": "Waiting to send",
+      "reported": "Reported",
+      "cleared": "Cleared",
+      "rejected": "Refused"
+    },
+    "blockers": {
+      "buyer_id_chip": "ID needed for e-invoice",
+      "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment."
     }
   }
 }

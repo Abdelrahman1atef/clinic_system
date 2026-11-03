@@ -146,6 +146,8 @@ export interface InvoiceQuery {
   insurance_company_id?: string;
   encounter_id?: string;
   overdue?: boolean;
+  /** 063: `none | pending | reported | cleared | rejected`. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
   skip?: number;
   take?: number;
 }

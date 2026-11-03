@@ -174,7 +174,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
-  const payment = chips.feeMissing ?? chips.checkIn ?? chips.invoice ?? chips.billing;
+  const payment = chips.feeMissing ?? chips.einvoiceBlocker ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
   // The primary actions as icons and the rest under *More*. v1.52 (clinic feedback 2026-10-30): a past day keeps the card's
   // past-day actions (`useTodayActions` with `readOnly`) — *Open visit*, *Close visit*, *Patient file* — instead of none.
