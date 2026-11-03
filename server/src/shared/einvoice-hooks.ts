@@ -48,8 +48,6 @@ export interface EInvoiceSeller {
   vat_number: string | null;
   cr_number: string | null;
   address: { building: string; street: string; district: string; city: string; postal: string };
-  /** The clinic's time zone when the document was issued (IANA name): the print writes the issue time in it, from any device. */
-  timezone: string;
 }
 
 export interface EInvoiceHooks {

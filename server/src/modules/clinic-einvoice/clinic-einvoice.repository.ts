@@ -247,10 +247,6 @@ export const findRecipients = (organization_id: string, roles: readonly string[]
     orderBy: { created_at: 'asc' },
   });
 
-/** The clinic's time zone, read inside the issue transaction (it is kept on the document with the seller). */
-export const findOrganizationTimezoneTx = async (tx: Tx, organization_id: string): Promise<string> =>
-  (await tx.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } }))?.timezone ?? 'Asia/Riyadh';
-
 export const findOrganizationLocale = async (organization_id: string): Promise<string> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { locale: true } }))?.locale ?? 'ar';
 

@@ -19,7 +19,7 @@ describe('buildUbl', () => {
     expect(xml).toContain('<cbc:InvoiceTypeCode name="0200000">388</cbc:InvoiceTypeCode>');
     expect(xml).toContain('<cbc:ID>INV-2026-00007</cbc:ID>');
     expect(xml).toContain('<cbc:UUID>8d487816-70b8-4ade-a618-9d620b73814a</cbc:UUID>');
-    expect(xml).toContain('<cbc:IssueDate>2026-11-03</cbc:IssueDate><cbc:IssueTime>09:41:08</cbc:IssueTime>');
+    expect(xml).toContain('<cbc:IssueDate>2026-11-03</cbc:IssueDate><cbc:IssueTime>12:41:08</cbc:IssueTime>');
     expect(xml).toContain('<cac:AdditionalDocumentReference><cbc:ID>ICV</cbc:ID><cbc:UUID>12</cbc:UUID></cac:AdditionalDocumentReference>');
     expect(xml).toContain('<cbc:ID>PIH</cbc:ID><cac:Attachment><cbc:EmbeddedDocumentBinaryObject mimeCode="text/plain">NWZlY2Vi');
     expect(xml).toContain('<cbc:DocumentCurrencyCode>SAR</cbc:DocumentCurrencyCode>');

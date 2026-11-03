@@ -32,7 +32,7 @@ describe('clinic e-invoicing: the seller of a document is fixed at issue (063)',
     expect(before.documents).toHaveLength(1);
     expect(before.documents[0].seller).toEqual({
       name: TAX.legal_name, name_en: TAX.legal_name_en, vat_number: TAX.vat_number, cr_number: null,
-      address: { building: '1234', street: 'King Fahd Road', district: 'Olaya', city: 'Riyadh', postal: '12345' }, timezone: expect.any(String),
+      address: { building: '1234', street: 'King Fahd Road', district: 'Olaya', city: 'Riyadh', postal: '12345' },
     });
     // the snapshot is what the signed XML says
     const stored = await prisma.eInvoiceDocument.findFirstOrThrow({ where: { invoice_id: inv.id } });

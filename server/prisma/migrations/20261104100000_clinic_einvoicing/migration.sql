@@ -113,7 +113,7 @@ CREATE TABLE "einvoice_documents" (
     "warned_20h_at" TIMESTAMP(3),
     "warned_24h_at" TIMESTAMP(3),
     "environment" "EInvoiceEnvironment" NOT NULL,
-    -- the seller exactly as the signed XML and QR name it at issue (name, English name, VAT and CR number, address parts, the clinic's time zone): a reprint never follows later changes of the settings
+    -- the seller exactly as the signed XML and QR name it at issue (name, English name, VAT and CR number, address parts): a reprint never follows later changes of the settings
     "seller" JSONB NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,

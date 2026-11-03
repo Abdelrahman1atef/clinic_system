@@ -3,7 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
-import { INITIAL_PIH } from '../../src/shared/einvoicing';
+import { INITIAL_PIH, ksaStamp } from '../../src/shared/einvoicing';
 
 /**
  * 063 US2 (MVP v1.63 §12 rule 43; spec FR-007..FR-016, FR-025, SC-006): every invoice and credit note of an onboarded clinic gets a signed document in
@@ -77,7 +77,7 @@ describe('clinic e-invoicing: the issue flow (063)', () => {
       expect(docs[0].qr.length).toBeGreaterThan(100);
       expect((await prisma.invoice.findUniqueOrThrow({ where: { id: inv.id } })).einvoice_mode).toBe('phase2');
       // the document carries the invoice's issue instant, never a value a request could set (FR-025)
-      expect(docs[0].xml).toContain(`<cbc:IssueDate>${docs[0].issued_at.toISOString().slice(0, 10)}</cbc:IssueDate>`);
+      expect(docs[0].xml).toContain(`<cbc:IssueDate>${ksaStamp(docs[0].issued_at).date}</cbc:IssueDate><cbc:IssueTime>${ksaStamp(docs[0].issued_at).time}</cbc:IssueTime>`);
     });
 
     it('the next document takes the next place and names the previous hash', async () => {

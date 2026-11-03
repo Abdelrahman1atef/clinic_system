@@ -130,7 +130,6 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
   if (!material?.production_certificate) throw new AppError(409, 'einvoicing.certificate_not_valid');
   const privateKeyPem = open(material.private_key_box as never, `einvoice:${ctx.organization_id}:${material.id}:key`);
   const number = await numberOf(ctx);
-  const timezone = await repo.findOrganizationTimezoneTx(ctx.tx, ctx.organization_id);
 
   // The chain row, locked LAST: from here to COMMIT only document inserts and one unit update run (data-model.md, locking order).
   const chain = await repo.lockUnitChain(ctx.tx, material.id, ctx.organization_id);
@@ -142,7 +141,7 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
     const address = { street: c.settings.address_street ?? '', building: c.settings.address_building ?? '', district: c.settings.address_district ?? '', city: c.settings.address_city ?? '', postal: c.settings.address_postal ?? '' };
     const seller: UblParty = { name: c.settings.legal_name ?? '', vatNumber: c.settings.vat_number, crNumber: c.settings.cr_number, address };
     // The same seller, kept on the document: the print of this invoice or credit note reads it back, whatever the settings say later.
-    const snapshot: EInvoiceSeller = { name: seller.name, name_en: c.settings.legal_name_en, vat_number: c.settings.vat_number, cr_number: c.settings.cr_number, address, timezone };
+    const snapshot: EInvoiceSeller = { name: seller.name, name_en: c.settings.legal_name_en, vat_number: c.settings.vat_number, cr_number: c.settings.cr_number, address };
     const input: UblDocumentInput = {
       kind: ctx.kind,
       subtype: plan.subtype,

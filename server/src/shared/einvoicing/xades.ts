@@ -3,6 +3,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { C14nCanonicalization } from 'xml-crypto';
 import { X509 } from 'jsrsasign';
 import { encodeTlv } from './tlv';
+import { ksaStamp } from './ksa-time';
 
 /**
  * 063 (MVP v1.63 §12 rule 43; research R4 / R5): the document hash, the XAdES-BES signature block and the QR of a clinic e-invoice, following ZATCA's
@@ -144,7 +145,8 @@ export interface QrInput {
 
 /** Phase 1: tags 1-5. Phase 2 (simplified): tags 1-9, at most 700 Base64 characters (Security Features Standard 4.1). */
 export const qrOf = (input: QrInput): string => {
-  const basics = [input.sellerName, input.vatNumber, signingTimeText(input.issuedAt), input.total, input.vatTotal];
+  // Tag 3 is the XML's IssueDate and IssueTime (Saudi local time, no suffix), from the same function that writes them.
+  const basics = [input.sellerName, input.vatNumber, ksaStamp(input.issuedAt).timestamp, input.total, input.vatTotal];
   const values: (string | Buffer)[] = input.signed
     ? [...basics, Buffer.from(input.signed.hash, 'base64'), Buffer.from(input.signed.signature, 'base64'), input.signed.publicKeyDer, input.signed.certificateSignature]
     : basics;

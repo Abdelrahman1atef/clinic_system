@@ -5409,7 +5409,7 @@ model EInvoiceDocument {
   warned_20h_at     DateTime?
   warned_24h_at     DateTime?
   environment       EInvoiceEnvironment
-  /// The seller as the signed document names it at issue (name, name_en, vat_number, cr_number, address parts, timezone) - the print reads this, never the live settings.
+  /// The seller as the signed document names it at issue (name, name_en, vat_number, cr_number, address parts) - the print reads this, never the live settings.
   seller            Json
   created_at        DateTime          @default(now())
   updated_at        DateTime          @updatedAt

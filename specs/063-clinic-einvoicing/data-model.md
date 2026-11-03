@@ -84,7 +84,7 @@ No secret is stored here.
 | `zatca_message` | text null | ZATCA's last answer (reason on rejection); no secret |
 | `warned_20h_at`, `warned_24h_at` | timestamptz null | once-per-episode notice marks |
 | `environment` | `EInvoiceEnvironment` | copied; sandbox documents are test documents |
-| `seller` | jsonb | the seller exactly as the signed XML and QR name it at issue: `name`, `name_en`, `vat_number`, `cr_number`, `address` parts, and the clinic's `timezone`. Immutable like the XML; the print of an invoice or credit note reads it back, so a reprint matches the signed document after the clinic changes its details. A credit note's document has its own |
+| `seller` | jsonb | the seller exactly as the signed XML and QR name it at issue: `name`, `name_en`, `vat_number`, `cr_number`, and `address` parts. Immutable like the XML; the print of an invoice or credit note reads it back, so a reprint matches the signed document after the clinic changes its details. A credit note's document has its own |
 
 Constraints: one live document per `(invoice_id, buyer_kind)` and per `(credit_note_id, buyer_kind)`; **no route or job deletes a document** (only the clinic's own deletion, per the data lifecycle, removes them — so there is deliberately no delete trigger); a document is never updated except status / attempts / answers / next time / `cleared_xml` / `cleared_qr` (no column of the generated, signed content changes after insert — enforced by a trigger like the immutability guard the audit log already uses). Indexes: `(organization_id, status, first_pending_at)`, `(organization_id, invoice_id)`, `(unit_id, icv)` unique, `(status, next_attempt_at)` for the worker.
 

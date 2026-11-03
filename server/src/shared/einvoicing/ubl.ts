@@ -7,6 +7,7 @@
  * `cac:AdditionalDocumentReference` with ID `QR` and `cac:Signature` are removed, so the unsigned document and the final one must differ only by those
  * elements and not by any stray text node. `buildUbl(doc, {})` is what gets hashed; `buildUbl(doc, { extensions, qr })` is what is stored and reported.
  */
+import { ksaStamp } from './ksa-time';
 
 /** `debit_note` (383) exists only for the compliance-check documents ZATCA asks for (spec Open decision C): the clinic issues none. */
 export type UblKind = 'invoice' | 'credit_note' | 'debit_note';
@@ -141,9 +142,8 @@ const taxCategory = (category: TaxCategory, rate: string, exemption?: { code?: s
 export const transactionCode = (subtype: UblSubtype): string => `${subtype}00000`;
 
 export const buildUbl = (doc: UblDocumentInput, assembly: UblAssembly = {}): string => {
-  const issued = doc.issuedAt.toISOString();
-  const issueDate = issued.slice(0, 10);
-  const issueTime = issued.slice(11, 19);
+  // Saudi local date and time, no suffix (research R11); the QR's timestamp is built from the same function.
+  const { date: issueDate, time: issueTime } = ksaStamp(doc.issuedAt);
   const typeCode = doc.kind === 'credit_note' ? '381' : doc.kind === 'debit_note' ? '383' : '388';
   const isNote = doc.kind !== 'invoice';
 

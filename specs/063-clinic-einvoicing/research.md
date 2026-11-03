@@ -25,7 +25,7 @@ Sources are ZATCA's own documents read on 2026-11-03 (text copies in the session
 - **Key curve**: SEC's text we extracted says "ECDSA"; community SDKs and the compliance API use secp256k1 and the platform's existing sandbox already uses secp256k1 (`chain.ts`). Confirm against the SDK's `CSR` command output during the simulation walk.
 
 ### R5 — QR
-- **Decision**: Phase 2 QR = existing `encodeTlv([seller, vat, time, total, vat_total, hash, signature, public_key, stamp])`, with tag 9 = the certificate's own signature (the ECDSA signature of the cryptographic stamp issued by ZATCA's technical CA, taken from the X.509 certificate) for simplified documents; Phase 1 QR = tags 1–5 only. Timestamp ISO-8601 UTC without milliseconds (SEC example `2022-02-21T12:13:57Z`). Length ≤ 700 Base64 characters (SEC §4.1) — checked by a test.
+- **Decision**: Phase 2 QR = existing `encodeTlv([seller, vat, time, total, vat_total, hash, signature, public_key, stamp])`, with tag 9 = the certificate's own signature (the ECDSA signature of the cryptographic stamp issued by ZATCA's technical CA, taken from the X.509 certificate) for simplified documents; Phase 1 QR = tags 1–5 only. Timestamp = the XML's IssueDate and IssueTime in Saudi local time, `YYYY-MM-DDTHH:mm:ss` with no suffix (R11 - this replaces the first draft's UTC with `Z`). Length ≤ 700 Base64 characters (SEC §4.1) — checked by a test.
 - **Why**: SEC Table 3. The sandbox already puts a sandbox stamp in tag 9; real units use the certificate.
 - **Printing**: the vector QR component `reports/qr.ts` (already used for platform invoices) draws it; no image data from outside.
 
@@ -54,6 +54,13 @@ Sources are ZATCA's own documents read on 2026-11-03 (text copies in the session
 3. The State-bears-VAT mechanism (ZATCA healthcare guide) and whether the insurer's share of a citizen's visit is zero-rated — a tax adviser question (Open decision A).
 4. Endpoint paths, headers and CSID lifetimes against the simulation portal's own API documentation.
 5. C14N proof (R4) and the secp256k1 / certificate-chain details with the SDK's sample XML.
+6. The XAdES `SigningTime` is kept as UTC with `Z` (R11) - confirm on the Fatoora simulation walk that ZATCA accepts it next to a Saudi-local IssueTime.
+
+### R11 — Date and time of a document: Saudi local time, no suffix (planner decision, 2026-11-04)
+- **Decision**: `IssueDate` (BT-2), `IssueTime` (KSA-25) and the QR's tag 3 are written in **Asia/Riyadh** (UTC+3, no daylight saving, never the clinic's own zone), with **no suffix**. One function, `ksaStamp` in `shared/einvoicing/ksa-time.ts`, yields the date, the time and the joined timestamp; the XML and the QR both read it, so the QR's timestamp equals the XML text exactly. The printed invoice shows the same Saudi value (print = XML = QR). The XAdES `SigningTime` stays UTC with `Z`. The platform's own subscription invoices use `chain.ts`, not this builder, and are unchanged.
+- **Why**: ZATCA accepts KSA-25 as `hh:mm:ss` for a time in Saudi local time or `hh:mm:ssZ` for UTC; the first draft wrote UTC **without** `Z`, the one wrong form (a reader takes it as local, three hours early). Keeping UTC with `Z` would still date an invoice issued at 01:30 Riyadh on 1 November as 31 October, a wrong calendar date and possibly the wrong VAT period; Saudi local time agrees with the clinic's books (the organisation's local day, MVP §12 I37) and with the SDK samples. Both forum sources are secondary, to be confirmed in the SDK (R10, item 6).
+- **Sources** (ZATCA developer forum, moderator replies): https://zatca1.discourse.group/t/signingtime-correct-timezone/4391 and https://zatca1.discourse.group/t/clarification-request-on-qr-code-timestamp-warning-in-b2c-e-invoice-validation/7651
+- **Immutability**: stored documents are never rebuilt. `verifyOwnDocument` reads the stored XML; no code path re-creates a document from its data.
 
 ## Findings about the codebase that shape the plan
 

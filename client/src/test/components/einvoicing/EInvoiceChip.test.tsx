@@ -9,7 +9,7 @@ import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 
 const SELLER: InvoiceEInvoice['documents'][number]['seller'] = {
-  name: 'Test Clinic', name_en: null, vat_number: '399999999900003', cr_number: null, address: { building: '1', street: 's', district: 'd', city: 'Riyadh', postal: '12345' }, timezone: 'Asia/Riyadh',
+  name: 'Test Clinic', name_en: null, vat_number: '399999999900003', cr_number: null, address: { building: '1', street: 's', district: 'd', city: 'Riyadh', postal: '12345' },
 };
 const doc = (status: InvoiceEInvoice['documents'][number]['status'], extra: Partial<InvoiceEInvoice['documents'][number]> = {}): InvoiceEInvoice['documents'][number] => ({
   id: `d-${status}`, credit_note_id: null, kind: 'invoice', buyer_kind: 'patient', doc_type: 'simplified', status, qr: 'QR', test: false, zatca_message: null, issued_at: '2026-11-03T09:41:08.000Z', seller: SELLER, ...extra,

@@ -22,3 +22,4 @@ export type { CsrInput, CsrEnvironment, KeyAndCsr } from './csr';
 export { GatewayRejection } from './provider';
 export type { ZatcaGateway, UnitCredentials, IssuedCertificate, ProductionCertificate, ComplianceResult, GatewayAnswer, UnitInvoiceTypes } from './provider';
 export { zatcaGateway } from './zatca-gateway';
+export { KSA_TIME_ZONE, ksaStamp } from './ksa-time';

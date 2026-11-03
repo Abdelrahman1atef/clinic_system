@@ -82,7 +82,7 @@ describe('xades', () => {
     expect([...tags.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(tags.get(1)!.toString('utf8')).toBe('Clinica Dental');
     expect(tags.get(2)!.toString('utf8')).toBe('399999999900003');
-    expect(tags.get(3)!.toString('utf8')).toBe('2026-11-03T09:41:08Z');
+    expect(tags.get(3)!.toString('utf8')).toBe('2026-11-03T12:41:08');
     expect(tags.get(4)!.toString('utf8')).toBe('115.00');
     expect(tags.get(5)!.toString('utf8')).toBe('15.00');
     expect(tags.get(6)!.toString('base64')).toBe(hash);

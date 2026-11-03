@@ -96,8 +96,6 @@ export interface EInvoiceSeller {
   vat_number: string | null;
   cr_number: string | null;
   address: { building: string; street: string; district: string; city: string; postal: string };
-  /** The clinic's time zone when the document was issued (IANA name): the issue time is printed in it from any device. */
-  timezone: string;
 }
 
 /** What an invoice answer shows of its documents (no XML). */
