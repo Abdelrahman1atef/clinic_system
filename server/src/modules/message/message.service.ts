@@ -408,13 +408,14 @@ const withMonthlyAllowance = async <T>(organization_id: string, channel: Message
     organization_id,
     { source: 'manual', channelSource: await channelSourceOf(organization_id, channel) },
     now,
-    async (verdict) => (verdict.decision === 'refuse' ? { refused: verdict } : { created: await create() })
+    async (verdict): Promise<{ kind: 'refused'; used: number; allowed: number | null } | { kind: 'created'; value: T }> =>
+      verdict.decision === 'refuse' ? { kind: 'refused', used: verdict.used, allowed: verdict.allowed } : { kind: 'created', value: await create() }
   );
-  if ('refused' in outcome) {
+  if (outcome.kind === 'refused') {
     await limitService.checkThresholds(organization_id, ['messages_per_month'], now);
-    throw limitService.messageLimitReached(outcome.refused.used, outcome.refused.allowed as number);
+    throw limitService.messageLimitReached(outcome.used, outcome.allowed as number);
   }
-  return outcome.created;
+  return outcome.value;
 };
 
 /** Research R14: a manual send or a resend is recorded as a `message` create — where it went, never its text. */
@@ -893,40 +894,41 @@ const queueCampaignMessageIn = async (input: CampaignMessageInput, now: Date = n
   const text = await renderCampaignText(patient, input.channel, part, language, now);
   const dedup_key = campaignDedupKey(patient.id, zonedDateTime(now, patient.branch.organization.timezone).date);
   // E1 (C6-14): the allowance is decided and the row inserted under one lock; a campaign at the cap holds instead of excluding anyone.
+  const { id: patientId, branch_id: branchId } = patient;
+  const to = recipient.recipient;
   return limitService.withMessageAllowance(
     input.organization_id,
     { source: 'campaign', channelSource: await channelSourceOf(input.organization_id, input.channel) },
     now,
-    async (verdict): Promise<CampaignMessageResult> => (verdict.decision === 'refuse' ? { status: 'held' } : insertCampaignMessage())
+    async (verdict): Promise<CampaignMessageResult> => {
+      if (verdict.decision === 'refuse') return { status: 'held' };
+      try {
+        const row = await messageRepository.create({
+          branch_id: branchId,
+          patient_id: patientId,
+          campaign_id: input.campaign_id,
+          template_id: part.template_id,
+          template_type: 'marketing',
+          sent_by: input.sent_by,
+          trigger: null,
+          dedup_key,
+          channel: input.channel,
+          recipient: to,
+          subject: text.subject?.slice(0, SUBJECT_LIMIT) ?? null,
+          body: fitted(text, bodyLimit(input.channel)),
+          status: 'queued',
+          language,
+          template_params: text.params,
+        });
+        return { status: 'queued', message_id: row.id };
+      } catch (err) {
+        if (!messageRepository.isDuplicateKey(err)) throw err;
+        const existing = await messageRepository.findByDedupKey(dedup_key);
+        if (existing && existing.campaign_id === input.campaign_id && existing.patient_id === patientId) return { status: 'queued', message_id: existing.id };
+        return excluded('already_contacted_today');
+      }
+    }
   );
-
-  async function insertCampaignMessage(): Promise<CampaignMessageResult> {
-  try {
-    const row = await messageRepository.create({
-      branch_id: patient.branch_id,
-      patient_id: patient.id,
-      campaign_id: input.campaign_id,
-      template_id: part.template_id,
-      template_type: 'marketing',
-      sent_by: input.sent_by,
-      trigger: null,
-      dedup_key,
-      channel: input.channel,
-      recipient: recipient.recipient,
-      subject: text.subject?.slice(0, SUBJECT_LIMIT) ?? null,
-      body: fitted(text, bodyLimit(input.channel)),
-      status: 'queued',
-      language,
-      template_params: text.params,
-    });
-    return { status: 'queued', message_id: row.id };
-  } catch (err) {
-    if (!messageRepository.isDuplicateKey(err)) throw err;
-    const existing = await messageRepository.findByDedupKey(dedup_key);
-    if (existing && existing.campaign_id === input.campaign_id && existing.patient_id === patient.id) return { status: 'queued', message_id: existing.id };
-    return excluded('already_contacted_today');
-  }
-  }
 };
 
 /**
