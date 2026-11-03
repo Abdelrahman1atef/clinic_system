@@ -1,24 +1,45 @@
-// Audit follow-up F1 (MVP v1.26 §26 G14–G26, §6 rule 25; specs/031-public-site-onboarding): a clinic signs itself up, end
-// to end against the real built images, in English — the public site's pricing page offers the trial, the app's /signup form
-// is filled in (its proof-of-work puzzle is solved by the page itself), the e-mailed link opens, the trial clinic and its Owner
-// exist, the Owner sets the second factor up, sees the *Finish setting up your clinic* checklist, and the first clinic cannot
-// see what the new one holds.
+// Audit follow-up F2 (MVP v1.26 §26 G14–G26, §6 rule 25; specs/031-public-site-onboarding): a clinic signs itself up, end
+// to end against the real built images, in English — the public site's pricing page offers the trial (its link leads to the
+// app host this stack serves), the app's /signup form is filled in (its proof-of-work puzzle is solved by the page itself), the
+// verification e-mail arrives at the stack's mail sink (Mailpit, compose.e2e.yaml — the real SMTP path of shared/mailer.ts), its
+// link opens, the trial clinic and its Owner exist, the Owner sets the second factor up, sees the *Finish setting up your clinic*
+// checklist, a used link says it was already used, and the first clinic cannot see what the new one holds.
 //
-// The e-mailed link: the API never writes an e-mail's text to its log (029 FR-015 — `mail.not_configured` carries the template
-// kind and the length only) and the database holds only the SHA-256 of the token, so the real link cannot be read back. The
-// spec therefore replaces the pending sign-up's token hash with the hash of a token it chose — exactly what a mailed link
-// would carry — and opens `/signup/verify?token=…` as the mail would. The verify route itself runs unchanged.
-//
-// Creates a second organisation (the Owner's own clinic stays untouched). Runs last: see the `signup` project note in the report.
-import crypto from 'node:crypto';
+// Creates a second organisation (the Owner's own clinic stays untouched). Runs last: the `signup` project of playwright.config.ts.
 import { test, expect } from './helpers/fixtures';
 import { freshCode, signIn, signOut } from './helpers/sign-in';
 import { psql } from './helpers/cli';
 import { t } from './helpers/i18n';
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 
 const SITE_URL = (process.env.E2E_SITE_URL ?? 'http://site.localhost').replace(/\/$/, '');
+/** The mail sink's HTTP API (compose.e2e.yaml publishes it on the loopback). */
+const MAIL_URL = (process.env.E2E_MAIL_URL ?? 'http://127.0.0.1:8025').replace(/\/$/, '');
 const PASSWORD = 'Signup-E2e-9Zq!x';
+
+interface SinkMessage {
+  ID: string;
+  Subject: string;
+}
+
+/** The newest e-mail the sink holds for an address, once it has arrived (the API sends it in the background of the sign-up request). */
+async function mailTo(request: APIRequestContext, address: string): Promise<{ subject: string; text: string }> {
+  let found: SinkMessage | undefined;
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`${MAIL_URL}/api/v1/search?query=${encodeURIComponent(`to:${address}`)}`);
+        if (!res.ok()) return 0;
+        const body = (await res.json()) as { messages?: SinkMessage[] };
+        found = body.messages?.[0];
+        return body.messages?.length ?? 0;
+      },
+      { timeout: 45_000, message: `an e-mail for ${address} in the mail sink at ${MAIL_URL}` }
+    )
+    .toBeGreaterThan(0);
+  const message = await (await request.get(`${MAIL_URL}/api/v1/message/${(found as SinkMessage).ID}`)).json();
+  return { subject: String((message as { Subject?: string }).Subject ?? ''), text: String((message as { Text?: string }).Text ?? '') };
+}
 
 /** The second factor every new Owner sets up before the session opens — the same steps as the sign-in helper's set-up branch. */
 async function setUpSecondFactor(page: Page, email: string) {
@@ -38,11 +59,10 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
   const owner = { first: 'Salma', last: 'Nasser', email: `owner-${run}@signup-e2e.test` };
   const clinicName = `Signup E2E Clinic ${run}`;
   const patient = { first: 'Zainab', last: `Newclinic${run}`, phone: '0507778899' };
-  // The token the "e-mail" carries: URL-safe, 20–200 characters (the verify route's own check).
-  const token = `e2e-${crypto.randomBytes(24).toString('base64url')}`;
-  let signupHref = '';
+  let signupQuery = '';
+  let verifyPath = '';
 
-  await test.step('the public site offers the free trial on its pricing page', async () => {
+  await test.step('the public site offers the free trial, and its link leads to the app host sign-up form', async () => {
     // A context of its own: the public site is another origin with its own CSP and nothing to do with the clinic session.
     const context = await browser.newContext();
     const site = await context.newPage();
@@ -50,21 +70,18 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     await expect(site).toHaveTitle(/Pricing/);
     const start = site.locator('a[href*="/signup?"]').first();
     await expect(start).toBeVisible();
-    signupHref = (await start.getAttribute('href')) ?? '';
-    expect(signupHref).toMatch(/\/signup\?(.*&)?lang=en/);
+    // The link is the one the stack serves (compose.e2e.yaml sets PUBLIC_APP_URL): clicking it reaches the app's own form.
+    await start.click();
+    await site.waitForURL(/^http:\/\/localhost\/signup\?/);
+    await expect(site.locator('input[name="clinic_name"]')).toBeVisible();
+    signupQuery = new URL(site.url()).search;
+    expect(signupQuery).toMatch(/lang=en/);
     await context.close();
   });
 
-  await test.step('the trial link lands on the app host sign-up form', async () => {
-    // The built site's trial link points at the address baked into the image (https://localhost — not served by the e2e stack),
-    // so the visit goes to the app host directly with the same query the site hands over.
-    const query = new URL(signupHref, 'http://localhost').search;
-    await page.goto(`/signup${query || '?lang=en'}`);
-    await expect(page.locator('input[name="clinic_name"]')).toBeVisible();
+  await test.step('the form on the app host: fill it in and submit — the page asks for the e-mailed link', async () => {
+    await page.goto(`/signup${signupQuery}`);
     await expect(page.getByRole('heading', { name: t('en', 'signup.title') })).toBeVisible();
-  });
-
-  await test.step('fill the form and submit — the page asks for the e-mailed link', async () => {
     await page.locator('input[name="clinic_name"]').fill(clinicName);
     await page.locator('input[name="first_name"]').fill(owner.first);
     await page.locator('input[name="last_name"]').fill(owner.last);
@@ -82,19 +99,21 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     await expect(page.getByText(t('en', 'signup.check_body', { email: owner.email }))).toBeVisible();
   });
 
-  await test.step('a pending sign-up exists and the clinic does not yet', async () => {
+  await test.step('the verification e-mail reaches the mail sink, and the clinic does not exist yet', async () => {
+    const mail = await mailTo(page.request, owner.email);
+    expect(mail.subject).toBe(t('en', 'mail.signup_subject'));
+    // The link on the app host the mail is built for (CLIENT_URL), carrying the token the API stored the hash of.
+    const link = /(https?:\/\/[^\s"<>]+\/signup\/verify\?token=[A-Za-z0-9_-]{20,200})/.exec(mail.text);
+    expect(link, `a verification link in the e-mail text: ${mail.text.slice(0, 200)}`).not.toBeNull();
+    const url = new URL((link as RegExpExecArray)[1]);
+    expect(url.origin).toBe('http://localhost');
+    verifyPath = `${url.pathname}${url.search}`;
     expect(psql(`select count(*) from pending_signups where email_normalized = '${owner.email}'`).trim()).toBe('1');
     expect(psql(`select count(*) from users where email = '${owner.email}'`).trim()).toBe('0');
-    // Stand in for the mail: the link's token, stored the way the API stores it (SHA-256, hex).
-    const swapped = psql(
-      `with u as (update pending_signups set token_hash = encode(sha256('${token}'::bytea), 'hex') ` +
-        `where email_normalized = '${owner.email}' returning 1) select count(*) from u`,
-    );
-    expect(swapped.trim()).toBe('1');
   });
 
   await test.step('open the link: the trial clinic is created and the new Owner sets the second factor up', async () => {
-    await page.goto(`/signup/verify?token=${token}`);
+    await page.goto(verifyPath);
     await setUpSecondFactor(page, owner.email);
     await page.waitForURL(/\/dashboard/);
     expect(psql(`select o.status from organizations o join users u on u.organization_id = o.id where u.email = '${owner.email}'`).trim()).toBe('trialing');
@@ -123,10 +142,14 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     expect(psql(`select count(*) from patients where last_name = '${patient.last}'`).trim()).toBe('1');
   });
 
-  await test.step('sign out; the same link used again says the clinic already exists', async () => {
+  await test.step('sign out; the same link used again says it was already used and offers sign-in', async () => {
     await signOut(page);
-    await page.goto(`/signup/verify?token=${token}`);
-    await expect(page.getByText(t('en', 'signup.ready_body'))).toBeVisible();
+    await page.goto(verifyPath);
+    await expect(page.getByRole('heading', { name: t('en', 'signup.used_title') })).toBeVisible();
+    await expect(page.getByText(t('en', 'signup.used_body'))).toBeVisible();
+    // Never "your clinic is ready" to someone who is not signed in.
+    await expect(page.getByText('Your clinic is ready')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: t('en', 'login.sign_in') })).toHaveAttribute('href', '/login');
   });
 
   await test.step('the first clinic, another organisation, does not see the new clinic\'s patient', async () => {

@@ -18,8 +18,26 @@
 # - 044: the public site on plain HTTP too (`http://site.localhost`). Its default `localhost:8443` made Caddy add an
 #   automatic HTTP→HTTPS redirect for every `localhost` request on port 80 — the clinic app's `/health/ready` answered
 #   308 to https://localhost:8443 and the stack never became ready (broken since 031).
+#
+# - F2 (planner 2026-11-03): the public site's trial link points at the app host THIS stack serves. The image bakes `https://localhost`
+#   (a build argument); `PUBLIC_APP_URL` is read again at run time (D3 P5), so the link a visitor clicks is the one that works here.
+#
+# - F2: a mail sink. The platform's e-mails (sign-up verification, password reset, invitations) go through shared/mailer.ts over SMTP; the
+#   `log` channel provider only governs patient messages. Mailpit takes them on 1025 (no TLS, so `SMTP_REQUIRE_TLS=false` in the e2e .env) and
+#   serves them over HTTP on 127.0.0.1:8025 - a spec reads the verification link from there, through the real e-mail path.
 services:
   web:
     environment:
       SITE_ADDRESS: ':80'
       PUBLIC_SITE_ADDRESS: 'http://site.localhost'
+      PUBLIC_APP_URL: 'http://localhost'
+
+  mailpit:
+    image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    environment:
+      MP_MAX_MESSAGES: '500'
+      MP_SMTP_AUTH_ACCEPT_ANY: '1'
+      MP_SMTP_AUTH_ALLOW_INSECURE: '1'
+    ports:
+      - '127.0.0.1:8025:8025'
+    restart: 'no'

@@ -212,6 +212,11 @@ export default async function globalSetup() {
     WHATSAPP_PROVIDER: 'log',
     SMS_PROVIDER: 'log',
     EMAIL_PROVIDER: 'log',
+    // F2: the platform's own e-mails (sign-up verification, reset, invitations) go to the Mailpit sink of compose.e2e.yaml.
+    SMTP_HOST: 'mailpit',
+    SMTP_PORT: '1025',
+    SMTP_REQUIRE_TLS: 'false',
+    EMAIL_FROM: 'no-reply@e2e.clinic.test',
     CAMPAIGN_RATE_PER_MINUTE: '600',
 
     LOG_LEVEL: 'info',
@@ -249,7 +254,7 @@ export default async function globalSetup() {
   // --build` races two builders tagging the same name at once (buildx: "image … already exists"). Building
   // `api` once first avoids the race; `web`'s build is independent.
   compose(['build', 'api', 'web']);
-  compose(['up', '-d', 'postgres', 'redis', 'minio', 'migrate', 'api', 'web']);
+  compose(['up', '-d', 'postgres', 'redis', 'minio', 'mailpit', 'migrate', 'api', 'web']);
 
   // The bucket must exist before the api's own readiness check (which probes storage) can ever pass.
   await ensureBucket();
