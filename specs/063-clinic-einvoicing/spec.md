@@ -60,7 +60,7 @@ When an invoice (or credit note) is issued in an onboarded clinic, the system bu
 3. **Given** a Saudi citizen covered by the state (the clinic's citizen exemption), **When** the invoice is issued, **Then** the document is zero-rated with the healthcare exemption reason and carries the patient's national ID, and the patient pays no VAT exactly as today.
 4. **Given** a non-citizen patient, **When** the invoice is issued, **Then** the document carries the clinic's VAT rate on every taxable line.
 5. **Given** a credit note on an issued invoice, **When** it is created, **Then** its document references the original invoice's number and carries the reason, takes the next chain place and has its own QR.
-6. **Given** a clinic that is not onboarded or has the switch off, **When** an invoice is issued, **Then** it is issued as before in Phase 1 form (ordinary invoice with the basic seller / date / total / VAT QR), nothing is signed or reported, and nothing about the issue flow changes.
+6. **Given** a clinic that is not onboarded or has the switch off, **When** an invoice is issued, **Then** it is issued as before; if the clinic has entered its VAT number the print carries the Phase 1 QR (basic seller / date / total / VAT), otherwise the print is unchanged; nothing is signed or reported and nothing about the issue flow changes.
 7. **Given** any issued invoice in an e-invoicing clinic, **When** a user tries to cancel it, **Then** the system refuses and points to *Credit note* (a draft can still be cancelled).
 
 ---
@@ -159,7 +159,7 @@ E-invoicing is a per-clinic switch, off by default. Turning it on needs an onboa
 - **FR-009**: Each document MUST be a UBL 2.1 XML invoice or credit note in the form ZATCA's XML Implementation Standard requires, signed with the clinic's production certificate, with the chain place and the previous hash inside the XML.
 - **FR-010**: The system MUST keep one single chain per solution unit: consecutive numbers, each document carrying the previous document's hash, the first carrying ZATCA's defined initial value; there MUST be no second sequence and no way for any user to edit a stamped document.
 - **FR-011**: Taking a chain place and creating the document MUST happen in the same transaction as issuing the invoice or credit note (so a clinic invoice is never issued without its document in an e-invoicing clinic, and never the reverse), under a lock that serialises concurrent issues.
-- **FR-012**: The printed invoice, the invoice PDF and the credit note MUST show the Phase 2 QR (nine TLV fields, Base64, within ZATCA's length limit) for documents of an onboarded clinic and the Phase 1 QR (basic fields) otherwise.
+- **FR-012**: The printed invoice, the invoice PDF and the credit note MUST show the Phase 2 QR (nine TLV fields, Base64, within ZATCA's length limit) for documents of an onboarded clinic. A clinic that has entered its VAT number but has no signed document for an invoice (before onboarding, switch off, emergency) prints the Phase 1 QR (basic fields); a clinic that has not entered its e-invoicing settings prints exactly what it prints today.
 - **FR-013**: Each line MUST carry a tax category and, where the category requires it, an exemption reason: standard-rated lines at the clinic's VAT rate; lines for a Saudi citizen covered by the clinic's citizen exemption as zero-rated with the private-healthcare-to-citizen reason and the patient's national ID on the document; any other exempt service line follows the rule decided in the plan (see Assumptions).
 - **FR-014**: A credit note's document MUST reference the original invoice's document and carry the credit note's reason; credit notes follow the type of the invoice they credit.
 - **FR-015**: The document's amounts MUST equal the clinic invoice's amounts exactly; if they differ the issue MUST be refused with a message naming the difference.
@@ -204,7 +204,7 @@ E-invoicing is a per-clinic switch, off by default. Turning it on needs an onboa
 - **SC-003**: The chain of every clinic has no gap and no duplicate across 1,000 invoices issued by concurrent users in the tests.
 - **SC-004**: Every document is reported or, when ZATCA cannot be reached, is visibly pending with a warning before its 24th hour; no document is silently stuck.
 - **SC-005**: The time to issue and print an invoice in an e-invoicing clinic is within 10 % of the time without the feature, and is unaffected when ZATCA is down.
-- **SC-006**: A clinic that has not turned the feature on sees no change at all in billing, printing, reports or speed.
+- **SC-006**: A clinic that has not entered its e-invoicing settings sees no change at all in billing, printing, reports or speed.
 - **SC-007**: No secret (private key, certificate secret, one-time code) appears in any response, log line, audit entry, export or backup readable by staff, in any test.
 - **SC-008**: An issued invoice cannot be cancelled or edited by any role in an e-invoicing clinic; every correction in the tests goes through a credit note.
 
