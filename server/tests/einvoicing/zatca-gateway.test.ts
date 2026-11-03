@@ -82,6 +82,17 @@ describe('real ZATCA gateway client', () => {
     expect((await gateway.report('<x/>', 'h', 'u', c)).status).toBe('duplicate');
     next = { status: 400, body: { validationResults: { errorMessages: [{ message: 'BR-KSA-12 seller address' }] } } };
     expect(await gateway.report('<x/>', 'h', 'u', c)).toMatchObject({ status: 'rejected', message: 'BR-KSA-12 seller address' });
+    // review finding: only a 400 condemns a document; refused credentials are their own answer, anything else is retried later
+    for (const status of [401, 403]) {
+      next = { status, body: { message: 'Invalid credentials' } };
+      expect(await gateway.report('<x/>', 'h', 'u', c)).toMatchObject({ status: 'unauthorized', message: 'Invalid credentials' });
+      expect(await gateway.clear('<x/>', 'h', 'u', c)).toMatchObject({ status: 'unauthorized' });
+    }
+    for (const status of [404, 422, 429]) {
+      next = { status, body: { message: 'later' } };
+      await expect(gateway.report('<x/>', 'h', 'u', c)).rejects.toThrow(new RegExp(String(status)));
+      await expect(gateway.clear('<x/>', 'h', 'u', c)).rejects.toThrow(new RegExp(String(status)));
+    }
   });
 
   it('clearance returns the cleared copy ZATCA stamped', async () => {

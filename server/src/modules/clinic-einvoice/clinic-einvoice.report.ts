@@ -57,6 +57,16 @@ const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentia
       else result.reported += 1;
       return 'continue';
     }
+    if (answer.status === 'unauthorized') {
+      // The credentials were refused, not the document: it stays pending (still counted against the 24-hour clock), the unit stops for this run, and the Owner is
+      // told once a day to renew the certificate. Nothing is marked rejected - a wrong secret would otherwise condemn every valid document of the unit.
+      const attempts = doc.attempts + 1;
+      await repo.updateDocument(doc.id, organization_id, { attempts, next_attempt_at: new Date(now.getTime() + nextPause(attempts)), zatca_message: answer.message ?? null });
+      await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: 'unauthorized', message: answer.message?.slice(0, 500) });
+      result.postponed += 1;
+      await notifyEInvoice(organization_id, 'certificate_refused', {}, `${doc.unit_id}:${now.toISOString().slice(0, 10)}`);
+      return 'stop';
+    }
     await repo.updateDocument(doc.id, organization_id, { status: 'rejected', next_attempt_at: null, attempts: doc.attempts + 1, zatca_message: answer.message ?? null });
     await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: 'rejected', message: answer.message?.slice(0, 500) });
     result.rejected += 1;

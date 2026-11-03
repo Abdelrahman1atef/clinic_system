@@ -1,4 +1,5 @@
 import prisma from '../../config/db';
+import { bypassDb } from '../../config/db-bypass';
 import { Prisma } from '@prisma/client';
 import type { Environment } from './clinic-einvoice.constants';
 
@@ -266,3 +267,16 @@ export const findCitizensWithoutId = async (organization_id: string, patient_ids
   });
   return rows.filter((p) => !!p.nationality && p.nationality === p.branch?.country && (!p.national_id || p.national_id_type !== 'national_id')).map((p) => p.id);
 };
+
+// ---- master-key rotation (cli/rewrap-secrets.ts and the start-up key check only) -------------------------------------------------------------
+
+/** The three sealed columns of a unit; a rotation re-wraps each one, a start-up check reads their key ids. */
+export const SEALED_UNIT_COLUMNS = ['private_key_box', 'compliance_secret_box', 'production_secret_box'] as const;
+export type SealedUnitColumn = (typeof SEALED_UNIT_COLUMNS)[number];
+
+/** Every unit's sealed boxes across all clinics, through the audited bypass client (review finding: without them a rotation orphaned every clinic's signing key). */
+export const findAllSealed = () =>
+  bypassDb.eInvoiceUnit.findMany({ select: { id: true, private_key_box: true, compliance_secret_box: true, production_secret_box: true } });
+
+export const saveSealed = (id: string, column: SealedUnitColumn, box: Prisma.InputJsonValue) =>
+  bypassDb.eInvoiceUnit.update({ where: { id }, data: { [column]: box } });

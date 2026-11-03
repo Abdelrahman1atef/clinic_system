@@ -62,6 +62,17 @@ const call = async (environment: ZatcaEnvironment, operation: string, method: st
     return { status: response.status, body: parsed };
   });
 
+/**
+ * What an answer other than accepted / duplicate means for ONE document. Only 400 is a refusal of the document itself (a validation error): it is final.
+ * 401 / 403 say the credentials were refused (an expired or wrong CSID secret) - every document of the unit would be refused the same way, so none is
+ * rejected. Anything else (429, 404, an unexpected status) THROWS: the document stays pending and is tried again later. Audit finding of the 063 review.
+ */
+const refusalOf = (status: number, body: Json, operation: string): GatewayAnswer => {
+  if (status === 400) return { status: 'rejected', message: messageOf(body) };
+  if (status === 401 || status === 403) return { status: 'unauthorized', message: messageOf(body) };
+  throw new Error(`ZATCA ${operation} answered ${status}`);
+};
+
 /** The first validation error ZATCA names, short enough to show the Owner. */
 const messageOf = (body: Json): string => {
   const results = body.validationResults as { errorMessages?: { message?: string }[]; warningMessages?: { message?: string }[] } | undefined;
@@ -109,7 +120,7 @@ export const zatcaGateway = (environment: ZatcaEnvironment): ZatcaGateway => ({
     const { status, body } = await call(environment, 'report', 'POST', '/invoices/reporting/single', { Authorization: basic(creds), 'Clearance-Status': '0' }, { invoiceHash: hash, uuid, invoice: Buffer.from(xml).toString('base64') }, TIMEOUT_MS.report);
     if (status === 200 || status === 202) return { status: 'accepted', message: status === 202 ? messageOf(body) : undefined };
     if (status === 409) return { status: 'duplicate', message: messageOf(body) };
-    return { status: 'rejected', message: messageOf(body) };
+    return refusalOf(status, body, 'report');
   },
 
   async clear(xml, hash, uuid, creds) {
@@ -119,6 +130,6 @@ export const zatcaGateway = (environment: ZatcaEnvironment): ZatcaGateway => ({
       return { status: 'accepted' as const, clearedXml: cleared };
     }
     if (status === 409) return { status: 'duplicate' as const, message: messageOf(body) };
-    return { status: 'rejected' as const, message: messageOf(body) };
+    return refusalOf(status, body, 'clear');
   },
 });

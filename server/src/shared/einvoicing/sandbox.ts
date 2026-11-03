@@ -19,7 +19,7 @@ import {
  * simplified one, as the real provider will once ZATCA onboarding is done. `setSandboxFailure` makes it unreachable
  * (documents stay pending and are retried) or rejecting (finance sees the message) for tests and walks.
  */
-type FailureMode = 'none' | 'unavailable' | 'reject';
+type FailureMode = 'none' | 'unavailable' | 'reject' | 'unauthorized';
 
 let failure: FailureMode = 'none';
 
@@ -101,6 +101,7 @@ export const checkNameOf = (xml: string): string | null => {
 const unavailableOrReject = (): GatewayAnswer | null => {
   if (failure === 'unavailable') throw new Error('Sandbox e-invoicing provider unavailable');
   if (failure === 'reject') return { status: 'rejected', message: 'Sandbox rejection: buyer VAT number is not valid' };
+  if (failure === 'unauthorized') return { status: 'unauthorized', message: 'Sandbox: the certificate or secret was refused' };
   return null;
 };
 

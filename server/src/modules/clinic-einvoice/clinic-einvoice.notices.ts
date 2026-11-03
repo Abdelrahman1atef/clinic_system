@@ -11,7 +11,7 @@ import * as repo from './clinic-einvoice.repository';
  * clinic's language, to the Owners and Admins. A notice with a `claim` is sent once per claim (Redis `SET NX`), so a rerun of the tick never repeats it.
  * Messages carry counts and names of things, never a key, a secret or a document.
  */
-export type EInvoiceNotice = 'deadline_near' | 'deadline_passed' | 'rejected' | 'certificate_expiring';
+export type EInvoiceNotice = 'deadline_near' | 'deadline_passed' | 'rejected' | 'certificate_expiring' | 'certificate_refused';
 
 const AUDIENCE = ['owner', 'admin'] as const;
 const PAGE = '/admin/einvoicing';

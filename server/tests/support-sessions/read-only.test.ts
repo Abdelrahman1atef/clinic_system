@@ -342,6 +342,12 @@ describe('the deny list', () => {
     ['POST', '/prescriptions/00000000-0000-4000-8000-0000000000aa/issue'],
     ['POST', '/prescriptions/00000000-0000-4000-8000-0000000000aa/send'],
     ['POST', '/prescription-sets'],
+    // 063 (review finding): the certificate, the switches, the environment and the signed XML stay with the clinic.
+    ['POST', '/einvoicing/onboarding/start'],
+    ['POST', '/einvoicing/certificate/revoke'],
+    ['PUT', '/einvoicing/emergency'],
+    ['PUT', '/einvoicing/settings'],
+    ['GET', '/einvoicing/documents/00000000-0000-4000-8000-0000000000aa/xml'],
     // Audit SEC-12: the 034 / 035 routes.
     ['GET', '/tenant-exports'],
     ['POST', '/tenant-exports'],
@@ -375,6 +381,11 @@ describe('the deny list', () => {
       ['POST', `/segments/${NOBODY}/send-message`],
       ['POST', '/campaigns'],
       ['PUT', '/support-access'],
+      // 063: not even a full session touches the certificate, the switches or the signed XML.
+      ['POST', '/einvoicing/certificate/revoke'],
+      ['PUT', '/einvoicing/emergency'],
+      ['PUT', '/einvoicing/settings'],
+      ['GET', `/einvoicing/documents/${NOBODY}/xml`],
     ]) {
       const res = await request(app)[method.toLowerCase() as 'post'](`${API}${path}`).set(bearer(token)).send({});
       expect(`${method} ${path} ${res.status}`).toBe(`${method} ${path} 403`);

@@ -1461,6 +1461,10 @@
       "title": "ZATCA refused an e-invoice",
       "body": "The e-invoice number {{number}} was refused. Open E-invoicing to read the reason, then credit and reissue the invoice."
     },
+    "einvoice_certificate_refused": {
+      "title": "ZATCA refused the e-invoicing certificate",
+      "body": "ZATCA did not accept the clinic's e-invoicing certificate, so no e-invoice could be reported. The documents are waiting and nothing was rejected. Open E-invoicing and renew the certificate before the 24-hour deadline."
+    },
     "einvoice_certificate_expiring": {
       "title": "The e-invoicing certificate expires soon",
       "body": "The clinic certificate expires in {{days}} day(s). Renew it in E-invoicing before it stops signing invoices."

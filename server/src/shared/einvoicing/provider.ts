@@ -93,7 +93,8 @@ export interface ComplianceResult {
   message?: string;
 }
 
-export type GatewayAnswer = { status: 'accepted' | 'rejected' | 'duplicate'; message?: string };
+/** `unauthorized` = ZATCA refused the credentials themselves (401 / 403: an expired or wrong CSID secret) - the document is fine, so it is neither accepted nor rejected. */
+export type GatewayAnswer = { status: 'accepted' | 'rejected' | 'duplicate' | 'unauthorized'; message?: string };
 
 /** ZATCA (or the sandbox) refused the request for a reason the user can act on (a wrong or expired one-time code, a failed check). Not thrown for an outage. */
 export class GatewayRejection extends Error {
@@ -112,7 +113,7 @@ export interface ZatcaGateway {
   submitComplianceDocument(xml: string, hash: string, uuid: string, creds: UnitCredentials): Promise<ComplianceResult>;
   requestProductionCsid(requestId: string, creds: UnitCredentials): Promise<ProductionCertificate>;
   renewProductionCsid(csrPem: string, otp: string, creds: UnitCredentials): Promise<ProductionCertificate>;
-  /** Simplified documents. Unreachable or 5xx: THROWS (the document stays pending). A refusal is `status: 'rejected'`. */
+  /** Simplified documents. Unreachable, 429 or 5xx: THROWS (the document stays pending). Only a validation refusal (400) is `status: 'rejected'`; a refused credential (401 / 403) is `status: 'unauthorized'`. */
   report(xml: string, hash: string, uuid: string, creds: UnitCredentials): Promise<GatewayAnswer>;
   /** Standard documents; the answer may carry ZATCA's stamped copy and its QR. */
   clear(xml: string, hash: string, uuid: string, creds: UnitCredentials): Promise<GatewayAnswer & { clearedXml?: string; clearedQr?: string }>;

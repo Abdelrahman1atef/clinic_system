@@ -101,6 +101,33 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     expect((await doc(id)).status).toBe('rejected');
   });
 
+  it('refused credentials reject nothing: the documents stay pending, the unit stops, and the Owner is told once a day', async () => {
+    const first = await issueOne();
+    const second = await issueOne();
+    setSandboxFailure('unauthorized');
+    const now = new Date();
+    const result = await runReportTick(now);
+    expect(result.rejected).toBe(0);
+    expect(result.postponed).toBeGreaterThanOrEqual(1);
+    for (const id of [first, second]) {
+      const d = await doc(id);
+      expect(d.status).toBe('pending');
+      expect(d.next_attempt_at).not.toBeNull();
+    }
+    // the second document of the unit was not even tried after the first was refused
+    expect((await doc(second)).attempts).toBe(0);
+    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId, user_roles: { some: { role: { slug: 'owner' } } } } });
+    const notices = () => prisma.notification.count({ where: { user_id: owner.id, title_key: 'notification.einvoice_certificate_refused.title' } });
+    expect(await notices()).toBe(1);
+    // a later run the same day does not tell again; once the credentials work, the documents are reported in chain order
+    await runReportTick(new Date(now.getTime() + 10 * 60_000));
+    expect(await notices()).toBe(1);
+    setSandboxFailure('none');
+    await runReportTick(new Date(now.getTime() + 20 * 60_000));
+    expect((await doc(first)).status).toBe('reported');
+    expect((await doc(second)).status).toBe('reported');
+  });
+
   it('warns at 20 h and at 24 h of waiting, once each', async () => {
     setSandboxFailure('unavailable');
     const id = await issueOne();
