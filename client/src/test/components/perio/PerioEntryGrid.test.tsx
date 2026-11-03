@@ -289,7 +289,7 @@ describe('<PerioEntryGrid> - bleeding is not recorded until entered (D12)', () =
     expect(cell('1:marks:db')).not.toHaveAttribute('data-bleeding');
     digit(2);
     await waitFor(() => expect(onSaveTooth).toHaveBeenCalledTimes(1));
-    expect(onSaveTooth.mock.calls[0][1]).toMatchObject({ sites: { db: { probing_depth: 4, bleeding: false } } });
+    expect((onSaveTooth.mock.calls as unknown as [number, Record<string, unknown>][])[0][1]).toMatchObject({ sites: { db: { probing_depth: 4, bleeding: false } } });
   });
 
   it('records no bleeding on every probed site that has none entered, in one click', async () => {
@@ -303,7 +303,7 @@ describe('<PerioEntryGrid> - bleeding is not recorded until entered (D12)', () =
     expect(screen.queryByRole('button', { name: /No bleeding on the other/ })).toBeNull();
     digit(2);
     await waitFor(() => expect(onSaveTooth).toHaveBeenCalled());
-    const sites = (onSaveTooth.mock.calls[0][1] as { sites: Record<string, { bleeding?: boolean }> }).sites;
+    const sites = (onSaveTooth.mock.calls as unknown as [number, { sites: Record<string, { bleeding?: boolean }> }][])[0][1].sites;
     expect(sites.db.bleeding).toBe(false);
     expect(sites.b.bleeding).toBe(true);
   });
