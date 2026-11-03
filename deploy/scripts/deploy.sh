@@ -10,6 +10,8 @@
 # migration first and gating the rest of this script on its exit code is what actually keeps that promise.
 #
 #   deploy/scripts/deploy.sh <tag>
+#   deploy/scripts/deploy.sh <tag> --first-deploy   # ONLY the first release of an empty database: no pre-deploy backup (refused when the database
+#                                                    # already has migrations); a flag of this run, never read from .env or the environment
 #
 # D3 P6: a deploy needs only this folder (compose files, .env) and a registry - no git checkout. All three images (api, web, backup) are
 # pulled by tag from IMAGE_REGISTRY; the release revision is read from the image's own label; an empty tag and `latest` are refused.
@@ -26,11 +28,21 @@
 set -euo pipefail
 
 usage() {
-  echo "Usage: $0 <tag>" >&2
+  echo "Usage: $0 <tag> [--first-deploy]" >&2
   exit 1
 }
-[ "${1:-}" ] || usage
-TAG="$1"
+# D3 live check: `--first-deploy` exists ONLY as a flag - never read from the environment or the env file, so it cannot stay set and
+# silently skip the pre-deploy backup of every later deploy (D1 / C7-14). It is refused when the database already holds migrations.
+TAG=""
+FIRST_DEPLOY=false
+for arg in "$@"; do
+  case "$arg" in
+    --first-deploy) FIRST_DEPLOY=true ;;
+    -*) usage ;;
+    *) [ -z "$TAG" ] || usage; TAG="$arg" ;;
+  esac
+done
+[ -n "$TAG" ] || usage
 # D3 P6: no moving tag - rollback.sh records the tag it must come back to.
 if [ "$TAG" = "latest" ]; then
   echo "refusing the tag \"latest\": a release tag is the immutable revision CI published" >&2
@@ -164,14 +176,21 @@ fi
 
 # D1 (C7-14): a dump taken right before the migration - up to an hour of writes would be lost to the last hourly one otherwise.
 # D3 live check: on the very FIRST deploy of an empty database there is nothing to back up, and the backup role (clinic_bypass) does not
-# exist until the migration step below creates it - the dump could never run. FIRST_DEPLOY=true (environment or env file) says so; every
-# later deploy keeps the backup as a hard requirement.
-FIRST_DEPLOY="${FIRST_DEPLOY:-$(env_value FIRST_DEPLOY)}"
+# exist until the migration step below creates it - the dump could never run. `--first-deploy` (a flag of this run only) says so, and is
+# refused when the database already has Prisma's migration table; every other deploy keeps the backup as a hard requirement.
 if [ "$FIRST_DEPLOY" = "true" ]; then
-  echo "FIRST_DEPLOY=true - no backup before the first migration (an empty database); remove it from the env file afterwards"
+  # Asked through the migrate image with DATABASE_MIGRATION_URL, so it works for a managed database as well as the bundled one.
+  CHECK_JS="const {PrismaClient}=require('@prisma/client');const p=new PrismaClient({datasourceUrl:process.env.DATABASE_MIGRATION_URL});p.\$queryRawUnsafe(\"select to_regclass('public._prisma_migrations') is not null as present\").then((r)=>{console.log(r[0].present?'migrations:present':'migrations:absent');return p.\$disconnect()}).catch((e)=>{console.error(e.message);process.exit(2)})"
+  STATE="$(compose run --rm --no-deps -T migrate node -e "$CHECK_JS" 2>/dev/null | tr -d '\r' | grep -E '^migrations:(present|absent)$' | tail -1 || true)"
+  case "$STATE" in
+    migrations:absent) ;;
+    migrations:present) abort "--first-deploy refused: the database already holds migrations (public._prisma_migrations), so this is not a first deploy - run without the flag" ;;
+    *) abort "--first-deploy could not check whether the database is empty (see docker compose logs, DATABASE_MIGRATION_URL) - not skipping the backup" ;;
+  esac
+  echo "WARNING: --first-deploy - NO backup before this migration (the database is empty: there is nothing to back up). Later deploys take one." >&2
 else
   echo "taking a backup before the migration"
-  compose exec -T backup /backup.sh || abort "the pre-deploy backup failed (on the very first deploy of an empty database set FIRST_DEPLOY=true: there is nothing to back up yet)"
+  compose exec -T backup /backup.sh || abort "the pre-deploy backup failed (on the very first deploy of an EMPTY database use: deploy.sh <tag> --first-deploy)"
 fi
 
 echo "applying migrations (tag $TAG)"
