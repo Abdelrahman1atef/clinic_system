@@ -1,0 +1,240 @@
+// 052 (MVP v1.50 §12 rules 13/14/16/19/27/29/35/38-39, §9 rules 9/21/23/28; audit 2026-10 TST-01 follow-up): the doctor's bill
+// hand-off against the real built images, in English — the doctor sends the open visit's bill to the desk (*Send bill*), sees
+// the bill's chip and opens the draft invoice, adds a service (the bill is out of date) and sends again (the same draft is
+// refreshed, not a second one); the Owner switches the draft to cash, issues it and takes a part payment; *Collected by* names the
+// collector for the Owner and only the state for the doctor; a service added after the issue goes on a supplementary draft
+// (*Added cash bill*), and closing the visit makes no further draft.
+//
+// Runs after the critical path (its Doctor Dana Khan, the *Dental Cleaning* service at 150, the finished billing set-up) and after
+// reception.spec.ts (which leaves the new-consultation fee at 100 — this journey sets it back to 0 first so a walk-in goes straight
+// to the waiting room and the visit invoice holds only the services).
+import { test, expect, closeDialog } from './helpers/fixtures';
+import { signIn, switchUser } from './helpers/sign-in';
+import { t } from './helpers/i18n';
+import type { Locator, Page } from '@playwright/test';
+
+const DOCTOR = 'Dana Khan';
+const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
+const SERVICE = 'Dental Cleaning';
+
+/** Registers a cash patient (no insurance) and lands on the profile with the walk-in dialog open (`?walk_in=1`). */
+async function registerAndCheckIn(page: Page, patient: { first: string; last: string; phone: string }) {
+  await page.goto('/patients/new');
+  await page.locator('input[name="first_name"]').fill(patient.first);
+  await page.locator('input[name="last_name"]').fill(patient.last);
+  await page.locator('input[name="phone"]').fill(patient.phone);
+  await page.locator('input[name="date_of_birth"]').fill('1988-03-09');
+  await page.getByRole('radio', { name: 'Female', exact: true }).click();
+  await page.getByRole('button', { name: 'Register and check in', exact: true }).click();
+  await page.waitForURL(/\/patients\/[0-9a-f-]{36}/);
+}
+
+/** The walk-in dialog's doctor: the only provider is chosen for you; with several, pick ours. */
+async function chooseDoctor(dialog: Locator) {
+  const select = dialog.locator('select[name="walk_in_provider"]');
+  await expect(select.locator('option', { hasText: DOCTOR })).toHaveCount(1);
+  const label = (await select.locator('option', { hasText: DOCTOR }).textContent())?.trim() ?? DOCTOR;
+  await select.selectOption({ label });
+}
+
+/** The options list loads after the dialog mounts - poll for the one option, then choose it by its full text (price and all). */
+async function selectByPartialLabel(select: Locator, partial: string) {
+  await expect(select.locator('option', { hasText: partial })).toHaveCount(1, { timeout: 15_000 });
+  const texts = await select.locator('option').allTextContents();
+  const match = texts.find((text) => text.includes(partial));
+  if (!match) throw new Error(`no <option> containing "${partial}" (have: ${texts.join(', ')})`);
+  await select.selectOption({ label: match });
+}
+
+/** The visit page shows one section at a time (`?panel=`) - open the Services section as a person would. */
+async function openServices(page: Page, encounterId: string) {
+  await page.goto(`/encounters/${encounterId}?panel=procedures`);
+  await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
+}
+
+/** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the clinic does not require one). */
+async function addService(page: Page) {
+  await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
+  await selectByPartialLabel(page.locator('select[name="service_id"]'), SERVICE);
+  await page.locator('button[type="submit"][form="procedure-form"]').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+/** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental Cleaning* row). */
+const collectedCells = (page: Page) =>
+  page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE }).locator('[data-testid="collected-by"]');
+
+const sentBillPath = (encounterId: string) => `/api/v1/encounters/${encounterId}/bill`;
+
+/** *Send bill* / *Send again* and the answer's status (the toast text is asserted by the caller). */
+async function sendAndWait(page: Page, encounterId: string, button: Locator) {
+  const sent = page.waitForResponse((r) => new URL(r.url()).pathname === sentBillPath(encounterId) && r.request().method() === 'POST');
+  await button.click();
+  const response = await sent;
+  expect(response.status()).toBeLessThan(300);
+}
+
+test('the doctor hands the bill to the desk: send, add, send again, issue, collect, supplementary bill', async ({ page, bootstrapInfo }) => {
+  test.setTimeout(480_000);
+  const patient = { first: 'Hana', last: 'Mansour', phone: '0504445566' };
+  const patientName = `${patient.first} ${patient.last}`;
+  let encounterId = '';
+  let invoicePath = '';
+
+  await test.step('sign in as the Owner; the consultation is free so the walk-in goes straight to the waiting room', async () => {
+    await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
+    await page.goto('/admin/billing');
+    await page.locator('input[name="default_new_consultation_fee"]').fill('0');
+    const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
+    await page.locator('#billing-settings-form').locator('button[type="submit"]').click();
+    expect((await saved).status()).toBe(200);
+  });
+
+  await test.step('register a cash patient and check them in as a walk-in with the Doctor', async () => {
+    await registerAndCheckIn(page, patient);
+    const dialog = page.getByRole('dialog', { name: 'Walk-in check-in' });
+    await expect(dialog).toBeVisible();
+    await chooseDoctor(dialog);
+    await dialog.getByRole('button', { name: 'Check in', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    // A free consultation needs no payment; should the clinic still open the payment dialog, take it as it is.
+    const amount = page.getByRole('dialog').locator('input[name="amount"]');
+    if (await amount.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+      await page.getByRole('dialog').getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }).click();
+      await expect(page.getByTestId('payment-saved')).toBeVisible();
+      await closeDialog(page);
+    }
+  });
+
+  await test.step('the Doctor opens the visit', async () => {
+    await switchUser(page, doctor.email, doctor.password, 'en');
+    await page.goto('/appointments?view=list');
+    const row = page.getByText(patientName).first();
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Open visit' }).click();
+    await page.waitForURL(/\/encounters\//);
+    encounterId = page.url().split('/encounters/')[1]?.split(/[/?]/)[0] ?? '';
+    expect(encounterId).not.toBe('');
+  });
+
+  await test.step('add a service, then send the bill: a draft invoice and its chip', async () => {
+    await openServices(page, encounterId);
+    await addService(page);
+    // No coverage on file: one *Send bill* (with insurance on file there would be *Send insurance bill* and *Send cash bill*).
+    const send = page.getByRole('button', { name: /^Send (cash )?bill$/ });
+    await expect(send).toBeVisible();
+    await sendAndWait(page, encounterId, send);
+    await expect(page.getByText(t('en', 'encounter.bill.sent'), { exact: true }).first()).toBeVisible();
+    const chips = page.getByTestId('sent-bill');
+    await expect(chips).toContainText(t('en', 'encounter.bill.chip_coverage', { state: t('en', 'invoice.status.draft') }));
+    // The bill is up to date: no warning, no *Send again*.
+    await expect(page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true })).toHaveCount(0);
+    await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toHaveCount(0);
+  });
+
+  await test.step('Open invoice leads to the draft, billed as the cash file it is', async () => {
+    await page.getByTestId('sent-bill').getByRole('button', { name: t('en', 'encounter.actions.open_invoice'), exact: true }).click();
+    await page.waitForURL(/\/billing\/invoices\/[0-9a-f-]{36}/);
+    invoicePath = new URL(page.url()).pathname;
+    await expect(page.getByTestId('coverage-banner')).toContainText(t('en', 'invoice.coverage.cash'));
+    await expect(page.getByRole('row').filter({ hasText: SERVICE })).toHaveCount(1);
+  });
+
+  await test.step('a service added after the bill was sent: out of date; Send again refreshes the same draft', async () => {
+    await openServices(page, encounterId);
+    await addService(page);
+    await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toBeVisible();
+    await sendAndWait(page, encounterId, page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true }));
+    await expect(page.getByText(t('en', 'encounter.bill.sent'), { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true })).toHaveCount(0);
+    // Still one bill: no *Added bill* chip, and the invoice it leads to is the same one, now with both services.
+    const chips = page.getByTestId('sent-bill');
+    await expect(chips).toContainText(t('en', 'encounter.bill.chip_coverage', { state: t('en', 'invoice.status.draft') }));
+    await expect(chips).not.toContainText(t('en', 'encounter.bill.chip_added_coverage', { state: t('en', 'invoice.status.draft') }));
+    await chips.getByRole('button', { name: t('en', 'encounter.actions.open_invoice'), exact: true }).click();
+    await page.waitForURL(/\/billing\/invoices\/[0-9a-f-]{36}/);
+    expect(new URL(page.url()).pathname).toBe(invoicePath);
+    await expect(page.getByRole('row').filter({ hasText: SERVICE })).toHaveCount(2);
+  });
+
+  await test.step('the Owner bills it as cash, issues it and takes a part payment', async () => {
+    await switchUser(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
+    await page.goto(invoicePath);
+    const route = page.waitForResponse((r) => /\/api\/v1\/invoices\/[0-9a-f-]{36}$/.test(r.url()) && r.request().method() === 'PUT');
+    await page.getByTestId('bill-as').getByRole('radio', { name: t('en', 'invoice.bill_as.cash'), exact: true }).click();
+    expect((await route).status()).toBe(200);
+    await expect(page.getByTestId('coverage-banner')).toContainText(t('en', 'invoice.coverage.billed_as_cash'));
+
+    await page.getByRole('button', { name: 'Issue', exact: true }).click();
+    await expect(page.getByText('Issued').first()).toBeVisible();
+
+    await page.getByRole('button', { name: t('en', 'payment.record'), exact: true }).click();
+    await page.locator('input[name="amount"]').fill('50');
+    await page.getByRole('button', { name: 'Save payment', exact: true }).click();
+    await expect(page.getByTestId('payment-saved')).toBeVisible();
+    await closeDialog(page);
+    await expect(page.getByText(t('en', 'invoice.status.partially_paid')).first()).toBeVisible();
+    await expect(page.getByTestId('received-by').first()).not.toHaveText('—');
+  });
+
+  await test.step('the Owner sees who collected each service on the visit: the number, Part paid and the collector', async () => {
+    await openServices(page, encounterId);
+    const cells = collectedCells(page);
+    await expect(cells).toHaveCount(2);
+    for (const cell of await cells.all()) {
+      await expect(cell).toContainText(/INV-\d{4}-\d{5}/);
+      await expect(cell).toContainText(t('en', 'encounter.collected.state.part_paid'));
+      // The invoice number and the collector's name are two buttons.
+      await expect(cell.getByRole('button')).toHaveCount(2);
+    }
+    await cells.first().getByRole('button').last().click();
+    await expect(page.getByRole('dialog')).toContainText(/50\.00/);
+    await closeDialog(page);
+  });
+
+  await test.step('the Doctor sees the state without names, and a service added after the issue goes on an added cash bill', async () => {
+    await switchUser(page, doctor.email, doctor.password, 'en');
+    await openServices(page, encounterId);
+    const cells = collectedCells(page);
+    await expect(cells).toHaveCount(2);
+    await expect(cells.first()).toContainText(t('en', 'encounter.collected.state.part_paid'));
+    await expect(cells.first().getByRole('button')).toHaveCount(1); // the number only: `collected_by` is null for a doctor
+    await expect(page.getByTestId('sent-bill')).toContainText(t('en', 'encounter.bill.chip_cash', { state: t('en', 'invoice.status.partially_paid') }));
+
+    await addService(page);
+    await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toBeVisible();
+    await sendAndWait(page, encounterId, page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true }));
+    await expect(page.getByText(t('en', 'encounter.bill.sent_supplementary'), { exact: true }).first()).toBeVisible();
+    const chips = page.getByTestId('sent-bill');
+    await expect(chips).toContainText(t('en', 'encounter.bill.chip_cash', { state: t('en', 'invoice.status.partially_paid') }));
+    await expect(chips).toContainText(t('en', 'encounter.bill.chip_added_cash', { state: t('en', 'invoice.status.draft') }));
+  });
+
+  await test.step('closing the visit makes no further draft: two visit invoices, one of them the added draft', async () => {
+    await page.getByTestId('visit-services-billing').getByRole('button', { name: t('en', 'encounter.actions.complete'), exact: true }).click();
+    const confirmDialog = page.getByRole('dialog', { name: 'Confirm' });
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByText('Completed').first()).toBeVisible();
+
+    const billing = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/encounters/${encounterId}/billing` && r.request().method() === 'GET');
+    await page.goto(`/encounters/${encounterId}?panel=procedures`);
+    const body = (await (await billing).json()) as { data: { invoices: { source: string; status: string; supplementary: boolean; bill_as: string }[] } };
+    const visitInvoices = body.data.invoices.filter((i) => i.source === 'visit');
+    expect(visitInvoices).toHaveLength(2);
+    expect(visitInvoices.filter((i) => i.status === 'draft')).toHaveLength(1);
+    expect(visitInvoices.filter((i) => i.supplementary)).toHaveLength(1);
+    expect(visitInvoices.every((i) => i.bill_as === 'cash')).toBe(true);
+
+    // On the page: three services, two on the part-paid invoice and one on the added draft - none on a third invoice.
+    await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
+    const cells = collectedCells(page);
+    await expect(cells).toHaveCount(3);
+    await expect(cells.filter({ hasText: t('en', 'encounter.collected.state.part_paid') })).toHaveCount(2);
+    await expect(cells.filter({ hasText: t('en', 'encounter.collected.state.draft') })).toHaveCount(1);
+  });
+});
