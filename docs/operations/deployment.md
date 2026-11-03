@@ -63,7 +63,9 @@ Local-only testing: `ALLOW_LOCAL_IMAGES=true` lets `deploy.sh` use (and build) i
 On the server (or wherever `docker compose` will run from) you need only the **`deploy/` folder** — the compose files, the
 scripts and your `.env` — and access to the registry (D3 P6: a deploy pulls the three images by tag and needs no git
 checkout; the Caddyfile and the maintenance page are inside the web image). The backup is not optional: since 043
-`deploy.sh` stops the release when the backup service is not running.
+`deploy.sh` stops the release when the backup service is not running. A host that bundles Postgres and Redis (`local-services`) has them started
+before the pre-deploy backup; the very first deploy of an empty database sets `FIRST_DEPLOY=true` once (nothing to back up, no backup role yet),
+and a release that does not become healthy brings the previous API, web proxy and backup service back (D3 live checks, 2026-11-03).
 
 Copy the example to the real env file (never commit it — it is already in `.gitignore`):
 

@@ -146,3 +146,17 @@ style, and approved this plan the same day. It extends the D3 line in `17-finish
   The backup runs both as `docker run … /backup.sh` and under crond.
 - **Every part:** its tests, lint, typecheck and `build:check`, plus the planner's code check. P1 merges only after the planner's
   review.
+
+## Live Docker checks (2026-11-03, branch `bugfix/d3-live-checks` from master `614c13c2`)
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Non-root backup → restore (`deploy/backup/rehearse-local.sh`) | Passed | Image runs as `uid=1000(node)`; `REHEARSAL PASSED`, exit 0. The backup ran while 77 rows were inserted; both restore guards refused; restore into a brand-new cluster ended with `rls-check` as `clinic_app` and `verify-restore: OK` (tables, migrations, storage keys). |
+| 2 | MinIO bound to 127.0.0.1 | Passed | `docker port` shows `127.0.0.1:9000` and `:9001`; `netstat` lists only 127.0.0.1; loopback health 200; the LAN address gets no answer. |
+| 3 | Redis TLS + ACL | Passed | The API's own `redisConnectionOptions` / `checkEvictionPolicy` against a TLS-only Redis with `default` off: `rediss://` + CA and `REDIS_TLS=true` connect (PONG, SET, `noeviction` seen); a wrong password, the disabled default user, no CA and plain `redis://` all refuse. |
+| 4 | `deploy.sh` with a forced-unhealthy API | Passed after two fixes | The bad release (API never listens) ends with exit 1, `IMAGE_TAG` back to the previous tag, and the previous API healthy. A normal deploy's pre-deploy backup and migration ran (`backup: ok …`). Defects found, fixed in this branch: (a) on a fresh host with `local-services` nothing started Postgres before the pre-deploy backup (`could not translate host name "postgres"`), and the backup role does not exist until the migration creates it, so a first deploy could never pass - `deploy.sh` now starts the bundled Postgres/Redis first and the first deploy sets `FIRST_DEPLOY=true`; (b) the revert did not bring the backup service back, so a failed release's backup image kept running - it is now part of the revert. |
+| 5 | `EDGE_MODE=proxy` behind a second Caddy | Passed | Outer Caddy (TLS, `tls internal`) → web in proxy mode → a stand-in API. `/` answers 200 with no redirect; the API sees `X-Forwarded-For: <client>, <outer>` and `X-Forwarded-Proto: https`; the access log's `client_ip` is the real client; a spoofed `X-Forwarded-For` from the client is dropped. With `TRUSTED_PROXY_CIDRS=192.0.2.0/24` the header is replaced by the proxy's own address (not trusted). |
+| 6 | Alloy through the docker-proxy | Passed | Alloy → proxy → Docker with `NETWORKS=1`, discovery works and Loki holds the lines labelled `service=api, env=staging`. With `NETWORKS=0` discovery fails (`Unable to refresh target groups … 403`) and Loki has nothing - **`NETWORKS=1` is required, no longer a guess**. The proxy answers 200 to `GET /containers` and `/networks` and 403 to `POST /containers/create`, `exec`, `/images`, `/volumes`, `/secrets`. |
+| 7 | Non-root Caddy on an old root-owned `/data` | Passed | A volume made root-owned by the old image: the entrypoint takes it over once (`caddy:caddy`), Caddy runs as uid 1000, existing files keep their content and Caddy can write. |
+
+Not covered: the real off-site remote and key custodian (drill K1), and a multi-host load balancer.

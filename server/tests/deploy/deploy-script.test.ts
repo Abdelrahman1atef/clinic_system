@@ -21,6 +21,7 @@ echo "$*" >> "$FAKE_LOG"
 if [ -n "\${FAIL_MATCH:-}" ] && echo "$*" | grep -qE "$FAIL_MATCH"; then exit 1; fi
 case " $* " in
   *" ps "*) echo backup ;;
+  *" config --services "*) [ -n "\${FAKE_SERVICES:-}" ] && printf '%s\\n' $FAKE_SERVICES ;;
 esac
 exit 0
 `;
@@ -116,7 +117,30 @@ describe('deploy.sh (REL-02)', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/did not become healthy/);
     expect(r.stderr).toMatch(/starting the previous release \(v1\) again/);
-    expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 api web$/.test(c))).toBe(true);
+    // D3 live check: the backup service moved to the new tag first, so it comes back with the API and the proxy.
+    expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 backup api web$/.test(c))).toBe(true);
     expect(r.tag).toBe('v1');
+  });
+
+  // D3 live check: on a fresh host with the bundled database nothing started Postgres before the backup ("could not translate host name").
+  it('starts the bundled Postgres and Redis before the backup when the project has them, and not with a managed database', () => {
+    const bundled = run({ FAKE_SERVICES: 'postgres redis api web backup migrate' });
+    expect(bundled.status).toBe(0);
+    const up = index(bundled.calls, /up -d --wait postgres redis$/);
+    expect(up).toBeGreaterThan(-1);
+    expect(up).toBeLessThan(index(bundled.calls, 'exec -T backup /backup.sh'));
+    fs.writeFileSync(log, ''); // the fake docker's log is shared by every run of a test
+    expect(index(run().calls, /up -d --wait postgres redis$/)).toBe(-1);
+  });
+
+  // D3 live check: the very first deploy has no database to dump and no backup role yet (the migration creates it).
+  it('FIRST_DEPLOY=true skips the backup before the first migration and nothing else; without it the backup stays mandatory', () => {
+    const first = run({ FIRST_DEPLOY: 'true' });
+    expect(first.status).toBe(0);
+    expect(index(first.calls, 'exec -T backup /backup.sh')).toBe(-1);
+    expect(index(first.calls, 'run --rm --no-deps migrate')).toBeGreaterThan(-1);
+    const later = run({ FAIL_MATCH: 'exec -T backup /backup.sh' });
+    expect(later.status).toBe(1);
+    expect(later.stderr).toMatch(/FIRST_DEPLOY=true/);
   });
 });

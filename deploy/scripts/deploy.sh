@@ -120,7 +120,9 @@ revert_running() {
   if [ -n "$CURRENT_TAG" ] && [ "$CURRENT_TAG" != "$TAG" ]; then
     echo "starting the previous release ($CURRENT_TAG) again" >&2
     set_tag "$CURRENT_TAG"
-    compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT" api web >&2 || echo "WARNING: the previous release did not come back healthy either - see docker compose logs api" >&2
+    # D3 live check: the backup service moved to the new tag first (above), so it comes back with the others - a failed release's backup
+    # image must not keep taking the hourly dumps.
+    compose up -d --no-build --wait --wait-timeout "$WAIT_TIMEOUT" backup api web >&2 || echo "WARNING: the previous release did not come back healthy either - see docker compose logs api" >&2
   fi
 }
 
@@ -154,9 +156,23 @@ compose up -d "${BUILD_FLAGS[@]}" backup || abort "the backup service failed to 
 sleep 5
 backup_running || abort "the backup service is not running (docker compose logs backup)"
 
+# D3 live check: with the bundled Postgres and Redis (`local-services`) nothing else starts them before the backup below, so a fresh
+# host failed there with "could not translate host name postgres". A managed database has no such service in the project.
+if compose config --services 2>/dev/null | grep -qx postgres; then
+  compose up -d --wait postgres redis || abort "the bundled Postgres / Redis did not become healthy"
+fi
+
 # D1 (C7-14): a dump taken right before the migration - up to an hour of writes would be lost to the last hourly one otherwise.
-echo "taking a backup before the migration"
-compose exec -T backup /backup.sh || abort "the pre-deploy backup failed"
+# D3 live check: on the very FIRST deploy of an empty database there is nothing to back up, and the backup role (clinic_bypass) does not
+# exist until the migration step below creates it - the dump could never run. FIRST_DEPLOY=true (environment or env file) says so; every
+# later deploy keeps the backup as a hard requirement.
+FIRST_DEPLOY="${FIRST_DEPLOY:-$(env_value FIRST_DEPLOY)}"
+if [ "$FIRST_DEPLOY" = "true" ]; then
+  echo "FIRST_DEPLOY=true - no backup before the first migration (an empty database); remove it from the env file afterwards"
+else
+  echo "taking a backup before the migration"
+  compose exec -T backup /backup.sh || abort "the pre-deploy backup failed (on the very first deploy of an empty database set FIRST_DEPLOY=true: there is nothing to back up yet)"
+fi
 
 echo "applying migrations (tag $TAG)"
 compose run --rm --no-deps migrate || abort "migration failed"
