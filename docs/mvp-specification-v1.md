@@ -1,6 +1,11 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.61.4 (1.61.4 — 2026-11-03, production readiness audit C2b (CLN-05 / D12): §10 — perio bleeding is *not recorded* until it is entered
+> **Document Version:** 1.61.5 (1.61.5 — 2026-11-03, production readiness audit C3 (F-004 / D20, F-005 / D20, F-012, F-014, F-019, F-035): §10 X2 — the cohort
+> export carries the chart and the periodontal content (not only tokens), always anonymised, with one pseudonym per patient per file, the month of an event and
+> never its day, filtered by date range and, for the periodontal sets, exam type; §10 P14 — a new exam with no type given follows from the patient's earlier
+> exams; §10 P23 — a microbiology sample can be corrected and deleted in the app; the patient picker searches as you type, the appointment dialog writes its date
+> like every other date, the invoice list opens on `?status=`; no migration.)
+> (1.61.4 — 2026-11-03, production readiness audit C2b (CLN-05 / D12): §10 — perio bleeding is *not recorded* until it is entered
 > (`PerioSite.bleeding` nullable; the entry grid records it in three states and offers *No bleeding on the other sites*), and P19 suggests *health* and
 > *gingivitis* only when bleeding was recorded (yes or no) on every probed site, else nothing is suggested and *bleeding* is named as missing; migration
 > `…_perio_bleeding_not_recorded`.)
@@ -3022,6 +3027,9 @@ condition is created from an exam.
   greater. It needs the three sites of that side.
 - **P13 — Implants**: `implant_status`, `mpi` and `mbi` are accepted on implant readings only.
 - **P14 — Exam type**: initial, re-evaluation, maintenance or custom with a label; shown wherever the exam is listed.
+  *v1.61.5* (audit F-019): a new exam started with no type given is *Initial* for a patient with no completed exam, a
+  *Re-evaluation* after a completed Initial, and *Maintenance* after any other (judged by the latest completed exam by date;
+  drafts and deleted exams do not count); a type that is given always wins and can be changed on the exam.
 - **P15 — Probing order**: per user (§6 rule 9). `standard` is rule P5. `bern` is upper buccal right → left, upper
   palatal left → right, lower buccal left → right, lower lingual right → left (the patient's sides; research
   confirms it against the reference). `right_to_left` takes every segment from the patient's right to left. `custom`
@@ -3098,7 +3106,9 @@ condition is created from an exam.
   *Aggregatibacter actinomycetemcomitans*, *Porphyromonas gingivalis*, *Tannerella forsythia*, *Treponema
   denticola*, *Prevotella intermedia*, *Parvimonas micra*, *Fusobacterium nucleatum*, *Campylobacter rectus*,
   *Eubacterium nodatum*, *Eikenella corrodens*, *Capnocytophaga* spp. and total bacterial load — each 0 or an
-  exponent 1–9 (×10ⁿ). Two samples can be compared. Samples are soft-deleted.
+  exponent 1–9 (×10ⁿ). Two samples can be compared. Samples are soft-deleted. *v1.61.5* (audit F-005, decision D20): the
+  card in the Periodontal tab *Corrects* the selected sample (the same form, filled in) and *Deletes* it after a
+  confirmation, for anyone holding Microbiology Write; both are audited.
 - **P24 — Research figures** (Perio Chart *Analyze*):
   - *Surface areas* of a completed exam: total attachment surface from published average root surface areas per tooth
     type, the lost surface (attachment level ÷ average root length per site share) and the inflamed surface (bleeding
@@ -3186,7 +3196,14 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
   anonymised* (own patients for doctors). **Anonymising** removes names, patient number, national ID, phone numbers,
   email, address, emergency contact and every free-text note, and reduces the birth date to the year.
 - **X2 — Cohort export** (several patients, Clinical Data *Export cohort*): always anonymised; filters by date range
-  and exam type.
+  and exam type. *v1.61.5* (audit F-004, decision D20): the file holds clinical content, one data set at a time -
+  *chart* (every tooth condition and procedure dated in the range: tooth in both notations, condition or kind, severity,
+  surfaces, status), *perio* (one row per probed site of every completed exam dated in the range: tooth in both
+  notations, mobility, site, probing depth, recession, bleeding; optional `exam_type`), *stability* (one row per completed
+  exam with the figures stored at completion; optional `exam_type`). Each row carries the pseudonym of its patient
+  (one per patient inside one file, new in the next file), the birth year and the sex; an event is dated by its month,
+  never its day; no name, number, phone, address or free text. The audit entry records the kind, the format, the patient
+  count and the row count.
 - **X3 — QR code**: a periodontal exam's anonymised readings, encoded compactly so one code holds a full mouth.
 - **X4 — Import** (Clinical Data *Import*): a FHIR R4 file for one patient is read into a **preview**
   (`ClinicalImport`); a warning is shown when its patient identifiers do not match. Only the items the user accepts
