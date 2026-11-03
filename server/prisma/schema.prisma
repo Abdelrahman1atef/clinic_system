@@ -2038,7 +2038,8 @@ model PerioSite {
   site             PerioSiteCode
   probing_depth    Int?          @db.SmallInt
   gingival_margin  Int?          @db.SmallInt
-  bleeding         Boolean       @default(false)
+  /// Audit CLN-05 (D12, MVP v1.62): null = bleeding not recorded yet; false = recorded, none. The assessment suggests health / gingivitis only when every probed site has one.
+  bleeding         Boolean?
   suppuration      Boolean       @default(false)
   /// MVP v1.16 rule P10 — O'Leary plaque (null = not assessed); Silness–Löe plaque index and Löe–Silness gingival
   /// index 0-3; Mombelli modified plaque / bleeding index 0-3 on implant readings only (hand-written range CHECKs).

@@ -14,7 +14,7 @@ import { PerioOrderDialog } from './PerioOrderDialog';
 import { DictationControl } from './dictation/DictationControl';
 import type { DictationAction } from './dictation/parseUtterance';
 import {
-  PROBING_ORDER, cairoType, furcationEntrances, probingOrder, type CustomProbingStep, type FurcationEntrance, type PerioSide, type SiteCode,
+  PROBING_ORDER, SITE_CODES, cairoType, furcationEntrances, probingOrder, type CustomProbingStep, type FurcationEntrance, type PerioSide, type SiteCode,
 } from './metrics';
 
 /**
@@ -126,7 +126,7 @@ const parseKey = (key: string) => {
 };
 
 const blankSite = (): PerioSite => ({
-  probing_depth: null, gingival_margin: null, bleeding: false, suppuration: false, attachment_level: null,
+  probing_depth: null, gingival_margin: null, bleeding: null, suppuration: false, attachment_level: null,
   plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: null,
 });
 
@@ -387,9 +387,27 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     if (teethRef.current[tooth]?.skipped) return;
     edit(tooth, (draft) => {
       const entry = siteOf(draft, site);
-      entry[mark] = !entry[mark];
+      // Audit CLN-05 (D12): bleeding is not recorded until entered - a click records it, the next records "none", the next records it again.
+      if (mark === 'bleeding') entry.bleeding = entry.bleeding !== true;
+      else entry.suppuration = !entry.suppuration;
     });
   };
+
+  /** Audit CLN-05 (D12): the probed sites with no bleeding entered are recorded as "no bleeding" in one step (the examiner looked and saw none). */
+  const recordNoBleedingElsewhere = () => {
+    for (const tooth of Object.values(teethRef.current)) {
+      if (tooth.skipped) continue;
+      const open = SITE_CODES.filter((code) => tooth.sites[code]?.probing_depth != null && tooth.sites[code]?.bleeding == null);
+      if (open.length === 0) continue;
+      edit(tooth.tooth_number, (draft) => {
+        for (const code of open) siteOf(draft, code).bleeding = false;
+      });
+    }
+  };
+  const unrecordedBleedingSites = Object.values(teeth).reduce(
+    (sum, tooth) => sum + (tooth.skipped ? 0 : SITE_CODES.filter((code) => tooth.sites[code]?.probing_depth != null && tooth.sites[code]?.bleeding == null).length),
+    0
+  );
 
   const setBleeding = (tooth: number, site: SiteCode, value: boolean) => {
     if (teethRef.current[tooth]?.skipped) return;
@@ -437,7 +455,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     if (readOnly || teethRef.current[tooth]?.skipped) return;
     const row = visibleRows[rowIndex];
     if (row.kind !== 'marks' && row.kind !== 'plaque') return;
-    const current = row.kind === 'marks' ? !!teethRef.current[tooth]?.sites[site]?.bleeding : !!teethRef.current[tooth]?.sites[site]?.plaque;
+    const current = row.kind === 'marks' ? teethRef.current[tooth]?.sites[site]?.bleeding === true : !!teethRef.current[tooth]?.sites[site]?.plaque;
     const value = shiftKey ? false : !current;
     paintRef.current = { rowId: row.id, kind: row.kind, value, touched: new Set() };
   };
@@ -523,7 +541,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
       if (layer === 'mobility') return tooth.mobility != null;
       if (layer === 'furcation') return (['b', 'l', 'm', 'd'] as const).some((e) => tooth.furcation[e] != null);
       const field = layer === 'pd' ? 'probing_depth' : layer === 'gm' ? 'gingival_margin' : layer;
-      return Object.values(tooth.sites).some((site) => (field === 'bleeding' ? !!site[field] : site[field as 'probing_depth' | 'gingival_margin' | 'plaque'] != null));
+      return Object.values(tooth.sites).some((site) => (field === 'bleeding' ? site[field] != null : site[field as 'probing_depth' | 'gingival_margin' | 'plaque'] != null));
     });
 
   const applyServerExam = (result: PerioExamDetail) => {
@@ -696,7 +714,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
     if (row === 'marks') {
       edit(tooth, (draft) => {
         const entry = siteOf(draft, site as SiteCode);
-        entry.bleeding = false;
+        entry.bleeding = null; // cleared = not recorded
         entry.suppuration = false;
       });
     } else if (row === 'plaque') {
@@ -929,7 +947,7 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
       >
         {row.kind === 'marks' ? (
           <span className="flex items-center gap-[2px]" aria-hidden="true">
-            <span className={cn('h-2 w-2 rounded-full border border-border', entry?.bleeding ? 'border-danger bg-danger' : 'bg-transparent')} />
+            <span className={cn('h-2 w-2 rounded-full border border-border', entry?.bleeding ? 'border-danger bg-danger' : entry?.bleeding === false ? 'bg-border' : 'bg-transparent')} />
             <span className={cn('h-2 w-2 rounded-full border border-border', entry?.suppuration ? 'border-warning bg-warning' : 'bg-transparent')} />
           </span>
         ) : row.kind === 'plaque' ? (
@@ -1050,6 +1068,11 @@ export function PerioEntryGrid({ exam, previous, readOnly, labelMode, onSaveToot
               </Chip>
             ))}
           </div>
+          {!readOnly && unrecordedBleedingSites > 0 && (
+            <Button variant="secondary" size="sm" onClick={recordNoBleedingElsewhere}>
+              {t('perio.grid.no_bleeding_elsewhere', { count: unrecordedBleedingSites })}
+            </Button>
+          )}
           {!readOnly && <DictationControl onAction={applyDictationAction} />}
         </div>
         <p className="max-w-[60ch] text-sm text-text-faint">

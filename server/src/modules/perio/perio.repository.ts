@@ -170,7 +170,7 @@ export interface SiteUpsert {
   site: SiteCode;
   probing_depth: number | null;
   gingival_margin: number | null;
-  bleeding: boolean;
+  bleeding: boolean | null;
   suppuration: boolean;
   plaque: boolean | null;
   plaque_index: number | null;
@@ -228,7 +228,7 @@ export const copyIntoReading = async (
         site: s.site,
         probing_depth: s.values.probing_depth ?? null,
         gingival_margin: s.values.gingival_margin ?? null,
-        bleeding: s.values.bleeding ?? false,
+        bleeding: s.values.bleeding ?? null,
         suppuration: s.values.suppuration ?? false,
         plaque: s.values.plaque ?? null,
         plaque_index: s.values.plaque_index ?? null,

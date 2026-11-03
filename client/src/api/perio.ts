@@ -56,7 +56,8 @@ export interface PerioExamRow {
 export interface PerioSite {
   probing_depth: number | null;
   gingival_margin: number | null;
-  bleeding: boolean;
+  /** Audit CLN-05 (D12): null = bleeding not recorded yet. */
+  bleeding: boolean | null;
   suppuration: boolean;
   attachment_level: number | null;
   /** v1.16 rule P10 — O'Leary plaque, Silness-Loe PI, Loe-Silness GI, Mombelli mPI / mBI (implant-only). */
@@ -112,7 +113,7 @@ export interface PerioExamDetail extends PerioExamRow {
 export interface SaveToothSite {
   probing_depth?: number | null;
   gingival_margin?: number | null;
-  bleeding?: boolean;
+  bleeding?: boolean | null;
   suppuration?: boolean;
   plaque?: boolean | null;
   plaque_index?: number | null;

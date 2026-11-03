@@ -61,7 +61,7 @@ describe('perio indices and records', () => {
         cairo_b: 'RT1', cairo_l: 'RT3',
       });
       expect(tooth.sites.mb).toEqual({
-        probing_depth: 1, gingival_margin: -1, bleeding: false, suppuration: false, attachment_level: 0,
+        probing_depth: 1, gingival_margin: -1, bleeding: null, suppuration: false, attachment_level: 0,
         plaque: true, plaque_index: 2, gingival_index: 3, mpi: null, mbi: null, recession: 0,
       });
       expect(tooth.sites.b).toMatchObject({ plaque: false, plaque_index: 0, gingival_index: 0, recession: 3 });

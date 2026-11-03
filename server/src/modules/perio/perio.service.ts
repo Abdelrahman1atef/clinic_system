@@ -438,7 +438,7 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
         site: code,
         probing_depth: 'probing_depth' in given ? (given.probing_depth ?? null) : (existing?.probing_depth ?? null),
         gingival_margin: 'gingival_margin' in given ? (given.gingival_margin ?? null) : (existing?.gingival_margin ?? null),
-        bleeding: 'bleeding' in given ? Boolean(given.bleeding) : (existing?.bleeding ?? false),
+        bleeding: 'bleeding' in given ? (given.bleeding ?? null) : (existing?.bleeding ?? null),
         suppuration: 'suppuration' in given ? Boolean(given.suppuration) : (existing?.suppuration ?? false),
         plaque: 'plaque' in given ? (given.plaque ?? null) : (existing?.plaque ?? null),
         plaque_index: 'plaque_index' in given ? (given.plaque_index ?? null) : (existing?.plaque_index ?? null),
@@ -450,7 +450,7 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
         'probing_depth', 'gingival_margin', 'bleeding', 'suppuration', 'plaque', 'plaque_index', 'gingival_index', 'mpi', 'mbi',
       ] as const) {
         if (field in given) {
-          track(`sites.${code}.${field}`, existing ? existing[field] : field === 'bleeding' || field === 'suppuration' ? false : null, next[field]);
+          track(`sites.${code}.${field}`, existing ? existing[field] : field === 'suppuration' ? false : null, next[field]);
         }
       }
       sites.push(next);
@@ -663,7 +663,7 @@ export const copyLayers = async (examId: string, body: { layers: CopyLayer[]; so
           const sourceSite = sourceTooth.sites.find((s) => s.site === code);
           const value = sourceSite ? (sourceSite as unknown as Record<string, unknown>)[siteField] : null;
           const current = siteUpdates.get(code) ?? {};
-          (current as Record<string, unknown>)[siteField] = value ?? (siteField === 'bleeding' ? false : null);
+          (current as Record<string, unknown>)[siteField] = value ?? null;
           siteUpdates.set(code, current);
         }
         layersApplied.push(layer);
@@ -717,7 +717,7 @@ export const undoCopy = async (examId: string, layers: CopyLayer[], actor: Actor
           continue;
         }
         const siteField = LAYER_SITE_FIELD[layer]!;
-        (siteFields as Record<string, unknown>)[siteField] = siteField === 'bleeding' ? false : null;
+        (siteFields as Record<string, unknown>)[siteField] = null;
       }
       await repo.clearCopiedLayers(tx, tooth.id, remove, toothUpdate, siteFields);
       touched.push(tooth.tooth_number);
