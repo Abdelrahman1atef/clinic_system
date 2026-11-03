@@ -107,6 +107,41 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
     Element.prototype.scrollIntoView = vi.fn();
   });
 
+  describe('064 compact diagnosis', () => {
+    it('places complaint, signs and diagnosis together before the notes', async () => {
+      renderVisit();
+      await screen.findByText('Visit ENC-00001');
+      const headings = step('diagnosis').getAllByRole('heading').map((heading) => heading.textContent);
+      const titles = ['Intake', 'Chief complaint', 'Signs and symptoms', 'Diagnosis', 'Notes'];
+      const positions = titles.map((title) => headings.indexOf(title));
+      expect(positions.every((position) => position >= 0)).toBe(true);
+      expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+      const complaint = step('diagnosis').getByRole('heading', { name: 'Chief complaint' });
+      const grid = complaint.closest('[data-layout="diagnosis-grid"]');
+      expect(grid).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
+      expect(step('diagnosis').getByRole('textbox', { name: 'Chief complaint' })).toHaveValue('Pain on 30');
+      expect(step('diagnosis').getByRole('button', { name: 'Save notes' })).toBeInTheDocument();
+    });
+
+    it('shows the patient number once while keeping the patient hub link', async () => {
+      renderVisit();
+      await screen.findByText('Visit ENC-00001');
+      expect(screen.getAllByText('P-00001', { exact: true })).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'Sara Ali' })).toHaveAttribute('href', '/patients/p1?tab=visits');
+    });
+
+    it.each(['male', 'female'])('shows the existing patient figure for %s without a photo', async (gender) => {
+      const encounter = detail();
+      vi.mocked(encountersApi.get).mockResolvedValue({ ...encounter, patient: { ...encounter.patient, gender } });
+      renderVisit();
+      await screen.findByText('Visit ENC-00001');
+      const avatar = screen.getByRole('img', { name: 'Sara Ali' });
+      expect(avatar.querySelector('svg')).not.toBeNull();
+      expect(avatar.textContent).toBe('');
+      expect(avatar).not.toHaveAttribute('src');
+    });
+  });
+
   describe('one Diagnosis section (US3, FR-005–FR-007)', () => {
     it('opens an open visit on Diagnosis: intake, complaint, signs and symptoms, notes, then the diagnoses', async () => {
       renderVisit();
