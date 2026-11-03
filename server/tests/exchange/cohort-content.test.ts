@@ -140,6 +140,16 @@ describe('POST /clinical-exports/cohort carries the clinical content (F-004)', (
       expect(await surfacesIn('2027-02-10', '2027-02-10')).toEqual(['B', 'D']);
     });
 
+    it('dates an event by its clinic month: 00:30 local on 1 March (28 February in UTC) is exported as March', async () => {
+      await prisma.toothProcedure.create({ data: { tooth_record_id: toothRecordId, kind: 'filling', surfaces: ['I'], performed_at: new Date('2027-02-28T21:30:00Z') } });
+      const rows = rowsOf(await cohort({ kind: 'chart', from: '2027-03-01', to: '2027-03-01' })).filter((r) => r.entry === 'procedure');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ surfaces: ['I'], month: '2027-03' });
+      // The 23:30 local procedure of 10 February (20:30Z the same UTC day) stays in February.
+      const feb = rowsOf(await cohort({ kind: 'chart', from: '2027-02-10', to: '2027-02-10' })).filter((r) => r.entry === 'procedure');
+      expect(feb.every((r) => r.month === '2027-02')).toBe(true);
+    });
+
     it('starts the first day at the clinic midnight: 00:30 local on the first day is in, 23:30 local the day before is out', async () => {
       expect(await surfacesIn('2027-02-10', '2027-02-11')).toEqual(['B', 'D', 'L']);
       expect(await surfacesIn('2027-02-09', '2027-02-09')).toEqual(['M']);

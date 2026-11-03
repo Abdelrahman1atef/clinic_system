@@ -4,7 +4,7 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './clinical-exchange.repository';
 import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
-import { addDays, parseDate, startOfDayInZone } from '../../shared/time';
+import { addDays, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import {
   BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION,
   type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
@@ -256,6 +256,9 @@ export interface CohortExportInput {
 /** The month a clinical event happened in ("2026-10") - an anonymised file never carries the exact day (a birth date is already reduced to the year). */
 const monthOf = (d: Date | string | null | undefined) => toIso(d)?.slice(0, 7) ?? null;
 
+/** The clinic's month of an instant (a condition or procedure): 00:30 Riyadh on 1 March is 28 February in UTC, but it belongs to March, as the range counts it. */
+const monthInZone = (d: Date, timeZone: string) => zonedDateTime(d, timeZone).date.slice(0, 7);
+
 type CohortPatient = { id: string; date_of_birth: Date | null; gender: string | null };
 
 /** One pseudonym per patient inside one file, so the rows of one patient can be followed without naming them; a new file gets new tokens. */
@@ -297,7 +300,7 @@ const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Rec
         severity: c.severity,
         surfaces: c.surfaces,
         status: c.status,
-        month: monthOf(c.diagnosed_at),
+        month: monthInZone(c.diagnosed_at, timezone),
       })),
       ...procedures.map((p) => ({
         ...who(p.tooth_record.dental_chart.patient),
@@ -307,7 +310,7 @@ const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Rec
         severity: null,
         surfaces: p.surfaces,
         status: null,
-        month: monthOf(p.performed_at),
+        month: monthInZone(p.performed_at, timezone),
       })),
     ];
   }
