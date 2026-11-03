@@ -88,7 +88,7 @@ const plansFor = async (ctx: EInvoiceIssueContext, settings: Context['settings']
   const facts = invoiceFactsOf(invoice);
   const citizen = facts.citizen_exempt;
   const buyer = buyerOf(invoice.patient);
-  if (citizen && (!buyer.national_id || buyer.national_id_type !== 'national_id')) throw new AppError(409, 'einvoicing.buyer_id_missing');
+  if (citizen && (!buyer.national_id || buyer.national_id_type !== 'national_id')) throw new AppError(409, 'einvoicing.buyer_id_missing', { fix: ['patient_national_id', 'admit_unpaid'] });
   const gross = toHalalas(credit.patient_amount) + toHalalas(credit.insurer_amount);
   const tax = toHalalas(credit.patient_tax) + toHalalas(credit.insurer_tax);
   const net = gross - tax;
@@ -112,7 +112,7 @@ const plansFor = async (ctx: EInvoiceIssueContext, settings: Context['settings']
 const beforeIssue: EInvoiceHooks['beforeIssue'] = async (ctx) => {
   const c = await contextOf(ctx);
   if (c.decision === 'off' || c.decision === 'allow_phase1') return;
-  if (c.decision === 'block') throw new AppError(409, 'einvoicing.certificate_not_valid');
+  if (c.decision === 'block') throw new AppError(409, 'einvoicing.certificate_not_valid', { fix: ['renew_certificate', 'emergency_switch'] });
   // Everything that would stop an invoice's document is found BEFORE the issue writes anything; a credit note's record does not exist yet, so only the gate applies.
   if (ctx.kind === 'invoice') await plansFor(ctx, c.settings);
 };

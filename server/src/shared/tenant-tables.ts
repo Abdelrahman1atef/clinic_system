@@ -82,6 +82,8 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   // Audit FIN-13: the request digest of an Idempotency-Key is bookkeeping for the 24-hour replay window, not clinic data.
   Payment: ['idempotency_hash'],
   TenantDomain: ['verification_token'],
+  // 063 (T057): the signed XML goes into the archive as one file per document (einvoice/<place>-<kind>.xml); the table files carry the index without it.
+  EInvoiceDocument: ['xml', 'cleared_xml'],
 };
 
 type ModelName = string;

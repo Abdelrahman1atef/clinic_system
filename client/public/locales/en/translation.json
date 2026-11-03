@@ -5811,7 +5811,7 @@
     },
     "deletion_title": "Deletion of the clinic",
     "deletion_scheduled": "The platform has scheduled the deletion of this clinic's data on {{date}}. It runs only after an Owner confirms it.",
-    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first.",
+    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first. The clinic, as the taxpayer, must keep its signed e-invoice documents for the statutory period: the export contains every one (einvoice/ folder).",
     "type_slug": "Type the clinic's address name ({{slug}}) to confirm",
     "copy_downloaded": "You have downloaded an export of the clinic's data.",
     "kept_elsewhere": "The clinic keeps its records elsewhere",

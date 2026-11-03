@@ -253,3 +253,16 @@ export const findOrganizationLocale = async (organization_id: string): Promise<s
 /** The clinic's live onboarded unit with its expiry, for the 30 / 7 day notices (reads no secret). */
 export const findOnboardedUnitExpiry = (organization_id: string) =>
   prisma.eInvoiceUnit.findFirst({ where: { organization_id, status: 'onboarded', branch_id: null }, orderBy: { created_at: 'desc' }, select: { id: true, certificate_expires_at: true } });
+
+/** Whether the clinic exempts its citizens (the billing setting the issue reads). */
+export const findCitizenExemption = async (organization_id: string) =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { vat_exempt_citizens: true } }))?.vat_exempt_citizens ?? false;
+
+/** Patients whose nationality is their branch's country but whose file lacks a citizen national ID: the e-invoice to them cannot be made. */
+export const findCitizensWithoutId = async (organization_id: string, patient_ids: readonly string[]) => {
+  const rows = await prisma.patient.findMany({
+    where: { organization_id, id: { in: [...patient_ids] } },
+    select: { id: true, nationality: true, national_id: true, national_id_type: true, branch: { select: { country: true } } },
+  });
+  return rows.filter((p) => !!p.nationality && p.nationality === p.branch?.country && (!p.national_id || p.national_id_type !== 'national_id')).map((p) => p.id);
+};

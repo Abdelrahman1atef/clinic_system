@@ -91,7 +91,7 @@ export const planPatientOnly = (invoice: InvoiceFacts, buyer: BuyerFacts): Docum
   const discountParts = allocate(discount, lines.map((l) => l.patient_share));
   const patientTaxParts = allocate(patientTaxAfter, lines.map((l) => l.patient_tax));
   const citizen = invoice.citizen_exempt;
-  if (citizen && (!buyer.national_id || buyer.national_id_type !== 'national_id')) throw refuse('einvoicing.buyer_id_missing');
+  if (citizen && (!buyer.national_id || buyer.national_id_type !== 'national_id')) throw refuse('einvoicing.buyer_id_missing', { fix: ['patient_national_id', 'admit_unpaid'] });
 
   let net = 0;
   let tax = 0;
