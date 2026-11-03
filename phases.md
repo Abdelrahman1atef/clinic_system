@@ -292,9 +292,9 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 > **Feature 063 `clinic-einvoicing`** (finish plan D2, D3, D18). Exit: a VAT-registered clinic can onboard with ZATCA from the app, and every invoice and credit note it issues has a signed e-invoice document, a Phase 2 QR and a report to ZATCA within 24 hours; off until onboarded.
 
-- [ ] Onboarding screen — tax details, one-time code, compliance checks, production certificate, renew and revoke; keys sealed (063 US1)
-- [ ] Documents and chain — UBL XML, XAdES signature, Phase 2 QR, one gapless chain per unit, printed fields per Annex 2, cancel refused on issued invoices (063 US2)
-- [ ] Reporting — background report within 24 hours, retries, 20 h / 24 h warnings, rejection and *Credit and reissue* (063 US3)
+- [X] Onboarding screen — tax details, one-time code, compliance checks, production certificate, renew and revoke; keys sealed (063 US1) *(built and tested in the sandbox; ⚠ real simulation walk is an owner item)*
+- [ ] Documents and chain — UBL XML, XAdES signature, Phase 2 QR, one gapless chain per unit, printed fields per Annex 2, cancel refused on issued invoices (063 US2) *(documents, chain, QR, bilingual title built; remaining Annex 2 print fields T062/T063 open)*
+- [X] Reporting — background report within 24 hours, retries, 20 h / 24 h warnings, rejection and *Credit and reissue* (063 US3)
 - [ ] Visibility and switch — status panel, document list, XML download, certificate notice, on/off and the emergency switch (063 US4, US6)
 - [ ] ⚠ Insurer share — waits for the owner's answer to Open decision A (per visit or per period, one document per buyer) (063 US5)
 - [ ] ⚠ Certificate rule — waits for the owner's answer to Q4 (block vs Phase 1 when the certificate is not valid); the plan follows the recommended default behind one seam
