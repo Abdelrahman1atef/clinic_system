@@ -1,4 +1,6 @@
 import { View, Text } from '@react-pdf/renderer';
+import { EInvoiceQr } from './EInvoiceQr';
+import type { QrPath } from './qr';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
@@ -14,6 +16,8 @@ export interface InvoiceReportProps {
   /** Interface language code (digits and currency format). */
   language: string;
   t: Translate;
+  /** 063: the e-invoice's QR (Phase 2) and its state - without it the print is exactly the pre-e-invoicing print. */
+  einvoice?: { qr: QrPath | null; test: boolean } | null;
 }
 
 /** The lines of the totals block: what was billed, the tax, and what the patient and the insurer owe. */
@@ -36,11 +40,17 @@ export const invoiceTotalLines = (invoice: Invoice, language: string, t: (key: s
 };
 
 /** 022 R12: the invoice — letterhead, number and dates, the lines with their VAT, and the totals. Bilingual, RTL in Arabic. */
-export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t }: InvoiceReportProps) => {
+export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t, einvoice }: InvoiceReportProps) => {
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const row = rtl ? styles.tableRowRtl : styles.tableRow;
   return (
-    <ReportDocument title={`${t('reports.invoice.title')} ${invoice.invoice_number ?? t('invoice.draft')}`} patient={patient} rtl={rtl} organization={organization}>
+    <ReportDocument
+      title={`${einvoice ? t('reports.einvoice.invoice_title') : t('reports.invoice.title')} ${invoice.invoice_number ?? t('invoice.draft')}`}
+      patient={patient}
+      rtl={rtl}
+      organization={organization}
+      watermark={einvoice?.test ? t('reports.einvoice.test_document') : undefined}
+    >
       <ReportSection
         title={t('invoice.details')}
         rtl={rtl}
@@ -74,6 +84,8 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
         </View>
       </View>
       <ReportSection title={t('invoice.totals')} lines={invoiceTotalLines(invoice, language, t)} rtl={rtl} />
+      {einvoice && <Text style={{ fontSize: 8, marginTop: 6 }}>{t('reports.einvoice.includes_vat')}</Text>}
+      {einvoice && <EInvoiceQr qr={einvoice.qr} scan={t('reports.einvoice.scan')} test={einvoice.test ? t('reports.einvoice.test_document') : null} rtl={rtl} />}
     </ReportDocument>
   );
 };

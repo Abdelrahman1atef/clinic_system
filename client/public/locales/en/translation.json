@@ -3802,6 +3802,13 @@
       "total": "Total (including VAT)",
       "paid": "Paid",
       "qr": "E-invoice QR code"
+    },
+    "einvoice": {
+      "invoice_title": "Simplified Tax Invoice | فاتورة ضريبية مبسطة",
+      "credit_title": "Credit Note | إشعار دائن",
+      "includes_vat": "Amounts include VAT | المبالغ شاملة ضريبة القيمة المضافة",
+      "scan": "Scan to verify the e-invoice | امسح الرمز للتحقق من الفاتورة",
+      "test_document": "TEST DOCUMENT - NOT FOR ZATCA | مستند اختبار - غير مرسل للهيئة"
     }
   },
   "exchange": {
@@ -6831,6 +6838,20 @@
     "emergency_end": "End the emergency",
     "emergency_title": "Emergency switch",
     "emergency_help": "While on, invoices are issued without a signed e-invoice (basic QR only) so the desk can keep working. Use it only until the certificate is renewed. This is recorded.",
-    "emergency_saved": "Saved."
+    "emergency_saved": "Saved.",
+    "invoice_chip": {
+      "pending": "E-invoice: waiting to send",
+      "reported": "E-invoice: reported",
+      "cleared": "E-invoice: cleared",
+      "rejected": "E-invoice: refused",
+      "phase1": "Issued without a signed e-invoice"
+    },
+    "banner": {
+      "rejected": "ZATCA refused this invoice's e-invoice.",
+      "reissue": "Credit and reissue",
+      "reissue_help": "Credits everything that remains of this invoice and makes a new draft with the same lines, so a corrected invoice can be issued. An issued invoice is never cancelled.",
+      "pending": "The e-invoice is waiting to be sent to ZATCA. It is sent automatically; you can keep working.",
+      "reissued": "A credit note was issued and a new draft was created."
+    }
   }
 }

@@ -25,6 +25,8 @@ export interface EInvoiceIssueContext {
 /** What an invoice answer shows of its documents: no XML, no key - the QR text and the state. */
 export interface EInvoiceDocumentSummary {
   id: string;
+  /** Set on a credit note's document: which note it belongs to (the print of the note draws its own QR). */
+  credit_note_id: string | null;
   kind: 'invoice' | 'credit_note';
   buyer_kind: 'patient' | 'insurer';
   doc_type: 'simplified' | 'standard';

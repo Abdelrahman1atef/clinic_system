@@ -201,6 +201,7 @@ const numberOf = async (ctx: EInvoiceIssueContext): Promise<string> => {
 const documentsOf: EInvoiceHooks['documentsOf'] = async (organization_id, invoice_id) =>
   (await repo.findDocumentsOfInvoice(organization_id, invoice_id)).map((d) => ({
     id: d.id,
+    credit_note_id: d.credit_note_id,
     kind: d.kind,
     buyer_kind: d.buyer_kind,
     doc_type: d.doc_type,

@@ -11,6 +11,9 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import { formatMoney } from '../utils/money';
 import { InvoiceLineDialog } from '../components/billing/InvoiceLineDialog';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
+import EInvoiceBanner from '../components/einvoicing/EInvoiceBanner';
+import EInvoiceChip from '../components/einvoicing/EInvoiceChip';
+import * as einvoicingApi from '../api/einvoicing';
 import { RefundDialog } from '../components/billing/RefundDialog';
 import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
@@ -129,7 +132,10 @@ export default function Invoice() {
       import('../reports/InvoiceReport'),
       loadOrganizationHeader(user?.organization, t('reports.tax_number')),
     ]);
-    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t });
+    // 063: a signed document of this invoice draws its Phase 2 QR (a sandbox one is marked as a test document); no document, no change to the print.
+    const document = invoice.einvoice?.documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient');
+    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test } : null;
+    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice });
   };
   const buildReceiptPdf = (payment: invoicesApi.InvoicePayment) => async () => {
     const [{ buildReceiptReportBlob }, organization] = await Promise.all([
@@ -151,7 +157,10 @@ export default function Invoice() {
       import('../reports/CreditNoteReport'),
       loadOrganizationHeader(user?.organization, t('reports.tax_number')),
     ]);
+    const document = invoice.einvoice?.documents.find((d) => d.credit_note_id === note.id);
+    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test } : null;
     return buildCreditNoteReportBlob({
+      einvoice,
       note,
       invoice: { invoice_number: invoice.invoice_number, currency: invoice.currency, vat_rate: invoice.vat_rate },
       patient: patientHeaderOf(invoice.patient),
@@ -237,6 +246,7 @@ export default function Invoice() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={INVOICE_STATUS_VARIANT[invoice.status]} size="lg">{t(`invoice.status.${invoice.status}`)}</Badge>
+            <EInvoiceChip einvoice={invoice.einvoice} />
             {canEdit && (
               <Button size="sm" isLoading={busy === 'issue'} onClick={() => void run('issue', () => invoicesApi.issue(invoice.id), t('invoice.issued'))}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -305,6 +315,26 @@ export default function Invoice() {
         }
       />
 
+      <EInvoiceBanner
+        einvoice={invoice.einvoice}
+        canReissue={mayUpdate && can('invoices', 'create')}
+        busy={busy === 'reissue'}
+        onReissue={(reason) =>
+          void (async () => {
+            setBusy('reissue');
+            try {
+              const result = await einvoicingApi.creditAndReissue(invoice.id, reason);
+              toast.show({ variant: 'success', message: t('einvoicing.banner.reissued') });
+              if (result.draft) navigate(`/billing/invoices/${result.draft.id}`);
+              else await load();
+            } catch (err) {
+              toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+            } finally {
+              setBusy(null);
+            }
+          })()
+        }
+      />
       {vatChanged && (
         <Alert variant="warning" className="mb-ds-4">
           <p>{vatChanged.message}</p>

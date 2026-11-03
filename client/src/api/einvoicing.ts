@@ -79,7 +79,7 @@ export interface EInvoiceDocumentRow {
 /** What an invoice answer shows of its documents (no XML). */
 export interface InvoiceEInvoice {
   mode: EInvoiceMode;
-  documents: { id: string; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
+  documents: { id: string; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
 }
 
 export const getStatus = async (): Promise<EInvoiceStatus> => (await api.get<EInvoiceStatus>('/einvoicing/status')).data;
