@@ -1887,9 +1887,10 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
  * differing terms only, as `{ before, after }`, for the refusal `invoice.vat_changed`. Inside the caller's transaction, under the lock.
  */
 const vatDrift = async (tx: repo.Tx, invoice: Awaited<ReturnType<typeof repo.findPlain>>, organization_id: string) => {
-  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id), repo.findItems(tx, invoice.id)]);
+  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id, tx), repo.findItems(tx, invoice.id)]);
   if (!patient) return null;
-  const country = await repo.branchCountry(patient.branch_id);
+  // On the transaction's own connection (AUD-14): under a burst of issues a read on a second connection leaves every pooled connection held by a transaction waiting for one more.
+  const country = await repo.branchCountry(patient.branch_id, tx);
   const serviceIds = items.map((i) => i.service_id).filter((id): id is string => !!id);
   const services = new Map((serviceIds.length ? await repo.findServicesTx(tx, serviceIds, organization_id) : []).map((s) => [s.id, s.vat_exempt]));
   const before: Record<string, unknown> = {};

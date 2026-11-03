@@ -427,8 +427,9 @@ export const findBillingStates = (encounter_ids: string[]) =>
     },
   });
 
-export const findPatient = (id: string, organization_id: string) =>
-  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });
+/** `db` = the caller's transaction when it holds one (AUD-14: a read through the base client inside a transaction takes a second pooled connection). */
+export const findPatient = (id: string, organization_id: string, db: Tx | typeof prisma = prisma) =>
+  db.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true, nationality: true } });
 
 /** Audit 2026-10-19 (AUD-14): `db` = the caller's transaction when it holds one (never a second pooled connection). */
 export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = prisma) =>
@@ -443,7 +444,7 @@ export const findOrganizationBilling = (id: string, db: Tx | typeof prisma = pri
     },
   });
 
-export const branchCountry = async (branch_id: string) => (await prisma.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
+export const branchCountry = async (branch_id: string, db: Tx | typeof prisma = prisma) => (await db.branch.findUnique({ where: { id: branch_id }, select: { country: true } }))?.country ?? null;
 
 /** The invoices a "billed elsewhere" read leaves out — one id or (052, a visit's own invoices) several. */
 export type ExceptInvoices = string | readonly string[] | undefined;

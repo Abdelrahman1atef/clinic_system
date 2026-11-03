@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { Prisma } from '@prisma/client';
 import { AppError } from '../../shared/errors';
 import { open } from '../../shared/secret-box';
 import type { EInvoiceHooks, EInvoiceIssueContext, EInvoiceMode, EInvoiceSeller } from '../../shared/einvoice-hooks';
@@ -183,7 +184,7 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
       first_pending_at: ctx.issued_at,
       next_attempt_at: ctx.issued_at,
       environment: c.settings.environment as Environment,
-      seller: snapshot,
+      seller: snapshot as unknown as Prisma.InputJsonObject,
     });
     pih = hash;
   }

@@ -68,8 +68,8 @@ describe('clinic_einvoicing migration', () => {
     const unit = await prisma.eInvoiceUnit.create({
       data: { organization_id: ctx.organizationId, environment: 'sandbox', common_name: 'TST', serial: '1-a|2-b|3-c', private_key_box: { v: 1 }, csr_pem: 'csr', last_hash: 'h' },
     });
-    const base = `'${ctx.organizationId}', '${unit.id}', 'invoice', 'patient', 'simplified', gen_random_uuid(), 1, 'p', 'h', '<x/>', 'q', 1, 0, now(), now(), 'sandbox', now()`;
-    const cols = 'organization_id, unit_id, kind, buyer_kind, doc_type, uuid, icv, pih, hash, xml, qr, total, vat_total, issued_at, first_pending_at, environment, updated_at';
+    const base = `'${ctx.organizationId}', '${unit.id}', 'invoice', 'patient', 'simplified', gen_random_uuid(), 1, 'p', 'h', '<x/>', 'q', 1, 0, now(), now(), 'sandbox', now(), '{}'::jsonb`;
+    const cols = 'organization_id, unit_id, kind, buyer_kind, doc_type, uuid, icv, pih, hash, xml, qr, total, vat_total, issued_at, first_pending_at, environment, updated_at, seller';
     await expect(prisma.$executeRawUnsafe(`INSERT INTO einvoice_documents (id, ${cols}) VALUES (gen_random_uuid(), ${base})`)).rejects.toThrow(/source_check|kind_check/);
     await expect(
       prisma.$executeRawUnsafe(`INSERT INTO einvoice_documents (id, invoice_id, credit_note_id, ${cols}) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), ${base})`)
