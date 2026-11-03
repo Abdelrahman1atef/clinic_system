@@ -189,6 +189,24 @@ export const overdueBiopsies = (organization_id: string, before: Date, recorded_
     orderBy: { taken_on: 'asc' },
   });
 
+/**
+ * Audit CLN-10 (D10): results recorded and the patient not told - the loop is closed only when the patient is told, whatever the result. Listed once the
+ * result is older than `resultedBefore`, or the biopsy had already waited past the turnaround (`takenBefore`): an alert that was open stays open.
+ */
+export const untoldBiopsies = (organization_id: string, resultedBefore: Date, takenBefore: Date, recorded_by?: string) =>
+  prisma.dermBiopsy.findMany({
+    where: {
+      organization_id,
+      status: 'resulted',
+      patient_informed_on: null,
+      lesion: { deleted_at: null },
+      OR: [{ resulted_on: { lt: resultedBefore } }, { taken_on: { lt: takenBefore } }],
+      ...(recorded_by ? { recorded_by } : {}),
+    },
+    include: { lesion: { select: { id: true, number: true, patient: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } } } },
+    orderBy: { taken_on: 'asc' },
+  });
+
 // ---- procedure settings -------------------------------------------------------------------------------------------------
 
 export const findSettings = (procedure_id: string, organization_id: string) =>

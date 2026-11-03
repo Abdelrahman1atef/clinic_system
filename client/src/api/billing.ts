@@ -56,7 +56,7 @@ export interface ProviderIncome {
 }
 
 /** MVP v1.17 §12 rule 27 (revised 2026-10-08): the three lists of *Visits to invoice*. */
-export type VisitListState = 'not_invoiced' | 'no_charge' | 'stale_draft';
+export type VisitListState = 'not_invoiced' | 'no_charge' | 'stale_draft' | 'no_visit';
 
 /** One completed visit of *Visits to invoice*. */
 export interface VisitToInvoice {
@@ -75,6 +75,20 @@ export interface VisitToInvoice {
   invoice: { id: string; invoice_number: string | null; status: InvoiceStatus; created_at: string; total: string } | null;
 }
 
+/** Audit CLN-13 (D9): an appointment an Owner or Admin closed with no visit - nothing to invoice; listed with the reason so none is lost. */
+export interface NoVisitRow {
+  state: 'no_visit';
+  encounter_id: null;
+  appointment_id: string;
+  appointment_number: string;
+  appointment_date: string;
+  completed_at: string | null;
+  patient: PersonRef & { patient_number: string; status: string };
+  provider: PersonRef;
+  reason: string | null;
+  completed_by: PersonRef | null;
+}
+
 export interface VisitsToInvoiceQuery {
   state?: VisitListState;
   reason?: NoChargeReason;
@@ -87,7 +101,8 @@ export interface VisitsToInvoiceQuery {
 
 export interface VisitsToInvoicePage {
   state: VisitListState;
-  items: VisitToInvoice[];
+  /** `NoVisitRow[]` when `state` is `no_visit`. */
+  items: (VisitToInvoice | NoVisitRow)[];
   total: number;
   skip: number;
   take: number;

@@ -207,7 +207,7 @@ describe('billing: review fixes', () => {
   describe('a cancelled visit (rule 13)', () => {
     it('cancelling a reopened visit cancels its draft, recorded in the audit trail', async () => {
       const v = await completeVisit([{ name: 'Filling', unit_price: '100.00' }]);
-      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
       expect((await post(ctx.ownerToken, `encounters/${v.id}/cancel`, { reason: 'Patient left' })).status).toBe(200);
       expect(await invoiceOf(v.invoiceId)).toMatchObject({ status: 'cancelled', cancellation_reason: 'visit cancelled' });
       const entry = await waitForAudit({ action: 'update', entity_type: 'invoice', entity_id: v.invoiceId, user_id: ctx.userId });
@@ -302,7 +302,7 @@ describe('billing: review fixes', () => {
 
     it('refresh and re-completion record the lines they rebuilt, once per refresh', async () => {
       const v = await completeVisit([{ name: 'Filling', unit_price: '100.00' }]);
-      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
       await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Extra', unit_price: '25' });
       expect((await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`)).body.data.invoice_id).toBe(v.invoiceId);
 

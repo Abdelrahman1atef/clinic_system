@@ -568,11 +568,14 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
  * audit CLN-12): only the visit moves — its appointment stays Completed (§8: terminal) — and the latest reopen is recorded
  * (`reopened_at`, `reopened_by`): the visit is shown *Edited after completion*.
  */
-export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) => {
+export const reopenEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'in_progress');
+  // Audit T2-4 (D21, MVP v1.61.1 §9 rule 9): a completed visit is reopened for a stated reason (3-300 characters), kept with the visit and shown in the timeline.
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  if (reason.length < 3 || reason.length > 300) throw validationError([{ field: 'reason', key: 'validation.required' }]);
 
-  const updated = await repo.updateFromStatus(id, existing.status, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id });
+  const updated = await repo.updateFromStatus(id, existing.status, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id, reopen_reason: reason });
   if (!updated) throw staleWrite();
 
   await invalidatePatient(existing.patient_id, existing.branch_id);

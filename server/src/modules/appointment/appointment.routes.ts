@@ -9,6 +9,7 @@ import {
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
+import { optionalString } from '../../shared/validation';
 import { authenticateDisplay } from '../waiting-display/waiting-display.auth';
 
 const router = Router({ caseSensitive: true });
@@ -44,7 +45,7 @@ router.post('/:id/check-in', requirePermission('appointments', 'update'), valida
 router.post('/:id/call', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.callPatient);
 router.post('/:id/admit-unpaid', requirePermission('appointments', 'update'), validateAdmitUnpaid, validateRequest, c.admitUnpaid);
 router.post('/:id/start', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.start);
-router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.complete);
+router.post('/:id/complete', requirePermission('appointments', 'update'), validateAppointmentId, optionalString('reason', 300), validateRequest, c.complete);
 router.post('/:id/no-show', requirePermission('appointments', 'update'), validateEarlyAction, validateRequest, c.noShow);
 // 046 (MVP v1.44 §8 rule 29): *Undo no-show* — Appointments Update with its scope.
 router.post('/:id/undo-no-show', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.undoNoShow);

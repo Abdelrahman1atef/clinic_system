@@ -39,7 +39,7 @@ describe('encounters: a reopened visit leaves its appointment Completed (§9 rul
   it('reopening moves the visit only: the appointment stays Completed with its check-out time', async () => {
     const { apt, visit } = await completedVisit();
     const checkOut = (await appointmentOf(apt.id)).check_out_time;
-    const reopened = await post(ctx.ownerToken, `encounters/${visit.id}/reopen`);
+    const reopened = await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' });
     expect(reopened.status).toBe(200);
     expect(reopened.body.data.status).toBe('in_progress');
     const after = await appointmentOf(apt.id);
@@ -50,7 +50,7 @@ describe('encounters: a reopened visit leaves its appointment Completed (§9 rul
   it('records who reopened it and when, and completing it again leaves the appointment as it is', async () => {
     const { apt, visit } = await completedVisit();
     const checkOut = (await appointmentOf(apt.id)).check_out_time;
-    const reopened = await post(ctx.ownerToken, `encounters/${visit.id}/reopen`);
+    const reopened = await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' });
     expect(reopened.body.data.reopened_at).toBeTruthy();
     expect(reopened.body.data.reopened_by).toBe(ctx.userId);
 
@@ -69,7 +69,7 @@ describe('encounters: a reopened visit leaves its appointment Completed (§9 rul
   it('the visit list and the patient timeline mark the visit edited after completion; a visit never reopened is not', async () => {
     const plain = await completedVisit();
     const edited = await completedVisit();
-    await post(ctx.ownerToken, `encounters/${edited.visit.id}/reopen`);
+    await post(ctx.ownerToken, `encounters/${edited.visit.id}/reopen`, { reason: 'Reopened for the test' });
 
     const list = await get(ctx.doctor.token, `encounters?patient_id=${ctx.patientId}`);
     expect(list.status).toBe(200);

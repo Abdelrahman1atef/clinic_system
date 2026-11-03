@@ -1,6 +1,7 @@
 import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { toothInBothNotations } from '../../shared/teeth';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import {
   SITE_CODES, attachmentLevel, cairoType, furcationEntrances, indexSets, recessionOf, summarize,
@@ -382,7 +383,7 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
     for (const entrance of ENTRANCES) {
       const grade = body.furcation?.[entrance];
       if (grade != null && (current.implant || !entrances.includes(entrance))) {
-        throw new AppError(400, 'errors.perio_furcation_entrance', undefined, { tooth: toothNumber, entrance });
+        throw new AppError(400, 'errors.perio_furcation_entrance', undefined, { tooth: toothInBothNotations(toothNumber), entrance });
       }
     }
 

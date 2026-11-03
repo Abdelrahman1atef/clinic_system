@@ -106,7 +106,7 @@ describe('appointments: reception decisions — edge cases', () => {
     const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id });
     await request(app).put(`/api/v1/encounters/${visit.id}`).set(bearer(ctx.doctor.token)).send({ clinical_notes: 'Examined.' });
     expect((await post(ctx.doctor.token, `encounters/${visit.id}/complete`)).status).toBe(200);
-    expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await row(apt.id)).status).toBe('completed');
     const cancelled = await post(ctx.doctor.token, `encounters/${visit.id}/cancel`, { reason: 'Opened on the wrong patient' });
     expect(cancelled.status).toBe(200);

@@ -1168,6 +1168,9 @@ model Appointment {
   no_show_marked_by   String?             @db.Uuid
   /// 039 (MVP v1.35 §8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
   unpaid_admission_reason String?         @db.Text
+  /// Audit CLN-13 (D9, MVP v1.61.1 §8 rule 16): an Owner or Admin closed this appointment with no visit - why, and who.
+  completed_without_visit_reason String?  @db.Text
+  completed_without_visit_by     String?  @db.Uuid
   source              AppointmentSource   @default(walk_in)
   /// Spec §8 rule 8: the appointment this one replaced.
   rescheduled_from    String?             @db.Uuid
@@ -1319,6 +1322,8 @@ model Encounter {
   /// 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — shown *Edited after completion*.
   reopened_at       DateTime?
   reopened_by       String?         @db.Uuid
+  /// Audit T2-4 (D21, MVP v1.61.1 §9 rule 9): why the completed visit was reopened - shown with *Edited after completion* in the timeline.
+  reopen_reason     String?         @db.Text
   status            EncounterStatus @default(in_progress)
   cancel_reason     String?         @db.VarChar(500)
   /// Spec §12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by

@@ -94,9 +94,9 @@ export function PatientStrip({ patient, hubTab, intake, onRecordIntake, appointm
           <ul className="flex flex-wrap items-center gap-ds-2" aria-label={t('visit.strip.alerts')}>
             {alerts.map((alert) => (
               <li key={alert.key}>
-                <Badge variant={alert.variant} className="inline-flex max-w-[320px] items-center gap-ds-1" title={alert.text}>
+                <Badge variant={alert.variant} className="inline-flex max-w-full items-start gap-ds-1 whitespace-normal text-start" title={alert.text}>
                   <span className="inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">{alert.icon}</span>
-                  <span className="truncate">{alert.text}</span>
+                  <span className="break-words" data-testid="strip-alert-text">{alert.text}</span>
                 </Badge>
               </li>
             ))}

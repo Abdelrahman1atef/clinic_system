@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
+import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalString, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
   PROCEDURE_STATUSES,
@@ -38,6 +38,9 @@ const followUpFields = [
     return new Date(value).getTime() > Date.now();
   }).withMessage(msg('validation.future_date', 'follow_up_date')),
 ];
+
+/** Audit T2-4 (D21): `POST /encounters/:id/reopen` names why - 3 to 300 characters. */
+export const validateReopen = [uuidParam('id'), reasonText('reason', 3, 300)];
 
 export const validateUpdateEncounter = [
   uuidParam('id'),

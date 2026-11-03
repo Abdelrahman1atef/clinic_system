@@ -15,6 +15,12 @@ describe('<EditedMark>', () => {
     expect(mark).toHaveAttribute('title', expect.stringContaining('Reopened by Owner User'));
   });
 
+  // Audit T2-4 (D21): the reason a visit was reopened rides with the mark.
+  it('shows the reason it was reopened', () => {
+    render(<EditedMark at="2026-10-27T09:30:00.000Z" by="Owner User" reason="Forgot the second filling" />);
+    expect(screen.getByText('Edited after completion')).toHaveAttribute('title', expect.stringContaining('Reason: Forgot the second filling'));
+  });
+
   it('shows nothing for a visit never reopened', () => {
     const { container } = render(<EditedMark at={null} />);
     expect(container).toBeEmptyDOMElement();

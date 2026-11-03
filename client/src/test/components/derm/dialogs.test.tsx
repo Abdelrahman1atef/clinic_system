@@ -87,6 +87,15 @@ describe('dermatology dialogs', () => {
     expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled();
   });
 
+  // Audit C4-15 (D11): a recorded refusal blocks the upload and offers no verbal tick - only a new consent lets photographs in.
+  it('blocks uploads after a recorded refusal and offers no verbal tick', async () => {
+    renderPage(<PhotoUploadDialog lesion={lesion} observations={[]} consent={consent({ clinical_record: false, allows_photos: false })} onClose={() => undefined} onSaved={() => undefined} />);
+    expect(screen.getByText(/refused photo consent/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(dermApi.addPhoto).not.toHaveBeenCalled();
+  });
+
   it('records that the patient was told only once the way is chosen', async () => {
     vi.mocked(dermApi.recordNotified).mockResolvedValue({} as never);
     const onSaved = vi.fn();

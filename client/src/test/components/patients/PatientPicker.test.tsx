@@ -50,6 +50,34 @@ describe('<PatientPicker> (013 R10)', () => {
     await switchLanguage('en');
   });
 
+  // Audit CLN-08: two patients of the same name are told apart by file number, phone, age and national ID.
+  it('shows file number, phone, age and national ID on each result row', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([{ ...nour, national_id: '1098765432', age: 34 } as patientsApi.Patient]);
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    const identity = await screen.findByTestId('picker-identity');
+    expect(identity).toHaveTextContent('P-00009');
+    expect(identity).toHaveTextContent('+966500000009');
+    expect(identity).toHaveTextContent('34y');
+    expect(identity).toHaveTextContent('1098765432');
+  });
+
+  // Audit CLN-08: a slow answer to an earlier search never replaces the newest one.
+  it('keeps only the newest search answer', async () => {
+    let releaseFirst: (rows: patientsApi.Patient[]) => void = () => undefined;
+    vi.mocked(patientsApi.search)
+      .mockImplementationOnce(() => new Promise<patientsApi.Patient[]>((resolve) => { releaseFirst = resolve; }))
+      .mockResolvedValueOnce([{ ...nour, id: 'p2', first_name: 'Second', last_name: 'Answer' } as patientsApi.Patient]);
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nou{enter}');
+    await userEvent.type(screen.getByRole('searchbox'), 'r{enter}');
+    expect(await screen.findByRole('option', { name: /Second Answer/ })).toBeInTheDocument();
+    releaseFirst([nour]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('option', { name: /Nour Said/ })).toBeNull();
+    expect(screen.getByRole('option', { name: /Second Answer/ })).toBeInTheDocument();
+  });
+
   it('offers New patient only when onCreateNew is given, with the typed query', async () => {
     const { unmount } = render(<Harness onSubmit={vi.fn()} />);
     await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');

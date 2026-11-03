@@ -19,6 +19,7 @@ import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
 import { isApiError, isStaleWrite } from '../api/client';
+import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { StaleVisitNotice } from '../components/encounters/StaleVisitNotice';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -51,7 +52,8 @@ import { VisitSessionControl } from '../components/treatment-plans/VisitSessionC
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
-import { VisitServicesCard } from '../components/encounters/VisitServicesCard';
+import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
+import { printLabelMode, toothLabelOf } from '../components/dental/teeth';
 import { ageParts, localToday, dateLocale } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
@@ -147,6 +149,8 @@ export default function Encounter() {
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
   const toast = useToast();
   const form = useFieldErrors();
+  // Audit CLN-06: the tooth notation the user reads in; the visit report prints it (Palmer as FDI).
+  const [labelMode] = useToothLabelMode();
 
   const [encounter, setEncounter] = useState<encountersApi.EncounterDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -199,6 +203,8 @@ export default function Encounter() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
+  // Audit T2-4 (D21): why a completed visit is reopened (3-300 characters).
+  const [reopenReason, setReopenReason] = useState('');
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
@@ -565,8 +571,9 @@ export default function Encounter() {
   const reopen = async () => {
     setBusy(true);
     try {
-      const updated = await encountersApi.reopen(encounter.id);
+      const updated = await encountersApi.reopen(encounter.id, reopenReason.trim());
       setEncounter(updated);
+      setReopenReason('');
       setCompletionInvoiceId(null);
       setAnsweredBilling(null);
       // 051: an open visit offers the earlier diagnoses — read them for the reopened visit.
@@ -794,8 +801,16 @@ export default function Encounter() {
     patient: encounter.patient,
     complaint: encounter.chief_complaint ?? undefined,
     intake: intake ? [{ label: t('reports.visit.intake'), value: intakeSummaryLine(intake, t) }] : [],
-    findings: encounter.diagnoses.map((d) => ({ label: d.name, value: t(`encounter.findings.kind.${d.kind}`) })),
-    procedures: activeProcedures.map((p) => ({ label: p.name, value: `${p.total_price}` })),
+    // Audit CLN-06 / C4-08: a record that leaves the app says which tooth - in the print notation (Palmer prints as FDI), named under the patient line.
+    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
+    findings: encounter.diagnoses.map((d) => ({
+      label: d.tooth_numbers.length > 0 ? `${d.name} (${d.tooth_numbers.map((n) => toothLabelOf(n, printLabelMode(labelMode))).join(', ')})` : d.name,
+      value: t(`encounter.findings.kind.${d.kind}`),
+    })),
+    procedures: activeProcedures.map((p) => {
+      const teeth = procedureTeethOf(p, printLabelMode(labelMode));
+      return { label: teeth ? `${p.name} (${teeth})` : p.name, value: `${p.total_price}` };
+    }),
     plan: plans.map((p) => ({ label: p.title, value: t(`treatment_plan.status.${p.status}`) })),
     followUp: followUp.follow_up_needed
       ? [{ label: t('reports.visit.follow_up'), value: followUp.follow_up_date || t('encounter.summary.none') }]
@@ -916,7 +931,7 @@ export default function Encounter() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
-            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} />
+            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} reason={encounter.reopen_reason} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
             {isOpen && isProvider && (
               <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
@@ -1435,11 +1450,24 @@ export default function Encounter() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmAction(null)}>{t('common.cancel')}</Button>
-            <Button isLoading={busy} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
+            <Button isLoading={busy} disabled={confirmAction === 'reopen' && (reopenReason.trim().length < 3 || reopenReason.trim().length > 300)} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
           </>
         }
       >
         <p className="text-md text-text">{confirmAction === 'complete' ? t('encounter.complete_confirm') : t('encounter.reopen_confirm')}</p>
+        {confirmAction === 'reopen' && (
+          <SuggestedTextarea
+            suggestions="cancellation_reason"
+            name="reopen_reason"
+            required
+            label={t('encounter.reopen_reason')}
+            hint={t('encounter.reopen_reason_hint')}
+            maxLength={300}
+            value={reopenReason}
+            onValueChange={setReopenReason}
+            rows={2}
+          />
+        )}
       </Modal>
 
       <AppointmentDialog appointment={openedAppointment} onClose={() => setOpenedAppointment(null)} onChanged={setOpenedAppointment} />

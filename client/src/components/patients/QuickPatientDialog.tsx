@@ -54,7 +54,10 @@ export default function QuickPatientDialog({ open, onClose, query = '', onCreate
     }
     timer.current = setTimeout(() => {
       patientsApi
-        .duplicates({ phone: next.phone, first_name: next.first_name, last_name: next.last_name })
+        .duplicates({
+          phone: next.phone, first_name: next.first_name, last_name: next.last_name,
+          ...(next.national_id?.trim() ? { national_id: next.national_id.trim() } : {}),
+        })
         .then(setDuplicates)
         .catch(() => setDuplicates([]));
     }, DUPLICATE_DEBOUNCE_MS);

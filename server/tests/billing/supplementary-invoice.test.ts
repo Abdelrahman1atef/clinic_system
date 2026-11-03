@@ -98,7 +98,7 @@ describe('billing: the supplementary invoice (rule 39)', () => {
     const v = await paidVisit();
     expect((await post(ctx.doctor.token, `encounters/${v.id}/complete`)).status).toBe(200);
     expect((await live(v.id)).length).toBe(1);
-    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Late', unit_price: '5.00' })).status).toBe(201);
     expect((await post(ctx.doctor.token, `encounters/${v.id}/complete`)).status).toBe(200);
     const invoices = await live(v.id);
@@ -107,7 +107,7 @@ describe('billing: the supplementary invoice (rule 39)', () => {
       ['draft', ['Late']],
     ]);
     // Closing again with nothing new leaves both alone.
-    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await post(ctx.doctor.token, `encounters/${v.id}/complete`)).status).toBe(200);
     expect((await live(v.id)).length).toBe(2);
   });
@@ -119,7 +119,7 @@ describe('billing: the supplementary invoice (rule 39)', () => {
     expect(nothingNew.status).toBe(200);
     expect(nothingNew.body.data.id).toBe(v.first);
 
-    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     await prisma.procedure.create({ data: { encounter_id: v.id, patient_id: (await prisma.encounter.findUniqueOrThrow({ where: { id: v.id } })).patient_id, provider_id: ctx.doctor.id, name: 'Sealant', unit_price: 40, total_price: 40 } });
     await prisma.encounter.update({ where: { id: v.id }, data: { status: 'completed', end_time: new Date() } });
     const created = await post(ctx.accountant.token, `encounters/${v.id}/invoice`);

@@ -385,7 +385,7 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       for (let round = 0; round < 5; round += 1) {
         const v = await openVisit({ procedures: [{ name: 'Filling', unit_price: '100.00' }] });
         expect((await post(ctx.doctor.token, `encounters/${v.id}/complete`)).status).toBe(200);
-        expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+        expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
         const [completed, cancelled] = await Promise.all([post(ctx.doctor.token, `encounters/${v.id}/complete`), post(ctx.doctor.token, `encounters/${v.id}/cancel`, { reason: 'Patient left' })]);
         expect(completed.status).toBeLessThan(500);
         expect(cancelled.status).toBeLessThan(500);

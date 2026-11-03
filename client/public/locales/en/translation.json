@@ -488,6 +488,15 @@
     "open_profile": "Open profile",
     "checked_in_patient": "{{name}} is checked in",
     "awaiting_payment_patient": "{{name}} is checked in — awaiting payment",
+    "complete_without_visit": {
+      "action": "Complete without a visit",
+      "title": "Complete without a visit",
+      "confirm": "Complete",
+      "hint": "{{name}} has no visit. A closed appointment normally has a record; completing it without one is kept with your reason and listed in Visits to invoice.",
+      "reason": "Reason",
+      "reason_hint": "Required, {{min}}-{{max}} characters.",
+      "staff_hint": "This appointment has no visit, so it cannot be completed here. The doctor opens a visit and closes it; an Owner or Admin can complete it with a reason."
+    },
     "admit_unpaid": {
       "action": "Let in without payment",
       "title": "Let in without payment",
@@ -671,6 +680,7 @@
     "other": "Other",
     "submit": "Register Patient",
     "duplicate_warning": "Possible duplicate patients found:",
+    "same_national_id": "Same national ID",
     "emergency_contact": "Emergency contact",
     "emergency_contact_name": "Contact name",
     "emergency_contact_phone": "Contact phone",
@@ -1563,6 +1573,9 @@
     },
     "edited_after_completion": "Edited after completion",
     "edited_by": "Reopened by {{name}} on {{date}}",
+    "reopen_reason": "Why is it being reopened?",
+    "reopen_reason_hint": "Required, 3-300 characters - shown with the visit in its history.",
+    "edited_reason": "Reason: {{reason}}",
     "edited_on": "Reopened on {{date}}"
   },
   "dental": {
@@ -2244,6 +2257,7 @@
     "empty": "No treatment plans yet."
   },
   "treatment_plan": {
+    "tooth_differs": "This procedure is on a different tooth than the planned item it completes - check that the right tooth is marked done.",
     "acceptance_form_title": "Signed acceptance form {{number}}",
     "signed_form": "Signed form",
     "signed_file": "Signed form file (optional)",
@@ -2594,6 +2608,9 @@
       "has_perio": "has a periodontal exam",
       "has_microbiology": "has a microbiology sample",
       "has_clinical_import": "has an imported clinical record",
+      "has_derm": "has dermatology records",
+      "has_prescriptions": "has prescriptions",
+      "has_follow_up_entitlement": "has a follow-up entitlement",
       "has_campaign": "was in a campaign",
       "edited": "was edited"
     }
@@ -3878,7 +3895,8 @@
     "recall_due": "{{name}}'s periodontal recall is due on {{date}}",
     "announcement": "Announcement",
     "dismiss_named": "Dismiss: {{title}}",
-    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet"
+    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet",
+    "biopsy_result_untold": "{{name}}'s biopsy result (lesion #{{number}}, taken {{date}}) is recorded but the patient has not been told"
   },
   "previsit": {
     "title": "Before the visit",
@@ -4774,11 +4792,14 @@
     "states": {
       "not_invoiced": "Not invoiced",
       "no_charge": "No charge",
-      "stale_draft": "Drafts not issued"
+      "stale_draft": "Drafts not issued",
+      "no_visit": "Closed without a visit"
     },
     "reason": "Reason",
     "all_reasons": "All reasons",
     "visit": "Visit",
+    "appointment": "Appointment",
+    "no_visit_reason": "Why it was closed without a visit",
     "date": "Date",
     "patient": "Patient",
     "provider": "Doctor",
@@ -4789,7 +4810,8 @@
     "empty": {
       "not_invoiced": "Every completed visit is invoiced or marked no charge.",
       "no_charge": "No visit is marked no charge.",
-      "stale_draft": "No draft has waited more than two days."
+      "stale_draft": "No draft has waited more than two days.",
+      "no_visit": "Every appointment has a visit - none was closed without one."
     },
     "create_named": "Create invoice for visit {{visit}}",
     "mark_named": "Mark visit {{visit}} as no charge",
@@ -6436,6 +6458,7 @@
       "verbal_consent": "The patient agreed verbally to photographs for their medical record (recorded with my name)",
       "consent_required": "Confirm the patient's consent first, or record it in the photo consent card.",
       "consent_withdrawn": "The patient withdrew photo consent. Record a new consent before adding photographs.",
+      "consent_refused": "The patient refused photo consent. Record a new consent first - a tick here does not override a refusal.",
       "alt": "Lesion photograph",
       "unlink": "Remove",
       "unlinked": "Photograph removed from the lesion (it stays in the archived documents)",
@@ -6502,6 +6525,7 @@
       "allows": "Photographs allowed",
       "withdrawn": "Consent withdrawn",
       "none": "No consent recorded",
+      "refused": "Refused",
       "none_hint": "Record the patient's consent before taking clinical photographs.",
       "yes": "Yes",
       "no": "No",

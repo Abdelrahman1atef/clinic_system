@@ -8,7 +8,7 @@ import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate, validateDismissSuggestion,
   validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateClassifyVisit, validateSetCase, validateSetTreatmentPlan, validateUpdateEncounter, validateUpdateFollowUp,
-  validateVisitCategory,
+  validateVisitCategory, validateReopen
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -41,7 +41,7 @@ encounters.post(
 );
 encounters.post('/:id/complete',requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
 encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
-encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.reopenEncounter);
+encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateReopen, validateRequest, c.reopenEncounter);
 
 encounters.post('/:id/diagnoses', requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']), [...validateEncounterId, ...validateDiagnosis], validateRequest, c.addDiagnosis);
 encounters.get('/:id/diagnoses', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.listDiagnoses);
