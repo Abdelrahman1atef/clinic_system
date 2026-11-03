@@ -73,7 +73,7 @@ describe('<MicrobiologyCard> correct and delete (F-005)', () => {
     await user.click(await screen.findByRole('button', { name: /Correct/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Correct microbiology sample' });
     expect(within(dialog).getByLabelText('Laboratory')).toHaveValue('Ref Lab');
-    expect(within(dialog).getByLabelText('Sites')).toHaveValue('19, 30');
+    expect(within(dialog).getByLabelText('Sites sampled')).toHaveValue('19, 30');
     await user.clear(within(dialog).getByLabelText('Laboratory'));
     await user.type(within(dialog).getByLabelText('Laboratory'), 'New Lab');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
