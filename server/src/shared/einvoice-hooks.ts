@@ -37,15 +37,19 @@ export interface EInvoiceDocumentSummary {
   zatca_message: string | null;
   /** The instant of the document - the printed time of the invoice (Annex 2: date and time of issue). */
   issued_at: string;
+  /** The seller exactly as this document names it (Annex 2), snapshotted at issue: a reprint never follows later changes of the clinic's settings. */
+  seller: EInvoiceSeller;
 }
 
-/** The seller as the document names it (Annex 2: name, address, VAT number) - read from the clinic's e-invoicing settings. */
+/** The seller as a signed document names it (Annex 2: name, address, VAT number); the address is kept in parts so each language joins it its own way. */
 export interface EInvoiceSeller {
   name: string;
   name_en: string | null;
   vat_number: string | null;
   cr_number: string | null;
-  address: string;
+  address: { building: string; street: string; district: string; city: string; postal: string };
+  /** The clinic's time zone when the document was issued (IANA name): the print writes the issue time in it, from any device. */
+  timezone: string;
 }
 
 export interface EInvoiceHooks {
@@ -55,8 +59,6 @@ export interface EInvoiceHooks {
   onIssued(ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }>;
   /** The documents of an invoice (and of its credit notes), for the invoice page and print. */
   documentsOf(organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]>;
-  /** The seller block of the print; `null` while the clinic has not entered its e-invoicing details. */
-  sellerOf(organization_id: string): Promise<EInvoiceSeller | null>;
 }
 
 let hooks: EInvoiceHooks | null = null;
@@ -70,7 +72,5 @@ export const runBeforeIssue = async (ctx: EInvoiceIssueContext): Promise<void> =
 };
 
 export const runOnIssued = async (ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }> => (hooks ? hooks.onIssued(ctx) : { mode: 'none' });
-
-export const runSellerOf = async (organization_id: string): Promise<EInvoiceSeller | null> => (hooks ? hooks.sellerOf(organization_id) : null);
 
 export const runDocumentsOf = async (organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]> => (hooks ? hooks.documentsOf(organization_id, invoice_id) : []);

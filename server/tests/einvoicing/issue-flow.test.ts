@@ -53,6 +53,9 @@ describe('clinic e-invoicing: the issue flow (063)', () => {
     expect(res.body.data.status).toBe('issued');
     expect(await documentsOf(inv.id)).toHaveLength(0);
     expect((await prisma.invoice.findUniqueOrThrow({ where: { id: inv.id } })).einvoice_mode).toBe('none');
+    // and the invoice answer carries no seller of its own: the seller lives on a document, so nothing extra is read on a view
+    const view = await api('get', ctx.ownerToken, `invoices/${inv.id}`);
+    expect(view.body.data.einvoice).toEqual({ mode: 'none', documents: [] });
   });
 
   describe('onboarded and switched on', () => {

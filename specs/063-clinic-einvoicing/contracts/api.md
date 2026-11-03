@@ -19,7 +19,7 @@ Base `/api/v1/einvoicing`. All routes: `authenticate`, tenant-status chain, modu
 | GET | `/documents/:id/xml` | read (Owner, Accountant) | the signed XML as a file (`fileResponse`); audited as an export |
 | POST | `/documents/:id/retry` | manage | forces a retry of a pending document now (no effect on rejected) |
 
-Also (invoice module): `POST /api/v1/invoices/:id/credit-and-reissue` (Invoices Update + Invoices Create) — creates the full credit note and a new draft with the same lines for a rejected or wrong document; and `GET /api/v1/invoices` gains `einvoice_status` (`none|pending|reported|cleared|rejected`); the invoice detail gains `einvoice: { mode, documents: [{ id, buyer_kind, doc_type, status, qr, test }] }`.
+Also (invoice module): `POST /api/v1/invoices/:id/credit-and-reissue` (Invoices Update + Invoices Create) — creates the full credit note and a new draft with the same lines for a rejected or wrong document; and `GET /api/v1/invoices` gains `einvoice_status` (`none|pending|reported|cleared|rejected`); the invoice detail gains `einvoice: { mode, documents: [{ id, credit_note_id, kind, buyer_kind, doc_type, status, qr, test, zatca_message, issued_at, seller }] }` — `seller` is the document's own snapshot (`name`, `name_en`, `vat_number`, `cr_number`, `address` parts, `timezone`), never the live settings.
 
 ## Errors (translation keys)
 

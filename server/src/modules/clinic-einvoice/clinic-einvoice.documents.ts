@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { AppError } from '../../shared/errors';
 import { open } from '../../shared/secret-box';
-import type { EInvoiceHooks, EInvoiceIssueContext, EInvoiceMode } from '../../shared/einvoice-hooks';
+import type { EInvoiceHooks, EInvoiceIssueContext, EInvoiceMode, EInvoiceSeller } from '../../shared/einvoice-hooks';
 import { buildUbl, type UblDocumentInput, type UblParty } from '../../shared/einvoicing/ubl';
 import { hashOf, qrOf, signHash } from '../../shared/einvoicing/xades';
 import * as repo from './clinic-einvoice.repository';
@@ -130,6 +130,7 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
   if (!material?.production_certificate) throw new AppError(409, 'einvoicing.certificate_not_valid');
   const privateKeyPem = open(material.private_key_box as never, `einvoice:${ctx.organization_id}:${material.id}:key`);
   const number = await numberOf(ctx);
+  const timezone = await repo.findOrganizationTimezoneTx(ctx.tx, ctx.organization_id);
 
   // The chain row, locked LAST: from here to COMMIT only document inserts and one unit update run (data-model.md, locking order).
   const chain = await repo.lockUnitChain(ctx.tx, material.id, ctx.organization_id);
@@ -138,12 +139,10 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
   let pih = chain.last_hash;
   for (const plan of plans) {
     icv += 1n;
-    const seller: UblParty = {
-      name: c.settings.legal_name ?? '',
-      vatNumber: c.settings.vat_number,
-      crNumber: c.settings.cr_number,
-      address: { street: c.settings.address_street ?? '', building: c.settings.address_building ?? '', district: c.settings.address_district ?? '', city: c.settings.address_city ?? '', postal: c.settings.address_postal ?? '' },
-    };
+    const address = { street: c.settings.address_street ?? '', building: c.settings.address_building ?? '', district: c.settings.address_district ?? '', city: c.settings.address_city ?? '', postal: c.settings.address_postal ?? '' };
+    const seller: UblParty = { name: c.settings.legal_name ?? '', vatNumber: c.settings.vat_number, crNumber: c.settings.cr_number, address };
+    // The same seller, kept on the document: the print of this invoice or credit note reads it back, whatever the settings say later.
+    const snapshot: EInvoiceSeller = { name: seller.name, name_en: c.settings.legal_name_en, vat_number: c.settings.vat_number, cr_number: c.settings.cr_number, address, timezone };
     const input: UblDocumentInput = {
       kind: ctx.kind,
       subtype: plan.subtype,
@@ -185,6 +184,7 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
       first_pending_at: ctx.issued_at,
       next_attempt_at: ctx.issued_at,
       environment: c.settings.environment as Environment,
+      seller: snapshot,
     });
     pih = hash;
   }
@@ -210,18 +210,7 @@ const documentsOf: EInvoiceHooks['documentsOf'] = async (organization_id, invoic
     test: d.environment === 'sandbox',
     zatca_message: d.zatca_message,
     issued_at: d.issued_at.toISOString(),
+    seller: d.seller as unknown as EInvoiceSeller,
   }));
 
-const sellerOf: EInvoiceHooks['sellerOf'] = async (organization_id) => {
-  const s = await repo.findSettings(organization_id);
-  if (!s?.legal_name || !s.vat_number) return null;
-  return {
-    name: s.legal_name,
-    name_en: s.legal_name_en,
-    vat_number: s.vat_number,
-    cr_number: s.cr_number,
-    address: [s.address_building, s.address_street, s.address_district, s.address_city, s.address_postal].filter(Boolean).join(', '),
-  };
-};
-
-export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued, documentsOf, sellerOf };
+export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued, documentsOf };

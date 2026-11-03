@@ -89,12 +89,21 @@ export interface EInvoiceDocumentRow {
   environment: EInvoiceEnvironment;
 }
 
+/** The seller exactly as one signed document names it (Annex 2), snapshotted when the document was issued - a reprint never follows later changes of the settings. */
+export interface EInvoiceSeller {
+  name: string;
+  name_en: string | null;
+  vat_number: string | null;
+  cr_number: string | null;
+  address: { building: string; street: string; district: string; city: string; postal: string };
+  /** The clinic's time zone when the document was issued (IANA name): the issue time is printed in it from any device. */
+  timezone: string;
+}
+
 /** What an invoice answer shows of its documents (no XML). */
 export interface InvoiceEInvoice {
   mode: EInvoiceMode;
-  /** The seller block of the print (Annex 2) - `null` while the clinic has not entered its e-invoicing details. */
-  seller?: { name: string; name_en: string | null; vat_number: string | null; cr_number: string | null; address: string } | null;
-  documents: { id: string; issued_at?: string; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
+  documents: { id: string; issued_at: string; seller: EInvoiceSeller; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
 }
 
 export const getStatus = async (): Promise<EInvoiceStatus> => (await api.get<EInvoiceStatus>('/einvoicing/status')).data;

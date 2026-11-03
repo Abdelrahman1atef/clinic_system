@@ -113,6 +113,8 @@ CREATE TABLE "einvoice_documents" (
     "warned_20h_at" TIMESTAMP(3),
     "warned_24h_at" TIMESTAMP(3),
     "environment" "EInvoiceEnvironment" NOT NULL,
+    -- the seller exactly as the signed XML and QR name it at issue (name, English name, VAT and CR number, address parts, the clinic's time zone): a reprint never follows later changes of the settings
+    "seller" JSONB NOT NULL,
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
 
@@ -137,7 +139,8 @@ BEGIN
      OR NEW."kind" IS DISTINCT FROM OLD."kind" OR NEW."buyer_kind" IS DISTINCT FROM OLD."buyer_kind" OR NEW."doc_type" IS DISTINCT FROM OLD."doc_type"
      OR NEW."uuid" IS DISTINCT FROM OLD."uuid" OR NEW."icv" IS DISTINCT FROM OLD."icv" OR NEW."pih" IS DISTINCT FROM OLD."pih" OR NEW."hash" IS DISTINCT FROM OLD."hash"
      OR NEW."xml" IS DISTINCT FROM OLD."xml" OR NEW."qr" IS DISTINCT FROM OLD."qr" OR NEW."total" IS DISTINCT FROM OLD."total" OR NEW."vat_total" IS DISTINCT FROM OLD."vat_total"
-     OR NEW."issued_at" IS DISTINCT FROM OLD."issued_at" OR NEW."first_pending_at" IS DISTINCT FROM OLD."first_pending_at" OR NEW."environment" IS DISTINCT FROM OLD."environment" THEN
+     OR NEW."issued_at" IS DISTINCT FROM OLD."issued_at" OR NEW."first_pending_at" IS DISTINCT FROM OLD."first_pending_at" OR NEW."environment" IS DISTINCT FROM OLD."environment"
+     OR NEW."seller" IS DISTINCT FROM OLD."seller" THEN
     RAISE EXCEPTION 'einvoice_documents: the generated content of a document is immutable';
   END IF;
   RETURN NEW;

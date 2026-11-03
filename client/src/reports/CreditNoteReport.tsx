@@ -2,7 +2,7 @@ import { ReportDocument, ReportSection } from './ReportDocument';
 import { EInvoiceQr } from './EInvoiceQr';
 import type { QrPath } from './qr';
 import { sellerLines } from './einvoiceLines';
-import type { InvoiceEInvoice } from '../api/einvoicing';
+import type { EInvoiceSeller } from '../api/einvoicing';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { InvoiceCreditNote } from '../api/invoices';
@@ -19,7 +19,7 @@ export interface CreditNoteReportProps {
   language: string;
   t: Translate;
   /** 063: the credit note's e-invoice QR and state - without it the print is exactly the pre-e-invoicing print. */
-  einvoice?: { qr: QrPath | null; test: boolean; seller?: InvoiceEInvoice['seller']; issuedAt?: string } | null;
+  einvoice?: { qr: QrPath | null; test: boolean; seller?: EInvoiceSeller | null; issuedAt?: string } | null;
 }
 
 export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteReportProps, 'note' | 'invoice' | 'language' | 't'>): ReportLine[] => {

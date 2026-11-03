@@ -101,11 +101,13 @@ describe('clinic_einvoicing migration', () => {
     const data = {
       organization_id: ctx.organizationId, unit_id: unit.id, invoice_id: invoice.id, kind: 'invoice' as const, buyer_kind: 'patient' as const, doc_type: 'simplified' as const,
       uuid: '11111111-1111-4111-8111-111111111111', icv: 1n, pih: 'p', hash: 'h', xml: '<x/>', qr: 'q', total: '115.00', vat_total: '15.00', issued_at: new Date(), first_pending_at: new Date(), environment: 'production' as const,
+      seller: { name: 'Clinic', name_en: null, vat_number: '399999999900003', cr_number: null, address: { building: '1', street: 's', district: 'd', city: 'c', postal: '12345' }, timezone: 'Asia/Riyadh' },
     };
     const document = await prisma.eInvoiceDocument.create({ data });
     await expect(prisma.eInvoiceDocument.create({ data: { ...data, uuid: '22222222-2222-4222-8222-222222222222' } })).rejects.toThrow(); // same chain place and same buyer
     await expect(prisma.eInvoiceDocument.update({ where: { id: document.id }, data: { xml: '<tampered/>' } })).rejects.toThrow(/immutable/);
     await expect(prisma.eInvoiceDocument.update({ where: { id: document.id }, data: { icv: 2n } })).rejects.toThrow(/immutable/);
+    await expect(prisma.eInvoiceDocument.update({ where: { id: document.id }, data: { seller: { name: 'Someone else' } } })).rejects.toThrow(/immutable/);
     const moved = await prisma.eInvoiceDocument.update({ where: { id: document.id }, data: { status: 'reported', reported_at: new Date(), attempts: 1, cleared_xml: '<cleared/>' } });
     expect(moved).toMatchObject({ status: 'reported', cleared_xml: '<cleared/>', xml: '<x/>' });
   });

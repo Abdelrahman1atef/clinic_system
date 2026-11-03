@@ -187,7 +187,7 @@ export const findDocumentsOfInvoice = (organization_id: string, invoice_id: stri
   prisma.eInvoiceDocument.findMany({
     where: { organization_id, OR: [{ invoice_id }, { credit_note: { invoice_id } }] },
     orderBy: { icv: 'asc' },
-    select: { id: true, credit_note_id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true, issued_at: true },
+    select: { id: true, credit_note_id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true, issued_at: true, seller: true },
   });
 
 export const findDocumentXml = (id: string, organization_id: string) =>
@@ -246,6 +246,10 @@ export const findRecipients = (organization_id: string, roles: readonly string[]
     select: { id: true, email: true },
     orderBy: { created_at: 'asc' },
   });
+
+/** The clinic's time zone, read inside the issue transaction (it is kept on the document with the seller). */
+export const findOrganizationTimezoneTx = async (tx: Tx, organization_id: string): Promise<string> =>
+  (await tx.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } }))?.timezone ?? 'Asia/Riyadh';
 
 export const findOrganizationLocale = async (organization_id: string): Promise<string> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { locale: true } }))?.locale ?? 'ar';

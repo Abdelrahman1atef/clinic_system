@@ -19,7 +19,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
-import { runBeforeIssue, runDocumentsOf, runOnIssued, runSellerOf } from '../../shared/einvoice-hooks';
+import { runBeforeIssue, runDocumentsOf, runOnIssued } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
 import {
@@ -1208,8 +1208,7 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   const detail = presentDetail(row, scope);
   // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
   if (scope !== 'all') return { ...detail, einvoice: null };
-  const [documents, seller] = await Promise.all([runDocumentsOf(organization_id, id), runSellerOf(organization_id)]);
-  return { ...detail, einvoice: { mode: row.einvoice_mode, documents, seller } };
+  return { ...detail, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id) } };
 };
 
 /** `GET /invoices/:id`. */
