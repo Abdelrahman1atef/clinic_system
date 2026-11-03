@@ -1,5 +1,6 @@
 import { AppError, notFound } from '../../shared/errors';
 import { currencyChanged } from '../../shared/currency-context';
+import type { Prisma } from '@prisma/client';
 import { money } from '../../shared/money';
 import * as auditService from '../audit/audit.service';
 import * as repo from './billing-settings.repository';
@@ -83,11 +84,29 @@ const SETTING_FIELDS = [
  * invoices, receipts and reports carry no currency of their own, so a later change would relabel them. Used by Billing settings
  * and by `PUT /organizations/:id`.
  */
-export const assertCurrencyChangeable = async (organization_id: string, current: string, next: unknown) => {
+export const assertCurrencyChangeable = async (organization_id: string, current: string, next: unknown, tx?: Prisma.TransactionClient) => {
   if (typeof next !== 'string' || next === current) return;
-  if (await repo.hasMoneyRecords(organization_id)) {
+  if (await repo.hasMoneyRecords(organization_id, tx)) {
     throw new AppError(409, 'billing_settings.currency_locked', [{ field: 'currency', key: 'billing_settings.currency_locked' }]);
   }
+};
+
+/**
+ * F1 (audit C5-20): the currency check and the write that follows it, as one step. A save that does not change the currency runs `write`
+ * as it always did; one that does takes the clinic's currency lock first (`shared/currency-lock.ts`), checks for money records and writes
+ * on the same transaction - so a first invoice or payment made at the same moment is either seen by the check (409) or waits for the change.
+ */
+export const writeWithCurrencyLock = async <T>(
+  organization_id: string,
+  current: string,
+  next: unknown,
+  write: (tx?: Prisma.TransactionClient) => Promise<T>
+): Promise<T> => {
+  if (typeof next !== 'string' || next === current) return write();
+  return repo.inCurrencyChange(organization_id, async (tx) => {
+    await assertCurrencyChangeable(organization_id, current, next, tx);
+    return write(tx);
+  });
 };
 
 /**
@@ -98,13 +117,15 @@ export const assertCurrencyChangeable = async (organization_id: string, current:
 export const updateSettings = async (body: Record<string, unknown>, actor: Actor, meta: RequestMeta) => {
   const before = await repo.findSettings(actor.organization_id);
   if (!before) throw notFound('errors.not_found');
-  await assertCurrencyChangeable(actor.organization_id, before.currency, body.currency);
   const data: Record<string, unknown> = {};
   for (const field of SETTING_FIELDS) if (body[field] !== undefined && body[field] !== null) data[field] = body[field];
   // 037: the maximum discount may be cleared (`null` = no cap).
   if (body.max_discount_pct !== undefined) data.max_discount_pct = body.max_discount_pct;
   if (!before.billing_confirmed_at) data.billing_confirmed_at = new Date();
-  const after = Object.keys(data).length > 0 ? await repo.updateSettings(actor.organization_id, data) : before;
+  const after =
+    Object.keys(data).length > 0
+      ? await writeWithCurrencyLock(actor.organization_id, before.currency, body.currency, (tx) => repo.updateSettings(actor.organization_id, data, tx))
+      : before;
   // 045 (§12 rule 36): a new currency's digits apply to this answer and every later request at once.
   if (after.currency !== before.currency) await currencyChanged(actor.organization_id, after.currency);
   // Every save is recorded, a confirming one too (`changes` null once confirmed): the first one carries `billing_confirmed_at`,

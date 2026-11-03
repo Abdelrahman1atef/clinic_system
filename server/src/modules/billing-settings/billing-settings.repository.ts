@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { changeCurrency } from '../../shared/currency-lock';
 
 const SETTINGS_SELECT = {
   vat_rate: true, vat_exempt_citizens: true, default_new_consultation_fee: true, default_follow_up_fee: true, payment_terms_days: true, currency: true, tax_id: true,
@@ -13,17 +14,28 @@ const SETTINGS_SELECT = {
 
 export const findSettings = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: SETTINGS_SELECT });
 
-export const updateSettings = (organization_id: string, data: Prisma.OrganizationUpdateInput) =>
-  prisma.organization.update({ where: { id: organization_id }, data, select: SETTINGS_SELECT });
+/**
+ * F1 (audit C5-20): one transaction that holds the clinic's currency lock exclusively (shared/currency-lock.ts) - the check for money records
+ * and the write of the new currency both run on its `tx`, so an invoice or payment made at the same moment is either seen or waits.
+ */
+export const inCurrencyChange = <T>(organization_id: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+  prisma.$transaction(async (tx) => {
+    await changeCurrency(tx, organization_id);
+    return fn(tx);
+  });
+
+export const updateSettings = (organization_id: string, data: Prisma.OrganizationUpdateInput, tx?: Prisma.TransactionClient) =>
+  (tx ?? prisma).organization.update({ where: { id: organization_id }, data, select: SETTINGS_SELECT });
 
 /**
  * Owner 2026-10-23 (MVP v1.37 §12 rule 34): whether the clinic already has money records in its currency — an issued
  * invoice (any status but draft or cancelled) or a payment. Invoices carry no currency of their own, so these lock it.
  */
-export const hasMoneyRecords = async (organization_id: string) => {
-  const issued = await prisma.invoice.findFirst({ where: { organization_id, status: { notIn: ['draft', 'cancelled'] } }, select: { id: true } });
+export const hasMoneyRecords = async (organization_id: string, tx?: Prisma.TransactionClient) => {
+  const db = tx ?? prisma;
+  const issued = await db.invoice.findFirst({ where: { organization_id, status: { notIn: ['draft', 'cancelled'] } }, select: { id: true } });
   if (issued) return true;
-  return !!(await prisma.payment.findFirst({ where: { organization_id }, select: { id: true } }));
+  return !!(await db.payment.findFirst({ where: { organization_id }, select: { id: true } }));
 };
 
 /** The citizen exemption compares with the branch country (the organisation has none). */
