@@ -167,12 +167,18 @@ export const setEmergency = async (actor: Actor, on: boolean, reason: string, me
 
 // ---- documents ----------------------------------------------------------------------------------------------------------------------------
 
-export const listDocuments = (actor: Actor, filter: repo.DocumentFilter) => repo.listDocuments(actor.organization_id, filter);
+/** The chain place is a bigint in the database and a string on the wire (JSON has no bigint). */
+const withIcvText = <T extends { icv: bigint }>(document: T) => ({ ...document, icv: String(document.icv) });
+
+export const listDocuments = async (actor: Actor, filter: repo.DocumentFilter) => {
+  const { items, total } = await repo.listDocuments(actor.organization_id, filter);
+  return { items: items.map(withIcvText), total };
+};
 
 export const getDocument = async (actor: Actor, id: string) => {
   const doc = await repo.findDocument(id, actor.organization_id);
   if (!doc) throw new AppError(404, 'einvoicing.document_not_found');
-  return doc;
+  return withIcvText(doc);
 };
 
 /** The signed XML as a file; recorded as an export. The cleared copy, when ZATCA returned one, is the one the buyer is given. */

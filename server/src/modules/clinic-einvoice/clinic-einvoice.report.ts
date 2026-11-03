@@ -1,12 +1,11 @@
 import { logger } from '../../config/logger';
 import { reportError } from '../../shared/error-tracking';
-import { open } from '../../shared/secret-box';
 import { tryLock, unlock } from '../../shared/lock';
 import { asOrganization, organizationsForJob } from '../../shared/jobs';
 import { canRunJobs } from '../../shared/tenant-status';
 import type { UnitCredentials } from '../../shared/einvoicing';
 import * as repo from './clinic-einvoice.repository';
-import { gatewayFor } from './clinic-einvoice.onboarding';
+import { gatewayFor, productionCredentialsOf } from './clinic-einvoice.onboarding';
 import { notifyEInvoice } from './clinic-einvoice.notices';
 import { EXPIRY_NOTICE_DAYS, type Environment } from './clinic-einvoice.constants';
 
@@ -36,12 +35,6 @@ export interface ReportRunResult {
 export const nextPause = (attempts: number): number => (attempts <= 1 ? 5 * MINUTE : attempts === 2 ? 15 * MINUTE : 60 * MINUTE);
 
 type Due = Awaited<ReturnType<typeof repo.findDueDocuments>>[number];
-
-const credentialsOf = async (organization_id: string, unitId: string): Promise<UnitCredentials | null> => {
-  const unit = await repo.findUnitSecrets(unitId, organization_id);
-  if (!unit?.production_certificate || !unit.production_secret_box) return null;
-  return { certificatePem: unit.production_certificate, secret: open(unit.production_secret_box as never, `einvoice:${organization_id}:${unit.id}:production`) };
-};
 
 const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentials, now: Date, result: ReportRunResult): Promise<'continue' | 'stop'> => {
   const gateway = gatewayFor(doc.environment as Environment);
@@ -126,7 +119,7 @@ export const runReportTick = async (now: Date = new Date()): Promise<ReportRunRe
           for (const doc of due) {
             // Chain order: after an outage on a unit's document, its later documents wait for the next run.
             if (blockedUnits.has(doc.unit_id)) continue;
-            if (!credentials.has(doc.unit_id)) credentials.set(doc.unit_id, await credentialsOf(organization.id, doc.unit_id));
+            if (!credentials.has(doc.unit_id)) credentials.set(doc.unit_id, await productionCredentialsOf(organization.id, doc.unit_id));
             const creds = credentials.get(doc.unit_id);
             if (!creds) {
               blockedUnits.add(doc.unit_id);

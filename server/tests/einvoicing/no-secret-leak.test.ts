@@ -70,7 +70,7 @@ describe('clinic e-invoicing: nothing secret leaves (063)', () => {
     const docs = await prisma.eInvoiceDocument.count({ where: { organization_id: ctx.organizationId } });
     expect(docs).toBeGreaterThan(0);
     const made = await api('post', ctx.ownerToken, 'tenant-exports');
-    expect(made.status).toBe(201);
+    expect(made.status).toBe(202);
     await exportService.runExport(made.body.data.id);
     const row = await prisma.tenantExport.findUniqueOrThrow({ where: { id: made.body.data.id } });
     const opened = await storage().open(row.storage_key!);
