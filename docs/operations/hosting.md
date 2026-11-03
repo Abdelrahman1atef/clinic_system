@@ -276,8 +276,9 @@ files, scripts, `.env`) and registry access.
    `PUBLIC_SITE_ADDRESS`) to the VPS; ports 80, 443 and 8443 open.
 2. `cp deploy/env.production.example deploy/.env`; fill the runtime section, `IMAGE_REGISTRY`, the hosts; leave
    `EDGE_MODE=caddy` (Caddy gets its own certificates; set `TLS_ASK_TOKEN`).
-3. `COMPOSE_PROFILES=local-services deploy/scripts/deploy.sh <tag>` — bundled Postgres and Redis; it pulls the images, takes a
-   backup, applies the migrations, starts the API and waits for `/health/ready`, and starts the previous release again when
+3. `COMPOSE_PROFILES=local-services deploy/scripts/deploy.sh <tag> --first-deploy` — bundled Postgres and Redis (it starts them
+   first); `--first-deploy` is a flag of this one run (never a setting): an empty database has nothing to back up, the script refuses the flag
+   when the database already has migrations, and every later deploy omits it. It pulls the images, takes a backup, applies the migrations, starts the API and waits for `/health/ready`, and starts the previous release again when
    it does not become healthy.
 4. First clinic: `docs/operations/first-day-setup.md`. Backups: the `backup` service (crond in the image, hourly and 02:00
    `--daily`) to `BACKUP_REMOTE`.
@@ -290,7 +291,8 @@ files, scripts, `.env`) and registry access.
    - `REDIS_URL=rediss://…` (+ `REDIS_TLS_CA_FILE` for a private CA), `maxmemory-policy noeviction`;
    - `STORAGE_DRIVER=s3` with the endpoint, region and bucket — keys, or none on a provider with workload identity;
      `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` if the store refuses the SDK's checksums.
-2. `deploy/scripts/deploy.sh <tag>`; then `docker compose … run --rm api node dist/cli/rls-check.js` must exit 0.
+2. `deploy/scripts/deploy.sh <tag> --first-deploy` for the first release (an empty managed database has nothing to back up; refused when
+   it already has migrations), then `deploy/scripts/deploy.sh <tag>` for every later one; afterwards `docker compose … run --rm api node dist/cli/rls-check.js` must exit 0.
 3. Backups: `backup.sh` dumps through the bypass role (`pg_dump --enable-row-security`); a restore runs `db-roles` first
    (`docs/operations/backup-restore.md`).
 
