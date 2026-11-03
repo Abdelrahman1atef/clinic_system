@@ -1,7 +1,5 @@
 import { AppError, notFound } from '../../shared/errors';
 import { currencyChanged } from '../../shared/currency-context';
-import { changeCurrency } from '../../shared/currency-lock';
-import prisma from '../../config/db';
 import type { Prisma } from '@prisma/client';
 import { money } from '../../shared/money';
 import * as auditService from '../audit/audit.service';
@@ -105,8 +103,7 @@ export const writeWithCurrencyLock = async <T>(
   write: (tx?: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> => {
   if (typeof next !== 'string' || next === current) return write();
-  return prisma.$transaction(async (tx) => {
-    await changeCurrency(tx, organization_id);
+  return repo.inCurrencyChange(organization_id, async (tx) => {
     await assertCurrencyChangeable(organization_id, current, next, tx);
     return write(tx);
   });
