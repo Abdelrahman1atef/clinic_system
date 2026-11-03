@@ -76,7 +76,7 @@ describe('<MicrobiologyCard> correct and delete (F-005)', () => {
     expect(within(dialog).getByLabelText('Sites sampled')).toHaveValue('19, 30');
     await user.clear(within(dialog).getByLabelText('Laboratory'));
     await user.type(within(dialog).getByLabelText('Laboratory'), 'New Lab');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(microbiologyApi.update).toHaveBeenCalledWith('s1', expect.objectContaining({ sample_date: '2024-01-01', laboratory: 'New Lab', sites: '19, 30' })));
     expect(microbiologyApi.create).not.toHaveBeenCalled();
     await waitFor(() => expect(microbiologyApi.listForPatient).toHaveBeenCalledTimes(2));

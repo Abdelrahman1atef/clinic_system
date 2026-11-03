@@ -32,7 +32,8 @@ describe('formatDay', () => {
   it('writes day/month/year in English and the same day in Arabic', () => {
     expect(formatDay('2026-10-23', 'en')).toBe('23/10/2026');
     expect(formatDay('2026-10-23T00:00:00.000Z', 'en')).toBe('23/10/2026');
-    expect(formatDay('2026-01-05', 'ar')).toMatch(/05[/.\-]01[/.\-]2026|٠٥[/.\-]٠١[/.\-]٢٠٢٦|5[/.\-]1[/.\-]2026/);
+    // The Arabic interface writes the same day with its own digits (and a direction mark between the parts).
+    expect(formatDay('2026-01-05', 'ar').replace(/\u200f/g, '')).toBe('٠٥/٠١/٢٠٢٦');
   });
 
   it('hands back text that is not a day unchanged', () => {
