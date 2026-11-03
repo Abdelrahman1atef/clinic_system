@@ -1,5 +1,6 @@
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
+import { holdCurrency } from '../../shared/currency-lock';
 
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
@@ -103,6 +104,8 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
+    // F1 (audit C5-20): the first payment locks the currency - a currency change in flight finishes first (shared/currency-lock.ts).
+    await holdCurrency(tx, actor.organization_id);
     // The invoice is locked, so two requests for one invoice and key are serialised: the second one finds the first one's payment.
     if (idempotencyKey) {
       const seen = await repo.findByIdempotencyKey(tx, actor.organization_id, idempotencyKey);

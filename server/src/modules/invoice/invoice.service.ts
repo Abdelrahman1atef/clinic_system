@@ -2,6 +2,7 @@ import { AppError, conflict, forbidden, notFound, setupRequired, type SetupProvi
 import * as permissionService from '../permission/permission.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { invalidateDashboard } from '../../shared/cache';
+import { holdCurrency } from '../../shared/currency-lock';
 import { logger } from '../../config/logger';
 import {
   checkInPaymentSatisfied, consultationFee, statusOf, taxOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
@@ -1910,6 +1911,8 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
+    // F1 (audit C5-20): the first issued invoice locks the currency - a currency change in flight finishes first (shared/currency-lock.ts).
+    await holdCurrency(tx, actor.organization_id);
     if (!canTransition('issue', locked.status)) throw conflict('invoice.invalid_transition');
     if (!settings.billing_confirmed_at) throw setupRequired('billing');
     const invoice = await repo.findPlain(tx, id);
