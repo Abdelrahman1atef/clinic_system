@@ -66,7 +66,8 @@ test('dermatology: specialty from the console, body map lesion, warning signs, b
     await consolePage.goto(`${CONSOLE_URL}/tenants/${tenantId}?tab=features`);
     const row = consolePage.getByTestId('feature-derm.chart');
     await expect(row).toBeVisible();
-    await expect(row.getByText('Off', { exact: true })).toBeVisible();
+    // derm.chart is a records module: not entitled, it keeps read access, so the console says Read-only (not Off).
+    await expect(row.getByText('Read-only', { exact: true })).toBeVisible();
 
     await consolePage.goto(`${CONSOLE_URL}/tenants/${tenantId}`);
     await consolePage.getByRole('button', { name: 'Edit specialties' }).click();

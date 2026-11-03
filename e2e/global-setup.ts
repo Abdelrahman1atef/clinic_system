@@ -260,6 +260,11 @@ export default async function globalSetup() {
   await ensureBucket();
   await waitForReady();
   const info = bootstrap();
+  // A specialty's starter content (the dental drug catalogue, services, catalogue entries) is seeded at API boot for the organisations that
+  // exist then, and when the console assigns a specialty - not by the bootstrap CLI. The API booted before the bootstrap, so restart it once
+  // and the prescriptions journey finds its drugs however the specs are ordered or run in isolation.
+  compose(['restart', 'api']);
+  await waitForReady();
 
   fs.mkdirSync(path.dirname(bootstrapInfoPath), { recursive: true });
   fs.writeFileSync(bootstrapInfoPath, JSON.stringify(info, null, 2), 'utf8');

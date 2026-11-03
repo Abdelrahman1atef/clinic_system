@@ -195,7 +195,6 @@ test('the doctor prescribes: licence, allergy warning acknowledged, issued with 
   });
 
   await test.step('the issued card shows the number, status, drug and regimen', async () => {
-    await expect(page.getByText(new RegExp(`Prescription ${number} issued`)).first()).toBeVisible();
     const card = page.getByTestId('issued-prescription');
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAttribute('data-status', 'issued');

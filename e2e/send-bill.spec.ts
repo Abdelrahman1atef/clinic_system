@@ -11,11 +11,21 @@
 import { test, expect, closeDialog } from './helpers/fixtures';
 import { signIn, switchUser } from './helpers/sign-in';
 import { t } from './helpers/i18n';
+import { psql } from './helpers/cli';
 import type { Locator, Page } from '@playwright/test';
 
 const DOCTOR = 'Dana Khan';
 const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
 const SERVICE = 'Dental Cleaning';
+
+// A new clinic requires a diagnosis on every service (organizations.services_need_diagnosis, default true - encounter.service
+// `procedure_diagnosis_required`). This journey adds services without one, so the setting is off for its run and put back after.
+test.beforeAll(() => {
+  psql('update organizations set services_need_diagnosis = false');
+});
+test.afterAll(() => {
+  psql('update organizations set services_need_diagnosis = true');
+});
 
 /** Registers a cash patient (no insurance) and lands on the profile with the walk-in dialog open (`?walk_in=1`). */
 async function registerAndCheckIn(page: Page, patient: { first: string; last: string; phone: string }) {
@@ -52,7 +62,7 @@ async function openServices(page: Page, encounterId: string) {
   await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
 }
 
-/** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the clinic does not require one). */
+/** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the setting is switched off for this run above). */
 async function addService(page: Page) {
   await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
   await selectByPartialLabel(page.locator('select[name="service_id"]'), SERVICE);
