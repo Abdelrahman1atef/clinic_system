@@ -2797,7 +2797,8 @@
       "row_header_label": "{{row}} — Space to fill, Shift+Space to clear",
       "row_filled": "{{row}} filled",
       "row_cleared": "{{row}} cleared",
-      "no_bleeding_elsewhere": "No bleeding on the other {{count}} probed sites",
+      "no_bleeding_elsewhere_one": "No bleeding on the other probed site",
+      "no_bleeding_elsewhere_other": "No bleeding on the other {{count}} probed sites",
       "highlights": {
         "label": "Highlight",
         "plaque": "Plaque",

@@ -2817,7 +2817,12 @@
       "row_header_label": "{{row}} — Space للتعبئة، Shift+Space للمسح",
       "row_filled": "تم تعبئة {{row}}",
       "row_cleared": "تم مسح {{row}}",
-      "no_bleeding_elsewhere": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_zero": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_one": "لا نزف في الموقع المسبور الآخر",
+      "no_bleeding_elsewhere_two": "لا نزف في الموقعين المسبورين الآخرين",
+      "no_bleeding_elsewhere_few": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_many": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_other": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
       "highlights": {
         "label": "تمييز",
         "plaque": "اللويحة",

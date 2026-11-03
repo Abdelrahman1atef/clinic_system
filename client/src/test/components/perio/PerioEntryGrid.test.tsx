@@ -299,8 +299,8 @@ describe('<PerioEntryGrid> - bleeding is not recorded until entered (D12)', () =
     digit(4);
     digit(3);
     press({ code: 'KeyB', key: 'b' });
-    expect(screen.getByRole('button', { name: 'No bleeding on the other 1 probed sites' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'No bleeding on the other 1 probed sites' }));
+    expect(screen.getByRole('button', { name: 'No bleeding on the other probed site' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'No bleeding on the other probed site' }));
     expect(screen.queryByRole('button', { name: /No bleeding on the other/ })).toBeNull();
     // The button saves the touched tooth at once (the click took the focus off the grid; no further key is needed).
     await waitFor(() => expect(onSaveTooth).toHaveBeenCalled());

@@ -42,7 +42,6 @@ export default function Invoices() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
@@ -53,11 +52,29 @@ export default function Invoices() {
   const [insurers, setInsurers] = useState<insuranceApi.InsuranceCompany[]>([]);
   const canPickPeople = can('patients', 'read');
   const [searchParams, setSearchParams] = useSearchParams();
+  // Audit F-035: the list opens on the status in the address (`?status=overdue`, from a link or a reload); an unknown value is ignored.
+  const [status, setStatus] = useState(() => {
+    const asked = searchParams.get('status');
+    return STATUSES.includes(asked as invoicesApi.InvoiceStatus) ? (asked as string) : '';
+  });
+  const changeStatus = (next: string) => {
+    setStatus(next);
+    setPage(1);
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next) params.set('status', next);
+        else params.delete('status');
+        return params;
+      },
+      { replace: true }
+    );
+  };
   // 060: a third view, *Bills to collect* (`?view=to-collect`) — the desk's list of every bill with something to pay.
   const requested = searchParams.get('view');
   const canCollect = useBillAlerts().eligible;
   const view: 'invoices' | 'visits' | 'to-collect' = requested === 'visits' ? 'visits' : requested === 'to-collect' && canCollect ? 'to-collect' : 'invoices';
-  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? {} : { view: next }, { replace: true });
+  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? (status ? { status } : {}) : { view: next }, { replace: true });
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
   // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
   const readsAnyIncome = canFully('income', 'read');
@@ -165,7 +182,7 @@ export default function Invoices() {
             name="invoice-status"
             aria-label={t('invoice.status_label')}
             value={status}
-            onChange={(e) => filter(setStatus)(e.target.value)}
+            onChange={(e) => changeStatus(e.target.value)}
             options={[{ value: '', label: t('invoice.all_statuses') }, ...STATUSES.map((s) => ({ value: s, label: t(`invoice.status.${s}`) }))]}
           />
         </FilterBarItem>
