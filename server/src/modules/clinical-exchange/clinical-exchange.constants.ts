@@ -42,6 +42,9 @@ export type ExportPart = (typeof EXPORT_PARTS)[number];
 export const COHORT_KINDS = ['chart', 'perio', 'stability'] as const;
 export type CohortKind = (typeof COHORT_KINDS)[number];
 
+/** Audit F-004: the cohort optional perio exam type filter (spec X2: filters by date range and exam type). */
+export const COHORT_EXAM_TYPES = ['initial', 're_evaluation', 'maintenance', 'custom'] as const;
+
 export const COHORT_FORMATS = ['json', 'csv'] as const;
 export type CohortFormat = (typeof COHORT_FORMATS)[number];
 

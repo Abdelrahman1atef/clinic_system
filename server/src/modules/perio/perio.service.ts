@@ -275,7 +275,11 @@ export const startExam = async (patientId: string, body: Record<string, unknown>
     return { tooth_number: i + FIRST_TOOTH, skipped: status === 'missing', implant: status === 'implant' };
   });
 
-  const examType = resolveExamType(data, { exam_type: 'initial', exam_type_label: null }) ?? { exam_type: 'initial' as PerioExamType, exam_type_label: null };
+  // Audit F-019 (MVP v1.61.5 section 10 P14): with no type given the exam follows from the earlier ones - the first is Initial, the one after an Initial is a
+  // Re-evaluation, any other follows as Maintenance. The clinician can still change it on the exam.
+  const earlier = await repo.findLatestCompletedType(patientId, actor.organization_id);
+  const defaultType: PerioExamType = earlier === null ? 'initial' : earlier === 'initial' ? 're_evaluation' : 'maintenance';
+  const examType = resolveExamType(data, { exam_type: defaultType, exam_type_label: null }) ?? { exam_type: defaultType, exam_type_label: null };
 
   const timezone = (await repo.findOrganizationTimezone(actor.organization_id))?.timezone ?? 'UTC';
   const exam = await repo.createWithReadings({

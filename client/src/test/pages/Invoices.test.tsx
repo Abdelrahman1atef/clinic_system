@@ -44,6 +44,33 @@ const Where = () => {
 const renderList = (user: typeof adminUser = accountant as typeof adminUser) =>
   renderPage(<Invoices />, { route: '/billing/invoices', path: '/billing/invoices', user, extraRoutes: <Route path="/billing/invoices/:id" element={<Where />} /> });
 
+/** Audit F-035: the list honours `?status=` in the address, and keeps the address in step with the filter. */
+describe('<Invoices> status in the address (F-035)', () => {
+  const at = (search: string) =>
+    renderPage(<Invoices />, { route: `/billing/invoices${search}`, path: '/billing/invoices', user: accountant as typeof adminUser, extraRoutes: <Route path="/billing/invoices/:id" element={<Where />} /> });
+
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [row()], total: 1, skip: 0, take: 20 });
+    vi.mocked(insuranceApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(billingApi.providerIncome).mockReset().mockResolvedValue({ provider: null, providers: [], from: '2026-10-01', to: '2026-10-07', currency: 'SAR', billed: '0.00', collected: '0.00', by_day: [], by_service: [] });
+  });
+
+  it('opens on the status named in the address, asks for it, and shows it in the filter', async () => {
+    at('?status=overdue');
+    await waitFor(() => expect(invoicesApi.list).toHaveBeenCalledWith(expect.objectContaining({ status: 'overdue' })));
+    expect(await screen.findByRole('combobox', { name: 'Status' })).toHaveValue('overdue');
+    expect(invoicesApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ status: undefined }));
+  });
+
+  it('ignores a status it does not know', async () => {
+    at('?status=bogus');
+    await waitFor(() => expect(invoicesApi.list).toHaveBeenCalled());
+    expect(vi.mocked(invoicesApi.list).mock.calls[0][0]).toMatchObject({ status: undefined });
+    expect(await screen.findByRole('combobox', { name: 'Status' })).toHaveValue('');
+  });
+});
+
 /** 022 US2 (contracts/ui.md *Invoices*): the list, its filters and the way into one invoice. */
 describe('<Invoices>', () => {
   beforeEach(async () => {

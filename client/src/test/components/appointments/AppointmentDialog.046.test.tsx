@@ -6,7 +6,7 @@ import * as appointmentsApi from '../../../api/appointments';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { makeApiError } from '../../mocks/api';
-import { addDays, localToday } from '../../../utils/date';
+import { addDays, formatDay, localToday } from '../../../utils/date';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../api/appointments')>()),
@@ -45,6 +45,13 @@ describe('<AppointmentDialog> — 046 reception decisions', () => {
     vi.mocked(appointmentsApi.undoNoShow).mockReset().mockResolvedValue(appt({ status: 'scheduled' }));
   });
 
+  // Audit F-014: the date row reads like every other date on screen, not as ISO text.
+  it('writes the appointment date as day/month/year, not as ISO text', async () => {
+    renderPage(<AppointmentDialog appointment={appt({ date: '2026-10-23T00:00:00.000Z' })} onClose={vi.fn()} onChanged={vi.fn()} />);
+    expect(await screen.findByText('23/10/2026')).toBeInTheDocument();
+    expect(screen.queryByText('2026-10-23')).toBeNull();
+  });
+
   it('a check-in on another day warns first and, confirmed, checks in today (early)', async () => {
     const user = userEvent.setup();
     const later = addDays(localToday(), 2);
@@ -52,7 +59,7 @@ describe('<AppointmentDialog> — 046 reception decisions', () => {
     await user.click(await screen.findByRole('button', { name: 'Check in' }));
     expect(appointmentsApi.checkIn).not.toHaveBeenCalled();
     const confirm = await screen.findByRole('dialog', { name: 'Please confirm' });
-    expect(confirm).toHaveTextContent(later);
+    expect(confirm).toHaveTextContent(formatDay(later, 'en')); // F-014: a date reads as every other date, never the ISO text
     expect(confirm).toHaveTextContent(/moves it to today/);
     await user.click(within(confirm).getByRole('button', { name: 'Check in today' }));
     await waitFor(() => expect(appointmentsApi.checkIn).toHaveBeenCalledWith('a1', { early: true }));

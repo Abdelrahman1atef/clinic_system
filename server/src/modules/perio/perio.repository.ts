@@ -66,6 +66,16 @@ export const findLatestCompleted = (patient_id: string, organization_id: string,
     take,
   });
 
+/** Audit F-019: the type of the patient last completed exam (by exam date), or null when there is none - the next exam default type follows from it. */
+export const findLatestCompletedType = async (patient_id: string, organization_id: string) =>
+  (
+    await prisma.perioExam.findFirst({
+      where: { patient_id, status: 'completed', deleted_at: null, ...scoped(organization_id) },
+      select: { exam_type: true },
+      orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
+    })
+  )?.exam_type ?? null;
+
 /** 021 US7 (research R15): the last completed exam (by exam date) with the mobility it graded per tooth (skipped teeth left out). */
 export const findLastCompletedMobility = (patient_id: string, organization_id: string) =>
   prisma.perioExam.findFirst({

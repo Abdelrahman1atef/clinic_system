@@ -9,7 +9,7 @@ import { startVisitFromAppointment } from '../encounters/startVisit';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
-import { localToday } from '../../utils/date';
+import { formatDay, localToday } from '../../utils/date';
 import { LiveFollowUpNote } from './FollowUpBasisNote';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
@@ -352,7 +352,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         {notice && <Alert variant="warning">{notice}</Alert>}
         <EarlyActionConfirm
           open={confirming !== null}
-          message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: a.date.slice(0, 10) }) : t('appointments.early.no_show_warning', { date: a.date.slice(0, 10), time: fmt(a.start_time) })}
+          message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: formatDay(a.date, i18n.language) }) : t('appointments.early.no_show_warning', { date: formatDay(a.date, i18n.language), time: fmt(a.start_time) })}
           confirmLabel={confirming === 'check_in' ? t('appointments.early.check_in_today') : t('appointments.early.no_show_confirm')}
           busy={busy}
           onConfirm={confirmEarly}
@@ -406,7 +406,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         )}
 
         <DetailCard>
-          <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />
+          <DetailRow label={t('appointments.date')} value={<span dir="ltr">{formatDay(a.date, i18n.language)}</span>} />
           <DetailRow label={t('appointments.time')} value={<span><TimeRange from={a.start_time} to={a.end_time} /> ({a.duration} {t('appointments.minutes')})</span>} />
           <DetailRow label={t('appointments.provider')} value={providerName(a.provider, i18n.language)} />
           <DetailRow label={t('appointments.room')} value={a.room?.name ?? t('appointments.no_room')} />
@@ -493,7 +493,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           patient={{ id: a.patient.id, name: patientLabel.trim() }}
           presetType="appointment_reminder"
           related={{ type: 'appointment', id: a.id }}
-          contextLabel={t('messages.context.appointment', { number: a.appointment_number, date: a.date.slice(0, 10), time: fmt(a.start_time) })}
+          contextLabel={t('messages.context.appointment', { number: a.appointment_number, date: formatDay(a.date, i18n.language), time: fmt(a.start_time) })}
           onClose={() => setRemindingId(null)}
         />
       )}

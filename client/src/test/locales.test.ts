@@ -113,6 +113,12 @@ describe('client locale catalogues (FR-019, FR-021)', () => {
     }
   });
 
+  // Audit C2b nit: a count of one reads as one ("the other probed site"), not "the other 1 probed sites".
+  it('words the perio no-bleeding button with plural forms', () => {
+    expect(arCatalogue.families.get('perio.grid.no_bleeding_elsewhere')).toEqual(new Set(['zero', 'one', 'two', 'few', 'many', 'other']));
+    expect(enCatalogue.families.get('perio.grid.no_bleeding_elsewhere')).toEqual(new Set(['one', 'other']));
+  });
+
   it('words the counts added by 023 with plural forms', () => {
     expect(arCatalogue.families.get('notifications.unread')).toEqual(new Set(['zero', 'one', 'two', 'few', 'many', 'other']));
     expect(enCatalogue.families.get('notifications.unread')).toEqual(new Set(['one', 'other']));

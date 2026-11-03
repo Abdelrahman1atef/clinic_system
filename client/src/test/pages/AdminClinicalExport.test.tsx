@@ -95,3 +95,33 @@ describe('<AdminClinicalExport> saves the file', () => {
     expect(within(select).getByRole('option', { name: t('exchange.export.format_csv') })).toBeInTheDocument();
   });
 });
+
+/** Audit F-004 (spec X2): the perio data sets filter by exam type; the chart set has no such filter. */
+describe('<AdminClinicalExport> exam type filter (F-004)', () => {
+  const owner = { ...adminUser, permissions: [...adminUser.permissions, 'clinical_data:export_cohort'] };
+
+  beforeEach(() => {
+    vi.mocked(exchangeApi.exportCohort).mockReset().mockResolvedValue([]);
+  });
+
+  it('shows the exam type only for the perio data sets and sends it with the request', async () => {
+    renderPage(<AdminClinicalExport />, { route: '/admin/clinical-export', path: '/admin/clinical-export', user: owner });
+    await screen.findByLabelText(t('exchange.cohort.kind'));
+    expect(screen.queryByLabelText(t('exchange.cohort.exam_type'))).toBeNull();
+    await userEvent.selectOptions(screen.getByLabelText(t('exchange.cohort.kind')), 'perio');
+    await userEvent.selectOptions(await screen.findByLabelText(t('exchange.cohort.exam_type')), 'maintenance');
+    await userEvent.click(screen.getByRole('button', { name: t('exchange.cohort.export') }));
+    await waitFor(() => expect(exchangeApi.exportCohort).toHaveBeenCalledWith(expect.objectContaining({ kind: 'perio', exam_type: 'maintenance' })));
+  });
+
+  it('sends no exam type for the chart set, even after one was picked for a perio set', async () => {
+    renderPage(<AdminClinicalExport />, { route: '/admin/clinical-export', path: '/admin/clinical-export', user: owner });
+    await userEvent.selectOptions(await screen.findByLabelText(t('exchange.cohort.kind')), 'stability');
+    await userEvent.selectOptions(await screen.findByLabelText(t('exchange.cohort.exam_type')), 'initial');
+    await userEvent.selectOptions(screen.getByLabelText(t('exchange.cohort.kind')), 'chart');
+    await userEvent.click(screen.getByRole('button', { name: t('exchange.cohort.export') }));
+    await waitFor(() => expect(exchangeApi.exportCohort).toHaveBeenCalled());
+    expect(vi.mocked(exchangeApi.exportCohort).mock.calls[0][0]).not.toHaveProperty('exam_type');
+    expect(vi.mocked(exchangeApi.exportCohort).mock.calls[0][0]).toMatchObject({ kind: 'chart' });
+  });
+});
