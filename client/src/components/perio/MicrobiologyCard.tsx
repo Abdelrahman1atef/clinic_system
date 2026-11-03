@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { microbiologyApi, PANEL_CODES, type MicrobiologySample, type PanelCode } from '../../api/microbiology';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Alert, Badge, Button, DetailCard, EmptyState, LIGHT_ISLAND, Select, lightIslandClassName } from '../ui';
+import { Alert, Badge, Button, DetailCard, EmptyState, LIGHT_ISLAND, Modal, Select, lightIslandClassName } from '../ui';
 import { MicrobiologyDialog } from './MicrobiologyDialog';
 
 export interface MicrobiologyCardProps {
@@ -38,6 +38,10 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
   const [samples, setSamples] = useState<MicrobiologySample[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Audit F-005 (D20): the selected sample is corrected or deleted from here.
+  const [editing, setEditing] = useState<MicrobiologySample | null>(null);
+  const [deleting, setDeleting] = useState<MicrobiologySample | null>(null);
+  const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string>('');
   const [compareId, setCompareId] = useState<string>('');
 
@@ -54,6 +58,21 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
   useEffect(() => {
     if (can('microbiology', 'read')) load();
   }, [load, can]);
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await microbiologyApi.remove(deleting.id);
+      setDeleting(null);
+      load();
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+      setDeleting(null);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const selected = useMemo(() => samples.find((s) => s.id === selectedId) ?? null, [samples, selectedId]);
   const compare = useMemo(() => samples.find((s) => s.id === compareId) ?? null, [samples, compareId]);
@@ -124,6 +143,17 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
             </svg>
           )}
 
+          {selected && can('microbiology', 'write') && (
+            <div className="flex gap-ds-2">
+              <Button variant="ghost" size="sm" onClick={() => setEditing(selected)}>
+                <Pencil className="h-4 w-4" aria-hidden="true" /> {t('perio.micro.edit_action')}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setDeleting(selected)}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" /> {t('perio.micro.delete_action')}
+              </Button>
+            </div>
+          )}
+
           {selected && (
             <dl className="grid grid-cols-2 gap-ds-2 text-sm sm:grid-cols-4">
               {PANEL_CODES.map((code) => (
@@ -148,6 +178,33 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
             load();
           }}
         />
+      )}
+      {editing && (
+        <MicrobiologyDialog
+          patientId={patientId}
+          sample={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            load();
+          }}
+        />
+      )}
+      {deleting && (
+        <Modal
+          open
+          onClose={() => setDeleting(null)}
+          title={t('perio.micro.delete_title')}
+          size="sm"
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setDeleting(null)}>{t('common.cancel')}</Button>
+              <Button variant="danger" isLoading={busy} onClick={() => void confirmDelete()}>{t('perio.micro.delete_confirm')}</Button>
+            </>
+          }
+        >
+          <p className="text-md text-text">{t('perio.micro.delete_text', { date: deleting.sample_date.slice(0, 10) })}</p>
+        </Modal>
       )}
     </DetailCard>
   );
