@@ -8,7 +8,8 @@
  * elements and not by any stray text node. `buildUbl(doc, {})` is what gets hashed; `buildUbl(doc, { extensions, qr })` is what is stored and reported.
  */
 
-export type UblKind = 'invoice' | 'credit_note';
+/** `debit_note` (383) exists only for the compliance-check documents ZATCA asks for (spec Open decision C): the clinic issues none. */
+export type UblKind = 'invoice' | 'credit_note' | 'debit_note';
 /** `01` tax (standard) invoice, `02` simplified tax invoice. */
 export type UblSubtype = '01' | '02';
 
@@ -143,7 +144,8 @@ export const buildUbl = (doc: UblDocumentInput, assembly: UblAssembly = {}): str
   const issued = doc.issuedAt.toISOString();
   const issueDate = issued.slice(0, 10);
   const issueTime = issued.slice(11, 19);
-  const typeCode = doc.kind === 'credit_note' ? '381' : '388';
+  const typeCode = doc.kind === 'credit_note' ? '381' : doc.kind === 'debit_note' ? '383' : '388';
+  const isNote = doc.kind !== 'invoice';
 
   const lines = doc.lines
     .map((line) => {
@@ -179,11 +181,11 @@ export const buildUbl = (doc: UblDocumentInput, assembly: UblAssembly = {}): str
     .join('');
 
   const referenceBlock =
-    doc.kind === 'credit_note' && doc.reference ? el('cac:BillingReference', el('cac:InvoiceDocumentReference', text('cbc:ID', doc.reference))) : '';
+    isNote && doc.reference ? el('cac:BillingReference', el('cac:InvoiceDocumentReference', text('cbc:ID', doc.reference))) : '';
 
   const paymentMeans = el(
     'cac:PaymentMeans',
-    text('cbc:PaymentMeansCode', doc.paymentMeansCode ?? '10') + (doc.kind === 'credit_note' && doc.reason ? text('cbc:InstructionNote', doc.reason) : '')
+    text('cbc:PaymentMeansCode', doc.paymentMeansCode ?? '10') + (isNote && doc.reason ? text('cbc:InstructionNote', doc.reason) : '')
   );
 
   const qrReference = assembly.qr

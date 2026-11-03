@@ -132,12 +132,11 @@ const checkDocuments = (settings: Settings, types: UnitInvoiceTypes): { name: st
   const families: ('simplified' | 'standard')[] = types === 'both' ? ['standard', 'simplified'] : [types === 'standard' ? 'standard' : 'simplified'];
   const out: { name: string; input: Omit<UblDocumentInput, 'icv' | 'pih' | 'uuid'> }[] = [];
   for (const family of families) {
-    for (const [kind, label, code] of [['invoice', 'invoice', '388'], ['credit_note', 'credit_note', '381'], ['invoice', 'debit_note', '383']] as const) {
-      void code;
+    for (const [kind, label] of [['invoice', 'invoice'], ['credit_note', 'credit_note'], ['debit_note', 'debit_note']] as const) {
       out.push({
         name: `${family}_${label}`,
         input: {
-          kind: kind === 'credit_note' ? 'credit_note' : 'invoice',
+          kind,
           subtype: family === 'standard' ? '01' : '02',
           number: `TEST-${family}-${label}`,
           issuedAt: new Date(),
@@ -152,8 +151,8 @@ const checkDocuments = (settings: Settings, types: UnitInvoiceTypes): { name: st
           lines: [{ id: 1, name: 'Test service', quantity: '1', unitPrice: '100.00', net: '100.00', vatAmount: '15.00', vatRate: '15.00', category: 'S' }],
           taxSubtotals: [{ category: 'S', rate: '15.00', taxable: '100.00', tax: '15.00' }],
           totals: { lineExtension: '100.00', taxExclusive: '100.00', taxInclusive: '115.00', taxTotal: '15.00', payable: '115.00' },
-          reference: kind === 'credit_note' || label === 'debit_note' ? 'TEST-REFERENCE' : null,
-          reason: kind === 'credit_note' || label === 'debit_note' ? 'Compliance check' : null,
+          reference: kind === 'invoice' ? null : 'TEST-REFERENCE',
+          reason: kind === 'invoice' ? null : 'Compliance check',
         },
       });
     }
