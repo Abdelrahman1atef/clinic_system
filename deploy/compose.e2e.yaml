@@ -32,6 +32,13 @@ services:
       PUBLIC_SITE_ADDRESS: 'http://site.localhost'
       PUBLIC_APP_URL: 'http://localhost'
 
+  # F2: the API asks the bucket for server-side encryption (S3_SERVER_SIDE_ENCRYPTION=AES256, the e2e .env and the production example), and
+  # MinIO answers "KMS is not configured" to that header until it holds a master key - every upload failed (critical-path step 16 only
+  # looked for a result row, so it never noticed). A fixed throwaway key for this disposable stack: `<name>:<base64 of 32 bytes>`.
+  minio:
+    environment:
+      MINIO_KMS_SECRET_KEY: 'e2e-throwaway-key:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+
   mailpit:
     image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
     environment:

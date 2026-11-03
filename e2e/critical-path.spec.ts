@@ -283,7 +283,10 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('16. upload an X-ray image', async () => {
     await page.setInputFiles('input[name="visit-attach-document"]', XRAY_FIXTURE);
     const dialog = page.getByRole('dialog');
+    // F2: a result row is shown for a failed upload too - the answer itself must be a success (a bucket refusing the encryption header failed here unnoticed).
+    const uploaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/documents/upload') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+    expect((await uploaded).ok()).toBe(true);
     await expect(dialog.getByTestId('result-0')).toBeVisible({ timeout: 15_000 });
     await dialog.getByRole('button', { name: 'Done', exact: true }).click();
     // Confirm the dialog is actually gone before anything else — a still-open <dialog> (even invisible) keeps
