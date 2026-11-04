@@ -123,15 +123,22 @@ describe('clinic e-invoicing: the print snapshot and the Phase 1 QR (063 hardeni
       expect(document.print.totals.total).toBe('50.00');
     });
 
-    it('the emergency switch issues Phase 1: no document, the seller and the basic QR on the invoice', async () => {
-      expect((await api('put', ctx.ownerToken, 'einvoicing/emergency', { on: true, reason: 'Certificate renewal pending' })).status).toBe(200);
-      const id = await issue();
-      const view = await detail(id);
-      expect(view.einvoice.mode).toBe('phase1');
-      expect(view.einvoice.documents).toEqual([]);
-      expect(view.einvoice.phase1.seller.vat_number).toBe(TAX.vat_number);
-      expect([...decodeTlv(view.einvoice.phase1.qr).keys()]).toEqual([1, 2, 3, 4, 5]);
-      await api('put', ctx.ownerToken, 'einvoicing/emergency', { on: false, reason: 'Renewed' });
+    it('the emergency switch issues Phase 1 once the certificate is no longer valid: no document, the seller and the basic QR on the invoice', async () => {
+      // The switch only matters when the gate would block (an expired or revoked certificate); with a valid one the clinic keeps signing.
+      const unit = await prisma.eInvoiceUnit.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'onboarded' } });
+      await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: new Date(Date.now() - 86_400_000) } });
+      try {
+        expect((await api('put', ctx.ownerToken, 'einvoicing/emergency', { on: true, reason: 'Certificate renewal pending' })).status).toBe(200);
+        const id = await issue();
+        const view = await detail(id);
+        expect(view.einvoice.mode).toBe('phase1');
+        expect(view.einvoice.documents).toEqual([]);
+        expect(view.einvoice.phase1.seller.vat_number).toBe(TAX.vat_number);
+        expect([...decodeTlv(view.einvoice.phase1.qr).keys()]).toEqual([1, 2, 3, 4, 5]);
+      } finally {
+        await api('put', ctx.ownerToken, 'einvoicing/emergency', { on: false, reason: 'Renewed' });
+        await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: unit.certificate_expires_at } });
+      }
     });
   });
 });
