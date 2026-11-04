@@ -272,6 +272,30 @@ export const findCitizensWithoutId = async (organization_id: string, patient_ids
   return rows.filter((p) => !!p.nationality && p.nationality === p.branch?.country && (!p.national_id || p.national_id_type !== 'national_id')).map((p) => p.id);
 };
 
+// ---- needs attention (T045) ----------------------------------------------------------------------------------------------------------------
+
+/**
+ * The drafts an e-invoicing clinic could not issue today (FR-029, FR-032): a draft with a VAT-exempt service line (only the citizen exemption is built, the service is named),
+ * and a citizen's draft whose patient file has no citizen national ID. Newest first, at most 20 of each - a worklist, not a report.
+ */
+export const findAttention = async (organization_id: string) => {
+  const [exempt, noId] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { organization_id, status: 'draft', vat_exempt_reason: 'none', items: { some: { vat_exempt: true } } },
+      orderBy: { created_at: 'desc' },
+      take: 20,
+      select: { id: true, items: { where: { vat_exempt: true }, select: { description: true } } },
+    }),
+    prisma.invoice.findMany({
+      where: { organization_id, status: 'draft', vat_exempt_reason: 'citizen', patient: { OR: [{ national_id: null }, { national_id_type: { not: 'national_id' } }] } },
+      orderBy: { created_at: 'desc' },
+      take: 20,
+      select: { id: true, patient: { select: { id: true, patient_number: true, first_name: true, last_name: true } } },
+    }),
+  ]);
+  return { exempt, noId };
+};
+
 // ---- master-key rotation (cli/rewrap-secrets.ts and the start-up key check only) -------------------------------------------------------------
 
 /** The three sealed columns of a unit; a rotation re-wraps each one, a start-up check reads their key ids. */

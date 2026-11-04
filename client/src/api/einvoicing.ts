@@ -60,6 +60,11 @@ export interface EInvoiceStatus {
   oldest_pending_at: string | null;
   steps: { step: EInvoiceStep; state: EInvoiceStepState }[];
   missing_tax_details: string[];
+  /** T045: the drafts that would refuse an issue - an exempt service line (named) and a citizen without a citizen national ID. */
+  attention?: {
+    exempt_lines: { invoice_id: string; services: string[] }[];
+    missing_buyer_ids: { invoice_id: string; patient_id: string; patient_number: string; name: string }[];
+  };
 }
 
 export type TaxDetails = Partial<Pick<EInvoiceSettings, 'vat_number' | 'legal_name' | 'legal_name_en' | 'address_building' | 'address_street' | 'address_district' | 'address_city' | 'address_postal' | 'cr_number' | 'environment'>>;

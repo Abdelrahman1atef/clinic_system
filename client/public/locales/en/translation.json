@@ -6885,6 +6885,13 @@
       "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment.",
       "fix_patient": "Fix the patient file",
       "open_einvoicing": "Open e-invoicing"
+    },
+    "attention": {
+      "title": "Drafts the desk could not issue as e-invoices",
+      "exempt_line": "A VAT-exempt service cannot be e-invoiced yet: {{services}}.",
+      "open_invoice": "Open the invoice",
+      "buyer_id": "{{name}} ({{number}}) is a citizen without a citizen national ID on file.",
+      "fix_patient": "Fix the patient file"
     }
   }
 }
