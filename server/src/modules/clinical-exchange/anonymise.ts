@@ -5,7 +5,7 @@ import { randomInt, randomUUID } from 'crypto';
  * from a patient record before an export leaves the server, and replaces the real id with a fresh random
  * token so the same patient never produces a traceable id across exports.
  *
- * Audit C4-20 (MVP v1.61.6 section 10 X1): what is left - gender, birth year, the clinical content and (shifted) dates - is *pseudonymised*, not anonymous, and
+ * Audit C4-20 (MVP v1.63.5 section 10 X1): what is left - gender, birth year, the clinical content and (shifted) dates - is *pseudonymised*, not anonymous, and
  * every screen and file says so. Dates of one export move together by one random number of days, so the intervals a clinician reads (a perio exam against the
  * next) survive while the exact days do not.
  */
