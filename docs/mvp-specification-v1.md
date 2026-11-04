@@ -3647,7 +3647,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     above and each provider's fees (`PUT /users/:id/fees`). Changes apply to drafts prepared afterwards, never to
     issued invoices, and are audited. *v1.47*: the first save sets `billing_confirmed_at` (§5 SR3); a default fee left
     empty stays *not set* and a chosen one is never cleared; the answer carries both (`null` = not set) and lists invited
-    providers with the active ones. *v1.61.3* (audit FIN-07, C5-06, decision D16): a clinic created from the console or by sign-up
+    providers with the active ones. *v1.63.2* (audit FIN-07, C5-06, decision D16): a clinic created from the console or by sign-up
     starts with its country's standard VAT rate - SA 15, AE 5, BH 10, OM 5, EG 14, JO 16, KW 0, QA 0 (`shared/operating-countries.ts`) -
     and with the citizen exemption switched on only in SA, where the State bears the VAT of private healthcare for citizens; the
     Owner's confirmation before the first issue (`billing_confirmed_at`) stays. Clinics that already exist are not changed.
