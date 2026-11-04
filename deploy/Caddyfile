@@ -81,7 +81,9 @@ header {
 	Permissions-Policy "camera=(), microphone=(self), geolocation=()"
 	Cross-Origin-Opener-Policy "same-origin-allow-popups"
 	# 027: Meta's Embedded Signup (WhatsApp) loads its script and frames its login — the clinic app host ONLY; the console never does.
-	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	# Owner approval 2026-11-04: the PDF library (@react-pdf, its yoga-layout layout engine ships only as base64 WebAssembly) needs 'wasm-unsafe-eval' (WebAssembly only;
+	# JavaScript eval stays refused) and data: in connect-src (it reads its own embedded bytes; no network). Clinic app host ONLY; the console makes no such PDFs.
+	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com data:; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
 # Hashed filenames (Vite's content hash in the name) never change contents under the same URL.

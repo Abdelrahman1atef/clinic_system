@@ -24,11 +24,12 @@ describe('<Avatar> gender', () => {
  * and every patient picture without a photo draw the same shapes, decorative (the label or the name says who it is).
  */
 describe('<PersonFigure>', () => {
-  it('is a decorative svg in the current colour', () => {
-    const { container } = render(<PersonFigure gender="male" className="h-5 w-5" />);
+  it.each(['male', 'female'] as const)('keeps the %s figure decorative and out of keyboard navigation', (gender) => {
+    const { container } = render(<PersonFigure gender={gender} className="h-5 w-5" />);
     const svg = container.querySelector('svg');
     expect(svg).not.toBeNull();
     expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('focusable', 'false');
     expect(svg).toHaveAttribute('fill', 'currentColor');
     expect(svg).toHaveClass('h-5', 'w-5');
   });
