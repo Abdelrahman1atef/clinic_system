@@ -6950,7 +6950,7 @@ GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
 - **L11** — **Data-subject requests.** Owners and Admins record requests (Data Requests *Read / Write*), each due 30
   days after receipt, extendable once by 30 days with a reason; refusing needs a reason; erasure requests state that
   medical records are kept for the retention period; open requests remind Owners and Admins 7 days before the due date
-  and are flagged when overdue. Recording a request erases nothing. *v1.61.3* (audit CLN-11): an **access** request that names a patient produces the patient's
+  and are flagged when overdue. Recording a request erases nothing. *v1.63.6* (audit CLN-11): an **access** request that names a patient produces the patient's
   whole record - `GET /data-requests/:id/record` (Data Requests *Write*; not for a refused request; audited as an `export` of the request; never during a support
   session): a `.tar.gz` with one JSON file per table holding that patient's rows (visits, notes, findings, charts, periodontal exams, intake, documents, billing,
   messages, prescriptions, skin records - found from the schema, so a new clinical table joins by itself), the files the record holds, a manifest and a README;
