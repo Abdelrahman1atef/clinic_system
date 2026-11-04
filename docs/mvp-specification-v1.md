@@ -6855,7 +6855,7 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   issued it (`einvoice_provider`); production refuses the sandbox provider unless `ALLOW_SANDBOX_EINVOICING=true` (a
   pilot that knows its documents are not tax invoices).
 - **B17** — A shared (cleared or reported) invoice is never voided or changed: a refund or correction is a credit note
-  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason). *v1.61.3* (audit FIN-15, decision D18): the same holds for every **issued** invoice, whatever its report says - it has a number and a place in the ZATCA chain (its hash is the next document's previous hash), so it is never voided, only credited; only a draft can be voided.
+  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason). *v1.63.4* (audit FIN-15, decision D18): the same holds for every **issued** invoice, whatever its report says - it has a number and a place in the ZATCA chain (its hash is the next document's previous hash), so it is never voided, only credited; only a draft can be voided.
 - **B18** — The Owner downloads a bilingual PDF of each invoice (seller, buyer, lines, VAT, totals, QR); a standard
   invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before). *v1.42*: a document issued
   through the sandbox provider is titled *Test document — not a tax invoice* (and says so under the title) in both
