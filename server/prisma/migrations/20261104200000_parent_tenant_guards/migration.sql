@@ -27,7 +27,7 @@
 -- rls-check (node dist/cli/rls-check.js) and tests/rls/parent-tenant.test.ts verify the same catalogue: every eligible key has its guard and no
 -- guard is left without its key.
 --
--- Rollback: prisma/rollback/20261103210000_parent_tenant_guards.sql (drops the triggers and the functions; no data is touched).
+-- Rollback: prisma/rollback/20261104200000_parent_tenant_guards.sql (drops the triggers and the functions; no data is touched).
 
 CREATE OR REPLACE FUNCTION public.ensure_parent_tenant_guards() RETURNS TABLE (made integer, dropped integer)
 LANGUAGE plpgsql AS $ensure$

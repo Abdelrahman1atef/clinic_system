@@ -3,7 +3,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
 
 /**
- * Audit C1-08 (closed by migration 20261103210000_parent_tenant_guards; was `it.failing` on the F1 branch while the gap was open): a child row
+ * Audit C1-08 (closed by migration 20261104200000_parent_tenant_guards; was `it.failing` on the F1 branch while the gap was open): a child row
  * of organisation B must not point at a parent of organisation A. The policy only checks the child's own `organization_id` (and a trigger fills
  * it from its parent), and a foreign key says "the parent exists", not "the parent is mine" - so every single-column foreign key between two
  * clinic tables now has an AFTER ROW guard trigger `ptg_*` (see the migration for why a trigger and not composite keys).

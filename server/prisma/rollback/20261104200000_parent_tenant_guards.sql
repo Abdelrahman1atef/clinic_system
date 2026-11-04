@@ -1,4 +1,4 @@
--- Rollback of 20261103210000_parent_tenant_guards (audit C1-08): drops every parent-tenant guard trigger and function. No data is touched;
+-- Rollback of 20261104200000_parent_tenant_guards (audit C1-08): drops every parent-tenant guard trigger and function. No data is touched;
 -- the single-column foreign keys stay as they were. Safe at any time (the guards only ever refuse writes).
 --
 -- Before relying on the guards, or to see whether old data already holds a child under another clinic's parent, run this per table
