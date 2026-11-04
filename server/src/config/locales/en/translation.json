@@ -265,6 +265,7 @@
     "payment_already_received": "A payment for this invoice was already received — it has been applied now, nothing more is charged.",
     "payment_outcome_unknown": "The bank has not confirmed the upgrade payment yet. It is checked again automatically — try again in a few minutes; you will not be charged twice.",
     "platform_invoice_shared": "This invoice was already shared with the tax authority — issue a credit note instead.",
+    "platform_invoice_issued": "An issued invoice is never cancelled: it already has its place in the tax invoice chain. Issue a credit note instead.",
     "credit_exceeds_invoice": "The amount is more than what is left to credit on this invoice.",
     "einvoice_not_cleared": "This tax invoice is still being cleared — try again in a few minutes.",
     "refund_exceeds_payment": "The amount is more than what is left to refund on this payment.",
