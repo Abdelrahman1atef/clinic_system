@@ -189,7 +189,7 @@ describe('a child of clinic B cannot point at a parent of clinic A (C1-08)', () 
   it('the owner connection (no row-level security) is refused too: the organisation comparison, not the policy, does it', async () => {
     await expect(
       prisma.invoiceItem.create({ data: { organization_id: bOrganizationId, invoice_id: invoiceOfA, description: 'Smuggled', quantity: 1, unit_price: 1, total: 1 } as never }),
-    ).rejects.toThrow(/parent_tenant_mismatch/);
+    ).rejects.toMatchObject({ code: 'P2003' }); // Prisma maps SQLSTATE 23503 to P2003 and drops the trigger's own text (the raw-SQL case below keeps it)
   });
 
   it("an update: moving A's item into B (organization_id) while it points at A's invoice is refused, and the row stays A's", async () => {
