@@ -3887,7 +3887,18 @@
       "seller_vat": "VAT number | الرقم الضريبي",
       "seller_address": "Address | العنوان",
       "seller_cr": "Commercial registration | السجل التجاري",
-      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار"
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار",
+      "buyer_name": "Buyer name | اسم المشتري",
+      "buyer_id": "National ID | رقم الهوية الوطنية",
+      "vat_by_rate": "VAT by rate | الضريبة حسب النسبة",
+      "rate_row": "VAT {{rate}} % | ضريبة {{rate}} %",
+      "taxable_amount": "Taxable amount | المبلغ الخاضع للضريبة",
+      "vat_amount": "VAT | الضريبة",
+      "col_taxable": "Taxable | الخاضع",
+      "col_rate": "VAT % | الضريبة %",
+      "col_vat": "VAT | الضريبة",
+      "col_total": "Total | الإجمالي",
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
     }
   },
   "exchange": {

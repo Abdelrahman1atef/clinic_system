@@ -188,7 +188,7 @@ export const findDocumentsOfInvoice = (organization_id: string, invoice_id: stri
   prisma.eInvoiceDocument.findMany({
     where: { organization_id, OR: [{ invoice_id }, { credit_note: { invoice_id } }] },
     orderBy: { icv: 'asc' },
-    select: { id: true, credit_note_id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true, issued_at: true, seller: true },
+    select: { id: true, credit_note_id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true, issued_at: true, seller: true, print: true },
   });
 
 export const findDocumentXml = (id: string, organization_id: string) =>

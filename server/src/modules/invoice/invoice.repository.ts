@@ -626,7 +626,17 @@ export const findPatientCreditNotes = (patient_id: string, organization_id: stri
 export const createCreditNote = (tx: Tx, data: Prisma.CreditNoteUncheckedCreateInput) => tx.creditNote.create({ data });
 
 /** 063: the e-invoice mode of a credit note, stamped in its own transaction after the e-invoice seam ran. */
-export const setCreditNoteEInvoiceMode = (tx: Tx, id: string, mode: 'none' | 'phase1' | 'phase2') => tx.creditNote.update({ where: { id }, data: { einvoice_mode: mode } });
+type EInvoiceStamp = { mode: 'none' | 'phase1' | 'phase2'; phase1?: { seller: object; qr: string } };
+
+/** 063: the document mode of an issued record and, for a Phase 1 record, the seller and basic QR fixed at issue (a reprint matches the first print). */
+const einvoiceColumns = (stamp: EInvoiceStamp) => ({
+  einvoice_mode: stamp.mode,
+  ...(stamp.phase1 ? { einvoice_seller: stamp.phase1.seller as Prisma.InputJsonObject, einvoice_qr: stamp.phase1.qr } : {}),
+});
+
+export const setInvoiceEInvoice = (tx: Tx, id: string, stamp: EInvoiceStamp) => tx.invoice.update({ where: { id }, data: einvoiceColumns(stamp) });
+
+export const setCreditNoteEInvoice = (tx: Tx, id: string, stamp: EInvoiceStamp) => tx.creditNote.update({ where: { id }, data: einvoiceColumns(stamp) });
 
 export const findItemByProcedure = (tx: Tx, invoice_id: string, procedure_id: string) => tx.invoiceItem.findFirst({ where: { invoice_id, procedure_id } });
 

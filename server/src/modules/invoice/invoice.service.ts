@@ -20,7 +20,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
-import { runBeforeIssue, runDocumentsOf, runOnIssued } from '../../shared/einvoice-hooks';
+import { runBeforeIssue, runDocumentsOf, runOnIssued, type EInvoiceSeller } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
 import {
@@ -1134,6 +1134,8 @@ export const presentCreditNote = (c: repo.CreditNoteRow) => ({
   insurer_tax: moneyOf(c.insurer_tax),
   created_by: c.created_by,
   created_at: c.created_at,
+  // 063: a Phase 1 credit note (no signed document) carries its own seller and basic QR, fixed at issue.
+  einvoice_phase1: c.einvoice_seller && c.einvoice_qr ? { seller: c.einvoice_seller as unknown as EInvoiceSeller, qr: c.einvoice_qr } : null,
 });
 
 /** What was refunded of a payment so far (its linked refund rows), as money — the refundable amount is its amount less this. */
@@ -1209,7 +1211,9 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   const detail = presentDetail(row, scope);
   // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
   if (scope !== 'all') return { ...detail, einvoice: null };
-  return { ...detail, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id) } };
+  // A Phase 1 invoice has no signed document: its own seller and basic QR, fixed at issue, are what its print draws.
+  const phase1 = row.einvoice_seller && row.einvoice_qr ? { seller: row.einvoice_seller as unknown as EInvoiceSeller, qr: row.einvoice_qr } : null;
+  return { ...detail, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id), phase1 } };
 };
 
 /** `GET /invoices/:id`. */
@@ -1960,7 +1964,7 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     });
     // 063: LAST in the transaction - the e-invoice document(s) and the unit's chain row (a row lock lasts until COMMIT; data-model.md, locking order).
     const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: now });
-    if (einvoice.mode !== 'none') await repo.updateInvoice(tx, id, { einvoice_mode: einvoice.mode });
+    if (einvoice.mode !== 'none') await repo.setInvoiceEInvoice(tx, id, einvoice);
     return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines } };
   });
   // 061 (FR-006): the issue records the tax terms it was checked against (the generic middleware records changed columns only).
