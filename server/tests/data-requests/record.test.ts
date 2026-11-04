@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import zlib from 'zlib';
 import request from 'supertest';
 import app from '../../src/app';
@@ -43,6 +45,16 @@ describe('the patient record plan', () => {
     for (const model of ['Organization', 'Branch', 'User', 'AuditLog', 'Role', 'Service', ...NOT_EXPORTED]) expect(models).not.toContain(model);
     // every child comes after the model it points at, so a parent's ids are known before its children are read
     for (const link of links) expect(models.indexOf(link.parent)).toBeLessThan(models.indexOf(link.model));
+  });
+
+  // Pinned (planner review): the walk was checked by hand - every table in it holds only this patient's data - so a NEW table that joins the record shows up as a
+  // deliberate diff of this file, to be read and accepted, never silently. Regenerate with `UPDATE_RECORD_PLAN=1`.
+  it('is pinned: a new table joins the patient record as a deliberate change', () => {
+    const file = path.resolve(__dirname, '../fixtures/patient-record-plan.json');
+    const current = [...recordPlan().models].sort();
+    if (process.env.UPDATE_RECORD_PLAN === '1') fs.writeFileSync(file, `${JSON.stringify(current, null, 2)}
+`);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(current);
   });
 });
 
