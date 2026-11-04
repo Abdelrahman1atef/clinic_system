@@ -1,5 +1,6 @@
 import type { DataRequestAction, DataRequestStatus, DataRequestType, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { delegateOf, type ModelName } from '../../shared/tenant-tables';
 
 /**
  * 034 (MVP v1.30 §25 L11): the clinic's register of data-subject requests and their history. Runs inside the
@@ -67,3 +68,19 @@ export const update = (id: string, organization_id: string, data: Prisma.DataSub
     for (const event of events) await tx.dataSubjectRequestEvent.create({ data: { ...event, request_id: id, organization_id } });
     return row;
   });
+
+// ---- the patient's full record (audit CLN-11) -----------------------------------------------------------------------------------------
+
+type RecordDelegate = { findMany: (args: object) => Promise<Record<string, unknown>[]> };
+
+/** The rows of one table whose `column` is among `ids`, only the given columns; the clinic's row-level security bounds it to the clinic's own rows. */
+export const patientRecordRows = async (model: ModelName, column: string, ids: readonly string[], columns: readonly string[]): Promise<Record<string, unknown>[]> => {
+  const found = (prisma as unknown as Record<string, RecordDelegate | undefined>)[delegateOf(model)];
+  if (!found || typeof found.findMany !== 'function') throw new Error(`data-request: no Prisma delegate for ${model}`);
+  const select = Object.fromEntries(columns.map((c) => [c, true]));
+  return found.findMany({ where: { [column]: { in: [...ids] } }, select, take: 100_000 });
+};
+
+/** A patient's number, for the file name of the record. */
+export const patientNumberOf = async (organization_id: string, id: string) =>
+  (await prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { patient_number: true } }))?.patient_number ?? null;
