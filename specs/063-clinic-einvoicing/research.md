@@ -55,6 +55,7 @@ Sources are ZATCA's own documents read on 2026-11-03 (text copies in the session
 4. Endpoint paths, headers and CSID lifetimes against the simulation portal's own API documentation.
 5. C14N proof (R4) and the secp256k1 / certificate-chain details with the SDK's sample XML.
 6. The XAdES `SigningTime` is kept as UTC with `Z` (R11) - confirm on the Fatoora simulation walk that ZATCA accepts it next to a Saudi-local IssueTime.
+7. Rounding warnings: run the multi-line, discount and credit-note fixtures through the Fatoora simulation and record whether BR-S-09 / BR-CO-17 (and BR-KSA-50/51) come back as warnings or errors; errors reopen R12.
 
 ### R11 — Date and time of a document: Saudi local time, no suffix (planner decision, 2026-11-04)
 - **Decision**: `IssueDate` (BT-2), `IssueTime` (KSA-25) and the QR's tag 3 are written in **Asia/Riyadh** (UTC+3, no daylight saving, never the clinic's own zone), with **no suffix**. One function, `ksaStamp` in `shared/einvoicing/ksa-time.ts`, yields the date, the time and the joined timestamp; the XML and the QR both read it, so the QR's timestamp equals the XML text exactly. The printed invoice shows the same Saudi value (print = XML = QR). The XAdES `SigningTime` stays UTC with `Z`. The platform's own subscription invoices use `chain.ts`, not this builder, and are unchanged.
