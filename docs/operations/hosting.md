@@ -252,7 +252,10 @@ One afternoon on a trial instance. Move only when every item passes.
 7. **Object storage**: one upload, one download and `storage-copy --dry-run`. The AWS SDK in the lockfile (3.1148)
    sends checksums some S3-compatible services refuse; if uploads fail, set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`
    and `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED` in `deploy/.env` [37] (no code change). Leave
-   `S3_SERVER_SIDE_ENCRYPTION` empty if the header is refused and rely on the bucket's own encryption at rest. With
+   `S3_SERVER_SIDE_ENCRYPTION` empty if the header is refused and rely on the bucket's own encryption at rest: `AES256` for a managed
+   S3 store (AWS, OCI), empty for the bundled `local-s3` MinIO (no KMS key - "Server side encryption specified but KMS is not configured")
+   with the VM's disk encryption in its place. `/health/ready` writes and deletes a tiny probe object with the setting, so a refusal shows
+   at the first deploy (the API stays not ready) instead of in every upload. With
    `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` both empty the SDK's default credential chain applies (an instance, task
    or workload identity) — *built, D3 P8*.
 
