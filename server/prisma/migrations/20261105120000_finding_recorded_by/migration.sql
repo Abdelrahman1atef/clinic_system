@@ -1,4 +1,4 @@
--- Audit C4-18 (MVP v1.61.3 section 9): who recorded a finding or a tooth condition is a column of its own, not only a line of the audit log - assistants record
+-- Audit C4-18 (MVP v1.63.7 section 9): who recorded a finding or a tooth condition is a column of its own, not only a line of the audit log - assistants record
 -- symptoms and signs, so the visit's provider is no stand-in. Rows written before this carry no author (NULL: the audit log still names them).
 ALTER TABLE "diagnoses" ADD COLUMN "recorded_by" UUID;
 ALTER TABLE "tooth_conditions" ADD COLUMN "recorded_by" UUID;

@@ -2329,6 +2329,9 @@ Appointment → Completed
     confirmed; confirmed by default). Every row recorded before v1.10 is a diagnosis.
 12. *v1.10*: a finding picked from the catalogue keeps a link and a snapshot of its code, English and Arabic names;
     later catalogue edits or deactivation never change recorded findings. Free-text findings (no link) remain allowed.
+    *v1.63.7* (audit C4-18): every finding and every tooth condition keeps **who recorded it** (`recorded_by`, set on every create path - a finding, a single or
+    bulk condition, a clinical import applied by that person; empty on records from before). The answers carry the recorder's name, and the visit's findings and the
+    tooth panel show it where the visit's provider used to stand in - an assistant's symptom is the assistant's, not the provider's.
 13. *v1.10*: saving a **chronic-condition** finding adds "English name / Arabic name" (or the one name there is) to
     the patient's `chronic_conditions` in the same transaction, unless an entry equal (case-insensitive, trimmed) to
     the English name, the Arabic name or that combined form is already there. The patient change is audited as a

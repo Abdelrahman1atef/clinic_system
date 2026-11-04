@@ -1469,7 +1469,8 @@
         "bilateral": "الجانبان",
         "unspecified": "الجانب غير محدد"
       },
-      "with_side": "{{name}} ({{side}})"
+      "with_side": "{{name}} ({{side}})",
+      "recorded_by": "سجّله {{name}}"
     },
     "steps": {
       "label": "خطوات الزيارة",
@@ -1710,7 +1711,8 @@
       "no_procedures": "لا توجد إجراءات مسجلة",
       "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})",
       "status_saved": "السن {{tooth}}: {{status}}",
-      "save_notes": "حفظ الملاحظات"
+      "save_notes": "حفظ الملاحظات",
+      "recorded_by": "سجّله"
     },
     "procedure_columns": {
       "date": "التاريخ",
