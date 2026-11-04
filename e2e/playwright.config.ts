@@ -61,5 +61,20 @@ export default defineConfig({
       dependencies: ['platform'],
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      // F2 (audit TST-01 follow-up): the doctor's journeys - dermatology (the console gives the clinic the specialty), prescriptions and the
+      // bill hand-off. After `journeys` (the front desk has set the fees by then) and `platform` (entitlements restored the plan).
+      name: 'clinical-journeys',
+      testMatch: /(dermatology|prescriptions|send-bill)\.spec\.ts/,
+      dependencies: ['journeys'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // F2: self-service sign-up creates a SECOND organisation, so it runs last - nothing after it may assume a single clinic.
+      name: 'signup',
+      testMatch: /signup\.spec\.ts/,
+      dependencies: ['clinical-journeys'],
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
 });

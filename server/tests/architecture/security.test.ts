@@ -135,4 +135,14 @@ describe('security architecture rule — Content-Security-Policy per host (027)'
   it('keeps the console\'s policy free of any third-party source', () => {
     expect(admin).not.toMatch(/https?:\/\//);
   });
+
+  // Owner approval 2026-11-04: the PDF library's layout engine is WebAssembly embedded as a data: URL. WebAssembly is allowed, JavaScript eval is not; the console needs neither.
+  it('lets only the clinic app run the PDF library\'s WebAssembly, and never allows JavaScript eval', () => {
+    const directive = (policy: string, name: string) => new RegExp(`(?:^|; )${name} ([^;]+)`).exec(policy)?.[1].split(' ') ?? [];
+    expect(directive(app, 'script-src')).toContain("'wasm-unsafe-eval'");
+    expect(directive(app, 'connect-src')).toContain('data:');
+    for (const policy of [app, admin]) expect(directive(policy, 'script-src')).not.toContain("'unsafe-eval'");
+    expect(directive(admin, 'script-src')).not.toContain("'wasm-unsafe-eval'");
+    expect(directive(admin, 'connect-src')).not.toContain('data:');
+  });
 });
