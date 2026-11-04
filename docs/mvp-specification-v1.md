@@ -4053,9 +4053,9 @@ rule 23).
     desk is warned **before** issue (Today card, check-in, payment dialog) of anything that would stop it; a refused issue points to *Admit unpaid* / fix the patient.
     **Reporting**: simplified documents are reported in the background within 24 hours of generation, retried with growing pauses, warned at 20 and 24 hours, and never block
     the desk; a rejected document keeps ZATCA's reason and is corrected by a credit note (*Credit and reissue*). **An issued invoice is never cancelled** (drafts only,
-    rule 19). Before onboarding, with the switch off, or under the Owner's audited emergency switch, an invoice is issued as before: with a Phase 1 QR (basic fields) if the clinic
+    rule 19). Before onboarding or with the switch off, an invoice is issued as before: with a Phase 1 QR (basic fields) if the clinic
     has entered its VAT number, never reported. Certificate: a renewal keeps the old certificate valid; after expiry or revocation the clinic's certificate rule applies (default:
-    issuing is blocked; the Owner's emergency switch lets Phase 1 invoices out with a warning). Printed invoices and credit notes show the fields ZATCA's Annex 2 requires, Arabic
+    issuing is blocked; the Owner's audited emergency switch lets Phase 1 invoices out with a warning, and only while the certificate is expired or revoked - with a valid certificate the switch changes nothing and invoices keep being signed). Printed invoices and credit notes show the fields ZATCA's Annex 2 requires, Arabic
     always present. Endpoints: `GET /einvoicing/status`, `PUT /einvoicing/settings`, `POST /einvoicing/onboarding/{start,compliance-csid,compliance-checks,production-csid}`,
     `POST /einvoicing/certificate/{renew,revoke}`, `PUT /einvoicing/{switch,emergency}`, `GET /einvoicing/documents[/:id[/xml]]`, `POST /einvoicing/documents/:id/retry`,
     `POST /invoices/:id/credit-and-reissue`. Permissions (§20): **E-invoicing Read** — Owner, Admin, Accountant; **E-invoicing Manage** — Owner only; the XML download needs Read
