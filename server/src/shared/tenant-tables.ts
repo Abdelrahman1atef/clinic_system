@@ -62,6 +62,9 @@ export const DELETE = [
   'AdditionalCostRequest',
   // 054 (owner review 2026-10-31): the follow-up right of a new-consultation arrival and its redemptions - exported, they leave with the clinic.
   'FollowUpEntitlement', 'FollowUpRedemption',
+  // 063 (MVP v1.63 §12 rule 43; planner decision T057): the clinic's e-invoice settings, signing unit, documents and attempts follow the data lifecycle
+  // (deleted with the clinic after the retention period). Documents and settings are exported; the unit holds the sealed signing key and is never exported.
+  'EInvoiceSettings', 'EInvoiceUnit', 'EInvoiceDocument', 'EInvoiceAttempt',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */
@@ -69,6 +72,8 @@ export const NOT_EXPORTED = [
   'PlatformAuditLog', 'Lead', 'RevenueMovement', 'TenantLimitOverride', 'TenantFeatureOverride', 'TenantDeletion',
   'TenantExport', 'SavedPaymentMethod', 'TenantChannelSetting', 'AnnouncementDismissal', 'SubscriptionEvent',
   'WaitingDisplay',
+  // 063: the unit holds the sealed private key and API secrets; the attempts are operational noise.
+  'EInvoiceUnit', 'EInvoiceAttempt',
 ] as const;
 
 /** Columns never written to an export, per model (secrets and token hashes, §25 L1). */
@@ -77,6 +82,8 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   // Audit FIN-13: the request digest of an Idempotency-Key is bookkeeping for the 24-hour replay window, not clinic data.
   Payment: ['idempotency_hash'],
   TenantDomain: ['verification_token'],
+  // 063 (T057): the signed XML goes into the archive as one file per document (einvoice/<place>-<kind>.xml); the table files carry the index without it.
+  EInvoiceDocument: ['xml', 'cleared_xml'],
 };
 
 type ModelName = string;

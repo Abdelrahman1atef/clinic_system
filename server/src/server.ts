@@ -26,6 +26,7 @@ import { closeTrials, startTrialJobs } from './modules/trial/trial.queue';
 import { closeLifecycle, startLifecycleJobs } from './modules/lifecycle/lifecycle.queue';
 import './modules/lifecycle/lifecycle.steps';
 import { closeSubscriptionBilling, startSubscriptionBillingJobs } from './modules/platform-billing/platform-billing.queue';
+import { closeEInvoice, startEInvoiceJobs } from './modules/clinic-einvoice/clinic-einvoice.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
 
@@ -65,7 +66,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeLifecycle(), closeSubscriptionBilling(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeLifecycle(), closeSubscriptionBilling(), closeEInvoice(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -142,6 +143,10 @@ const startServer = async () => {
       // 032 (research R9): the hourly subscription billing run - renewals, retries, grace, reminders, e-invoice retries.
       await startSubscriptionBillingJobs();
       logger.info('Subscription billing jobs scheduled');
+
+      // 063 (MVP v1.63 §12 rule 43): the clinic e-invoice reporting run, every 5 minutes.
+      await startEInvoiceJobs();
+      logger.info('E-invoice jobs scheduled');
 
       // 024 (MVP v1.19 §14 rules 15–16): the campaign runner — start, release inside the marketing window, complete.
       await startCampaignJobs();

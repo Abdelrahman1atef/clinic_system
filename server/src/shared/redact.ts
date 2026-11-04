@@ -26,6 +26,8 @@ const SENSITIVE_KEY = new RegExp(
     // every `*_reason` (cancel, unpaid admission, clinical, reversal - a bare `reason` stays: sign-in and access events use it as a code), a
     // description, and a guardian's name (058).
     '^note$', '_note$', '_reason$', '^description$', 'giver_name',
+    // 063: e-invoicing material - the clinic's signing key, certificate secrets, certificate requests and the unit's sealed boxes never reach a log.
+    'private_?key', 'csid', '_secret', 'secret_box', '^csr', 'csr_pem', 'certificate', 'key_box',
   ].join('|'),
   'i'
 );

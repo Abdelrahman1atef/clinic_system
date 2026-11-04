@@ -20,6 +20,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
+import { runBeforeIssue, runDocumentsOf, runOnIssued } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
 import {
@@ -1062,6 +1063,12 @@ const numOrNull = (d: { toString(): string } | null) => (d === null ? null : Num
 
 const patientRef = (p: repo.InvoiceListRow['patient']) => ({ ...personRef(p), patient_number: p.patient_number });
 
+const einvoiceStatusOf = (documents: { status: string }[]): 'none' | 'pending' | 'reported' | 'cleared' | 'rejected' => {
+  if (documents.length === 0) return 'none';
+  for (const state of ['rejected', 'pending', 'reported'] as const) if (documents.some((d) => d.status === state)) return state;
+  return 'cleared';
+};
+
 const summaryOf = (r: repo.InvoiceListRow) => ({
   id: r.id,
   invoice_number: r.invoice_number,
@@ -1090,6 +1097,8 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
   insurer_total: moneyOf(r.insurer_total),
   patient_balance: moneyOf(r.patient_balance),
   insurer_balance: moneyOf(r.insurer_balance),
+  // 063: the worst state of the invoice's e-invoice documents - rejected first, then pending, else delivered; `none` without any.
+  einvoice_status: einvoiceStatusOf(r.einvoice_documents),
 });
 
 export const presentItem = (i: repo.InvoiceItemRow) => ({
@@ -1197,7 +1206,10 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   // not found.
   const attributed = row.encounter ? row.encounter.provider_id : row.treatment_plan ? row.treatment_plan.provider_id : (row.appointment?.provider_id ?? null);
   if (scope === 'summary' && (!actor || attributed !== actor.id)) throw notFound('billing.invoice_not_found');
-  return presentDetail(row, scope);
+  const detail = presentDetail(row, scope);
+  // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
+  if (scope !== 'all') return { ...detail, einvoice: null };
+  return { ...detail, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id) } };
 };
 
 /** `GET /invoices/:id`. */
@@ -1213,6 +1225,8 @@ export interface ListQuery {
   /** The invoices of one visit (the visit page asks for its own). */
   encounter_id?: string;
   overdue?: boolean;
+  /** 063: `none | pending | reported | cleared | rejected`. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
   skip?: number;
   take?: number;
 }
@@ -1229,6 +1243,7 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
     provider_id: q.provider_id,
     insurance_company_id: q.insurance_company_id,
     encounter_id: q.encounter_id,
+    einvoice_status: q.einvoice_status,
     own_provider_id: scope === 'summary' ? actor.id : undefined,
     // 047 (MVP v1.45 §6 rule 35): the invoices page is a work list (the member's branches); a patient's invoices are their file.
     branch_ids: q.patient_id ? undefined : allowedBranchIds(),
@@ -1873,9 +1888,10 @@ const assertConsultationDecided = async (tx: repo.Tx, invoiceId: string, encount
  * differing terms only, as `{ before, after }`, for the refusal `invoice.vat_changed`. Inside the caller's transaction, under the lock.
  */
 const vatDrift = async (tx: repo.Tx, invoice: Awaited<ReturnType<typeof repo.findPlain>>, organization_id: string) => {
-  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id), repo.findItems(tx, invoice.id)]);
+  const [settings, patient, items] = await Promise.all([settingsOrThrow(organization_id, tx), repo.findPatient(invoice.patient_id, organization_id, tx), repo.findItems(tx, invoice.id)]);
   if (!patient) return null;
-  const country = await repo.branchCountry(patient.branch_id);
+  // On the transaction's own connection (AUD-14): under a burst of issues a read on a second connection leaves every pooled connection held by a transaction waiting for one more.
+  const country = await repo.branchCountry(patient.branch_id, tx);
   const serviceIds = items.map((i) => i.service_id).filter((id): id is string => !!id);
   const services = new Map((serviceIds.length ? await repo.findServicesTx(tx, serviceIds, organization_id) : []).map((s) => [s.id, s.vat_exempt]));
   const before: Record<string, unknown> = {};
@@ -1924,6 +1940,9 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
     const issuedItems = await repo.findItems(tx, id);
     // Audit C5-21: an empty draft would take an INV number and become `paid` for nothing; a draft of lines worth 0 still issues (rule 17).
     if (issuedItems.length === 0) throw conflict('invoice.no_lines');
+    // 063 (MVP v1.63 §12 rule 43): in an e-invoicing clinic everything that would stop the signed document (certificate, unsupported lines, buyer ID, amounts) is found
+    // here, before this issue writes anything; a clinic that does not use the feature takes no step of it.
+    await runBeforeIssue({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: new Date() });
     const exemptLines = issuedItems.filter((i) => i.vat_exempt).map((i) => i.id);
     // One instant, one local day: the counter's year and the printed year can never differ around midnight of 31 December.
     const now = new Date();
@@ -1939,6 +1958,9 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
+    // 063: LAST in the transaction - the e-invoice document(s) and the unit's chain row (a row lock lasts until COMMIT; data-model.md, locking order).
+    const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: now });
+    if (einvoice.mode !== 'none') await repo.updateInvoice(tx, id, { einvoice_mode: einvoice.mode });
     return { branch_id: locked.branch_id, status, number, terms: { vat_rate: Number(invoice.vat_rate.toString()).toFixed(2), vat_exempt_reason: invoice.vat_exempt_reason, exempt_lines: exemptLines } };
   });
   // 061 (FR-006): the issue records the tax terms it was checked against (the generic middleware records changed columns only).

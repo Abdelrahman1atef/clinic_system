@@ -1,4 +1,5 @@
 import api from './client';
+import type { InvoiceEInvoice } from './einvoicing';
 import type { FileTypeValue, InvoiceStatusValue, LineKindValue } from '../components/billing/math';
 
 /**
@@ -47,6 +48,8 @@ export interface InvoiceSummary {
   insurer_total: string;
   patient_balance: string;
   insurer_balance: string;
+  /** 063: the worst state of the invoice's e-invoice documents; `none` without any. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
 }
 
 export interface InvoiceItem {
@@ -103,6 +106,8 @@ export interface InvoiceCreditNote {
 
 export interface Invoice extends InvoiceSummary {
   currency: string;
+  /** 063: the e-invoice mode and documents (no content) - `null` for a doctor's summary view. */
+  einvoice?: InvoiceEInvoice | null;
   /** 052 (v1.50): absent on answers from before v1.50 (read as `coverage`). */
   bill_as?: BillAs;
   /** `visit_category` names the consultation line in the interface language (its stored description is English). */
@@ -141,6 +146,8 @@ export interface InvoiceQuery {
   insurance_company_id?: string;
   encounter_id?: string;
   overdue?: boolean;
+  /** 063: `none | pending | reported | cleared | rejected`. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
   skip?: number;
   take?: number;
 }

@@ -732,7 +732,8 @@
     "subscription": "Subscription",
     "clinic_data": "Clinic data",
     "data_requests": "Data requests",
-    "address_domains": "Address and domains"
+    "address_domains": "Address and domains",
+    "einvoicing": "E-invoicing"
   },
   "gallery": {
     "title": "Component gallery",
@@ -880,6 +881,7 @@
   },
   "resources": {
     "organization": "Organization",
+    "einvoicing": "E-invoicing",
     "branches": "Branches",
     "users": "Users",
     "roles": "Roles",
@@ -3801,6 +3803,19 @@
       "total": "Total (including VAT)",
       "paid": "Paid",
       "qr": "E-invoice QR code"
+    },
+    "einvoice": {
+      "invoice_title": "Simplified Tax Invoice | فاتورة ضريبية مبسطة",
+      "credit_title": "Credit Note | إشعار دائن",
+      "includes_vat": "Amounts include VAT | المبالغ شاملة ضريبة القيمة المضافة",
+      "scan": "Scan to verify the e-invoice | امسح الرمز للتحقق من الفاتورة",
+      "test_document": "TEST DOCUMENT - NOT FOR ZATCA | مستند اختبار - غير مرسل للهيئة",
+      "seller": "Seller | البائع",
+      "seller_name": "Seller name | اسم البائع",
+      "seller_vat": "VAT number | الرقم الضريبي",
+      "seller_address": "Address | العنوان",
+      "seller_cr": "Commercial registration | السجل التجاري",
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار"
     }
   },
   "exchange": {
@@ -5811,7 +5826,7 @@
     },
     "deletion_title": "Deletion of the clinic",
     "deletion_scheduled": "The platform has scheduled the deletion of this clinic's data on {{date}}. It runs only after an Owner confirms it.",
-    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first.",
+    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first. The clinic, as the taxpayer, must keep its signed e-invoice documents for the statutory period: the export contains every one (einvoice/ folder).",
     "type_slug": "Type the clinic's address name ({{slug}}) to confirm",
     "copy_downloaded": "You have downloaded an export of the clinic's data.",
     "kept_elsewhere": "The clinic keeps its records elsewhere",
@@ -6703,5 +6718,162 @@
     "window_passed": "New consultation — the window of the consultation on {{date}} ended on {{until}}",
     "case_closed": "New consultation — {{doctor}} marked treatment finished after the consultation on {{date}}",
     "doctor_fallback": "the same doctor"
+  },
+  "einvoicing": {
+    "subtitle": "Connect the clinic to ZATCA's e-invoicing platform, watch its documents, and keep the certificate valid.",
+    "all": "All",
+    "certificate_expired": "The e-invoicing certificate has expired. Invoices cannot be issued until it is renewed (or the Owner uses the emergency switch).",
+    "certificate_expiring": "The e-invoicing certificate expires in {{days}} day(s). Renew it before it stops signing invoices.",
+    "emergency_on": "The emergency switch is on: invoices are issued WITHOUT a signed e-invoice (basic QR only). Renew the certificate and switch it off.",
+    "sandbox_notice": "Test environment: documents here are test documents and are never sent to ZATCA.",
+    "pending_notice": "{{count}} e-invoice(s) are waiting to be sent to ZATCA (the oldest since {{since}}). They must reach ZATCA within 24 hours.",
+    "rejected_notice": "{{count}} e-invoice(s) were refused by ZATCA. Open the invoice and use Credit and reissue.",
+    "tax_title": "Tax details",
+    "tax_help": "These appear on every e-invoice. They must match what is registered with ZATCA.",
+    "setup_title": "Setup with ZATCA",
+    "control_title": "Certificate and switch",
+    "documents_title": "E-invoice documents",
+    "documents_none": "No e-invoice documents yet.",
+    "fields": {
+      "vat_number": "VAT number",
+      "legal_name": "Legal name (Arabic)",
+      "legal_name_en": "Legal name (English)",
+      "address_building": "Building number",
+      "address_street": "Street",
+      "address_district": "District",
+      "address_city": "City",
+      "address_postal": "Postal code",
+      "cr_number": "Commercial registration number",
+      "environment": "Environment"
+    },
+    "hints": {
+      "vat_number": "15 digits, starting and ending with 3.",
+      "building": "4 digits, from the national address.",
+      "postal": "5 digits.",
+      "environment": "Start in the test environment; production is for real invoices.",
+      "environment_locked": "Cannot change while a setup exists for the current environment."
+    },
+    "environments": {
+      "sandbox": "Test (sandbox)",
+      "simulation": "ZATCA simulation",
+      "production": "Production"
+    },
+    "steps": {
+      "tax_details": "Tax details",
+      "unit": "Create the e-invoicing unit",
+      "compliance_csid": "Connect with the one-time code",
+      "compliance_checks": "Compliance checks",
+      "production_csid": "Production certificate"
+    },
+    "step_states": {
+      "done": "Done",
+      "current": "Next",
+      "todo": "Later"
+    },
+    "steps_help": {
+      "tax_details": "Fill in the tax details above.",
+      "unit": "Creates the clinic signing key inside the system. The key never leaves it.",
+      "compliance_csid": "In the Fatoora portal, onboard a device and generate a one-time code, then type it here.",
+      "compliance_checks": "Sends the test documents ZATCA asks for. They are never stored as invoices.",
+      "production_csid": "ZATCA issues the clinic production certificate. After this you can switch e-invoicing on."
+    },
+    "steps_action": {
+      "unit": "Create unit",
+      "compliance_csid": "Connect",
+      "compliance_checks": "Run checks",
+      "production_csid": "Get production certificate"
+    },
+    "otp_label": "One-time code",
+    "otp_hint": "6 digits from the Fatoora portal.",
+    "missing": "Missing or invalid: {{fields}}",
+    "check_names": {
+      "simplified_invoice": "Simplified invoice",
+      "simplified_credit_note": "Simplified credit note",
+      "simplified_debit_note": "Simplified debit note",
+      "standard_invoice": "Standard invoice",
+      "standard_credit_note": "Standard credit note",
+      "standard_debit_note": "Standard debit note"
+    },
+    "check_passed": "passed",
+    "check_failed": "not accepted",
+    "checks_pending": "Some checks are not done yet. Fix the reason shown and run the checks again.",
+    "col": {
+      "place": "No.",
+      "kind": "Type",
+      "issued": "Issued",
+      "total": "Total",
+      "status": "Status",
+      "message": "ZATCA message"
+    },
+    "kinds": {
+      "invoice": "Invoice",
+      "credit_note": "Credit note"
+    },
+    "test_document": "test",
+    "statuses": {
+      "pending": "Waiting",
+      "reported": "Reported",
+      "cleared": "Cleared",
+      "rejected": "Refused"
+    },
+    "retry": "Retry now",
+    "retry_queued": "The document will be sent on the next run.",
+    "xml": "XML",
+    "saved": "Saved.",
+    "unit_created": "The unit was created.",
+    "csid_done": "Connected.",
+    "checks_done": "Checks finished.",
+    "production_done": "The production certificate was issued.",
+    "switch_label": "E-invoicing is on for new invoices",
+    "switch_saved": "Saved.",
+    "switch_help": "When on, every invoice and credit note gets a signed e-invoice document and the Phase 2 QR. Invoices issued before stay as they are.",
+    "decisions": {
+      "off": "Off",
+      "allow": "Signing invoices",
+      "allow_phase1": "Emergency: basic QR only",
+      "block": "Blocked: certificate not valid"
+    },
+    "expires": "The certificate expires on {{when}} ({{days}} days left).",
+    "renew": "Renew certificate",
+    "renewed": "The certificate was renewed.",
+    "revoke": "Revoke certificate",
+    "revoked": "The certificate was revoked.",
+    "revoke_title": "Revoke the certificate",
+    "revoke_help": "After this no invoice can be signed until the setup is done again. Give the reason.",
+    "reason": "Reason",
+    "emergency_start": "Emergency switch…",
+    "emergency_end": "End the emergency",
+    "emergency_title": "Emergency switch",
+    "emergency_help": "While on, invoices are issued without a signed e-invoice (basic QR only) so the desk can keep working. Use it only until the certificate is renewed. This is recorded.",
+    "emergency_saved": "Saved.",
+    "invoice_chip": {
+      "pending": "E-invoice: waiting to send",
+      "reported": "E-invoice: reported",
+      "cleared": "E-invoice: cleared",
+      "rejected": "E-invoice: refused",
+      "phase1": "Issued without a signed e-invoice"
+    },
+    "banner": {
+      "rejected": "ZATCA refused this invoice's e-invoice.",
+      "reissue": "Credit and reissue",
+      "reissue_help": "Credits everything that remains of this invoice and makes a new draft with the same lines, so a corrected invoice can be issued. An issued invoice is never cancelled.",
+      "pending": "The e-invoice is waiting to be sent to ZATCA. It is sent automatically; you can keep working.",
+      "reissued": "A credit note was issued and a new draft was created."
+    },
+    "filter_label": "E-invoice state",
+    "filter_all": "All e-invoice states",
+    "filter_states": {
+      "none": "No e-invoice",
+      "pending": "Waiting to send",
+      "reported": "Reported",
+      "cleared": "Cleared",
+      "rejected": "Refused"
+    },
+    "blockers": {
+      "buyer_id_chip": "ID needed for e-invoice",
+      "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment.",
+      "fix_patient": "Fix the patient file",
+      "open_einvoicing": "Open e-invoicing"
+    }
   }
 }

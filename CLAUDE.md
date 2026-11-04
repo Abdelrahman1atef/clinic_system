@@ -885,6 +885,30 @@ server/src/
                                      #   of the visit's lines and counts. Client: api/additional-costs, components/treatment-plans/{AdditionalCostsCard, AdditionalCostItem,
                                      #   AdditionalCostDialogs} on the plan page, pages/AdditionalCostApprovals (/billing/approvals, additional_costs:approve), ProcedureDialog
                                      #   *Additional cost* picker, VisitServicesCard *Pending approval* badge, locales additionalCosts.*, help topic additional_costs.
+  # 063 (clinic e-invoicing - ZATCA Phase 1 + 2 for the clinic's own invoices and credit notes; MVP v1.63 §12 rule 43; Lane 3 - see
+                                     #   specs/063-clinic-einvoicing/, runbook docs/operations/einvoicing.md): tables einvoice_settings / einvoice_units (sealed key,
+                                     #   CSR, certificates, chain position last_icv + last_hash) / einvoice_documents (immutable content, status pending / reported /
+                                     #   cleared / rejected, retry bookkeeping) / einvoice_attempts under forced RLS (migration 20261104100000_clinic_einvoicing; enums
+                                     #   EInvoice*, InsurerShareMode, InvoiceEInvoiceMode; invoices / credit_notes.einvoice_mode none | phase1 | phase2); permissions
+                                     #   `einvoicing:read` (Owner, Admin, Accountant) / `einvoicing:manage` (Owner only - also an OWNER_ONLY_PAIR) in module core.billing.
+                                     #   shared/einvoicing/ (REUSED, not forked): ubl.ts (UBL 2.1 builder, kinds invoice / credit_note / debit_note for the checks only),
+                                     #   xades.ts (hash transform, XAdES-BES signature with native crypto, 9-tag QR), csr.ts (secp256k1 key + CSR), provider.ts
+                                     #   (ZatcaGateway port), sandbox.ts (sandboxZatcaGateway - OTP 123456, failure modes), zatca-gateway.ts (the real HTTPS client,
+                                     #   paths/headers confirmed on the first simulation walk). shared/einvoice-hooks.ts = THE seam: invoice.service issueInvoice and
+                                     #   invoice.credit createCreditNote call runBeforeIssue (certificate gate, line/buyer/amount checks - before anything is written)
+                                     #   and runOnIssued (LAST block of their transaction: the document(s) + the unit's chain row FOR UPDATE; lock order invoice ->
+                                     #   patient billing -> unit); runDocumentsOf feeds the invoice answer's `einvoice` block; billing never imports the module.
+                                     #   modules/clinic-einvoice/: gate.ts (CertificateGate - Q4: block + Owner emergency switch), strategy.ts (InsurerShareStrategy -
+                                     #   `patient_only` built, `split` = 501 until Q1), documents.ts (orchestrator), onboarding.ts (start / compliance CSID / checks /
+                                     #   production CSID / renew / revoke; gatewayFor), report.ts (runReportTick: due documents in ICV order, backoff 5 min / 15 min /
+                                     #   1 h / hourly, 20 h and 24 h notices, certificate 30 / 7 day notices), notices.ts, queue.ts (`einvoice:tick` every 5 min,
+                                     #   registered queue `einvoice`), hooks.ts (registers the seam and the `einvoice_blockers` Today card field), service / controller /
+                                     #   validator / routes at /api/v1/einvoicing; src/cli/einvoice-tick.ts; scripts/einvoice-build-timing.ts (~3 ms under the lock).
+                                     #   Invoice side: `einvoice_status` on rows + filter, `einvoice` block on the detail (Invoices Read all), POST /invoices/:id/
+                                     #   credit-and-reissue (Invoices Update + Create). Tenant export carries the signed XML (einvoice/ folder). Client: api/einvoicing.ts,
+                                     #   pages/AdminEInvoicing (/admin/einvoicing), components/einvoicing/{TaxDetailsForm,OnboardingSteps,CertificateNotice,
+                                     #   DocumentsTable,EInvoiceChip,EInvoiceBanner}, reports/EInvoiceQr (QR + bilingual title on InvoiceReport / CreditNoteReport).
+                                     #   Owner items: Q1 insurer share, Q4 certificate rule, the real simulation walk, counsel L-4 - docs/todo-later.md.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
