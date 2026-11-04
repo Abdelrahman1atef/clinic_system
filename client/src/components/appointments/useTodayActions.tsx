@@ -490,6 +490,11 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       checkIn: checkInChip,
       // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
       feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
+      // 063 (FR-032): the desk is told before the payment that the patient's file needs a national ID for the e-invoice.
+      einvoiceBlocker:
+        (card.einvoice_blockers ?? []).includes('buyer_id_missing') && !['completed', 'cancelled', 'no_show'].includes(status)
+          ? ({ label: t('einvoicing.blockers.buyer_id_chip'), variant: 'warning', title: t('einvoicing.blockers.buyer_id_missing') } satisfies TodayChip)
+          : null,
       // 056 (MVP v1.56 FR-006): *Session 2/3* on a card that is a session of an open treatment plan (the plan number in its title).
       session:
         card.plan_session && card.plan_session.number !== null

@@ -5,6 +5,8 @@ import * as invoicesApi from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
 import { isApiError, isVatChanged } from '../../api/client';
 import { vatChangeLines } from './vatChange';
+import { einvoiceRefusalFix, type EInvoiceFix } from '../../api/einvoicing';
+import { RefusalActions } from '../einvoicing/RefusalActions';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -59,6 +61,8 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   };
   // 061 (MVP v1.61 §12 rule 17): the issue was refused because the tax terms changed — *Refresh the draft* reads them again.
   const [vatStale, setVatStale] = useState(false);
+  // 063 T061: the ways forward of an issue the e-invoicing refused (the citizen's ID, the certificate).
+  const [einvoiceFix, setEinvoiceFix] = useState<EInvoiceFix[] | null>(null);
   const [vatLines, setVatLines] = useState<string[]>([]);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -119,6 +123,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     setSaving(true);
     reset();
     setVatStale(false);
+    setEinvoiceFix(null);
     try {
       let payAmount = amount;
       if (invoice.status === 'draft') {
@@ -136,6 +141,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     } catch (err) {
       setVatStale(isVatChanged(err));
       setVatLines(isVatChanged(err) ? vatChangeLines(err.details, t) : []);
+      setEinvoiceFix(einvoiceRefusalFix(err));
       setFromError(err);
     } finally {
       setSaving(false);
@@ -246,6 +252,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       {invoice && !saved && !issuedOnly && (
         <form id="payment-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
+          {banner && einvoiceFix && <RefusalActions fix={einvoiceFix} patientId={invoice.patient.id} onLeave={onClose} />}
           {vatStale && vatLines.length > 0 && (
             <ul className="list-disc ps-ds-5 text-sm text-text-secondary" data-testid="vat-change-lines">
               {vatLines.map((line) => (

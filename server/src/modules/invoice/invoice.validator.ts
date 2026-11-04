@@ -26,9 +26,13 @@ const billAsBody = (optional: boolean) => {
 /** `POST /encounters/:encounterId/bill` (052, MVP v1.50 §12 rule 38): *Send insurance bill* / *Send cash bill* — the route is required. */
 export const validateSendBill = [uuidParam('encounterId'), billAsBody(false)];
 
+/** 063: `POST /invoices/:id/credit-and-reissue` - the reason is the credit note's. */
+export const validateCreditAndReissue = [uuidParam('id'), reasonText('reason')];
+
 export const validateListInvoices = [
   query('status').optional({ values: 'null' }).isIn(INVOICE_STATUSES as unknown as string[]).withMessage(msg('validation.invalid_value', 'status')),
   query('overdue').optional().isBoolean().withMessage(msg('validation.invalid_value', 'overdue')).toBoolean(true),
+  query('einvoice_status').optional().isIn(['none', 'pending', 'reported', 'cleared', 'rejected']).withMessage(msg('validation.invalid_value', 'einvoice_status')),
   optionalUuidQuery('patient_id'),
   optionalUuidQuery('provider_id'),
   optionalUuidQuery('insurance_company_id'),

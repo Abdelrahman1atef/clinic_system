@@ -138,6 +138,10 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // 050 (MVP v1.48 §12 rules 22, 25, §20): the doctors' income, the insurer receivables and the insurer-payment list — never
   // the Receptionist or the Assistant; a doctor (a) their own. Existing organisations get it from the reception_money migration.
   row('income', 'read',                           true,  true,  'own',      false,     false,     true),
+  // 063 (MVP v1.63 §12 rule 43, §20): clinic e-invoicing - the status, documents and signed XML are read by the Owner, Admin and Accountant; onboarding, the
+  // certificate, the switch and the emergency switch are the Owner's alone. Existing organisations get these from the clinic_einvoicing migration's data step.
+  row('einvoicing', 'read',                       true,  true,  false,      false,     false,     true),
+  row('einvoicing', 'manage',                     true,  false, false,      false,     false,     false),
   row('documents', 'read',                        true,  true,  true,       true,      false,     false),
   row('documents', 'upload',                      true,  true,  true,       true,      true,      false),
   row('messages', 'read',                         true,  true,  'summary',  false,     true,      false),
@@ -231,7 +235,7 @@ export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RES
  * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
  * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
  */
-export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write'];
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage'];
 /** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
 export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
 /** A grant no role but the Owner may carry: an Owner-only resource or pair. */
