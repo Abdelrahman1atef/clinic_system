@@ -60,11 +60,26 @@ interface Context {
   unit: Awaited<ReturnType<typeof repo.findUnitForGateTx>>;
 }
 
-const contextOf = async (ctx: EInvoiceIssueContext): Promise<Context | { decision: 'off'; settings: null; unit: null }> => {
+/**
+ * `signedInvoice`: the credit note belongs to an invoice that HAS a signed document. Its own document is then due whatever the switch says (ZATCA expects a note for
+ * a reported invoice; switching e-invoicing off must not turn it into a Phase 1 paper), so the gate looks at the certificate only.
+ */
+const contextOf = async (ctx: EInvoiceIssueContext, signedInvoice = false): Promise<Context | { decision: 'off'; settings: null; unit: null }> => {
   const settings = await repo.findSettingsTx(ctx.tx, ctx.organization_id);
   if (!settings) return { decision: 'off', settings: null, unit: null };
   const unit = await repo.findUnitForGateTx(ctx.tx, ctx.organization_id, settings.environment);
-  return { settings, unit, decision: decide({ settings, unit, now: ctx.issued_at }) };
+  return { settings, unit, decision: decide({ settings: signedInvoice ? { ...settings, enabled: true } : settings, unit, now: ctx.issued_at }) };
+};
+
+/** The mode of the invoice a credit note belongs to; `invoiceId` is the invoice itself before the note exists, or the note's own id after. */
+const creditedInvoiceMode = async (ctx: EInvoiceIssueContext, noteExists: boolean): Promise<EInvoiceMode> => {
+  let invoiceId = ctx.record_id;
+  if (noteExists) {
+    const credit = await repo.findCreditFactsTx(ctx.tx, ctx.organization_id, ctx.record_id);
+    if (!credit) return 'none';
+    invoiceId = credit.invoice_id;
+  }
+  return ((await repo.findInvoiceFactsTx(ctx.tx, ctx.organization_id, invoiceId))?.einvoice_mode ?? 'none') as EInvoiceMode;
 };
 
 const modeWithoutDocument = (settings: Context['settings'] | null): EInvoiceMode => (settings?.vat_number ? 'phase1' : 'none');
@@ -156,7 +171,11 @@ const plansFor = async (ctx: EInvoiceIssueContext, settings: Context['settings']
 };
 
 const beforeIssue: EInvoiceHooks['beforeIssue'] = async (ctx) => {
-  const c = await contextOf(ctx);
+  // A credit note follows its invoice. A note on an invoice without a signed document is Phase 1 and nothing can block it (a block-mode certificate problem used to
+  // refuse even those); a note on a signed invoice needs the certificate, whatever the switch says.
+  const signedInvoice = ctx.kind === 'credit_note' && (await creditedInvoiceMode(ctx, false)) === 'phase2';
+  if (ctx.kind === 'credit_note' && !signedInvoice) return;
+  const c = await contextOf(ctx, signedInvoice);
   if (c.decision === 'off' || c.decision === 'allow_phase1') return;
   if (c.decision === 'block') throw new AppError(409, 'einvoicing.certificate_not_valid', { fix: ['renew_certificate', 'emergency_switch'] });
   // Everything that would stop an invoice's document is found BEFORE the issue writes anything; a credit note's record does not exist yet, so only the gate applies.
@@ -164,7 +183,10 @@ const beforeIssue: EInvoiceHooks['beforeIssue'] = async (ctx) => {
 };
 
 const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
-  const c = await contextOf(ctx);
+  const signedInvoice = ctx.kind === 'credit_note' && (await creditedInvoiceMode(ctx, true)) === 'phase2';
+  const c = await contextOf(ctx, signedInvoice);
+  // A note on an invoice without a signed document is a Phase 1 note whatever the gate says (see beforeIssue).
+  if (ctx.kind === 'credit_note' && !signedInvoice) return { mode: modeWithoutDocument(c.settings), phase1: await phase1Of(ctx, c.settings) };
   if (c.decision === 'off') return { mode: modeWithoutDocument(c.settings), phase1: await phase1Of(ctx, c.settings) };
   if (c.decision === 'allow_phase1') return { mode: 'phase1', phase1: await phase1Of(ctx, c.settings) };
   if (c.decision === 'block') throw new AppError(409, 'einvoicing.certificate_not_valid');
@@ -172,14 +194,16 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
   const { plans, reference, reason, phase2 } = await plansFor(ctx, c.settings);
   if (!phase2) return { mode: modeWithoutDocument(c.settings), phase1: await phase1Of(ctx, c.settings) };
 
-  const material = await repo.findSigningMaterialTx(ctx.tx, c.unit!.id, ctx.organization_id);
-  if (!material?.production_certificate) throw new AppError(409, 'einvoicing.certificate_not_valid');
-  const privateKeyPem = open(material.private_key_box as never, `einvoice:${ctx.organization_id}:${material.id}:key`);
   const number = await numberOf(ctx);
+  const unitId = c.unit!.id;
 
   // The chain row, locked LAST: from here to COMMIT only document inserts and one unit update run (data-model.md, locking order).
-  const chain = await repo.lockUnitChain(ctx.tx, material.id, ctx.organization_id);
+  const chain = await repo.lockUnitChain(ctx.tx, unitId, ctx.organization_id);
   if (!chain || chain.status !== 'onboarded') throw new AppError(409, 'einvoicing.certificate_not_valid');
+  // Read the key and the certificate only now, under the lock: a renewal or revocation that committed since the gate looked can never sign with the old ones.
+  const material = await repo.findSigningMaterialTx(ctx.tx, unitId, ctx.organization_id);
+  if (!material?.production_certificate) throw new AppError(409, 'einvoicing.certificate_not_valid');
+  const privateKeyPem = open(material.private_key_box as never, `einvoice:${ctx.organization_id}:${material.id}:key`);
   let icv = BigInt(chain.last_icv);
   let pih = chain.last_hash;
   for (const plan of plans) {

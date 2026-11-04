@@ -208,20 +208,24 @@ export const createDocumentTx = (tx: Tx, data: Prisma.EInvoiceDocumentUncheckedC
 
 export const createAttempt = (data: Prisma.EInvoiceAttemptUncheckedCreateInput) => prisma.eInvoiceAttempt.create({ data, select: { id: true } });
 
+/** Only a document that is still pending moves: a run that lost its lock or a console retry racing a report can never overwrite a settled document (`count` 0 = it had moved). */
 export const updateDocument = (id: string, organization_id: string, data: Prisma.EInvoiceDocumentUncheckedUpdateInput) =>
-  prisma.eInvoiceDocument.updateMany({ where: { id, organization_id }, data });
+  prisma.eInvoiceDocument.updateMany({ where: { id, organization_id, status: 'pending' }, data });
 
 export const organizationCurrency = async (organization_id: string) => (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;
 
 // ---- the reporting run (runs as the organisation, inside runAsOrganization) --------------------------------------------------------------------
 
-/** Pending documents whose next attempt is due, oldest chain place first per unit (reports go in ICV order). */
-export const findDueDocuments = (organization_id: string, now: Date, take: number) =>
+/**
+ * Every pending document, oldest chain place first per unit. The run walks each unit in ICV order and stops at the first document that is not due yet:
+ * ZATCA must receive a unit's documents in the order they were chained (review finding - a later document must never overtake a paused earlier one).
+ */
+export const findPendingInChainOrder = (organization_id: string, take: number) =>
   prisma.eInvoiceDocument.findMany({
-    where: { organization_id, status: 'pending', OR: [{ next_attempt_at: null }, { next_attempt_at: { lte: now } }] },
+    where: { organization_id, status: 'pending' },
     orderBy: [{ unit_id: 'asc' }, { icv: 'asc' }],
     take,
-    select: { id: true, unit_id: true, doc_type: true, kind: true, uuid: true, hash: true, xml: true, icv: true, attempts: true, environment: true, invoice_id: true, credit_note_id: true },
+    select: { id: true, unit_id: true, doc_type: true, kind: true, uuid: true, hash: true, xml: true, icv: true, attempts: true, environment: true, invoice_id: true, credit_note_id: true, next_attempt_at: true },
   });
 
 /** Pending documents that crossed the 20 h or 24 h mark of their deadline and have not been warned about at that mark yet. */
