@@ -125,4 +125,36 @@ $ensure$;
 
 REVOKE ALL ON FUNCTION public.ensure_parent_tenant_guards() FROM PUBLIC;
 
+-- A guard is declared `UPDATE OF <column>` with `WHEN (NEW.<column> ...)`, so it DEPENDS on its foreign-key column: `ALTER TABLE ... DROP COLUMN`
+-- of that column fails ("cannot drop column ... because other objects depend on it") until the guard is gone, and CASCADE would drop whatever
+-- else hangs on the column. A migration - or a rollback file - that drops a guarded foreign-key column calls this first:
+-- `SELECT public.drop_parent_tenant_guards('<table>', '<column>');`. It finds the guard by the column it watches (so it works after the foreign key
+-- itself was dropped), drops the trigger and its function, and answers how many it dropped (0 when the table, the column or a guard is not there).
+-- A rollback file calls it only when the function exists (`to_regprocedure`): rolling this migration back removes the function, and the older
+-- rollbacks run after that need nothing - the guards are gone with it.
+CREATE OR REPLACE FUNCTION public.drop_parent_tenant_guards(p_table text, p_column text) RETURNS integer
+LANGUAGE plpgsql AS $drop$
+DECLARE
+  tbl regclass := to_regclass(format('public.%I', p_table));
+  col smallint;
+  s record;
+  n integer := 0;
+BEGIN
+  IF tbl IS NULL THEN RETURN 0; END IF;
+  SELECT a.attnum INTO col FROM pg_attribute a WHERE a.attrelid = tbl AND a.attname = p_column AND NOT a.attisdropped;
+  IF col IS NULL THEN RETURN 0; END IF;
+  FOR s IN
+    SELECT tg.tgname FROM pg_trigger tg
+     WHERE tg.tgrelid = tbl AND NOT tg.tgisinternal AND tg.tgname LIKE 'ptg\_%' AND col = ANY (tg.tgattr::smallint[])
+  LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS %I ON public.%I', s.tgname, p_table);
+    EXECUTE format('DROP FUNCTION IF EXISTS public.%I()', s.tgname);
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END
+$drop$;
+
+REVOKE ALL ON FUNCTION public.drop_parent_tenant_guards(text, text) FROM PUBLIC;
+
 SELECT public.ensure_parent_tenant_guards();

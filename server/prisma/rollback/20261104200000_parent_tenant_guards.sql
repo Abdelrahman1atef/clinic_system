@@ -31,3 +31,4 @@ END
 $rollback$;
 
 DROP FUNCTION IF EXISTS public.ensure_parent_tenant_guards();
+DROP FUNCTION IF EXISTS public.drop_parent_tenant_guards(text, text);
