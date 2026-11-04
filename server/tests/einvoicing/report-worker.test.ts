@@ -123,7 +123,8 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     await runReportTick(new Date(now.getTime() + 10 * 60_000));
     expect(await notices()).toBe(1);
     setSandboxFailure('none');
-    await runReportTick(new Date(now.getTime() + 20 * 60_000));
+    // the second refusal at +10 min moved the next attempt to +25 min, so +30 min is when both are due again
+    await runReportTick(new Date(now.getTime() + 30 * 60_000));
     expect((await doc(first)).status).toBe('reported');
     expect((await doc(second)).status).toBe('reported');
   });
