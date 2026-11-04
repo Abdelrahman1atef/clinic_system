@@ -552,6 +552,9 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
       for options and prices.
 - [ ] **L-4** Retention schedule: data after cancellation (`TENANT_RETENTION_DAYS`, placeholder 90 days), clinical records,
       invoices, audit logs (immutable, hold clinical values), backups of deleted clinics.
+      **063 addition:** the clinic's signed e-invoice documents (ZATCA) — the clinic as taxpayer must keep them for the statutory
+      period (verify the VAT Implementing Regulations article number); built so the clinic's export carries every XML. Open question
+      for counsel: must the *platform* keep copies for the clinic after deletion or cancellation (today: no, nothing is kept).
 - [ ] **L-8** Breach-notification duty and a named contact (regulator, clinics, patients).
 
 ### Keys, backups and monitoring

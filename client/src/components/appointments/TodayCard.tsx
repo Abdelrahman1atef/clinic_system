@@ -113,6 +113,11 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             {chips.billing && !chips.planInvoiceId && <Badge variant={chips.billing.variant}>{chips.billing.label}</Badge>}
             {chips.checkIn && <Badge variant={chips.checkIn.variant}>{chips.checkIn.label}</Badge>}
             {chips.feeMissing && <Badge variant={chips.feeMissing.variant}>{chips.feeMissing.label}</Badge>}
+            {chips.einvoiceBlocker && (
+              <Badge variant={chips.einvoiceBlocker.variant} title={chips.einvoiceBlocker.title}>
+                {chips.einvoiceBlocker.label}
+              </Badge>
+            )}
             {chips.session && (
               <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
                 {chips.session.label}

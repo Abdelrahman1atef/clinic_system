@@ -1,4 +1,8 @@
 import { ReportDocument, ReportSection } from './ReportDocument';
+import { EInvoiceQr } from './EInvoiceQr';
+import type { QrPath } from './qr';
+import { sellerLines } from './einvoiceLines';
+import type { EInvoiceSeller } from '../api/einvoicing';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { InvoiceCreditNote } from '../api/invoices';
@@ -14,6 +18,8 @@ export interface CreditNoteReportProps {
   rtl: boolean;
   language: string;
   t: Translate;
+  /** 063: the credit note's e-invoice QR and state - without it the print is exactly the pre-e-invoicing print. */
+  einvoice?: { qr: QrPath | null; test: boolean; seller?: EInvoiceSeller | null; issuedAt?: string } | null;
 }
 
 export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteReportProps, 'note' | 'invoice' | 'language' | 't'>): ReportLine[] => {
@@ -33,8 +39,18 @@ export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteR
 
 /** 022 R12: one credit note — letterhead, number, the invoice it lowers, the reason and the amounts per share. */
 export const CreditNoteReport = (props: CreditNoteReportProps) => (
-  <ReportDocument title={props.t('reports.credit_note.title')} patient={props.patient} rtl={props.rtl} organization={props.organization}>
+  <ReportDocument
+    title={props.einvoice ? props.t('reports.einvoice.credit_title') : props.t('reports.credit_note.title')}
+    patient={props.patient}
+    rtl={props.rtl}
+    organization={props.organization}
+    watermark={props.einvoice?.test ? props.t('reports.einvoice.test_document') : undefined}
+  >
+    {props.einvoice && sellerLines(props.einvoice.seller, props.einvoice.issuedAt, props.language, props.t).length > 0 && (
+      <ReportSection title={props.t('reports.einvoice.seller')} rtl={props.rtl} lines={sellerLines(props.einvoice.seller, props.einvoice.issuedAt, props.language, props.t)} />
+    )}
     <ReportSection title={props.t('reports.credit_note.title')} lines={creditNoteLines(props)} rtl={props.rtl} />
+    {props.einvoice && <EInvoiceQr qr={props.einvoice.qr} scan={props.t('reports.einvoice.scan')} test={props.einvoice.test ? props.t('reports.einvoice.test_document') : null} rtl={props.rtl} />}
   </ReportDocument>
 );
 
