@@ -2,14 +2,14 @@ import { Router } from 'express';
 import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
-  sendVisitBill, visitBilling, waiveVisit,
+  sendVisitBill, visitBilling, waiveVisit, creditAndReissue,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
-  validateSendBill, validateWaiveVisit,
+  validateSendBill, validateWaiveVisit, validateCreditAndReissue,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission } from '../../middleware/role.middleware';
+import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 
 /** The contract names 422 for field errors. */
@@ -32,6 +32,8 @@ router.post('/:id/issue', requirePermission('invoices', 'create'), validateInvoi
 router.post('/:id/cancel', requirePermission('invoices', 'update'), validateCancelInvoice, validate422, cancelInvoice);
 router.get('/:id/credit-notes', requirePermission('invoices', 'read'), validateInvoiceId, validate422, listCreditNotes);
 router.post('/:id/credit-notes', requirePermission('invoices', 'update'), validateCreateCreditNote, validate422, createCreditNote);
+// 063: credit what remains and make a new draft with the same lines (the way out of a wrong or ZATCA-refused invoice).
+router.post('/:id/credit-and-reissue', requirePermissions(['invoices', 'update'], ['invoices', 'create']), validateCreditAndReissue, validate422, creditAndReissue);
 
 /** Mounted at /api/v1/invoice-items: a draft's lines (Invoices Create, as above). */
 export const invoiceItemRoutes = Router({ caseSensitive: true });

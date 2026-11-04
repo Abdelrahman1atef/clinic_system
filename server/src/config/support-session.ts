@@ -45,6 +45,10 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   { methods: null, pattern: /^\/auth\/(memberships|switch|choose)(\/|$)/, why: 'memberships and clinic switching' },
   // 053 phase 1b (RX17, RX18, RX22): nor send one to the patient (`/prescriptions/:id/send`, covered above), nor keep sets.
   { methods: WRITES, pattern: /^\/prescription-sets(\/|$)/, why: 'prescriptions' },
+  // 063 (review finding): onboarding, the certificate, the environment, the switch and the emergency switch stay with the clinic's Owner; and a signed e-invoice
+  // document carries the patient's national ID, so even reading its XML is the clinic's own act.
+  { methods: WRITES, pattern: /^\/einvoicing(\/|$)/, why: 'e-invoicing' },
+  { methods: null, pattern: /^\/einvoicing\/documents\/[^/]+\/xml$/, why: 'signed e-invoice documents' },
 ];
 
 /** A `?format=csv` read (reports, audit log, lists) is an export wherever it is. */

@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { microbiologyApi, PANEL_CODES, type MicrobiologySample, type PanelCode } from '../../api/microbiology';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
+import { formatDay } from '../../utils/date';
 import { Alert, Badge, Button, DetailCard, EmptyState, LIGHT_ISLAND, Modal, Select, lightIslandClassName } from '../ui';
 import { MicrobiologyDialog } from './MicrobiologyDialog';
 
@@ -33,7 +34,7 @@ const polygonOf = (counts: Partial<Record<PanelCode, number>>) =>
  * library), with a two-sample comparison overlay. Mounted in the hub's *Periodontal* tab.
  */
 export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const [samples, setSamples] = useState<MicrobiologySample[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -203,7 +204,7 @@ export function MicrobiologyCard({ patientId }: MicrobiologyCardProps) {
             </>
           }
         >
-          <p className="text-md text-text">{t('perio.micro.delete_text', { date: deleting.sample_date.slice(0, 10) })}</p>
+          <p className="text-md text-text">{t('perio.micro.delete_text', { date: formatDay(deleting.sample_date, i18n.language) })}</p>
         </Modal>
       )}
     </DetailCard>

@@ -23,6 +23,8 @@ const NOT_CLINIC_MONEY: Record<string, string> = {
   'plans.price_monthly': '12,2', 'plans.price_yearly': '12,2',
   'platform_credit_notes.subtotal': '12,2', 'platform_credit_notes.total': '12,2', 'platform_credit_notes.vat_amount': '12,2',
   'platform_invoice_lines.amount': '12,2', 'platform_invoice_lines.quantity': '10,4', 'platform_invoice_lines.unit_amount': '12,2',
+  // 063: a clinic e-invoice document is in SAR only (ZATCA documents are), two decimals like the signed XML's amounts.
+  'einvoice_documents.total': '13,2', 'einvoice_documents.vat_total': '13,2',
   'platform_invoices.amount_paid': '12,2', 'platform_invoices.subtotal': '12,2', 'platform_invoices.total': '12,2',
   'platform_invoices.vat_amount': '12,2', 'platform_invoices.vat_rate': '5,2',
   'platform_payments.amount': '12,2', 'platform_payments.refunded_amount': '12,2',

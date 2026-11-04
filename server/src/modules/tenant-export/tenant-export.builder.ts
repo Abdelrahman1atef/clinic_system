@@ -24,7 +24,7 @@ const CRLF = Buffer.from('\r\n');
 export interface BuildResult {
   storage_key: string;
   size_bytes: number;
-  counts: { tables: Record<string, number>; files: number; file_bytes: number; missing_files: string[] };
+  counts: { tables: Record<string, number>; files: number; file_bytes: number; missing_files: string[]; einvoice_xml_files: number };
 }
 
 /** JSON-safe values: big integers as strings (Decimals and dates serialise themselves). */
@@ -54,6 +54,7 @@ const README = (clinic: { name: string; name_ar: string | null; slug: string }, 
     'data/<table>.json — every record of each table, as JSON (one array per file).',
     'csv/<table>.csv   — the same records as CSV (UTF-8 with BOM; open in Excel or Google Sheets).',
     'files/<path>      — every stored file (documents, X-rays, photos, the logo), by its storage path.',
+    'einvoice/<file>   — every signed e-invoice document (XML), one file each; keep them for the statutory period.',
     'manifest.json     — counts per table, files, and any file that was missing from storage.',
     'Passwords, second-factor secrets, tokens and channel credentials are never exported.',
     '',
@@ -63,6 +64,7 @@ const README = (clinic: { name: string; name_ar: string | null; slug: string }, 
     'data/<table>.json — جميع سجلات كل جدول بصيغة JSON (مصفوفة واحدة لكل ملف).',
     'csv/<table>.csv   — السجلات نفسها بصيغة CSV (UTF-8 مع BOM؛ تُفتح في Excel أو Google Sheets).',
     'files/<path>      — جميع الملفات المخزنة (المستندات والأشعة والصور والشعار) حسب مسار تخزينها.',
+    'einvoice/<file>   — جميع مستندات الفوترة الإلكترونية الموقعة (XML) في ملف لكل مستند؛ احتفظ بها للمدة النظامية.',
     'manifest.json     — عدد السجلات لكل جدول والملفات وأي ملف لم يكن موجودًا في التخزين.',
     'لا تُصدَّر كلمات المرور ولا أسرار التحقق الثنائي ولا الرموز ولا بيانات اعتماد القنوات أبدًا.',
     '',
@@ -154,6 +156,18 @@ export const buildArchive = async (
       await tick();
     }
 
+    // 063 (T057): the clinic, as the taxpayer, must keep its tax documents - every signed XML (the cleared copy where ZATCA returned one) is a file of the archive.
+    let einvoiceFiles = 0;
+    for (let after: string | null = null; ; ) {
+      const page = await repo.einvoiceXmlPage(organizationId, after, 200);
+      for (const d of page) {
+        await tar.addBuffer(`einvoice/${String(d.icv).padStart(8, '0')}-${d.kind === 'credit_note' ? 'credit-note' : 'invoice'}-${d.id.slice(0, 8)}.xml`, Buffer.from(d.cleared_xml ?? d.xml, 'utf8'));
+        einvoiceFiles += 1;
+      }
+      if (page.length < 200) break;
+      after = page[page.length - 1].id;
+    }
+
     const missing: string[] = [];
     let fileBytes = 0;
     for (const key of keys) {
@@ -167,7 +181,7 @@ export const buildArchive = async (
       await tick();
     }
 
-    const counts = { tables, files: keys.length - missing.length, file_bytes: fileBytes, missing_files: missing };
+    const counts = { tables, files: keys.length - missing.length, file_bytes: fileBytes, missing_files: missing, einvoice_xml_files: einvoiceFiles };
     const manifest = { format_version: FORMAT_VERSION, generated_at: generatedAt, clinic: { name: clinic.name, name_ar: clinic.name_ar, slug: clinic.slug }, ...counts };
     await tar.addBuffer('manifest.json', Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8'));
     await tar.finish();

@@ -48,9 +48,10 @@ describe('tenant table classification', () => {
   it('never exports a secret-looking column', () => {
     const secretish = /secret|password|hash|token|sealed|credential|recovery/i;
     // The e-invoice hash (032) is printed in the invoice's own QR code — a public chain value, not a secret.
-    const publicValues = new Set(['einvoice_hash']);
+    // 063: a clinic document's `hash` is the same public value (QR tag 6, the next document's previous hash), exported with its signed XML.
+    const publicValues = new Set(['einvoice_hash', 'EInvoiceDocument.hash']);
     for (const name of exportedModels()) {
-      const leaked = exportedColumns(name).filter((column) => secretish.test(column) && !publicValues.has(column));
+      const leaked = exportedColumns(name).filter((column) => secretish.test(column) && !publicValues.has(column) && !publicValues.has(`${name}.${column}`));
       expect({ model: name, leaked }).toEqual({ model: name, leaked: [] });
     }
     for (const [model, columns] of Object.entries(EXCLUDED_COLUMNS)) {

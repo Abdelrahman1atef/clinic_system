@@ -16,7 +16,7 @@ export const queueConnection = (): ConnectionOptions => ({
 export const queueName = (base: string) => `${base}-${env.NODE_ENV}`;
 
 /** Every queue the application runs (the base name each module passes to `queueName`). D2 (audit C7-30): `trials` and `subscription-billing` were missing, so their failed jobs never showed in the console or the heartbeat. */
-export const REGISTERED_QUEUES = ['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage', 'tenant-lifecycle', 'trials', 'subscription-billing'] as const;
+export const REGISTERED_QUEUES = ['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage', 'tenant-lifecycle', 'trials', 'subscription-billing', 'einvoice'] as const;
 
 export interface QueueCounts {
   waiting: number;
