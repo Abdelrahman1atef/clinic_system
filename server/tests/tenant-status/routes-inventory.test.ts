@@ -6,6 +6,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, sameSite, type SeededContext } from '../setup/auth';
 import { bustStatus } from '../../src/shared/tenant-status';
 import { READ_LIKE_WRITES, isReadLikeWrite } from '../../src/config/tenant-status';
+import { msg } from '../setup/i18n';
 
 /**
  * 027 T062 (FR-006, MVP v1.22 §25 P11): every mounted clinic route that changes something is either refused while the
@@ -95,7 +96,10 @@ describe('tenant status covers every clinic write route', () => {
     // Sent as the application sends it (same-site headers), so a route guarded against cross-site posts reaches its own rules.
     const res = await (request(app) as any)[route.method](concrete(route.path)).set(bearer(token)).set(sameSite()).send({});
     if (readLike) {
-      expect(res.status).not.toBe(403);
+      // C2-12: POST /auth/support-session/end answers an ordinary token with its OWN 403 (there is no support session to end) - the walk sends
+      // an ordinary Owner token, so that one answer is the route's rule, not the suspension. Any other 403 here is the suspension refusing.
+      const ownRefusal = res.status === 403 && res.body?.message === msg('errors.support_session_required');
+      if (!ownRefusal) expect(res.status).not.toBe(403);
     } else {
       expect({ route: _label, status: res.status, message: res.body?.message }).toEqual({
         route: _label,
