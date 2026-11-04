@@ -29,6 +29,8 @@ const ALLOWED: RegExp[] = [
   /^modules\/channel\/channel\.repository\.ts$/,
   // 063: master-key rotation reads and re-wraps every clinic's sealed e-invoicing boxes (cli/rewrap-secrets.ts, the start-up key check).
   /^modules\/clinic-einvoice\/clinic-einvoice\.repository\.ts$/,
+  // 063 hardening: the clinic's own deletion removes signed e-invoice documents, which the application role may not delete.
+  /^modules\/tenant-deletion\/tenant-deletion\.repository\.ts$/,
   // B4 (audit SEC-07): the permission catalogue is global; its boot sync is the only writer and runs as the bypass role, so the
   // application role can be limited to reading it.
   /^modules\/permission\/permission\.repository\.ts$/,

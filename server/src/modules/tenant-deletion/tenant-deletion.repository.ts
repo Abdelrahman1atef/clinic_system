@@ -1,5 +1,6 @@
 import { Prisma, type TenantDeletionStatus } from '@prisma/client';
 import prisma from '../../config/db';
+import { bypassDb } from '../../config/db-bypass';
 import { delegateOf } from '../../shared/tenant-tables';
 
 /**
@@ -54,9 +55,14 @@ export const clearLink = async (model: string, organization_id: string, columns:
   return count;
 };
 
+/** Tables the application role may not delete from (063: signed e-invoice documents); the clinic's own deletion removes them through the audited bypass client. */
+const BYPASS_DELETE = new Set(['EInvoiceDocument']);
+
 /** Removes every row of one table for the clinic. */
-export const deleteAll = async (model: string, organization_id: string): Promise<number> =>
-  (await delegate(model).deleteMany({ where: { organization_id } })).count;
+export const deleteAll = async (model: string, organization_id: string): Promise<number> => {
+  if (BYPASS_DELETE.has(model)) return (await bypassDb.eInvoiceDocument.deleteMany({ where: { organization_id } })).count;
+  return (await delegate(model).deleteMany({ where: { organization_id } })).count;
+};
 
 /** Storage keys of the clinic's export archives (removed with its files). */
 export const exportArchiveKeys = async (organization_id: string): Promise<string[]> =>
