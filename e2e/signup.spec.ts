@@ -9,7 +9,7 @@
 import { test, expect } from './helpers/fixtures';
 import { freshCode, signIn, signOut } from './helpers/sign-in';
 import { psql } from './helpers/cli';
-import { t } from './helpers/i18n';
+import { serverT, t } from './helpers/i18n';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 const SITE_URL = (process.env.E2E_SITE_URL ?? 'http://site.localhost').replace(/\/$/, '');
@@ -101,7 +101,7 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
 
   await test.step('the verification e-mail reaches the mail sink, and the clinic does not exist yet', async () => {
     const mail = await mailTo(page.request, owner.email);
-    expect(mail.subject).toBe(t('en', 'mail.signup_subject'));
+    expect(mail.subject).toBe(serverT('en', 'mail.signup_subject'));
     // The link on the app host the mail is built for (CLIENT_URL), carrying the token the API stored the hash of.
     const link = /(https?:\/\/[^\s"<>]+\/signup\/verify\?token=[A-Za-z0-9_-]{20,200})/.exec(mail.text);
     expect(link, `a verification link in the e-mail text: ${mail.text.slice(0, 200)}`).not.toBeNull();
