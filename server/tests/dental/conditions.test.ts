@@ -40,6 +40,8 @@ describe('dental: conditions', () => {
     expect(res.body.data.status).toBe('active');
     expect(res.body.data.diagnosed_at).toBeTruthy();
     expect(res.body.data.surfaces.sort()).toEqual(['M', 'O']);
+    // Audit C4-18: the author is a column of the condition, not only a line of the audit log.
+    expect((await prisma.toothCondition.findUniqueOrThrow({ where: { id: res.body.data.id } })).recorded_by).toBe(ctx.userId);
   });
 
   it('links to an in_progress encounter of the same patient', async () => {

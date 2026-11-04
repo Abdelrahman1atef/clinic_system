@@ -734,6 +734,9 @@ model Identity {
 }
 
 model User {
+  /// Audit C4-18: the findings and tooth conditions this person recorded.
+  recorded_diagnoses          Diagnosis[]                  @relation("DiagnosisRecorder")
+  recorded_tooth_conditions   ToothCondition[]             @relation("ToothConditionRecorder")
   additional_costs_requested        AdditionalCostRequest[] @relation("AdditionalCostRequestedBy")
   additional_costs_consent_recorded AdditionalCostRequest[] @relation("AdditionalCostConsentRecordedBy")
   additional_costs_decided          AdditionalCostRequest[] @relation("AdditionalCostDecidedBy")
@@ -1400,11 +1403,14 @@ model Diagnosis {
   laterality      FindingLaterality?
   notes           String?             @db.Text
   deleted_at      DateTime?
+  /// Audit C4-18: who recorded the finding (NULL on rows from before; the audit log still names them).
+  recorded_by     String?             @db.Uuid
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
 
   encounter    Encounter            @relation(fields: [encounter_id], references: [id])
   patient      Patient              @relation(fields: [patient_id], references: [id])
+  recorder     User?                @relation("DiagnosisRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
   catalog_item ClinicalCatalogItem? @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
   /// 051 (MVP v1.49 §9 rule 26): the services that name this diagnosis.
   procedures   Procedure[]          @relation("ProcedureDiagnosis")
@@ -1633,9 +1639,12 @@ model ToothCondition {
   resolved_at        DateTime?
   /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
   clinical_import_id String?                @db.Uuid
+  /// Audit C4-18: who recorded the condition (NULL on rows from before; the audit log still names them).
+  recorded_by        String?                @db.Uuid
   created_at         DateTime               @default(now())
   updated_at         DateTime               @updatedAt
 
+  recorder        User?           @relation("ToothConditionRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
   tooth_record    ToothRecord     @relation(fields: [tooth_record_id], references: [id])
   encounter       Encounter?      @relation(fields: [encounter_id], references: [id])
   clinical_import ClinicalImport? @relation(fields: [clinical_import_id], references: [id])
