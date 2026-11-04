@@ -12,7 +12,8 @@ export default function NeedsAttention({ attention }: { attention: EInvoiceStatu
   if (!attention || (attention.exempt_lines.length === 0 && attention.missing_buyer_ids.length === 0)) return null;
   const link = 'text-primary underline-offset-2 hover:underline';
   return (
-    <Alert variant="warning" title={t('einvoicing.attention.title')}>
+    <Alert variant="warning">
+      <p className="mb-ds-1 font-semibold">{t('einvoicing.attention.title')}</p>
       <ul className="list-disc space-y-ds-1 ps-ds-5 text-sm" data-testid="einvoice-attention">
         {attention.exempt_lines.map((row) => (
           <li key={`e-${row.invoice_id}`}>
