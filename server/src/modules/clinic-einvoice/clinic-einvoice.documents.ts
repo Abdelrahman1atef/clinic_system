@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
 import { AppError } from '../../shared/errors';
 import { open } from '../../shared/secret-box';
-import type { EInvoiceHooks, EInvoiceIssueContext, EInvoiceMode, EInvoiceSeller } from '../../shared/einvoice-hooks';
+import type { EInvoiceHooks, EInvoiceIssueContext, EInvoiceMode, EInvoicePhase1, EInvoicePrint, EInvoiceSeller } from '../../shared/einvoice-hooks';
 import { buildUbl, type UblDocumentInput, type UblParty } from '../../shared/einvoicing/ubl';
 import { hashOf, qrOf, signHash } from '../../shared/einvoicing/xades';
 import * as repo from './clinic-einvoice.repository';
@@ -60,14 +60,74 @@ interface Context {
   unit: Awaited<ReturnType<typeof repo.findUnitForGateTx>>;
 }
 
-const contextOf = async (ctx: EInvoiceIssueContext): Promise<Context | { decision: 'off'; settings: null; unit: null }> => {
+/**
+ * `signedInvoice`: the credit note belongs to an invoice that HAS a signed document. Its own document is then due whatever the switch says (ZATCA expects a note for
+ * a reported invoice; switching e-invoicing off must not turn it into a Phase 1 paper), so the gate looks at the certificate only.
+ */
+const contextOf = async (ctx: EInvoiceIssueContext, signedInvoice = false): Promise<Context | { decision: 'off'; settings: null; unit: null }> => {
   const settings = await repo.findSettingsTx(ctx.tx, ctx.organization_id);
   if (!settings) return { decision: 'off', settings: null, unit: null };
   const unit = await repo.findUnitForGateTx(ctx.tx, ctx.organization_id, settings.environment);
-  return { settings, unit, decision: decide({ settings, unit, now: ctx.issued_at }) };
+  return { settings, unit, decision: decide({ settings: signedInvoice ? { ...settings, enabled: true } : settings, unit, now: ctx.issued_at }) };
+};
+
+/** The mode of the invoice a credit note belongs to; `invoiceId` is the invoice itself before the note exists, or the note's own id after. */
+const creditedInvoiceMode = async (ctx: EInvoiceIssueContext, noteExists: boolean): Promise<EInvoiceMode> => {
+  let invoiceId = ctx.record_id;
+  if (noteExists) {
+    const credit = await repo.findCreditFactsTx(ctx.tx, ctx.organization_id, ctx.record_id);
+    if (!credit) return 'none';
+    invoiceId = credit.invoice_id;
+  }
+  return ((await repo.findInvoiceFactsTx(ctx.tx, ctx.organization_id, invoiceId))?.einvoice_mode ?? 'none') as EInvoiceMode;
 };
 
 const modeWithoutDocument = (settings: Context['settings'] | null): EInvoiceMode => (settings?.vat_number ? 'phase1' : 'none');
+
+/** The seller exactly as a document (or a Phase 1 QR) names it, from the clinic's settings at the moment of issue. */
+const sellerSnapshot = (settings: Context['settings']): { seller: UblParty; snapshot: EInvoiceSeller } => {
+  const address = { street: settings.address_street ?? '', building: settings.address_building ?? '', district: settings.address_district ?? '', city: settings.address_city ?? '', postal: settings.address_postal ?? '' };
+  const seller: UblParty = { name: settings.legal_name ?? '', vatNumber: settings.vat_number, crNumber: settings.cr_number, address };
+  return { seller, snapshot: { name: seller.name, name_en: settings.legal_name_en, vat_number: settings.vat_number, cr_number: settings.cr_number, address } };
+};
+
+/** What the print shows of a plan: the same text values the XML carries (no recomputation anywhere else). */
+export const printOf = (plan: DocumentPlan): EInvoicePrint => ({
+  lines: plan.lines.map((l) => ({
+    id: l.id,
+    name: l.name,
+    quantity: l.quantity,
+    unit_price: l.unitPrice,
+    discount: l.allowance ?? null,
+    taxable: l.net,
+    vat_rate: l.vatRate,
+    vat_amount: l.vatAmount,
+    total: money(toHalalas(l.net) + toHalalas(l.vatAmount)),
+  })),
+  subtotals: plan.taxSubtotals.map((s) => ({ category: s.category, rate: s.rate, taxable: s.taxable, vat: s.tax, exemption: s.exemptionText ?? null })),
+  totals: { taxable: plan.totals.taxExclusive, vat: plan.totals.taxTotal, total: plan.totals.taxInclusive },
+  buyer: plan.buyer.nationalId ? { name: plan.buyer.name, national_id: plan.buyer.nationalId } : null,
+});
+
+/** Phase 1 (no signed document): the seller as named now and the basic QR of the record's own totals, kept on the invoice or credit note. */
+const phase1Of = async (ctx: EInvoiceIssueContext, settings: Context['settings'] | null): Promise<EInvoicePhase1 | undefined> => {
+  if (!settings?.vat_number) return undefined;
+  let gross: number;
+  let tax: number;
+  if (ctx.kind === 'invoice') {
+    const invoice = await repo.findInvoiceFactsTx(ctx.tx, ctx.organization_id, ctx.record_id);
+    if (!invoice) return undefined;
+    gross = toHalalas(invoice.total);
+    tax = toHalalas(invoice.tax_amount);
+  } else {
+    const credit = await repo.findCreditFactsTx(ctx.tx, ctx.organization_id, ctx.record_id);
+    if (!credit) return undefined;
+    gross = toHalalas(credit.patient_amount) + toHalalas(credit.insurer_amount);
+    tax = toHalalas(credit.patient_tax) + toHalalas(credit.insurer_tax);
+  }
+  const { seller, snapshot } = sellerSnapshot(settings);
+  return { seller: snapshot, qr: qrOf({ sellerName: seller.name, vatNumber: seller.vatNumber ?? '', issuedAt: ctx.issued_at, total: money(gross), vatTotal: money(tax) }) };
+};
 
 /** The plans for an invoice or credit note, read inside the transaction; throws the refusals that must stop the issue. */
 const plansFor = async (ctx: EInvoiceIssueContext, settings: Context['settings']): Promise<{ plans: DocumentPlan[]; reference: string | null; reason: string | null; phase2: boolean }> => {
@@ -111,7 +171,11 @@ const plansFor = async (ctx: EInvoiceIssueContext, settings: Context['settings']
 };
 
 const beforeIssue: EInvoiceHooks['beforeIssue'] = async (ctx) => {
-  const c = await contextOf(ctx);
+  // A credit note follows its invoice. A note on an invoice without a signed document is Phase 1 and nothing can block it (a block-mode certificate problem used to
+  // refuse even those); a note on a signed invoice needs the certificate, whatever the switch says.
+  const signedInvoice = ctx.kind === 'credit_note' && (await creditedInvoiceMode(ctx, false)) === 'phase2';
+  if (ctx.kind === 'credit_note' && !signedInvoice) return;
+  const c = await contextOf(ctx, signedInvoice);
   if (c.decision === 'off' || c.decision === 'allow_phase1') return;
   if (c.decision === 'block') throw new AppError(409, 'einvoicing.certificate_not_valid', { fix: ['renew_certificate', 'emergency_switch'] });
   // Everything that would stop an invoice's document is found BEFORE the issue writes anything; a credit note's record does not exist yet, so only the gate applies.
@@ -119,30 +183,33 @@ const beforeIssue: EInvoiceHooks['beforeIssue'] = async (ctx) => {
 };
 
 const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
-  const c = await contextOf(ctx);
-  if (c.decision === 'off') return { mode: modeWithoutDocument(c.settings) };
-  if (c.decision === 'allow_phase1') return { mode: 'phase1' };
+  const signedInvoice = ctx.kind === 'credit_note' && (await creditedInvoiceMode(ctx, true)) === 'phase2';
+  const c = await contextOf(ctx, signedInvoice);
+  // A note on an invoice without a signed document is a Phase 1 note whatever the gate says (see beforeIssue).
+  if (ctx.kind === 'credit_note' && !signedInvoice) return { mode: modeWithoutDocument(c.settings), phase1: await phase1Of(ctx, c.settings) };
+  if (c.decision === 'off') return { mode: modeWithoutDocument(c.settings), phase1: await phase1Of(ctx, c.settings) };
+  if (c.decision === 'allow_phase1') return { mode: 'phase1', phase1: await phase1Of(ctx, c.settings) };
   if (c.decision === 'block') throw new AppError(409, 'einvoicing.certificate_not_valid');
 
   const { plans, reference, reason, phase2 } = await plansFor(ctx, c.settings);
-  if (!phase2) return { mode: modeWithoutDocument(c.settings) };
+  if (!phase2) return { mode: modeWithoutDocument(c.settings), phase1: await phase1Of(ctx, c.settings) };
 
-  const material = await repo.findSigningMaterialTx(ctx.tx, c.unit!.id, ctx.organization_id);
-  if (!material?.production_certificate) throw new AppError(409, 'einvoicing.certificate_not_valid');
-  const privateKeyPem = open(material.private_key_box as never, `einvoice:${ctx.organization_id}:${material.id}:key`);
   const number = await numberOf(ctx);
+  const unitId = c.unit!.id;
 
   // The chain row, locked LAST: from here to COMMIT only document inserts and one unit update run (data-model.md, locking order).
-  const chain = await repo.lockUnitChain(ctx.tx, material.id, ctx.organization_id);
+  const chain = await repo.lockUnitChain(ctx.tx, unitId, ctx.organization_id);
   if (!chain || chain.status !== 'onboarded') throw new AppError(409, 'einvoicing.certificate_not_valid');
+  // Read the key and the certificate only now, under the lock: a renewal or revocation that committed since the gate looked can never sign with the old ones.
+  const material = await repo.findSigningMaterialTx(ctx.tx, unitId, ctx.organization_id);
+  if (!material?.production_certificate) throw new AppError(409, 'einvoicing.certificate_not_valid');
+  const privateKeyPem = open(material.private_key_box as never, `einvoice:${ctx.organization_id}:${material.id}:key`);
   let icv = BigInt(chain.last_icv);
   let pih = chain.last_hash;
   for (const plan of plans) {
     icv += 1n;
-    const address = { street: c.settings.address_street ?? '', building: c.settings.address_building ?? '', district: c.settings.address_district ?? '', city: c.settings.address_city ?? '', postal: c.settings.address_postal ?? '' };
-    const seller: UblParty = { name: c.settings.legal_name ?? '', vatNumber: c.settings.vat_number, crNumber: c.settings.cr_number, address };
     // The same seller, kept on the document: the print of this invoice or credit note reads it back, whatever the settings say later.
-    const snapshot: EInvoiceSeller = { name: seller.name, name_en: c.settings.legal_name_en, vat_number: c.settings.vat_number, cr_number: c.settings.cr_number, address };
+    const { seller, snapshot } = sellerSnapshot(c.settings);
     const input: UblDocumentInput = {
       kind: ctx.kind,
       subtype: plan.subtype,
@@ -185,6 +252,7 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
       next_attempt_at: ctx.issued_at,
       environment: c.settings.environment as Environment,
       seller: snapshot as unknown as Prisma.InputJsonObject,
+      print: printOf(plan) as unknown as Prisma.InputJsonObject,
     });
     pih = hash;
   }
@@ -211,6 +279,7 @@ const documentsOf: EInvoiceHooks['documentsOf'] = async (organization_id, invoic
     zatca_message: d.zatca_message,
     issued_at: d.issued_at.toISOString(),
     seller: d.seller as unknown as EInvoiceSeller,
+    print: d.print as unknown as EInvoicePrint | null,
   }));
 
 export const einvoiceHooks: EInvoiceHooks = { beforeIssue, onIssued, documentsOf };

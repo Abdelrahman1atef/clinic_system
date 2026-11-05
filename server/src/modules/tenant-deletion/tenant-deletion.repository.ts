@@ -1,5 +1,6 @@
 import { Prisma, type TenantDeletionStatus } from '@prisma/client';
 import prisma from '../../config/db';
+import { bypassDb } from '../../config/db-bypass';
 import { delegateOf } from '../../shared/tenant-tables';
 
 /**
@@ -24,10 +25,6 @@ export const update = (id: string, data: Prisma.TenantDeletionUncheckedUpdateInp
 /** Changes the deletion only while it is still in one of `from` (compare-and-set). False when it moved first. */
 export const updateIf = async (id: string, from: readonly TenantDeletionStatus[], data: Prisma.TenantDeletionUncheckedUpdateManyInput): Promise<boolean> =>
   (await prisma.tenantDeletion.updateMany({ where: { id, status: { in: [...from] } }, data })).count === 1;
-
-/** True while a deletion of the clinic is running (its content is being removed). */
-export const isRunning = async (organization_id: string): Promise<boolean> =>
-  (await prisma.tenantDeletion.count({ where: { organization_id, status: 'running' } })) > 0;
 
 export const organizationFacts = (organization_id: string) =>
   prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, slug: true, status: true, status_changed_at: true } });
@@ -54,9 +51,14 @@ export const clearLink = async (model: string, organization_id: string, columns:
   return count;
 };
 
+/** Tables the application role may not delete from (063: signed e-invoice documents); the clinic's own deletion removes them through the audited bypass client. */
+const BYPASS_DELETE = new Set(['EInvoiceDocument']);
+
 /** Removes every row of one table for the clinic. */
-export const deleteAll = async (model: string, organization_id: string): Promise<number> =>
-  (await delegate(model).deleteMany({ where: { organization_id } })).count;
+export const deleteAll = async (model: string, organization_id: string): Promise<number> => {
+  if (BYPASS_DELETE.has(model)) return (await bypassDb.eInvoiceDocument.deleteMany({ where: { organization_id } })).count;
+  return (await delegate(model).deleteMany({ where: { organization_id } })).count;
+};
 
 /** Storage keys of the clinic's export archives (removed with its files). */
 export const exportArchiveKeys = async (organization_id: string): Promise<string[]> =>

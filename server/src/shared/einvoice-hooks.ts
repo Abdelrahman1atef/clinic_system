@@ -39,6 +39,23 @@ export interface EInvoiceDocumentSummary {
   issued_at: string;
   /** The seller exactly as this document names it (Annex 2), snapshotted at issue: a reprint never follows later changes of the clinic's settings. */
   seller: EInvoiceSeller;
+  /** The lines, tax subtotals and totals as the signed XML carries them (Annex 2), fixed at issue; null on a document issued before this was kept. */
+  print: EInvoicePrint | null;
+}
+
+/** What a printed e-invoice shows besides the seller, as amounts text with two decimals - the very values written into the signed XML. */
+export interface EInvoicePrint {
+  lines: { id: number; name: string; quantity: string; unit_price: string; discount: string | null; taxable: string; vat_rate: string; vat_amount: string; total: string }[];
+  subtotals: { category: string; rate: string; taxable: string; vat: string; exemption: string | null }[];
+  totals: { taxable: string; vat: string; total: string };
+  /** The buyer's name and national ID: only where ZATCA requires them (private healthcare to a citizen), else null. */
+  buyer: { name: string; national_id: string } | null;
+}
+
+/** A Phase 1 document has no signed XML: the seller as named at issue and the basic QR (tags 1-5), kept on the invoice or credit note itself. */
+export interface EInvoicePhase1 {
+  seller: EInvoiceSeller;
+  qr: string;
 }
 
 /** The seller as a signed document names it (Annex 2: name, address, VAT number); the address is kept in parts so each language joins it its own way. */
@@ -54,7 +71,7 @@ export interface EInvoiceHooks {
   /** May refuse the issue (throws an `AppError`): certificate gate, unsupported lines, missing buyer ID, amount mismatch. */
   beforeIssue(ctx: EInvoiceIssueContext): Promise<void>;
   /** Creates the document(s) in the caller's transaction and answers the mode to stamp on the invoice / credit note. */
-  onIssued(ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }>;
+  onIssued(ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode; phase1?: EInvoicePhase1 }>;
   /** The documents of an invoice (and of its credit notes), for the invoice page and print. */
   documentsOf(organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]>;
 }
@@ -69,6 +86,6 @@ export const runBeforeIssue = async (ctx: EInvoiceIssueContext): Promise<void> =
   if (hooks) await hooks.beforeIssue(ctx);
 };
 
-export const runOnIssued = async (ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode }> => (hooks ? hooks.onIssued(ctx) : { mode: 'none' });
+export const runOnIssued = async (ctx: EInvoiceIssueContext): Promise<{ mode: EInvoiceMode; phase1?: EInvoicePhase1 }> => (hooks ? hooks.onIssued(ctx) : { mode: 'none' });
 
 export const runDocumentsOf = async (organization_id: string, invoice_id: string): Promise<EInvoiceDocumentSummary[]> => (hooks ? hooks.documentsOf(organization_id, invoice_id) : []);
