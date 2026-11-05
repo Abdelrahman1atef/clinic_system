@@ -37,6 +37,7 @@
   "PrescriptionDiagnosis",
   "PrescriptionItem",
   "Procedure",
+  "ProcedureReturnRequest",
   "ToothCondition",
   "ToothProcedure",
   "ToothRecord",

@@ -172,6 +172,7 @@ describe('paid_services_locked migration', () => {
       expect(column[0].n).toBe(0);
     });
     // Undone: the upgraded grants are back.
-    expect(await grantsOf()).toEqual({ owner: 'all', admin: 'all', accountant: 'all', receptionist: 'all', doctor: 'own' });
+    // (the custom role of the second case holds Invoices Create, so it has the grant too)
+    expect(await grantsOf()).toEqual({ owner: 'all', admin: 'all', accountant: 'all', receptionist: 'all', doctor: 'own', billing_clerk: 'own' });
   });
 });

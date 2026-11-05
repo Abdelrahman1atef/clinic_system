@@ -6,6 +6,8 @@ import { FileText, Plus, XCircle } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
 import type { VisitBilling, VisitBillingInvoice, VisitConsultation } from '../../api/invoices';
 import { noChargeLabel } from '../billing/visitBilling';
+import { personName } from '../billing/status';
+import { ReturnRequestDialog } from '../billing/ReturnRequestDialog';
 import { CollectedByCell } from './CollectedByCell';
 import type { PlanSummary } from '../../api/treatment-plans';
 import { isApiError } from '../../api/client';
@@ -54,6 +56,11 @@ export interface VisitServicesCardProps {
    * a column of its own when given; `null` / absent (no Invoices Read, a cancelled visit) leaves it out.
    */
   collection?: VisitBilling | null;
+  /**
+   * v1.63.8 (§12 rule 44): a return request was sent for a billed service - the caller reads the visit's billing again (the row then
+   * shows *Return requested*).
+   */
+  onReturnRequested?: () => void;
 }
 
 /**
@@ -62,7 +69,7 @@ export interface VisitServicesCardProps {
  * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
  */
 export function VisitServicesCard({
-  procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice, collection = null,
+  procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice, collection = null, onReturnRequested,
 }: VisitServicesCardProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
@@ -71,8 +78,18 @@ export function VisitServicesCard({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const { can } = usePermissions();
+  const [returning, setReturning] = useState<{ procedure: encountersApi.Procedure; invoice: { id: string; invoice_number: string | null } } | null>(null);
+  // v1.63.8 (§12 rule 44): a service on an issued invoice is billed and locked - no edit, no cancel; the way out is a return request.
+  const lockOf = (p: encountersApi.Procedure) => {
+    const row = collection?.rows[p.id];
+    return p.status !== 'cancelled' && row?.locked && row.locked_invoice ? { invoice: row.locked_invoice, request: row.return_request ?? null } : null;
+  };
+  const anyLocked = procedures.some((p) => lockOf(p));
+  const showActions = editable || anyLocked;
+  const mayRequestReturn = can('invoices', 'request_return');
 
-  const selectable = editable ? procedures.filter((p) => p.status !== 'cancelled') : [];
+  const selectable = editable ? procedures.filter((p) => p.status !== 'cancelled' && !lockOf(p)) : [];
   const chosen = selectable.filter((p) => selected.has(p.id));
   const allChosen = selectable.length > 0 && chosen.length === selectable.length;
   // Owner walk 2026-10-31 (D4): work covered by a fixed-price plan's agreement is not part of the visit's total.
@@ -94,7 +111,7 @@ export function VisitServicesCard({
       return next.size === prev.size ? prev : next;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [procedures, editable]);
+  }, [procedures, editable, collection]);
 
   const toggle = (id: string, on: boolean) =>
     setSelected((prev) => {
@@ -128,9 +145,6 @@ export function VisitServicesCard({
       return;
     }
     toast.show({ variant: 'success', message: t('encounter.services.cancelled_selected', { count: done.length }) });
-    if (done.some((d) => d.warnings?.includes('billing.credit_note_suggested'))) {
-      toast.show({ variant: 'warning', message: t('encounter.services.credit_note_hint') });
-    }
   };
 
   return (
@@ -179,7 +193,7 @@ export function VisitServicesCard({
                 <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
                 {collection && <TableHeaderCell>{t('encounter.collected.column')}</TableHeaderCell>}
-                {editable && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
+                {showActions && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -187,16 +201,19 @@ export function VisitServicesCard({
                 <ConsultationRow
                   consultation={consultation}
                   editable={editable}
+                  actions={showActions}
                   completed={completed}
                   onOpenInvoice={onOpenInvoice}
                   collected={collection ? <TableCell>{consultation.invoice ? collectedCell(consultation.invoice.id) : '—'}</TableCell> : null}
                 />
               )}
-              {procedures.map((p) => (
+              {procedures.map((p) => {
+                const lock = lockOf(p);
+                return (
                 <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
                   {editable && (
                     <TableCell>
-                      {p.status !== 'cancelled' && (
+                      {p.status !== 'cancelled' && !lock && (
                         <Checkbox
                           name={`service-${p.id}`}
                           label={<span className="sr-only">{t('encounter.services.select_one', { name: p.name })}</span>}
@@ -218,6 +235,11 @@ export function VisitServicesCard({
                         {plans.find((plan) => plan.id === p.treatment_plan_id)?.plan_number ?? ''}
                       </Badge>
                     )}
+                    {lock && (
+                      <span className="mt-ds-1 block text-sm text-text-secondary" data-testid="billed-note">
+                        {t('encounter.services.billed_on', { number: lock.invoice.invoice_number ?? '' })}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap tabular-nums" data-testid="service-teeth">{procedureTeethOf(p, labelMode) ?? '—'}</TableCell>
                   <TableCell data-testid="service-diagnosis">
@@ -235,15 +257,33 @@ export function VisitServicesCard({
                   <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
                   <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
                   {collection && <TableCell>{p.status === 'cancelled' ? '—' : coveredIds.has(p.id) ? <span className="text-sm text-text-secondary">{t('encounter.collected.covered_by_agreement')}</span> : collectedCell(collection.rows[p.id]?.invoice_id)}</TableCell>}
-                  {editable && (
+                  {showActions && (
                     <TableCell align="end">
                       <TableActions>
-                        <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
+                        {lock ? (
+                          lock.request ? (
+                            <span className="flex flex-col items-end gap-ds-1">
+                              <Badge variant="warning" data-testid="return-requested">{t('encounter.services.return_requested')}</Badge>
+                              {lock.request.requested_by && (
+                                <span className="text-sm text-text-secondary">{t('encounter.services.return_asked_by', { name: personName(lock.request.requested_by, i18n.language) })}</span>
+                              )}
+                            </span>
+                          ) : (
+                            mayRequestReturn && (
+                              <Button variant="ghost" size="sm" onClick={() => setReturning({ procedure: p, invoice: lock.invoice })}>
+                                {t('encounter.services.request_return')}
+                              </Button>
+                            )
+                          )
+                        ) : (
+                          editable && <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
+                        )}
                       </TableActions>
                     </TableCell>
                   )}
                 </TableRow>
-              ))}
+                );
+              })}
             </TableBody>
           </Table>
         )}
@@ -285,6 +325,18 @@ export function VisitServicesCard({
           </ul>
         </div>
       </Modal>
+
+      <ReturnRequestDialog
+        open={!!returning}
+        procedure={returning ? { id: returning.procedure.id, name: returning.procedure.name } : null}
+        invoice={returning?.invoice ?? null}
+        onClose={() => setReturning(null)}
+        onSaved={() => {
+          setReturning(null);
+          toast.show({ variant: 'success', message: t('procedureReturns.requested') });
+          onReturnRequested?.();
+        }}
+      />
     </Card>
   );
 }
@@ -305,8 +357,8 @@ const CONSULTATION_TONE: Record<VisitConsultation['state'], BadgeVariant> = {
  * fee comes from the doctor's or the clinic's fees; reception and the accounts desk change it on the invoice), with where it is billed.
  */
 function ConsultationRow({
-  consultation: c, editable, completed, onOpenInvoice, collected = null,
-}: { consultation: VisitConsultation; editable: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void; collected?: ReactNode }) {
+  consultation: c, editable, actions, completed, onOpenInvoice, collected = null,
+}: { consultation: VisitConsultation; editable: boolean; actions: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void; collected?: ReactNode }) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const status = c.invoice ? t(`invoice.status.${c.invoice.status}`) : '';
@@ -348,7 +400,7 @@ function ConsultationRow({
         </span>
       </TableCell>
       {collected}
-      {editable && <TableCell />}
+      {actions && <TableCell />}
     </TableRow>
   );
 }
