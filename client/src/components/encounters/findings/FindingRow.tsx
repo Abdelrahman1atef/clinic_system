@@ -4,6 +4,7 @@ import * as encountersApi from '../../../api/encounters';
 import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { PickOnChartButton } from '../../dental/picker/PickOnChartButton';
 import { TEETH, toothLabel } from '../../dental/teeth';
+import { personNames } from '../../../utils/names';
 import { Badge, Button, Chip, SegmentedControl, type BadgeVariant } from '../../ui';
 import { chartActionOf } from './addToChart';
 
@@ -55,6 +56,11 @@ export function FindingRow({
         {finding.code && <Badge variant="secondary"><span dir="ltr">{finding.code}</span></Badge>}
         <span className="text-md font-semibold text-text">{main}</span>
         {other && <span className="text-sm text-text-secondary">{other}</span>}
+        {finding.recorder && (
+          <span className="text-xs text-text-secondary" data-testid="finding-recorder">
+            {t('encounter.findings.recorded_by', { name: personNames(finding.recorder, i18n.language).primary })}
+          </span>
+        )}
         {finding.severity && <Badge variant="neutral">{t(`encounter.diagnosis.severity_${finding.severity}`)}</Badge>}
         {/* 021 US7 (FR-048): the side of a finding without teeth. */}
         {finding.laterality && (
