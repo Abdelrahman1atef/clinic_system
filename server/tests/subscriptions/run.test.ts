@@ -101,10 +101,19 @@ describe('billing run', () => {
     expect((await request(app).post(`${API}/subscription/cancel`).set(bearer(token))).status).toBe(403); // read-only otherwise
     const pay = await request(app).post(`${API}/subscription/pay`).set(bearer(token));
     expect(pay.status).toBe(200);
+    const paidAt = Date.now();
     await payOnPage(pay.body.data.checkout_url, 'visa-4242');
     expect(await live()).toMatchObject({ status: 'active', past_due_since: null });
     expect(await org()).toMatchObject({ status: 'active' });
     expect(await prisma.revenueMovement.findFirst({ where: { organization_id: ctx.organizationId, kind: 'reactivation' } })).not.toBeNull();
+    // Audit FIN-11 (D17): a fresh period starts on the payment date, and the run never bills the months it was suspended.
+    const recovered = await live();
+    expect(recovered.current_period_start!.getTime()).toBeGreaterThanOrEqual(paidAt - 60_000);
+    expect(recovered.current_period_end!.getTime()).toBeGreaterThan(paidAt + 27 * DAY);
+    const invoicesBefore = await prisma.platformInvoice.count({ where: { organization_id: ctx.organizationId } });
+    expect((await runBillingTick(new Date())).renewed).toBe(0);
+    expect((await runBillingTick(new Date(paidAt + 2 * HOUR))).renewed).toBe(0);
+    expect(await prisma.platformInvoice.count({ where: { organization_id: ctx.organizationId } })).toBe(invoicesBefore);
   });
 
   it('stops retrying after a hard decline', async () => {

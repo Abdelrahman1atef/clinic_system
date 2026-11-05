@@ -73,14 +73,18 @@ export const assignPlan = async (organization_id: string, plan_id: string, reaso
 
 /**
  * A confirmed payment of the subscription's open invoice (rules B3, B10): the first one starts the period and converts
- * the trial; later ones recover a past-due or unpaid subscription without moving its dates.
+ * the trial; a later one recovers a past-due subscription without moving its dates (its failed renewal already opened the new
+ * period), and an UNPAID one - suspended, months may have passed - starts a fresh period on the payment date (audit FIN-11,
+ * decision D17): the clinic pays the invoice it owed and nothing more, and the hourly run never catches up the months it was
+ * suspended.
  */
 export const applyPaid = async (sub: repo.SubscriptionRow, invoice: { id: string }, at: Date, actor: Actor) => {
   const from = sub.status;
   const mrr = mrrOf(sub.plan, sub.cycle);
   const first = sub.status === 'incomplete';
-  const data = first
-    ? { status: 'active' as const, current_period_start: at, current_period_end: addPeriod(at, sub.cycle), first_paid_at: sub.first_paid_at ?? at }
+  const fresh = first || sub.status === 'unpaid';
+  const data = fresh
+    ? { status: 'active' as const, current_period_start: at, current_period_end: addPeriod(at, sub.cycle), ...(first ? { first_paid_at: sub.first_paid_at ?? at } : {}) }
     : { status: 'active' as const };
   if (!(await repo.updateIfStatus(sub.id, { in: ['incomplete', 'past_due', 'unpaid'] }, { ...data, past_due_since: null, retry_count: 0, next_retry_at: null, hard_declined: false }))) return false;
   await addEvent(sub, first ? 'activated' : 'recovered', from, 'active', actor, { invoice_id: invoice.id });
