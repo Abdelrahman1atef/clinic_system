@@ -102,6 +102,9 @@ export interface InvoiceCreditNote {
   insurer_amount: string;
   patient_tax: string;
   insurer_tax: string;
+  created_at?: string;
+  /** 063: a Phase 1 credit note carries its own seller and basic QR, fixed at issue. */
+  einvoice_phase1?: import('./einvoicing').EInvoicePhase1 | null;
 }
 
 export interface Invoice extends InvoiceSummary {

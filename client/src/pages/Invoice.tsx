@@ -144,7 +144,14 @@ export default function Invoice() {
     ]);
     // 063: a signed document of this invoice draws its Phase 2 QR (a sandbox one is marked as a test document); no document, no change to the print.
     const document = invoice.einvoice?.documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient');
-    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at } : null;
+    // A Phase 1 invoice (switch off, emergency, before onboarding) draws the basic QR and seller it was issued with; no document, no phase1 snapshot: the old print.
+    const phase1 = invoice.einvoice?.phase1 ?? null;
+    const { qrPathOf } = await import('../reports/qr');
+    const einvoice = document
+      ? { qr: await qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at, print: document.print }
+      : phase1
+        ? { qr: await qrPathOf(phase1.qr), test: false, seller: phase1.seller, issuedAt: invoice.issued_at ?? undefined, print: null }
+        : null;
     return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice });
   };
   const buildReceiptPdf = (payment: invoicesApi.InvoicePayment) => async () => {
@@ -168,7 +175,13 @@ export default function Invoice() {
       loadOrganizationHeader(user?.organization, t('reports.tax_number')),
     ]);
     const document = invoice.einvoice?.documents.find((d) => d.credit_note_id === note.id);
-    const einvoice = document ? { qr: await (await import('../reports/qr')).qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at } : null;
+    const phase1 = note.einvoice_phase1 ?? null;
+    const { qrPathOf } = await import('../reports/qr');
+    const einvoice = document
+      ? { qr: await qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at, print: document.print }
+      : phase1
+        ? { qr: await qrPathOf(phase1.qr), test: false, seller: phase1.seller, issuedAt: note.created_at, print: null }
+        : null;
     return buildCreditNoteReportBlob({
       einvoice,
       note,

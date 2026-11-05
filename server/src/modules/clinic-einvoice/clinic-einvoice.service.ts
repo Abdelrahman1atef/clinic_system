@@ -76,7 +76,12 @@ export const getStatus = async (actor: Actor, now = new Date()) => {
   const settings = await repo.findSettings(actor.organization_id);
   const environment = (settings?.environment ?? 'sandbox') as Environment;
   const unit = await repo.findLatestUnit(actor.organization_id, environment);
-  const [counts, oldest] = await Promise.all([repo.countByStatus(actor.organization_id), repo.oldestPending(actor.organization_id)]);
+  const [counts, oldest, attention] = await Promise.all([
+    repo.countByStatus(actor.organization_id),
+    repo.oldestPending(actor.organization_id),
+    // The worklist only matters to a clinic that issues e-invoices; any other clinic is told nothing.
+    settings?.enabled ? repo.findAttention(actor.organization_id) : Promise.resolve({ exempt: [], noId: [] }),
+  ]);
   const daysLeft = unit?.certificate_expires_at ? Math.floor((unit.certificate_expires_at.getTime() - now.getTime()) / DAY_MS) : null;
   return {
     settings: publicSettings(settings),
@@ -87,6 +92,11 @@ export const getStatus = async (actor: Actor, now = new Date()) => {
     oldest_pending_at: oldest?.first_pending_at ?? null,
     steps: stepsOf(settings, unit),
     missing_tax_details: onboarding.missingTaxDetails(settings),
+    // T045 (FR-029, FR-032): what would refuse an issue, for the Owner and the Accountant to fix before the desk meets it.
+    attention: {
+      exempt_lines: attention.exempt.map((i) => ({ invoice_id: i.id, services: [...new Set(i.items.map((l) => l.description))] })),
+      missing_buyer_ids: attention.noId.map((i) => ({ invoice_id: i.id, patient_id: i.patient.id, patient_number: i.patient.patient_number, name: `${i.patient.first_name} ${i.patient.last_name}`.trim() })),
+    },
   };
 };
 

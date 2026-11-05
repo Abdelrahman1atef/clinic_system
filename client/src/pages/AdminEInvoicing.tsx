@@ -9,6 +9,7 @@ import { saveBlob } from '../utils/download';
 import { dateLocale } from '../utils/date';
 import CertificateNotice from '../components/einvoicing/CertificateNotice';
 import DocumentsTable from '../components/einvoicing/DocumentsTable';
+import NeedsAttention from '../components/einvoicing/NeedsAttention';
 import OnboardingSteps from '../components/einvoicing/OnboardingSteps';
 import TaxDetailsForm from '../components/einvoicing/TaxDetailsForm';
 import { Alert, Badge, Button, Card, Input, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, useToast } from '../components/ui';
@@ -104,6 +105,7 @@ export default function AdminEInvoicing() {
       ) : (
         <div className="flex flex-col gap-ds-6">
           <CertificateNotice status={status} emergency />
+          <NeedsAttention attention={status.attention} />
           {status.settings?.environment === 'sandbox' && <Alert variant="info">{t('einvoicing.sandbox_notice')}</Alert>}
           {status.counts.pending > 0 && (
             <Alert variant="warning">{t('einvoicing.pending_notice', { count: status.counts.pending, since: when(status.oldest_pending_at) })}</Alert>
