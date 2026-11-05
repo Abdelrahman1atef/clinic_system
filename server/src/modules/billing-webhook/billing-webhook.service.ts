@@ -80,8 +80,8 @@ export const handleCallback = async (
   }
   try {
     let outcome: 'applied' | 'ignored' = 'ignored';
-    // A refund is started by us and recorded when it is made; its callback only confirms it.
-    if (event.type !== 'refund.succeeded') {
+    // A refund is started by us and recorded when it is made; its callbacks (and a dispute's) only confirm and are recorded as events - they never settle a payment.
+    if (!event.type.startsWith('refund.') && !event.type.startsWith('dispute.')) {
       const result = await gateway.retrievePayment(event.providerPaymentId);
       if (result) {
         const lookup = result.paymentId ? await repo.findPaymentById(result.paymentId) : await repo.findPaymentByProviderId(event.providerPaymentId);
