@@ -10,7 +10,7 @@ import { visibleSections } from '../../layout/navigation';
 
 vi.mock('../../api/lifecycle', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/lifecycle')>();
-  return { ...original, listDataRequests: vi.fn(), getDataRequest: vi.fn(), createDataRequest: vi.fn(), updateDataRequest: vi.fn(), extendDataRequest: vi.fn() };
+  return { ...original, listDataRequests: vi.fn(), getDataRequest: vi.fn(), createDataRequest: vi.fn(), updateDataRequest: vi.fn(), extendDataRequest: vi.fn(), downloadPatientRecord: vi.fn() };
 });
 
 const row = (over: Partial<lifecycleApi.DataRequest> = {}): lifecycleApi.DataRequest => ({
@@ -96,5 +96,31 @@ describe('<DataRequests>', () => {
     render();
     expect(await screen.findByText('سارة علي · P-0007')).toBeInTheDocument();
     expect(screen.queryByText(/Sara Ali/)).toBeNull();
+  });
+
+  /** Audit CLN-11: an access request that names a patient offers the whole record; no other request does. */
+  it('offers the patient record for an access request that names a patient, and downloads it', async () => {
+    const saved = vi.fn();
+    URL.createObjectURL = vi.fn(() => 'blob:record');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(saved);
+    vi.mocked(lifecycleApi.getDataRequest).mockResolvedValue(row({ patient_id: 'p1', patient_name: 'Sara Ali', patient_file_number: 'P-0007', requester_name: null }));
+    vi.mocked(lifecycleApi.downloadPatientRecord).mockResolvedValue(new Blob(['archive']));
+    render();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'View' }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Download the patient record' }));
+    await waitFor(() => expect(lifecycleApi.downloadPatientRecord).toHaveBeenCalledWith('r1'));
+    await waitFor(() => expect(saved).toHaveBeenCalled());
+    click.mockRestore();
+  });
+
+  it('offers no record download without a named patient or for another kind of request', async () => {
+    vi.mocked(lifecycleApi.getDataRequest).mockResolvedValue(row());
+    render();
+    await userEvent.click((await screen.findAllByRole('button', { name: 'View' }))[0]);
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('button', { name: 'Refuse' });
+    expect(within(dialog).queryByRole('button', { name: 'Download the patient record' })).toBeNull();
   });
 });

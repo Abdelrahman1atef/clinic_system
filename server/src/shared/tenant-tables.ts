@@ -86,7 +86,7 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   EInvoiceDocument: ['xml', 'cleared_xml'],
 };
 
-type ModelName = string;
+export type ModelName = string;
 
 const models = (): readonly Prisma.DMMF.Model[] => Prisma.dmmf.datamodel.models;
 

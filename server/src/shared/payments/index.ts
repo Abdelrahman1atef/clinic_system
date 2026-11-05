@@ -1,7 +1,7 @@
 import { env } from '../../config/env';
 import { AppError } from '../errors';
 import { timedCall } from '../log/outbound';
-import type { PaymentGateway } from './gateway';
+import { GATEWAY_TIMEOUT_MS, type PaymentGateway } from './gateway';
 import { sandboxGateway } from './sandbox';
 
 /**
@@ -18,18 +18,41 @@ const noneGateway: PaymentGateway = {
   createCardSetup: async () => unavailable(),
   chargeToken: async () => unavailable(),
   retrievePayment: async () => null,
+  findByReference: async () => null,
   refund: async () => unavailable(),
   verifySignature: () => false,
   parseEvent: () => unavailable(),
 };
 
+/**
+ * Audit FIN-10: a call that has not answered within `GATEWAY_TIMEOUT_MS` is abandoned (the driver's request may still finish - every money call carries an
+ * idempotency key) and surfaces as an error, which every caller already reads as "outcome unknown": the payment stays pending and is resumed, never repeated.
+ */
+export const bounded = <T>(operation: string, run: () => Promise<T>, ms: number = GATEWAY_TIMEOUT_MS): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Payment gateway ${operation} timed out after ${ms} ms`)), ms);
+    run().then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+
+const call = <T>(operation: string, run: () => Promise<T>): Promise<T> => timedCall('payment_gateway', operation, () => bounded(operation, run));
+
 const timed = (driver: PaymentGateway): PaymentGateway => ({
   name: driver.name,
-  createCheckout: (input) => timedCall('payment_gateway', 'create_checkout', () => driver.createCheckout(input)),
-  createCardSetup: (input) => timedCall('payment_gateway', 'create_card_setup', () => driver.createCardSetup(input)),
-  chargeToken: (input) => timedCall('payment_gateway', 'charge_token', () => driver.chargeToken(input)),
-  retrievePayment: (id) => timedCall('payment_gateway', 'retrieve_payment', () => driver.retrievePayment(id)),
-  refund: (input) => timedCall('payment_gateway', 'refund', () => driver.refund(input)),
+  createCheckout: (input) => call('create_checkout', () => driver.createCheckout(input)),
+  createCardSetup: (input) => call('create_card_setup', () => driver.createCardSetup(input)),
+  chargeToken: (input) => call('charge_token', () => driver.chargeToken(input)),
+  retrievePayment: (id) => call('retrieve_payment', () => driver.retrievePayment(id)),
+  findByReference: (paymentId) => call('find_by_reference', () => driver.findByReference(paymentId)),
+  refund: (input) => call('refund', () => driver.refund(input)),
   verifySignature: (raw, headers) => driver.verifySignature(raw, headers),
   parseEvent: (raw) => driver.parseEvent(raw),
 });

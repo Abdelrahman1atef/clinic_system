@@ -42,6 +42,8 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   { methods: WRITES, pattern: /^\/domains(\/|$)/, why: 'custom domains' },
   { methods: WRITES, pattern: /^\/organization\/address(\/|$)/, why: 'clinic address' },
   { methods: WRITES, pattern: /^\/data-requests(\/|$)/, why: 'data requests' },
+  // Audit CLN-11: a patient's whole record leaves only through the clinic's own people.
+  { methods: null, pattern: /^\/data-requests\/[^/]+\/record$/, why: 'a patient\'s full record' },
   { methods: null, pattern: /^\/auth\/(memberships|switch|choose)(\/|$)/, why: 'memberships and clinic switching' },
   // 053 phase 1b (RX17, RX18, RX22): nor send one to the patient (`/prescriptions/:id/send`, covered above), nor keep sets.
   { methods: WRITES, pattern: /^\/prescription-sets(\/|$)/, why: 'prescriptions' },

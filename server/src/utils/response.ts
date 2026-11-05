@@ -176,5 +176,10 @@ export const fileResponse = (
     logger.error('file stream error', { error: (err as Error).message });
     res.destroy(err);
   });
+  // A client that aborts a download must not leave the source open: `pipe` does not destroy it, and a source that owns a temporary file (the patient record,
+  // the tenant export) removes that file only when it closes (CLN-11 review).
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
   stream.pipe(res);
 };
