@@ -16,6 +16,7 @@ router.get('/', requirePermission('data_requests', 'read'), validateList, valida
 router.post('/', requirePermission('data_requests', 'write'), validateCreate, validateRequest, controller.create);
 router.get('/:id', requirePermission('data_requests', 'read'), validateId, validateRequest, controller.get);
 router.patch('/:id', requirePermission('data_requests', 'write'), validateUpdate, validateRequest, controller.update);
+router.get('/:id/record', requirePermission('data_requests', 'write'), validateId, validateRequest, controller.record);
 router.post('/:id/extend', requirePermission('data_requests', 'write'), validateExtend, validateRequest, controller.extend);
 
 export default router;

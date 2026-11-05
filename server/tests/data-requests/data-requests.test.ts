@@ -7,6 +7,7 @@ import { outbox } from '../../src/shared/mailer';
 import { bustStatus } from '../../src/shared/tenant-status';
 import * as dataRequestService from '../../src/modules/data-request/data-request.service';
 import * as notificationService from '../../src/modules/notification/notification.service';
+import { dateInZone } from '../../src/shared/time';
 
 /**
  * 034 (T014; MVP v1.30 §25 L11): the register of data-subject requests — Owners and Admins, due in 30 days, one
@@ -21,6 +22,14 @@ let doctorToken: string;
 let patientId: string;
 
 const isoDay = (at: Date) => at.toISOString().slice(0, 10);
+/**
+ * The clinic's own calendar day (its time zone) as a UTC-midnight date, `offset` days away - what the service counts "days left" from. The UTC day is not
+ * the same for a few hours every night (Riyadh is UTC+3), so a test that counts days must start from this one, not from `new Date()` (CLN-11 review).
+ */
+const clinicDay = async (offset = 0) => {
+  const { timezone } = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { timezone: true } });
+  return new Date(new Date(`${dateInZone(new Date(), timezone)}T00:00:00.000Z`).getTime() + offset * DAY);
+};
 
 beforeAll(async () => {
   await resetDb();
@@ -44,7 +53,7 @@ describe('recording', () => {
   });
 
   it('records a request for a patient, due 30 days after receipt, erasing nothing', async () => {
-    const received = new Date(Date.now() - 2 * DAY);
+    const received = await clinicDay(-2);
     const res = await request(app).post(API).set(bearer(adminToken)).send({ patient_id: patientId, type: 'erasure', channel: 'email', received_at: isoDay(received) });
     expect(res.status).toBe(201);
     expect(res.body.data).toMatchObject({ status: 'received', patient_file_number: 'P-0007', patient_name: 'Sara Ali', retention_note: true, can_extend: true, overdue: false, days_left: 28 });
@@ -60,15 +69,15 @@ describe('recording', () => {
   });
 
   it('needs a requester when there is no patient, and refuses a future receipt date', async () => {
-    expect((await request(app).post(API).set(bearer(ownerToken)).send({ type: 'access', channel: 'phone', received_at: isoDay(new Date()) })).status).toBe(400);
+    expect((await request(app).post(API).set(bearer(ownerToken)).send({ type: 'access', channel: 'phone', received_at: isoDay(await clinicDay()) })).status).toBe(400);
     expect((await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'A visitor', type: 'access', channel: 'phone', received_at: isoDay(new Date(Date.now() + 3 * DAY)) })).status).toBe(400);
-    expect((await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'A visitor', type: 'access', channel: 'phone', received_at: isoDay(new Date()) })).status).toBe(201);
+    expect((await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'A visitor', type: 'access', channel: 'phone', received_at: isoDay(await clinicDay()) })).status).toBe(201);
   });
 
   it('stays open while the clinic is suspended', async () => {
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'suspended' } });
     await bustStatus(ctx.organizationId);
-    expect((await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'Late caller', type: 'objection', channel: 'letter', received_at: isoDay(new Date()) })).status).toBe(201);
+    expect((await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'Late caller', type: 'objection', channel: 'letter', received_at: isoDay(await clinicDay()) })).status).toBe(201);
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'active' } });
     await bustStatus(ctx.organizationId);
   });
@@ -77,7 +86,7 @@ describe('recording', () => {
 describe('working a request', () => {
   let id: string;
   beforeAll(async () => {
-    id = (await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'R. Caller', type: 'access', channel: 'in_person', received_at: isoDay(new Date()) })).body.data.id;
+    id = (await request(app).post(API).set(bearer(ownerToken)).send({ requester_name: 'R. Caller', type: 'access', channel: 'in_person', received_at: isoDay(await clinicDay()) })).body.data.id;
   });
 
   it('extends once, by 30 days, with a reason', async () => {
