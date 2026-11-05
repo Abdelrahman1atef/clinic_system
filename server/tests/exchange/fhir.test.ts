@@ -169,7 +169,7 @@ describe('clinical-exchange toFhirBundle (FR-088, R29)', () => {
   it('moves every date of an anonymised export by the same number of days and tags the bundle as pseudonymised', () => {
     const bundle = toFhirBundle({ ...input({ anonymise: true }), dateShiftDays: 10 });
     const resources = bundle.entry.map((e: { resource: any }) => e.resource);
-    expect(bundle.meta.security[0]).toMatchObject({ code: 'PSEUDED' });
+    expect(bundle.meta?.security?.[0]).toMatchObject({ code: 'PSEUDED' });
     expect(resources.find((r: any) => r.id === 'condition-cond-1').onsetDateTime).toBe('2026-01-25T00:00:00.000Z');
     expect(resources.find((r: any) => r.id === 'procedure-proc-1').performedDateTime).toBe('2026-01-30T00:00:00.000Z');
     const exam = resources.find((r: any) => r.resourceType === 'Observation' && r.code?.coding?.[0]?.code === '86603-8');

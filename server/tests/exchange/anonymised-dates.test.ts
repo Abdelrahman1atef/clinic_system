@@ -22,7 +22,9 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     ctx = await seedOrgBranchAdmin();
     ownerToken = await loginAs(app);
     patientId = (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-ANON-1', first_name: 'Dates', last_name: 'Shift', phone: '+966500009901' } })).id;
-    const chart = await request(app).get(`/api/v1/patients/${patientId}/dental-chart`).set(bearer(ownerToken));
+    // a patient made directly has no chart yet: GET answers 404 until one is created
+    const chart = await request(app).post(`/api/v1/patients/${patientId}/dental-chart`).set(bearer(ownerToken)).send({ chart_type: 'adult' });
+    expect(chart.status).toBe(201);
     const teeth = await request(app).get(`/api/v1/dental-charts/${chart.body.data.id}/teeth`).set(bearer(ownerToken));
     const toothId = (n: number) => teeth.body.data.find((t: { tooth_number: number }) => t.tooth_number === n).id as string;
     for (const [tooth, at] of [[3, FIRST], [8, SECOND]] as const) {
