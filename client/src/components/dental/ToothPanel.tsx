@@ -8,7 +8,7 @@ import { TEETH, toothLabel, type LabelMode } from './teeth';
 import { conditionText, orthoTexts, workLabel } from './chartText';
 import { MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS } from './rules';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { namePair } from '../../utils/names';
+import { namePair, personNames } from '../../utils/names';
 import {
   Alert, Badge, Button, Checkbox, DetailCard, Popover, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow,
   useToast,
@@ -369,6 +369,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                   <TableHeaderCell>{t('dental.condition_dialog.severity')}</TableHeaderCell>
                   <TableHeaderCell>{t('common.status')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.tooth_panel.diagnosed')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.tooth_panel.recorded_by')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
                   {(canWrite || onTreat) && (
                     <TableHeaderCell align="end">
@@ -397,6 +398,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                       )}
                     </TableCell>
                     <TableCell>{dateFmt(c.diagnosed_at)}</TableCell>
+                    <TableCell>{c.recorder ? personNames(c.recorder, i18n.language).primary : '—'}</TableCell>
                     <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
                     {(canWrite || onTreat) && (
                       <TableCell align="end">
