@@ -108,7 +108,8 @@ describe('waiting room: tickets and who checked in (rules 24–25)', () => {
     const appointments = [];
     for (let i = 0; i < 20; i += 1) appointments.push(await booked({ branchId: branch.id }));
     const answers = await Promise.all(appointments.map((a) => post(ctx.receptionist.token, `appointments/${a.id}/check-in`)));
-    expect(answers.every((r) => r.status === 200)).toBe(true);
+    // The statuses and messages are the assertion, so a refusal (e.g. a 500 from an exhausted connection pool) shows what it was.
+    expect(answers.map((r) => ({ status: r.status, message: r.status === 200 ? undefined : r.body?.message }))).toEqual(Array.from({ length: 20 }, () => ({ status: 200, message: undefined })));
     const tickets = (await Promise.all(appointments.map((a) => ticketOf(a.id)))).sort((x, y) => (x ?? 0) - (y ?? 0));
     expect(tickets).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
   });

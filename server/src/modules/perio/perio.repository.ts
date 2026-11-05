@@ -26,18 +26,18 @@ const scoped = (organization_id: string): Prisma.PerioExamWhereInput => ({
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
 
-export const findEncounter = (id: string, organization_id: string) =>
-  prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, patient_id: true, status: true } });
+export const findEncounter = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.encounter.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, patient_id: true, status: true } });
 
-export const findUser = (id: string, organization_id: string) =>
-  prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true } });
+export const findUser = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true } });
 
 export const findOrganizationTimezone = (id: string) =>
   prisma.organization.findUnique({ where: { id }, select: { timezone: true } });
 
 /** 021 US11 (FR-071): the patient's date of birth, for the grade's bone-loss/age ratio. */
-export const findPatientDob = (id: string, organization_id: string) =>
-  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { date_of_birth: true } });
+export const findPatientDob = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.patient.findFirst({ where: { id, branch: { organization_id } }, select: { date_of_birth: true } });
 
 export const findById = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
   tx.perioExam.findFirst({ where: { id, ...scoped(organization_id) }, include: EXAM_INCLUDE });
