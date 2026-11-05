@@ -73,12 +73,26 @@ export const update = (id: string, organization_id: string, data: Prisma.DataSub
 
 type RecordDelegate = { findMany: (args: object) => Promise<Record<string, unknown>[]> };
 
-/** The rows of one table whose `column` is among `ids`, only the given columns; the clinic's row-level security bounds it to the clinic's own rows. */
-export const patientRecordRows = async (model: ModelName, column: string, ids: readonly string[], columns: readonly string[]): Promise<Record<string, unknown>[]> => {
+/** The most rows one table's query may return for a record. Reaching it is an error: a legal record must never be short without saying so. */
+export const RECORD_ROW_LIMIT = 100_000;
+
+/**
+ * The rows of one table whose `column` is among `ids`, only the given columns; the clinic's row-level security bounds it to the clinic's own rows. A query that returns
+ * exactly `limit` rows may have been cut off, so it throws instead of handing back a record that only looks complete (CLN-11 review).
+ */
+export const patientRecordRows = async (
+  model: ModelName,
+  column: string,
+  ids: readonly string[],
+  columns: readonly string[],
+  limit: number = RECORD_ROW_LIMIT
+): Promise<Record<string, unknown>[]> => {
   const found = (prisma as unknown as Record<string, RecordDelegate | undefined>)[delegateOf(model)];
   if (!found || typeof found.findMany !== 'function') throw new Error(`data-request: no Prisma delegate for ${model}`);
   const select = Object.fromEntries(columns.map((c) => [c, true]));
-  return found.findMany({ where: { [column]: { in: [...ids] } }, select, take: 100_000 });
+  const rows = await found.findMany({ where: { [column]: { in: [...ids] } }, select, take: limit });
+  if (rows.length >= limit) throw new Error(`data-request: ${model} reached the record's row limit of ${limit} - the record would be incomplete`);
+  return rows;
 };
 
 /** A patient's number, for the file name of the record. */

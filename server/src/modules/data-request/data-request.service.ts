@@ -8,7 +8,7 @@ import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
 import * as repo from './data-request.repository';
-import { buildPatientRecord } from './data-request.record';
+import { buildPatientRecord, sweepRecordFolders } from './data-request.record';
 
 /**
  * 034 (MVP v1.30 §25 L11): PDPL data-subject requests — recorded by Owners and Admins, due 30 days after receipt,
@@ -243,6 +243,8 @@ export const remind = async (now: Date): Promise<Record<string, number>> => {
 };
 
 registerLifecycleStep('data-requests', remind);
+// CLN-11 review: a crash can leave a patient's unencrypted record in the temp folder - the daily run removes any older than an hour.
+registerLifecycleStep('patient-record-folders', async (now) => ({ removed: await sweepRecordFolders(now) }));
 
 /**
  * Audit CLN-11 - `GET /data-requests/:id/record`: the whole record of the patient an ACCESS request names, as a download (audited as an export of the request). Only an

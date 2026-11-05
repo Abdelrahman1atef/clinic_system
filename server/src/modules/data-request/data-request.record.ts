@@ -41,10 +41,41 @@ export interface RecordArchive {
 /** The ids of a table's rows, for the tables that point at it. */
 const idsOf = (rows: Record<string, unknown>[]): string[] => rows.map((r) => r.id).filter((id): id is string => typeof id === 'string');
 
+const FOLDER_PREFIX = 'clinic-patient-record-';
+const STALE_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * A crash (or a kill) between the build and the end of the download can leave an unencrypted copy of a patient's record in the OS temp folder: this removes every
+ * `clinic-patient-record-*` folder older than an hour. It runs before each build and as a daily lifecycle step (CLN-11 review). Returns how many it removed.
+ */
+export const sweepRecordFolders = async (now: Date = new Date(), olderThanMs: number = STALE_AFTER_MS, dir: string = os.tmpdir()): Promise<number> => {
+  let removed = 0;
+  let names: string[] = [];
+  try {
+    names = await fs.promises.readdir(dir);
+  } catch {
+    return 0;
+  }
+  for (const name of names) {
+    if (!name.startsWith(FOLDER_PREFIX)) continue;
+    const folder = path.join(dir, name);
+    try {
+      const stat = await fs.promises.stat(folder);
+      if (!stat.isDirectory() || now.getTime() - stat.mtimeMs < olderThanMs) continue;
+      await fs.promises.rm(folder, { recursive: true, force: true });
+      removed += 1;
+    } catch {
+      // gone already, or not ours to remove: the next sweep tries again
+    }
+  }
+  return removed;
+};
+
 export const buildPatientRecord = async (organization_id: string, patient_id: string, fileLabel: string): Promise<RecordArchive> => {
+  await sweepRecordFolders();
   const plan = recordPlan();
   const generatedAt = new Date().toISOString();
-  const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'clinic-patient-record-'));
+  const workDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), FOLDER_PREFIX));
   const archivePath = path.join(workDir, 'record.tar.gz');
   const cleanup = () => fs.promises.rm(workDir, { recursive: true, force: true }).catch(() => undefined);
   try {

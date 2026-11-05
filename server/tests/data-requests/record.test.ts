@@ -1,5 +1,7 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { PassThrough } from 'stream';
 import zlib from 'zlib';
 import request from 'supertest';
 import app from '../../src/app';
@@ -8,7 +10,11 @@ import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, type SeededCo
 import { readTar } from '../setup/tar-reader';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { recordPlan } from '../../src/shared/patient-record';
-import { NOT_EXPORTED } from '../../src/shared/tenant-tables';
+import { NOT_EXPORTED, exportedColumns } from '../../src/shared/tenant-tables';
+import { runAsOrganization } from '../../src/shared/request-context';
+import { fileResponse } from '../../src/utils/response';
+import { buildPatientRecord, sweepRecordFolders } from '../../src/modules/data-request/data-request.record';
+import * as dataRequestRepository from '../../src/modules/data-request/data-request.repository';
 
 /**
  * Audit CLN-11 (PDPL access request): `GET /data-requests/:id/record` gives the whole record of the patient an access request names - found from the schema, one
@@ -121,5 +127,58 @@ describe('GET /data-requests/:id/record', () => {
 
   it('is refused to a doctor', async () => {
     expect((await download(requestId, doctorToken)).status).toBe(403);
+  });
+
+  describe('the temporary copy (CLN-11 review)', () => {
+    const FOLDER = 'clinic-patient-record-';
+    const folders = () => fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith(FOLDER));
+    const goneSoon = async (folder: string) => {
+      for (let i = 0; i < 100; i += 1) {
+        if (!fs.existsSync(path.join(os.tmpdir(), folder))) return true;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return false;
+    };
+
+    it('is removed when the client aborts the download: the response closing destroys the source', async () => {
+      const before = new Set(folders());
+      const archive = await runAsOrganization(ctx.organizationId, () => buildPatientRecord(ctx.organizationId, patientId, 'P-REC-1'));
+      const made = folders().filter((name) => !before.has(name));
+      expect(made).toHaveLength(1);
+      // a response nobody reads: the client goes away after the headers
+      const res = Object.assign(new PassThrough({ highWaterMark: 16 }), { setHeader: () => undefined });
+      fileResponse(res as never, { stream: archive.stream, size: archive.size, mimeType: 'application/gzip', fileName: archive.fileName });
+      res.destroy();
+      expect(await goneSoon(made[0])).toBe(true);
+      expect(archive.stream.destroyed).toBe(true);
+    });
+
+    it('is removed after a download that finishes', async () => {
+      const before = new Set(folders());
+      expect((await download(requestId)).status).toBe(200);
+      expect(await goneSoon(folders().find((name) => !before.has(name)) ?? 'none')).toBe(true);
+      expect(folders().filter((name) => !before.has(name))).toEqual([]);
+    });
+
+    it('is swept when it is more than an hour old (a crash leaves it behind) and not before', async () => {
+      const old = fs.mkdtempSync(path.join(os.tmpdir(), FOLDER));
+      const recent = fs.mkdtempSync(path.join(os.tmpdir(), FOLDER));
+      const past = new Date(Date.now() - 2 * 60 * 60 * 1000);
+      fs.utimesSync(old, past, past);
+      try {
+        expect(await sweepRecordFolders()).toBeGreaterThanOrEqual(1);
+        expect(fs.existsSync(old)).toBe(false);
+        expect(fs.existsSync(recent)).toBe(true);
+      } finally {
+        fs.rmSync(old, { recursive: true, force: true });
+        fs.rmSync(recent, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it('refuses a query that reaches the row limit instead of handing back a record that only looks complete', async () => {
+    const read = (limit: number) => runAsOrganization(ctx.organizationId, () => dataRequestRepository.patientRecordRows('Patient', 'id', [patientId], exportedColumns('Patient'), limit));
+    await expect(read(1)).rejects.toThrow(/row limit/);
+    expect(await read(2)).toHaveLength(1);
   });
 });
