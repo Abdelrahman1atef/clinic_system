@@ -133,6 +133,9 @@ export const createDataRequest = async (body: NewDataRequest): Promise<DataReque
 export const updateDataRequest = async (id: string, body: { status?: DataRequestStatus; decision_reason?: string | null; notes?: string | null }): Promise<DataRequest> =>
   (await api.patch<DataRequest>(`/data-requests/${id}`, body)).data;
 
+/** Audit CLN-11: the whole record of the patient an access request names, as the `.tar.gz` the server builds. */
+export const downloadPatientRecord = async (id: string): Promise<Blob> => (await api.get<Blob>(`/data-requests/${id}/record`, { responseType: 'blob' })).data;
+
 export const extendDataRequest = async (id: string, reason: string): Promise<DataRequest> => (await api.post<DataRequest>(`/data-requests/${id}/extend`, { reason })).data;
 
 // ---- address and domains (US5–US6, §25 L12–L17) ------------------------------------------------------------------------------
