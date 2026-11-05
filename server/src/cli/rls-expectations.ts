@@ -5,7 +5,7 @@
  * negative cases are tested without a broken database; `collectRlsProblems` reads the rows (it needs only what `clinic_app` itself may read).
  */
 import type { PrismaClient } from '@prisma/client';
-import { PLATFORM_ONLY_TABLES } from './db-roles';
+import { APPEND_ONLY_TABLES, PLATFORM_ONLY_TABLES } from './db-roles';
 
 export const TENANT_POLICY = 'tenant_isolation';
 export const BYPASS_POLICY = 'rls_bypass';
@@ -18,6 +18,8 @@ export const NON_OWNER_ROLES = ['clinic_app', 'clinic_bypass', BYPASS_GROUP_ROLE
 export const APP_ROLE_CLOSED_TABLES: readonly string[] = ['identities', ...PLATFORM_ONLY_TABLES];
 /** Tables the application role may read but never write (db-roles: REVOKE INSERT, UPDATE, DELETE, TRUNCATE). */
 export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = ['_prisma_migrations', 'permissions'];
+/** Tables the application role may read and append to but never change or delete from (db-roles: REVOKE UPDATE, DELETE - spec §17 rule 1). */
+export const APP_ROLE_APPEND_ONLY_TABLES: readonly string[] = [...APPEND_ONLY_TABLES];
 /** Privileges the application role has on no table at all (default privileges grant select, insert, update and delete only). */
 export const NEVER_GRANTED = ['TRUNCATE', 'REFERENCES', 'TRIGGER'] as const;
 
@@ -103,6 +105,13 @@ export const grantProblems = (rows: PrivilegeRow[]): string[] => {
     if (!row.select) problems.push(`${table}: the application role cannot read it`);
     const held = (['insert', 'update', 'delete'] as const).filter((p) => row[p]);
     if (held.length) problems.push(`${table}: the application role holds ${held.join(', ').toUpperCase()} (it may only read)`);
+  }
+  for (const table of APP_ROLE_APPEND_ONLY_TABLES) {
+    const row = byTable.get(table);
+    if (!row) continue;
+    if (!row.select || !row.insert) problems.push(`${table}: the application role cannot ${row.select ? 'append to' : 'read'} it`);
+    const held = (['update', 'delete'] as const).filter((p) => row[p]);
+    if (held.length) problems.push(`${table}: the application role holds ${held.join(', ').toUpperCase()} (it may only read and append)`);
   }
   for (const row of rows) {
     const held = NEVER_GRANTED.filter((p) => row[p.toLowerCase() as 'truncate' | 'references' | 'trigger']);

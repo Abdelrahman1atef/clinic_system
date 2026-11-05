@@ -97,3 +97,5 @@ DO $$ BEGIN IF to_regclass('public.restore_drills') IS NOT NULL THEN REVOKE ALL 
 DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$;
 -- B4: the permission catalogue is global - the application role reads it; only the boot sync (the bypass role) writes it.
 DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$;
+-- Spec §17 rule 1: the audit trail is append-only for the application role (the immutability trigger refuses UPDATE / DELETE too; keep in step with src/cli/db-roles.ts).
+DO $$ BEGIN IF to_regclass('public.audit_logs') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM clinic_app; END IF; END $$;

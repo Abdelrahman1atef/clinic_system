@@ -102,6 +102,7 @@ describe('grantProblems (C1-14)', () => {
     ...APP_ROLE_CLOSED_TABLES.map(closed),
     row('permissions', { insert: false, update: false, delete: false }),
     row('_prisma_migrations', { insert: false, update: false, delete: false }),
+    row('audit_logs', { update: false, delete: false }),
   ];
 
   it('accepts the privileges db-roles gives the application role', () => {
@@ -121,6 +122,18 @@ describe('grantProblems (C1-14)', () => {
       '_prisma_migrations: the application role cannot read it',
       'permissions: the application role holds INSERT, DELETE (it may only read)',
     ]);
+  });
+
+  it('refuses UPDATE or DELETE on the audit trail (spec §17 rule 1) and not being able to read or append to it', () => {
+    for (const patch of [{ update: true }, { delete: true }, { update: true, delete: true }]) {
+      const rows = intended().map((r) => (r.relname === 'audit_logs' ? { ...r, ...patch } : r));
+      const held = Object.keys(patch).map((p) => p.toUpperCase()).join(', ');
+      expect(grantProblems(rows)).toEqual([`audit_logs: the application role holds ${held} (it may only read and append)`]);
+    }
+    const unreadable = intended().map((r) => (r.relname === 'audit_logs' ? { ...r, select: false } : r));
+    expect(grantProblems(unreadable)).toEqual(['audit_logs: the application role cannot read it']);
+    const unwritable = intended().map((r) => (r.relname === 'audit_logs' ? { ...r, insert: false } : r));
+    expect(grantProblems(unwritable)).toEqual(['audit_logs: the application role cannot append to it']);
   });
 
   it('refuses TRUNCATE, REFERENCES or TRIGGER on any table (TRUNCATE would skip the audit log\'s immutability trigger)', () => {

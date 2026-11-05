@@ -71,6 +71,14 @@ export const PLATFORM_ONLY_TABLES = [
   'restore_drills'
 ] as const;
 
+/**
+ * Spec §17 rule 1 (audit C1-14 follow-up): audit entries are written and read, never changed. The immutability trigger refuses an UPDATE or a
+ * DELETE, and the application role no longer holds either privilege, so a statement that reached the table through a different door (a changed
+ * trigger, a replica role) is still refused by the grants. No code in `src/` updates or deletes an audit row; the foreign keys' SET NULL actions
+ * run as the table owner, not as the application role, so they do not need the grants (and the trigger refuses them as before).
+ */
+export const APPEND_ONLY_TABLES = ['audit_logs'] as const;
+
 const ensureRole = (role: string, attributes: string): string =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} ${attributes}; ELSE ALTER ROLE ${role} ${attributes}; END IF; END $$`;
 
@@ -101,6 +109,8 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     `DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
+    // The audit trail is append-only for the application role (spec §17 rule 1).
+    ...APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
   );
   return statements;
 };
