@@ -1,5 +1,6 @@
 import type { ReportLine } from './builders';
-import type { EInvoiceSeller } from '../api/einvoicing';
+import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
+import { formatMoney } from '../utils/money';
 import { dateLocale } from '../utils/date';
 
 type Translate = (key: string) => string;
@@ -38,3 +39,27 @@ export const sellerLines = (seller: EInvoiceSeller | null | undefined, issuedAt:
   if (issuedAt) lines.push({ label: t('reports.einvoice.issued_at'), value: issueTimeText(issuedAt, language) });
   return lines;
 };
+
+/** Annex 2: the buyer's name and national ID, printed only where the document carries them (private healthcare to a citizen). */
+export const buyerLines = (print: EInvoicePrint | null | undefined, t: Translate): ReportLine[] =>
+  print?.buyer ? [{ label: t('reports.einvoice.buyer_name'), value: print.buyer.name }, { label: t('reports.einvoice.buyer_id'), value: print.buyer.national_id }] : [];
+
+/** One tax rate of a document: the taxable amount and the VAT at that rate, and the reason when the rate is zero by exemption. */
+export interface VatRateRow {
+  rate: string;
+  taxable: string;
+  vat: string;
+  exemption: string | null;
+}
+
+/** Phase 1 has no signed breakdown: the whole record is one rate - taxable = total less VAT, at the invoice's rate (zero for a citizen). */
+export const phase1RateRows = (totalInclVat: string, vat: string, rate: string, citizenExempt: boolean): VatRateRow[] => [
+  { rate: citizenExempt ? '0.00' : Number(rate).toFixed(2), taxable: (Number(totalInclVat) - Number(vat)).toFixed(2), vat: Number(vat).toFixed(2), exemption: null },
+];
+
+/** The VAT-by-rate lines of a print (Annex 2: taxable amount and tax amount per rate), as report lines. */
+export const rateLines = (rows: VatRateRow[], currency: string, language: string, t: (key: string, options?: Record<string, unknown>) => string): ReportLine[] =>
+  rows.map((row) => ({
+    label: t('reports.einvoice.rate_row', { rate: row.rate }),
+    value: `${t('reports.einvoice.taxable_amount')} ${formatMoney(row.taxable, currency, language)} / ${t('reports.einvoice.vat_amount')} ${formatMoney(row.vat, currency, language)}${row.exemption ? ` (${row.exemption})` : ''}`,
+  }));
