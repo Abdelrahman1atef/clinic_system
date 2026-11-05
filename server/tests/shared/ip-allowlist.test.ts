@@ -1,3 +1,4 @@
+import net from 'net';
 import { parseAllowlist } from '../../src/shared/ip-allowlist';
 
 /** 027 T011: the platform allowed-address list. */
@@ -68,6 +69,26 @@ describe('parseAllowlist', () => {
     for (const wide of ['10.0.0.0/7', '172.16.0.0/11', '192.168.0.0/15', '127.0.0.0/7', 'fc00::/6', '8.0.0.0/7']) {
       expect(() => parseAllowlist(wide)).toThrow(/too wide/);
     }
+  });
+
+  // Audit T2-6 (planner's addition): ::ffff:0:0/96 is a /96 - long enough for the width rule - and still admits every IPv4 client.
+  it('Node\'s BlockList really matches an IPv4 client against a range inside ::ffff:0:0/96 (why mapped ranges are refused)', () => {
+    const blocks = new net.BlockList();
+    blocks.addSubnet('::ffff:0:0', 96, 'ipv6');
+    expect(blocks.check('1.2.3.4', 'ipv4')).toBe(true);
+    expect(blocks.check('::ffff:1.2.3.4', 'ipv6')).toBe(true);
+  });
+
+  it('refuses an IPv4-mapped IPv6 range in any form, and any IPv6 range that overlaps the mapped block', () => {
+    for (const mapped of ['::ffff:0:0/96', '::ffff:8.0.0.0/104', '::ffff:0808:0000/112', '0:0:0:0:0:ffff:0:0/96', '::ffff:203.0.113.0/120', '::/64', '::/49', '::ffff:0:0/80']) {
+      expect(() => parseAllowlist(mapped)).toThrow(/IPv4-mapped IPv6 range.*IPv4 form/);
+    }
+    // the same networks written in IPv4 are the way to say it
+    expect(() => parseAllowlist('203.0.113.0/24')).not.toThrow();
+    expect(parseAllowlist('203.0.113.0/24').isAllowed('::ffff:203.0.113.9')).toBe(true);
+    // a single mapped address is just that IPv4 address; neighbouring IPv6 ranges stay allowed
+    expect(() => parseAllowlist('::ffff:203.0.113.7')).not.toThrow();
+    expect(() => parseAllowlist('2001:db8::/48 fc00::/7 ::1/128 ::2/128')).not.toThrow();
   });
 
   it('names the rule in the start-up error so an operator knows what to change', () => {

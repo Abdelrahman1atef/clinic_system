@@ -6,7 +6,9 @@ import net from 'net';
  * API agree. A range that is too wide would admit a large part of the internet and is refused at start-up (audit T2-6): a PUBLIC
  * range must be `/16` or longer for IPv4 and `/48` or longer for IPv6 - a mistyped `/8` or `/2` no longer opens the console to millions
  * of addresses. A range entirely inside a private or loopback block (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, fc00::/7,
- * ::1/128) may be as wide as that block - an internal network or a test stack lists it whole. A single address is always fine.
+ * ::1/128) may be as wide as that block - an internal network or a test stack lists it whole. A single address is always fine. An IPv6 range
+ * that overlaps the IPv4-mapped block (`::ffff:0:0/96`, e.g. `::ffff:8.0.0.0/104`) is refused whatever its prefix, because Node's BlockList
+ * matches an IPv4 client against it - write the IPv4 form (for example `203.0.113.0/24`) instead.
  */
 export interface IpAllowlist {
   /** True when the list is empty (nothing configured). */
@@ -38,6 +40,32 @@ const minPrefixFor = (address: string, prefix: number, type: 'ipv4' | 'ipv6'): n
   return MIN_PUBLIC_PREFIX[type];
 };
 
+/** An IPv6 address as one 128-bit number (accepts `::` compression and a trailing dotted IPv4 part). */
+const ipv6ToBigInt = (address: string): bigint => {
+  let text = address.toLowerCase();
+  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dotted) {
+    const [a, b, c, d] = dotted.slice(1).map(Number);
+    text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const [head, tail] = text.split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail !== undefined && tail !== '' ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return groups.reduce((value, group) => (value << 16n) | BigInt(`0x${group || '0'}`), 0n);
+};
+
+/** The IPv4-mapped block `::ffff:0:0/96`: Node's BlockList matches an IPv4 client against a range inside it (checked in tests/shared/ip-allowlist.test.ts). */
+const MAPPED_BASE = 0xffffn << 32n;
+const MAPPED_END = MAPPED_BASE + (1n << 32n) - 1n;
+
+/** True when an IPv6 range [address/prefix] overlaps the IPv4-mapped block - it would then admit IPv4 clients, however long its prefix. */
+const overlapsMapped = (address: string, prefix: number): boolean => {
+  const size = 1n << BigInt(128 - prefix);
+  const base = (ipv6ToBigInt(address) / size) * size;
+  return base <= MAPPED_END && base + size - 1n >= MAPPED_BASE;
+};
+
 const toMapped4 = (ip: string): string => {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
   return mapped ? mapped[1] : ip;
@@ -60,6 +88,11 @@ export const parseAllowlist = (raw: string | undefined): IpAllowlist => {
       throw new Error(`PLATFORM_ALLOWED_IPS: "${entry}" has an invalid prefix length`);
     }
     const prefix = Number(prefixText);
+    // Audit T2-6: an IPv6 range that overlaps `::ffff:0:0/96` is matched by IPv4 clients too (`::ffff:0:0/96` itself is a /96, long enough for the width rule,
+    // yet admits every IPv4 address) - write the IPv4 form of what is meant.
+    if (type === 'ipv6' && overlapsMapped(address, prefix)) {
+      throw new Error(`PLATFORM_ALLOWED_IPS: "${entry}" is an IPv4-mapped IPv6 range (it would match IPv4 clients) - write the IPv4 form, for example 203.0.113.0/24`);
+    }
     const minimum = minPrefixFor(address, prefix, type);
     if (prefix < minimum) {
       throw new Error(
