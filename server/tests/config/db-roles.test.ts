@@ -1,8 +1,8 @@
 import { PrismaClient } from '@prisma/client';
 import fs from 'fs';
 import path from 'path';
-import { APPEND_ONLY_TABLES, BYPASS_GROUP, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
-import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
+import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_TABLES, BYPASS_GROUP, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
+import { TEST_APP_DATABASE_URL, TEST_BYPASS_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin } from '../setup/auth';
 
@@ -108,7 +108,7 @@ describe('platform-only tables are closed to the application role', () => {
 });
 
 // Spec §17 rule 1 (audit C1-14 follow-up): the audit trail is append-only for the application role - by privilege, not only by the trigger.
-describe('the audit trail is append-only for the application role', () => {
+describe('the audit trails are append-only for the application and bypass roles', () => {
   const owner = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
   const app = new PrismaClient({ datasourceUrl: TEST_APP_DATABASE_URL });
   afterAll(async () => {
@@ -125,14 +125,48 @@ describe('the audit trail is append-only for the application role', () => {
     for (const privilege of ['UPDATE', 'DELETE', 'TRUNCATE']) expect(await has(table, privilege, 'clinic_app')).toBe(false);
   });
 
-  it('both ways of running the role script (the statements and prisma/roles.sql) take UPDATE and DELETE back after the blanket grant', () => {
+  it.each([...BYPASS_APPEND_ONLY_TABLES])('clinic_bypass reads and appends to %s but holds neither UPDATE nor DELETE (both audit trails have immutability triggers)', async (table) => {
+    expect(await has(table, 'SELECT', 'clinic_bypass')).toBe(true);
+    expect(await has(table, 'INSERT', 'clinic_bypass')).toBe(true);
+    for (const privilege of ['UPDATE', 'DELETE']) expect(await has(table, privilege, 'clinic_bypass')).toBe(false);
+  });
+
+  it('platform_audit_logs stays closed to the application role altogether', async () => {
+    for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) expect(await has('platform_audit_logs', privilege, 'clinic_app')).toBe(false);
+  });
+
+  it('both ways of running the role script (the statements and prisma/roles.sql) take UPDATE and DELETE back after the blanket grant, for both roles', () => {
     const statements = roleStatements({ app: 'a', bypass: 'b' });
     const blanket = statements.findIndex((s) => s.startsWith('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES'));
-    const revoke = statements.findIndex((s) => s.includes('REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM clinic_app'));
-    expect(blanket).toBeGreaterThan(-1);
-    expect(revoke).toBeGreaterThan(blanket);
     const sql = fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8');
-    expect(sql.indexOf('REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM clinic_app')).toBeGreaterThan(sql.indexOf('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES'));
+    const revokes = [
+      'REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM clinic_app',
+      'REVOKE UPDATE, DELETE ON TABLE public.audit_logs FROM clinic_bypass',
+      'REVOKE UPDATE, DELETE ON TABLE public.platform_audit_logs FROM clinic_bypass',
+    ];
+    expect(blanket).toBeGreaterThan(-1);
+    for (const revoke of revokes) {
+      expect(statements.findIndex((s) => s.includes(revoke))).toBeGreaterThan(blanket);
+      expect(sql.indexOf(revoke)).toBeGreaterThan(sql.indexOf('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES'));
+    }
+  });
+
+  it('the audited role is refused by the privilege on both audit trails, and the operator trail still takes inserts', async () => {
+    const bypass = new PrismaClient({ datasourceUrl: TEST_BYPASS_DATABASE_URL });
+    try {
+      for (const sql of [
+        'UPDATE audit_logs SET description = description WHERE false',
+        'DELETE FROM audit_logs WHERE false',
+        'UPDATE platform_audit_logs SET action = action WHERE false',
+        'DELETE FROM platform_audit_logs WHERE false',
+      ]) {
+        await expect(bypass.$executeRawUnsafe(sql)).rejects.toThrow(/permission denied for table (platform_)?audit_logs/);
+      }
+      const written = await bypass.$executeRawUnsafe(`INSERT INTO platform_audit_logs (id, action, outcome) VALUES (gen_random_uuid(), 'test.grants', 'success')`);
+      expect(written).toBe(1);
+    } finally {
+      await bypass.$disconnect();
+    }
   });
 
   it('the application role is refused by the privilege (not the trigger) and a foreign key\'s SET NULL does not depend on the grant', async () => {

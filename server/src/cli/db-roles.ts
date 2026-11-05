@@ -78,6 +78,12 @@ export const PLATFORM_ONLY_TABLES = [
  * run as the table owner, not as the application role, so they do not need the grants (and the trigger refuses them as before).
  */
 export const APPEND_ONLY_TABLES = ['audit_logs'] as const;
+/**
+ * The audited cross-organisation role is held to the same rule on both audit trails (the clinic's and the operator's, spec §17 rule 8): both
+ * tables have immutability triggers, so no UPDATE or DELETE can succeed for any role today, nothing depends on these privileges, and no code in
+ * `src/` or `scripts/` updates or deletes a row of either. SELECT and INSERT stay.
+ */
+export const BYPASS_APPEND_ONLY_TABLES = ['audit_logs', 'platform_audit_logs'] as const;
 
 const ensureRole = (role: string, attributes: string): string =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} ${attributes}; ELSE ALTER ROLE ${role} ${attributes}; END IF; END $$`;
@@ -111,6 +117,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
     // The audit trail is append-only for the application role (spec §17 rule 1).
     ...APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
+    ...BYPASS_APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_bypass; END IF; END $$`),
   );
   return statements;
 };
