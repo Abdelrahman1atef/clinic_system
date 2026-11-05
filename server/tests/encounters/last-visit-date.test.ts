@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
+import { asOrg, seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling';
 import * as repo from '../../src/modules/encounter/encounter.repository';
 
@@ -29,14 +29,16 @@ describe('the patient\'s last visit date only moves forward (audit G12)', () => 
   afterAll(disconnectDb);
 
   it('sets the date when there is none, moves it to a newer visit, and leaves it alone for an older one', async () => {
+    // The repository runs under the clinic's row-level security, as in a request: the organisation is the caller's context.
+    const setLast = (date: Date) => asOrg(ctx.organizationId, () => repo.setPatientLastVisit(patientId, date));
     await prisma.patient.update({ where: { id: patientId }, data: { last_visit_date: null } });
-    await repo.setPatientLastVisit(patientId, day('2026-03-10'));
+    await setLast(day('2026-03-10'));
     expect(await lastVisit()).toEqual(day('2026-03-10'));
-    await repo.setPatientLastVisit(patientId, day('2026-05-02'));
+    await setLast(day('2026-05-02'));
     expect(await lastVisit()).toEqual(day('2026-05-02'));
-    await repo.setPatientLastVisit(patientId, day('2026-04-01')); // an older visit, completed again
+    await setLast(day('2026-04-01')); // an older visit, completed again
     expect(await lastVisit()).toEqual(day('2026-05-02'));
-    await repo.setPatientLastVisit(patientId, day('2026-05-02')); // the same day: nothing to change
+    await setLast(day('2026-05-02')); // the same day: nothing to change
     expect(await lastVisit()).toEqual(day('2026-05-02'));
   });
 
