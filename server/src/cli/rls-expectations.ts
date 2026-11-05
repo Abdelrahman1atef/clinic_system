@@ -5,7 +5,7 @@
  * negative cases are tested without a broken database; `collectRlsProblems` reads the rows (it needs only what `clinic_app` itself may read).
  */
 import type { PrismaClient } from '@prisma/client';
-import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_TABLES, PLATFORM_ONLY_TABLES } from './db-roles';
+import { APPEND_ONLY_TABLES, BYPASS_APPEND_ONLY_TABLES, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES } from './db-roles';
 
 export const TENANT_POLICY = 'tenant_isolation';
 export const BYPASS_POLICY = 'rls_bypass';
@@ -20,6 +20,8 @@ export const APP_ROLE_CLOSED_TABLES: readonly string[] = ['identities', ...PLATF
 export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = ['_prisma_migrations', 'permissions'];
 /** Tables the application role may read and append to but never change or delete from (db-roles: REVOKE UPDATE, DELETE - spec §17 rule 1). */
 export const APP_ROLE_APPEND_ONLY_TABLES: readonly string[] = [...APPEND_ONLY_TABLES];
+/** Tables the application role reads, inserts into and updates (their bookkeeping columns change) but never deletes from - a signed e-invoice document is a tax record (db-roles: REVOKE DELETE). */
+export const APP_ROLE_NO_DELETE_TABLES: readonly string[] = [...NO_DELETE_TABLES];
 /** Privileges the application role has on no table at all (default privileges grant select, insert, update and delete only). */
 export const NEVER_GRANTED = ['TRUNCATE', 'REFERENCES', 'TRIGGER'] as const;
 
@@ -103,6 +105,20 @@ export const appendOnlyProblems = (rows: PrivilegeRow[], tables: readonly string
   return problems;
 };
 
+/** `role` reads, inserts into and updates the tables (their bookkeeping columns change) and never deletes from them (the message names the role). */
+export const noDeleteProblems = (rows: PrivilegeRow[], tables: readonly string[], role: string): string[] => {
+  const problems: string[] = [];
+  const byTable = new Map(rows.map((r) => [r.relname, r]));
+  for (const table of tables) {
+    const row = byTable.get(table);
+    if (!row) continue; // a table of a feature not migrated yet
+    const missing = (['select', 'insert', 'update'] as const).filter((p) => !row[p]);
+    if (missing.length) problems.push(`${table}: ${role} lacks ${missing.join(', ').toUpperCase()} (it must read, insert and update)`);
+    if (row.delete) problems.push(`${table}: ${role} holds DELETE (it may read, insert and update, never delete)`);
+  }
+  return problems;
+};
+
 /** The bypass role's privileges on the two audit trails (the rows come from `collectRlsProblems`; empty when the role does not exist). */
 export const bypassGrantProblems = (rows: PrivilegeRow[]): string[] => appendOnlyProblems(rows, BYPASS_APPEND_ONLY_TABLES, 'clinic_bypass');
 
@@ -124,6 +140,7 @@ export const grantProblems = (rows: PrivilegeRow[], appRole = 'clinic_app'): str
     if (held.length) problems.push(`${table}: the application role holds ${held.join(', ').toUpperCase()} (it may only read)`);
   }
   problems.push(...appendOnlyProblems(rows, APP_ROLE_APPEND_ONLY_TABLES, appRole));
+  problems.push(...noDeleteProblems(rows, APP_ROLE_NO_DELETE_TABLES, appRole));
   for (const row of rows) {
     const held = NEVER_GRANTED.filter((p) => row[p.toLowerCase() as 'truncate' | 'references' | 'trigger']);
     if (held.length) problems.push(`${row.relname}: the application role holds ${held.join(', ')}`);

@@ -104,10 +104,25 @@ describe('grantProblems (C1-14)', () => {
     row('permissions', { insert: false, update: false, delete: false }),
     row('_prisma_migrations', { insert: false, update: false, delete: false }),
     row('audit_logs', { update: false, delete: false }),
+    row('einvoice_documents', { delete: false }),
   ];
 
   it('accepts the privileges db-roles gives the application role', () => {
     expect(grantProblems(intended())).toEqual([]);
+  });
+
+  // Hardening (063 review item h): a signed e-invoice document is a tax record - read, insert and update its bookkeeping, never delete it.
+  it('refuses a DELETE grant on einvoice_documents that came back, and requires SELECT, INSERT and UPDATE there', () => {
+    const withDelete = intended().map((r) => (r.relname === 'einvoice_documents' ? { ...r, delete: true } : r));
+    expect(grantProblems(withDelete)).toEqual(['einvoice_documents: clinic_app holds DELETE (it may read, insert and update, never delete)']);
+    for (const lost of ['select', 'insert', 'update'] as const) {
+      const rows = intended().map((r) => (r.relname === 'einvoice_documents' ? { ...r, [lost]: false } : r));
+      expect(grantProblems(rows)).toEqual([`einvoice_documents: clinic_app lacks ${lost.toUpperCase()} (it must read, insert and update)`]);
+    }
+    expect(grantProblems(intended().map((r) => (r.relname === 'einvoice_documents' ? { ...r, delete: true } : r)), 'app_user')).toEqual([
+      'einvoice_documents: app_user holds DELETE (it may read, insert and update, never delete)',
+    ]);
+    expect(grantProblems(intended().filter((r) => r.relname !== 'einvoice_documents'))).toEqual([]); // a database without the table (not migrated that far)
   });
 
   it('refuses any privilege on a closed (platform-only or identities) table', () => {
