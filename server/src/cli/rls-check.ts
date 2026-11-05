@@ -2,13 +2,15 @@
  * 028 (research R1, T028): prints what row-level security covers on the connected database and how the application role
  * is configured — run after a deploy or a restore (`node dist/cli/rls-check.js`, or `npx tsx src/cli/rls-check.ts`).
  * Exits 1 when a table with an `organization_id` column has no forced policy or when the application role is a
- * superuser or has BYPASSRLS; the exempt (global) tables are listed so a reviewer can see them.
+ * superuser or has BYPASSRLS; the exempt (global) tables are listed so a reviewer can see them. C1-14: it also exits 1 when a
+ * policy is not the reviewed one, a role the application uses owns a table, or the application role's privileges differ from db-roles.
  */
 import dotenv from 'dotenv';
 
 dotenv.config();
 
 import { PrismaClient } from '@prisma/client';
+import { NON_OWNER_ROLES, collectRlsProblems } from './rls-expectations';
 
 const main = async (): Promise<number> => {
   const db = new PrismaClient();
@@ -64,7 +66,14 @@ const main = async (): Promise<number> => {
     if (staleGuards.length) console.log(`PROBLEM — parent-tenant guards whose foreign key no longer exists (run SELECT public.ensure_parent_tenant_guards(); as the migration owner): ${staleGuards.map((g) => `${g.child}: ${g.tgname}`).join(', ')}`);
     const roleUnsafe =!role || role.rolsuper || role.rolbypassrls || role.bypass_member;
     if (roleUnsafe) console.log('PROBLEM — the application role can bypass row-level security (superuser, BYPASSRLS or a member of clinic_rls_bypass; connect as clinic_app; npm run db:roles).');
-    return broken.length || unbypassable.length || unguarded.length || staleGuards.length || roleUnsafe ? 1 : 0;
+
+    // C1-14: the policies are exactly the reviewed ones (not just text that mentions the organisation setting), the application and bypass roles own no
+    // table, and the application role holds exactly the privileges db-roles gives it. Same rules as tests/cli/rls-check.test.ts (cli/rls-expectations.ts).
+    const connectedAs = role?.rolname ?? 'clinic_app';
+    const detail = await collectRlsProblems(db, connectedAs, role?.rolsuper ? NON_OWNER_ROLES : [...new Set([connectedAs, ...NON_OWNER_ROLES])]);
+    console.log(`Policies, ownership and grants: ${detail.length ? `${detail.length} problem(s)` : 'as reviewed'}`);
+    for (const problem of detail) console.log(`PROBLEM — ${problem}`);
+    return broken.length || unbypassable.length || unguarded.length || staleGuards.length || roleUnsafe || detail.length ? 1 : 0;
   } finally {
     await db.$disconnect();
   }

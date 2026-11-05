@@ -1,0 +1,135 @@
+/**
+ * Audit C1-14: what `rls-check` (and tests/cli/rls-check.test.ts) hold the database to beyond "every tenant table has a forced policy" -
+ * the policies are exactly the reviewed ones (not merely a text containing the organisation setting), the application and bypass roles own no
+ * table, and the application role holds exactly the privileges `db-roles` gives it. The rules are pure functions over catalogue rows, so the
+ * negative cases are tested without a broken database; `collectRlsProblems` reads the rows (it needs only what `clinic_app` itself may read).
+ */
+import type { PrismaClient } from '@prisma/client';
+import { PLATFORM_ONLY_TABLES } from './db-roles';
+
+export const TENANT_POLICY = 'tenant_isolation';
+export const BYPASS_POLICY = 'rls_bypass';
+export const BYPASS_GROUP_ROLE = 'clinic_rls_bypass';
+
+/** The roles that must own no table: the migration owner alone owns the schema (spec P58). */
+export const NON_OWNER_ROLES = ['clinic_app', 'clinic_bypass', BYPASS_GROUP_ROLE];
+
+/** Tables the application role holds nothing on (db-roles: REVOKE ALL) - the platform-only tables and the people (identities). */
+export const APP_ROLE_CLOSED_TABLES: readonly string[] = ['identities', ...PLATFORM_ONLY_TABLES];
+/** Tables the application role may read but never write (db-roles: REVOKE INSERT, UPDATE, DELETE, TRUNCATE). */
+export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = ['_prisma_migrations', 'permissions'];
+/** Privileges the application role has on no table at all (default privileges grant select, insert, update and delete only). */
+export const NEVER_GRANTED = ['TRUNCATE', 'REFERENCES', 'TRIGGER'] as const;
+
+const SETTING = `(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid`;
+
+/** Every tenant table is keyed by `organization_id`, except the organisation itself. */
+export const canonicalTenantExpression = (table: string): string => `(${table === 'organizations' ? 'id' : 'organization_id'} = ${SETTING})`;
+
+/** Case, spacing and parentheses are how a server version prints an expression; the token sequence is what the rule compares. */
+export const normaliseExpression = (expression: string | null): string => (expression ?? '').toLowerCase().replace(/[\s()]/g, '');
+
+export interface PolicyRow {
+  tablename: string;
+  policyname: string;
+  cmd: string;
+  permissive: string;
+  roles: string;
+  qual: string | null;
+  with_check: string | null;
+}
+
+export interface OwnerRow {
+  tablename: string;
+  tableowner: string;
+}
+
+export interface PrivilegeRow {
+  relname: string;
+  select: boolean;
+  insert: boolean;
+  update: boolean;
+  delete: boolean;
+  truncate: boolean;
+  references: boolean;
+  trigger: boolean;
+}
+
+/** Every table under a policy has the reviewed tenant policy and the bypass group's policy, and nothing else. */
+export const policyProblems = (rows: PolicyRow[]): string[] => {
+  const problems: string[] = [];
+  const tables = [...new Set(rows.map((r) => r.tablename))].sort();
+  for (const table of tables) {
+    const own = rows.filter((r) => r.tablename === table);
+    for (const stray of own.filter((r) => ![TENANT_POLICY, BYPASS_POLICY].includes(r.policyname))) problems.push(`${table}: unreviewed policy "${stray.policyname}"`);
+    const tenant = own.filter((r) => r.policyname === TENANT_POLICY);
+    const bypass = own.filter((r) => r.policyname === BYPASS_POLICY);
+    if (tenant.length !== 1) problems.push(`${table}: expected one "${TENANT_POLICY}" policy, found ${tenant.length}`);
+    if (bypass.length !== 1) problems.push(`${table}: expected one "${BYPASS_POLICY}" policy, found ${bypass.length}`);
+    const wanted = normaliseExpression(canonicalTenantExpression(table));
+    for (const p of tenant) {
+      if (p.cmd !== 'ALL') problems.push(`${table}: tenant policy applies to ${p.cmd}, not ALL commands`);
+      if (p.permissive !== 'PERMISSIVE') problems.push(`${table}: tenant policy is ${p.permissive}`);
+      if (p.roles !== '{public}') problems.push(`${table}: tenant policy is limited to roles ${p.roles}`);
+      if (normaliseExpression(p.qual) !== wanted) problems.push(`${table}: tenant policy USING is not the canonical expression (${p.qual})`);
+      if (normaliseExpression(p.with_check) !== wanted) problems.push(`${table}: tenant policy WITH CHECK is not the canonical expression (${p.with_check})`);
+    }
+    for (const p of bypass) {
+      if (p.cmd !== 'ALL' || p.permissive !== 'PERMISSIVE') problems.push(`${table}: bypass policy is ${p.permissive} for ${p.cmd}, not PERMISSIVE for ALL`);
+      if (p.roles !== `{${BYPASS_GROUP_ROLE}}`) problems.push(`${table}: bypass policy applies to ${p.roles}, not to ${BYPASS_GROUP_ROLE} alone`);
+      if (normaliseExpression(p.qual) !== 'true' || normaliseExpression(p.with_check) !== 'true') problems.push(`${table}: bypass policy is not plain true (${p.qual} / ${p.with_check})`);
+    }
+  }
+  return problems;
+};
+
+/** The application and bypass roles own no table (an owner is exempt from row-level security unless forced, and may change grants). */
+export const ownerProblems = (rows: OwnerRow[], roles: readonly string[] = NON_OWNER_ROLES): string[] =>
+  rows.filter((r) => roles.includes(r.tableowner)).map((r) => `${r.tablename}: owned by ${r.tableowner}`).sort();
+
+/** The application role's privileges are exactly the intended ones (see the constants above). */
+export const grantProblems = (rows: PrivilegeRow[]): string[] => {
+  const problems: string[] = [];
+  const byTable = new Map(rows.map((r) => [r.relname, r]));
+  for (const table of APP_ROLE_CLOSED_TABLES) {
+    const row = byTable.get(table);
+    if (!row) continue; // a table of a feature not migrated yet
+    const held = (['select', 'insert', 'update', 'delete'] as const).filter((p) => row[p]);
+    if (held.length) problems.push(`${table}: the application role holds ${held.join(', ').toUpperCase()} (it must hold nothing)`);
+  }
+  for (const table of APP_ROLE_READ_ONLY_TABLES) {
+    const row = byTable.get(table);
+    if (!row) continue;
+    if (!row.select) problems.push(`${table}: the application role cannot read it`);
+    const held = (['insert', 'update', 'delete'] as const).filter((p) => row[p]);
+    if (held.length) problems.push(`${table}: the application role holds ${held.join(', ').toUpperCase()} (it may only read)`);
+  }
+  for (const row of rows) {
+    const held = NEVER_GRANTED.filter((p) => row[p.toLowerCase() as 'truncate' | 'references' | 'trigger']);
+    if (held.length) problems.push(`${row.relname}: the application role holds ${held.join(', ')}`);
+  }
+  return problems;
+};
+
+/** Reads the catalogue rows and applies the three rules; `appRole` is the role whose privileges are checked, `ownerRoles` the roles that must own nothing. */
+export const collectRlsProblems = async (db: Pick<PrismaClient, '$queryRawUnsafe'>, appRole: string, ownerRoles: readonly string[] = NON_OWNER_ROLES): Promise<string[]> => {
+  const policies = (await db.$queryRawUnsafe(
+    `SELECT tablename::text, policyname::text, cmd::text, permissive::text, roles::text, qual, with_check
+       FROM pg_policies WHERE schemaname = 'public' ORDER BY tablename, policyname`
+  )) as PolicyRow[];
+  const owners = (await db.$queryRawUnsafe(`SELECT tablename::text, tableowner::text FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`)) as OwnerRow[];
+  const privileges = (await db.$queryRawUnsafe(
+    `SELECT c.relname::text,
+            has_table_privilege($1, c.oid, 'SELECT') AS "select", has_table_privilege($1, c.oid, 'INSERT') AS "insert",
+            has_table_privilege($1, c.oid, 'UPDATE') AS "update", has_table_privilege($1, c.oid, 'DELETE') AS "delete",
+            has_table_privilege($1, c.oid, 'TRUNCATE') AS "truncate", has_table_privilege($1, c.oid, 'REFERENCES') AS "references",
+            has_table_privilege($1, c.oid, 'TRIGGER') AS "trigger"
+       FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY c.relname`,
+    appRole
+  )) as PrivilegeRow[];
+  return [
+    ...policyProblems(policies).map((p) => `policy - ${p}`),
+    ...ownerProblems(owners, ownerRoles).map((p) => `owner - ${p}`),
+    ...grantProblems(privileges).map((p) => `grant - ${p}`),
+  ];
+};
