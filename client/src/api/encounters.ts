@@ -46,6 +46,8 @@ export interface EncounterPatient {
 
 export interface Diagnosis {
   updated_at?: string;
+  /** Audit C4-18: who recorded it (null on a record from before the author was kept). */
+  recorder?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   id: string;
   encounter_id: string;
   patient_id: string;

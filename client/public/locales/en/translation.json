@@ -1453,7 +1453,8 @@
         "bilateral": "Both sides",
         "unspecified": "Side not specified"
       },
-      "with_side": "{{name}} ({{side}})"
+      "with_side": "{{name}} ({{side}})",
+      "recorded_by": "Recorded by {{name}}"
     },
     "steps": {
       "label": "Visit steps",
@@ -1694,7 +1695,8 @@
       "no_procedures": "No procedures recorded",
       "conditions_added": "Condition added to {{count}} teeth",
       "status_saved": "Tooth {{tooth}}: {{status}}",
-      "save_notes": "Save notes"
+      "save_notes": "Save notes",
+      "recorded_by": "Recorded by"
     },
     "procedure_columns": {
       "date": "Date",
