@@ -215,6 +215,9 @@ The console (`admin/`, the "super admin dashboard") is a separate app served on 
    `ADMIN_URL=https://admin.<domain>`) in `deploy/.env`. Caddy gets its certificate the same way as for the app host.
 2. **Allowed addresses (required)**: set `PLATFORM_ALLOWED_IPS` to a **space-separated** list of addresses / CIDR ranges
    (office, VPN) — a comma breaks Caddy's configuration and takes all three sites down. Any other address gets a plain 404 from Caddy *and* from the API — the console's existence is not revealed.
+   **A wide range stops the API at start-up (audit T2-6):** a *public* range must be `/16` or longer for IPv4 and `/48` or longer for IPv6 (the error names the entry);
+   a range entirely inside a private or loopback block (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `fc00::/7`, `::1/128`) may be as wide as that block. List a VPN or office by its real
+   range, not a whole provider's.
    *Locked yourself out?* From the server shell edit `PLATFORM_ALLOWED_IPS` in `deploy/.env` and run
    `docker compose up -d web api`; no data is touched.
 3. **Master key (required in production)**: create `deploy/secrets/platform-master-key.json` containing
