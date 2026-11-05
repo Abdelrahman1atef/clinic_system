@@ -149,20 +149,51 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     expect(await count('einvoice_deadline_passed')).toBe(lateBefore + 1);
     expect(await count('einvoice_deadline_near')).toBe(nearBefore + 1);
     expect((await doc(id)).status).toBe('pending'); // never dropped, even after the deadline
+    // the gateway returns: it is delivered, late but delivered - and it no longer holds the unit back for the tests that follow (chain order)
+    setSandboxFailure('none');
+    await runReportTick(at(28));
+    expect((await doc(id)).status).toBe('reported');
   });
 
-  it('skips a suspended clinic', async () => {
+  it.each(['suspended', 'cancelled'] as const)('still reports for a %s clinic: the 24-hour deadline is ZATCA\'s, not the subscription\'s', async (status) => {
     const id = await issueOne();
-    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'suspended' } });
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status } });
     await bustStatus(ctx.organizationId);
     try {
       await runReportTick(new Date());
-      expect((await doc(id)).status).toBe('pending');
+      expect((await doc(id)).status).toBe('reported');
     } finally {
       await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'active' } });
       await bustStatus(ctx.organizationId);
     }
+  });
+
+  it('a later document never overtakes a paused earlier one: the unit stops at the first document that is not due', async () => {
+    const first = await issueOne();
+    const second = await issueOne();
+    const now = new Date();
+    // the first document met an outage earlier and waits; the second was never tried and is due
+    await prisma.eInvoiceDocument.update({ where: { id: first }, data: { attempts: 2, next_attempt_at: new Date(now.getTime() + 15 * 60_000) } });
+    await runReportTick(now);
+    expect((await doc(first)).status).toBe('pending');
+    expect((await doc(second)).status).toBe('pending');
+    expect((await doc(second)).attempts).toBe(0);
+    await runReportTick(new Date(now.getTime() + 16 * 60_000));
+    const a = await doc(first);
+    const b = await doc(second);
+    expect([a.status, b.status]).toEqual(['reported', 'reported']);
+    expect(a.reported_at!.getTime()).toBeLessThanOrEqual(b.reported_at!.getTime());
+  });
+
+  it('a settled document is never moved again by a late writer', async () => {
+    const id = await issueOne();
     await runReportTick(new Date());
+    const settled = await doc(id);
+    expect(settled.status).toBe('reported');
+    const { updateDocument } = await import('../../src/modules/clinic-einvoice/clinic-einvoice.repository');
+    const { runAsOrganization } = await import('../../src/shared/request-context');
+    const moved = await runAsOrganization(ctx.organizationId, () => updateDocument(id, ctx.organizationId, { status: 'rejected', zatca_message: 'late' }));
+    expect(moved.count).toBe(0);
     expect((await doc(id)).status).toBe('reported');
   });
 

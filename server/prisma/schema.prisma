@@ -2459,6 +2459,9 @@ model Invoice {
   due_date             DateTime?       @db.Date
   /// 063 (MVP v1.63 §12 rule 43): none = no e-invoicing settings, phase1 = no signed document but a VAT number is entered, phase2 = has a document.
   einvoice_mode        InvoiceEInvoiceMode @default(none)
+  /// 063 hardening: for a Phase 1 invoice (no signed XML) the seller as named at issue and the basic QR (TLV tags 1-5) - a reprint matches the first print.
+  einvoice_seller      Json?
+  einvoice_qr          String?             @db.Text
   status               InvoiceStatus   @default(draft)
   file_type            FileType        @default(cash)
   /// 052 (MVP v1.50 §12 rule 16): the route the invoice is billed by — the patient's coverage (rule 16) or cash (no insurer,
@@ -2616,6 +2619,9 @@ model CreditNote {
   invoice_id      String   @db.Uuid
   /// 063: as `invoices.einvoice_mode`; a credit note on a phase1 or none invoice is phase1.
   einvoice_mode   InvoiceEInvoiceMode @default(none)
+  /// 063 hardening: as on the invoice, for a Phase 1 credit note.
+  einvoice_seller Json?
+  einvoice_qr     String?             @db.Text
   credit_number   String   @db.VarChar(20)
   reason          String   @db.Text
   procedure_id    String?  @db.Uuid
@@ -5420,6 +5426,8 @@ model EInvoiceDocument {
   environment       EInvoiceEnvironment
   /// The seller as the signed document names it at issue (name, name_en, vat_number, cr_number, address parts) - the print reads this, never the live settings.
   seller            Json
+  /// 063 hardening: the lines, tax subtotals, totals and (citizen) buyer exactly as the signed XML carries them - the print reads this, never recomputes.
+  print             Json?
   created_at        DateTime          @default(now())
   updated_at        DateTime          @updatedAt
 
