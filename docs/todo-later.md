@@ -756,6 +756,12 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow.
 - [ ] Owner walk of C2: complete an appointment without a visit as Owner (reason) and as reception (refused); reopen a visit with a reason; photograph a patient whose consent was refused; check an Arabic and an English visit print for the tooth notation line.
 
+## Operator console - not built (audit T2-1, 2026-11-05)
+
+- [ ] **Edit a clinic's profile from the console** (name, type, country, plan label): the spec described `PATCH /platform/tenants/:id` with the `tenants:update` key, but no route
+  or screen uses it. DOC-02 amends the spec and drops the unused grant from the platform matrix; build it only if the operators ask - it needs a step-up, a platform audit entry and a
+  clinic notice when the country or currency changes (the clinic's money digits are cached by currency).
+
 ## Messaging providers - waiting on the owner's choice (audit C6-16, 2026-11-05)
 
 - [ ] **C6-16 - SMS and e-mail delivery receipts, bounces and the inbound SMS opt-out: BLOCKED on the owner's SMS and e-mail provider choice.** Only WhatsApp has
