@@ -16,8 +16,9 @@ import * as channelRepository from '../modules/channel/channel.repository';
 import * as adminRepository from '../modules/platform-admin/platform-admin.repository';
 import * as identityRepository from '../modules/identity/identity.repository';
 import * as billingRepository from '../modules/platform-billing/platform-billing.repository';
+import * as einvoiceRepository from '../modules/clinic-einvoice/clinic-einvoice.repository';
 
-type Kind = 'channel' | 'admin' | 'user' | 'card';
+type Kind = 'channel' | 'admin' | 'user' | 'card' | 'einvoice';
 
 /** A card token is stored as the JSON text of its box. */
 const parsedBox = (text: string): unknown => {
@@ -36,6 +37,13 @@ const boxesOf = async (): Promise<Array<{ kind: Kind; id: string; box: SecretBox
   for (const r of await billingRepository.findAllSealedCards()) {
     const box = parsedBox(r.token_sealed);
     if (isSecretBox(box)) out.push({ kind: 'card', id: r.id, box });
+  }
+  // 063 (review finding): a clinic's e-invoicing signing key and ZATCA secrets are sealed under the master key too; the id carries the column (`<unit>|<column>`).
+  for (const r of await einvoiceRepository.findAllSealed()) {
+    for (const column of einvoiceRepository.SEALED_UNIT_COLUMNS) {
+      const box = r[column];
+      if (isSecretBox(box)) out.push({ kind: 'einvoice', id: `${r.id}|${column}`, box });
+    }
   }
   return out;
 };
@@ -63,7 +71,10 @@ export const runRewrap = async (): Promise<{ rewrapped: number; unchanged: numbe
     if (kind === 'channel') await channelRepository.saveSealed(id, next);
     else if (kind === 'admin') await adminRepository.saveSealed(id, next);
     else if (kind === 'user') await identityRepository.saveSealedFactor(id, next);
-    else await billingRepository.saveSealedCard(id, JSON.stringify(next));
+    else if (kind === 'einvoice') {
+      const [unitId, column] = id.split('|') as [string, einvoiceRepository.SealedUnitColumn];
+      await einvoiceRepository.saveSealed(unitId, column, next);
+    } else await billingRepository.saveSealedCard(id, JSON.stringify(next));
     rewrapped += 1;
   }
   return { rewrapped, unchanged };

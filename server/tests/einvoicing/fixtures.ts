@@ -1,0 +1,46 @@
+import request from 'supertest';
+import type { Express } from 'express';
+import { bearer } from '../setup/auth';
+import { prisma } from '../setup/db';
+import type { CycleContext } from '../cycle/fixtures';
+
+/** 063: shared helpers of the e-invoicing suites (a clinic onboarded in the sandbox, invoices issued through the API). */
+export const TAX = {
+  vat_number: '399999999900003',
+  legal_name: 'عيادة الاختبار',
+  legal_name_en: 'Test Clinic',
+  address_building: '1234',
+  address_street: 'King Fahd Road',
+  address_district: 'Olaya',
+  address_city: 'Riyadh',
+  address_postal: '12345',
+};
+
+export const apiOf = (app: Express) => (method: 'get' | 'post' | 'put', token: string, url: string, body?: Record<string, unknown>) => {
+  const r = request(app)[method](`/api/v1/${url}`).set(bearer(token));
+  return body ? r.send(body) : r;
+};
+
+/** The five onboarding calls in the sandbox; `enable` also turns the switch on. */
+export const onboard = async (app: Express, ctx: CycleContext, enable = true) => {
+  const api = apiOf(app);
+  await api('put', ctx.ownerToken, 'einvoicing/settings', TAX);
+  await api('post', ctx.ownerToken, 'einvoicing/onboarding/start');
+  await api('post', ctx.ownerToken, 'einvoicing/onboarding/compliance-csid', { otp: '123456' });
+  await api('post', ctx.ownerToken, 'einvoicing/onboarding/compliance-checks');
+  await api('post', ctx.ownerToken, 'einvoicing/onboarding/production-csid');
+  if (enable) await api('put', ctx.ownerToken, 'einvoicing/switch', { enabled: true });
+};
+
+let seq = 0;
+/** A patient (not a citizen unless told) and an issued invoice for them; returns the invoice id and number. */
+export const issueFor = async (app: Express, ctx: CycleContext, patient: Record<string, unknown> = {}, unitPrice = 100) => {
+  seq += 1;
+  const created = await prisma.patient.create({
+    data: { branch_id: ctx.branchId, patient_number: `P-EF-${Date.now() % 1000000}-${seq}`, first_name: 'Ein', last_name: `P${seq}`, phone: `+9665${String(70000000 + (Date.now() % 1000000) * 10 + seq).slice(-8)}`, nationality: 'EG', ...patient },
+  });
+  const api = apiOf(app);
+  const draft = await api('post', ctx.accountant.token, 'invoices', { patient_id: created.id, items: [{ description: 'Filling', unit_price: unitPrice }] });
+  const issued = await api('post', ctx.accountant.token, `invoices/${draft.body.data.id}/issue`);
+  return { id: draft.body.data.id as string, number: issued.body.data?.invoice_number as string, status: issued.status, patientId: created.id };
+};

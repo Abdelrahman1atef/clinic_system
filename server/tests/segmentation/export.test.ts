@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, bearer, loginAs, type SeededContext } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, bearer, loginAs, staffOf, type SeededContext } from '../setup/auth';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 import { msg, msgWith, field } from '../setup/i18n';
 import { nowInZone, parseDate } from '../../src/shared/time';
@@ -269,7 +269,8 @@ describe('segment export (rule 11)', () => {
     expect(res.status).toBe(404);
     expect(jsonOf(res).message).toBe(msg('segment.not_found'));
     const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'other-exp@test.clinic', phone: '+966500000055' } });
-    const foreign = await prisma.savedSegment.create({ data: { organization_id: other.id, name: 'Foreign', filters: VIP, created_by: ctx.userId } });
+    const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTX' } });
+    const foreign = await prisma.savedSegment.create({ data: { organization_id: other.id, name: 'Foreign', filters: VIP, created_by: await staffOf(other.id, otherBranch.id) } });
     expect((await exportCsv(owner, foreign.id)).status).toBe(404);
     expect((await exportCsv(owner, 'not-a-uuid')).status).toBe(422);
   });

@@ -778,6 +778,7 @@ export const transition = async (
     if (
       to === 'checked_in' &&
       (await checkInPaymentDue({
+        tx,
         appointment_id: existing.id,
         organization_id: actor.organization_id,
         actor,
@@ -1038,7 +1039,7 @@ export interface WalkInResult {
  * given (default emergency), no room, In-progress and checked in now. Booking rules (§8 rule 1) are not applied.
  */
 export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor: Actor): Promise<WalkInResult> => {
-  const branch = await repo.findBranchWithOrganization(input.branch_id, actor.organization_id);
+  const branch = await repo.findBranchWithOrganization(input.branch_id, actor.organization_id, db);
   if (!branch || !worksIn(branch.id)) throw notFound('errors.branch_not_found');
   const now = nowInZone(branch.organization.timezone);
   const schedule = await repo.findProviderSchedule(input.provider_id, input.branch_id, weekdayOf(now.date), db);
@@ -1057,7 +1058,7 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     provider_id: input.provider_id,
     room_id: null,
     service_id: null,
-    appointment_number: await repo.nextAppointmentNumber(actor.organization_id),
+    appointment_number: await repo.nextAppointmentNumber(actor.organization_id, db),
     date: parseDate(now.date),
     start_time: fromMinutes(start),
     end_time: fromMinutes(end),

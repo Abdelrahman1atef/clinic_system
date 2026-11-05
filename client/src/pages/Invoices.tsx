@@ -48,6 +48,8 @@ export default function Invoices() {
   const [providerId, setProviderId] = useState('');
   const [insurerId, setInsurerId] = useState('');
   const [overdue, setOverdue] = useState(false);
+  // 063: the e-invoice state filter - offered only to a clinic that has e-invoicing set up (it holds E-invoicing Read).
+  const [einvoiceStatus, setEinvoiceStatus] = useState('');
   const [providers, setProviders] = useState<billingApi.PersonRef[]>([]);
   const [insurers, setInsurers] = useState<insuranceApi.InsuranceCompany[]>([]);
   const canPickPeople = can('patients', 'read');
@@ -111,6 +113,7 @@ export default function Invoices() {
         provider_id: providerId || undefined,
         insurance_company_id: insurerId || undefined,
         overdue: overdue || undefined,
+        einvoice_status: (einvoiceStatus || undefined) as invoicesApi.InvoiceQuery['einvoice_status'],
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       });
@@ -122,7 +125,7 @@ export default function Invoices() {
     } finally {
       setLoading(false);
     }
-  }, [status, from, to, patient, providerId, insurerId, overdue, page, t]);
+  }, [status, from, to, patient, providerId, insurerId, overdue, einvoiceStatus, page, t]);
 
   useEffect(() => {
     if (view === 'invoices') void load();
@@ -212,6 +215,17 @@ export default function Invoices() {
             options={[{ value: '', label: t('invoice.all_insurers') }, ...insurers.map((c) => ({ value: c.id, label: personName(c, i18n.language) }))]}
           />
         </FilterBarItem>
+        {can('einvoicing', 'read') && (
+          <FilterBarItem>
+            <Select
+              name="invoice-einvoice"
+              aria-label={t('einvoicing.filter_label')}
+              value={einvoiceStatus}
+              onChange={(e) => filter(setEinvoiceStatus)(e.target.value)}
+              options={[{ value: '', label: t('einvoicing.filter_all') }, ...(['none', 'pending', 'reported', 'cleared', 'rejected'] as const).map((s) => ({ value: s, label: t(`einvoicing.filter_states.${s}`) }))]}
+            />
+          </FilterBarItem>
+        )}
         <FilterBarItem>
           <Checkbox name="invoice-overdue" label={t('invoice.overdue_only')} checked={overdue} onChange={(e) => filter(setOverdue)(e.target.checked)} />
         </FilterBarItem>

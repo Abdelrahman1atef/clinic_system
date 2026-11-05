@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -106,6 +106,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/clinic-data', labelKey: 'nav.clinic_data', icon: Archive, permissions: ['tenant_data:export'] },
       { to: '/admin/data-requests', labelKey: 'nav.data_requests', icon: FileLock2, permissions: ['data_requests:read'] },
       { to: '/admin/address', labelKey: 'nav.address_domains', icon: Globe, permissions: ['domains:read'] },
+      // 063 (MVP v1.63 §12 rule 43): the clinic's ZATCA e-invoicing - E-invoicing Read (Owner, Admin, Accountant).
+      { to: '/admin/einvoicing', labelKey: 'nav.einvoicing', icon: FileCheck2, permissions: ['einvoicing:read'] },
       { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
       // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
       { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },

@@ -5,6 +5,9 @@ DROP INDEX IF EXISTS "encounters_treatment_plan_id_idx";
 DROP INDEX IF EXISTS "appointments_treatment_plan_id_idx";
 ALTER TABLE "encounters" DROP CONSTRAINT IF EXISTS "encounters_treatment_plan_id_fkey";
 ALTER TABLE "appointments" DROP CONSTRAINT IF EXISTS "appointments_treatment_plan_id_fkey";
+-- C1-08: a foreign-key column carries its parent-tenant guard (a trigger that depends on the column), which goes before the column does.
+-- (one line: the migration tests split a rollback file into statements at a semicolon that ends a line)
+DO $guards$ BEGIN IF to_regprocedure('public.drop_parent_tenant_guards(text,text)') IS NOT NULL THEN PERFORM public.drop_parent_tenant_guards('encounters', 'treatment_plan_id'); PERFORM public.drop_parent_tenant_guards('appointments', 'treatment_plan_id'); PERFORM public.drop_parent_tenant_guards('treatment_plans', 'session_count_changed_by'); END IF; END $guards$;
 ALTER TABLE "encounters" DROP COLUMN IF EXISTS "treatment_plan_id";
 ALTER TABLE "appointments" DROP COLUMN IF EXISTS "treatment_plan_id";
 ALTER TABLE "treatment_plans" DROP CONSTRAINT IF EXISTS "treatment_plans_expected_session_count_check";
