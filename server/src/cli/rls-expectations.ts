@@ -112,21 +112,18 @@ export const grantProblems = (rows: PrivilegeRow[]): string[] => {
 };
 
 /** Reads the catalogue rows and applies the three rules; `appRole` is the role whose privileges are checked, `ownerRoles` the roles that must own nothing. */
-export const collectRlsProblems = async (db: Pick<PrismaClient, '$queryRawUnsafe'>, appRole: string, ownerRoles: readonly string[] = NON_OWNER_ROLES): Promise<string[]> => {
-  const policies = (await db.$queryRawUnsafe(
-    `SELECT tablename::text, policyname::text, cmd::text, permissive::text, roles::text, qual, with_check
-       FROM pg_policies WHERE schemaname = 'public' ORDER BY tablename, policyname`
-  )) as PolicyRow[];
-  const owners = (await db.$queryRawUnsafe(`SELECT tablename::text, tableowner::text FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`)) as OwnerRow[];
-  const privileges = (await db.$queryRawUnsafe(
-    `SELECT c.relname::text,
-            has_table_privilege($1, c.oid, 'SELECT') AS "select", has_table_privilege($1, c.oid, 'INSERT') AS "insert",
-            has_table_privilege($1, c.oid, 'UPDATE') AS "update", has_table_privilege($1, c.oid, 'DELETE') AS "delete",
-            has_table_privilege($1, c.oid, 'TRUNCATE') AS "truncate", has_table_privilege($1, c.oid, 'REFERENCES') AS "references",
-            has_table_privilege($1, c.oid, 'TRIGGER') AS "trigger"
-       FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY c.relname`,
-    appRole
-  )) as PrivilegeRow[];
+export const collectRlsProblems = async (db: Pick<PrismaClient, '$queryRaw'>, appRole: string, ownerRoles: readonly string[] = NON_OWNER_ROLES): Promise<string[]> => {
+  const policies = await db.$queryRaw<PolicyRow[]>`
+    SELECT tablename::text, policyname::text, cmd::text, permissive::text, roles::text, qual, with_check
+      FROM pg_policies WHERE schemaname = 'public' ORDER BY tablename, policyname`;
+  const owners = await db.$queryRaw<OwnerRow[]>`SELECT tablename::text, tableowner::text FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`;
+  const privileges = await db.$queryRaw<PrivilegeRow[]>`
+    SELECT c.relname::text,
+           has_table_privilege(${appRole}, c.oid, 'SELECT') AS "select", has_table_privilege(${appRole}, c.oid, 'INSERT') AS "insert",
+           has_table_privilege(${appRole}, c.oid, 'UPDATE') AS "update", has_table_privilege(${appRole}, c.oid, 'DELETE') AS "delete",
+           has_table_privilege(${appRole}, c.oid, 'TRUNCATE') AS "truncate", has_table_privilege(${appRole}, c.oid, 'REFERENCES') AS "references",
+           has_table_privilege(${appRole}, c.oid, 'TRIGGER') AS "trigger"
+      FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace ORDER BY c.relname`;
   return [
     ...policyProblems(policies).map((p) => `policy - ${p}`),
     ...ownerProblems(owners, ownerRoles).map((p) => `owner - ${p}`),
