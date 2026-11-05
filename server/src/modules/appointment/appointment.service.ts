@@ -697,7 +697,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       id,
       existing.updated_at,
       update as Prisma.AppointmentUncheckedUpdateManyInput,
-      recheck ? { provider_id: merged.provider_id, date } : null,
+      recheck ? { provider_id: merged.provider_id, date, room_id: merged.room_id } : null,
       recheck ?? (async () => null),
       rebooking && existing.status === 'no_show' ? existing.patient_id : null
     );
@@ -1298,7 +1298,7 @@ export const bulkReschedule = async (input: BulkRescheduleInput, actor: Actor, s
         row.id,
         row.updated_at,
         { provider_id: targetProvider, date: parseDate(targetDate), ...(targetDate !== input.date ? { ticket_number: null, early_from_date: null } : {}) },
-        { provider_id: targetProvider, date: targetDate },
+        { provider_id: targetProvider, date: targetDate, room_id: row.room_id },
         (tx) => conflictKey(ctx, targetDate, candidate, false, row.id, tx)
       );
       taken.push({ start_time: row.start_time, end_time: fromMinutes(candidate.end) });
