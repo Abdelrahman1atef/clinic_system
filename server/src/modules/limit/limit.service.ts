@@ -71,8 +71,8 @@ const presentOverride = (o: { limit_key: LimitKey; value: bigint | null; reason:
   set_by: o.set_by,
 });
 
-const mustOrganization = async (organization_id: string) => {
-  const organization = await repo.findOrganization(organization_id);
+const mustOrganization = async (organization_id: string, db?: repo.Reader) => {
+  const organization = await repo.findOrganization(organization_id, db);
   if (!organization) throw notFound('errors.organization_not_found');
   return organization;
 };
@@ -84,8 +84,8 @@ export const organizationBrief = async (organization_id: string): Promise<{ tria
 };
 
 /** The limit a clinic works under now: a live override wins over its plan; `null` is unlimited. */
-export const effective = async (organization_id: string, now: Date = new Date()): Promise<Effective> => {
-  const [organization, overrides] = await Promise.all([mustOrganization(organization_id), repo.findOverrides(organization_id, now)]);
+export const effective = async (organization_id: string, now: Date = new Date(), db?: repo.Reader): Promise<Effective> => {
+  const [organization, overrides] = await Promise.all([mustOrganization(organization_id, db), repo.findOverrides(organization_id, now, db)]);
   const plan = planLimitsOf(organization.plan.limits);
   const values = { ...plan };
   for (const override of overrides) values[override.limit_key] = override.value === null ? null : Number(override.value);
@@ -100,19 +100,19 @@ export const monthWindow = (timezone: string, now: Date): { start: Date; end: Da
   return { start: startOfDayInZone(first, timezone), end: startOfDayInZone(nextFirst, timezone), label: day.slice(0, 7) };
 };
 
-const usageOf = async (organization_id: string, kind: LimitKeyName, timezone: string, now: Date): Promise<number> => {
+const usageOf = async (organization_id: string, kind: LimitKeyName, timezone: string, now: Date, db?: repo.Reader): Promise<number> => {
   switch (kind) {
     case 'users':
-      return repo.countActiveUsers(organization_id);
+      return repo.countActiveUsers(organization_id, db);
     case 'providers':
-      return repo.countActiveProviders(organization_id);
+      return repo.countActiveProviders(organization_id, db);
     case 'branches':
-      return repo.countActiveBranches(organization_id);
+      return repo.countActiveBranches(organization_id, db);
     case 'storage_bytes':
-      return repo.sumStorageBytes(organization_id);
+      return repo.sumStorageBytes(organization_id, db);
     case 'messages_per_month': {
       const { start, end } = monthWindow(timezone, now);
-      return repo.countMessages(organization_id, start, end);
+      return repo.countMessages(organization_id, start, end, db);
     }
   }
 };
@@ -250,12 +250,13 @@ export const guard = async <T>(organization_id: string, requirements: readonly R
   // P52: a support-session request is never blocked by, and never counted towards, a limit.
   if (needed.length === 0 || inSupportSession()) return fn();
   const result = await serial(organization_id, () =>
-    repo.withLocks(organization_id, needed.map((r) => r.kind), async () => {
-      const [organization, { values }] = await Promise.all([mustOrganization(organization_id), effective(organization_id, now)]);
+    repo.withLocks(organization_id, needed.map((r) => r.kind), async (tx) => {
+      // The reads run on the lock transaction's connection (one bypass connection per guard, however many clinics guard at once).
+      const [organization, { values }] = await Promise.all([mustOrganization(organization_id, tx), effective(organization_id, now, tx)]);
       for (const { kind, add } of needed) {
         const allowed = values[kind];
         if (allowed === null) continue;
-        const used = await usageOf(organization_id, kind, organization.timezone, now);
+        const used = await usageOf(organization_id, kind, organization.timezone, now, tx);
         if (used + add > allowed) {
           void checkThresholds(organization_id, [kind], now);
           throw limitReached(kind, allowed, used);
@@ -289,13 +290,14 @@ const PLATFORM_OVERAGE = 1.1;
 export const messageDecision = async (
   organization_id: string,
   input: { source: MessageSource; channelSource: ChannelSource },
-  now: Date = new Date()
+  now: Date = new Date(),
+  db?: repo.Reader
 ): Promise<{ decision: MessageDecision; used: number; allowed: number | null }> => {
   if (inSupportSession()) return { decision: 'allow', used: 0, allowed: null };
-  const [organization, { values }] = await Promise.all([mustOrganization(organization_id), effective(organization_id, now)]);
+  const [organization, { values }] = await Promise.all([mustOrganization(organization_id, db), effective(organization_id, now, db)]);
   const allowed = values.messages_per_month;
   if (allowed === null) return { decision: 'allow', used: 0, allowed };
-  const used = await usageOf(organization_id, 'messages_per_month', organization.timezone, now);
+  const used = await usageOf(organization_id, 'messages_per_month', organization.timezone, now, db);
   if (isEssentialAutomation(input.source)) {
     if (input.channelSource === 'own') return { decision: 'count_only', used, allowed };
     return { decision: used < Math.floor(allowed * PLATFORM_OVERAGE) ? 'allow' : 'refuse', used, allowed };
@@ -315,7 +317,7 @@ export const withMessageAllowance = async <T>(
   fn: (verdict: { decision: MessageDecision; used: number; allowed: number | null }) => Promise<T>
 ): Promise<T> => {
   if (inSupportSession()) return fn({ decision: 'allow', used: 0, allowed: null });
-  return serial(organization_id, () => repo.withLocks(organization_id, ['messages_per_month'], async () => fn(await messageDecision(organization_id, input, now))));
+  return serial(organization_id, () => repo.withLocks(organization_id, ['messages_per_month'], async (tx) => fn(await messageDecision(organization_id, input, now, tx))));
 };
 
 /** Records that a counted message was created: the 80 % / 100 % notices follow it. */

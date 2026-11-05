@@ -2,7 +2,7 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { bearer, createUserWithRoles } from '../setup/auth';
+import { bearer, createUserWithRoles, staffOf } from '../setup/auth';
 import { expectNoAudit, startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
@@ -286,8 +286,9 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       const other = await prisma.organization.create({ data: { name: 'Other Send Clinic', email: 'other-send@test.clinic', phone: '+966500005288' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTS' } });
       const stranger = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'P-SB-OTHER', first_name: 'O', last_name: 'P', phone: '+966500005289' } });
+      const strangerDoctor = await staffOf(other.id, branch.id); // C1-08: the other clinic's own doctor, not ours
       const foreignVisit = await prisma.encounter.create({
-        data: { branch_id: branch.id, patient_id: stranger.id, provider_id: ctx.doctor.id, created_by: ctx.doctor.id, encounter_number: 'ENC-SB-OTHER', encounter_date: parseDate(today()), status: 'in_progress' },
+        data: { branch_id: branch.id, patient_id: stranger.id, provider_id: strangerDoctor, created_by: strangerDoctor, encounter_number: 'ENC-SB-OTHER', encounter_date: parseDate(today()), status: 'in_progress' },
       });
       expect((await send(ctx.ownerToken, foreignVisit.id, 'coverage')).status).toBe(404);
       expect((await send(ctx.ownerToken, randomUUID(), 'coverage')).status).toBe(404);

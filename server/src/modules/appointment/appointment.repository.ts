@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { AppError } from '../../shared/errors';
-import { nextSequence, padSequence } from '../../shared/sequence';
+import { nextSequence, nextSequenceTx, padSequence } from '../../shared/sequence';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
 export const APPOINTMENT_INCLUDE = {
@@ -108,8 +108,9 @@ export const findRoomBookings = (room_id: string, date: Date, excludeId?: string
  * Spec §8: APT-00001 from the per-organisation `appointments` counter (never a row count) — unique per organisation,
  * like the patient, visit and plan numbers (tenant_numbering migration; it replaced the database-wide sequence).
  */
-export const nextAppointmentNumber = async (organization_id: string): Promise<string> =>
-  `APT-${padSequence(await nextSequence(organization_id, 'appointments'))}`;
+export const nextAppointmentNumber = async (organization_id: string, db?: Db): Promise<string> =>
+  // AUD-14 / TEN-04: inside a caller's transaction the counter moves on that transaction (a rolled-back visit gives its number back).
+  `APT-${padSequence(db ? await nextSequenceTx(db, organization_id, 'appointments') : await nextSequence(organization_id, 'appointments'))}`;
 
 /**
  * Creates the appointment inside a transaction that serialises bookings per provider and date with a
@@ -248,8 +249,8 @@ export const findRoom = (id: string, branch_id: string) => prisma.room.findFirst
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id }, select: { id: true, duration: true } });
 
-export const findBranchWithOrganization = (id: string, organization_id: string) =>
-  prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, call_mode: true, organization: { select: { timezone: true } } } });
+export const findBranchWithOrganization = (id: string, organization_id: string, db: Db | typeof prisma = prisma) =>
+  db.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, call_mode: true, organization: { select: { timezone: true } } } });
 
 export const findWorkingHours = (branch_id: string, day_of_week: number) =>
   prisma.workingHours.findMany({ where: { branch_id, day_of_week, is_open: true } });
