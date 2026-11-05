@@ -136,7 +136,9 @@ const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
   ...(f.gender ? { gender: f.gender } : {}),
   ...(f.city ? { city: { equals: f.city, mode: 'insensitive' } } : {}),
   ...(f.referral_source ? { referral_source: f.referral_source } : {}),
-  ...(f.tags && f.tags.length ? { tags: { hasSome: f.tags } } : {}),
+  // Tester note 2026-11-05: a tag matches whatever its case or surrounding spaces (`Vip` is found by `VIP`), as in the segments (segment.repository hasTag).
+  // `tags_lower` is filled by the database from `tags` (stored as typed) and has a GIN index - an exact `&&`, not a scan of every patient's tags.
+  ...(f.tags && f.tags.length ? { tags_lower: { hasSome: f.tags.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== '') } } : {}),
   ...(f.born_after || f.born_before
     ? { date_of_birth: { ...(f.born_after ? { gte: f.born_after } : {}), ...(f.born_before ? { lte: f.born_before } : {}) } }
     : {}),

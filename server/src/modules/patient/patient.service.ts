@@ -44,6 +44,8 @@ export const serialize = <T extends PatientRecord>({
   phone_normalized: _matchingOnly,
   phone_secondary_normalized: _secondaryMatchingOnly,
   whatsapp_normalized: _whatsappMatchingOnly,
+  // Tester note 2026-11-05: `tags_lower` is the database's lower-cased copy of `tags` for the list's case-insensitive filter - not an API field.
+  tags_lower: _tagsFilterOnly,
   ...patient
 }: T) => ({
   ...patient,
