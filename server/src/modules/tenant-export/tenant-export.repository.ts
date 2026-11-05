@@ -87,3 +87,13 @@ export const storageKeys = async (organization_id: string): Promise<string[]> =>
 
 export const organizationBrief = (organization_id: string) =>
   prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, name: true, name_ar: true, slug: true, status: true } });
+
+/** 063 (T057): the clinic's signed e-invoice documents, a page at a time (the cleared copy, when ZATCA returned one, is the one the buyer was given). */
+export const einvoiceXmlPage = (organization_id: string, afterId: string | null, take: number) =>
+  prisma.eInvoiceDocument.findMany({
+    where: { organization_id },
+    orderBy: { id: 'asc' },
+    take,
+    ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
+    select: { id: true, icv: true, kind: true, xml: true, cleared_xml: true },
+  });

@@ -380,6 +380,8 @@ export interface TodayCard {
    * check-in would be refused (`setup_required`), so the card says why instead of offering *Check in*.
    */
   fee_missing?: boolean;
+  /** 063 (spec FR-032): what would make the e-invoice of this patient's bill refuse - `buyer_id_missing` = a citizen without a citizen national ID on file. Empty without the feature. */
+  einvoice_blockers?: string[];
   /** 041 (MVP v1.40 §8 rule 25): who made the arrival (name in both languages and employee number). */
   checked_in_by?: StaffRef | null;
   /** 041 (rule 25): each payment of the check-in invoice with its recorder — Payments Read holders only (`null` otherwise). */

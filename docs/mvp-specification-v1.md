@@ -1,6 +1,10 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.61.5 (1.61.5 — 2026-11-03, production readiness audit C3 (F-004 / D20, F-005 / D20, F-012, F-014, F-019, F-035): §10 X2 — the cohort
+> **Document Version:** 1.63 (1.63 — 2026-11-03, feature 063 clinic e-invoicing (finish plan D2, D3, D18; planner decisions 2026-11-03): §12 rule 43 — the clinic's own invoices and
+> credit notes become ZATCA e-invoices (Phase 1 / Phase 2) in a clinic that has been onboarded and switched the feature on: one signed document per buyer, one gapless chain per
+> solution unit, Phase 2 QR, reporting within 24 hours, an issued invoice never cancelled (credit note only); §19 four new tenant tables and `einvoice_mode` on invoices and credit
+> notes; §20 the pair E-invoicing Read / Manage; §25 part 3 note that the clinic reuses the platform's `shared/einvoicing`. Spec: `specs/063-clinic-einvoicing/`.)
+> (1.61.5 — 2026-11-03, production readiness audit C3 (F-004 / D20, F-005 / D20, F-012, F-014, F-019, F-035): §10 X2 — the cohort
 > export carries the chart and the periodontal content (not only tokens), always anonymised, with one pseudonym per patient per file, the month of an event and
 > never its day, filtered by date range and, for the periodontal sets, exam type; §10 P14 — a new exam with no type given follows from the patient's earlier
 > exams; §10 P23 — a microbiology sample can be corrected and deleted in the app; the patient picker searches as you type, the appointment dialog writes its date
@@ -4040,6 +4044,27 @@ rule 23).
     `approved`; the plan invoice bills the planned procedure the approval created (per session) or the raised agreement total (fixed
     price). The approval's write and the state change are one transaction; repeating an approval changes nothing (409).
 
+43. *v1.63* — **Clinic e-invoicing (ZATCA)** (finish plan D2 / D3 / D18; `specs/063-clinic-einvoicing/`). A clinic is *onboarded* when its Owner has completed ZATCA's
+    onboarding in the app (tax details → one-time code → compliance certificate → compliance checks → production certificate) for an environment (*sandbox* — our own
+    test provider —, *simulation* or *production*); the clinic keeps one **solution unit** per environment (the signing identity and the chain position; the key is stored
+    sealed and never leaves the server). The feature is a per-clinic switch, **off until onboarded**; a clinic that has not entered its e-invoicing settings sees no change.
+    When it is on, **issuing an invoice or a credit note creates its e-invoice document in the same transaction**: a UBL 2.1 XML (simplified tax invoice 388 / credit note
+    381, subtype 02; standard 01 only if the insurer-share mode needs it) signed with the unit's certificate, the unit's next counter value (ICV) and the previous document's
+    hash (PIH), a UUID, the invoice hash and the Phase 2 QR (nine TLV fields). The unit's row is locked in the **last** block of the issue transaction so the chain has no gap
+    and no fork; `admitIfPaid`, notifications and every call to ZATCA run after commit. Tax: a taxable line is category S at the clinic's rate; a line under the clinic's
+    citizen exemption is category Z with exemption reason `VATEX-SA-HEA` and the patient's national ID and name on the document; an invoice with a service line exempt for
+    any other reason is **not issued** as an e-invoice (message names the service). The document's totals equal the invoice's to the halala, else the issue is refused. The
+    desk is warned **before** issue (Today card, check-in, payment dialog) of anything that would stop it; a refused issue points to *Admit unpaid* / fix the patient.
+    **Reporting**: simplified documents are reported in the background within 24 hours of generation, retried with growing pauses, warned at 20 and 24 hours, and never block
+    the desk; a rejected document keeps ZATCA's reason and is corrected by a credit note (*Credit and reissue*). **An issued invoice is never cancelled** (drafts only,
+    rule 19). Before onboarding, with the switch off, or under the Owner's audited emergency switch, an invoice is issued as before: with a Phase 1 QR (basic fields) if the clinic
+    has entered its VAT number, never reported. Certificate: a renewal keeps the old certificate valid; after expiry or revocation the clinic's certificate rule applies (default:
+    issuing is blocked; the Owner's emergency switch lets Phase 1 invoices out with a warning). Printed invoices and credit notes show the fields ZATCA's Annex 2 requires, Arabic
+    always present. Endpoints: `GET /einvoicing/status`, `PUT /einvoicing/settings`, `POST /einvoicing/onboarding/{start,compliance-csid,compliance-checks,production-csid}`,
+    `POST /einvoicing/certificate/{renew,revoke}`, `PUT /einvoicing/{switch,emergency}`, `GET /einvoicing/documents[/:id[/xml]]`, `POST /einvoicing/documents/:id/retry`,
+    `POST /invoices/:id/credit-and-reissue`. Permissions (§20): **E-invoicing Read** — Owner, Admin, Accountant; **E-invoicing Manage** — Owner only; the XML download needs Read
+    and is limited to Owner and Accountant. Open owner decisions: the insurer's share (one document per buyer, per visit or per period) and the certificate rule.
+
 ---
 
 ## 13. Module 9 — Communication Center
@@ -5131,6 +5156,11 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | payments        | (organization_id, received_by, created_at)     | B-Tree (*v1.48* — own collections, §12 rule 37) |
 | invoices        | (organization_id, issued_at)                   | B-Tree (*v1.20* — billed by issue day, §15) |
 | credit_notes    | (organization_id, created_at)                  | B-Tree (*v1.20*) |
+| einvoice_settings | (organization_id)                            | Unique (*v1.63*) |
+| einvoice_units  | (organization_id, environment, branch)         | Unique, branch empty = the clinic (*v1.63*) |
+| einvoice_documents | (unit_id, icv)                              | Unique — the chain (*v1.63*) |
+| einvoice_documents | (organization_id, status, first_pending_at) | B-Tree — the 24-hour clock (*v1.63*) |
+| einvoice_documents | (invoice_id, buyer_kind), (credit_note_id, buyer_kind) | Unique where set (*v1.63*) |
 | patients        | (branch_id, registration_date)                 | B-Tree (*v1.20* — registrations, §15) |
 | patients        | (organization_id, lower(previous_file_number)) | B-Tree (*v1.21* — search, §7 rule 14) |
 | patients        | (import_id)                                    | B-Tree (*v1.21* — undo, reports, §7 rules 17–18) |
@@ -5317,6 +5347,8 @@ migrations/
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
 | Invoices          | Send   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
+| E-invoicing *(v1.63)* | Read   | ✅ | ✅     | ❌      | ❌         | ❌            | ✅          |
+| E-invoicing *(v1.63)* | Manage | ✅ | ❌     | ❌      | ❌         | ❌            | ❌          |
 | Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅ (a)        | ✅          |
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |

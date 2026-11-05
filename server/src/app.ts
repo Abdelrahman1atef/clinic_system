@@ -79,6 +79,7 @@ import tenantExportRoutes from './modules/tenant-export/tenant-export.routes';
 import tenantDeletionRoutes from './modules/tenant-deletion/tenant-deletion.routes';
 import dataRequestRoutes from './modules/data-request/data-request.routes';
 import tenantAddressRoutes from './modules/tenant-address/tenant-address.routes';
+import clinicEInvoiceRoutes from './modules/clinic-einvoice/clinic-einvoice.routes';
 import tenantDomainRoutes from './modules/tenant-domain/tenant-domain.routes';
 import internalRouter from './internal.router';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
@@ -287,6 +288,8 @@ app.use('/api/v1/tenant-exports', tenantExportRoutes);
 app.use('/api/v1/tenant-deletion', tenantDeletionRoutes);
 app.use('/api/v1/data-requests', dataRequestRoutes);
 app.use('/api/v1/organization/address', tenantAddressRoutes);
+// 063 (MVP v1.63 §12 rule 43): the clinic's own ZATCA e-invoicing.
+app.use('/api/v1/einvoicing', clinicEInvoiceRoutes);
 app.use('/api/v1/domains', tenantDomainRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.

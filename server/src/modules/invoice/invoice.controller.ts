@@ -24,6 +24,10 @@ const queryOf = <T>(req: Request) => matchedData(req, { locations: ['query'] }) 
 
 export const listInvoices = async (req: Request, res: Response) => successResponse(res, await invoiceService.listInvoices(queryOf<invoiceService.ListQuery>(req), actorOf(req), scopeOf(req)));
 
+/** 063: credit all that remains and make a new draft with the same lines. */
+export const creditAndReissue = async (req: Request, res: Response) =>
+  createdResponse(res, await creditService.creditAndReissue(req.params.id as string, { reason: String(req.body.reason) }, actorOf(req), requestMeta(req)), 'messages.credit_and_reissue');
+
 export const getInvoice = async (req: Request, res: Response) => successResponse(res, await invoiceService.getInvoice(req.params.id as string, actorOf(req), scopeOf(req)));
 
 export const createInvoice = async (req: Request, res: Response) => createdResponse(res, await invoiceService.createManual(req.body, actorOf(req)), 'messages.invoice_created');
