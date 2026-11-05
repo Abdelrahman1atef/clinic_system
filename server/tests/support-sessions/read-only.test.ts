@@ -14,6 +14,7 @@ import { settle } from '../../src/modules/platform-audit/platform-audit.service'
 import { SUPPORT_SESSION_DENY_LIST } from '../../src/config/support-session';
 import * as limitService from '../../src/modules/limit/limit.service';
 import { runDaily } from '../../src/modules/trial/trial.service';
+import { bustStatus } from '../../src/shared/tenant-status';
 import { runWithContext, setContextSupportSession } from '../../src/shared/request-context';
 
 /**
@@ -631,5 +632,23 @@ describe('isolation between clinics', () => {
     const page = await request(app).get(`${API}/support-access`).set(bearer(otherOwner));
     expect(JSON.stringify(page.body)).not.toContain(id);
     expect((await request(app).post(`${API}/support-access/sessions/${id}/end`).set(bearer(otherOwner))).status).toBe(404);
+  });
+});
+
+describe('a suspended clinic (the tenant-status walk sends an ordinary token to the end route and accepts only its own 403)', () => {
+  it('lets a real support token end its own session, and the session is then over', async () => {
+    const { id, token } = await enter();
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'suspended' } });
+    await bustStatus(ctx.organizationId);
+    try {
+      // the route is a read-like write: the suspension does not refuse it, and the token's own rules let it through (the one write a read-only session may make)
+      const res = await request(app).post(`${API}/auth/support-session/end`).set(bearer(token));
+      expect({ status: res.status, message: res.body?.message }).toEqual({ status: 204, message: undefined });
+      expect((await prisma.supportSession.findUniqueOrThrow({ where: { id } })).status).toBe('ended');
+      expect((await request(app).get(`${API}/patients/${patientId}`).set(bearer(token))).status).toBe(401);
+    } finally {
+      await prisma.organization.update({ where: { id: ctx.organizationId }, data: { status: 'active' } });
+      await bustStatus(ctx.organizationId);
+    }
   });
 });

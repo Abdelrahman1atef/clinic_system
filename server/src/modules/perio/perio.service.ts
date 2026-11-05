@@ -143,16 +143,16 @@ const assertDraft = (exam: { status: string }) => {
 };
 
 /** Research R2 — an active provider of the organisation. */
-const assertExaminer = async (examinerId: string, actor: Actor) => {
-  const user = await repo.findUser(examinerId, actor.organization_id);
+const assertExaminer = async (examinerId: string, actor: Actor, tx?: repo.Tx) => {
+  const user = await repo.findUser(examinerId, actor.organization_id, tx);
   if (!user || !user.is_provider || user.status !== 'active') {
     throw validationError([{ field: 'examiner_id', key: 'errors.perio_examiner_invalid' }]);
   }
 };
 
 /** Research R2 — the visit must be the same patient's and not cancelled (the documents' shape). */
-const assertEncounter = async (encounterId: string, patientId: string, actor: Actor) => {
-  const encounter = await repo.findEncounter(encounterId, actor.organization_id);
+const assertEncounter = async (encounterId: string, patientId: string, actor: Actor, tx?: repo.Tx) => {
+  const encounter = await repo.findEncounter(encounterId, actor.organization_id, tx);
   if (!encounter || encounter.patient_id !== patientId) {
     throw validationError([{ field: 'encounter_id', key: 'errors.encounter_patient_mismatch' }]);
   }
@@ -312,11 +312,11 @@ export const updateHeader = async (id: string, body: Record<string, unknown>, ac
       update.exam_type_label = typeChange.exam_type_label;
     }
     if (data.examiner_id) {
-      await assertExaminer(data.examiner_id, actor);
+      await assertExaminer(data.examiner_id, actor, tx);
       update.examiner_id = data.examiner_id;
     }
     if (data.encounter_id !== undefined) {
-      if (data.encounter_id) await assertEncounter(data.encounter_id, exam.patient_id, actor);
+      if (data.encounter_id) await assertEncounter(data.encounter_id, exam.patient_id, actor, tx);
       update.encounter_id = data.encounter_id;
     }
     if (data.notes !== undefined) update.notes = data.notes;
@@ -522,9 +522,10 @@ const ageYearsAt = (dateOfBirth: Date | null, examDate: Date): number | null => 
 const resuggest = async (
   exam: repo.ExamRow,
   actor: Actor,
-  risk: { smoking: string | null; diabetes: string | null; hba1c: number | null; teeth_lost_perio: number | null; bone_loss_pct: number | null }
+  risk: { smoking: string | null; diabetes: string | null; hba1c: number | null; teeth_lost_perio: number | null; bone_loss_pct: number | null },
+  tx?: repo.Tx
 ): Promise<AssessResult> => {
-  const patient = await repo.findPatientDob(exam.patient_id, actor.organization_id);
+  const patient = await repo.findPatientDob(exam.patient_id, actor.organization_id, tx);
   const options: AssessOptions = {
     ageYears: ageYearsAt(patient?.date_of_birth ?? null, exam.exam_date),
     risk: { smoking: risk.smoking as RiskFactors['smoking'], diabetes: risk.diabetes as RiskFactors['diabetes'], hba1c: risk.hba1c },
@@ -548,7 +549,7 @@ export const completeExam = async (id: string, actor: Actor) => {
         smoking: existing.smoking, diabetes: existing.diabetes,
         hba1c: existing.hba1c ? Number(existing.hba1c) : null,
         teeth_lost_perio: existing.teeth_lost_perio, bone_loss_pct: existing.bone_loss_pct,
-      });
+      }, tx);
       await repo.updateAssessment(tx, existing.id, { suggested: suggested as unknown as Prisma.InputJsonValue });
     } else {
       const previous = await repo.findPreviousAssessment(exam.patient_id, actor.organization_id, id, tx);
@@ -559,7 +560,7 @@ export const completeExam = async (id: string, actor: Actor) => {
         teeth_lost_perio: previous?.teeth_lost_perio ?? null,
         bone_loss_pct: null,
       };
-      const suggested = await resuggest(completed, actor, risk);
+      const suggested = await resuggest(completed, actor, risk, tx);
       await repo.createAssessment(tx, {
         perio_exam_id: id,
         patient_id: exam.patient_id,
@@ -816,7 +817,7 @@ export const updateAssessment = async (examId: string, body: AssessmentBody, act
       teeth_lost_perio: body.teeth_lost_perio !== undefined ? body.teeth_lost_perio : existing.teeth_lost_perio,
       bone_loss_pct: body.bone_loss_pct !== undefined ? body.bone_loss_pct : existing.bone_loss_pct,
     };
-    const suggested = await resuggest(exam, actor, risk);
+    const suggested = await resuggest(exam, actor, risk, tx);
 
     const update: Prisma.PerioAssessmentUncheckedUpdateInput = {
       suggested: suggested as unknown as Prisma.InputJsonValue,

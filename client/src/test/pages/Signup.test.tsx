@@ -188,9 +188,22 @@ describe('<SignupVerify>', () => {
     await waitFor(() => expect(publicApi.resendSignup).toHaveBeenCalledWith('huda@bright.test', POW));
   });
 
-  it('tells a returning visitor the clinic already exists', async () => {
-    vi.mocked(publicApi.verifySignup).mockResolvedValue({ status: 'already_verified' });
+  // F1/F2 (planner 2026-11-03): a link that was used before must not greet a signed-out visitor with "Your clinic is ready" - it says the
+  // link was already used and offers sign-in; the same words cover an address that already has an account.
+  it.each([['already_verified' as const], ['sign_in_instead' as const]])('says a used link was already used and offers sign-in (%s)', async (status) => {
+    vi.mocked(publicApi.verifySignup).mockResolvedValue({ status });
     renderAt('/signup/verify?token=used-1');
-    expect(await screen.findByRole('heading', { name: 'Your clinic is ready' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This link was already used' })).toBeInTheDocument();
+    expect(screen.queryByText(/Your clinic is ready/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Sign in with the e-mail address and password you chose/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+  });
+
+  it('answers an expired or unknown link with the new-link form, not the used-link message', async () => {
+    vi.mocked(publicApi.verifySignup).mockRejectedValue(makeApiError(400, 'errors.signup_token_invalid'));
+    renderAt('/signup/verify?token=expired-1');
+    expect(await screen.findByRole('heading', { name: 'This link no longer works' })).toBeInTheDocument();
+    expect(screen.queryByText('This link was already used')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send a new link' })).toBeInTheDocument();
   });
 });

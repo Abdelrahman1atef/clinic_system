@@ -29,12 +29,19 @@ const buildApp = () => {
 
 const withEnv = async (value: string, fn: () => Promise<void>) => {
   const previous = process.env.NODE_ENV;
+  const previousAppEnv = process.env.APP_ENV;
   process.env.NODE_ENV = value;
+  // Audit SEC-13: NODE_ENV=production now also demands production-strength secrets (the test env's JWT_SECRET is a known example). This test is
+  // about what the error handler shows, not about those refusals (tests/config/env-production.test.ts), so it runs as the staging copy,
+  // which is exempt from the strength checks but is still not development.
+  if (value === 'production') process.env.APP_ENV = 'staging';
   jest.resetModules();
   try {
     await fn();
   } finally {
     process.env.NODE_ENV = previous;
+    if (previousAppEnv === undefined) delete process.env.APP_ENV;
+    else process.env.APP_ENV = previousAppEnv;
     jest.resetModules();
   }
 };
