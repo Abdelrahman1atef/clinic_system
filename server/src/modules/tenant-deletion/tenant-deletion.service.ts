@@ -15,6 +15,7 @@ import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
 import * as repo from './tenant-deletion.repository';
+import * as statusRepo from './tenant-deletion.status.repository';
 
 /**
  * 034 (MVP v1.30 §25 L5–L10): deleting a cancelled clinic — scheduled by a platform owner (step-up, reason) for a day
@@ -103,7 +104,7 @@ export const cancel = (organization_id: string, reason: string, adminId: string 
   });
 
 /** True while the clinic's content is being removed: it stays cancelled and read-only until the run ends. */
-export const isRunning = (organization_id: string): Promise<boolean> => runAsOrganization(organization_id, () => repo.isRunning(organization_id));
+export const isRunning = (organization_id: string): Promise<boolean> => runAsOrganization(organization_id, () => statusRepo.isRunning(organization_id));
 
 /** The reactivation hook (§25 L7): a clinic that comes back keeps its data. Never throws. */
 export const cancelOnReactivation = async (organization_id: string, adminId: string | null = null): Promise<void> => {

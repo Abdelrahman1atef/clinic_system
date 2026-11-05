@@ -5,9 +5,14 @@ import { ENVIRONMENTS, INSURER_SHARE_MODES } from './clinic-einvoice.constants';
 /** 063 (contracts/api.md): every write is validated; tax details are checked for format here and for completeness by the service. */
 const optionalMax = (field: string, max: number) => optionalString(field, max);
 
+/** What the QR can carry of the seller name (UTF-8 bytes; Arabic letters take two). */
+export const LEGAL_NAME_MAX_BYTES = 150;
+
 export const validateSettings = [
   body('vat_number').optional({ values: 'null' }).trim().matches(/^3\d{13}3$/).withMessage(msg('einvoicing.vat_number_format', 'vat_number')),
   optionalMax('legal_name', 200),
+  // The seller name is tag 1 of the QR (at most 255 bytes, and the 700-character limit also holds the hash, the signature and the keys): 150 bytes of UTF-8 always fit.
+  body('legal_name').optional({ values: 'null' }).custom((value) => Buffer.byteLength(String(value).trim(), 'utf8') <= LEGAL_NAME_MAX_BYTES).withMessage(msg('einvoicing.legal_name_too_long', 'legal_name')),
   optionalMax('legal_name_en', 200),
   body('address_building').optional({ values: 'null' }).trim().matches(/^\d{4}$/).withMessage(msg('einvoicing.building_format', 'address_building')),
   optionalMax('address_street', 200),

@@ -113,8 +113,8 @@ export const createCreditNote = async (invoiceId: string, input: CreditNoteInput
     });
     await invoiceService.settle(tx, invoiceId);
     // 063: LAST in the transaction - the credit note's e-invoice document (a Phase 1 credit note when its invoice has no signed document).
-    const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: created.id, issued_at: new Date() });
-    if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoiceMode(tx, created.id, einvoice.mode);
+    const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: created.id, issued_at: created.created_at });
+    if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoice(tx, created.id, einvoice);
     return { created, after: await repo.findPlain(tx, invoiceId) };
   });
   // 025 (research R7, FR-032): the branch's dashboard shows the credit note at its next read.
