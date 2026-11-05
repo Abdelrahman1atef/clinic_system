@@ -3199,7 +3199,11 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
   32910-2, recession 32911-0, attachment level 32912-8, bleeding 85272-3, furcation 34015-8, mobility 34005-9)), a single exam as JSON, and lists as CSV
   or Excel. Exports with identifiers need Clinical Data *Export*; anonymised exports need Clinical Data *Export
   anonymised* (own patients for doctors). **Anonymising** removes names, patient number, national ID, phone numbers,
-  email, address, emergency contact and every free-text note, and reduces the birth date to the year.
+  email, address, emergency contact and every free-text note, and reduces the birth date to the year. *v1.63.5* (audit C4-20,
+  finish plan 2026-10-31 phase 5): what remains - sex, birth year, the clinical content - is **pseudonymised, not anonymous**, and the
+  screens and files say so (*Export pseudonymised*, a note under the toggle, the FHIR Bundle's `meta.security` code `PSEUDED`);
+  the file number of the old system, tags and occupation are on the removed list, and **every date of one anonymised FHIR
+  export moves by the same random number of days (1-180, either way)**, so intervals survive and exact days do not.
 - **X2 — Cohort export** (several patients, Clinical Data *Export cohort*): always anonymised; filters by date range
   and exam type. *v1.61.5* (audit F-004, decision D20): the file holds clinical content, one data set at a time -
   *chart* (every tooth condition and procedure dated in the range: tooth in both notations, condition or kind, severity,

@@ -1,5 +1,5 @@
 import { TEETH } from '../../shared/teeth';
-import { anonymise } from './anonymise';
+import { anonymise, randomDateShiftDays, shiftDateText } from './anonymise';
 
 /**
  * 021 US14 (clinical_exchange) T134 — FR-088 (research R29): turns a patient's chart/perio data into an
@@ -66,6 +66,8 @@ export interface ToFhirBundleInput {
   procedures?: FhirProcedureInput[];
   perioExams?: FhirPerioExamInput[];
   anonymise?: boolean;
+  /** C4-20: the days an anonymised file moves every date by (a test fixes it; otherwise it is random per export). */
+  dateShiftDays?: number;
 }
 
 /** ADA Universal + ISO 3950 (FDI) coding for one tooth, permanent or deciduous (research R29). */
@@ -206,15 +208,20 @@ export const toFhirBundle = (input: ToFhirBundleInput) => {
   const shouldAnonymise = input.anonymise === true;
   const patientResource = buildPatientResource(input.patient, shouldAnonymise);
   const patientRef = shouldAnonymise ? undefined : `Patient/${patientResource.id}`;
+  // C4-20: an anonymised file moves every date of this export by the same number of days (intervals survive, exact days do not).
+  const days = shouldAnonymise ? (input.dateShiftDays ?? randomDateShiftDays()) : 0;
+  const shifted = (value: string | null | undefined) => (shouldAnonymise && value ? shiftDateText(value, days) : value);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const entries: Array<{ resource: any }> = [{ resource: patientResource }];
-  for (const c of input.conditions ?? []) entries.push({ resource: conditionResource(c, patientRef) });
-  for (const p of input.procedures ?? []) entries.push({ resource: procedureResource(p, patientRef) });
-  for (const exam of input.perioExams ?? []) entries.push(...perioObservations(exam, patientRef));
+  for (const c of input.conditions ?? []) entries.push({ resource: conditionResource({ ...c, diagnosed_at: shifted(c.diagnosed_at) }, patientRef) });
+  for (const p of input.procedures ?? []) entries.push({ resource: procedureResource({ ...p, performed_at: shifted(p.performed_at) }, patientRef) });
+  for (const exam of input.perioExams ?? []) entries.push(...perioObservations({ ...exam, exam_date: shifted(exam.exam_date) as string }, patientRef));
 
   return {
     resourceType: 'Bundle',
+    // C4-20: an anonymised file says what it is - pseudonymised data (v3-ObservationValue PSEUDED), not anonymous data.
+    ...(shouldAnonymise ? { meta: { security: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ObservationValue', code: 'PSEUDED', display: 'pseudonymized' }] } } : {}),
     type: 'collection',
     entry: entries,
   };
