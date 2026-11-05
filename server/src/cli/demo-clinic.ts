@@ -32,6 +32,8 @@ import { assertNotProduction } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, parseDate } from '../shared/time';
 import { closeAudit } from '../modules/audit/audit.queue';
+// 063 (review item h): a CLI that issues invoices registers the e-invoice seam like the API does (the routes import it too).
+import '../modules/clinic-einvoice/clinic-einvoice.hooks';
 import * as organizationService from '../modules/organization/organization.service';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
