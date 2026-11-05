@@ -1110,7 +1110,18 @@ export default function Encounter() {
       <div className="space-y-ds-5">
           {showHistory && (
             <section {...sectionProps('history')}>
-              <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} patientDateOfBirth={encounter.patient.date_of_birth} onCount={setHistoryCount} />
+              <PatientVisitHistory
+                patientId={encounter.patient.id}
+                currentId={encounter.id}
+                live={{
+                  chief_complaint: encounter.chief_complaint,
+                  status: encounter.status,
+                  diagnoses: encounter.diagnoses.length,
+                  procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
+                }}
+                patientDateOfBirth={encounter.patient.date_of_birth}
+                onCount={setHistoryCount}
+              />
             </section>
           )}
 
