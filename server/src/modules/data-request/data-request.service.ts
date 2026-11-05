@@ -8,6 +8,7 @@ import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as platformRepo from '../platform-lifecycle/platform-lifecycle.repository';
 import * as repo from './data-request.repository';
+import { buildPatientRecord, sweepRecordFolders } from './data-request.record';
 
 /**
  * 034 (MVP v1.30 §25 L11): PDPL data-subject requests — recorded by Owners and Admins, due 30 days after receipt,
@@ -242,3 +243,31 @@ export const remind = async (now: Date): Promise<Record<string, number>> => {
 };
 
 registerLifecycleStep('data-requests', remind);
+// CLN-11 review: a crash can leave a patient's unencrypted record in the temp folder - the daily run removes any older than an hour.
+registerLifecycleStep('patient-record-folders', async (now) => ({ removed: await sweepRecordFolders(now) }));
+
+/**
+ * Audit CLN-11 - `GET /data-requests/:id/record`: the whole record of the patient an ACCESS request names, as a download (audited as an export of the request). Only an
+ * access request that names a patient, and not a refused one; recording the request still erases and changes nothing.
+ */
+export const record = (actor: Actor, id: string, meta: Meta) =>
+  runAsOrganization(actor.organization_id, async () => {
+    const request = await repo.find(actor.organization_id, id);
+    if (!request) throw notFound('errors.data_request_not_found');
+    if (request.type !== 'access') throw new AppError(409, 'errors.data_request_record_not_access');
+    if (request.status === 'refused') throw new AppError(409, 'errors.data_request_record_refused');
+    if (!request.patient_id) throw new AppError(409, 'errors.data_request_record_no_patient');
+    const number = (await repo.patientNumberOf(actor.organization_id, request.patient_id)) ?? request.patient_id;
+    const archive = await buildPatientRecord(actor.organization_id, request.patient_id, number);
+    await auditService.record({
+      organization_id: actor.organization_id,
+      user_id: actor.id,
+      action: 'export',
+      entity_type: 'data_subject_request',
+      entity_id: request.id,
+      description: `data_request.record_export:${number}`,
+      ip_address: meta.ip_address,
+      user_agent: meta.user_agent,
+    });
+    return { stream: archive.stream, size: archive.size, mimeType: 'application/gzip', fileName: archive.fileName };
+  });
