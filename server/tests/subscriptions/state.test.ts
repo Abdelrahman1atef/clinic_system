@@ -70,8 +70,12 @@ describe('subscription state', () => {
     expect((await live()).hard_declined).toBe(true);
     expect(await as(async () => state.applyUnpaid(await live(), new Date(at.getTime() + 14 * DAY)))).toBe(true);
     expect(await org()).toMatchObject({ status: 'suspended', status_cause: 'payment_failed' });
-    await as(async () => state.applyPaid(await live(), invoice, new Date(at.getTime() + 20 * DAY), { kind: 'owner', id: ctx.userId }));
+    const paidAt = new Date(at.getTime() + 20 * DAY);
+    await as(async () => state.applyPaid(await live(), invoice, paidAt, { kind: 'owner', id: ctx.userId }));
     expect((await org()).status).toBe('active');
+    // Audit FIN-11 (D17): the recovery of an unpaid subscription starts a fresh period on the payment date.
+    expect((await live()).current_period_start).toEqual(paidAt);
+    expect((await live()).current_period_end!.getTime()).toBeGreaterThan(paidAt.getTime() + 27 * DAY);
     expect((await movements()).map((m) => m.kind)).toEqual(['new', 'churn', 'reactivation']);
   });
 

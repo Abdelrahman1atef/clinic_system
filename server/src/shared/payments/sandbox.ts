@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import redis from '../../config/redis';
 import { env } from '../../config/env';
+import { AUTHENTICATION_REQUIRED } from './gateway';
 import type { CardDetails, CardSetupInput, ChargeInput, ChargeResult, CheckoutInput, GatewayEvent, PaymentGateway, RefundInput, RetrievedPayment } from './gateway';
 
 /**
@@ -9,7 +10,7 @@ import type { CardDetails, CardSetupInput, ChargeInput, ChargeResult, CheckoutIn
  * turned into a signed callback exactly like a real gateway's. Tokens carry their test behaviour in their own text, so
  * renewals keep working across restarts; checkout sessions (30 minutes) and payment results (30 days) live in Redis.
  */
-export type CardBehaviour = 'success' | 'renew_soft' | 'renew_hard' | 'soft' | 'hard';
+export type CardBehaviour = 'success' | 'renew_soft' | 'renew_hard' | 'soft' | 'hard' | 'auth';
 
 export interface TestCard {
   id: string;
@@ -27,6 +28,7 @@ export const TEST_CARDS: readonly TestCard[] = [
   { id: 'visa-4000', brand: 'visa', last4: '4000', behaviour: 'renew_soft', label: 'Visa •••• 4000 — succeeds now, renewals fail (insufficient funds)', label_ar: 'فيزا •••• 4000 — تنجح الآن ويفشل التجديد (رصيد غير كافٍ)' },
   { id: 'visa-4100', brand: 'visa', last4: '4100', behaviour: 'renew_hard', label: 'Visa •••• 4100 — succeeds now, expires before renewal', label_ar: 'فيزا •••• 4100 — تنجح الآن وتنتهي قبل التجديد' },
   { id: 'mc-0002', brand: 'mastercard', last4: '0002', behaviour: 'soft', label: 'Mastercard •••• 0002 — declined (insufficient funds)', label_ar: 'ماستركارد •••• 0002 — مرفوضة (رصيد غير كافٍ)' },
+  { id: 'visa-3220', brand: 'visa', last4: '3220', behaviour: 'auth', label: 'Visa •••• 3220 — succeeds now, renewals need 3-D Secure', label_ar: 'فيزا •••• 3220 — تنجح الآن والتجديد يتطلب التحقق (3-D Secure)' },
   { id: 'visa-0069', brand: 'visa', last4: '0069', behaviour: 'hard', label: 'Visa •••• 0069 — declined (expired card)', label_ar: 'فيزا •••• 0069 — مرفوضة (بطاقة منتهية)' },
 ];
 
@@ -91,8 +93,13 @@ const expiryOf = (card: TestCard, now: Date) => {
   return { month: 12, year: now.getUTCFullYear() + 2 };
 };
 
-const storePayment = (providerPaymentId: string, payment: RetrievedPayment) =>
-  redis.set(paymentKey(providerPaymentId), JSON.stringify(payment), 'EX', PAYMENT_TTL);
+/** FIN-10: our payment id -> the gateway's, so a payment can be found without the gateway's answer ever having reached us. */
+const referenceKey = (paymentId: string) => `pay:sbx:ref:${paymentId}`;
+
+const storePayment = async (providerPaymentId: string, payment: RetrievedPayment) => {
+  await redis.set(paymentKey(providerPaymentId), JSON.stringify(payment), 'EX', PAYMENT_TTL);
+  if (payment.paymentId) await redis.set(referenceKey(payment.paymentId), providerPaymentId, 'EX', PAYMENT_TTL);
+};
 
 export const readSession = async (sessionId: string): Promise<Session | null> => {
   const raw = await redis.get(sessionKey(sessionId));
@@ -146,7 +153,8 @@ const chargeOnce = async (input: ChargeInput): Promise<ChargeResult> => {
   const now = new Date();
   const expired = parsed ? parsed.card.expYear < now.getUTCFullYear() || (parsed.card.expYear === now.getUTCFullYear() && parsed.card.expMonth < now.getUTCMonth() + 1) : true;
   let result: ChargeResult;
-  if (behaviour === 'renew_soft' || behaviour === 'soft') result = { status: 'failed', providerPaymentId, declineCode: 'insufficient_funds', declineKind: 'soft' };
+  if (behaviour === 'auth') result = { status: 'failed', providerPaymentId, declineCode: AUTHENTICATION_REQUIRED, declineKind: 'soft' };
+  else if (behaviour === 'renew_soft' || behaviour === 'soft') result = { status: 'failed', providerPaymentId, declineCode: 'insufficient_funds', declineKind: 'soft' };
   else if (behaviour === 'renew_hard' || behaviour === 'hard' || expired) result = { status: 'failed', providerPaymentId, declineCode: 'expired_card', declineKind: 'hard' };
   else result = { status: 'succeeded', providerPaymentId };
   await storePayment(providerPaymentId, {
@@ -183,6 +191,11 @@ export const sandboxGateway: PaymentGateway = {
   async retrievePayment(providerPaymentId: string) {
     const raw = await redis.get(paymentKey(providerPaymentId));
     return raw ? (JSON.parse(raw) as RetrievedPayment) : null;
+  },
+
+  async findByReference(paymentId: string) {
+    const providerPaymentId = await redis.get(referenceKey(paymentId));
+    return providerPaymentId ? sandboxGateway.retrievePayment(providerPaymentId) : null;
   },
 
   async refund(input: RefundInput) {
