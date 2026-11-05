@@ -1,4 +1,5 @@
 import redis from '../../src/config/redis';
+import { AUTHENTICATION_REQUIRED } from '../../src/shared/payments/gateway';
 import { completeSession, parseToken, readSession, sandboxGateway, signBody, validSessionSignature, TEST_CARDS } from '../../src/shared/payments/sandbox';
 
 /** 032 (research R4; contracts/gateway.md): the sandbox gateway behaves like a hosted page with tokenised renewals. */
@@ -48,6 +49,16 @@ describe('sandbox gateway', () => {
     expect(await charge(await tokenOf('visa-4000'))).toMatchObject({ status: 'failed', declineKind: 'soft' });
     expect(await charge(await tokenOf('visa-4100'))).toMatchObject({ status: 'failed', declineKind: 'hard' });
     expect(await charge('not-a-token')).toMatchObject({ status: 'failed', declineKind: 'hard' });
+  });
+
+  // Audit FIN-10 (C5-10): the port's new contract, as the sandbox plays it.
+  it('answers a card that needs 3-D Secure with a soft decline and the authentication code, and finds a payment by our own id', async () => {
+    const done = await completeSession((await checkout()).sessionId, 'visa-3220');
+    const token = (await sandboxGateway.retrievePayment(sandboxGateway.parseEvent(done!.rawBody).providerPaymentId))!.card!.token;
+    const result = await sandboxGateway.chargeToken({ paymentId: 'p-ref-1', token, amount: '10.00', currency: 'SAR', description: 'renewal' });
+    expect(result).toMatchObject({ status: 'failed', declineKind: 'soft', declineCode: AUTHENTICATION_REQUIRED });
+    expect(await sandboxGateway.findByReference('p-ref-1')).toMatchObject({ status: 'failed', paymentId: 'p-ref-1', amount: '10.00' });
+    expect(await sandboxGateway.findByReference('never-seen')).toBeNull();
   });
 
   it('refuses a tampered or unsigned callback', () => {
