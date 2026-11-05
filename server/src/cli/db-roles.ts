@@ -71,6 +71,12 @@ export const PLATFORM_ONLY_TABLES = [
   'restore_drills'
 ] as const;
 
+/**
+ * 063 hardening (review item h): a signed e-invoice document is a tax record - the application role may read, insert and update its bookkeeping, never delete it
+ * (a bug or an injection in the clinic realm cannot remove one). The clinic's own deletion (data lifecycle) removes them through the audited bypass client.
+ */
+export const NO_DELETE_TABLES = ['einvoice_documents'] as const;
+
 const ensureRole = (role: string, attributes: string): string =>
   `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN CREATE ROLE ${role} ${attributes}; ELSE ALTER ROLE ${role} ${attributes}; END IF; END $$`;
 
@@ -97,6 +103,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // back after the blanket grant above, once the table exists.
     `DO $$ BEGIN IF to_regclass('public.identities') IS NOT NULL THEN REVOKE ALL ON TABLE public.identities FROM clinic_app; END IF; END $$`,
     ...PLATFORM_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE ALL ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
+    ...NO_DELETE_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
     // The permission catalogue is global: the application role reads it, and only the boot sync (bypass role) writes it.
     `DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.

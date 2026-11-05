@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import fs from 'fs';
 import path from 'path';
-import { BYPASS_GROUP, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
+import { BYPASS_GROUP, NO_DELETE_TABLES, PLATFORM_ONLY_TABLES, roleAttributes, roleStatements } from '../../src/cli/db-roles';
 import { TEST_DATABASE_URL } from '../setup/env';
 
 /**
@@ -67,6 +67,7 @@ describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
     expect(sql).toContain('GRANT clinic_rls_bypass TO clinic_bypass');
     expect(sql).toContain('REVOKE clinic_rls_bypass FROM clinic_app');
     expect(sql).not.toContain('CREATE POLICY');
+    expect(sql).toContain('REVOKE DELETE ON TABLE public.einvoice_documents FROM clinic_app');
     expect(sql).toMatch(/\\if :su\nALTER ROLE clinic_app NOSUPERUSER NOBYPASSRLS;/);
   });
 });
@@ -84,6 +85,13 @@ describe('platform-only tables are closed to the application role', () => {
       expect(await has(table, privilege)).toBe(false);
       expect(await has(table, privilege, 'clinic_bypass')).toBe(true);
     }
+  });
+
+  // 063 hardening: a signed e-invoice document is a tax record - read, insert and update stay, delete goes.
+  it.each([...NO_DELETE_TABLES])('clinic_app may read, insert and update %s but never delete from it; clinic_bypass keeps delete for the clinic\'s own deletion', async (table) => {
+    for (const privilege of ['SELECT', 'INSERT', 'UPDATE']) expect(await has(table, privilege)).toBe(true);
+    expect(await has(table, 'DELETE')).toBe(false);
+    expect(await has(table, 'DELETE', 'clinic_bypass')).toBe(true);
   });
 
   it('reads the migration ledger but never writes it; the clinic tables stay open', async () => {
