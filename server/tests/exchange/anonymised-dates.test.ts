@@ -29,7 +29,7 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     const toothId = (n: number) => teeth.body.data.find((t: { tooth_number: number }) => t.tooth_number === n).id as string;
     for (const [tooth, at] of [[3, FIRST], [8, SECOND]] as const) {
       const made = await request(app).post(`/api/v1/teeth/${toothId(tooth)}/conditions`).set(bearer(ownerToken)).send({ condition: 'fracture', severity: 'mild' }); // a whole-tooth condition: an incisor has no occlusal surface
-      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      if (made.status !== 201) throw new Error(`condition on tooth ${tooth}: ${made.status} ${JSON.stringify(made.body)}`);
       await prisma.toothCondition.update({ where: { id: made.body.data.id }, data: { diagnosed_at: new Date(at) } });
     }
   });
