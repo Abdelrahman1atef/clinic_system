@@ -47,6 +47,22 @@ afterAll(async () => {
 });
 
 describe('POST /platform/tenants', () => {
+  /** Audit FIN-07 (D16): a new clinic starts with its country's VAT, and the citizen exemption only where it exists. */
+  it.each([
+    ['SA', 'SAR', 'Asia/Riyadh', '15', true],
+    ['AE', 'AED', 'Asia/Dubai', '5', false],
+    ['KW', 'KWD', 'Asia/Kuwait', '0', false],
+    ['EG', 'EGP', 'Africa/Cairo', '14', false],
+  ])('starts a clinic in %s with its own VAT defaults', async (country, currency, timezone, rate, exempt) => {
+    const res = await create(body({ organization: { country, currency, timezone }, owner: {} }));
+    expect(res.status).toBe(201);
+    const org = await prisma.organization.findUniqueOrThrow({ where: { slug } });
+    expect(String(org.vat_rate)).toBe(rate);
+    expect(org.vat_exempt_citizens).toBe(exempt);
+    // the first invoice still waits for the Owner's confirmation (049)
+    expect(org.billing_confirmed_at).toBeNull();
+  });
+
   it('creates a complete clinic with defaults, a history row, an audit entry and the Owner\'s set-password mail', async () => {
     const res = await create(body());
     expect(res.status).toBe(201);
