@@ -6827,7 +6827,9 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
 - **B9** — When `BILLING_GRACE_DAYS` (14) pass unpaid the subscription becomes *unpaid* and the clinic suspended
   (read-only, records readable and exportable, nothing deleted); the Owners are told the day before and on the day.
 - **B10** — Paying the open invoice (Owner by card, or finance marking a bank transfer paid) makes a past-due or unpaid
-  subscription active; the period dates do not move. A new card on a past-due subscription is charged at once.
+  subscription active. *v1.63.3* (audit FIN-11, decision D17): a past-due subscription keeps its period dates (its failed renewal already opened
+  the new period); an **unpaid** (suspended) one starts a **fresh period on the payment date** - the clinic owes the invoice it paid and nothing for the
+  months it was suspended, and the hourly run never catches those months up. A new card on a past-due subscription is charged at once.
 - **B11** — Owners are reminded 30 and 7 days before the saved card expires.
 - **B12** — Bank-transfer subscriptions issue each period's invoice at its start with a due date of
   `BANK_TRANSFER_DUE_DAYS` (14); an unpaid invoice past its due date makes the clinic past due (B8–B9, no retries).
@@ -6858,7 +6860,7 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   issued it (`einvoice_provider`); production refuses the sandbox provider unless `ALLOW_SANDBOX_EINVOICING=true` (a
   pilot that knows its documents are not tax invoices).
 - **B17** — A shared (cleared or reported) invoice is never voided or changed: a refund or correction is a credit note
-  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason).
+  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason). *v1.63.4* (audit FIN-15, decision D18): the same holds for every **issued** invoice, whatever its report says - it has a number and a place in the ZATCA chain (its hash is the next document's previous hash), so it is never voided, only credited; only a draft can be voided.
 - **B18** — The Owner downloads a bilingual PDF of each invoice (seller, buyer, lines, VAT, totals, QR); a standard
   invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before). *v1.42*: a document issued
   through the sandbox provider is titled *Test document — not a tax invoice* (and says so under the title) in both
