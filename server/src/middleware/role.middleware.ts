@@ -23,7 +23,13 @@ export interface PermissionRequest extends AuthRequest {
  * authenticated route passes through a permission or role check - or is a documented self-service route. It changes nothing at run time.
  */
 export const ACCESS_GUARD = Symbol.for('clinic.access-guard');
-const marked = <T extends object>(gate: T): T => Object.assign(gate, { [ACCESS_GUARD]: true });
+/**
+ * G13: what a gate asks for, readable without running it - the OpenAPI document (scripts/openapi.ts) lists it per route as `x-required-permissions`.
+ * `all` = every pair is needed, `any` = one of them is enough, `roles` = one of these role slugs. Metadata only: nothing at run time reads it.
+ */
+export const ACCESS_RULE = Symbol.for('clinic.access-rule');
+export type AccessRule = { all: [string, string][] } | { any: [string, string][] } | { roles: string[] };
+const marked = <T extends object>(gate: T, rule?: AccessRule): T => Object.assign(gate, { [ACCESS_GUARD]: true, ...(rule ? { [ACCESS_RULE]: rule } : {}) });
 
 /** Role gate by slug (spec §6). Prefer `requirePermission`; this exists for role-only rules such as "owners only". */
 export const requireRoles = (allowedRoles: string[]) => {
@@ -36,7 +42,7 @@ export const requireRoles = (allowedRoles: string[]) => {
       return errorResponse(res, 403, 'errors.forbidden');
     }
     return next();
-  });
+  }, { roles: [...allowedRoles] });
 };
 
 /** 028: 403 `module_not_entitled` when the role grants a pair that the plan removed, else `forbidden`. */
@@ -71,7 +77,7 @@ export const requirePermission = (resource: string, action: string, options: { a
     }
     req.permission = { resource, action, scope: grant.scope };
     return next();
-  });
+  }, { all: [[resource, action]] });
 };
 
 /**
@@ -100,7 +106,7 @@ export const requirePermissions = (...pairs: [resource: string, action: string][
     }
     req.permission = first;
     return next();
-  });
+  }, { all: pairs.map(([resource, action]) => [resource, action] as [string, string]) });
 };
 
 /**
@@ -136,7 +142,7 @@ const anyPermission = (options: { allowWhenModuleOff?: boolean }, pairs: [resour
     req.permissions = matched;
     req.permission = matched.reduce((best, m) => (SCOPE_RANK[m.scope] > SCOPE_RANK[best.scope] ? m : best));
     return next();
-  });
+  }, { any: pairs.map(([resource, action]) => [resource, action] as [string, string]) });
 };
 
 /** Narrow helper for controllers: the permission the gate resolved (routes always run `requirePermission` first). */

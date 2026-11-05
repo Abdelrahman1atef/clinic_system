@@ -1,0 +1,223 @@
+/**
+ * Audit G13 (MVP §2: Swagger / OpenAPI 3.0): builds an OpenAPI 3.0.3 document from the routes the server really registers - never from a hand-kept list, so it
+ * cannot drift (tests/architecture/openapi.test.ts compares it with the committed docs/api/openapi.json and fails on any difference).
+ *
+ * What it states, per route: the method and path, the realm (clinic app, operator console, public site, webhooks, health), whether a session is
+ * required, the permission gates the request passes (`x-required-permissions`, read from the gates' own metadata), the path parameters, and the
+ * query and body fields the route's validators declare (name, required or optional, a type hint from the validator rules). What it does NOT state:
+ * response bodies per route (every answer is the common envelope - see components.schemas) and the exact value rules of a field (they live in the
+ * module's validator). Both are the next step; the document is honest about it in `info.description`.
+ */
+import { ACCESS_RULE, type AccessRule } from '../../src/middleware/role.middleware';
+import { PLATFORM_PERMISSION } from '../../src/middleware/platform-role.middleware';
+import { authenticate } from '../../src/middleware/auth.middleware';
+import { authenticatePlatform } from '../../src/middleware/platform-auth.middleware';
+import type { RegisteredRoute } from '../../tests/setup/routes';
+
+type Json = Record<string, unknown>;
+
+// A validator chain (express-validator) is a middleware function carrying `builder`, whose `build()` reveals the fields it checks.
+type Chain = { builder?: { build: () => { fields: string[]; locations: string[]; optional: unknown; stack: { validator?: { name?: string }; constructor?: { name?: string } }[] } } };
+
+const realmOf = (path: string): 'platform' | 'public' | 'webhooks' | 'health' | 'internal' | 'clinic' => {
+  if (path.startsWith('/api/v1/platform')) return 'platform';
+  if (path.startsWith('/api/public')) return 'public';
+  if (path.startsWith('/api/v1/webhooks')) return 'webhooks';
+  if (path.startsWith('/health')) return 'health';
+  if (path.startsWith('/internal')) return 'internal';
+  return 'clinic';
+};
+
+const tagOf = (path: string): string => {
+  const realm = realmOf(path);
+  const segments = path.split('/').filter(Boolean);
+  if (realm === 'platform') return `platform: ${segments[3] ?? 'root'}`;
+  if (realm === 'clinic') return segments[2] ?? 'root';
+  return realm;
+};
+
+const openApiPath = (path: string): string => path.replace(/:(\w+)/g, '{$1}');
+
+const operationIdOf = (method: string, path: string): string =>
+  `${method}_${path.replace(/^\/+/, '').replace(/:(\w+)/g, 'by_$1').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}`;
+
+/** A type hint from the validator rules on a field; anything not recognised stays untyped (any value). */
+const hintOf = (rules: string[]): Json => {
+  const has = (...names: string[]) => names.some((n) => rules.includes(n));
+  if (has('isUUID')) return { type: 'string', format: 'uuid' };
+  if (has('isEmail')) return { type: 'string', format: 'email' };
+  if (has('isISO8601', 'isDate')) return { type: 'string', format: 'date-time' };
+  if (has('isBoolean')) return { type: 'boolean' };
+  if (has('isInt')) return { type: 'integer' };
+  if (has('isFloat', 'isNumeric', 'isDecimal')) return { type: 'number' };
+  if (has('isArray')) return { type: 'array', items: {} };
+  if (has('isObject')) return { type: 'object' };
+  if (has('isString', 'isLength', 'isIn', 'matches', 'isMobilePhone', 'isURL')) return { type: 'string' };
+  return {};
+};
+
+interface Field {
+  location: 'query' | 'body';
+  name: string;
+  required: boolean;
+  rules: string[];
+}
+
+/** The query and body fields the route's validator chains declare (a nested name like `a.b` or `items[].x` is reported as its top-level field). */
+const fieldsOf = (handlers: Function[]): Field[] => {
+  const found = new Map<string, Field>();
+  for (const handler of handlers) {
+    const chain = handler as unknown as Chain;
+    if (typeof chain.builder?.build !== 'function') continue;
+    const context = chain.builder.build();
+    const rules = context.stack.map((s) => s.validator?.name ?? '').filter((n) => n !== '');
+    for (const location of context.locations) {
+      if (location !== 'query' && location !== 'body') continue;
+      for (const raw of context.fields) {
+        const name = raw.split(/[.[]/)[0];
+        if (!name || name === '*') continue;
+        const key = `${location}:${name}`;
+        const nested = raw !== name;
+        const optional = context.optional !== false || nested;
+        const previous = found.get(key);
+        found.set(key, {
+          location,
+          name,
+          required: previous ? previous.required || !optional : !optional,
+          rules: [...(previous?.rules ?? []), ...(nested ? [] : rules)],
+        });
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.location.localeCompare(b.location) || a.name.localeCompare(b.name));
+};
+
+const permissionsOf = (handlers: Function[]): Json[] => {
+  const rules: Json[] = [];
+  for (const handler of handlers) {
+    const rule = (handler as unknown as Record<symbol, AccessRule | undefined>)[ACCESS_RULE];
+    if (!rule) continue;
+    if ('all' in rule) rules.push({ mode: 'all', permissions: rule.all.map(([r, a]) => `${r}:${a}`) });
+    else if ('any' in rule) rules.push({ mode: 'any', permissions: rule.any.map(([r, a]) => `${r}:${a}`) });
+    else rules.push({ mode: 'roles', roles: [...rule.roles] });
+  }
+  return rules;
+};
+
+const platformPermissionOf = (handlers: Function[]): string | undefined =>
+  handlers.map((h) => (h as unknown as Record<symbol, string | undefined>)[PLATFORM_PERMISSION]).find((p) => p !== undefined);
+
+const envelope = (description: string, schema: string): Json => ({ description, content: { 'application/json': { schema: { $ref: `#/components/schemas/${schema}` } } } });
+
+export const buildOpenApi = (routes: RegisteredRoute[]): Json => {
+  const paths: Record<string, Record<string, Json>> = {};
+  const used = new Set<string>();
+  for (const route of routes) {
+    const method = route.method.toLowerCase();
+    if (!['get', 'post', 'put', 'patch', 'delete'].includes(method)) continue;
+    const realm = realmOf(route.path);
+    const handlers = route.handlers;
+    const signedIn = handlers.includes(authenticate);
+    const platformSession = handlers.includes(authenticatePlatform);
+    const fields = fieldsOf(handlers);
+    const permissions = permissionsOf(handlers);
+    const platformPermission = platformPermissionOf(handlers);
+    const pathParams = [...route.path.matchAll(/:(\w+)/g)].map((m) => m[1]);
+
+    let operationId = operationIdOf(method, route.path);
+    for (let n = 2; used.has(operationId); n += 1) operationId = `${operationIdOf(method, route.path)}_${n}`;
+    used.add(operationId);
+
+    const query = fields.filter((f) => f.location === 'query');
+    const body = fields.filter((f) => f.location === 'body');
+    const operation: Json = {
+      operationId,
+      summary: `${method.toUpperCase()} ${route.path}`,
+      tags: [tagOf(route.path)],
+      security: platformSession ? [{ platformBearer: [] }] : signedIn ? [{ bearerAuth: [] }] : [],
+      ...(permissions.length ? { 'x-required-permissions': permissions } : {}),
+      ...(platformPermission ? { 'x-required-permission': platformPermission } : {}),
+      ...(pathParams.length || query.length
+        ? {
+            parameters: [
+              ...pathParams.map((name) => ({ name, in: 'path', required: true, schema: /id$/i.test(name) ? { type: 'string', format: 'uuid' } : { type: 'string' } })),
+              ...query.map((f) => ({ name: f.name, in: 'query', required: f.required, schema: hintOf(f.rules) })),
+            ],
+          }
+        : {}),
+      ...(body.length && method !== 'get'
+        ? {
+            requestBody: {
+              required: body.some((f) => f.required),
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: Object.fromEntries(body.map((f) => [f.name, hintOf(f.rules)])),
+                    ...(body.some((f) => f.required) ? { required: body.filter((f) => f.required).map((f) => f.name) } : {}),
+                  },
+                },
+              },
+            },
+          }
+        : {}),
+      responses: {
+        '2XX': envelope('Success - the response envelope', 'SuccessEnvelope'),
+        ...(fields.length ? { '400': envelope('A field failed validation', 'ErrorEnvelope') } : {}),
+        ...(signedIn || platformSession ? { '401': envelope('No valid session', 'ErrorEnvelope') } : {}),
+        ...(permissions.length || platformPermission ? { '403': envelope('The session lacks a required permission', 'ErrorEnvelope') } : {}),
+        ...(pathParams.length ? { '404': envelope('The record does not exist (or belongs to another clinic)', 'ErrorEnvelope') } : {}),
+        ...(realm === 'clinic' || realm === 'public' ? { '429': envelope('Rate limit reached', 'ErrorEnvelope') } : {}),
+      },
+    };
+    const key = openApiPath(route.path);
+    (paths[key] ??= {})[method] = operation;
+  }
+
+  const sortedPaths = Object.fromEntries(
+    Object.keys(paths)
+      .sort()
+      .map((p) => [p, Object.fromEntries(Object.keys(paths[p]).sort().map((m) => [m, paths[p][m]]))])
+  );
+  const tags = [...new Set(Object.values(sortedPaths).flatMap((ops) => Object.values(ops).flatMap((o) => o.tags as string[])))].sort().map((name) => ({ name }));
+
+  return {
+    openapi: '3.0.3',
+    info: {
+      title: 'Clinic Management System API',
+      version: '1.0.0',
+      description:
+        'Generated from the routes the server registers (`npm run openapi`; tests/architecture/openapi.test.ts fails when this file differs from them). ' +
+        'Each operation states its method, path, realm (tag), whether a session is needed, the permission gates it passes (`x-required-permissions`; ' +
+        '`x-required-permission` for the operator console), path parameters, and the query and body fields its validators declare with a type hint. ' +
+        'NOT stated yet: a response schema per route (every answer is the common envelope) and each field\'s exact value rules (see the module\'s validator). ' +
+        'Dates are ISO-8601 calendar days (`YYYY-MM-DD`) unless a field says otherwise; money is a decimal with the clinic currency\'s digits.',
+    },
+    servers: [{ url: '/' }],
+    tags,
+    paths: sortedPaths,
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'The clinic session\'s access token (POST /api/v1/auth/login, refreshed from the HttpOnly cookie).' },
+        platformBearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'The operator console session\'s access token (a separate secret and audience; allowed addresses only).' },
+      },
+      schemas: {
+        SuccessEnvelope: {
+          type: 'object',
+          required: ['status', 'data'],
+          properties: { status: { type: 'string', enum: ['success'] }, message: { type: 'string' }, data: {} },
+        },
+        ErrorEnvelope: {
+          type: 'object',
+          required: ['status', 'message'],
+          properties: {
+            status: { type: 'string', enum: ['error'] },
+            message: { type: 'string', description: 'In the caller\'s language (Accept-Language).' },
+            error: { description: 'Structured detail: field errors, or a `code` such as plan_limit_reached.' },
+            reference: { type: 'string', description: 'Quote this to support for an unexpected (5xx) error; the same id is in the X-Request-Id header.' },
+          },
+        },
+      },
+    },
+  };
+};
