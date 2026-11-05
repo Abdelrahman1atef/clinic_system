@@ -83,10 +83,12 @@ describe('platform-only tables are closed to the application role', () => {
   const has = async (table: string, privilege: string, role = 'clinic_app'): Promise<boolean> =>
     (await owner.$queryRawUnsafe<{ ok: boolean }[]>(`SELECT has_table_privilege('${role}', 'public.${table}', '${privilege}') AS ok`))[0].ok;
 
-  it.each([...PLATFORM_ONLY_TABLES])('clinic_app has no privilege on %s, while clinic_bypass keeps them all', async (table) => {
+  it.each([...PLATFORM_ONLY_TABLES])('clinic_app has no privilege on %s, while clinic_bypass keeps them all (an append-only audit trail: all but UPDATE and DELETE)', async (table) => {
     for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
       expect(await has(table, privilege)).toBe(false);
-      expect(await has(table, privilege, 'clinic_bypass')).toBe(true);
+      // The operator audit trail is append-only for every role (the append-only describe below holds the details).
+      const appendOnly = (BYPASS_APPEND_ONLY_TABLES as readonly string[]).includes(table) && (privilege === 'UPDATE' || privilege === 'DELETE');
+      expect(await has(table, privilege, 'clinic_bypass')).toBe(!appendOnly);
     }
   });
 
