@@ -1,8 +1,7 @@
 import { logger } from '../../config/logger';
 import { reportError } from '../../shared/error-tracking';
-import { tryLock, unlock } from '../../shared/lock';
+import { extendLock, tryLock, unlock } from '../../shared/lock';
 import { asOrganization, organizationsForJob } from '../../shared/jobs';
-import { canRunJobs } from '../../shared/tenant-status';
 import type { UnitCredentials } from '../../shared/einvoicing';
 import * as repo from './clinic-einvoice.repository';
 import { gatewayFor, productionCredentialsOf } from './clinic-einvoice.onboarding';
@@ -34,7 +33,7 @@ export interface ReportRunResult {
 /** The pause before the next attempt after `attempts` unanswered tries. */
 export const nextPause = (attempts: number): number => (attempts <= 1 ? 5 * MINUTE : attempts === 2 ? 15 * MINUTE : 60 * MINUTE);
 
-type Due = Awaited<ReturnType<typeof repo.findDueDocuments>>[number];
+type Due = Awaited<ReturnType<typeof repo.findPendingInChainOrder>>[number];
 
 const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentials, now: Date, result: ReportRunResult): Promise<'continue' | 'stop'> => {
   const gateway = gatewayFor(doc.environment as Environment);
@@ -44,7 +43,7 @@ const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentia
     const action = standard ? 'clear' : 'report';
     if (answer.status === 'accepted' || answer.status === 'duplicate') {
       const clearedXml = 'clearedXml' in answer ? (answer.clearedXml as string | undefined) : undefined;
-      await repo.updateDocument(doc.id, organization_id, {
+      const settled = await repo.updateDocument(doc.id, organization_id, {
         status: standard ? 'cleared' : 'reported',
         reported_at: now,
         next_attempt_at: null,
@@ -52,6 +51,7 @@ const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentia
         zatca_message: answer.message ?? null,
         ...(clearedXml ? { cleared_xml: clearedXml } : {}),
       });
+      if (settled.count === 0) return 'continue'; // someone else settled it first - nothing to record twice
       await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: answer.status, message: answer.message?.slice(0, 500) });
       if (standard) result.cleared += 1;
       else result.reported += 1;
@@ -61,13 +61,15 @@ const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentia
       // The credentials were refused, not the document: it stays pending (still counted against the 24-hour clock), the unit stops for this run, and the Owner is
       // told once a day to renew the certificate. Nothing is marked rejected - a wrong secret would otherwise condemn every valid document of the unit.
       const attempts = doc.attempts + 1;
-      await repo.updateDocument(doc.id, organization_id, { attempts, next_attempt_at: new Date(now.getTime() + nextPause(attempts)), zatca_message: answer.message ?? null });
+      const paused = await repo.updateDocument(doc.id, organization_id, { attempts, next_attempt_at: new Date(now.getTime() + nextPause(attempts)), zatca_message: answer.message ?? null });
+      if (paused.count === 0) return 'continue';
       await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: 'unauthorized', message: answer.message?.slice(0, 500) });
       result.postponed += 1;
       await notifyEInvoice(organization_id, 'certificate_refused', {}, `${doc.unit_id}:${now.toISOString().slice(0, 10)}`);
       return 'stop';
     }
-    await repo.updateDocument(doc.id, organization_id, { status: 'rejected', next_attempt_at: null, attempts: doc.attempts + 1, zatca_message: answer.message ?? null });
+    const refused = await repo.updateDocument(doc.id, organization_id, { status: 'rejected', next_attempt_at: null, attempts: doc.attempts + 1, zatca_message: answer.message ?? null });
+    if (refused.count === 0) return 'continue';
     await repo.createAttempt({ organization_id, document_id: doc.id, action, outcome: 'rejected', message: answer.message?.slice(0, 500) });
     result.rejected += 1;
     await notifyEInvoice(organization_id, 'rejected', { number: String(doc.icv) }, doc.id);
@@ -119,16 +121,27 @@ export const runReportTick = async (now: Date = new Date()): Promise<ReportRunRe
       where: { OR: [{ einvoice_documents: { some: { status: 'pending' } } }, { einvoice_settings: { is: { enabled: true } } }] },
       select: { id: true, status: true },
     });
+    let lockLost = false;
+    // A suspended or cancelled clinic still reports: the 24-hour deadline is ZATCA's, not the subscription's (review finding). Only a deleted clinic is out of reach.
     for (const organization of organizations) {
-      if (!canRunJobs(organization.status)) continue;
+      if (lockLost) break;
       try {
         await asOrganization(organization.id, async () => {
-          const due = await repo.findDueDocuments(organization.id, now, BATCH);
+          const pending = await repo.findPendingInChainOrder(organization.id, BATCH);
           const blockedUnits = new Set<string>();
           const credentials = new Map<string, UnitCredentials | null>();
-          for (const doc of due) {
-            // Chain order: after an outage on a unit's document, its later documents wait for the next run.
+          for (const doc of pending) {
+            // Chain order: a unit's documents go in ICV order; the first one that is not due yet (or that met an outage) holds the later ones back until the next run.
             if (blockedUnits.has(doc.unit_id)) continue;
+            if (doc.next_attempt_at && doc.next_attempt_at.getTime() > now.getTime()) {
+              blockedUnits.add(doc.unit_id);
+              continue;
+            }
+            // A long run keeps its lock; a run that lost it stops rather than race the one that took over.
+            if (!(await extendLock(LOCK_KEY, token, LOCK_MS))) {
+              lockLost = true;
+              break;
+            }
             if (!credentials.has(doc.unit_id)) credentials.set(doc.unit_id, await productionCredentialsOf(organization.id, doc.unit_id));
             const creds = credentials.get(doc.unit_id);
             if (!creds) {
