@@ -92,6 +92,14 @@ describe('xades', () => {
     expect(crypto.verify('sha256', Buffer.from(hash, 'base64'), crypto.createPublicKey({ key: tags.get(8)!, format: 'der', type: 'spki' }), tags.get(7)!)).toBe(true);
   });
 
+  it('the longest clinic name the settings accept (150 UTF-8 bytes) still fits the 700-character QR with the real signature, keys and hash', async () => {
+    const id = await identity();
+    const seller = { name: '\u0639'.repeat(75), vatNumber: '399999999900003', address: { street: 'King Fahd Rd', building: '1234', district: 'Olaya', city: 'Riyadh', postal: '12345' } };
+    expect(Buffer.byteLength(seller.name, 'utf8')).toBe(150);
+    const { qr } = await issue(doc({ seller }), id);
+    expect(qr.length).toBeLessThanOrEqual(700);
+  });
+
   it('builds the Phase 1 QR with the five basic tags only', () => {
     const qr = qrOf({ sellerName: 'Clinica Dental', vatNumber: '399999999900003', issuedAt: new Date('2026-11-03T09:41:08.000Z'), total: '115.00', vatTotal: '15.00' });
     expect([...decodeTlv(qr).keys()]).toEqual([1, 2, 3, 4, 5]);

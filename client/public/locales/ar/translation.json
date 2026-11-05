@@ -3887,7 +3887,18 @@
       "seller_vat": "VAT number | الرقم الضريبي",
       "seller_address": "Address | العنوان",
       "seller_cr": "Commercial registration | السجل التجاري",
-      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار"
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار",
+      "buyer_name": "Buyer name | اسم المشتري",
+      "buyer_id": "National ID | رقم الهوية الوطنية",
+      "vat_by_rate": "VAT by rate | الضريبة حسب النسبة",
+      "rate_row": "VAT {{rate}} % | ضريبة {{rate}} %",
+      "taxable_amount": "Taxable amount | المبلغ الخاضع للضريبة",
+      "vat_amount": "VAT | الضريبة",
+      "col_taxable": "Taxable | الخاضع",
+      "col_rate": "VAT % | الضريبة %",
+      "col_vat": "VAT | الضريبة",
+      "col_total": "Total | الإجمالي",
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
     }
   },
   "exchange": {
@@ -7079,6 +7090,13 @@
       "buyer_id_missing": "هذا المريض مواطن والعيادة تُصدر فواتير إلكترونية للمواطنين: أضف رقم الهوية الوطنية إلى الملف قبل الدفع، أو اسمح بالدخول دون دفع.",
       "fix_patient": "تصحيح ملف المريض",
       "open_einvoicing": "فتح الفوترة الإلكترونية"
+    },
+    "attention": {
+      "title": "مسودات لا يستطيع الاستقبال إصدارها كفواتير إلكترونية",
+      "exempt_line": "لا يمكن إصدار فاتورة إلكترونية لخدمة معفاة من الضريبة بعد: {{services}}.",
+      "open_invoice": "فتح الفاتورة",
+      "buyer_id": "{{name}} ({{number}}) مواطن وليس في ملفه رقم هوية وطنية.",
+      "fix_patient": "تصحيح ملف المريض"
     }
   }
 }
