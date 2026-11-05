@@ -171,9 +171,15 @@ export interface S3LikeClient {
 export const s3Credentials = (keys: { S3_ACCESS_KEY_ID?: string; S3_SECRET_ACCESS_KEY?: string }) =>
   keys.S3_ACCESS_KEY_ID && keys.S3_SECRET_ACCESS_KEY ? { accessKeyId: keys.S3_ACCESS_KEY_ID, secretAccessKey: keys.S3_SECRET_ACCESS_KEY } : undefined;
 
+/** D3 (SSE check): the object the readiness probe writes and deletes - outside every clinic's prefix. */
+export const READY_PROBE_KEY = '.health/ready-probe';
+/** A successful write probe holds for this long; a failed one is repeated on every readiness check (health.ts already caches an answer for 3 s). */
+export const WRITE_PROBE_OK_MS = 5 * 60 * 1000;
+
 export class S3FileStorage implements FileStorage {
   private readonly client: S3LikeClient;
   private readonly serverSideEncryption?: ServerSideEncryption;
+  private writeProbe: { at: number; ok: boolean } | null = null;
 
   constructor(private readonly bucket: string, client?: S3LikeClient, serverSideEncryption?: string) {
     this.client =
@@ -260,10 +266,35 @@ export class S3FileStorage implements FileStorage {
   async ready(): Promise<boolean> {
     try {
       await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
-      return true;
     } catch {
       return false;
     }
+    return this.writable();
+  }
+
+  /**
+   * D3 (SSE check): the bucket answers, but can it take an upload the way every upload is sent? A tiny PutObject with the configured
+   * `S3_SERVER_SIDE_ENCRYPTION` and a DeleteObject of it. A store that refuses the encryption header ("KMS is not configured" - the bundled
+   * MinIO without a key) used to pass the HeadBucket check while every document upload failed; now the API is not ready, so `deploy.sh`
+   * stops before the new image and the operator reads the refusal in the log (the outbound call is logged with its error).
+   */
+  private async writable(): Promise<boolean> {
+    const now = Date.now();
+    if (this.writeProbe?.ok && now - this.writeProbe.at < WRITE_PROBE_OK_MS) return true;
+    let ok = false;
+    try {
+      await timedCall('s3', 'ready_put', () =>
+        this.client.send(
+          new PutObjectCommand({ Bucket: this.bucket, Key: READY_PROBE_KEY, Body: Buffer.from('ok'), ContentType: 'text/plain', ServerSideEncryption: this.serverSideEncryption })
+        )
+      );
+      await timedCall('s3', 'ready_delete', () => this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: READY_PROBE_KEY })));
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    this.writeProbe = { at: now, ok };
+    return ok;
   }
 
   /**
