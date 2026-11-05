@@ -209,6 +209,26 @@ spec and the code disagree; the agent ran out of time or context.
 - **Next steps for Claude:** once the overlapping work is resolved, update the review branch from `origin/master`, amend MVP §12, and use the next free feature number (064 is reserved on a remote branch). Specify installation for new and existing dental clinics using the specialty seeder path in §27 and handle new branches. Reconcile the two inputs before coding. Reuse existing categories and services when the match is unambiguous, add missing entries once per relevant organization or branch, and fill only empty category links for matching existing services. Preserve existing service IDs, prices, statuses, and clinic-selected category links. Use editable defaults derived from the report where it supplies a SAR price. Document the chosen range-to-price rule and treatment of unpriced services and non-SAR clinics. Keep ambiguous matches for review. Resolve `DENT-*` code usage against organization-wide uniqueness, and consider stable internal keys so a rename does not recreate a starter row. Test old and new clinics, multiple branches, repeated and concurrent runs, bilingual matching, and non-dental isolation. Complete the Spec Kit flow and local gate, then open the requested PR.
 - **Commands it could not run:** application work did not start, so server `npm run typecheck`, `npm run lint`, and `node --max-old-space-size=3072 node_modules/jest/bin/jest.js --maxWorkers=1 --forceExit` for affected suites are pending. Browser checks and the implementation PR are pending. The owner’s Cairo test window applies to all heavy verification.
 
+### [ ] 2026-11-05 — Clinic tester's notes from WhatsApp (FDH General, 17 messages, 12:17–15:51)
+- **Asked by the owner (verbatim):** "i want to collect all note from broser to fix from community FDH General the notes of today", then, after seeing the list with a recommendation on each, "scaudale this to fix". Taken as the owner's go on the recommendations below; the spec amendments still come to the planner before code.
+- **Lane / why blocked:** bugs Lane 1–2. Items 1–5 Lane 3 (H1; item 1 also H4). Build in the order below. Names and the tester's photos stay out of the repo.
+- **What was done:** read every message and photo, and traced the causes in code. None of the bugs is reproduced yet, so each fix starts from a failing test.
+- **Where it stopped:** nothing committed for these notes except this entry. The three bugs are with the security/ops/UI lane.
+- **Bugs (security/ops/UI lane, now):**
+  - Tag filter misses on case (`Vip` vs `VIP`): `patient.repository.ts` `hasSome` is exact.
+  - "Unsaved notes" prompt after a save: `Encounter.tsx` `notesDirty`; the server trims and the client never resets `notes`.
+  - The current visit's row in *Visits* stays stale: `PatientVisitHistory.tsx` fetches on `patientId` only.
+- **Next steps for Claude, billing/money/clinical lane, after its eight branches merge:**
+  1. **Paid services locked (first, before the Phase 6 retest).** Today cancelling a billed service only warns (`billing.credit_note_suggested`, `invoice.hooks.ts`) and nothing stops an edit. Recommended: from the moment the invoice is issued, refuse changes to its service, teeth, quantity and price, and refuse a cancel, until a credit note covers the line. Reception or the doctor requests the return; a holder of the permission approves it, in full or in part, so income and cash custody stay right. Unpaid or cancelled services can be removed from the visit, as a soft delete with the audit kept. Reuse credit notes; the requested step is the only new state. Amends §12 and §21 Billing.
+  2. **064 compact diagnosis, with the required-entries rule.** No service until complaint, signs and symptoms, and diagnosis are entered. Extend the `services_need_diagnosis` setting, per clinic, off by default.
+  3. **Patient account statement.** Extend `StatementReport`: numbered tables per provider, by date and time, linked to the visit, with a button on the visit too.
+  4. **Small printed ticket after the fee.** Logo, licences, VAT number, ticket and room numbers, doctor, patient, date and time of collection, invoice number, payment details by type (cash, insurance, discount, company discount), QR. The clinic's choice of fields is a second step.
+  5. **Visit documents.** Sick leave, review notice, medical report, and a detailed doctor's report with procedures and attachments. Extend `VisitReport`. Counsel reviews the sick-leave wording before go-live.
+  6. Then the dental catalogue (waits for its report and screenshots in the repo), then 062 export quality so it covers these new documents.
+- **Next steps, security/ops/UI lane, after the bugs:** summary and notes beside each visit (*Visits* and the hub), clearer alerts on the patient page.
+- **Waiting on the tester:** "Add item" on an invoice seen under a doctor's name. A default Doctor has no `invoices:create`, so the owner asks which role that account has. No change until then.
+- **Commands it could not run:** none; this entry is docs only. All verification follows the owner's test window.
+
 ## Done
 
 ### [x] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy) — done in f088e4e0
