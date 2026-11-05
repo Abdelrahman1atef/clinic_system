@@ -195,19 +195,6 @@ spec and the code disagree; the agent ran out of time or context.
   `npx vitest run --maxWorkers=1 --shard=k/4` from `client/` for k=1..4, and
   `npm run build:check --workspace client`. Browser layout not checked. No production, money, or secret command required.
 
-### [ ] 2026-11-05 — Prepare the bilingual dental service and category catalogue
-
-- **Asked by the owner (verbatim):**
-
-  > بنائا علي هذا التقرير هل تستطيع تعديل و اضافة هذه التصنيفات والخدمات في قوائمة المشروع مع الالتزام بعدم التكرار وربط التصنيفات بخدمات طب الاسنان حتي يكون جاهز للطبيب بدون اضافتها بواسطة كل عميل يدوي ؟
-
-- **Source material:** the 13-category table in the owner’s message, the pasted 85-row `DENT-1`–`DENT-85` report with approximate SAR ranges, and screenshots `Screenshot 2026-11-05 141542.png` and `Screenshot 2026-11-05 145920.png`. The report has additional pediatric and cosmetic entries and a few different category assignments. The screenshots show an existing `Preventive` category and uncategorized services. Use the original attachments in the owner’s chat to reconcile the catalogues.
-- **Lane / why blocked:** Lane 3 H1 for automatic dental-specific catalogue setup and H5 for assigning categories to existing service rows. Wait for the owner’s `go` under AGENTS.md §0. The report’s prices are approximate reference values. Confirm how new defaults are priced before implementation.
-- **What was done:** reviewed MVP §§12 and 27.1 DM3, the screenshots and report, `server/src/modules/service/service.seed.ts`, `service.service.ts`, and `server/src/shared/specialty-seeders.ts`. The existing branch seed has 23 entries and inserts only by exact English name. Service categories are organization-wide, services are branch-specific, and service codes are unique per organization. Alias matching is needed for items such as `Periapical X-ray` / `Periapical Radiograph`, `Fissure sealant` / `Pit and Fissure Sealant`, and `Tooth extraction (simple)` / `Simple Extraction`.
-- **Where it stopped:** application code and data untouched. Reviewed `master` at `62f1f3da`. The initial `git fetch origin` failed with `error: cannot open '.git/FETCH_HEAD': Permission denied`; the authorized retry succeeded. Conflict check found branch changes on `origin/bugfix/audit-g12-dates`, which must be checked again before editing the branch module. `origin/codex/waiting-room-table-task` only edits an older version of a queue entry marked done by feature 041 on master.
-- **Next steps for Claude:** after approval, amend MVP §12 and specify when the dental-only catalogue is installed and how it is applied to existing clinics, using the specialty seeder path in §27 where applicable. Reconcile the two inputs before coding. Reuse existing categories and services when the match is unambiguous, add missing entries once per relevant organization or branch, and fill only empty category links for matching existing services. Preserve existing service IDs, prices, statuses, and clinic-selected category links. Keep ambiguous matches for review. Resolve `DENT-*` code usage against the existing organization-wide uniqueness rule. Test old and new clinics, multiple branches, repeat runs, bilingual matching, and non-dental isolation. Complete the Spec Kit flow, gate, and planner check.
-- **Commands it could not run:** no feature tests, gates, or data updates were run before Lane 3 approval.
-
 ## Done
 
 ### [x] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy) — done in f088e4e0
