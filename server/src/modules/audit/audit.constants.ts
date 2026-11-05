@@ -5,7 +5,7 @@ export const AUDIT_ACTIONS = Object.values($Enums.AuditAction) as readonly $Enum
 export type AuditAction = $Enums.AuditAction;
 
 /** Spec §17 rule 5 — never in `changes`; `updated_at` is noise. */
-export const EXCLUDED_FIELDS = new Set(['password', 'password_hash', 'updated_at', 'search_text', 'tags_lower', 'totp_secret', 'totp_last_step', 'recovery_codes']);
+export const EXCLUDED_FIELDS = new Set(['password', 'password_hash', 'updated_at', 'search_text', 'totp_secret', 'totp_last_step', 'recovery_codes']);
 
 export const DEFAULT_PAGE_SIZE = 20;
 

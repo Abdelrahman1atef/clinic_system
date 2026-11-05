@@ -130,15 +130,27 @@ export interface AdvancedFilters {
   last_visit_to?: Date;
 }
 
-const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
+/**
+ * Clinic tester note 2026-11-05: a patient tagged `Vip` was not found by `VIP` - `tags: { hasSome }` is an exact match. The stored spellings of the tags asked
+ * for, compared as the segments compare them (`lower(btrim(tag))`, segment.repository hasTag): the distinct tags of the clinic's patients that match, under
+ * the application client so row-level security keeps it to the clinic. The list then filters on those exact spellings, as before (tags stay as typed).
+ */
+const storedSpellingsOf = async (asked: string[]): Promise<string[]> => {
+  const lowered = asked.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== '');
+  if (lowered.length === 0) return [];
+  const rows = await prisma.$queryRaw<{ tag: string }[]>`
+    SELECT DISTINCT t.tag FROM patients p, unnest(p.tags) AS t(tag) WHERE lower(btrim(t.tag)) = ANY(${lowered}::text[])`;
+  return rows.map((row) => row.tag);
+};
+
+/** `spellings`: the stored spellings that match the tags asked for (`undefined` when no tag filter was asked). */
+const advancedWhere = (f: AdvancedFilters, spellings?: string[]): Prisma.PatientWhereInput => ({
   ...inBranch(f.branch_id, f.organization_id),
   ...(f.status === 'all' ? {} : { status: f.status ?? 'active' }),
   ...(f.gender ? { gender: f.gender } : {}),
   ...(f.city ? { city: { equals: f.city, mode: 'insensitive' } } : {}),
   ...(f.referral_source ? { referral_source: f.referral_source } : {}),
-  // Tester note 2026-11-05: a tag matches whatever its case or surrounding spaces (`Vip` is found by `VIP`), as in the segments (segment.repository hasTag).
-  // `tags_lower` is filled by the database from `tags` (stored as typed) and has a GIN index - an exact `&&`, not a scan of every patient's tags.
-  ...(f.tags && f.tags.length ? { tags_lower: { hasSome: f.tags.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== '') } } : {}),
+  ...(spellings ? { tags: { hasSome: spellings } } : {}),
   ...(f.born_after || f.born_before
     ? { date_of_birth: { ...(f.born_after ? { gte: f.born_after } : {}), ...(f.born_before ? { lte: f.born_before } : {}) } }
     : {}),
@@ -161,7 +173,10 @@ const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
 });
 
 export const advancedSearch = async (f: AdvancedFilters, skip: number, take: number) => {
-  const where = advancedWhere(f);
+  const spellings = f.tags && f.tags.length ? await storedSpellingsOf(f.tags) : undefined;
+  // No patient carries any of the tags asked for: nothing matches, and the list is not run.
+  if (spellings && spellings.length === 0) return { items: [], total: 0 };
+  const where = advancedWhere(f, spellings);
   const [items, total] = await Promise.all([
     prisma.patient.findMany({ where, skip, take, orderBy: [{ last_name: 'asc' }, { first_name: 'asc' }] }),
     prisma.patient.count({ where }),

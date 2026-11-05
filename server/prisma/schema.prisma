@@ -1092,9 +1092,6 @@ model Patient {
   chronic_conditions         String[]
   current_medications        String[]
   tags                       String[]
-  /// Tester note 2026-11-05: `tags` lower-cased and trimmed, filled by the `patients_tags_lower_fill` trigger (never written by the application) - the list's
-  /// tag filter is case-insensitive through it, with a GIN index.
-  tags_lower                 String[]        @default([])
   status                     PatientStatus   @default(active)
   registration_date          DateTime        @default(now())
   last_visit_date            DateTime?
@@ -1144,7 +1141,6 @@ model Patient {
   @@index([branch_id, registration_date])
   /// 026 (§19 v1.21): undo candidates and the import's created patients.
   @@index([import_id])
-  @@index([tags_lower], type: Gin)
   @@map("patients")
 }
 
