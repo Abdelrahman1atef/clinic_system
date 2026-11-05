@@ -650,6 +650,8 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
   const row: Prisma.DiagnosisUncheckedCreateInput = {
     encounter_id: encounterId,
     patient_id: encounter.patient_id,
+    // Audit C4-18: who recorded it (an assistant's symptoms and signs are not the visit provider's).
+    recorded_by: actor.id,
     kind,
     catalog_item_id,
     name: name as string,
