@@ -38,6 +38,7 @@ import * as tenantDeletionService from '../tenant-deletion/tenant-deletion.servi
 import { isReservedSlug } from '../tenant-address/tenant-address.service';
 import * as hostsDirectory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
 import { NEW_CLINIC_FREE_FOLLOW_UPS, NEW_CLINIC_SERVICES_NEED_DIAGNOSIS } from '../organization/organization.constants';
+import { vatDefaultsFor } from '../../shared/operating-countries';
 
 /** MVP v1.22 §25 P1 / contracts/platform-api.md: the overview and the clinics list are cached for 60 seconds. */
 const CACHE_TTL_SECONDS = 60;
@@ -444,6 +445,8 @@ export const provisionTenant = async (input: ProvisionInput, actor: { id: string
     currency: input.organization.currency.toUpperCase(),
     timezone: input.organization.timezone,
     locale: input.organization.locale,
+    // Audit FIN-07 (D16): the country's standard VAT rate, and the citizen exemption only where it exists; confirmed by the Owner before the first issue (049).
+    ...vatDefaultsFor(input.organization.country),
     status: trial ? 'trialing' : 'active',
     status_changed_at: now,
     trial_ends_at: trial ? new Date(now.getTime() + env.TRIAL_DAYS * DAY_MS) : null,
