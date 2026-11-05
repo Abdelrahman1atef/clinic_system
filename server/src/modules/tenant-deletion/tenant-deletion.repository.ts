@@ -26,10 +26,6 @@ export const update = (id: string, data: Prisma.TenantDeletionUncheckedUpdateInp
 export const updateIf = async (id: string, from: readonly TenantDeletionStatus[], data: Prisma.TenantDeletionUncheckedUpdateManyInput): Promise<boolean> =>
   (await prisma.tenantDeletion.updateMany({ where: { id, status: { in: [...from] } }, data })).count === 1;
 
-/** True while a deletion of the clinic is running (its content is being removed). */
-export const isRunning = async (organization_id: string): Promise<boolean> =>
-  (await prisma.tenantDeletion.count({ where: { organization_id, status: 'running' } })) > 0;
-
 export const organizationFacts = (organization_id: string) =>
   prisma.organization.findUnique({ where: { id: organization_id }, select: { id: true, slug: true, status: true, status_changed_at: true } });
 

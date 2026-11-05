@@ -33,7 +33,7 @@ export interface ReportRunResult {
 /** The pause before the next attempt after `attempts` unanswered tries. */
 export const nextPause = (attempts: number): number => (attempts <= 1 ? 5 * MINUTE : attempts === 2 ? 15 * MINUTE : 60 * MINUTE);
 
-type Due = Awaited<ReturnType<typeof repo.findDueDocuments>>[number];
+type Due = Awaited<ReturnType<typeof repo.findPendingInChainOrder>>[number];
 
 const reportOne = async (organization_id: string, doc: Due, creds: UnitCredentials, now: Date, result: ReportRunResult): Promise<'continue' | 'stop'> => {
   const gateway = gatewayFor(doc.environment as Environment);

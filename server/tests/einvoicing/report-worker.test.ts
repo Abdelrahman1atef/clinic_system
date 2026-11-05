@@ -149,6 +149,10 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     expect(await count('einvoice_deadline_passed')).toBe(lateBefore + 1);
     expect(await count('einvoice_deadline_near')).toBe(nearBefore + 1);
     expect((await doc(id)).status).toBe('pending'); // never dropped, even after the deadline
+    // the gateway returns: it is delivered, late but delivered - and it no longer holds the unit back for the tests that follow (chain order)
+    setSandboxFailure('none');
+    await runReportTick(at(28));
+    expect((await doc(id)).status).toBe('reported');
   });
 
   it.each(['suspended', 'cancelled'] as const)('still reports for a %s clinic: the 24-hour deadline is ZATCA\'s, not the subscription\'s', async (status) => {
