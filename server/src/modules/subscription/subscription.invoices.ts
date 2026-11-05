@@ -176,6 +176,10 @@ export const downloadable = (invoice: { status: string; einvoice_type: string | 
 /** A shared invoice (cleared or reported) can no longer be voided (rule B17). */
 const shared = (invoice: { einvoice_status: string | null }) => invoice.einvoice_status === 'cleared' || invoice.einvoice_status === 'reported';
 
+/**
+ * Audit FIN-15 (decision D18, as D2 for the clinic): an invoice that was ISSUED has a number and a place in the ZATCA chain (its hash is the next document's previous
+ * hash), so it is never voided - whether or not its report has gone through yet - and is corrected by a credit note. Only a draft, which has neither, can be voided.
+ */
 export const voidInvoice = async (invoiceId: string, organization_id: string, reason: string): Promise<repo.InvoiceRow> => {
   const invoice = await repo.findInvoice(invoiceId, organization_id);
   if (!invoice) throw notFound('errors.not_found');
@@ -183,6 +187,7 @@ export const voidInvoice = async (invoiceId: string, organization_id: string, re
   if (invoice.status === 'paid' || shared(invoice) || invoice.payments.some((p) => p.status === 'succeeded')) {
     throw conflict('errors.platform_invoice_shared');
   }
+  if (invoice.status !== 'draft') throw conflict('errors.platform_invoice_issued');
   // Audit 2026-10-19 (AUD-16): only from the status read above — a payment, an issue or a report landing meanwhile wins
   // (a payment that then arrives for a voided invoice is refunded by its callback).
   if (!(await repo.voidIfOpen(invoice.id, invoice.status as 'draft' | 'issued', reason.slice(0, 300)))) {
