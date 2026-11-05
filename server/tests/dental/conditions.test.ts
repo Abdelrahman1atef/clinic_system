@@ -40,6 +40,13 @@ describe('dental: conditions', () => {
     expect(res.body.data.status).toBe('active');
     expect(res.body.data.diagnosed_at).toBeTruthy();
     expect(res.body.data.surfaces.sort()).toEqual(['M', 'O']);
+    // Audit C4-18: the author is a column of the condition, not only a line of the audit log.
+    expect((await prisma.toothCondition.findUniqueOrThrow({ where: { id: res.body.data.id } })).recorded_by).toBe(ctx.userId);
+    expect(res.body.data.recorder).toMatchObject({ id: ctx.userId });
+    // the tooth's list names the recorder too
+    const listed = await request(app).get(`/api/v1/dental-charts/${chartId}/teeth`).set(bearer(token));
+    const molar = listed.body.data.find((t: { id: string }) => t.id === molarRecordId);
+    expect(molar.conditions.find((c: { id: string }) => c.id === res.body.data.id).recorder).toMatchObject({ id: ctx.userId });
   });
 
   it('links to an in_progress encounter of the same patient', async () => {

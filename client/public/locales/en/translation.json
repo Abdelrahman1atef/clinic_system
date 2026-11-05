@@ -933,7 +933,7 @@
     "analyze": "Analyze",
     "import": "Import",
     "export": "Export",
-    "export_anonymised": "Export anonymised",
+    "export_anonymised": "Export pseudonymised",
     "export_cohort": "Export cohort",
     "manage": "Manage",
     "delete_confirm": "Confirm deletion",
@@ -1453,7 +1453,8 @@
         "bilateral": "Both sides",
         "unspecified": "Side not specified"
       },
-      "with_side": "{{name}} ({{side}})"
+      "with_side": "{{name}} ({{side}})",
+      "recorded_by": "Recorded by {{name}}"
     },
     "steps": {
       "label": "Visit steps",
@@ -1694,7 +1695,8 @@
       "no_procedures": "No procedures recorded",
       "conditions_added": "Condition added to {{count}} teeth",
       "status_saved": "Tooth {{tooth}}: {{status}}",
-      "save_notes": "Save notes"
+      "save_notes": "Save notes",
+      "recorded_by": "Recorded by"
     },
     "procedure_columns": {
       "date": "Date",
@@ -3815,7 +3817,18 @@
       "seller_vat": "VAT number | الرقم الضريبي",
       "seller_address": "Address | العنوان",
       "seller_cr": "Commercial registration | السجل التجاري",
-      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار"
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار",
+      "buyer_name": "Buyer name | اسم المشتري",
+      "buyer_id": "National ID | رقم الهوية الوطنية",
+      "vat_by_rate": "VAT by rate | الضريبة حسب النسبة",
+      "rate_row": "VAT {{rate}} % | ضريبة {{rate}} %",
+      "taxable_amount": "Taxable amount | المبلغ الخاضع للضريبة",
+      "vat_amount": "VAT | الضريبة",
+      "col_taxable": "Taxable | الخاضع",
+      "col_rate": "VAT % | الضريبة %",
+      "col_vat": "VAT | الضريبة",
+      "col_total": "Total | الإجمالي",
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
     }
   },
   "exchange": {
@@ -3826,7 +3839,8 @@
       "format_csv": "CSV",
       "format_fhir": "FHIR",
       "format_xlsx": "Excel (.xlsx)",
-      "anonymise": "Anonymise",
+      "anonymise": "Pseudonymise",
+      "pseudonymised_note": "Names, numbers and contact details are removed and every date is moved by the same number of days. Gender, birth year and the clinical content remain, so this is pseudonymised data, not anonymous data.",
       "download": "Download"
     },
     "qr": {
@@ -3842,7 +3856,7 @@
     },
     "cohort": {
       "title": "Export clinical data",
-      "subtitle": "Export anonymised clinical data for a cohort of patients",
+      "subtitle": "Export pseudonymised clinical data for a cohort of patients",
       "kind": "Data set",
       "kind_chart": "Chart",
       "kind_perio": "Perio",
@@ -5947,7 +5961,9 @@
       "note": "Notes changed"
     },
     "complete_confirm": "Mark this request as completed? A completed request is closed for good — it cannot be reopened, changed or extended.",
-    "complete_yes": "Yes, mark as completed"
+    "complete_yes": "Yes, mark as completed",
+    "download_record": "Download the patient record",
+    "download_record_hint": "Every visit, finding, chart, document, invoice and message of this patient, as one archive (.tar.gz). The download is recorded in the audit log."
   },
   "prescriptions": {
     "prescribe": "Prescribe",
@@ -6874,6 +6890,13 @@
       "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment.",
       "fix_patient": "Fix the patient file",
       "open_einvoicing": "Open e-invoicing"
+    },
+    "attention": {
+      "title": "Drafts the desk could not issue as e-invoices",
+      "exempt_line": "A VAT-exempt service cannot be e-invoiced yet: {{services}}.",
+      "open_invoice": "Open the invoice",
+      "buyer_id": "{{name}} ({{number}}) is a citizen without a citizen national ID on file.",
+      "fix_patient": "Fix the patient file"
     }
   }
 }

@@ -54,6 +54,15 @@ describe('clinic e-invoicing onboarding (063)', () => {
     expect(start.body.error.fields).toEqual(expect.arrayContaining(['vat_number', 'legal_name', 'address_city']));
   });
 
+  it('refuses a clinic name that cannot fit the QR code, and accepts the longest one that does (review finding: 422, never a 500 at issue)', async () => {
+    const tooLong = await call('put', owner, 'settings', { legal_name: 'ع'.repeat(80) }); // 160 bytes
+    expect(tooLong.status).toBe(400);
+    expect(JSON.stringify(tooLong.body)).toContain('legal_name');
+    const longest = await call('put', owner, 'settings', { legal_name: 'ع'.repeat(75) }); // 150 bytes
+    expect(longest.status).toBe(200);
+    await call('put', owner, 'settings', { legal_name: 'عيادة الاختبار' });
+  });
+
   it('only the Owner manages; the Accountant reads the status; the receptionist is refused', async () => {
     expect((await call('put', accountant, 'settings', TAX)).status).toBe(403);
     expect((await call('post', accountant, 'onboarding/start')).status).toBe(403);

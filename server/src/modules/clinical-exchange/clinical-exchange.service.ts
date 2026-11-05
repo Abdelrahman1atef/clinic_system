@@ -9,7 +9,7 @@ import {
   BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION,
   type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
 } from './clinical-exchange.constants';
-import { anonymise } from './anonymise';
+import { anonymise, randomDateShiftDays, shiftDateText } from './anonymise';
 import { toFhirBundle } from './fhir';
 import { toCsv } from './csv';
 import { TEETH, toothInBothNotations } from '../../shared/teeth';
@@ -125,22 +125,25 @@ const resolveExportAccess = async (user: AuthUser, patientId: string, wantsIdent
  */
 const teethColumns = (stored: number) => ({ tooth_fdi: TEETH.get(stored)?.fdi ?? stored, tooth_universal: TEETH.get(stored)?.universal_label ?? String(stored) });
 
-const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findConditionsForPatient>>) =>
+/** Audit C4-20: an anonymised file moves every date by the one number of days chosen for the export (0 = an identified file, dates as they are). */
+const shifted = (value: string | null, days: number): string | null => (value && days !== 0 ? shiftDateText(value, days) : value);
+
+const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findConditionsForPatient>>, days: number) =>
   conditions.map((c) => ({
     ...teethColumns(c.tooth_record.tooth_number),
     condition: c.condition,
     severity: c.severity,
     surfaces: c.surfaces,
     status: c.status,
-    diagnosed_at: toIso(c.diagnosed_at),
+    diagnosed_at: shifted(toIso(c.diagnosed_at), days),
   }));
 
-const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProceduresForPatient>>) =>
+const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProceduresForPatient>>, days: number) =>
   procedures.map((p) => ({
     ...teethColumns(p.tooth_record.tooth_number),
     kind: p.kind,
     surfaces: p.surfaces,
-    performed_at: toIso(p.performed_at),
+    performed_at: shifted(toIso(p.performed_at), days),
   }));
 
 export const exportPatient = async (user: AuthUser, patientId: string, query: ExportQuery) => {
@@ -154,6 +157,8 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
   const conditions = query.parts.includes('chart') ? await repo.findConditionsForPatient(patientId) : [];
   const procedures = query.parts.includes('chart') ? await repo.findProceduresForPatient(patientId) : [];
   const perioExams = query.parts.includes('perio') ? await repo.findPerioExamsForPatient(patientId) : [];
+  // C4-20: one shift for the whole file, whatever its format, so intervals survive and exact days do not.
+  const dateShiftDays = shouldAnonymise ? randomDateShiftDays() : 0;
 
   let payload: unknown;
   if (query.format === 'fhir') {
@@ -187,9 +192,10 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
         })),
       })),
       anonymise: shouldAnonymise,
+      dateShiftDays,
     });
   } else {
-    const plain = [...rowsFromConditions(conditions), ...rowsFromProcedures(procedures)];
+    const plain = [...rowsFromConditions(conditions, dateShiftDays), ...rowsFromProcedures(procedures, dateShiftDays)];
     // Audit CLN-06 / C4-08: an identified file names its patient (the file number, no name) so a saved copy can be tied back; an anonymised one stays without.
     const rows = shouldAnonymise ? plain : plain.map((row) => ({ patient_number: patient.patient_number, ...row }));
     payload = rows;
@@ -208,7 +214,7 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
     changes: { format: query.format, parts: query.parts, anonymised: shouldAnonymise } as never,
   });
 
-  return { format: query.format, payload };
+  return { format: query.format, payload, anonymised: shouldAnonymise };
 };
 
 export const exportPerioQr = async (user: AuthUser, perioExamId: string) => {
@@ -545,6 +551,8 @@ export const applyImport = async (
         secondary: false,
         under_crown: false,
         clinical_import_id: row.id,
+        // Audit C4-18: the person who applied the import recorded these conditions.
+        recorded_by: user.id,
       } as never);
       item.result_id = created.id;
       item.accepted = true;

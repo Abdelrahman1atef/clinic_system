@@ -1,8 +1,9 @@
 import { View, Text } from '@react-pdf/renderer';
 import { EInvoiceQr } from './EInvoiceQr';
 import type { QrPath } from './qr';
-import { sellerLines } from './einvoiceLines';
-import type { EInvoiceSeller } from '../api/einvoicing';
+import { buyerLines, phase1RateRows, rateLines, sellerLines, type VatRateRow } from './einvoiceLines';
+import { EInvoiceLinesTable } from './EInvoiceLinesTable';
+import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
@@ -19,7 +20,7 @@ export interface InvoiceReportProps {
   language: string;
   t: Translate;
   /** 063: the e-invoice's QR (Phase 2) and its state - without it the print is exactly the pre-e-invoicing print. */
-  einvoice?: { qr: QrPath | null; test: boolean; seller?: EInvoiceSeller | null; issuedAt?: string } | null;
+  einvoice?: { qr: QrPath | null; test: boolean; seller?: EInvoiceSeller | null; issuedAt?: string; print?: EInvoicePrint | null } | null;
 }
 
 /** The lines of the totals block: what was billed, the tax, and what the patient and the insurer owe. */
@@ -40,6 +41,12 @@ export const invoiceTotalLines = (invoice: Invoice, language: string, t: (key: s
   }
   return lines;
 };
+
+/** The VAT-by-rate rows of an e-invoice print: the signed document's own subtotals, or - Phase 1, no signed breakdown - the whole invoice at its rate. */
+export const invoiceRateRows = (invoice: Invoice, print: EInvoicePrint | null | undefined): VatRateRow[] =>
+  print
+    ? print.subtotals.map((s) => ({ rate: s.rate, taxable: s.taxable, vat: s.vat, exemption: s.exemption }))
+    : phase1RateRows(invoice.total, invoice.tax_amount, invoice.vat_rate, invoice.vat_exempt_reason === 'citizen');
 
 /** 022 R12: the invoice — letterhead, number and dates, the lines with their VAT, and the totals. Bilingual, RTL in Arabic. */
 export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t, einvoice }: InvoiceReportProps) => {
@@ -65,6 +72,9 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
           { label: t('invoice.status_label'), value: t(`invoice.status.${invoice.status}`) },
         ]}
       />
+      {einvoice && buyerLines(einvoice.print, t).length > 0 && <ReportSection title={t('reports.einvoice.buyer')} rtl={rtl} lines={buyerLines(einvoice.print, t)} />}
+      {einvoice?.print && <EInvoiceLinesTable print={einvoice.print} currency={invoice.currency} language={language} rtl={rtl} t={t} />}
+      {!einvoice?.print && (
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t('invoice.lines')}</Text>
         <View style={styles.table}>
@@ -88,6 +98,8 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
           ))}
         </View>
       </View>
+      )}
+      {einvoice && <ReportSection title={t('reports.einvoice.vat_by_rate')} rtl={rtl} lines={rateLines(invoiceRateRows(invoice, einvoice.print), invoice.currency, language, t)} />}
       <ReportSection title={t('invoice.totals')} lines={invoiceTotalLines(invoice, language, t)} rtl={rtl} />
       {einvoice && <Text style={{ fontSize: 8, marginTop: 6 }}>{t('reports.einvoice.includes_vat')}</Text>}
       {einvoice && <EInvoiceQr qr={einvoice.qr} scan={t('reports.einvoice.scan')} test={einvoice.test ? t('reports.einvoice.test_document') : null} rtl={rtl} />}

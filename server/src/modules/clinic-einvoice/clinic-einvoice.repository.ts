@@ -188,7 +188,7 @@ export const findDocumentsOfInvoice = (organization_id: string, invoice_id: stri
   prisma.eInvoiceDocument.findMany({
     where: { organization_id, OR: [{ invoice_id }, { credit_note: { invoice_id } }] },
     orderBy: { icv: 'asc' },
-    select: { id: true, credit_note_id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true, issued_at: true, seller: true },
+    select: { id: true, credit_note_id: true, kind: true, buyer_kind: true, doc_type: true, status: true, qr: true, cleared_qr: true, environment: true, zatca_message: true, issued_at: true, seller: true, print: true },
   });
 
 export const findDocumentXml = (id: string, organization_id: string) =>
@@ -208,20 +208,24 @@ export const createDocumentTx = (tx: Tx, data: Prisma.EInvoiceDocumentUncheckedC
 
 export const createAttempt = (data: Prisma.EInvoiceAttemptUncheckedCreateInput) => prisma.eInvoiceAttempt.create({ data, select: { id: true } });
 
+/** Only a document that is still pending moves: a run that lost its lock or a console retry racing a report can never overwrite a settled document (`count` 0 = it had moved). */
 export const updateDocument = (id: string, organization_id: string, data: Prisma.EInvoiceDocumentUncheckedUpdateInput) =>
-  prisma.eInvoiceDocument.updateMany({ where: { id, organization_id }, data });
+  prisma.eInvoiceDocument.updateMany({ where: { id, organization_id, status: 'pending' }, data });
 
 export const organizationCurrency = async (organization_id: string) => (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;
 
 // ---- the reporting run (runs as the organisation, inside runAsOrganization) --------------------------------------------------------------------
 
-/** Pending documents whose next attempt is due, oldest chain place first per unit (reports go in ICV order). */
-export const findDueDocuments = (organization_id: string, now: Date, take: number) =>
+/**
+ * Every pending document, oldest chain place first per unit. The run walks each unit in ICV order and stops at the first document that is not due yet:
+ * ZATCA must receive a unit's documents in the order they were chained (review finding - a later document must never overtake a paused earlier one).
+ */
+export const findPendingInChainOrder = (organization_id: string, take: number) =>
   prisma.eInvoiceDocument.findMany({
-    where: { organization_id, status: 'pending', OR: [{ next_attempt_at: null }, { next_attempt_at: { lte: now } }] },
+    where: { organization_id, status: 'pending' },
     orderBy: [{ unit_id: 'asc' }, { icv: 'asc' }],
     take,
-    select: { id: true, unit_id: true, doc_type: true, kind: true, uuid: true, hash: true, xml: true, icv: true, attempts: true, environment: true, invoice_id: true, credit_note_id: true },
+    select: { id: true, unit_id: true, doc_type: true, kind: true, uuid: true, hash: true, xml: true, icv: true, attempts: true, environment: true, invoice_id: true, credit_note_id: true, next_attempt_at: true },
   });
 
 /** Pending documents that crossed the 20 h or 24 h mark of their deadline and have not been warned about at that mark yet. */
@@ -266,6 +270,30 @@ export const findCitizensWithoutId = async (organization_id: string, patient_ids
     select: { id: true, nationality: true, national_id: true, national_id_type: true, branch: { select: { country: true } } },
   });
   return rows.filter((p) => !!p.nationality && p.nationality === p.branch?.country && (!p.national_id || p.national_id_type !== 'national_id')).map((p) => p.id);
+};
+
+// ---- needs attention (T045) ----------------------------------------------------------------------------------------------------------------
+
+/**
+ * The drafts an e-invoicing clinic could not issue today (FR-029, FR-032): a draft with a VAT-exempt service line (only the citizen exemption is built, the service is named),
+ * and a citizen's draft whose patient file has no citizen national ID. Newest first, at most 20 of each - a worklist, not a report.
+ */
+export const findAttention = async (organization_id: string) => {
+  const [exempt, noId] = await Promise.all([
+    prisma.invoice.findMany({
+      where: { organization_id, status: 'draft', vat_exempt_reason: 'none', items: { some: { vat_exempt: true } } },
+      orderBy: { created_at: 'desc' },
+      take: 20,
+      select: { id: true, items: { where: { vat_exempt: true }, select: { description: true } } },
+    }),
+    prisma.invoice.findMany({
+      where: { organization_id, status: 'draft', vat_exempt_reason: 'citizen', patient: { OR: [{ national_id: null }, { national_id_type: { not: 'national_id' } }] } },
+      orderBy: { created_at: 'desc' },
+      take: 20,
+      select: { id: true, patient: { select: { id: true, patient_number: true, first_name: true, last_name: true } } },
+    }),
+  ]);
+  return { exempt, noId };
 };
 
 // ---- master-key rotation (cli/rewrap-secrets.ts and the start-up key check only) -------------------------------------------------------------
