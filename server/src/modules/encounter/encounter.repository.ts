@@ -402,6 +402,22 @@ export const updateProcedureIfCurrent = async (id: string, expected: Date, data:
   return claimed.count === 1 ? prisma.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
 };
 
+/**
+ * v1.63.8 (spec §12 rule 44): the same write inside one transaction that first runs `guard` (billing locks the procedure's invoices there and may refuse), so the check and the
+ * write cannot be separated by an issue. `expected` is the optimistic-lock stamp (null = last write wins); a stale stamp answers null.
+ */
+export const updateProcedureGuarded = (id: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput, guard: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await guard(tx);
+    if (!expected) return tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+    const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+    return claimed.count === 1 ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+  });
+
+/** v1.63.8: the cancel of a procedure written inside the caller's transaction (a whole-line return, spec §12 rule 44). */
+export const cancelProcedureWithin = (tx: Prisma.TransactionClient, id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
+  tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 
 /**

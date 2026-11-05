@@ -2,11 +2,11 @@ import { Router } from 'express';
 import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
-  sendVisitBill, visitBilling, waiveVisit, creditAndReissue,
+  sendVisitBill, visitBilling, waiveVisit, creditAndReissue, requestReturn, listReturns, listMyReturns, approveReturn, declineReturn, withdrawReturn,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
-  validateSendBill, validateWaiveVisit, validateCreditAndReissue,
+  validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateListReturns, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
@@ -105,5 +105,25 @@ export const planInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true
 planInvoiceRoutes.use(authenticate);
 planInvoiceRoutes.get('/', requirePermission('invoices', 'read'), validatePlanInvoices, validate422, getPlanInvoices);
 planInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validatePlanInvoice, validate422, createPlanInvoice);
+
+/**
+ * v1.63.8 (spec §12 rule 44): the return request. Mounted at /api/v1/procedures/:procedureId/return-requests before the procedure router: asking for a billed service to be
+ * taken back (Invoices Request return - `own` = the visits the user provides).
+ */
+export const procedureReturnRoutes = Router({ mergeParams: true, caseSensitive: true });
+procedureReturnRoutes.use(authenticate);
+procedureReturnRoutes.post('/', requirePermission('invoices', 'request_return'), validateRequestReturn, validate422, requestReturn);
+
+/**
+ * Mounted at /api/v1/return-requests: the approver's queue and decision (Invoices Update - the grant that already issues credit notes) and the requester's own list and
+ * withdrawal (Invoices Request return).
+ */
+export const returnRequestRoutes = Router({ caseSensitive: true });
+returnRequestRoutes.use(authenticate);
+returnRequestRoutes.get('/', requirePermission('invoices', 'update'), validateListReturns, validate422, listReturns);
+returnRequestRoutes.get('/mine', requirePermission('invoices', 'request_return'), validateListReturns, validate422, listMyReturns);
+returnRequestRoutes.post('/:id/approve', requirePermission('invoices', 'update'), validateApproveReturn, validate422, approveReturn);
+returnRequestRoutes.post('/:id/decline', requirePermission('invoices', 'update'), validateDeclineReturn, validate422, declineReturn);
+returnRequestRoutes.post('/:id/withdraw', requirePermission('invoices', 'request_return'), validateWithdrawReturn, validate422, withdrawReturn);
 
 export default router;

@@ -35,7 +35,7 @@ import serviceRoutes from './modules/service/service.routes';
 import serviceCategoryRoutes from './modules/service-category/service-category.routes';
 import invoiceRoutes, {
   invoiceItemRoutes, appointmentInvoiceRoutes, encounterBillingRoutes, encounterBillRoutes, encounterConsultationRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes,
-  planInvoiceRoutes,
+  planInvoiceRoutes, procedureReturnRoutes, returnRequestRoutes,
 } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
@@ -224,6 +224,9 @@ app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
 // 038: a procedure's dermatology settings — before `/procedures`.
 app.use('/api/v1/procedures/:procedureId/derm-settings', procedureDermRoutes);
+// v1.63.8 (MVP §12 rule 44): asking for a billed service to be taken back - billing owns it, before the procedure router.
+app.use('/api/v1/procedures/:procedureId/return-requests', procedureReturnRoutes);
+app.use('/api/v1/return-requests', returnRequestRoutes);
 app.use('/api/v1/procedures', procedureRoutes);
 app.use('/api/v1/derm-lesions', dermLesionRoutes);
 app.use('/api/v1/derm-biopsies', dermBiopsyRoutes);

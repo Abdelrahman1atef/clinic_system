@@ -130,6 +130,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // draft) with the chosen route for the desk; the doctor their own visits. Existing organisations get it from the bill_handoff
   // migration's data step (system roles only).
   row('invoices', 'send',                         true,  true,  'own',      false,     false,     false),
+  // v1.63.8 (spec 12 rule 44): asking for a billed service to be taken back; approving it is Invoices Update (the grant that issues credit notes).
+  row('invoices', 'request_return',               true,  true,  'own',      false,     true,      true),
   // 050 (MVP v1.48 §12 rule 37, §20 (a)): the Receptionist reads the payments and refunds she recorded in the work lists
   // (the payment list, the cash summary, *My collections*); a patient's or an invoice's payments stay whole.
   row('payments', 'read',                         true,  true,  false,      false,     'own',     true),

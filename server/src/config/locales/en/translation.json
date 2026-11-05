@@ -593,7 +593,11 @@
     "patient_called": "Patient called",
     "display_created": "Hall screen added",
     "display_removed": "Hall screen removed",
-    "credit_and_reissue": "Credit note issued and a new draft created."
+    "credit_and_reissue": "Credit note issued and a new draft created.",
+    "return_requested": "Return requested",
+    "return_approved": "Return approved - the credit note was issued",
+    "return_declined": "Return declined",
+    "return_withdrawn": "Return withdrawn"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -1145,7 +1149,13 @@
     "credit_not_allowed": "This invoice cannot take a credit note in its current status",
     "credit_already_issued": "A credit note was already issued for this procedure",
     "payment_not_refundable": "Only a payment can be refunded",
-    "route_frozen": "The bill is already issued and keeps how it is billed; the front desk changes an issued invoice with a credit note"
+    "route_frozen": "The bill is already issued and keeps how it is billed; the front desk changes an issued invoice with a credit note",
+    "credit_exceeds_line": "The amount is more than what remains of this invoice line",
+    "return_nothing_billed": "This service is not on an issued invoice, or its line has already been credited in full",
+    "return_already_open": "A return has already been requested for this service",
+    "return_not_found": "Return request not found",
+    "return_not_open": "This return request has already been decided",
+    "return_exceeds_request": "The amount is more than was asked for in the request"
   },
   "invoice": {
     "encounter_not_completed": "The visit is not completed yet",
@@ -1472,6 +1482,18 @@
     "einvoice_certificate_expiring": {
       "title": "The e-invoicing certificate expires soon",
       "body": "The clinic certificate expires in {{days}} day(s). Renew it in E-invoicing before it stops signing invoices."
+    },
+    "procedure_return_requested": {
+      "title": "A billed service is waiting to be taken back",
+      "body": "{{user}} asks to return {{service}} for {{patient}} (invoice {{number}})"
+    },
+    "procedure_return_approved": {
+      "title": "Return approved",
+      "body": "The return of {{service}} for {{patient}} was approved by {{user}} (invoice {{number}})"
+    },
+    "procedure_return_declined": {
+      "title": "Return declined",
+      "body": "The return of {{service}} for {{patient}} was declined by {{user}} (invoice {{number}})"
     }
   },
   "webhook": {
@@ -1899,5 +1921,8 @@
       "switch_saved": "E-invoicing switch saved.",
       "emergency_saved": "Emergency switch saved."
     }
+  },
+  "procedure": {
+    "billed_locked": "This service is on invoice {{number}}, which has been issued, so it cannot be changed or cancelled. Request a return instead: a credit note takes the line back."
   }
 }

@@ -1,0 +1,308 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { bearer, createUserWithRoles } from '../setup/auth';
+import { startAudit, waitForAudit } from '../setup/audit';
+import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
+import { apiOf, onboard } from '../einvoicing/fixtures';
+
+/**
+ * v1.63.8 (MVP §12 rule 44, §21 Billing 32-43): a billed service is locked. A procedure on a line of an issued invoice - paid or not - cannot have its service, tooth,
+ * quantity, price or discount changed, nor be cancelled, until a credit note covers the line; the way out is a return request that a holder of Invoices Update approves
+ * (the credit note, the decision and, for the whole line, the procedure's cancel are one transaction).
+ */
+describe('billing: a billed service is locked, and a return request is the way out (§12 rule 44)', () => {
+  let ctx: CycleContext;
+  let assistant: { token: string; userId: string };
+  let seq = 0;
+  const api = apiOf(app);
+
+  const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
+  const get = (token: string, url: string) => request(app).get(`/api/v1/${url}`).set(bearer(token));
+  const edit = (token: string, procedureId: string, body: Record<string, unknown>) => request(app).put(`/api/v1/procedures/${procedureId}`).set(bearer(token)).send(body);
+
+  const newPatient = () => {
+    seq += 1;
+    return prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: `P-PSL-${seq}`, first_name: 'Locked', last_name: `Patient${seq}`, phone: `+9665000091${String(seq).padStart(2, '0')}` } });
+  };
+
+  /**
+   * A completed visit whose procedure (100.00, 115.00 with the organisation's 15 % VAT) is on an issued invoice, then the visit reopened so edits reach the lock and not the
+   * visit's own rule. `by` is who provides the visit: the Owner by default, or the Doctor (for the `own` scope of a request).
+   */
+  const billed = async (opts: { by?: 'owner' | 'doctor'; price?: string; issue?: boolean } = {}) => {
+    const patient = await newPatient();
+    const token = opts.by === 'doctor' ? ctx.doctor.token : ctx.ownerToken;
+    const visit = await startVisit(app, token, { patient_id: patient.id, chief_complaint: 'Pain' });
+    const procedure = await post(token, `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: opts.price ?? '100.00' });
+    expect(procedure.status).toBe(201);
+    const done = await post(token, `encounters/${visit.id}/complete`);
+    expect(done.status).toBe(200);
+    const invoiceId = done.body.data.invoice_id as string;
+    if (opts.issue !== false) expect((await post(ctx.accountant.token, `invoices/${invoiceId}/issue`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
+    return { patientId: patient.id, visitId: visit.id, procedureId: procedure.body.data.id as string, invoiceId };
+  };
+
+  const invoiceOf = async (id: string) => (await get(ctx.accountant.token, `invoices/${id}`)).body.data as { invoice_number: string; status: string; credit_notes: { id: string; credit_number: string; procedure_id: string | null; patient_amount: string }[]; patient_balance: string };
+  const procedureOf = (id: string) => prisma.procedure.findUniqueOrThrow({ where: { id } });
+  const requestReturn = (token: string, procedureId: string, body: Record<string, unknown> = {}) =>
+    post(token, `procedures/${procedureId}/return-requests`, { reason: 'Charged by mistake', kind: 'whole', ...body });
+  const approve = (id: string, body: Record<string, unknown> = {}, token = ctx.accountant.token) => post(token, `return-requests/${id}/approve`, body);
+
+  beforeAll(async () => {
+    await resetDb();
+    await startAudit();
+    ctx = await seedCycleContext(app);
+    assistant = await createUserWithRoles(app, ctx, ['assistant']);
+  });
+  afterAll(disconnectDb);
+
+  describe('the lock', () => {
+    it('refuses a change to the price, the quantity or the tooth, and a cancel, on a billed procedure; notes still save', async () => {
+      const b = await billed();
+      const number = (await invoiceOf(b.invoiceId)).invoice_number;
+      for (const body of [{ unit_price: '120.00' }, { quantity: 2 }, { tooth_number: 8 }, { discount: '5.00' }, { status: 'cancelled' }]) {
+        const res = await edit(ctx.ownerToken, b.procedureId, body);
+        expect(res.status).toBe(409);
+        expect(res.body.message).toContain(number);
+      }
+      expect((await procedureOf(b.procedureId)).status).toBe('completed');
+      expect(String((await procedureOf(b.procedureId)).unit_price)).toBe('100');
+      // not on the invoice: still editable; an unchanged value is no change
+      expect((await edit(ctx.ownerToken, b.procedureId, { notes: 'Cleaned and filled' })).status).toBe(200);
+      expect((await edit(ctx.ownerToken, b.procedureId, { unit_price: '100.00' })).status).toBe(200);
+    });
+
+    it('an issued invoice nobody has paid is locked like a paid one; a paid one too', async () => {
+      const unpaid = await billed();
+      expect(['issued', 'overdue']).toContain((await invoiceOf(unpaid.invoiceId)).status);
+      expect((await edit(ctx.ownerToken, unpaid.procedureId, { unit_price: '1.00' })).status).toBe(409);
+      const paid = await billed();
+      expect((await post(ctx.accountant.token, `invoices/${paid.invoiceId}/payments`, { amount: '115.00', payment_method: 'cash' })).status).toBe(201);
+      expect((await invoiceOf(paid.invoiceId)).status).toBe('paid');
+      expect((await edit(ctx.ownerToken, paid.procedureId, { status: 'cancelled' })).status).toBe(409);
+    });
+
+    it('a procedure on no invoice, or only on a draft, is edited and cancelled as before', async () => {
+      const draft = await billed({ issue: false });
+      expect((await edit(ctx.ownerToken, draft.procedureId, { unit_price: '120.00' })).status).toBe(200);
+      expect((await edit(ctx.ownerToken, draft.procedureId, { status: 'cancelled' })).status).toBe(200);
+      const patient = await newPatient();
+      const visit = await startVisit(app, ctx.ownerToken, { patient_id: patient.id, chief_complaint: 'Pain' });
+      const none = await post(ctx.ownerToken, `encounters/${visit.id}/procedures`, { name: 'Scaling', unit_price: '50.00' });
+      expect((await edit(ctx.ownerToken, none.body.data.id, { quantity: 2 })).status).toBe(200);
+    });
+
+    it('the visit billing answer says which services are locked, by which invoice', async () => {
+      const b = await billed();
+      const res = await get(ctx.ownerToken, `encounters/${b.visitId}/billing`);
+      expect(res.status).toBe(200);
+      expect(res.body.data.rows[b.procedureId]).toMatchObject({ locked: true, locked_invoice: { id: b.invoiceId }, return_request: null });
+    });
+  });
+
+  describe('asking for a return', () => {
+    it('Owner, Admin, Accountant and Receptionist ask for any visit; the Doctor only for the visits they provide; the Assistant never', async () => {
+      const mine = await billed({ by: 'doctor' });
+      const another = await billed();
+      expect((await requestReturn(assistant.token, mine.procedureId)).status).toBe(403);
+      expect((await requestReturn(ctx.otherDoctor.token, mine.procedureId)).status).toBe(403);
+      expect((await requestReturn(ctx.doctor.token, another.procedureId)).status).toBe(403);
+      expect((await requestReturn(ctx.doctor.token, mine.procedureId)).status).toBe(201);
+      expect((await requestReturn(ctx.receptionist.token, another.procedureId)).status).toBe(201);
+    });
+
+    it('needs a reason and a kind, a billed procedure, and only one request is open for it', async () => {
+      const b = await billed();
+      expect((await post(ctx.receptionist.token, `procedures/${b.procedureId}/return-requests`, { kind: 'whole' })).status).toBe(422);
+      expect((await post(ctx.receptionist.token, `procedures/${b.procedureId}/return-requests`, { reason: 'Mistake', kind: 'half' })).status).toBe(422);
+      const first = await requestReturn(ctx.receptionist.token, b.procedureId);
+      expect(first.status).toBe(201);
+      expect(first.body.data).toMatchObject({ status: 'requested', kind: 'whole', procedure: { id: b.procedureId } });
+      expect((await requestReturn(ctx.receptionist.token, b.procedureId)).status).toBe(409);
+      // a procedure that is on no issued invoice has nothing to return
+      const draft = await billed({ issue: false });
+      expect((await requestReturn(ctx.receptionist.token, draft.procedureId)).status).toBe(409);
+    });
+
+    it('a part request names amounts of a share, never more than the line has left', async () => {
+      const b = await billed();
+      expect((await requestReturn(ctx.receptionist.token, b.procedureId, { kind: 'part' })).status).toBe(422);
+      expect((await requestReturn(ctx.receptionist.token, b.procedureId, { kind: 'part', patient_amount: '115.01' })).status).toBe(422);
+      expect((await requestReturn(ctx.receptionist.token, b.procedureId, { kind: 'part', patient_amount: '40.00' })).status).toBe(201);
+    });
+  });
+
+  describe('approving a return', () => {
+    it('in full: the credit note and the cancel are one step, the request is approved, and the line is credited', async () => {
+      const b = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      const res = await approve(asked.body.data.id);
+      expect(res.status).toBe(200);
+      expect(res.body.data.request).toMatchObject({ status: 'approved', credit_note: { credit_number: expect.stringMatching(/^CN-/) } });
+      expect(res.body.data.credit_note).toMatchObject({ procedure_id: b.procedureId, patient_amount: '115.00' });
+      expect((await procedureOf(b.procedureId)).status).toBe('cancelled');
+      const invoice = await invoiceOf(b.invoiceId);
+      expect(invoice.credit_notes).toHaveLength(1);
+      expect(invoice.patient_balance).toBe('0.00');
+      const stored = await prisma.creditNote.findFirstOrThrow({ where: { invoice_id: b.invoiceId } });
+      expect(stored.invoice_item_id).not.toBeNull();
+      // nothing is billed any more: a second request has nothing to return
+      expect((await requestReturn(ctx.receptionist.token, b.procedureId)).status).toBe(409);
+      // the audit trail names the request and its credit note
+      const audit = await waitForAudit({ entity_type: 'procedure_return_request', entity_id: asked.body.data.id, action: 'update' });
+      expect(audit.description).toContain('procedure_return.approved:');
+    });
+
+    it('a part: a note tied to the line, the procedure stays billed and locked; the whole-line note then credits only what is left', async () => {
+      const b = await billed();
+      const part = await requestReturn(ctx.receptionist.token, b.procedureId, { kind: 'part', patient_amount: '40.00', reason: 'Price correction' });
+      const first = await approve(part.body.data.id);
+      expect(first.status).toBe(200);
+      expect(first.body.data.credit_note).toMatchObject({ procedure_id: null, patient_amount: '40.00' });
+      expect((await procedureOf(b.procedureId)).status).toBe('completed');
+      expect((await edit(ctx.ownerToken, b.procedureId, { status: 'cancelled' })).status).toBe(409);
+      // another part is bounded by the line's remainder (75.00), not by the invoice's
+      expect((await requestReturn(ctx.receptionist.token, b.procedureId, { kind: 'part', patient_amount: '75.01' })).status).toBe(422);
+      const whole = await requestReturn(ctx.receptionist.token, b.procedureId);
+      const rest = await approve(whole.body.data.id);
+      expect(rest.status).toBe(200);
+      expect(rest.body.data.credit_note).toMatchObject({ procedure_id: b.procedureId, patient_amount: '75.00' });
+      expect((await procedureOf(b.procedureId)).status).toBe('cancelled');
+      const invoice = await invoiceOf(b.invoiceId);
+      expect(invoice.credit_notes.map((n) => n.patient_amount).sort()).toEqual(['40.00', '75.00']);
+    });
+
+    it('the approver may approve less than asked (a part of a whole-line request), never more than a part request asked', async () => {
+      const b = await billed();
+      const whole = await requestReturn(ctx.receptionist.token, b.procedureId);
+      const less = await approve(whole.body.data.id, { patient_amount: '30.00' });
+      expect(less.status).toBe(200);
+      expect(less.body.data.credit_note).toMatchObject({ patient_amount: '30.00', procedure_id: null });
+      expect((await procedureOf(b.procedureId)).status).toBe('completed');
+      const part = await requestReturn(ctx.receptionist.token, b.procedureId, { kind: 'part', patient_amount: '20.00' });
+      expect((await approve(part.body.data.id, { patient_amount: '25.00' })).status).toBe(422);
+      expect((await approve(part.body.data.id, { patient_amount: '10.00' })).status).toBe(200);
+    });
+
+    it('is Invoices Update only: the Receptionist, the Doctor and the Assistant are refused; the Owner may approve', async () => {
+      const b = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      for (const token of [ctx.receptionist.token, ctx.doctor.token, assistant.token]) expect((await approve(asked.body.data.id, {}, token)).status).toBe(403);
+      expect((await approve(asked.body.data.id, {}, ctx.ownerToken)).status).toBe(200);
+      expect((await approve(asked.body.data.id)).status).toBe(409); // decided already
+    });
+
+    it('a direct credit note for the whole line closes the open request as approved by that note', async () => {
+      const b = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      const note = await post(ctx.accountant.token, `invoices/${b.invoiceId}/credit-notes`, { reason: 'Credited directly', procedure_id: b.procedureId });
+      expect(note.status).toBe(201);
+      const after = await prisma.procedureReturnRequest.findUniqueOrThrow({ where: { id: asked.body.data.id } });
+      expect(after).toMatchObject({ status: 'approved', credit_note_id: note.body.data.id });
+      // the procedure is unlocked (its line is credited) and may now be cancelled through its own save
+      expect((await edit(ctx.ownerToken, b.procedureId, { status: 'cancelled' })).status).toBe(200);
+    });
+
+    it('credit and reissue frees the old procedures: the invoice is fully credited, so nothing on it is billed', async () => {
+      const b = await billed();
+      expect((await edit(ctx.ownerToken, b.procedureId, { unit_price: '120.00' })).status).toBe(409);
+      expect((await post(ctx.accountant.token, `invoices/${b.invoiceId}/credit-and-reissue`, { reason: 'Wrong patient share' })).status).toBe(201);
+      expect((await edit(ctx.ownerToken, b.procedureId, { unit_price: '120.00' })).status).toBe(200);
+    });
+  });
+
+  describe('declining and withdrawing', () => {
+    it('a decline closes the request with its reason and changes nothing else; the requester or an Owner withdraws', async () => {
+      const b = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      expect((await post(ctx.accountant.token, `return-requests/${asked.body.data.id}/decline`, {})).status).toBe(422);
+      const declined = await post(ctx.accountant.token, `return-requests/${asked.body.data.id}/decline`, { reason: 'The patient agreed to the price' });
+      expect(declined.status).toBe(200);
+      expect(declined.body.data).toMatchObject({ status: 'declined', decision_reason: 'The patient agreed to the price' });
+      expect((await invoiceOf(b.invoiceId)).credit_notes).toHaveLength(0);
+      expect((await procedureOf(b.procedureId)).status).toBe('completed');
+      // a new request may be made once the first is closed
+      const again = await requestReturn(ctx.receptionist.token, b.procedureId);
+      expect(again.status).toBe(201);
+      expect((await post(ctx.accountant.token, `return-requests/${again.body.data.id}/withdraw`)).status).toBe(403);
+      expect((await post(ctx.receptionist.token, `return-requests/${again.body.data.id}/withdraw`)).status).toBe(200);
+      const third = await requestReturn(ctx.receptionist.token, b.procedureId);
+      expect((await post(ctx.ownerToken, `return-requests/${third.body.data.id}/withdraw`)).status).toBe(200);
+    });
+
+    it('the queue lists what waits for an approver, the requester sees their own', async () => {
+      const b = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      const queue = await get(ctx.accountant.token, 'return-requests');
+      expect(queue.status).toBe(200);
+      expect(queue.body.data.map((r: { id: string }) => r.id)).toContain(asked.body.data.id);
+      expect((await get(ctx.receptionist.token, 'return-requests')).status).toBe(403);
+      const mine = await get(ctx.receptionist.token, 'return-requests/mine');
+      expect(mine.body.data.map((r: { id: string }) => r.id)).toContain(asked.body.data.id);
+      const others = await get(ctx.doctor.token, 'return-requests/mine');
+      expect(others.body.data.map((r: { id: string }) => r.id)).not.toContain(asked.body.data.id);
+      const row = (await get(ctx.ownerToken, `encounters/${b.visitId}/billing`)).body.data.rows[b.procedureId];
+      expect(row.return_request).toMatchObject({ id: asked.body.data.id, status: 'requested' });
+    });
+  });
+
+  describe('the lock and an issue never run together (§12 rule 44 (e))', () => {
+    it('an edit that waits on the invoice lock re-reads it: the invoice issued meanwhile refuses the edit', async () => {
+      const b = await billed({ issue: false });
+      // the draft is about to be issued by another request: hold its row lock and issue it inside that transaction
+      let locked!: () => void;
+      let release!: () => void;
+      const lockTaken = new Promise<void>((resolve) => (locked = resolve));
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const issuer = prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "invoices" WHERE "id" = ${b.invoiceId}::uuid FOR UPDATE`;
+          locked();
+          await gate;
+          await tx.invoice.update({ where: { id: b.invoiceId }, data: { status: 'issued', invoice_number: 'INV-RACE-00001', issued_at: new Date(), issued_by: ctx.accountant.id } });
+        },
+        { timeout: 30000, maxWait: 30000 }
+      );
+      await lockTaken;
+      let settled = false;
+      const racing = edit(ctx.ownerToken, b.procedureId, { unit_price: '120.00' }).then((res) => {
+        settled = true;
+        return res;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(settled).toBe(false); // it is waiting on the invoice's lock
+      release();
+      await issuer;
+      const res = await racing;
+      expect(res.status).toBe(409);
+      expect(String((await procedureOf(b.procedureId)).unit_price)).toBe('100');
+    });
+  });
+
+  describe('with e-invoicing (§12 rule 43)', () => {
+    it('the certificate gate applies to an approval: nothing changes while it is refused; then the note is a signed credit-note document', async () => {
+      await onboard(app, ctx);
+      const b = await billed();
+      expect((await prisma.invoice.findUniqueOrThrow({ where: { id: b.invoiceId } })).einvoice_mode).toBe('phase2');
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      const unit = await prisma.eInvoiceUnit.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'onboarded' } });
+      await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: new Date(Date.now() - 86_400_000) } });
+      try {
+        const refused = await approve(asked.body.data.id);
+        expect(refused.status).toBe(409);
+        expect(await prisma.procedureReturnRequest.findUniqueOrThrow({ where: { id: asked.body.data.id } })).toMatchObject({ status: 'requested', credit_note_id: null });
+        expect((await procedureOf(b.procedureId)).status).toBe('completed');
+        expect((await invoiceOf(b.invoiceId)).credit_notes).toHaveLength(0);
+      } finally {
+        await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: unit.certificate_expires_at } });
+      }
+      const ok = await approve(asked.body.data.id);
+      expect(ok.status).toBe(200);
+      expect(await prisma.eInvoiceDocument.count({ where: { credit_note_id: ok.body.data.credit_note.id, kind: 'credit_note' } })).toBe(1);
+      expect((await procedureOf(b.procedureId)).status).toBe('cancelled');
+      expect((await api('get', ctx.ownerToken, `invoices/${b.invoiceId}`)).status).toBe(200);
+    });
+  });
+});
