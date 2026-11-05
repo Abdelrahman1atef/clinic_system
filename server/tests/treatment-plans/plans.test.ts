@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext, ADMIN_PASSWORD } from '../setup/auth';
+import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, staffOf, SeededContext, ADMIN_PASSWORD } from '../setup/auth';
 import { msg } from '../setup/i18n';
 import { startAudit, waitForAudit, expectNoAudit } from '../setup/audit';
 
@@ -120,7 +120,7 @@ describe('treatment-plans: plans', () => {
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const foreignPatient = await prisma.patient.create({ data: { branch_id: foreignBranch.id, patient_number: 'P-FOREIGN-2', first_name: 'F', last_name: 'O', phone: '+966500004100' } });
     const foreignPlan = await prisma.treatmentPlan.create({
-      data: { branch_id: foreignBranch.id, patient_id: foreignPatient.id, provider_id: ctx.userId, plan_number: 'TP-FOREIGN', title: 'Foreign plan' },
+      data: { branch_id: foreignBranch.id, patient_id: foreignPatient.id, provider_id: await staffOf(foreignOrg.id, foreignBranch.id), plan_number: 'TP-FOREIGN', title: 'Foreign plan' },
     });
     const res = await request(app).get(`/api/v1/treatment-plans/${foreignPlan.id}`).set(bearer(token));
     expect(res.status).toBe(404);

@@ -151,7 +151,7 @@ always streamed back through the authorised API endpoints, never a pre-signed li
 
 1. Set `STORAGE_DRIVER=s3` and fill `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
    `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` (`true` for most self-hosted/MinIO-compatible endpoints, `false`
-   for AWS S3 itself), `S3_SERVER_SIDE_ENCRYPTION` (`AES256` works without a KMS key on most providers).
+   for AWS S3 itself), `S3_SERVER_SIDE_ENCRYPTION` (`AES256` works without a KMS key on most managed providers; leave it empty for the bundled `local-s3` MinIO, which refuses it — the readiness check fails the deploy instead of every upload).
 2. If you already have files on the local disk from an earlier local-storage deploy, copy them in once:
    ```sh
    docker compose -f deploy/compose.yaml exec api node dist/cli/storage-copy.js --dry-run   # lists what would move

@@ -5,9 +5,12 @@
  * (`invoice.hooks.ts`, loaded with the invoice routes); with nothing registered (a command-line tool that loads no billing)
  * nothing is due and a check-in goes straight to the waiting room.
  */
+import type { Prisma } from '@prisma/client';
 
 /** What billing needs of the appointment being checked in. */
 export interface CheckInPaymentQuery {
+  /** Audit AUD-14 / TEN-04: the check-in's own transaction - every read the gate makes goes through it, never a second pooled connection. */
+  tx?: Prisma.TransactionClient;
   appointment_id: string;
   organization_id: string;
   /** The person checking the patient in (the visit category is read as them, with the full scope). */

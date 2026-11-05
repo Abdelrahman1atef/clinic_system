@@ -115,11 +115,15 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
     await page.locator('input[name="default_new_consultation_fee"]').fill('0');
-    await page.locator('input[name="default_follow_up_fee"]').fill('0');
     const saved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
     await page.locator('#billing-settings-form').locator('button[type="submit"]').click();
     expect((await saved).status()).toBe(200);
     await expect(page.getByText(/invoices cannot be issued before/)).toHaveCount(0);
+    // 054 (MVP v1.54 §5): the follow-up fee left the billing form for the Follow-up policy card, which saves with its own button.
+    const policySaved = page.waitForResponse((r) => r.url().endsWith('/api/v1/billing-settings') && r.request().method() === 'PUT');
+    await page.locator('input[name="default_follow_up_fee_policy"]').fill('0');
+    await page.getByRole('button', { name: 'Save follow-up policy', exact: true }).click();
+    expect((await policySaved).status()).toBe(200);
   });
 
   await test.step('4. register a new patient', async () => {
@@ -166,7 +170,10 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // close). Tick at the appointment's own day, just after the window opens, instead: always after the real
     // booking (the appointment is "tomorrow"), always inside the window, and still well over 15 minutes before the
     // appointment itself (branch hours open at 09:00, step 1) — deterministic regardless of when CI runs.
-    const confirmationTickAt = new Date(`${appointmentDateTime.slice(0, 10)}T08:01:00+03:00`);
+    // F2 (first full run since 044): the appointment is two days ahead, and a confirmation only looks back two days from its tick
+    // (CONFIRMATION_LOOKBACK_MINUTES), so a tick on the appointment's own day at 08:01 missed any booking made earlier than 08:01 Riyadh
+    // on the booking day (a run between midnight and 08:01 there). The day before the appointment is always inside that look-back.
+    const confirmationTickAt = new Date(`${addDays(appointmentDateTime.slice(0, 10), -1)}T08:01:00+03:00`);
     communicationTick(confirmationTickAt);
     patientId = await findPatientId(page, `${patientName.first} ${patientName.last}`);
     await page.goto(`/patients/${patientId}?tab=messages`);
@@ -276,9 +283,12 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('16. upload an X-ray image', async () => {
     await page.setInputFiles('input[name="visit-attach-document"]', XRAY_FIXTURE);
     const dialog = page.getByRole('dialog');
+    // F2: the dialog shows a result row only when an upload FAILED - an all-success upload closes it by itself (DocumentUploadDialog) - and this
+    // step used to wait for that row and press Done, so it passed on a failed upload (a bucket refusing the encryption header) and never saw a
+    // success. The answer itself must be a success and the dialog must close on its own.
+    const uploaded = page.waitForResponse((r) => r.url().endsWith('/api/v1/documents/upload') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
-    await expect(dialog.getByTestId('result-0')).toBeVisible({ timeout: 15_000 });
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click();
+    expect((await uploaded).ok()).toBe(true);
     // Confirm the dialog is actually gone before anything else — a still-open <dialog> (even invisible) keeps
     // intercepting clicks on whatever sits behind it for the rest of the page.
     await expect(page.getByRole('dialog')).toHaveCount(0);

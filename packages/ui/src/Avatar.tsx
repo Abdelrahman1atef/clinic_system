@@ -17,20 +17,23 @@ export interface PersonFigureProps {
 }
 
 /**
- * Person figures (head + body): male has shoulders, female a dress-shaped body. Drawn in currentColor, decorative — the
+ * Person figures (head + body): broad shoulders for male; long hair framing an open face for female. Decorative — the
  * label or the name beside it says who it is. 048 (MVP v1.46 §7 rule 12, `gender` row): exported for the Male / Female
  * buttons, so the choice and the picture of a patient without a photo show the same figure.
  */
 export const PersonFigure = ({ gender, className }: PersonFigureProps) =>
   gender === 'male' ? (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true" focusable="false">
       <circle cx="12" cy="7" r="4" />
-      <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2z" />
+      <path d="M9 13l3 3 3-3a6 6 0 0 1 6 6v2H3v-2a6 6 0 0 1 6-6z" />
     </svg>
   ) : (
-    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-      <circle cx="12" cy="6" r="3.8" />
-      <path d="M12 11c-2 0-3.2 1.4-3.8 3.4L5.5 21h13l-2.7-6.6C15.2 12.4 14 11 12 11z" />
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true" focusable="false">
+      <path
+        fillRule="evenodd"
+        d="M12 2a6 6 0 0 0-6 6v5.5c0 .8-.4 1.5-1 2 1.5.6 3.1.7 4.5.2V12a4.5 4.5 0 0 0 5 0v3.7c1.4.5 3 .4 4.5-.2-.6-.5-1-1.2-1-2V8a6 6 0 0 0-6-6zm-3 4c1.4 1.8 3.4 2.7 6 2.8V9a3 3 0 0 1-6 0V6z"
+      />
+      <path d="M9.5 14.5a2.5 2.5 0 0 0 5 0l2 .9a5.5 5.5 0 0 1 3 3.4l.7 2.2H3.8l.7-2.2a5.5 5.5 0 0 1 3-3.4z" />
     </svg>
   );
 
