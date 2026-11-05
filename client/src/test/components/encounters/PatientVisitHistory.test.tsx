@@ -173,6 +173,14 @@ describe('<PatientVisitHistory> the visit on screen follows its saved values', (
     expect(encountersApi.list).toHaveBeenCalledTimes(1);
   });
 
+  it('a complaint that was cleared (empty or blank text, not only null) reads "No complaint recorded" - on this visit\'s row and on a listed one', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress' }), visit('v1', { chief_complaint: '   ' }), visit('v2', { chief_complaint: '' })], total: 3 } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" live={{ chief_complaint: '', status: 'in_progress', diagnoses: 1, procedures: 0 }} />);
+    await screen.findAllByText('Dina Doctor');
+    expect(screen.getAllByText('No complaint recorded')).toHaveLength(3);
+    expect(screen.queryByText('Toothache')).toBeNull(); // the listed complaint of the visit on screen is replaced by the cleared one
+  });
+
   it('without `live` the rows are exactly as the server listed them (the patient hub\'s Visits tab)', async () => {
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress', chief_complaint: 'Listed complaint' })], total: 1 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);

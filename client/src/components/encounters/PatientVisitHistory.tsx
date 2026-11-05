@@ -134,7 +134,7 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
                   <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
                   {item.id === currentId && <Badge variant="info">{t('encounter.history.this_visit')}</Badge>}
                   <span className="font-medium">{`${item.provider.first_name} ${item.provider.last_name}`}</span>
-                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint ?? t('encounter.history.no_complaint')}</span>
+                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint?.trim() ? item.chief_complaint : t('encounter.history.no_complaint')}</span>
                   <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
                   <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
                   <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} reason={(item as { reopen_reason?: string | null }).reopen_reason} />
