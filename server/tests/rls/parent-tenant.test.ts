@@ -97,6 +97,41 @@ describe('every foreign key between clinic tables has a parent-tenant guard (C1-
   });
 });
 
+/**
+ * The rollback files and later migrations call `drop_parent_tenant_guards` before they drop a guarded column (tests/architecture/
+ * guarded-column-drops.test.ts reads their text). The text scan cannot see the database, so this does: the helper exists in the migrated
+ * database - a database migrated from an earlier revision of the guards migration (no helper) makes every `to_regprocedure` guarded call in a
+ * rollback file skip silently and the column drop then fail with 2BP01 - and for EVERY guarded column the helper really removes the guard so
+ * the column can be dropped (rolled back afterwards).
+ */
+describe('the helper a rollback calls works on the real database (C1-08)', () => {
+  class Undo extends Error {}
+
+  it('drop_parent_tenant_guards(text, text) exists (else the database holds an old revision of the guards migration: recreate it)', async () => {
+    const [{ found }] = await prisma.$queryRawUnsafe<{ found: string | null }[]>(`SELECT to_regprocedure('public.drop_parent_tenant_guards(text,text)')::text AS found`);
+    expect(found).not.toBeNull();
+  });
+
+  it('for every guarded column, calling it lets the column be dropped (the call matches the guard that depends on it)', async () => {
+    const pairs = await prisma.$queryRawUnsafe<{ child: string; child_column: string }[]>(`SELECT DISTINCT e.child, e.child_column FROM (${ELIGIBLE}) e ORDER BY 1, 2`);
+    expect(pairs.length).toBeGreaterThan(100);
+    const failed: string[] = [];
+    for (const { child, child_column } of pairs) {
+      try {
+        await prisma.$transaction(async (tx) => {
+          const [{ n }] = await tx.$queryRawUnsafe<{ n: number }[]>(`SELECT public.drop_parent_tenant_guards('${child}', '${child_column}') AS n`);
+          if (n < 1) throw new Error('the helper found no guard');
+          await tx.$executeRawUnsafe(`ALTER TABLE "${child}" DROP COLUMN "${child_column}"`);
+          throw new Undo('roll back');
+        });
+      } catch (error) {
+        if (!(error instanceof Undo)) failed.push(`${child}.${child_column}: ${(error as Error).message.split('\n')[0]}`);
+      }
+    }
+    expect(failed).toEqual([]);
+  }, 120_000);
+});
+
 describe('ensure_parent_tenant_guards() keeps the guard catalogue true (scratch tables, owner connection)', () => {
   const ensure = async () => (await prisma.$queryRawUnsafe<{ made: number; dropped: number }[]>('SELECT * FROM public.ensure_parent_tenant_guards()'))[0];
   const guardsOn = async (table: string) =>
