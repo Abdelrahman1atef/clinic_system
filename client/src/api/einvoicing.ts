@@ -60,6 +60,11 @@ export interface EInvoiceStatus {
   oldest_pending_at: string | null;
   steps: { step: EInvoiceStep; state: EInvoiceStepState }[];
   missing_tax_details: string[];
+  /** T045: the drafts that would refuse an issue - an exempt service line (named) and a citizen without a citizen national ID. */
+  attention?: {
+    exempt_lines: { invoice_id: string; services: string[] }[];
+    missing_buyer_ids: { invoice_id: string; patient_id: string; patient_number: string; name: string }[];
+  };
 }
 
 export type TaxDetails = Partial<Pick<EInvoiceSettings, 'vat_number' | 'legal_name' | 'legal_name_en' | 'address_building' | 'address_street' | 'address_district' | 'address_city' | 'address_postal' | 'cr_number' | 'environment'>>;
@@ -98,10 +103,26 @@ export interface EInvoiceSeller {
   address: { building: string; street: string; district: string; city: string; postal: string };
 }
 
+/** What a printed e-invoice shows besides the seller: the lines, tax subtotals and totals exactly as the signed XML carries them (amounts as text, two decimals). */
+export interface EInvoicePrint {
+  lines: { id: number; name: string; quantity: string; unit_price: string; discount: string | null; taxable: string; vat_rate: string; vat_amount: string; total: string }[];
+  subtotals: { category: string; rate: string; taxable: string; vat: string; exemption: string | null }[];
+  totals: { taxable: string; vat: string; total: string };
+  /** The buyer's name and national ID: only for private healthcare to a citizen, else null. */
+  buyer: { name: string; national_id: string } | null;
+}
+
+/** A Phase 1 invoice or credit note has no signed XML: its own seller and basic QR (tags 1-5), fixed when it was issued. */
+export interface EInvoicePhase1 {
+  seller: EInvoiceSeller;
+  qr: string;
+}
+
 /** What an invoice answer shows of its documents (no XML). */
 export interface InvoiceEInvoice {
   mode: EInvoiceMode;
-  documents: { id: string; issued_at: string; seller: EInvoiceSeller; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
+  phase1?: EInvoicePhase1 | null;
+  documents: { id: string; issued_at: string; seller: EInvoiceSeller; print: EInvoicePrint | null; credit_note_id: string | null; kind: 'invoice' | 'credit_note'; buyer_kind: 'patient' | 'insurer'; doc_type: 'simplified' | 'standard'; status: EInvoiceDocStatus; qr: string; test: boolean; zatca_message: string | null }[];
 }
 
 export const getStatus = async (): Promise<EInvoiceStatus> => (await api.get<EInvoiceStatus>('/einvoicing/status')).data;

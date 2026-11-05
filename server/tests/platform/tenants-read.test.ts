@@ -1,3 +1,4 @@
+import { REGISTERED_QUEUES } from '../../src/shared/queue';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import app from '../../src/app';
@@ -82,7 +83,9 @@ describe('GET /overview', () => {
     expect(res.body.data.created_7d).toBe(3);
     expect(res.body.data.created_30d).toBe(3);
     expect(res.body.data.messages_today).toEqual({ whatsapp: 0, sms: 0, email: 0 });
-    expect(Object.keys(res.body.data.queues).sort()).toEqual(['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'tenant-lifecycle', 'usage']);
+    // Every registered queue is listed whatever the test imports: the overview reads the static registry (`REGISTERED_QUEUES`), not the queues that happen to be started.
+    expect(Object.keys(res.body.data.queues).sort()).toEqual([...REGISTERED_QUEUES].sort());
+    expect(Object.keys(res.body.data.queues)).toEqual(expect.arrayContaining(['einvoice', 'subscription-billing', 'trials']));
     expect(res.body.data.queues.audit).toEqual({ waiting: expect.any(Number), active: expect.any(Number), delayed: expect.any(Number), failed: expect.any(Number) });
     expect(res.body.data.errors_last_hour).toEqual(expect.any(Number));
   });
