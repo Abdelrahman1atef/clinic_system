@@ -16,6 +16,8 @@ const PROVIDER_SELECT = { id: true, first_name: true, last_name: true, first_nam
 
 /** 017: the chart mapping of a finding's catalogue entry — drives *Add to chart* (research R9). */
 const CATALOG_MAPPING = { select: { dental_condition: true, tooth_status: true } } as const;
+/** Audit C4-18: who recorded a finding, shown where the visit's provider used to stand in. */
+const RECORDER = { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } as const;
 
 const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
 
@@ -36,7 +38,7 @@ export const DETAIL_INCLUDE = {
   provider: { select: PROVIDER_SELECT },
   appointment: { select: APPOINTMENT_SELECT },
   reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
-  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING } },
+  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } },
   procedures: {
     orderBy: { created_at: 'asc' as const },
     include: {
@@ -262,7 +264,7 @@ export const findConsultationFees = async (provider_id: string, organization_id:
 // ---- diagnoses ----------------------------------------------------------------------------------
 
 export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
-  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING } });
+  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
 /**
  * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.
@@ -274,7 +276,7 @@ export const createChronicFinding = (
   entryFor: (existing: string[]) => string | null,
 ) =>
   prisma.$transaction(async (tx) => {
-    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING } });
+    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
     const rows = await tx.$queryRaw<{ chronic_conditions: string[] | null }[]>`
       SELECT chronic_conditions FROM patients WHERE id = ${data.patient_id}::uuid FOR UPDATE`;
     const before = rows[0]?.chronic_conditions ?? [];
@@ -288,15 +290,15 @@ export const createChronicFinding = (
 export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ where: { id, deleted_at: null } });
 
 export const findDiagnosesByEncounter = (encounter_id: string) =>
-  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING } });
+  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
 export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) =>
-  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING } });
+  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
 /** Audit CLN-04: a finding update only at the version the writer read; `null` when someone changed it first. */
 export const updateDiagnosisIfCurrent = async (id: string, expected: Date, data: Prisma.DiagnosisUncheckedUpdateInput) => {
   const claimed = await prisma.diagnosis.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.DiagnosisUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING } }) : null;
+  return claimed.count === 1 ? prisma.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } }) : null;
 };
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });

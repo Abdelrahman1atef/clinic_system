@@ -359,6 +359,7 @@ export const addCondition = async (toothId: string, body: Record<string, unknown
   const created = await repo.createCondition({
     tooth_record_id: toothId,
     encounter_id,
+    recorded_by: actor.id,
     condition: data.condition as never,
     severity: data.severity as never,
     surfaces,
@@ -410,6 +411,7 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
     sortTeeth(teeth).map((tooth) => ({
       tooth_record_id: tooth.id,
       encounter_id,
+      recorded_by: actor.id,
       condition: data.condition as never,
       severity: data.severity as never,
       surfaces: [],
