@@ -1,4 +1,4 @@
-import { anonymise, randomPatientToken } from '../../src/modules/clinical-exchange/anonymise';
+import { anonymise, randomDateShiftDays, randomPatientToken, shiftDateText } from '../../src/modules/clinical-exchange/anonymise';
 
 /**
  * 021 US14 (clinical_exchange) T129 — FR-089, X1, SC-010: `anonymise` (research R29) is a pure function that
@@ -80,5 +80,23 @@ describe('clinical-exchange anonymise (FR-089, X1, SC-010)', () => {
   it('keeps clinically relevant, non-identifying fields (gender, nationality) intact', () => {
     const result = anonymise(patient);
     expect(result.gender).toBe('female');
+  });
+
+  /** Audit C4-20: the identifier list also covers the file number of the old system, tags and occupation, and the shift never leaves a date where it was. */
+  it('also drops the previous file number, tags and occupation', () => {
+    const result = anonymise({ ...patient, previous_file_number: 'OLD-77', tags: ['vip'], occupation: 'Teacher' });
+    expect(JSON.stringify(result)).not.toMatch(/OLD-77|vip|Teacher/);
+  });
+
+  it('shifts a day or an instant by whole days, in the shape it came in, and a date shift is never zero', () => {
+    expect(shiftDateText('2026-03-01', 10)).toBe('2026-03-11');
+    expect(shiftDateText('2026-03-01', -1)).toBe('2026-02-28');
+    expect(shiftDateText('2026-01-15T00:00:00.000Z', 10)).toBe('2026-01-25T00:00:00.000Z');
+    expect(shiftDateText('not a date', 10)).toBe('not a date');
+    for (let i = 0; i < 200; i += 1) {
+      const days = randomDateShiftDays();
+      expect(Math.abs(days)).toBeGreaterThanOrEqual(1);
+      expect(Math.abs(days)).toBeLessThanOrEqual(180);
+    }
   });
 });
