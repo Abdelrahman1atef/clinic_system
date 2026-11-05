@@ -11,7 +11,8 @@ import { Alert, Button, Input, Skeleton, useToast } from '../components/ui';
 /**
  * 031 (MVP v1.26 §26 G21; spec US4 scenarios 2–3): the e-mailed link. Opening it creates the trial clinic and signs the
  * new Owner in — or sends them to set up the second factor first (every Owner needs one when it is enforced). A used or
- * expired link offers a new one right here.
+ * expired link offers a new one right here. F1/F2 (planner 2026-11-03): a link used before says exactly that - never "your clinic is ready"
+ * to someone who is not signed in - and offers sign-in.
  */
 const inFlight = new Map<string, Promise<publicApi.VerifyResult>>();
 
@@ -21,7 +22,7 @@ const verifyOnce = (token: string) => {
   return inFlight.get(token)!;
 };
 
-type Phase = 'verifying' | 'ready' | 'invalid';
+type Phase = 'verifying' | 'used' | 'invalid';
 
 export default function SignupVerify() {
   const { t } = useTranslation();
@@ -46,7 +47,7 @@ export default function SignupVerify() {
           if (result.challenge === 'factor_setup') navigate('/factor-setup', { replace: true, state: { challenge_token: result.challenge_token } });
           else navigate('/login', { replace: true, state: { challenge: result } });
         } else if ('status' in result) {
-          setPhase('ready');
+          setPhase('used');
         } else {
           login(result);
           toast.show({ variant: 'success', message: t('signup.welcome') });
@@ -83,10 +84,10 @@ export default function SignupVerify() {
     );
   }
 
-  if (phase === 'ready') {
+  if (phase === 'used') {
     return (
-      <AuthLayout title={t('signup.ready_title')}>
-        <Alert variant="success">{t('signup.ready_body')}</Alert>
+      <AuthLayout title={t('signup.used_title')}>
+        <Alert variant="info">{t('signup.used_body')}</Alert>
         <Link to="/login" className="mt-ds-5 block text-center font-semibold text-primary hover:underline">
           {t('login.sign_in')}
         </Link>

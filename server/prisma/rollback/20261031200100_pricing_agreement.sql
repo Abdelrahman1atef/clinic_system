@@ -5,6 +5,9 @@ DROP INDEX IF EXISTS "invoice_items_treatment_phase_id_idx";
 DROP INDEX IF EXISTS "invoice_items_plan_agreement_id_idx";
 ALTER TABLE "invoice_items" DROP CONSTRAINT IF EXISTS "invoice_items_treatment_phase_id_fkey";
 ALTER TABLE "invoice_items" DROP CONSTRAINT IF EXISTS "invoice_items_plan_agreement_id_fkey";
+-- C1-08: a foreign-key column carries its parent-tenant guard (a trigger that depends on the column), which goes before the column does.
+-- (one line: the migration tests split a rollback file into statements at a semicolon that ends a line)
+DO $guards$ BEGIN IF to_regprocedure('public.drop_parent_tenant_guards(text,text)') IS NOT NULL THEN PERFORM public.drop_parent_tenant_guards('invoice_items', 'treatment_phase_id'); PERFORM public.drop_parent_tenant_guards('invoice_items', 'plan_agreement_id'); END IF; END $guards$;
 ALTER TABLE "invoice_items" DROP COLUMN IF EXISTS "treatment_phase_id";
 ALTER TABLE "invoice_items" DROP COLUMN IF EXISTS "plan_agreement_id";
 DROP TABLE IF EXISTS "plan_agreements";

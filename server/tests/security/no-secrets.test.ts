@@ -54,7 +54,8 @@ describe('credentials stay write-only', () => {
     // 044 (MSG-01): the save answer and the step-up webhook read carry the endpoint token (the operator must type it into Meta's
     // dashboard) — and nothing else does.
     const webhookAnswers: string[] = [];
-    const saved = await asOwner('put', orgUrl('/channels/whatsapp')).send({ provider: 'meta', whatsapp_phone_number_id: 'pn-1', credentials: { access_token: SECRETS[0], app_secret: SECRETS[3] } });
+    const saved = await asOwner('put', orgUrl('/channels/whatsapp')).send({ provider: 'meta', whatsapp_phone_number_id: '9100001', credentials: { access_token: SECRETS[0], app_secret: SECRETS[3] } }); // E1 (C6-15): Graph ids are digits
+    expect(saved.status).toBe(200); // a refused save would have no webhook block, and the check below would read as a leak
     webhookAnswers.push(saved.text);
     webhookAnswers.push((await asOwner('get', orgUrl('/channels/whatsapp/webhook'))).text);
     keep(await asOwner('put', orgUrl('/channels/sms')).send({ provider: 'http', credentials: { api_url: 'https://8.8.8.8/send', api_key: SECRETS[1] } }));

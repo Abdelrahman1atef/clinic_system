@@ -86,6 +86,13 @@ export const seedOrgBranchAdmin = async ({ setup = true }: { setup?: boolean } =
   return { organizationId: organization.id, branchId: branch.id, roleId: roles.owner, userId: user.id, roles };
 };
 
+/**
+ * C1-08: a staff member of ANOTHER organisation, for the `created_by` of a child row built there - the database now refuses a row that points at
+ * another clinic's user (parent-tenant guard), so a fixture for a second clinic names that clinic's own people, never `ctx.userId`.
+ */
+export const staffOf = async (organizationId: string, branchId: string, email = `staff-${organizationId.slice(0, 8)}@other.test`): Promise<string> =>
+  (await prisma.user.create({ data: { organization_id: organizationId, branch_id: branchId, email, password_hash: 'x', first_name: 'Other', last_name: 'Staff' } })).id;
+
 /** Creates an active user holding exactly the given roles and returns their id and a bearer token. */
 export const createUserWithRoles = async (app: Express, ctx: SeededContext, slugs: SystemRoleSlug[], email?: string) => {
   const address = email ?? `${slugs.join('-')}-${Math.random().toString(36).slice(2, 8)}@test.clinic`;

@@ -356,8 +356,8 @@ export type BillingEncounter = Prisma.EncounterGetPayload<{ select: typeof ENCOU
  * 037 (MVP v1.33 §12 rule 28): an appointment as its check-in invoice needs it — status, day, patient, provider with their fees,
  * and its visit (the one not cancelled) when it started; `null` when it is not the organisation's.
  */
-export const findAppointment = (id: string, organization_id: string) =>
-  prisma.appointment.findFirst({
+export const findAppointment = (id: string, organization_id: string, tx?: Tx) =>
+  (tx ?? prisma).appointment.findFirst({
     where: { id, branch: { organization_id } },
     select: {
       id: true, status: true, date: true, branch_id: true, patient_id: true, provider_id: true,
