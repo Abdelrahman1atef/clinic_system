@@ -4,7 +4,7 @@ import redis from '../config/redis';
 import { runAsOrganization } from './request-context';
 import { logger } from '../config/logger';
 import * as organizationRepository from '../modules/organization/organization.repository';
-import * as tenantDeletionRepository from '../modules/tenant-deletion/tenant-deletion.repository';
+import * as tenantDeletionRepository from '../modules/tenant-deletion/tenant-deletion.status.repository';
 
 /**
  * 027 (MVP v1.22 §25 P11–P13): what an organisation's lifecycle status allows. Pure rules plus the cached lookup used at

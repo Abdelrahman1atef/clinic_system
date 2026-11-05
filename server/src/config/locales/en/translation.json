@@ -1881,6 +1881,7 @@
     "document_not_found": "E-invoice document not found.",
     "document_not_pending": "Only a pending document can be retried.",
     "vat_number_format": "The VAT number must be 15 digits, starting and ending with 3.",
+    "legal_name_too_long": "The clinic name is too long for the e-invoice QR code. Shorten it (about 75 Arabic letters or 150 Latin letters at most).",
     "building_format": "The building number must be 4 digits.",
     "postal_format": "The postal code must be 5 digits.",
     "otp_format": "The one-time code must be 6 digits.",
