@@ -3202,7 +3202,11 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
   32910-2, recession 32911-0, attachment level 32912-8, bleeding 85272-3, furcation 34015-8, mobility 34005-9)), a single exam as JSON, and lists as CSV
   or Excel. Exports with identifiers need Clinical Data *Export*; anonymised exports need Clinical Data *Export
   anonymised* (own patients for doctors). **Anonymising** removes names, patient number, national ID, phone numbers,
-  email, address, emergency contact and every free-text note, and reduces the birth date to the year.
+  email, address, emergency contact and every free-text note, and reduces the birth date to the year. *v1.63.5* (audit C4-20,
+  finish plan 2026-10-31 phase 5): what remains - sex, birth year, the clinical content - is **pseudonymised, not anonymous**, and the
+  screens and files say so (*Export pseudonymised*, a note under the toggle, the FHIR Bundle's `meta.security` code `PSEUDED`);
+  the file number of the old system, tags and occupation are on the removed list, and **every date of one anonymised FHIR
+  export moves by the same random number of days (1-180, either way)**, so intervals survive and exact days do not.
 - **X2 — Cohort export** (several patients, Clinical Data *Export cohort*): always anonymised; filters by date range
   and exam type. *v1.61.5* (audit F-004, decision D20): the file holds clinical content, one data set at a time -
   *chart* (every tooth condition and procedure dated in the range: tooth in both notations, condition or kind, severity,
@@ -6958,7 +6962,11 @@ GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
 - **L11** — **Data-subject requests.** Owners and Admins record requests (Data Requests *Read / Write*), each due 30
   days after receipt, extendable once by 30 days with a reason; refusing needs a reason; erasure requests state that
   medical records are kept for the retention period; open requests remind Owners and Admins 7 days before the due date
-  and are flagged when overdue. Recording a request erases nothing.
+  and are flagged when overdue. Recording a request erases nothing. *v1.63.6* (audit CLN-11): an **access** request that names a patient produces the patient's
+  whole record - `GET /data-requests/:id/record` (Data Requests *Write*; not for a refused request; audited as an `export` of the request; never during a support
+  session): a `.tar.gz` with one JSON file per table holding that patient's rows (visits, notes, findings, charts, periodontal exams, intake, documents, billing,
+  messages, prescriptions, skin records - found from the schema, so a new clinical table joins by itself), the files the record holds, a manifest and a README;
+  passwords, secrets, tokens and channel credentials are never in it.
 - **L12** — **Address names.** The slug is the clinic's address name; the Owner changes it (Domains *Write*): lower-case
   letters, digits and hyphens, 3–40 characters, not starting or ending with a hyphen, not reserved, not used now or
   before, at most once per 24 hours. Former slugs are kept, never reused, and redirect to the current one.
