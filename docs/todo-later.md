@@ -756,6 +756,23 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow.
 - [ ] Owner walk of C2: complete an appointment without a visit as Owner (reason) and as reception (refused); reopen a visit with a reason; photograph a patient whose consent was refused; check an Arabic and an English visit print for the tooth notation line.
 
+## Operator console - not built (audit T2-1, 2026-11-05)
+
+- [ ] **Edit a clinic's profile from the console** (name, type, country, plan label): the spec described `PATCH /platform/tenants/:id` with the `tenants:update` key, but no route
+  or screen uses it. DOC-02 amends the spec and drops the unused grant from the platform matrix; build it only if the operators ask - it needs a step-up, a platform audit entry and a
+  clinic notice when the country or currency changes (the clinic's money digits are cached by currency).
+
+## Messaging providers - waiting on the owner's choice (audit C6-16, 2026-11-05)
+
+- [ ] **C6-16 - SMS and e-mail delivery receipts, bounces and the inbound SMS opt-out: BLOCKED on the owner's SMS and e-mail provider choice.** Only WhatsApp has
+  delivery reports today (`webhook.routes.ts`); SMS and e-mail messages stay `sent` for good, a hard bounce is never fed back to the patient file, and the SMS
+  opt-out is "call the branch" (`shared/marketing.ts`). Each provider has its own receipt and inbound-message format (payload, signature, status words), so nothing is
+  built against a guessed one. When the providers are chosen: (a) a signed receipt webhook per channel that moves a message `sent -> delivered | failed` through the
+  existing status machine (`message-status.ts`) and records the provider's reason; (b) a hard e-mail bounce marks the patient's address unusable (a visible flag in the
+  patient file, the next automatic message to it is `failed` / `invalid_recipient` as in T2-5); (c) an inbound SMS `STOP` / `إيقاف` withdraws consent through the same
+  path as the WhatsApp reply (`consent.optOutByWhatsApp` generalised to the channel, `marketing_method`), with the clinic's sender ID registered for it; (d) a real-number
+  end-to-end test of each (see the C6-18 go-live items: sender-ID registration, SPF/DKIM/DMARC). Evidence: `docs/audits/2026-10-25-production-readiness/evidence/C6-messaging.md` C6-16.
+
 ## Housekeeping
 
 - [ ] **Re-enable GitHub Actions CI** — the `CI` workflow (`.github/workflows/ci.yml`) was disabled on GitHub on 2026-10-18 at the

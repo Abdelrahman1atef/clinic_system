@@ -112,10 +112,25 @@ export const nextAppointmentNumber = async (organization_id: string, db?: Db): P
   // AUD-14 / TEN-04: inside a caller's transaction the counter moves on that transaction (a rolled-back visit gives its number back).
   `APT-${padSequence(db ? await nextSequenceTx(db, organization_id, 'appointments') : await nextSequence(organization_id, 'appointments'))}`;
 
+/** The booking's day as the lock keys write it. */
+const lockDay = (date: string | Date): string => new Date(date).toISOString().slice(0, 10);
+
 /**
- * Creates the appointment inside a transaction that serialises bookings per provider and date with a
- * Postgres advisory lock, so two racing requests cannot both pass the conflict check (research R3).
- * `conflicts()` runs inside the lock and returns a message key when the slot is no longer free.
+ * Audit G7 (MVP §5 rule 7): the locks a booking takes before it checks its conflicts - one per provider and day (a provider is never double-booked)
+ * and, when it names a room, one per room and day (room capacity). The room check used to run under the provider's lock only, so two
+ * DIFFERENT providers booking the same room at the same time could both pass it. Transaction-scoped advisory locks (a session-level one would not
+ * survive a transaction pooler), taken in sorted key order so two writers that need both never wait on each other in opposite order.
+ */
+const lockSlot = async (tx: Prisma.TransactionClient, slot: { provider_id: string; date: string | Date; room_id?: string | null }) => {
+  const day = lockDay(slot.date);
+  const keys = [`${slot.provider_id}:${day}`, ...(slot.room_id ? [`room:${slot.room_id}:${day}`] : [])].sort();
+  for (const key of keys) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+};
+
+/**
+ * Creates the appointment inside a transaction that serialises bookings per provider and date (and per room and date, G7) with
+ * Postgres advisory locks, so two racing requests cannot both pass the conflict check (research R3).
+ * `conflicts()` runs inside the locks and returns a message key when the slot is no longer free.
  */
 export const createLocked = (
   data: Prisma.AppointmentUncheckedCreateInput,
@@ -123,7 +138,7 @@ export const createLocked = (
   afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>
 ) =>
   prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
+    await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
@@ -143,7 +158,7 @@ export const rescheduleLocked = (
   conflicts: (tx: Db) => Promise<string | null>
 ) =>
   prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
+    await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
@@ -165,22 +180,22 @@ export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput,
 /**
  * Audit 2026-10-19 (AUD-13, spec §21 case 8): `PUT /appointments/:id` checked its conflicts and then wrote with no lock,
  * so a move and a booking (or two moves) could take the same slot, and the optimistic lock was check-then-write. A move
- * now takes the same advisory lock as a booking on its *target* provider-day (`lockOn`) and checks its conflicts again
- * inside it; every change is written only while the row is still the one that was read (`updated_at`) — 0 rows → 409
+ * now takes the same advisory locks as a booking on its *target* provider-day and room-day (`lockOn`, G7) and checks its conflicts
+ * again inside them; every change is written only while the row is still the one that was read (`updated_at`) — 0 rows → 409
  * `errors.stale_update`.
  */
 export const updateLocked = (
   id: string,
   readAt: Date,
   data: Prisma.AppointmentUncheckedUpdateManyInput,
-  lockOn: { provider_id: string; date: string } | null,
+  lockOn: { provider_id: string; date: string; room_id?: string | null } | null,
   conflicts: (tx: Db) => Promise<string | null>,
   /** 046 (MVP v1.44 §8 rule 29): a no-show re-booked in place lowers this patient's count in the same transaction. */
   noShowUndoneOf: string | null = null
 ) =>
   prisma.$transaction(async (tx) => {
     if (lockOn) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${lockOn.provider_id}:${lockOn.date}`}))`;
+      await lockSlot(tx, lockOn);
       const clash = await conflicts(tx);
       if (clash) throw new BookingConflict(clash);
     }
