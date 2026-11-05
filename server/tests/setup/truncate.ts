@@ -12,10 +12,20 @@ const TRIGGER_STATE = (action: 'DISABLE' | 'ENABLE') => `
     END IF;
   END $$`;
 
+/**
+ * The reset takes locks on every table, so on a busy machine (another suite on the same cluster, a long run, low memory) it can wait longer than Prisma's
+ * 5 s default for an interactive transaction - "Transaction already closed ... 9352 ms passed" failed `platform/audit` and `audit/immutability` without a
+ * product fault. An explicit, longer timeout (no retries: a real deadlock must still fail the file).
+ */
+export const TRUNCATE_TIMEOUT_MS = 60_000;
+
 export const truncateTables = async (client: PrismaClient, list: string): Promise<void> => {
-  await client.$transaction(async (tx) => {
-    await tx.$executeRawUnsafe(TRIGGER_STATE('DISABLE'));
-    await tx.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
-    await tx.$executeRawUnsafe(TRIGGER_STATE('ENABLE'));
-  });
+  await client.$transaction(
+    async (tx) => {
+      await tx.$executeRawUnsafe(TRIGGER_STATE('DISABLE'));
+      await tx.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
+      await tx.$executeRawUnsafe(TRIGGER_STATE('ENABLE'));
+    },
+    { timeout: TRUNCATE_TIMEOUT_MS, maxWait: TRUNCATE_TIMEOUT_MS }
+  );
 };
