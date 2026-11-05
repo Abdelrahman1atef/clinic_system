@@ -4070,6 +4070,38 @@ rule 23).
     `POST /einvoicing/certificate/{renew,revoke}`, `PUT /einvoicing/{switch,emergency}`, `GET /einvoicing/documents[/:id[/xml]]`, `POST /einvoicing/documents/:id/retry`,
     `POST /invoices/:id/credit-and-reissue`. Permissions (§20): **E-invoicing Read** — Owner, Admin, Accountant; **E-invoicing Manage** — Owner only; the XML download needs Read
     and is limited to Owner and Accountant. Open owner decisions: the insurer's share (one document per buyer, per visit or per period) and the certificate rule. *v1.63.1* (063 hardening, planner review): **what an invoice prints is what was signed, fixed at issue.** Each document keeps its `print` (lines, tax subtotals by rate, totals and, for a citizen, the buyer name and national ID - exactly as the XML carries them) and its `seller`; a Phase 1 invoice or credit note (switch off, emergency, before onboarding) keeps the seller and the basic QR (tags 1-5) it was issued with. **Dates are Saudi time**: IssueDate, IssueTime and the QR timestamp come from one function in Asia/Riyadh with no suffix. The reporting run walks each unit in chain order, answers only HTTP 400 with *rejected* (401/403 stop the unit and tell the Owner, anything else is retried), still reports for a suspended or cancelled clinic, and extends its lock; a credit note follows its invoice (a note on a signed invoice is a signed document whatever the switch says; any other is Phase 1 and never blocked); the clinic name is limited to what fits the QR (150 UTF-8 bytes); the application role cannot delete a signed document; master-key rotation covers the unit's sealed key and secrets; support sessions cannot write to e-invoicing or read the signed XML; the status panel lists the drafts that would refuse an issue (an exempt service line, a citizen without a citizen ID).
+44. *v1.63.8* — **A billed service is locked** (the clinic tester's notes of 2026-11-05; owner go the same day; `docs/agents/claude-queue.md`, *Paid services locked*).
+    A procedure is **billed** while it is on a line of an issued invoice - `issued`, `partially_paid`, `overdue`, `paid` or `refunded` - through the line's
+    `procedure_id`, or through the `planned_procedure_id` it performed on a plan invoice (rule 21). Paid or not: an issued invoice has its number and, in a
+    clinic that signs (rule 43), a signed document, so it is never edited (rule 19). While a procedure is billed, a change to its **service, tooth or surfaces,
+    quantity, unit price or discount**, and its **cancellation or removal**, are refused - 409 `procedure.billed_locked`, naming the invoice number and the way out
+    (*request a return*); its notes, material and shade, which are not on the invoice, stay editable. Nothing else locks: a procedure that is on no invoice, or only
+    on a draft, is edited as before, and *removing* one is the existing cancel - a soft delete: the row, its audit entries and its history stay, and the draft's
+    refresh drops its line. *Unpaid* therefore means *not on an issued invoice*; an issued invoice that nobody has paid yet is locked like a paid one. Replaces the
+    v1.17 behaviour where cancelling a billed procedure went through with the warning `billing.credit_note_suggested`.
+    **The return** is the only way out and reuses credit notes (rule 20); the only new thing is the request.
+    (a) *Request* - **Invoices Request return** (§20: Owner, Admin, Accountant, Receptionist - all; Doctor - the visits they provide): names the procedure, a reason
+    (3-500 characters) and either *the whole line* or a stated `patient_amount` / `insurer_amount` (a part - a price correction). One open request per procedure;
+    states `requested -> approved | declined | withdrawn`; the requester or an Owner withdraws. A request needs an issued invoice with a line of that procedure
+    that is not already fully credited (else 409).
+    (b) *Approval* - **Invoices Update**, the grant that already issues credit notes (Owner, Admin, Accountant; rule 20): approving **issues the credit note in the
+    same transaction** under the invoice's lock - for the whole line (its shares and tax, as a procedure credit note) the procedure then becomes `cancelled`; for a
+    part, a credit note of the stated amounts (never above what remains of each share) and the procedure **stays billed and locked** - the price is corrected on
+    paper only and the line is never edited. The approver may approve less than was asked (a part of a whole-line request), never more, and may decline with a reason.
+    Approval is a compare-and-set on `requested`; a holder of Invoices Update may still credit directly (`POST /invoices/:id/credit-notes`, rule 20 unchanged), and a
+    note that fully credits the line unlocks the procedure and closes an open request on it as approved by that note.
+    (c) After a whole-line return the corrected work is entered as a **new** procedure and billed by a new draft (the visit's supplementary draft, rule 39). Nothing on
+    an issued invoice is ever changed.
+    (d) *With e-invoicing* (rule 43) the credit note is an ordinary one: when the invoice has a signed document the note gets its own signed document naming the
+    invoice, chained at the next place and reported within 24 hours; when the invoice is Phase 1 the note is Phase 1 with its own basic QR. The certificate gate
+    applies to the approval: with no valid certificate and no emergency switch, approving is refused with the certificate message (409), the request stays
+    `requested` and nothing changes (a return never writes outside the chain); with the Owner's emergency switch the note is Phase 1. Declining and withdrawing never
+    touch the chain. A return on an issued but **unpaid** invoice lowers its balance and nothing is refunded; a return of a **paid** line leaves a *credit due*
+    (rule 20) and the money goes back only through a refund (Payments Refund), as before.
+    (e) Every transition is self-audited with its actor (`procedure_return`: requested, approved, declined, withdrawn - the approval's entry names the credit note);
+    a request tells every holder of Invoices Update in the branch by a bell notice, and a decision tells the requester. Data: table `procedure_return_requests`
+    (§19; forced row-level security; `invoice_id`, `invoice_item_id`, `procedure_id`, `requested_by`, `reason`, `kind` whole | part, the stated amounts, `status`,
+    `decided_by` / `decided_at`, `decision_reason`, `credit_note_id`); no data step - procedures already on issued invoices are locked from the deploy.
 
 ---
 
@@ -5117,6 +5149,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
 | plan_agreements | (treatment_plan_id, version)                   | Unique B-Tree (*v1.57*) |
 | additional_cost_requests | (treatment_plan_id, status), (organization_id, status, expires_at) | B-Tree (*v1.58*) |
+| procedure_return_requests | (organization_id, status, created_at), (procedure_id) unique WHERE status = 'requested' | B-Tree + partial unique (*v1.63.8*) |
 | invoice_items   | (plan_agreement_id), (treatment_phase_id)      | B-Tree (*v1.57*) |
 | treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
 | treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
@@ -5352,6 +5385,7 @@ migrations/
 | Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
+| Invoices          | Request return | ✅ | ✅ | ✅ (own) | ❌ | ✅ | ✅ |
 | Invoices          | Send   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
 | E-invoicing *(v1.63)* | Read   | ✅ | ✅     | ❌      | ❌         | ❌            | ✅          |
 | E-invoicing *(v1.63)* | Manage | ✅ | ❌     | ❌      | ❌         | ❌            | ❌          |
@@ -5793,6 +5827,13 @@ migrations/
 | 29 | *v1.50*: Cancel a visit whose invoice is issued | Refused (`encounter.has_issued_invoice`) until that invoice is cancelled or fully credited; a draft is cancelled with the visit |
 | 30 | *v1.50*: *Send* after the consultation was paid at check-in | Procedures only; the consultation stays on the check-in invoice (§12 rule 29) |
 | 31 | *v1.50*: Desk switches cash ↔ insurance on the draft | Re-snapshotted and re-priced, audited; an issued invoice is never switched |
+| 32 | *v1.63.8*: Edit the service, tooth, quantity, price or discount of a procedure on an issued invoice | 409 `procedure.billed_locked` naming the invoice; notes, material and shade still save (§12 rule 44) |
+| 33 | *v1.63.8*: Cancel (remove) a procedure on an issued invoice - paid or not | Refused the same way; the way out is a return request (§12 rule 44); an unbilled or draft-only procedure is cancelled as before |
+| 34 | *v1.63.8*: Reception or the doctor requests a return; an Invoices Update holder approves it in full | One transaction: the credit note (rule 20) and the procedure `cancelled`; the corrected work is a new procedure on a supplementary draft |
+| 35 | *v1.63.8*: Approval for a part of the line (a price correction) | A credit note of the stated amounts; the procedure stays billed and locked; never above what remains of each share |
+| 36 | *v1.63.8*: Approving a return when the e-invoicing certificate is not valid and the emergency switch is off | 409 with the certificate message; the request stays `requested`, nothing is written |
+| 37 | *v1.63.8*: Two requests for one procedure, or a request for a line already fully credited | 409; one open request per procedure |
+| 38 | *v1.63.8*: A request is open and an Invoices Update holder credits the line directly | The request closes as approved by that credit note; no second note |
 
 ### Reporting (*v1.20*)
 
