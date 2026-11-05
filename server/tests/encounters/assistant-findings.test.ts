@@ -81,6 +81,20 @@ describe('encounters: assistant findings intake', () => {
   });
 
   describe('what an assistant may record', () => {
+    // Audit C4-18: an assistant's symptom carries the assistant, not the visit's provider; the doctor's diagnosis carries the doctor.
+    it('records who recorded each finding', async () => {
+      const created = await asAssistant('post', `/api/v1/encounters/${openId}/diagnoses`).send({ kind: 'symptom', name: 'Who recorded me' });
+      expect(created.status).toBe(201);
+      expect((await prisma.diagnosis.findUniqueOrThrow({ where: { id: created.body.data.id } })).recorded_by).toBe(assistant.userId);
+      expect((await prisma.diagnosis.findUniqueOrThrow({ where: { id: doctorDiagnosisId } })).recorded_by).toBe(doctor.id);
+      // ... and the visit's findings name them, where the provider used to stand in
+      const list = await asAssistant('get', `/api/v1/encounters/${openId}/diagnoses`);
+      const named = list.body.data.find((d: { id: string }) => d.id === created.body.data.id);
+      expect(named.recorder).toMatchObject({ id: assistant.userId });
+      expect(list.body.data.find((d: { id: string }) => d.id === doctorDiagnosisId).recorder.id).toBe(doctor.id);
+      await asAssistant('delete', `/api/v1/diagnoses/${created.body.data.id}`);
+    });
+
     it('creates, updates and removes a symptom and a sign', async () => {
       for (const kind of ['symptom', 'sign'] as const) {
         const created = await asAssistant('post', `/api/v1/encounters/${openId}/diagnoses`).send({ kind, name: `Assistant ${kind}` });
