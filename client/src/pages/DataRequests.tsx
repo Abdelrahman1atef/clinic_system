@@ -3,6 +3,7 @@ import { FileLock2, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import type { Patient } from '../api/patients';
+import { saveBlob } from '../utils/download';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
@@ -312,6 +313,28 @@ function RequestDialog({ id, canWrite, onClose, onChanged }: { id: string; canWr
           {row.decision_reason && <p className="text-md text-text">{t('data_requests.decision', { reason: row.decision_reason })}</p>}
           {row.notes && <p className="whitespace-pre-line text-md text-text-secondary">{row.notes}</p>}
 
+          {canWrite && row.type === 'access' && row.patient_id && row.status !== 'refused' && mode === 'view' && (
+            <div>
+              <Button
+                variant="secondary"
+                isLoading={busy === 'record'}
+                onClick={async () => {
+                  reset();
+                  setBusy('record');
+                  try {
+                    saveBlob(await lifecycleApi.downloadPatientRecord(row.id), `patient-record-${row.patient_file_number ?? row.id}.tar.gz`);
+                  } catch (err) {
+                    setFromError(err);
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                {t('data_requests.download_record')}
+              </Button>
+              <p className="mt-ds-1 text-sm text-text-secondary">{t('data_requests.download_record_hint')}</p>
+            </div>
+          )}
           {canWrite && open && mode === 'view' && (
             <div className="flex flex-wrap gap-ds-2">
               {row.status === 'received' && (

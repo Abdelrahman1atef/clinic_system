@@ -83,6 +83,7 @@ export const ExportMenu = ({ patientId }: ExportMenuProps) => {
             disabled={anonymiseLocked}
             onChange={(e) => setAnonymise(e.target.checked)}
           />
+          <p className="max-w-xs text-sm text-text-secondary">{t('exchange.export.pseudonymised_note')}</p>
           <Button onClick={() => void handleExport()} isLoading={busy}>
             {t('exchange.export.download')}
           </Button>

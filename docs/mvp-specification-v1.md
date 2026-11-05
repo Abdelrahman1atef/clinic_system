@@ -3199,7 +3199,11 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
   32910-2, recession 32911-0, attachment level 32912-8, bleeding 85272-3, furcation 34015-8, mobility 34005-9)), a single exam as JSON, and lists as CSV
   or Excel. Exports with identifiers need Clinical Data *Export*; anonymised exports need Clinical Data *Export
   anonymised* (own patients for doctors). **Anonymising** removes names, patient number, national ID, phone numbers,
-  email, address, emergency contact and every free-text note, and reduces the birth date to the year.
+  email, address, emergency contact and every free-text note, and reduces the birth date to the year. *v1.63.5* (audit C4-20,
+  finish plan 2026-10-31 phase 5): what remains - sex, birth year, the clinical content - is **pseudonymised, not anonymous**, and the
+  screens and files say so (*Export pseudonymised*, a note under the toggle, the FHIR Bundle's `meta.security` code `PSEUDED`);
+  the file number of the old system, tags and occupation are on the removed list, and **every date of one anonymised FHIR
+  export moves by the same random number of days (1-180, either way)**, so intervals survive and exact days do not.
 - **X2 — Cohort export** (several patients, Clinical Data *Export cohort*): always anonymised; filters by date range
   and exam type. *v1.61.5* (audit F-004, decision D20): the file holds clinical content, one data set at a time -
   *chart* (every tooth condition and procedure dated in the range: tooth in both notations, condition or kind, severity,
@@ -3651,7 +3655,10 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     above and each provider's fees (`PUT /users/:id/fees`). Changes apply to drafts prepared afterwards, never to
     issued invoices, and are audited. *v1.47*: the first save sets `billing_confirmed_at` (§5 SR3); a default fee left
     empty stays *not set* and a chosen one is never cleared; the answer carries both (`null` = not set) and lists invited
-    providers with the active ones.
+    providers with the active ones. *v1.63.2* (audit FIN-07, C5-06, decision D16): a clinic created from the console or by sign-up
+    starts with its country's standard VAT rate - SA 15, AE 5, BH 10, OM 5, EG 14, JO 16, KW 0, QA 0 (`shared/operating-countries.ts`) -
+    and with the citizen exemption switched on only in SA, where the State bears the VAT of private healthcare for citizens; the
+    Owner's confirmation before the first issue (`billing_confirmed_at`) stays. Clinics that already exist are not changed.
 13. **Automatic draft**: completing an encounter (§9 rule 4) creates its draft invoice in the same request, right
     after the completion is saved and in a transaction of its own, unless a non-cancelled invoice exists for it; the
     completion response carries the draft's `invoice_id`; failure to prepare the draft never blocks completion (the error is
@@ -6824,7 +6831,9 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
 - **B9** — When `BILLING_GRACE_DAYS` (14) pass unpaid the subscription becomes *unpaid* and the clinic suspended
   (read-only, records readable and exportable, nothing deleted); the Owners are told the day before and on the day.
 - **B10** — Paying the open invoice (Owner by card, or finance marking a bank transfer paid) makes a past-due or unpaid
-  subscription active; the period dates do not move. A new card on a past-due subscription is charged at once.
+  subscription active. *v1.63.3* (audit FIN-11, decision D17): a past-due subscription keeps its period dates (its failed renewal already opened
+  the new period); an **unpaid** (suspended) one starts a **fresh period on the payment date** - the clinic owes the invoice it paid and nothing for the
+  months it was suspended, and the hourly run never catches those months up. A new card on a past-due subscription is charged at once.
 - **B11** — Owners are reminded 30 and 7 days before the saved card expires.
 - **B12** — Bank-transfer subscriptions issue each period's invoice at its start with a due date of
   `BANK_TRANSFER_DUE_DAYS` (14); an unpaid invoice past its due date makes the clinic past due (B8–B9, no retries).
@@ -6855,7 +6864,7 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   issued it (`einvoice_provider`); production refuses the sandbox provider unless `ALLOW_SANDBOX_EINVOICING=true` (a
   pilot that knows its documents are not tax invoices).
 - **B17** — A shared (cleared or reported) invoice is never voided or changed: a refund or correction is a credit note
-  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason).
+  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason). *v1.63.4* (audit FIN-15, decision D18): the same holds for every **issued** invoice, whatever its report says - it has a number and a place in the ZATCA chain (its hash is the next document's previous hash), so it is never voided, only credited; only a draft can be voided.
 - **B18** — The Owner downloads a bilingual PDF of each invoice (seller, buyer, lines, VAT, totals, QR); a standard
   invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before). *v1.42*: a document issued
   through the sandbox provider is titled *Test document — not a tax invoice* (and says so under the title) in both
@@ -6950,7 +6959,11 @@ GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
 - **L11** — **Data-subject requests.** Owners and Admins record requests (Data Requests *Read / Write*), each due 30
   days after receipt, extendable once by 30 days with a reason; refusing needs a reason; erasure requests state that
   medical records are kept for the retention period; open requests remind Owners and Admins 7 days before the due date
-  and are flagged when overdue. Recording a request erases nothing.
+  and are flagged when overdue. Recording a request erases nothing. *v1.63.6* (audit CLN-11): an **access** request that names a patient produces the patient's
+  whole record - `GET /data-requests/:id/record` (Data Requests *Write*; not for a refused request; audited as an `export` of the request; never during a support
+  session): a `.tar.gz` with one JSON file per table holding that patient's rows (visits, notes, findings, charts, periodontal exams, intake, documents, billing,
+  messages, prescriptions, skin records - found from the schema, so a new clinical table joins by itself), the files the record holds, a manifest and a README;
+  passwords, secrets, tokens and channel credentials are never in it.
 - **L12** — **Address names.** The slug is the clinic's address name; the Owner changes it (Domains *Write*): lower-case
   letters, digits and hyphens, 3–40 characters, not starting or ending with a hyphen, not reserved, not used now or
   before, at most once per 24 hours. Former slugs are kept, never reused, and redirect to the current one.

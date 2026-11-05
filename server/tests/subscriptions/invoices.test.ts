@@ -65,6 +65,24 @@ describe('platform invoices', () => {
     expect(invoices.downloadable(cleared)).toBe(true);
   });
 
+  // Audit FIN-15 (D18): an issued invoice took a place in the chain whatever its report says - it is credited, never voided.
+  it('refuses to void an issued invoice whose report is still pending or was refused, and only a draft is voided', async () => {
+    setSandboxFailure('unavailable');
+    const pending = await as(async () => invoices.issue((await draft()).id, ctx.organizationId));
+    setSandboxFailure('none');
+    expect(pending).toMatchObject({ status: 'issued', einvoice_status: 'pending' });
+    await expect(as(() => invoices.voidInvoice(pending.id, ctx.organizationId, 'Wrong'))).rejects.toMatchObject({ status: 409, messageKey: 'errors.platform_invoice_issued' });
+    expect((await prisma.platformInvoice.findUniqueOrThrow({ where: { id: pending.id } })).status).toBe('issued');
+    setSandboxFailure('reject');
+    const refused = await as(async () => invoices.issue((await draft()).id, ctx.organizationId));
+    setSandboxFailure('none');
+    expect(refused).toMatchObject({ status: 'issued', einvoice_status: 'rejected' });
+    await expect(as(() => invoices.voidInvoice(refused.id, ctx.organizationId, 'Wrong'))).rejects.toMatchObject({ status: 409 });
+    // the console's way out is the credit note, which the pending invoice can take
+    const note = await as(() => invoices.creditNote(pending.id, ctx.organizationId, { total_halalas: 5000, reason: 'Issued by mistake' }));
+    expect(note.number).toMatch(/^PCN-/);
+  });
+
   it('voids only what was never shared, and credits a shared invoice instead', async () => {
     const d = await draft();
     expect((await as(() => invoices.voidInvoice(d.id, ctx.organizationId, 'Duplicate'))).status).toBe('void');

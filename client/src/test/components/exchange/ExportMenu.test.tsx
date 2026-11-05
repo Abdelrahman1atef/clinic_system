@@ -46,7 +46,7 @@ describe('<ExportMenu> (permission gating + locked anonymise toggle)', () => {
     const owner = { ...adminUser, permissions: [...adminUser.permissions, 'clinical_data:export', 'clinical_data:export_anonymised'] };
     renderPage(<ExportMenu patientId="p1" />, { user: owner });
     await user.click(screen.getByRole('button', { name: /export/i }));
-    const toggle = await screen.findByRole('checkbox', { name: /anonymi[sz]e/i });
+    const toggle = await screen.findByRole('checkbox', { name: /pseudonymi[sz]e/i });
     expect(toggle).not.toBeDisabled();
     expect(toggle).toBeChecked();
     await user.click(toggle);
@@ -58,7 +58,7 @@ describe('<ExportMenu> (permission gating + locked anonymise toggle)', () => {
     const doctor = { ...doctorUser, permissions: [...doctorUser.permissions, 'clinical_data:export_anonymised'] };
     renderPage(<ExportMenu patientId="p1" />, { user: doctor });
     await user.click(screen.getByRole('button', { name: /export/i }));
-    const toggle = await screen.findByRole('checkbox', { name: /anonymi[sz]e/i });
+    const toggle = await screen.findByRole('checkbox', { name: /pseudonymi[sz]e/i });
     expect(toggle).toBeChecked();
     expect(toggle).toBeDisabled();
   });
