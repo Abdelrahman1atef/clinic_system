@@ -61,6 +61,11 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     expect(text).not.toContain('2026-03-05');
     expect(text).not.toContain('2026-03-15');
     expect(text).toMatch(/\d{4}-\d{2}-\d{2}T/); // dates are there, moved
+    // the download name carries no patient id either (C4-20 review); an identified file keeps naming its patient
+    expect(res.headers['content-disposition']).not.toContain(patientId);
+    const identified = await exportOf('format=csv&parts=chart&anonymise=false');
+    expect(identified.status).toBe(200);
+    expect(identified.headers['content-disposition']).toContain(patientId);
   });
 
   it('two anonymised files of the same patient are shifted independently (a file cannot be matched against another by its dates)', async () => {

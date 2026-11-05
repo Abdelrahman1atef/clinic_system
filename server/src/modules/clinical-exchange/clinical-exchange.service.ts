@@ -214,7 +214,7 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
     changes: { format: query.format, parts: query.parts, anonymised: shouldAnonymise } as never,
   });
 
-  return { format: query.format, payload };
+  return { format: query.format, payload, anonymised: shouldAnonymise };
 };
 
 export const exportPerioQr = async (user: AuthUser, perioExamId: string) => {

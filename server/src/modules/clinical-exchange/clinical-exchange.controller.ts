@@ -28,7 +28,8 @@ export const exportPatient = async (req: Request, res: Response) => {
       stream: Readable.from(buf),
       size: buf.length,
       mimeType: 'application/octet-stream',
-      fileName: `clinical-export-${req.params.id}.csv`,
+      // A pseudonymised file must not carry the patient's id anywhere, the download name included - and it is the service that says whether the file was anonymised (a role may be held to it) (C4-20 review).
+      fileName: result.anonymised ? 'clinical-export-anonymised.csv' : `clinical-export-${req.params.id}.csv`,
       inline: false,
     });
   }
