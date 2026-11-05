@@ -6,6 +6,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, type SeededContext } from '../setup/auth';
 import { readTar } from '../setup/tar-reader';
+import { startAudit, waitForAudit } from '../setup/audit';
 import { recordPlan } from '../../src/shared/patient-record';
 import { NOT_EXPORTED } from '../../src/shared/tenant-tables';
 
@@ -61,6 +62,7 @@ describe('the patient record plan', () => {
 describe('GET /data-requests/:id/record', () => {
   beforeAll(async () => {
     await resetDb();
+    await startAudit();
     ctx = await seedOrgBranchAdmin();
     ownerToken = await loginAs(app);
     doctorToken = (await createUserWithRoles(app, ctx, ['doctor'])).token;
@@ -100,8 +102,9 @@ describe('GET /data-requests/:id/record', () => {
   });
 
   it('is audited as an export of the request', async () => {
-    const audit = await prisma.auditLog.findFirst({ where: { organization_id: ctx.organizationId, entity_type: 'data_subject_request', entity_id: requestId, action: 'export' } });
-    expect(audit?.description).toBe('data_request.record_export:P-REC-1');
+    // entries are written asynchronously by the audit worker (spec §17)
+    const audit = await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'data_subject_request', entity_id: requestId, action: 'export' });
+    expect(audit.description).toBe('data_request.record_export:P-REC-1');
   });
 
   it('is only for an access request that names a patient, and not for a refused one', async () => {
