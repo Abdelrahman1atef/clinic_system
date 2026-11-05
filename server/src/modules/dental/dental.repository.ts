@@ -136,7 +136,8 @@ export const findPlannedKind = (id: string) => prisma.plannedProcedure.findUniqu
 const TEETH_LIST_INCLUDE = {
   conditions: {
     orderBy: { diagnosed_at: 'desc' as const },
-    include: { encounter: { select: { id: true, encounter_number: true } } },
+    // Audit C4-18: who recorded the condition.
+    include: { encounter: { select: { id: true, encounter_number: true } }, recorder: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
   },
   // FR-036: the tooth's existing work — non-cancelled entries still linked to it, oldest first. 021 US6: with the
   // material (structured and free text), the pin and the teeth spanning work covers.
@@ -159,7 +160,10 @@ export const findConditionScoped = (id: string, organization_id: string) =>
   });
 
 export const createCondition = ({ surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedCreateInput>) =>
-  prisma.toothCondition.create({ data: { ...data, surface_details: surfaceDetailsJson(surface_details) } });
+  prisma.toothCondition.create({
+    data: { ...data, surface_details: surfaceDetailsJson(surface_details) },
+    include: { recorder: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
+  });
 
 export const updateCondition = (id: string, { surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedUpdateInput>) =>
   prisma.toothCondition.update({ where: { id }, data: { ...data, surface_details: surfaceDetailsJson(surface_details) } });

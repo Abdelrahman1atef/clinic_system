@@ -551,6 +551,8 @@ export const applyImport = async (
         secondary: false,
         under_crown: false,
         clinical_import_id: row.id,
+        // Audit C4-18: the person who applied the import recorded these conditions.
+        recorded_by: user.id,
       } as never);
       item.result_id = created.id;
       item.accepted = true;
