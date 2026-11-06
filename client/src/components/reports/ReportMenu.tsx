@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Printer } from 'lucide-react';
 import { Button, Popover, useToast } from '../ui';
-import { downloadBlob } from '../../utils/svgImage';
+import { saveBlob } from '../../utils/download';
+import { exportErrorMessage } from '../../utils/exportError';
+import { printPdf } from '../billing/reportHeaders';
 import * as documentsApi from '../../api/documents';
 import * as reportEventsApi from '../../api/report-events';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -20,7 +22,7 @@ export interface ReportMenuProps {
   /** Lazily builds the PDF Blob — the caller supplies this so `@react-pdf/renderer` stays a lazy
    * chunk (only imported when a menu item that needs it is actually chosen). */
   buildPdfBlob: () => Promise<Blob>;
-  /** Browser print (research R27: "stays as a no-download option"); omit to hide the item. */
+  /** The caller's own print (a caller that prints a different document); omit and *Print* prints the same PDF as *Save PDF* (062 FR-005). */
   onPrint?: () => void;
   /**
    * 053 (MVP v1.51 §16, §28 RX15): the documents category *Save to documents* files the PDF in — `report` by default, a
@@ -45,10 +47,22 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
   const record = (format: reportEventsApi.ReportFormat) =>
     reportEventsApi.recordReportEvent({ kind, patient_id: patientId, subject_id: subjectId, format }).catch(() => undefined);
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     setOpen(false);
-    void record('pdf');
-    onPrint?.();
+    if (onPrint) {
+      void record('pdf');
+      onPrint();
+      return;
+    }
+    setBusy(true);
+    try {
+      await record('pdf');
+      await printPdf(buildPdfBlob);
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSavePdf = async () => {
@@ -57,9 +71,9 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
     try {
       const blob = await buildPdfBlob();
       await record('pdf');
-      downloadBlob(blob, fileName);
-    } catch {
-      toast.show({ variant: 'error', message: t('reports.menu.error') });
+      saveBlob(blob, fileName);
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     } finally {
       setBusy(false);
     }
@@ -78,8 +92,8 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
       form.append('file', blob, fileName);
       await documentsApi.upload(form);
       toast.show({ variant: 'success', message: t('reports.menu.saved_to_documents') });
-    } catch {
-      toast.show({ variant: 'error', message: t('reports.menu.error') });
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     } finally {
       setBusy(false);
     }
@@ -93,11 +107,9 @@ export const ReportMenu = ({ label, kind, patientId, subjectId, encounterId, fil
       </Button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchorRef} label={t('reports.menu.label')}>
         <div className="flex min-w-[180px] flex-col gap-ds-1 p-ds-1">
-          {onPrint && (
-            <Button type="button" variant="ghost" size="sm" onClick={handlePrint}>
-              {t('reports.menu.print')}
-            </Button>
-          )}
+          <Button type="button" variant="ghost" size="sm" onClick={() => void handlePrint()}>
+            {t('reports.menu.print')}
+          </Button>
           <Button type="button" variant="ghost" size="sm" onClick={() => void handleSavePdf()}>
             {t('reports.menu.save_pdf')}
           </Button>

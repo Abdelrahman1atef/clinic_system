@@ -18,7 +18,6 @@ import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { CreditDueAmount } from './CreditDueAmount';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from './status';
-import { printPdf } from './reportHeaders';
 import { buildPatientStatementBlob } from './statementPdf';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
@@ -130,7 +129,6 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
             patientId={patient.id}
             fileName={`statement-${patient.patient_number}.pdf`}
             buildPdfBlob={buildStatement}
-            onPrint={() => void printPdf(buildStatement).catch(() => undefined)}
           />
         </div>
       </div>

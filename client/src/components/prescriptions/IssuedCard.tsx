@@ -2,8 +2,9 @@ import { useTranslation } from 'react-i18next';
 import { Ban, Printer, RotateCcw, Send } from 'lucide-react';
 import type { Letterhead, Prescription } from '../../api/prescriptions';
 import { ReportMenu } from '../reports/ReportMenu';
-import { Badge, Button, Card } from '../ui';
+import { Badge, Button, Card, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
+import { exportErrorMessage } from '../../utils/exportError';
 import { doseLine, drugLine } from './labels';
 import { prescriptionFileName, prescriptionPdf, printPrescription } from './print';
 
@@ -28,10 +29,18 @@ export interface IssuedCardProps {
  */
 export function IssuedCard({ prescription: rx, letterhead, canPrint, canWrite, windowOpen, onCancel, onCorrect, onSend }: IssuedCardProps) {
   const { t, i18n } = useTranslation();
+  const toast = useToast();
   const arabic = i18n.language.startsWith('ar');
   const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(dateLocale(i18n.language)) : '';
   const prescriber = rx.prescriber_snapshot ?? rx.prescriber;
   const issued = rx.status === 'issued';
+  const print = async () => {
+    try {
+      await printPrescription(rx, letterhead);
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
+    }
+  };
 
   return (
     <Card padding="none" className="p-ds-4" data-testid="issued-prescription" data-status={rx.status}>
@@ -55,7 +64,7 @@ export function IssuedCard({ prescription: rx, letterhead, canPrint, canWrite, w
       {rx.status === 'cancelled' && rx.cancel_reason && <p className="mt-ds-2 text-sm text-text-secondary">{t('prescriptions.panel.cancelled_because', { reason: rx.cancel_reason })}</p>}
       <div className="mt-ds-3 flex flex-wrap items-center gap-ds-2">
         {canPrint && issued && (
-          <Button size="sm" onClick={() => void printPrescription(rx, letterhead)}>
+          <Button size="sm" onClick={() => void print()}>
             <Printer className="h-4 w-4" aria-hidden="true" />
             {t('prescriptions.panel.print')}
           </Button>

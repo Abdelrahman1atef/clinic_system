@@ -8,6 +8,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabelOf } from '../dental/teeth';
 import { dateLocale, timeAgo } from '../../utils/date';
+import { openBlobInTab } from '../../utils/download';
 import { formatMoney } from '../../utils/money';
 import { Badge, Button, useToast } from '../ui';
 import { DecisionDialog, RecordConsentDialog } from './AdditionalCostDialogs';
@@ -65,8 +66,7 @@ export function AdditionalCostItem({ cost, withPlan = false, onChanged }: Props)
   const openDocument = async () => {
     if (!cost.consent?.document) return;
     try {
-      const blob = await documentsApi.fetchFile(cost.consent.document.id, { inline: true });
-      window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+      openBlobInTab(await documentsApi.fetchFile(cost.consent.document.id, { inline: true }));
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }

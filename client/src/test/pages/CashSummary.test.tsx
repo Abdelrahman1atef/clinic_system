@@ -10,9 +10,18 @@ import { switchLanguage } from '../setup';
 import { adminUser, receptionistUser } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 import { localToday } from '../../utils/date';
+import * as reportEventsApi from '../../api/report-events';
+import { printPdf } from '../../components/billing/reportHeaders';
 
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), cashSummary: vi.fn() }));
 vi.mock('../../api/branches');
+vi.mock('../../api/report-events');
+vi.mock('../../components/billing/reportHeaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../components/billing/reportHeaders')>()),
+  loadOrganizationHeader: vi.fn(async () => null),
+  printPdf: vi.fn(async () => undefined),
+}));
+vi.mock('../../reports/CashSummaryReport', () => ({ buildCashSummaryReportBlob: vi.fn(async () => new Blob(['%PDF'])) }));
 vi.mock('../../api/cash-counts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/cash-counts')>()),
   cashCountsApi: { position: vi.fn(), list: vi.fn(), get: vi.fn(), count: vi.fn(), review: vi.fn(), void: vi.fn() },
@@ -54,6 +63,8 @@ describe('<CashSummary>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(billingApi.cashSummary).mockReset().mockResolvedValue(data());
+    vi.mocked(reportEventsApi.recordReportEvent).mockReset().mockResolvedValue(undefined);
+    vi.mocked(printPdf).mockClear();
     vi.mocked(branchesApi.list).mockReset().mockResolvedValue([
       { id: 'br1', name: 'Main' } as branchesApi.Branch,
       { id: 'br2', name: 'North' } as branchesApi.Branch,
@@ -88,6 +99,17 @@ describe('<CashSummary>', () => {
     render();
     expect((await screen.findAllByText('No payments on this day')).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled();
+  });
+
+  // 062 (FR-052): the day's cash summary print is recorded (no patient) before the print starts.
+  it('records the cash_summary report event before printing', async () => {
+    const u = userEvent.setup();
+    render();
+    await screen.findByText('PAY-00001');
+    await u.click(screen.getByRole('button', { name: 'Print' }));
+    await waitFor(() => expect(printPdf).toHaveBeenCalledTimes(1));
+    expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith({ kind: 'cash_summary', format: 'pdf' });
+    expect(vi.mocked(reportEventsApi.recordReportEvent).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(printPdf).mock.invocationCallOrder[0]);
   });
 
   // 025 (FR-015): a revenue report's day row opens the cash summary of that day, on the report's branch.

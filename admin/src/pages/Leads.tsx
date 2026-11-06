@@ -11,15 +11,7 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import LeadStatusBadge from '../components/leads/LeadStatusBadge';
 import { dateLocale } from '@clinic/ui/date-locale';
-
-const saveBlob = (blob: Blob, name: string) => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-};
+import { saveBlob } from '@clinic/ui/download';
 
 /** The filters live in the address, so a copied link (or an overview tile) opens exactly this view. */
 const queryFrom = (params: URLSearchParams): LeadQuery => ({

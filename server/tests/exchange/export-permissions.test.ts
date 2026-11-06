@@ -101,10 +101,9 @@ describe('clinical-exchange export permissions (FR-088-092)', () => {
     it('returns CSV with a UTF-8 BOM', async () => {
       const res = await request(app).get(exportUrl(ownPatientId, 'format=csv&parts=chart&anonymise=false')).set(bearer(ownerToken));
       expect(res.status).toBe(200);
-      const buf = res.body instanceof Buffer ? res.body : Buffer.from(res.text, 'binary');
-      expect(buf[0]).toBe(0xef);
-      expect(buf[1]).toBe(0xbb);
-      expect(buf[2]).toBe(0xbf);
+      // v1.63.16: served as text/csv, so the client reads it as UTF-8 text and the BOM is the one character U+FEFF (EF BB BF on the wire).
+      expect(res.headers['content-type']).toMatch(/^text\/csv; charset=utf-8/i);
+      expect(res.text.charCodeAt(0)).toBe(0xfeff);
     });
 
     it('records an audit entry with format/parts/anonymised', async () => {

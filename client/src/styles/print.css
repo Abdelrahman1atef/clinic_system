@@ -1,0 +1,30 @@
+/*
+ * 062 (FR-005): the fallback for a browser print of an application page (Ctrl+P). The app no longer calls window.print() -
+ * every print goes through a built PDF - so this only keeps a hand-made print from carrying the application chrome:
+ * the sidebar, the top header, the banners and the toasts are hidden, the page flows instead of scrolling inside the shell,
+ * colours are light and shadows are removed. No colour values here: `inherit` / `transparent` only.
+ */
+@media print {
+  [data-app-chrome] {
+    display: none !important;
+  }
+
+  [data-app-shell],
+  #app-main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  html,
+  body,
+  [data-app-shell] {
+    background: transparent !important;
+    color-scheme: light;
+  }
+
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+}

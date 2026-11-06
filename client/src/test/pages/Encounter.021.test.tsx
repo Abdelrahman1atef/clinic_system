@@ -21,9 +21,17 @@ import { assistantUser, doctorUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { intake as intakeFixture } from '../components/intake/fixtures';
 import { examRow } from '../components/perio/fixtures';
+import * as reportEventsApi from '../../api/report-events';
+import { printPdf } from '../../components/billing/reportHeaders';
 
 vi.mock('../../api/dental');
 vi.mock('../../api/clinical-catalog');
+vi.mock('../../api/report-events');
+// 062 (FR-005): the visit report prints a built PDF through printPdf - never the application page.
+vi.mock('../../components/billing/reportHeaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../components/billing/reportHeaders')>()),
+  printPdf: vi.fn(async () => undefined),
+}));
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
   return { ...actual, create: vi.fn(), list: vi.fn() };
@@ -392,7 +400,9 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       const followUp = { follow_up_needed: true, follow_up_date: addDays(localToday(), 7), follow_up_notes: 'Polish' };
       vi.mocked(encountersApi.get).mockResolvedValue(detail(followUp));
       vi.mocked(encountersApi.complete).mockResolvedValue(completed(followUp));
-      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      vi.mocked(reportEventsApi.recordReportEvent).mockReset().mockResolvedValue(undefined);
+      vi.mocked(printPdf).mockClear();
+      const windowPrint = vi.spyOn(window, 'print').mockImplementation(() => undefined);
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       expect(nextSteps()).toBeNull();
@@ -410,8 +420,10 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       // 021 US13 (T123): *Print* now lives in the report menu (Print / Save PDF / Save to documents).
       await user.click(panel.getByRole('button', { name: 'Print / Save' }));
       await user.click(await screen.findByRole('button', { name: 'Print' }));
-      expect(print).toHaveBeenCalled();
-      print.mockRestore();
+      await waitFor(() => expect(printPdf).toHaveBeenCalledTimes(1));
+      expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'visit', format: 'pdf' }));
+      expect(windowPrint).not.toHaveBeenCalled();
+      windowPrint.mockRestore();
 
       await user.click(panel.getByRole('button', { name: 'Book follow-up' }));
       expect(await screen.findByText('target /appointments')).toBeInTheDocument();

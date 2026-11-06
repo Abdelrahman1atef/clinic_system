@@ -101,6 +101,7 @@ export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: 
 
   return (
     <aside
+      data-app-chrome
       className={cn(
         'flex h-full shrink-0 flex-col border-e border-border bg-surface transition-[width] duration-base ease-ds',
         collapsed ? 'w-sidebar-rail' : 'w-sidebar'

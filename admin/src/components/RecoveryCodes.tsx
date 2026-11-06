@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Download } from 'lucide-react';
 import { Alert, Button, Checkbox } from '@clinic/ui';
+import { saveBlob } from '@clinic/ui/download';
 
 /**
  * The ten recovery codes, shown once: copy, download as a text file, and an "I saved them" box that must be ticked
@@ -24,12 +25,7 @@ export default function RecoveryCodes({ codes, onConfirmed, confirmLabel }: { co
   };
 
   const download = () => {
-    const url = URL.createObjectURL(new Blob([text + '\n'], { type: 'text/plain' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'recovery-codes.txt';
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(new Blob([text + '\n'], { type: 'text/plain' }), 'recovery-codes.txt');
   };
 
   return (

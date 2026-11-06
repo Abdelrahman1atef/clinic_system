@@ -11,18 +11,10 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StatusBadge from '../components/StatusBadge';
 import { dateLocale } from '@clinic/ui/date-locale';
+import { saveBlob } from '@clinic/ui/download';
 
 const STATUSES: TenantStatus[] = ['trialing', 'active', 'past_due', 'suspended', 'cancelled', 'deleted'];
 const TYPES: TenantType[] = ['dental_clinic', 'clinic', 'medical_center', 'hospital', 'group'];
-
-const saveBlob = (blob: Blob, name: string) => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-};
 
 /** The filters live in the address, so a tile on the overview (or a copied link) opens exactly this view. */
 const queryFrom = (params: URLSearchParams): TenantQuery => ({

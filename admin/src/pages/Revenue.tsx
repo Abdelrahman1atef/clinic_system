@@ -7,15 +7,7 @@ import * as billingApi from '../api/billing';
 import * as plansApi from '../api/plans';
 import { isApiError } from '../api/client';
 import { nameOf, sar } from '../components/billing/format';
-
-const saveBlob = (blob: Blob, name: string) => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-};
+import { saveBlob } from '@clinic/ui/download';
 
 const queryFrom = (params: URLSearchParams) => ({ from: params.get('from') ?? '', to: params.get('to') ?? '', plan: params.get('plan') ?? '' });
 

@@ -10,6 +10,12 @@ export const createReportEvent = async (req: Request, res: Response) => {
   return noContentResponse(res);
 };
 
+/** `<stem>-<parts>-<YYYY-MM-DD>.csv`: the file number or the stem says whose, the parts say what, the day says when. A stored file number is made safe for a file name. */
+const exportFileName = (stem: string, parts: readonly string[]): string => {
+  const safe = (text: string) => text.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '');
+  return `${safe(stem)}-${parts.map(safe).join('+')}-${new Date().toISOString().slice(0, 10)}.csv`;
+};
+
 const partsOf = (raw: unknown): ExportPart[] => {
   const str = typeof raw === 'string' ? raw : 'chart';
   return str.split(',').map((s) => s.trim()).filter(Boolean) as ExportPart[];
@@ -27,9 +33,11 @@ export const exportPatient = async (req: Request, res: Response) => {
     return fileResponse(res, {
       stream: Readable.from(buf),
       size: buf.length,
-      mimeType: 'application/octet-stream',
+      // v1.63.16 (062 FR-040): a CSV is served as one (Excel and other tools open it by its type), under a name that says which file it is.
+      mimeType: 'text/csv; charset=utf-8',
       // A pseudonymised file must not carry the patient's id anywhere, the download name included - and it is the service that says whether the file was anonymised (a role may be held to it) (C4-20 review).
-      fileName: result.anonymised ? 'clinical-export-anonymised.csv' : `clinical-export-${req.params.id}.csv`,
+      // An identified file is named by the file number (never the patient's UUID), the parts and the day.
+      fileName: exportFileName(result.anonymised ? 'clinical-export-anonymised' : `clinical-export-${result.patient_number}`, query.parts),
       inline: false,
     });
   }
@@ -48,8 +56,8 @@ export const exportCohort = async (req: Request, res: Response) => {
     return fileResponse(res, {
       stream: Readable.from(buf),
       size: buf.length,
-      mimeType: 'application/octet-stream',
-      fileName: `cohort-export.csv`,
+      mimeType: 'text/csv; charset=utf-8',
+      fileName: exportFileName('cohort-export', [req.body.kind ?? 'chart']),
       inline: false,
     });
   }
