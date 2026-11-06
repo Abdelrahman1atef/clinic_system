@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
+import { asOrg, seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setup/auth';
 import { seedOrganization } from '../../src/modules/communication/communication.service';
 import { runTick } from '../../src/modules/communication/communication.triggers';
 import { TRIGGERS, TRIGGER_DEFAULTS } from '../../src/modules/communication/communication.constants';
@@ -100,12 +100,15 @@ describe('an unusable number or address on an automatic message (audit T2-5)', (
   });
 
   it('does not use the monthly allowance (only the message that was really queued counts)', async () => {
-    const used = await limitService.usage(ctx.organizationId, at('2030-04-15', '10:00'));
+    // a message row's created_at is the real clock (only the tick's `now` is the pretend one), so the month asked about is the real month
+    const used = await limitService.usage(ctx.organizationId, new Date());
     expect(used.messages_per_month).toBe(1);
   });
 
   it('appears in the daily failed summary', async () => {
-    const failed = await messageService.failedAutomaticByBranch(ctx.organizationId, at('2030-04-01', '00:00'), at('2030-04-02', '00:00'));
+    const day = 24 * 60 * 60 * 1000;
+    // created_at is the real clock; the summary reads under the clinic's context (row-level security), as the daily job does
+    const failed = await asOrg(ctx.organizationId, () => messageService.failedAutomaticByBranch(ctx.organizationId, new Date(Date.now() - day), new Date(Date.now() + day)));
     expect(failed.get(ctx.branchId)).toBe(1);
   });
 
