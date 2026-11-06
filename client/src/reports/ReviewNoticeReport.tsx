@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { StyleSheet, Text, View } from '@react-pdf/renderer';
 import type { ReviewNotice } from '../api/visit-documents';
-import { formatDay } from '../utils/date';
+import { formatLongDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import {
   InfoBox, LetterheadBlock, Paragraphs, TitleBlock, VisitDocumentPage, bothNames, letterheadPatientNames, pairOf, patientRows,
@@ -49,7 +49,7 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
       )}
       <View style={local.followUp} wrap={false}>
         <Text style={local.followUpLabel}>{pair('visitDocumentReports.follow_up_date')}</Text>
-        <Text style={local.followUpDate}>{formatDay(followUp.date.slice(0, 10), language)}</Text>
+        <Text style={local.followUpDate}>{formatLongDay(followUp.date.slice(0, 10), language)}</Text>
         {followUp.time && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.follow_up_time')}: ${followUp.time}`}</Text>}
         {followUp.reason && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.follow_up_reason')}: ${followUp.reason}`}</Text>}
         {doctor && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.doctor')}: ${bothNames(doctor.name, doctor.name_ar)}`}</Text>}
