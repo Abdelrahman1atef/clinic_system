@@ -28,9 +28,6 @@ import { plainAmount } from '../../utils/currencyUnits';
 import { formatMoney } from '../../utils/money';
 import { DiagnosisPicker, autoPickDiagnosis } from './DiagnosisPicker';
 
-/** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
-const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
-
 const isSpanning = (kind: string) => (COVERED_TEETH_KINDS as readonly string[]).includes(kind);
 const takesPin = (kind: string) => (PARAPULPAL_PIN_KINDS as readonly string[]).includes(kind);
 
@@ -49,8 +46,6 @@ export interface ProcedureDialogProps {
   initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
   /** 015 R13 (S010-3): a new procedure started with *Treat* on a condition — tooth, surfaces, kind and resolved conditions filled in. */
   initialTooth?: InitialTooth | null;
-  /** 022 US7 (§21 Billing 5): the cancelled procedure is on an issued invoice — the user chose *Create credit note*. */
-  onCreateCreditNote?: (procedureId: string) => void;
   /** 051 (MVP v1.49 §9 rule 26): this visit's findings — its diagnoses are offered for *For diagnosis* first. */
   diagnoses?: encountersApi.Diagnosis[];
   /** 051: the patient's diagnoses of other visits the reader may link (the visit detail's `earlier_diagnoses`). */
@@ -68,7 +63,7 @@ const NO_EARLIER: encountersApi.EarlierDiagnosis[] = [];
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
 export function ProcedureDialog({
-  open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote,
+  open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth,
   diagnoses = NO_DIAGNOSES, earlierDiagnoses = NO_EARLIER, diagnosisRequired = false, onDiagnosisAdded, onOpenDiagnosis,
 }: ProcedureDialogProps) {
   const { t, i18n } = useTranslation();
@@ -483,9 +478,6 @@ export function ProcedureDialog({
 
   const canCancel = !!procedure && procedure.status !== 'cancelled';
   const warnedKeys = savedWithWarnings?.saved.warnings ?? [];
-  // 022 US7: the cancelled procedure is billed on an issued invoice; only Invoices Update may credit it.
-  const creditSuggested = warnedKeys.includes(CREDIT_NOTE_SUGGESTED);
-  const mayCredit = can('invoices', 'update') && !!onCreateCreditNote;
 
   return (
     <Modal
@@ -496,18 +488,6 @@ export function ProcedureDialog({
       footer={
         picking ? undefined : savedWithWarnings ? (
           <>
-            {creditSuggested && mayCredit && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  const id = savedWithWarnings.saved.id;
-                  finishWarnedSave();
-                  onCreateCreditNote?.(id);
-                }}
-              >
-                {t('creditNote.create_prompt')}
-              </Button>
-            )}
             <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
           </>
         ) : confirmingCancel ? (
@@ -562,7 +542,6 @@ export function ProcedureDialog({
         {savedWithWarnings && (
           <div data-testid="procedure-warnings">
             <Alert variant="warning">{warnedKeys.map((key) => t(key.startsWith('billing.') ? warningKey(key) : key)).join(' ')}</Alert>
-            {creditSuggested && !mayCredit && <Alert variant="info" className="mt-ds-2">{t('creditNote.ask_accounts')}</Alert>}
           </div>
         )}
         {form.banner && <Alert variant="error">{form.banner}</Alert>}

@@ -237,8 +237,13 @@ export const nextEncounterNumber = async (organization_id: string): Promise<stri
   return `${ENCOUNTER_NUMBER_PREFIX}${String(value).padStart(ENCOUNTER_NUMBER_WIDTH, '0')}`;
 };
 
+/**
+ * Audit G12: `last_visit_date` only moves forward. Reopening an older visit and completing it again used to overwrite a newer date with the older
+ * one (the last visit then read wrong in the patient search and the segments' `last_visit_date` filters); the write now applies only while the
+ * stored date is empty or older - one conditional statement, so two completions at once cannot move it back either.
+ */
 export const setPatientLastVisit = (patient_id: string, date: Date) =>
-  prisma.patient.update({ where: { id: patient_id }, data: { last_visit_date: date } });
+  prisma.patient.updateMany({ where: { id: patient_id, OR: [{ last_visit_date: null }, { last_visit_date: { lt: date } }] }, data: { last_visit_date: date } });
 
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
@@ -407,6 +412,22 @@ export const updateProcedureIfCurrent = async (id: string, expected: Date, data:
   const claimed = await prisma.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
   return claimed.count === 1 ? prisma.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
 };
+
+/**
+ * v1.63.8 (spec §12 rule 44): the same write inside one transaction that first runs `guard` (billing locks the procedure's invoices there and may refuse), so the check and the
+ * write cannot be separated by an issue. `expected` is the optimistic-lock stamp (null = last write wins); a stale stamp answers null.
+ */
+export const updateProcedureGuarded = (id: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput, guard: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await guard(tx);
+    if (!expected) return tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+    const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+    return claimed.count === 1 ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+  });
+
+/** v1.63.8: the cancel of a procedure written inside the caller's transaction (a whole-line return, spec §12 rule 44). */
+export const cancelProcedureWithin = (tx: Prisma.TransactionClient, id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
+  tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 
