@@ -341,7 +341,10 @@
     "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm",
     "display_limit": "This branch already has five hall screens — remove one first.",
     "display_not_found": "Hall screen not found",
-    "channel_webhook_not_found": "This number has no webhook address of its own (it is not connected by hand)."
+    "channel_webhook_not_found": "This number has no webhook address of its own (it is not connected by hand).",
+    "record_missing_complaint": "Write the chief complaint before adding a service",
+    "record_missing_signs_symptoms": "Record a sign or symptom before adding a service (or \"No signs or symptoms\" if there is none)",
+    "record_missing_diagnosis": "Record a diagnosis before adding a service"
   },
   "messages": {
     "login_success": "Logged in successfully",

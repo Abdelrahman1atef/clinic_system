@@ -37,6 +37,8 @@ export interface VisitServicesCardProps {
   /** An open visit the user may change: add, edit, select and cancel services. */
   editable: boolean;
   onAdd: () => void;
+  /** v1.63.10 (MVP §9 rule 31): the visit lacks what the clinic requires before a service - *Add service* is disabled (the page says why). */
+  addDisabled?: boolean;
   onEdit: (procedure: encountersApi.Procedure) => void;
   /** After *Cancel selected*: each cancelled procedure as the server answered it. */
   onCancelled: (saved: encountersApi.Procedure[]) => void;
@@ -69,7 +71,7 @@ export interface VisitServicesCardProps {
  * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
  */
 export function VisitServicesCard({
-  procedures, plans, showPlanBadges, editable, onAdd, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice, collection = null, onReturnRequested,
+  procedures, plans, showPlanBadges, editable, onAdd, addDisabled = false, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice, collection = null, onReturnRequested,
 }: VisitServicesCardProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
@@ -159,7 +161,7 @@ export function VisitServicesCard({
                 {t('encounter.services.cancel_selected', { count: chosen.length })}
               </Button>
             )}
-            <Button size="sm" onClick={onAdd}>
+            <Button size="sm" onClick={onAdd} disabled={addDisabled}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('encounter.add_procedure')}
             </Button>

@@ -341,7 +341,10 @@
     "derm_size_invalid": "أدخل حجمًا من {{min}} إلى {{max}} مم",
     "display_limit": "لهذا الفرع خمس شاشات صالة بالفعل — احذف واحدة أولًا.",
     "display_not_found": "شاشة الصالة غير موجودة",
-    "channel_webhook_not_found": "ليس لهذا الرقم عنوان webhook خاص به (لم يُربط يدويًا)."
+    "channel_webhook_not_found": "ليس لهذا الرقم عنوان webhook خاص به (لم يُربط يدويًا).",
+    "record_missing_complaint": "اكتب الشكوى الرئيسية قبل إضافة خدمة",
+    "record_missing_signs_symptoms": "سجّل علامة أو عرضًا قبل إضافة خدمة (أو «لا توجد علامات أو أعراض» إن لم يوجد شيء)",
+    "record_missing_diagnosis": "سجّل تشخيصًا قبل إضافة خدمة"
   },
   "messages": {
     "login_success": "تم تسجيل الدخول بنجاح",
