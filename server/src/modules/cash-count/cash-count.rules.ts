@@ -43,7 +43,7 @@ export const stateOf = (c: StateInput): CountState => {
 /**
  * Who may review a count: never the cashier it is recorded against and never the one who counted - EXCEPT the Owner, who may review any
  * count (a small clinic with an Owner and a receptionist and no Admin would otherwise never be able to close a difference).
- * Pending the owner's answer; the only place that decides it.
+ * The owner's decision of 2026-11-06; the only place that decides it.
  */
 export const mayReview = (reviewer: { id: string; roles: readonly string[] }, count: { cashier_id: string; counted_by: string }): boolean =>
   reviewer.roles.includes('owner') || (reviewer.id !== count.cashier_id && reviewer.id !== count.counted_by);

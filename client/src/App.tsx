@@ -65,6 +65,8 @@ const Payments = lazy(() => import('./pages/Payments'));
 const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
 // 022 US9-US10: the daily cash summary (Payments Read, full scope since 050) and provider income (050: Income Read).
 const CashSummary = lazy(() => import('./pages/CashSummary'));
+// v1.63.13 (MVP §12 rule 47): the cash counts and their review (Cash Counts Read).
+const CashCounts = lazy(() => import('./pages/CashCounts'));
 const MyIncome = lazy(() => import('./pages/MyIncome'));
 // 050 (MVP v1.48 §12 rule 37): one person's collections of a day and the hand-over slip (Payments Read).
 const MyCollections = lazy(() => import('./pages/MyCollections'));
@@ -217,6 +219,7 @@ export function AppRoutes() {
         <Route path="billing/payments" element={<RequirePermission permission="payments:read" fullScope><LazyPage><Payments /></LazyPage></RequirePermission>} />
         <Route path="billing/receivables" element={<RequirePermission permission="income:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
         <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read" fullScope><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
+        <Route path="billing/cash-counts" element={<RequirePermission permission="cash_counts:read"><LazyPage><CashCounts /></LazyPage></RequirePermission>} />
         {/* 058 (MVP v1.58 FR-007): the financial approval of additional costs - Owner, Accountant (Admin when a role grants it). */}
         <Route path="billing/approvals" element={<RequirePermission permission="additional_costs:approve"><LazyPage><AdditionalCostApprovals /></LazyPage></RequirePermission>} />
         <Route path="billing/returns" element={<RequirePermission permission="invoices:update"><LazyPage><ProcedureReturns /></LazyPage></RequirePermission>} />

@@ -718,6 +718,7 @@
     "payments": "Payments",
     "receivables": "Receivables",
     "cash_summary": "Cash summary",
+    "cash_counts": "Cash counts",
     "provider_income": "Provider income",
     "pending_approvals": "Pending approvals",
     "return_requests": "Return requests",
@@ -897,6 +898,7 @@
     "invoices": "Invoices",
     "payments": "Payments",
     "income": "Income and receivables",
+    "cash_counts": "Cash counts",
     "documents": "Documents",
     "messages": "Messages",
     "segmentation": "Segmentation",
@@ -947,7 +949,10 @@
     "request": "Request",
     "record_consent": "Record consent",
     "approve": "Approve",
-    "request_return": "Request return"
+    "request_return": "Request return",
+    "record": "Count cash",
+    "review": "Review differences",
+    "void": "Void a count"
   },
   "audit": {
     "title": "Audit log",
@@ -4816,6 +4821,89 @@
       "name": "Name",
       "signature": "Signature",
       "time": "Time"
+    }
+  },
+  "cashCounts": {
+    "title": "Cash counts",
+    "subtitle": "The cash counted in each cashier's drawer against what they should hold",
+    "count_cash": "Count cash",
+    "count_cash_named": "Count cash of {{name}}",
+    "dialog": { "title": "Count cash — {{name}}" },
+    "save": "Save count",
+    "saved": "The count is saved.",
+    "print_slip": "Print hand-over slip",
+    "baseline_note": "Baseline — nothing to compare yet, this count fixes the float.",
+    "opening": "Opening (float of the last count)",
+    "cash_received": "Cash received",
+    "cash_refunded": "Cash refunded",
+    "expected": "Expected cash",
+    "counted": "Counted cash",
+    "handed_over": "Handed over",
+    "handed_over_hint": "Taken away from the drawer now (to the accountant or the safe); 0 when nothing is.",
+    "float_left": "Float left in the drawer",
+    "difference": "Difference",
+    "note": "Note",
+    "other_methods": "Other methods (for information, not cash in the drawer)",
+    "errors": {
+      "counted_invalid": "Enter the counted cash",
+      "handed_over_invalid": "Enter the amount handed over (0 if none)",
+      "handed_over_exceeds": "The amount handed over cannot be more than the counted cash"
+    },
+    "result": {
+      "baseline": "Baseline",
+      "balanced": "Balanced",
+      "shortage": "Shortage",
+      "surplus": "Surplus"
+    },
+    "state": {
+      "baseline": "Baseline",
+      "balanced": "Balanced",
+      "open": "Open",
+      "reviewed": "Reviewed",
+      "voided": "Voided"
+    },
+    "resolution": {
+      "explained": "Explained",
+      "accepted": "Accepted"
+    },
+    "cashier": "Cashier",
+    "branch": "Branch",
+    "counted_at": "Counted at",
+    "counted_by": "Counted by",
+    "period_from": "Period since",
+    "all_cashiers": "All cashiers",
+    "all_branches": "All branches",
+    "from": "From",
+    "to": "To",
+    "open_differences": "Open differences",
+    "empty": "No cash counts yet",
+    "empty_open": "No open differences",
+    "open": "Details",
+    "open_named": "Open the count of {{name}}",
+    "detail": { "title": "Cash count" },
+    "review": {
+      "action": "Review",
+      "save": "Record review",
+      "conflict": "A count recorded for you or by you is reviewed by someone else.",
+      "resolution": "Resolution",
+      "reviewed_by": "Reviewed by",
+      "note": "What became of the difference",
+      "note_hint": "3 to 300 characters. A recovery or a write-off happens outside the system: name it here.",
+      "hint": "Explained: a cause was found. Accepted: the clinic accepts the difference. No money is recorded here - only the decision."
+    },
+    "void": {
+      "action": "Void",
+      "save": "Void count",
+      "voided_by": "Voided by",
+      "reason": "Reason",
+      "hint": "Only the latest count of this cashier in this branch can be voided. The next count then covers both periods."
+    },
+    "latest": { "title": "Latest cash counts" },
+    "slip": {
+      "counted_at": "Counted at",
+      "counted_by": "Counted by",
+      "result": "Result",
+      "figures": "Cash count"
     }
   },
   "income": {

@@ -59,10 +59,10 @@ ALTER TABLE "cash_counts" ADD CONSTRAINT "cash_counts_baseline_check" CHECK (
 -- A review exists whole or not at all, and only on a count with a difference.
 ALTER TABLE "cash_counts" ADD CONSTRAINT "cash_counts_resolution_check" CHECK (
   ("resolution" IS NULL AND "resolved_at" IS NULL AND "resolution_note" IS NULL)
-  OR ("resolution" IS NOT NULL AND "resolved_at" IS NOT NULL AND char_length("resolution_note") BETWEEN 3 AND 300 AND NOT "is_baseline" AND "difference" <> 0));
+  OR ("resolution" IS NOT NULL AND "resolved_at" IS NOT NULL AND "resolution_note" IS NOT NULL AND char_length("resolution_note") BETWEEN 3 AND 300 AND NOT "is_baseline" AND "difference" <> 0));
 -- A void needs its time and reason.
 ALTER TABLE "cash_counts" ADD CONSTRAINT "cash_counts_void_check" CHECK (
-  ("voided_at" IS NULL AND "void_reason" IS NULL) OR ("voided_at" IS NOT NULL AND char_length("void_reason") BETWEEN 3 AND 300));
+  ("voided_at" IS NULL AND "void_reason" IS NULL) OR ("voided_at" IS NOT NULL AND "void_reason" IS NOT NULL AND char_length("void_reason") BETWEEN 3 AND 300));
 
 -- Row-level security: every count belongs to one organisation.
 ALTER TABLE "cash_counts" ENABLE ROW LEVEL SECURITY;

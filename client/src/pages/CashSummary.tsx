@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Coins, Inbox, Printer } from 'lucide-react';
@@ -11,6 +11,7 @@ import { localToday } from '../utils/date';
 import { formatMoney } from '../utils/money';
 import { loadOrganizationHeader, printPdf } from '../components/billing/reportHeaders';
 import { invoicePath, personName } from '../components/billing/status';
+import { CashCountDialog } from '../components/billing/CashCountDialog';
 import {
   Alert, Button, Card, FilterBar, FilterBarItem, Input, PageHeader, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
@@ -46,6 +47,8 @@ export default function CashSummary() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  // v1.63.13 (§12 rule 47): the person whose cash is being counted (Cash Counts Record holders only).
+  const [counting, setCounting] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     if (can('branches', 'read')) branchesApi.list().then(setBranches).catch(() => undefined);
@@ -152,6 +155,15 @@ export default function CashSummary() {
                   rows={data.by_receiver.map((r) => ({ key: r.receiver.id, label: personName(r.receiver, i18n.language), to: collectionsPath(r.receiver.id, data), ...r }))}
                   money={money}
                   t={t}
+                  action={
+                    can('cash_counts', 'record')
+                      ? (r) => (
+                          <Button size="sm" variant="ghost" aria-label={t('cashCounts.count_cash_named', { name: r.label })} onClick={() => setCounting({ id: r.key, name: r.label })}>
+                            {t('cashCounts.count_cash')}
+                          </Button>
+                        )
+                      : undefined
+                  }
                 />
               </Card>
             </div>
@@ -191,6 +203,9 @@ export default function CashSummary() {
           </>
         )
       )}
+      {can('cash_counts', 'record') && (
+        <CashCountDialog open={!!counting} cashier={counting} branchId={data?.branch_id ?? branchId} onClose={() => setCounting(null)} />
+      )}
     </div>
   );
 }
@@ -212,7 +227,17 @@ interface FiguresRow {
   net: string;
 }
 
-const FiguresTable = ({ rows, head, empty, money, t }: { rows: FiguresRow[]; head: string; empty: string; money: (v: string) => string; t: (key: string) => string }) => (
+interface FiguresTableProps {
+  rows: FiguresRow[];
+  head: string;
+  empty: string;
+  money: (v: string) => string;
+  t: (key: string) => string;
+  /** v1.63.13: an extra cell at the end of each row (*Count cash*); no column without it. */
+  action?: (row: FiguresRow) => ReactNode;
+}
+
+const FiguresTable = ({ rows, head, empty, money, t, action }: FiguresTableProps) => (
   <Table>
     <TableHead>
       <TableRow>
@@ -220,11 +245,12 @@ const FiguresTable = ({ rows, head, empty, money, t }: { rows: FiguresRow[]; hea
         <TableHeaderCell>{t('cashSummary.received')}</TableHeaderCell>
         <TableHeaderCell>{t('cashSummary.refunded')}</TableHeaderCell>
         <TableHeaderCell>{t('cashSummary.net')}</TableHeaderCell>
+        {action && <TableHeaderCell>{t('common.actions')}</TableHeaderCell>}
       </TableRow>
     </TableHead>
     <TableBody>
       {rows.length === 0 ? (
-        <TableEmpty message={empty} colSpan={4} icon={<Inbox />} />
+        <TableEmpty message={empty} colSpan={action ? 5 : 4} icon={<Inbox />} />
       ) : (
         rows.map((r) => (
           <TableRow key={r.key}>
@@ -240,6 +266,7 @@ const FiguresTable = ({ rows, head, empty, money, t }: { rows: FiguresRow[]; hea
             <TableCell>{money(r.received)}</TableCell>
             <TableCell>{money(r.refunded)}</TableCell>
             <TableCell>{money(r.net)}</TableCell>
+            {action && <TableCell>{action(r)}</TableCell>}
           </TableRow>
         ))
       )}

@@ -93,7 +93,7 @@ describe('cash_counts migration', () => {
   });
 
   describe('the table keeps a count honest', () => {
-    const insert = (over: Record<string, string | number | boolean | null>) => {
+    const insert = (over: Record<string, string | number | boolean | Date | null>) => {
       const row = {
         organization_id: ctx.organizationId, branch_id: ctx.branchId, cashier_id: ctx.userId, counted_by: ctx.userId, counted_at: new Date('2026-11-06T08:00:00Z'),
         is_baseline: true, counted_amount: '10.000', handed_over_amount: '4.000', float_amount: '6.000', ...over,
