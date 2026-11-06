@@ -124,15 +124,15 @@ const templateOf = async (organizationId: string, kind: TemplateKind): Promise<r
 /** `GET /visit-document-templates`: the two templates (seeded at first use), with whether each is confirmed. */
 export const listTemplates = async (actor: Actor) => (await repo.ensureTemplates(actor.organization_id)).map(toTemplate);
 
-const templateAudit = (actor: Actor, meta: RequestMeta, kind: TemplateKind, description: string, changes: Record<string, unknown>) =>
+const templateAudit = (actor: Actor, meta: RequestMeta, template: { id: string; kind: TemplateKind }, description: string, changes: Record<string, unknown>) =>
   void auditService.record({
     organization_id: actor.organization_id,
     branch_id: actor.branch_id,
     user_id: actor.id,
     action: 'update',
     entity_type: TEMPLATE_ENTITY_TYPE,
-    entity_id: null,
-    description: `${description} (${kind})`,
+    entity_id: template.id,
+    description: `${description} (${template.kind})`,
     changes: changes as never,
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
@@ -154,7 +154,7 @@ export const updateTemplate = async (kind: TemplateKind, body: { body_en: string
     if (kind === 'medical_report' && !hasStatementSlot(value)) throw validationError([{ field, key: 'visit_document.statement_slot_missing' }]);
   }
   const updated = await repo.updateTemplate(actor.organization_id, kind, { body_en: body.body_en, body_ar: body.body_ar, updated_by: actor.id });
-  templateAudit(actor, meta, kind, 'wording edited', { confirmed: { before: before.confirmed_at !== null, after: false } });
+  templateAudit(actor, meta, updated, 'wording edited', { confirmed: { before: before.confirmed_at !== null, after: false } });
   return toTemplate(updated);
 };
 
@@ -163,7 +163,7 @@ export const confirmTemplate = async (kind: TemplateKind, actor: Actor, meta: Re
   refuseSupportSession(actor);
   await templateOf(actor.organization_id, kind);
   const updated = await repo.confirmTemplate(actor.organization_id, kind, actor.id);
-  templateAudit(actor, meta, kind, 'wording confirmed', { confirmed: { before: null, after: true } });
+  templateAudit(actor, meta, updated, 'wording confirmed', { confirmed: { before: null, after: true } });
   return toTemplate(updated);
 };
 

@@ -12,6 +12,8 @@ import { ACCEPT } from '../documents/documents';
 import { Badge, Button, Card, EmptyState, FileTrigger, Skeleton, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { EditedMark } from './EditedMark';
+import { DocumentsMenu } from '../visit-documents/DocumentsMenu';
+import { VisitDocumentDialogs, type VisitDocumentTarget } from '../visit-documents/VisitDocumentDialogs';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 /** Owner 2026-10-23: every visit, a page at a time (the 037 fold to two rows is gone — the list is its own section now). */
@@ -62,6 +64,8 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [upload, setUpload] = useState<{ encounterId: string; files: File[] } | null>(null);
+  // v1.63.14 (MVP §29 VD12): the *Documents* menu of a row opens that visit's document dialog.
+  const [documentTarget, setDocumentTarget] = useState<VisitDocumentTarget | null>(null);
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const canUpload = can('documents', 'upload');
 
@@ -142,6 +146,12 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
                   {/* this visit's own summary is the page itself (and its saved values change under it), so the line is for the other visits */}
                   {item.id !== currentId && <VisitSummaryLine summary={item.summary} className="basis-full text-sm" />}
                 </Link>
+                <DocumentsMenu
+                  iconOnly
+                  variant="ghost"
+                  ariaLabel={t('visitDocuments.menu.for_visit', { number: item.encounter_number })}
+                  onChoose={(kind) => setDocumentTarget({ kind, encounterId: item.id, patientId, providerId: item.provider.id })}
+                />
                 {canUpload && item.status !== 'cancelled' && (
                   <FileTrigger
                     name={`visit-upload-${item.id}`}
@@ -164,6 +174,8 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
           )}
         </>
       )}
+
+      <VisitDocumentDialogs target={documentTarget} onClose={() => setDocumentTarget(null)} />
 
       {upload && (
         <DocumentUploadDialog

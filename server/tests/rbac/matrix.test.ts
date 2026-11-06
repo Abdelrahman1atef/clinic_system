@@ -459,7 +459,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'delete', path: () => `/api/v1/prescriptions/${randomUUID()}`, permission: 'prescriptions:write' },
   // v1.63.14 (§29, §20): visit documents - read, issue, cancel, correct, print the review notice, the detailed report, the wording and its confirmation (Owner only).
   { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents`, permission: 'visit_documents:read' },
-  { method: 'post', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents`, permission: 'visit_documents:write', body: () => ({ kind: 'medical_report', body_en: 'A statement of at least twenty characters.' }) },
+  { method: 'post', path: () => `/api/v1/encounters/${randomUUID()}/visit-documents`, permission: 'visit_documents:write', body: () => ({ kind: 'medical_report', body_en: 'A statement of at least twenty characters.' }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents/review-notice`, permission: 'visit_documents:print' },
   { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/detailed-report`, permission: 'encounters:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/visit-documents`, permission: 'visit_documents:read' },

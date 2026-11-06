@@ -219,7 +219,7 @@ describe('visit documents (§29)', () => {
     it('carries the visit with its procedures, diagnoses and follow-up, lists the attachments with which can be embedded, and never carries money', async () => {
       const patientId = await patient('Detail');
       const encounterId = await visitOf(ctx.doctor.token, patientId);
-      expect((await post(ctx.doctor.token, `encounters/${encounterId}/procedures`, { name: 'Filling', unit_price: '100.00', tooth_number: 36 })).status).toBe(201);
+      expect((await post(ctx.doctor.token, `encounters/${encounterId}/procedures`, { name: 'Filling', unit_price: '100.00' })).status).toBe(201);
       const doc = (extra: Record<string, unknown>) =>
         prisma.document.create({
           data: {
@@ -236,7 +236,7 @@ describe('visit documents (§29)', () => {
       const res = await get(ctx.doctor.token, `encounters/${encounterId}/detailed-report`);
       expect(res.status).toBe(200);
       const report = res.body.data;
-      expect(report.procedures).toEqual([expect.objectContaining({ name: 'Filling', tooth_number: 36 })]);
+      expect(report.procedures).toEqual([expect.objectContaining({ name: 'Filling', status: 'completed' })]);
       expect(report.complaint).toBe('Pain in a lower molar');
       const byId = Object.fromEntries(report.attachments.map((a: { id: string; embeddable: boolean }) => [a.id, a.embeddable]));
       expect(byId[png.id]).toBe(true);

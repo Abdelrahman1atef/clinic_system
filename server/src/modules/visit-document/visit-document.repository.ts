@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { nextSequenceTx } from '../../shared/sequence';
+import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 import { SEED_WORDING } from './visit-document.seed';
 import { TEMPLATE_KINDS, type TemplateKind } from './visit-document.constants';
 
@@ -28,13 +29,12 @@ export const listByEncounter = (encounter_id: string, organization_id: string) =
 export const listByPatient = (patient_id: string, organization_id: string, take: number) =>
   prisma.visitDocument.findMany({ where: { patient_id, organization_id }, include: DOCUMENT_INCLUDE, orderBy: [{ issued_at: 'desc' }, { id: 'desc' }], take });
 
-export const timelineRows = (patient_id: string, organization_id: string, page: { take: number; skip?: number }) =>
+export const timelineRows = (patient_id: string, organization_id: string, page: TimelinePage) =>
   prisma.visitDocument.findMany({
-    where: { patient_id, organization_id },
+    where: { patient_id, organization_id, ...beforeTimestamp<Prisma.VisitDocumentWhereInput>('issued_at', 'visit_document', page) },
     select: { id: true, number: true, status: true, issued_at: true, cancelled_at: true, cancel_reason: true, issued_by: true, issuer: { select: { id: true, first_name: true, last_name: true } } },
     orderBy: [{ issued_at: 'desc' }, { id: 'desc' }],
-    take: page.take,
-    skip: page.skip ?? 0,
+    take: page.limit,
   });
 
 export const findTimezone = async (organization_id: string): Promise<string> =>

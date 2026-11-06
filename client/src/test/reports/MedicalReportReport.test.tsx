@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest';
+
+// react-pdf renders with its own layout engine (no DOM) - mocked at the module boundary (as PrescriptionReport.test) so the element tree can be read.
+vi.mock('@react-pdf/renderer', () => {
+  const passthrough = (name: string) => {
+    const Component = (props: Record<string, unknown>) => props;
+    Component.displayName = name;
+    return Component;
+  };
+  return {
+    Document: passthrough('Document'),
+    Page: passthrough('Page'),
+    View: passthrough('View'),
+    Text: passthrough('Text'),
+    Image: passthrough('Image'),
+    Svg: passthrough('Svg'),
+    Path: passthrough('Path'),
+    StyleSheet: { create: (sheet: Record<string, unknown>) => sheet },
+    Font: { register: vi.fn(), registerHyphenationCallback: vi.fn() },
+  };
+});
+
+import i18n from '../../i18n';
+import { MedicalReport } from '../../reports/MedicalReportReport';
+import type { VisitDocumentWithLetterhead } from '../../api/visit-documents';
+import { FIXED_AR, FIXED_EN, collect, medicalDocument, printed } from './visitDocumentFixtures';
+
+const render = (document: VisitDocumentWithLetterhead, visitCancelled = false, language = 'en') =>
+  MedicalReport({ document, visitCancelled, logo: null, tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar'), language });
+
+/** v1.63.14 (MVP §29 VD5, VD7, VD9, VD11): the medical report's print. */
+describe('MedicalReport', () => {
+  it('prints on A4 with the title, number and letterhead in both languages whatever the interface language', () => {
+    for (const language of ['en', 'ar']) {
+      const tree = render(medicalDocument(), false, language);
+      expect(collect(tree).pageSizes).toEqual(['A4']);
+      const body = printed(tree);
+      expect(body).toContain('Medical report - تقرير طبي');
+      expect(body).toContain('MR-2026-00001');
+      expect(body).toContain('Smile Clinic');
+      expect(body).toContain('عيادة الابتسامة');
+      expect(body).toContain('MOH-9');
+      expect(body).toContain('King Fahd Road');
+      expect(body).toContain('+966500000001');
+      expect(body).toContain('Patient / المريض');
+    }
+  });
+
+  it('prints the Arabic and English wording as two blocks, each only when present, one paragraph per line', () => {
+    const both = printed(render(medicalDocument()));
+    expect(both).toContain('راجعت المريضة اليوم.');
+    expect(both).toContain('تم إجراء حشوة للسن 16.');
+    expect(both).toContain('The patient attended today.');
+    expect(both).toContain('A filling was placed on tooth 16.');
+    const onlyEnglish = printed(render(medicalDocument({ body_ar: null })));
+    expect(onlyEnglish).toContain('The patient attended today.');
+    expect(onlyEnglish).not.toContain('راجعت المريضة');
+    const onlyArabic = printed(render(medicalDocument({ body_en: '   ' })));
+    expect(onlyArabic).toContain('راجعت المريضة اليوم.');
+    expect(onlyArabic).not.toContain('The patient attended today.');
+  });
+
+  it('always prints the fixed line in both languages - even with no wording, and from the catalogue when the document lacks it', () => {
+    for (const doc of [medicalDocument(), medicalDocument({ body_ar: null, body_en: null }), medicalDocument({ status: 'cancelled', wording_confirmed: false })]) {
+      const body = printed(render(doc));
+      expect(body).toContain(FIXED_EN);
+      expect(body).toContain(FIXED_AR);
+    }
+    const bare = printed(render(medicalDocument({ fixed_line: { en: '', ar: '' } })));
+    expect(bare).toContain('It is not a sick leave and does not grant leave from work.');
+    expect(bare).toContain('هذا تقرير طبي وليس إجازة مرضية');
+  });
+
+  it('puts the fixed line under the wording and before the signer', () => {
+    const body = printed(render(medicalDocument()));
+    expect(body.indexOf('A filling was placed')).toBeLessThan(body.indexOf(FIXED_EN));
+    expect(body.indexOf(FIXED_EN)).toBeLessThan(body.indexOf('SCFHS-12345'));
+  });
+
+  it('carries the sample mark while the wording was not confirmed, and none once it was', () => {
+    const sample = printed(render(medicalDocument({ wording_confirmed: false })));
+    expect(sample).toContain('Sample - wording not confirmed');
+    expect(sample).toContain('نموذج - الصياغة غير مؤكدة');
+    const confirmed = printed(render(medicalDocument({ wording_confirmed: true })));
+    expect(confirmed).not.toContain('Sample - wording not confirmed');
+    expect(confirmed).not.toContain('نموذج');
+  });
+
+  it('reprints a cancelled report under CANCELLED with the reason, and an issued one without', () => {
+    const cancelled = printed(
+      render(medicalDocument({ status: 'cancelled', cancelled: { at: '2026-11-05T11:00:00.000Z', by: { id: 'u2', name: 'Dina Doctor', name_ar: null }, reason: 'Wrong patient' } }))
+    );
+    expect(cancelled).toContain('CANCELLED / ملغى');
+    expect(cancelled).toContain('Wrong patient');
+    expect(cancelled).toContain('Reason for cancellation / سبب الإلغاء');
+    const issued = printed(render(medicalDocument()));
+    expect(issued).not.toContain('CANCELLED');
+    expect(issued).not.toContain('Reason for cancellation');
+  });
+
+  it('adds "Visit cancelled" only when the visit was cancelled', () => {
+    expect(printed(render(medicalDocument(), true))).toContain('Visit cancelled / الزيارة ملغاة');
+    expect(printed(render(medicalDocument(), false))).not.toContain('Visit cancelled');
+  });
+
+  it('prints the ID number line only when the report holds one', () => {
+    const withId = printed(render(medicalDocument({ patient_id_number: '1012345678' })));
+    expect(withId).toContain('ID number / رقم الهوية');
+    expect(withId).toContain('1012345678');
+    // the letterhead's patient has a national id too: the report prints the snapshot taken at issue, never that
+    const without = printed(render(medicalDocument({ patient_id_number: null })));
+    expect(without).not.toContain('ID number');
+    expect(without).not.toContain('1012345678');
+  });
+
+  it('prints the patient box (file number, age at issue, gender) and the signer with signature and stamp boxes', () => {
+    const body = printed(render(medicalDocument()));
+    expect(body).toContain('P-00001');
+    expect(body).toContain('36 years / 36 سنة');
+    expect(body).toContain('Female / أنثى');
+    expect(body).toContain('Dina Doctor / دينا');
+    expect(body).toContain('General dentistry');
+    expect(body).toContain('SCFHS-12345');
+    expect(body).toContain('Signature / التوقيع');
+    expect(body).toContain('Stamp / الختم');
+  });
+
+  it('has no verification code, no QR and no leave wording beyond the fixed line', () => {
+    const tree = render(medicalDocument({ wording_confirmed: false }));
+    const body = printed(tree);
+    expect(body).not.toMatch(/qr|verif|scan|code/i);
+    expect(body).not.toMatch(/rest days|rest from|days of rest|leave from \d|leave period/i);
+    expect(collect(tree).images).toEqual([]);
+    expect(JSON.stringify(tree)).not.toMatch(/Svg|Path/);
+  });
+});
