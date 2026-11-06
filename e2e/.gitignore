@@ -7,3 +7,4 @@ exports/.out/
 exports/report/
 exports/.out-*/
 exports/.build/
+test-results-*/
