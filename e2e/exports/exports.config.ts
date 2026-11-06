@@ -7,7 +7,7 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
-  testMatch: /exports\.spec\.ts/,
+  testMatch: /(exports|sequence)\.spec\.ts/,
   workers: 1,
   timeout: 60_000,
   expect: { timeout: 10_000 },
