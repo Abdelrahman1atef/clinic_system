@@ -163,8 +163,9 @@ describe('business report (PDF)', () => {
     it('reverses the column order in Arabic (the label column on the right), totals row included', () => {
       const { header, body } = parts(table(true));
       expect(cellsOf(header)).toEqual(['Amount', 'Count', 'Item']);
-      expect(cellsOf(body[0])).toEqual(['200.00', '2', 'Filling']);
-      expect(cellsOf(body[1])).toEqual(['200.00', '2', 'Total']);
+      // the numbers of an Arabic document are Arabic-Indic (062 FR-003); the order is what this test is about
+      expect(cellsOf(body[0])).toEqual(['٢٠٠٫٠٠', '٢', 'Filling']);
+      expect(cellsOf(body[1])).toEqual(['٢٠٠٫٠٠', '٢', 'Total']);
     });
 
     it('prints the totals row in bold', () => {
