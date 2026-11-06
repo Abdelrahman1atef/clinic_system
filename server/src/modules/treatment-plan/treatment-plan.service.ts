@@ -12,6 +12,7 @@ import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import * as documentService from '../document/document.service';
 import { invalidatePatient } from '../patient/patient.service';
+import { runGuardProcedureChange } from '../../shared/clinical-hooks';
 import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
   BeforeProcedureSaveContext, EncounterCancelledContext, ProcedureDerivations, ProcedureSavedContext,
@@ -1249,7 +1250,14 @@ export const completeItem = async (id: string, body: Record<string, unknown>, ac
 
   await repo.withPlanLock(plan.id, async (tx) => {
     await repo.updateItemFields(tx, id, { status: 'completed', completed_date, procedure_id });
-    if (procedure_id) await repo.updateProcedureLink(tx, procedure_id, { planned_procedure_id: id, treatment_plan_id: plan.id });
+    if (procedure_id) {
+      // v1.63.8 (spec §12 rule 44): relinking a procedure to another plan item is a change billing locks while the procedure is billed - the same guard as a procedure save.
+      const current = await repo.findProcedureForGuard(tx, procedure_id);
+      if (current && current.planned_procedure_id !== id) {
+        await runGuardProcedureChange({ tx, actor: { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id }, procedure: current, changes: ['plan_link'] });
+      }
+      await repo.updateProcedureLink(tx, procedure_id, { planned_procedure_id: id, treatment_plan_id: plan.id });
+    }
     await repo.recompute(tx, plan.id, {});
   });
 
