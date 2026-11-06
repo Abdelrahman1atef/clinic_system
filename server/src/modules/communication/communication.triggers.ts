@@ -60,6 +60,8 @@ export interface TickResult {
   organizations: number;
   queued: number;
   skipped: number;
+  /** T2-5 (§21 Comm-2): messages stored `failed` because the number or address on file is not usable. */
+  failed: number;
   /** Messages another scheduler created first (the unique dedup key refused this tick's copy). */
   duplicates: number;
   /** Queued messages handed to the send queue again (research R4 recovery). */
@@ -250,6 +252,8 @@ const deliver = async (
         result.queued += 1;
       } else if (outcome.status === 'skipped') {
         result.skipped += 1;
+      } else if (outcome.status === 'failed') {
+        result.failed += 1;
       } else if (outcome.status === 'duplicate') {
         result.duplicates += 1;
       }
@@ -370,7 +374,7 @@ export const runFailedSummaries = async (now: Date = new Date()): Promise<number
  * to run twice at once (SC-002); a reminder is created by the first tick after its due time inside the window (SC-003).
  */
 export const runTick = async (now: Date = new Date()): Promise<TickResult> => {
-  const result: TickResult = { organizations: 0, queued: 0, skipped: 0, duplicates: 0, recovered: 0, notifications: 0 };
+  const result: TickResult = { organizations: 0, queued: 0, skipped: 0, failed: 0, duplicates: 0, recovered: 0, notifications: 0 };
   try {
     result.recovered = await recoverQueued(now);
   } catch (err) {
