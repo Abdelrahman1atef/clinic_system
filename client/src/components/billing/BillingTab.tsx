@@ -18,7 +18,8 @@ import { SendMessageDialog } from '../messages/SendMessageDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { CreditDueAmount } from './CreditDueAmount';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from './status';
-import { loadOrganizationHeader, printPdf } from './reportHeaders';
+import { printPdf } from './reportHeaders';
+import { buildPatientStatementBlob } from './statementPdf';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 
 export interface BillingTabProps {
@@ -93,24 +94,8 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
     }
   };
 
-  const buildStatement = async () => {
-    if (!balance) throw new Error('no balance');
-    const [{ buildStatementReportBlob }, organization, open] = await Promise.all([
-      import('../../reports/StatementReport'),
-      loadOrganizationHeader(user?.organization, t('reports.tax_number')),
-      invoicesApi.outstandingFor(patient.id),
-    ]);
-    return buildStatementReportBlob({
-      balance,
-      outstanding: open.items,
-      patient,
-      organization,
-      currency: balance.currency ?? currency,
-      rtl: i18n.language === 'ar',
-      language: i18n.language,
-      t,
-    });
-  };
+  // v1.63.11 (MVP §12 rule 45): the account statement by doctor, read at the click — a doctor's own tables, without payments, for the summary scope.
+  const buildStatement = () => buildPatientStatementBlob({ patient, organization: user?.organization, t, language: i18n.language });
 
   if (loading) return <Skeleton className="h-40 w-full" />;
 
@@ -138,16 +123,15 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
               {t('messages.send_payment_reminder')}
             </Button>
           )}
-          {balance && !summaryOnly && (
-            <ReportMenu
-              label={t('billing.statement')}
-              kind="statement"
-              patientId={patient.id}
-              fileName={`statement-${patient.patient_number}.pdf`}
-              buildPdfBlob={buildStatement}
-              onPrint={() => void printPdf(buildStatement).catch(() => undefined)}
-            />
-          )}
+          {/* Rule 45: a doctor gets the statement too — the server limits it to their own tables. */}
+          <ReportMenu
+            label={t('billing.statement')}
+            kind="statement"
+            patientId={patient.id}
+            fileName={`statement-${patient.patient_number}.pdf`}
+            buildPdfBlob={buildStatement}
+            onPrint={() => void printPdf(buildStatement).catch(() => undefined)}
+          />
         </div>
       </div>
       {/* Reception notes N16 (2026-10-22): a hand-made invoice belongs to no visit and no doctor — the consultation taken this way

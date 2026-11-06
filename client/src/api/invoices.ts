@@ -407,6 +407,80 @@ export interface PlanInvoices {
 /** Invoices Read (022 US6): the plan page's billed / paid / remaining (a doctor gets the figures without the list). */
 export const ofPlan = async (planId: string): Promise<PlanInvoices> => (await api.get<PlanInvoices>(`/treatment-plans/${planId}/invoices`)).data;
 
+/**
+ * v1.63.11 (MVP §12 rule 45): the account statement by doctor - the patient's issued invoices in numbered tables, one per doctor
+ * (`doctor: null` = the last table, *Not linked to a doctor*). A doctor's `summary` scope gets `paid` / `credited` as `null`, no payments,
+ * credit notes or return requests, and only their own table(s).
+ */
+export interface StatementTotals {
+  billed: string;
+  paid: string | null;
+  credited: string | null;
+  owing: string;
+  credit_due: string;
+}
+
+export interface StatementPayment {
+  payment_number: string;
+  kind: 'payment' | 'refund' | string;
+  amount: string;
+  payment_method: string;
+  date: string;
+  time: string;
+  received_by: { id?: string; name: string; name_ar: string | null };
+  status: string;
+}
+
+export interface StatementCreditNote {
+  id: string;
+  credit_number: string;
+  date: string;
+  amount: string;
+}
+
+export interface StatementRow {
+  invoice_id: string;
+  invoice_number: string | null;
+  status: string;
+  date: string;
+  time: string;
+  visit: { id: string; number: string } | null;
+  lines: string[];
+  billed: string;
+  paid: string | null;
+  credited: string | null;
+  owing: string;
+  credit_due: string;
+  insurer: { billed: string; balance: string };
+  payments: StatementPayment[];
+  credit_notes: StatementCreditNote[];
+  return_requested: string[];
+}
+
+export interface StatementTable {
+  number: number;
+  doctor: { id: string; name: string; name_ar: string | null } | null;
+  rows: StatementRow[];
+  totals: StatementTotals;
+}
+
+export interface Statement {
+  patient: { id: string; name: string; name_ar: string | null; patient_number: string };
+  currency: string;
+  period: { from: string | null; to: string | null };
+  scope: 'all' | 'summary';
+  /** More invoices than `limit`: the totals cover only the latest `limit` ones. */
+  truncated: boolean;
+  limit: number;
+  generated_at: string;
+  tables: StatementTable[];
+  totals: StatementTotals;
+}
+
+/** Invoices Read (a doctor's summary scope: their own tables, no payments): the patient's account statement, optionally for a period on the invoice date. */
+export const statement = async (patientId: string, params: { from?: string; to?: string } = {}): Promise<Statement> =>
+  (await api.get<Statement>(`/patients/${patientId}/statement`, { params: clean(params) })).data;
+
 /** One credit note of a patient, with the invoice it lowers (the hub's *Billing* tab). */
 export interface PatientCreditNote extends InvoiceCreditNote {
   invoice_id: string;
