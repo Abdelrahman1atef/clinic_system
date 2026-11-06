@@ -28,8 +28,8 @@ export const downloadCsvTemplate = (columns: readonly ImportColumn[], language: 
 };
 
 export const downloadXlsxTemplate = async (columns: readonly ImportColumn[], language: 'en' | 'ar'): Promise<void> => {
-  const writeXlsxFile = (await import('write-excel-file')).default;
+  const writeXlsxFile = (await import('write-excel-file/browser')).default;
   const header = columns.map((c) => ({ value: headingOf(c, language) }));
   const example = columns.map((c) => ({ value: c.example }));
-  await writeXlsxFile([header, example], { fileName: `${TEMPLATE_FILE_NAME}.xlsx` });
+  saveBlob(await writeXlsxFile([header, example]).toBlob(), `${TEMPLATE_FILE_NAME}.xlsx`);
 };
