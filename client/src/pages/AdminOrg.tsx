@@ -111,6 +111,7 @@ export default function AdminOrg() {
         voice_dictation_enabled: org.voice_dictation_enabled ?? false,
         mfa_required_for_all: org.mfa_required_for_all ?? false,
         services_need_diagnosis: org.services_need_diagnosis ?? false,
+        services_need_record: org.services_need_record ?? false,
         // 053 (MVP v1.51 §5, §28 RX15): the clinic's licence on the prescription letterhead, and its paper.
         license_number: org.license_number?.trim() || null,
         prescription_paper_size: org.prescription_paper_size ?? 'a5',
@@ -210,6 +211,22 @@ export default function AdminOrg() {
                 checked={!!org.services_need_diagnosis}
                 onChange={(next) => {
                   setOrg((prev) => (prev ? { ...prev, services_need_diagnosis: next } : prev));
+                  setSuccess(null);
+                }}
+              />
+            </div>
+            {/* v1.63.10 (MVP §5, §9 rule 31): no service before the consultation is recorded - off by default, the Owner's choice. */}
+            <div className="flex items-center justify-between gap-ds-4 rounded-md border border-border bg-surface-subtle p-ds-4">
+              <div>
+                <p className="text-md font-medium text-text">{t('organization.services_need_record')}</p>
+                <p className="text-sm text-text-secondary">{t('organization.services_need_record_hint')}</p>
+              </div>
+              <Toggle
+                name="services_need_record"
+                aria-label={t('organization.services_need_record')}
+                checked={!!org.services_need_record}
+                onChange={(next) => {
+                  setOrg((prev) => (prev ? { ...prev, services_need_record: next } : prev));
                   setSuccess(null);
                 }}
               />

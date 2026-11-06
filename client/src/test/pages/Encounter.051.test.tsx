@@ -10,12 +10,20 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as providersApi from '../../api/providers';
 import * as documentsApi from '../../api/documents';
 import * as perioApi from '../../api/perio';
+import * as patientsApi from '../../api/patients';
+import * as coverageApi from '../../api/coverage';
+import * as imagesApi from '../../api/images';
 import { intakeApi } from '../../api/intake';
+import { clearImageCache } from '../../components/imageStore';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
-import { adminUser, assistantUser, doctorUser } from '../mocks/api';
+import { adminUser, assistantUser, doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
+import { intake as intakeFixture } from '../components/intake/fixtures';
 
+vi.mock('../../api/images', () => ({ fetchImage: vi.fn() }));
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn() }));
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn() }));
 vi.mock('../../api/dental');
 vi.mock('../../api/perio', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/perio')>()), create: vi.fn(), list: vi.fn() }));
 vi.mock('../../api/clinical-catalog');
@@ -73,7 +81,27 @@ const savedProcedure = (input: encountersApi.ProcedureInput): encountersApi.Proc
   diagnosis_id: input.diagnosis_id ?? null,
 });
 
+/** 064: the patient's current coverage as `GET /patients/:id/coverage` answers (an insurance one unless overridden). */
+const coverage = (over: Partial<coverageApi.Coverage> = {}): coverageApi.Coverage => ({
+  id: 'c1', patient_id: 'p1', file_type: 'insurance', discount_pct: null,
+  insurance_company: { id: 'ic1', name: 'Gulf Health', name_ar: 'الخليج الصحي', is_active: true },
+  insurance_class: 'VIP', policy_number: 'POL-7788', policy_name: 'Gold family', member_number: 'MEM-1234', card_expiry: '2099-12-31',
+  copay_pct: 20, medication_copay_pct: 30, is_current: true, valid_from: '2026-01-01', valid_to: null,
+  recorded_by: { id: 'u3', name: 'Rana Reception', name_ar: null }, status: 'valid', created_at: '2026-01-01T08:00:00.000Z',
+  ...over,
+});
+
+const withGender = (gender: string | null) => {
+  const encounter = detail();
+  return { ...encounter, patient: { ...encounter.patient, gender } };
+};
+/** Reads visits but not patients: no photo or coverage may be requested. */
+const withoutPatientsRead = { ...doctorUser, permissions: doctorUser.permissions.filter((p) => p !== 'patients:read') };
+
 const step = (id: string) => within(document.getElementById(`step-${id}`) as HTMLElement);
+const fileType = () => screen.getByTestId('visit-file-type');
+const visitCard = () => within(screen.getByRole('region', { name: 'This visit' }));
+const patientCard = () => within(screen.getByRole('region', { name: 'Patient' }));
 const stepButton = (id: string) => document.querySelector(`[data-testid="step-bar"] [data-step="${id}"]`) as HTMLElement;
 const header = () => within(screen.getByTestId('visit-header'));
 
@@ -104,6 +132,13 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
     vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
     vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
     vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(patientsApi.get).mockReset().mockResolvedValue({ id: 'p1', photo_url: null } as never);
+    vi.mocked(coverageApi.get).mockReset().mockResolvedValue(null);
+    clearImageCache();
+    vi.mocked(imagesApi.fetchImage).mockReset().mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    let photos = 0;
+    URL.createObjectURL = vi.fn(() => `blob:photo-${++photos}`);
+    URL.revokeObjectURL = vi.fn();
     Element.prototype.scrollIntoView = vi.fn();
   });
 
@@ -140,16 +175,364 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       expect(avatar.textContent).toBe('');
       expect(avatar).not.toHaveAttribute('src');
     });
+
+    it.each([['other'], [null]])('shows the initials, not a figure, for gender %s without a photo', async (gender) => {
+      vi.mocked(encountersApi.get).mockResolvedValue(withGender(gender));
+      renderVisit();
+      await screen.findByText('Visit ENC-00001');
+      const avatar = screen.getByRole('img', { name: 'Sara Ali' });
+      expect(avatar).toHaveTextContent('SA');
+      expect(avatar.querySelector('svg')).toBeNull();
+    });
+
+    describe('patient and visit cards', () => {
+      it('shows the stored photo once, through the authorized image loader', async () => {
+        vi.mocked(patientsApi.get).mockResolvedValue({ id: 'p1', photo_url: '/patients/p1/photo?v=abc' } as never);
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        await waitFor(() => expect(screen.getByRole('img', { name: 'Sara Ali' })).toHaveAttribute('src', 'blob:photo-1'));
+        expect(imagesApi.fetchImage).toHaveBeenCalledWith('/patients/p1/photo?v=abc');
+        expect(patientsApi.get).toHaveBeenCalledWith('p1');
+        expect(screen.getAllByRole('img', { name: 'Sara Ali' })).toHaveLength(1);
+        expect(patientCard().getByRole('img', { name: 'Sara Ali' })).toBeInTheDocument();
+      });
+
+      it('falls back to the gender figure when the stored photo cannot be read, and when the patient read fails', async () => {
+        vi.mocked(patientsApi.get).mockResolvedValue({ id: 'p1', photo_url: '/patients/p1/photo?v=abc' } as never);
+        vi.mocked(imagesApi.fetchImage).mockRejectedValue(makeApiError(404, 'The patient has no photo'));
+        const { unmount } = renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        await waitFor(() => expect(imagesApi.fetchImage).toHaveBeenCalled());
+        const avatar = screen.getByRole('img', { name: 'Sara Ali' });
+        expect(avatar.querySelector('svg')).not.toBeNull();
+        expect(avatar).not.toHaveAttribute('src');
+        unmount();
+
+        vi.mocked(patientsApi.get).mockRejectedValue(makeApiError(500, 'Server error'));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        await waitFor(() => expect(patientsApi.get).toHaveBeenCalledTimes(2));
+        expect(screen.getByRole('img', { name: 'Sara Ali' }).querySelector('svg')).not.toBeNull();
+      });
+
+      it('holds identity once in the patient card: name to the hub, file number, phone, gender; no age without a birth date', async () => {
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(patientCard().getByRole('link', { name: 'Sara Ali' })).toHaveAttribute('href', '/patients/p1?tab=visits');
+        expect(patientCard().getByText('P-00001')).toBeInTheDocument();
+        expect(patientCard().getByText('+966500000001')).toBeInTheDocument();
+        expect(patientCard().getByText('Female')).toBeInTheDocument();
+        expect(patientCard().queryByText('Age')).toBeNull();
+        expect(screen.getAllByText('+966500000001')).toHaveLength(1);
+        expect(screen.getAllByText('Female')).toHaveLength(1);
+      });
+
+      it('keeps the date, provider, appointment and consultation category in the visit card, apart from the file type', async () => {
+        vi.mocked(encountersApi.get).mockResolvedValue(
+          detail({ visit_category: 'follow_up', appointment: { id: 'a1', appointment_number: 'APT-00009', status: 'in_progress', date: '2026-10-28', start_time: '09:00' } })
+        );
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(visitCard().getByText('Visit type').nextElementSibling).toHaveTextContent('Follow-up');
+        expect(visitCard().getByText('Dina Doctor')).toBeInTheDocument();
+        expect(visitCard().getByRole('button', { name: 'Open appointment APT-00009' })).toBeInTheDocument();
+        // The financial file type is its own, separately labelled line.
+        expect(await within(fileType()).findByText('Cash')).toBeInTheDocument();
+        expect(within(fileType()).getByText('File type')).toBeInTheDocument();
+        expect(visitCard().getAllByText('Follow-up')).toHaveLength(1);
+      });
+
+      it('keeps the visit actions and their permission checks in the visit card', async () => {
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        const actions = within(screen.getByTestId('visit-actions'));
+        expect(actions.getByRole('button', { name: 'Cancel visit' })).toBeInTheDocument();
+        expect(actions.getByRole('checkbox', { name: 'Treatment finished' })).toBeInTheDocument();
+        expect(visitCard().getByTestId('visit-actions')).toBe(screen.getByTestId('visit-actions'));
+      });
+    });
+
+    describe('financial file type (coverage)', () => {
+      it('reads a successful null coverage as Cash, with no policy action', async () => {
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await within(fileType()).findByText('Cash')).toBeInTheDocument();
+        expect(fileType()).toHaveAttribute('data-state', 'ready');
+        expect(screen.queryByRole('button', { name: 'Insurance details' })).toBeNull();
+        expect(coverageApi.get).toHaveBeenCalledWith('p1');
+      });
+
+      it('shows a discount with its recorded percentage, no company name and no policy action', async () => {
+        vi.mocked(coverageApi.get).mockResolvedValue(coverage({ file_type: 'discount', discount_pct: 12.5, insurance_company: null, policy_number: null }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await within(fileType()).findByText('Discount 12.5%')).toBeInTheDocument();
+        expect(within(fileType()).queryByText('Cash')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Insurance details' })).toBeNull();
+      });
+
+      it('shows insurance with its company and status, and the policy opens read-only in one click and closes in one', async () => {
+        const user = userEvent.setup();
+        vi.mocked(coverageApi.get).mockResolvedValue(coverage());
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await within(fileType()).findByText('Insurance · Gulf Health')).toBeInTheDocument();
+        expect(within(fileType()).getByText('Valid')).toBeInTheDocument();
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        await user.click(within(fileType()).getByRole('button', { name: 'Insurance details' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Insurance details' }));
+        for (const value of ['Gulf Health', 'VIP', 'Gold family', 'POL-7788', 'MEM-1234', '20%', '30%']) expect(dialog.getByText(value)).toBeInTheDocument();
+        expect(dialog.getByTestId('policy-expiry')).toHaveAttribute('data-status', 'valid');
+        // Read only: no field, no save.
+        expect(dialog.queryByRole('textbox')).toBeNull();
+        expect(dialog.queryByRole('button', { name: /^Save/ })).toBeNull();
+
+        await user.click(dialog.getByRole('button', { name: 'Close' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        // Nothing was written or read again by opening and closing.
+        expect(encountersApi.update).not.toHaveBeenCalled();
+        expect(coverageApi.get).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps an expired card inspectable with its warning', async () => {
+        const user = userEvent.setup();
+        vi.mocked(coverageApi.get).mockResolvedValue(coverage({ card_expiry: '2026-01-31', status: 'expired' }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await within(fileType()).findByText('Expired')).toBeInTheDocument();
+        await user.click(within(fileType()).getByRole('button', { name: 'Insurance details' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Insurance details' }));
+        expect(dialog.getByRole('alert')).toHaveTextContent(/The insurance card expired on/);
+        expect(dialog.getByTestId('policy-expiry')).toHaveAttribute('data-status', 'expired');
+        expect(dialog.getByText('POL-7788')).toBeInTheDocument();
+      });
+
+      it('shows a dash for each policy detail that was not recorded', async () => {
+        const user = userEvent.setup();
+        vi.mocked(coverageApi.get).mockResolvedValue(coverage({ insurance_class: null, policy_name: null, policy_number: null, member_number: null, card_expiry: null, copay_pct: null, medication_copay_pct: null }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        await user.click(await within(fileType()).findByRole('button', { name: 'Insurance details' }));
+        const details = within(await screen.findByTestId('policy-details'));
+        expect(details.getAllByText('—')).toHaveLength(7);
+      });
+
+      it('reads the company in Arabic in the Arabic interface', async () => {
+        await switchLanguage('ar');
+        vi.mocked(coverageApi.get).mockResolvedValue(coverage());
+        renderVisit();
+        expect(await screen.findByText('الخليج الصحي', { exact: false })).toBeInTheDocument();
+      });
+
+      it('requests no patient, photo or coverage and offers no policy without Patients Read, keeping the identity of the visit', async () => {
+        renderVisit(withoutPatientsRead);
+        await screen.findByText('Visit ENC-00001');
+        expect(patientsApi.get).not.toHaveBeenCalled();
+        expect(coverageApi.get).not.toHaveBeenCalled();
+        expect(imagesApi.fetchImage).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('visit-file-type')).toBeNull();
+        expect(screen.queryByText('Cash')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Insurance details' })).toBeNull();
+        expect(patientCard().getByRole('link', { name: 'Sara Ali' })).toBeInTheDocument();
+        expect(patientCard().getByText('Female')).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'Sara Ali' }).querySelector('svg')).not.toBeNull();
+      });
+
+      it('shows a loading state, never Cash, while the coverage is being read', async () => {
+        vi.mocked(coverageApi.get).mockReturnValue(new Promise<coverageApi.Coverage | null>(() => undefined));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        await waitFor(() => expect(coverageApi.get).toHaveBeenCalled());
+        expect(fileType()).toHaveAttribute('data-state', 'loading');
+        expect(within(fileType()).queryByText('Cash')).toBeNull();
+        expect(within(fileType()).queryByText('File type could not be loaded')).toBeNull();
+      });
+
+      it('says the file type is unavailable when the read fails - never Cash - and Retry reads it again', async () => {
+        const user = userEvent.setup();
+        vi.mocked(coverageApi.get).mockRejectedValueOnce(makeApiError(500, 'Server error')).mockResolvedValue(coverage({ file_type: 'discount', discount_pct: 10, insurance_company: null }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await within(fileType()).findByText('File type could not be loaded')).toBeInTheDocument();
+        expect(fileType()).toHaveAttribute('data-state', 'error');
+        expect(within(fileType()).queryByText('Cash')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Insurance details' })).toBeNull();
+
+        await user.click(within(fileType()).getByRole('button', { name: 'Retry' }));
+        expect(await within(fileType()).findByText('Discount 10%')).toBeInTheDocument();
+        expect(coverageApi.get).toHaveBeenCalledTimes(2);
+      });
+
+      it('treats a forbidden read like a failed one', async () => {
+        vi.mocked(coverageApi.get).mockRejectedValue(makeApiError(403, 'Forbidden'));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await within(fileType()).findByText('File type could not be loaded')).toBeInTheDocument();
+        expect(screen.queryByText('Cash')).toBeNull();
+      });
+
+      it('does not touch billing: the Services section carries no file type of its own', async () => {
+        vi.mocked(coverageApi.get).mockResolvedValue(coverage());
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        await within(fileType()).findByText('Insurance · Gulf Health');
+        expect(step('procedures').queryByText('Insurance · Gulf Health')).toBeNull();
+      });
+    });
+
+    describe('the strip keeps the clinical context only', () => {
+      const alerts = { allergies: 'Penicillin', chronic_conditions: 'Asthma', current_medications: 'Metformin', medical_notes: 'On warfarin', no_show_flag: true };
+
+      it('keeps the alerts, medical notes, no-show and incomplete markers, and repeats no identity, appointment or intake', async () => {
+        const encounter = detail({ appointment: { id: 'a1', appointment_number: 'APT-00009', status: 'in_progress', date: '2026-10-28', start_time: '09:00' } });
+        vi.mocked(encountersApi.get).mockResolvedValue({ ...encounter, patient: { ...encounter.patient, alerts } });
+        vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        const strip = within(screen.getByTestId('patient-strip'));
+        for (const text of ['Allergies: Penicillin', 'Chronic conditions: Asthma', 'Current medications: Metformin', 'Medical notes: On warfarin', 'Repeated no-shows', 'Incomplete']) {
+          expect(strip.getByText(text)).toBeInTheDocument();
+        }
+        expect(strip.queryByText('P-00001')).toBeNull();
+        expect(strip.queryByRole('link')).toBeNull();
+        expect(strip.queryByRole('button')).toBeNull();
+        // The intake is read once, in its card - not summarised again in the header.
+        expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
+        expect(strip.queryByText(/BP 120\/80/)).toBeNull();
+        expect(strip.queryByText('No intake')).toBeNull();
+        expect(screen.getAllByText('Allergies: Penicillin')).toHaveLength(1);
+      });
+
+      it('keeps the read-only notice of a finished visit', async () => {
+        const encounter = detail({ status: 'completed' });
+        vi.mocked(encountersApi.get).mockResolvedValue({ ...encounter, patient: { ...encounter.patient, date_of_birth: '1990-02-01' } });
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(within(screen.getByTestId('patient-strip')).getByText('This visit is Completed and read-only.')).toBeInTheDocument();
+      });
+
+      it('draws no strip for a complete patient without alerts on an open visit', async () => {
+        const encounter = detail();
+        vi.mocked(encountersApi.get).mockResolvedValue({ ...encounter, patient: { ...encounter.patient, date_of_birth: '1990-02-01' } });
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(screen.queryByTestId('patient-strip')).toBeNull();
+      });
+    });
+
+    describe('compact intake', () => {
+      it('shows the values with units and BMI below the cards, with the notes and recorder behind one disclosure', async () => {
+        const user = userEvent.setup();
+        vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
+        expect(step('diagnosis').getByText('72 bpm')).toBeInTheDocument();
+        expect(step('diagnosis').getByText('Body-mass index').nextElementSibling).toHaveTextContent('25.2');
+        expect(step('diagnosis').queryByText('Calm, no complaints')).toBeNull();
+        expect(step('diagnosis').queryByText(/^Recorded by/)).toBeNull();
+
+        const toggle = step('diagnosis').getByRole('button', { name: 'Show notes and details' });
+        expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await user.click(toggle);
+        expect(step('diagnosis').getByText('Calm, no complaints')).toBeInTheDocument();
+        expect(step('diagnosis').getByText(/^Recorded by Rana Reception, /)).toBeInTheDocument();
+        expect(step('diagnosis').getByRole('button', { name: 'Hide notes and details' })).toHaveAttribute('aria-expanded', 'true');
+        // One loader and one editor.
+        expect(intakeApi.getForEncounter).toHaveBeenCalledTimes(1);
+        expect(step('diagnosis').getAllByRole('button', { name: 'Edit intake' })).toHaveLength(1);
+      });
+
+      it('keeps Record intake for an assistant and a read-only reading on a finished visit', async () => {
+        const { unmount } = renderVisit(assistantUser);
+        await screen.findByText('Visit ENC-00001');
+        expect(await step('diagnosis').findByRole('button', { name: 'Record intake' })).toBeInTheDocument();
+        unmount();
+
+        vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
+        vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
+        expect(step('diagnosis').queryByRole('button', { name: 'Edit intake' })).toBeNull();
+      });
+    });
+
+    describe('consultation layout', () => {
+      it('puts the three consultation cards in one row at the large breakpoint and the notes in a row of their own below', async () => {
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        const grid = document.querySelector('#step-diagnosis [data-layout="diagnosis-grid"]') as HTMLElement;
+        expect(grid).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
+        expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Signs and symptoms', 'Diagnosis']);
+        for (const cell of [...grid.children]) expect(cell).toHaveClass('min-w-0');
+        const notes = document.querySelector('#step-diagnosis [data-layout="notes-row"]') as HTMLElement;
+        expect(grid.contains(notes)).toBe(false);
+        expect(grid.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(notes.querySelector('h2')).toHaveTextContent('Notes');
+        // Clinical beside examination notes when space permits; one Save notes for the section.
+        const fields = notes.querySelector('[data-layout="notes-fields"]') as HTMLElement;
+        expect(fields).toHaveClass('grid-cols-1', 'lg:grid-cols-2');
+        expect(fields.querySelector('textarea[name="clinical_notes"]')).not.toBeNull();
+        expect(fields.querySelector('textarea[name="examination_notes"]')).not.toBeNull();
+        expect(step('diagnosis').getAllByRole('button', { name: 'Save notes' })).toHaveLength(1);
+        expect(within(notes).getByRole('button', { name: 'Save notes' })).toBeInTheDocument();
+      });
+
+      it('lets an assistant record signs and symptoms only: the notes and the complaint stay read-only', async () => {
+        renderVisit(assistantUser);
+        await screen.findByText('Visit ENC-00001');
+        expect(await step('diagnosis').findByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
+        expect(step('diagnosis').queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
+        for (const name of ['chief_complaint', 'clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toBeDisabled();
+        expect(step('diagnosis').queryByRole('button', { name: 'Save notes' })).toBeNull();
+      });
+
+      it('keeps the notes read-only with the current controls on a completed visit', async () => {
+        vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'completed' }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        for (const name of ['chief_complaint', 'clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toBeDisabled();
+        expect(step('diagnosis').queryByRole('button', { name: 'Save notes' })).toBeNull();
+      });
+
+      it('keeps typed text through a panel switch and a language switch, and saves it with the one Save notes', async () => {
+        const user = userEvent.setup();
+        vi.mocked(encountersApi.update).mockResolvedValue(detail({ chief_complaint: 'Pain on 30 and 31', clinical_notes: 'Percussion positive' }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        const complaint = step('diagnosis').getByRole('textbox', { name: 'Chief complaint' });
+        await user.type(complaint, ' and 31');
+        await user.type(document.querySelector('textarea[name="clinical_notes"]') as HTMLElement, 'Percussion positive');
+
+        await user.click(stepButton('procedures'));
+        await user.click(stepButton('diagnosis'));
+        expect(document.querySelector('textarea[name="chief_complaint"]')).toHaveValue('Pain on 30 and 31');
+        expect(document.querySelector('textarea[name="clinical_notes"]')).toHaveValue('Percussion positive');
+
+        await switchLanguage('ar');
+        expect(document.querySelector('textarea[name="chief_complaint"]')).toHaveValue('Pain on 30 and 31');
+        expect(document.querySelector('textarea[name="clinical_notes"]')).toHaveValue('Percussion positive');
+        await switchLanguage('en');
+
+        await user.click(step('diagnosis').getByRole('button', { name: 'Save notes' }));
+        await waitFor(() =>
+          expect(encountersApi.update).toHaveBeenCalledWith('e1', expect.objectContaining({ chief_complaint: 'Pain on 30 and 31', clinical_notes: 'Percussion positive' }))
+        );
+      });
+    });
   });
 
   describe('one Diagnosis section (US3, FR-005–FR-007)', () => {
-    it('opens an open visit on Diagnosis: intake, complaint, signs and symptoms, notes, then the diagnoses', async () => {
+    // 064 (MVP v1.63.10): the diagnoses now share the consultation row, so the notes follow them.
+    it('opens an open visit on Diagnosis: intake, complaint, signs and symptoms, the diagnoses, then the notes', async () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       expect(stepButton('diagnosis')).toHaveAttribute('aria-pressed', 'true');
       expect(stepButton('diagnosis')).toHaveTextContent('Diagnosis');
       const headings = step('diagnosis').getAllByRole('heading').map((h) => h.textContent);
-      const order = ['Intake', 'Chief complaint', 'Signs and symptoms', 'Notes', 'Diagnosis'].map((title) => headings.indexOf(title));
+      const order = ['Intake', 'Chief complaint', 'Signs and symptoms', 'Diagnosis', 'Notes'].map((title) => headings.indexOf(title));
       expect(order.every((at) => at >= 0)).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
       expect(step('diagnosis').getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
@@ -159,13 +542,13 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       expect(document.getElementById('step-findings')).toBeNull();
     });
 
-    // Clinic feedback 2026-10-30: smaller fields side by side — less scrolling while recording.
-    it('sets the complaint beside signs and symptoms and the notes beside the diagnoses, with two-line notes', async () => {
+    // Clinic feedback 2026-10-30 (two by two) superseded by 064: three columns, the notes in their own row - the notes keep their two lines.
+    it('sets the complaint, signs and symptoms and the diagnoses in one row, with two-line notes below', async () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       const grid = document.querySelector('#step-diagnosis [data-layout="diagnosis-grid"]') as HTMLElement;
-      expect(grid).toHaveClass('lg:grid-cols-2');
-      expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Signs and symptoms', 'Notes', 'Diagnosis']);
+      expect(grid).toHaveClass('lg:grid-cols-3');
+      expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Signs and symptoms', 'Diagnosis']);
       for (const name of ['clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toHaveAttribute('rows', '2');
     });
 
@@ -246,6 +629,44 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       expect(step('procedures').getByText(/Record a diagnosis first/)).toBeInTheDocument();
+    });
+
+    describe('064: services need the consultation record (MVP §9 rule 31)', () => {
+      it('with the setting on and nothing recorded: names what is missing, links to Diagnosis, and disables Add procedure', async () => {
+        const user = userEvent.setup();
+        vi.mocked(encountersApi.get).mockResolvedValue(detail({ services_need_record: true, missing_for_services: ['complaint', 'signs_symptoms', 'diagnosis'], chief_complaint: null }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        const reminder = within(step('procedures').getByTestId('services-record-reminder'));
+        expect(reminder.getByText(/Before adding a service, record: the chief complaint, a sign or symptom \(or “No signs or symptoms”\), a diagnosis\./)).toBeInTheDocument();
+        expect(step('procedures').getByRole('button', { name: 'Add procedure' })).toBeDisabled();
+        await user.click(reminder.getByRole('button', { name: 'Open Diagnosis' }));
+        expect(document.getElementById('step-diagnosis')).toHaveAttribute('data-panel-open', 'true');
+      });
+
+      it('names only what is still missing, and lets go once complaint, a sign and a diagnosis are recorded', async () => {
+        vi.mocked(encountersApi.get).mockResolvedValue(detail({ services_need_record: true, diagnoses: [finding({ id: 's1', kind: 'sign', name: 'Cavity', tooth_numbers: [] })] }));
+        const { unmount } = renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        const reminder = within(step('procedures').getByTestId('services-record-reminder'));
+        expect(reminder.getByText(/Before adding a service, record: a diagnosis\./)).toBeInTheDocument();
+        expect(step('procedures').getByRole('button', { name: 'Add procedure' })).toBeDisabled();
+        unmount();
+
+        vi.mocked(encountersApi.get).mockResolvedValue(detail({ services_need_record: true, diagnoses: [finding({ id: 's1', kind: 'sign', name: 'Cavity', tooth_numbers: [] }), finding()] }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(step('procedures').queryByTestId('services-record-reminder')).toBeNull();
+        expect(step('procedures').getByRole('button', { name: 'Add procedure' })).toBeEnabled();
+      });
+
+      it('off (the default): no reminder and Add procedure stays enabled on an empty visit', async () => {
+        vi.mocked(encountersApi.get).mockResolvedValue(detail({ services_need_record: false, chief_complaint: null }));
+        renderVisit();
+        await screen.findByText('Visit ENC-00001');
+        expect(step('procedures').queryByTestId('services-record-reminder')).toBeNull();
+        expect(step('procedures').getByRole('button', { name: 'Add procedure' })).toBeEnabled();
+      });
     });
 
     it('drops the reminder once the visit has a diagnosis', async () => {

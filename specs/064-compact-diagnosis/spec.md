@@ -91,7 +91,7 @@ beside each other on a wide screen, then add clinical and examination notes belo
 **Independent test:** With the setting on, add a service to a visit with, in turn, nothing recorded, only a complaint, a complaint and a sign, and all three; read the Services section's message.
 
 1. A new setting `Organization.services_need_record` (default false, Owner only, a sibling of `services_need_diagnosis` which stays on in every clinic) gates the creation of a procedure.
-2. The server refuses a new procedure (one or one per tooth) with 422 `errors.procedure_record_incomplete`, naming `complaint`, `signs_symptoms` and `diagnosis` as missing; nothing is saved.
+2. The server refuses a new procedure (one or one per tooth) with a 400 validation error, one field failure per missing part (`chief_complaint`, `signs_symptoms`, `diagnosis`); nothing is saved. A routine visit records the seeded sign *No signs or symptoms* (planner decision 2026-11-06).
 3. `GET /encounters/:id` carries `services_need_record` and `missing_for_services`; the Services section disables *Add service*, lists the missing parts and links to *Diagnosis*.
 4. Edits, cancels, revives and removing a sign or symptom after the fact are not gated; services recorded earlier stay; no override per visit.
 

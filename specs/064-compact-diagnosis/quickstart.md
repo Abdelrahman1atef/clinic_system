@@ -70,3 +70,17 @@ Local development only; no port sharing and API connected as clinic_app. Check E
    intake summary or second editor. On desktop complaint/signs/diagnosis share a row; notes follow below.
 7. Type notes, switch panel and language, return: text remains. Check assistant restrictions, completed/cancelled visits
    and existing stale-write recovery. No unexpected save/write is issued by reading context or opening policy details.
+
+## Observed (2026-11-06)
+
+- **Red:** on master the four new 064 cases of `client/src/test/pages/Encounter.051.test.tsx` failed (the feature was not built) and the other 15 passed (run by the planner, 2026-11-05).
+- **Green, client:** typecheck 0; the affected files 37 / 456 tests; the four shards 787 (1 skipped) / 920 / 1081 / 747 passed; `build:check` 239.8 of 267 KB.
+- **Green, server (User Story 4):** `tests/encounters/record-before-services.test.ts` 12/12 (the setting, each missing part, a blank complaint, a chronic condition, the seeded sign, creation-only, stacking with
+  `services_need_diagnosis`, older services); `clinical-catalog` seed tests 11/11; the encounters, organizations, clinical-catalog, architecture, rbac-matrix and audit-registry files green.
+- **Not checked:** the 390 / 1366 px, Arabic / English, light / dark browser walk (T020) - it belongs to the Phase 6 walk.
+
+### User Story 4 (the required-entries rule) by hand
+
+8. Turn on *Services need the consultation record* in Clinic settings (Owner). Open a visit with nothing recorded: *Add procedure* is disabled and the Services section lists the missing parts.
+9. Write the complaint, add a sign (or *No signs or symptoms*), then a diagnosis: each part disappears from the list; *Add procedure* turns on after the third.
+10. Turn the setting off: the reminder and the lock are gone; services recorded earlier are unchanged.
