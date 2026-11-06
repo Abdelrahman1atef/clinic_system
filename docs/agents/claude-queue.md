@@ -22,7 +22,7 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
+### [x] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order — done: 056 be6bf790, 057 6088698d, 058 a8e94685
 - **Progress 2026-11-01:** 056 merged in be6bf790, 057 merged in 6088698d. **058 is still open** (phase 2 of the finish plan,
   after package A). Tick this entry when 058 merges.
 - **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
@@ -38,7 +38,7 @@ spec and the code disagree; the agent ran out of time or context.
   report, wait for "merge".
 - **Commands it could not run:** none.
 
-### [ ] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test)
+### [x] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test) — done in 12913b93
 - **Asked by the owner (verbatim):** none — found by session `clinic-system-98` in the 054 gate.
 - **Lane / why blocked:** Lane 1 (test only); not in 054's scope, the cause is on master (046 `todaysSlot`).
 - **What was done:** "confirmed, moves the appointment to today…" books 45 minutes and expects `duration` 45; run in the
@@ -82,7 +82,7 @@ spec and the code disagree; the agent ran out of time or context.
     fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
 - **Commands it could not run:** none yet.
 
-### [ ] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu
+### [x] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu — done, fix a5a55242
 - **Asked by the owner (verbatim):** "make this element in this place or any other places to be not scrollable and also confort
   with the system them" (the pasted element: `DentalChartSection` `data-testid="chart-touch"` around `ToothChart`
   `data-testid="tooth-chart-island"`), and "move the control of time system to setting any one control on his setting" (the
