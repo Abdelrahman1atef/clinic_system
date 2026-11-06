@@ -157,7 +157,9 @@ export const checks: Record<string, Check> = {
   /** One digit system per document: no mixing; Arabic-Indic in Arabic, Western in English; identifiers aside. */
   digits: (pdf, { spec, lang }) => {
     if (spec.digits === 'skip' || spec.direction === 'bilingual') return [];
-    const text = stripBidi(pdf.text);
+    // the export's declared identifiers (a tooth code, a file number) keep Western digits in every language: they are not counted
+    let text = stripBidi(pdf.text);
+    for (const identifier of spec.identifiers ?? []) text = text.split(identifier).join(' ');
     const western: string[] = [];
     const indic: string[] = [];
     for (const m of text.matchAll(/[0-9٠-٩۰-۹]+(?:[.,٫٬][0-9٠-٩۰-۹]+)*/g)) {

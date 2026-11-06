@@ -13,7 +13,6 @@ const SPACE_DROPPED = 'the space before "في" is dropped on the page (react-pdf
 /** Gaps of the money documents. */
 export const gaps: Gap[] = [
   // ---- invoice
-  { id: 'invoice', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western quantities (1, 2) next to Arabic-Indic amounts (FR-003)' },
 
   // ---- clinic e-invoice
   ...both('invoice-einvoice', 'layout', 'a three-line invoice with the e-invoice blocks runs onto a second page: Patient balance and the VAT note land on page 2 with the QR, apart from the totals'),
@@ -23,8 +22,6 @@ export const gaps: Gap[] = [
   // ---- credit note
 
   // ---- statements
-  { id: 'statement', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western row numbers (1.1), table numbers and times next to Arabic-Indic amounts (FR-003)' },
-  { id: 'statement-summary', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western row numbers (1.1), table numbers and times next to Arabic-Indic amounts (FR-003)' },
 
   // ---- cash summary
 

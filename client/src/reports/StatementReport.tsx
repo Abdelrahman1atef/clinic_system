@@ -192,7 +192,7 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
       ) : (
         statement.tables.map((table) => (
           <View key={table.number} style={styles.section}>
-            <Text style={[layout.tableHeading, ...(rtl ? [styles.cellRtl] : [])]}>{tableHeading(table, language, t)}</Text>
+            <Text style={[layout.tableHeading, ...(rtl ? [styles.cellRtl] : [])]}>{localDigits(tableHeading(table, language, t), rtl)}</Text>
             <View style={[styles.table, styles.tableCompact]}>
               {rowOf(columns, 'head', [styles.total])}
               {table.rows.map((row, index) => (

@@ -63,7 +63,8 @@ export const registry: ExportSpec[] = [
       en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16'],
       ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16'],
     },
-    identifiers: ['INV-2026-00042', PATIENT_ID],
+    // the tooth code is an identifier: Western digits in every language (amendment A4, FR-003)
+    identifiers: ['INV-2026-00042', PATIENT_ID, '16'],
     samples: {
       en: [{ text: 'Composite filling', side: 'left' }],
       ar: [{ text: 'استشارة جديدة', side: 'right' }],
