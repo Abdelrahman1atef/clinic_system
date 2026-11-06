@@ -137,10 +137,27 @@ describe('observability stack — versions and buffers (029 T045, R14, R15)', ()
     const alloy = read('observability/alloy.alloy');
     expect(alloy).toMatch(/max_backoff_retries\s*=\s*0/);
     expect([...alloy.matchAll(/target_label\s*=\s*"([^"]+)"/g)].map((m) => m[1]).sort()).toEqual(['env', 'service']);
-    const labels = /stage\.labels \{\s*values = \{([^}]*)\}/.exec(alloy);
-    expect(labels).not.toBeNull();
-    expect([...labels![1].matchAll(/(\w+)\s*=/g)].map((m) => m[1]).sort()).toEqual(['env', 'level', 'service']);
+    // every `stage.labels` block (the top-level one and the one nested in the api / worker match): together they set only service, env and level
+    const labelBlocks = [...alloy.matchAll(/stage\.labels \{\s*values = \{([^}]*)\}/g)];
+    expect(labelBlocks.length).toBeGreaterThan(0);
+    expect(labelBlocks.flatMap((m) => [...m[1].matchAll(/(\w+)\s*=/g)].map((k) => k[1])).sort()).toEqual(['env', 'level', 'service']);
     expect(alloy).toContain('selector            = "{env=\\"production\\", level=\\"debug\\"}"');
+  });
+
+  // todo-later 738: a job container that lives a few seconds is still discovered and read
+  it('discovers and reads containers every 5 seconds at most, so short one-off jobs are collected', () => {
+    const alloy = read('observability/alloy.alloy');
+    const intervals = [...alloy.matchAll(/refresh_interval\s*=\s*"(\d+)s"/g)].map((m) => Number(m[1]));
+    expect(intervals).toHaveLength(2);
+    for (const seconds of intervals) expect(seconds).toBeLessThanOrEqual(5);
+  });
+
+  // todo-later 740: Loki / Grafana lines carry their own JSON `service` field (cluster, http) - only the application's containers name their service in the line
+  it('lets a line name its own service only in the api and worker containers; every other container keeps its compose service name', () => {
+    const alloy = read('observability/alloy.alloy');
+    expect(alloy).toMatch(/line_service\s*=\s*"service"/);
+    expect(alloy).not.toMatch(/^\s*service\s*=\s*"",?\s*$/m);
+    expect(alloy).toMatch(/stage\.match \{\s*selector = "\{service=~\\"api\|worker\\"\}"\s*stage\.labels \{\s*values = \{\s*service = "line_service"/);
   });
 });
 

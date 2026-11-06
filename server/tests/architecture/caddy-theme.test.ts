@@ -68,3 +68,19 @@ describe('theme-init.js delivery (030)', () => {
     expect(dockerfile).toMatch(/npm run build -w admin/);
   });
 });
+
+/** 062: the Cairo files are not content-hashed, so they get a week of caching - never `immutable` (a changed file would be stuck in browsers). */
+describe('font delivery (062)', () => {
+  const blocks = sites(caddyfile);
+
+  it('caches /fonts/cairo/* for a week on the clinic app site (and so on every custom-domain site that imports it), without immutable', () => {
+    expect(blocks[0]).toMatch(/@cairoFonts path \/fonts\/cairo\/\*/);
+    expect(blocks[0]).toMatch(/header @cairoFonts Cache-Control "public, max-age=604800"/);
+    expect(blocks[0]).not.toMatch(/header @cairoFonts[^\n]*immutable/);
+  });
+
+  it('keeps the hashed /assets/* immutable and the pre-paint script revalidated (the font rule did not replace them)', () => {
+    expect(blocks[0]).toMatch(/header @assets Cache-Control "public, max-age=31536000, immutable"/);
+    expect(blocks[0]).toMatch(/header @themeInit Cache-Control "no-cache"/);
+  });
+});
