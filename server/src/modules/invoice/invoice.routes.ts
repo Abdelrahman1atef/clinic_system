@@ -2,11 +2,11 @@ import { Router } from 'express';
 import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
-  sendVisitBill, visitBilling, waiveVisit, creditAndReissue, requestReturn, listReturns, listMyReturns, approveReturn, declineReturn, withdrawReturn,
+  sendVisitBill, visitBilling, waiveVisit, creditAndReissue, requestReturn, getStatement, listReturns, listMyReturns, approveReturn, declineReturn, withdrawReturn,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
-  validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateListReturns, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
+  validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateStatement, validateListReturns, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
@@ -96,6 +96,8 @@ patientBillingRoutes.get('/balance', authenticate, requirePermission('invoices',
 patientBillingRoutes.get('/outstanding', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientOutstanding);
 // 022 review (contracts/ui.md *Hub tab billing*): the credit notes of the patient's invoices.
 patientBillingRoutes.get('/credit-notes', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientCreditNotes);
+// v1.63.11 (MVP §12 rule 45): the account statement by doctor - Invoices Read; a doctor's summary scope gets their own tables only.
+patientBillingRoutes.get('/statement', authenticate, requirePermission('invoices', 'read'), validateStatement, validate422, getStatement);
 
 /**
  * Mounted at /api/v1/treatment-plans/:id/invoices, before the treatment-plan router (as the intake routes are): invoicing a plan

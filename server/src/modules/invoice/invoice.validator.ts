@@ -137,3 +137,11 @@ export const validateDeclineReturn = [uuidParam('id'), reasonText('reason')];
 
 /** `POST /return-requests/:id/withdraw`. */
 export const validateWithdrawReturn = [uuidParam('id')];
+
+/** `GET /patients/:id/statement` (v1.63.11, MVP §12 rule 45): an optional period on the invoice date. */
+export const validateStatement = [
+  uuidParam('id'),
+  optionalDateQuery('from'),
+  optionalDateQuery('to'),
+  query('to').custom((to, { req }) => !to || !req.query?.from || String(to) >= String(req.query.from)).withMessage(msg('validation.invalid_value', 'to')),
+];
