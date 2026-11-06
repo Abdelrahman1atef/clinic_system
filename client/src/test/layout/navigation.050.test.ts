@@ -34,7 +34,8 @@ describe('navigation — 050 reception money', () => {
   });
 
   it('the Accountant, the Admin and the Owner keep their five (no My collections — they open anyone\'s from the cash summary)', () => {
-    const five = ['/billing/invoices', '/billing/payments', '/billing/receivables', '/billing/cash-summary', '/billing/income'];
+    // v1.63.8 (§12 rule 44): + Return requests for whoever holds Invoices Update.
+    const five = ['/billing/invoices', '/billing/payments', '/billing/receivables', '/billing/cash-summary', '/billing/income', '/billing/returns'];
     expect(billingOf(ACCOUNTANT)).toEqual(five);
     expect(billingOf(ADMIN)).toEqual(five);
   });

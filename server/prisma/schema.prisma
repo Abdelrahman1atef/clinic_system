@@ -566,6 +566,7 @@ model Organization {
   invoices                    Invoice[]
   payments                    Payment[]
   credit_notes                CreditNote[]
+  procedure_return_requests   ProcedureReturnRequest[]
   insurer_payments            InsurerPayment[]
   branches                    Branch[]
   users                       User[]
@@ -837,6 +838,8 @@ model User {
   invoices_cancelled        Invoice[]        @relation("InvoiceCancelledBy")
   payments_received         Payment[]        @relation("PaymentReceivedBy")
   credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
+  return_requests_made      ProcedureReturnRequest[] @relation("ReturnRequestedBy")
+  return_requests_decided   ProcedureReturnRequest[] @relation("ReturnDecidedBy")
   insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
   insurer_payments_reversed InsurerPayment[] @relation("InsurerPaymentReversedBy")
 
@@ -1502,6 +1505,7 @@ model Procedure {
   diagnosis         Diagnosis?        @relation("ProcedureDiagnosis", fields: [diagnosis_id], references: [id], onDelete: SetNull)
   invoice_items     InvoiceItem[]
   credit_notes      CreditNote[]
+  return_requests   ProcedureReturnRequest[]
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
@@ -2513,6 +2517,7 @@ model Invoice {
   items             InvoiceItem[]
   payments          Payment[]
   credit_notes      CreditNote[]
+  return_requests   ProcedureReturnRequest[]
   allocations       InsurerPaymentAllocation[]
 
   @@unique([organization_id, invoice_number])
@@ -2568,6 +2573,10 @@ model InvoiceItem {
   @@index([organization_id])
   @@index([procedure_id])
   @@index([planned_procedure_id])
+  /// 063 review (v1.63.8): the credit notes tied to this line, and the return requests made for it.
+  credit_notes      CreditNote[]
+  return_requests   ProcedureReturnRequest[]
+
   @@map("invoice_items")
 }
 
@@ -2625,6 +2634,8 @@ model CreditNote {
   credit_number   String   @db.VarChar(20)
   reason          String   @db.Text
   procedure_id    String?  @db.Uuid
+  /// v1.63.8 (spec 12 rule 44): the invoice line this note was made for (the whole-line note and every part note); null for a note by stated amount alone.
+  invoice_item_id String?  @db.Uuid
   patient_amount  Decimal  @default(0) @db.Decimal(13, 3)
   insurer_amount  Decimal  @default(0) @db.Decimal(13, 3)
   patient_tax     Decimal  @default(0) @db.Decimal(13, 3)
@@ -2636,10 +2647,13 @@ model CreditNote {
   organization Organization @relation(fields: [organization_id], references: [id])
   invoice      Invoice      @relation(fields: [invoice_id], references: [id])
   procedure    Procedure?   @relation(fields: [procedure_id], references: [id])
+  invoice_item InvoiceItem? @relation(fields: [invoice_item_id], references: [id], onDelete: SetNull)
+  return_requests ProcedureReturnRequest[]
   creator      User         @relation("CreditNoteCreatedBy", fields: [created_by], references: [id])
 
   @@unique([organization_id, credit_number])
   @@index([invoice_id])
+  @@index([invoice_item_id])
   /// Spec §19 (v1.20): credit notes by day (reports)
   @@index([organization_id, created_at])
   @@map("credit_notes")
@@ -5461,4 +5475,52 @@ model EInvoiceAttempt {
   @@index([organization_id, at])
   @@index([document_id])
   @@map("einvoice_attempts")
+}
+
+enum ProcedureReturnKind {
+  whole
+  part
+}
+
+enum ProcedureReturnStatus {
+  requested
+  approved
+  declined
+  withdrawn
+}
+
+/// v1.63.8 (spec 12 rule 44): a request to take a billed service back - reception or the doctor asks, a holder of Invoices Update approves (the credit note is issued in the
+/// same transaction). One open request per procedure (partial unique index in the migration).
+model ProcedureReturnRequest {
+  id              String                @id @default(uuid()) @db.Uuid
+  organization_id String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  invoice_id      String                @db.Uuid
+  invoice_item_id String                @db.Uuid
+  procedure_id    String                @db.Uuid
+  kind            ProcedureReturnKind
+  /// The stated amounts of a part request (gross, tax inside), per share; null for a whole-line request.
+  patient_amount  Decimal?              @db.Decimal(13, 3)
+  insurer_amount  Decimal?              @db.Decimal(13, 3)
+  reason          String                @db.VarChar(500)
+  status          ProcedureReturnStatus @default(requested)
+  requested_by    String                @db.Uuid
+  decided_by      String?               @db.Uuid
+  decided_at      DateTime?
+  decision_reason String?               @db.VarChar(500)
+  credit_note_id  String?               @db.Uuid
+  created_at      DateTime              @default(now())
+  updated_at      DateTime              @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  invoice      Invoice      @relation(fields: [invoice_id], references: [id])
+  invoice_item InvoiceItem  @relation(fields: [invoice_item_id], references: [id])
+  procedure    Procedure    @relation(fields: [procedure_id], references: [id])
+  requester    User         @relation("ReturnRequestedBy", fields: [requested_by], references: [id])
+  decider      User?        @relation("ReturnDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
+  credit_note  CreditNote?  @relation(fields: [credit_note_id], references: [id], onDelete: SetNull)
+
+  @@index([organization_id, status, created_at])
+  @@index([procedure_id])
+  @@index([invoice_id])
+  @@map("procedure_return_requests")
 }

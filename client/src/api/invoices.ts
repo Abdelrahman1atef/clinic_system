@@ -1,5 +1,6 @@
 import api from './client';
 import type { InvoiceEInvoice } from './einvoicing';
+import type { ReturnRequest } from './returns';
 import type { FileTypeValue, InvoiceStatusValue, LineKindValue } from '../components/billing/math';
 
 /**
@@ -279,7 +280,20 @@ export interface VisitBilling {
   invoices: VisitBillingInvoice[];
   consultation: VisitConsultation;
   /** Each completed service → the invoice that bills it (`null` = not billed yet). */
-  rows: Record<string, { invoice_id: string | null; via_plan: boolean; /** Planned work of a fixed-price plan: covered by its agreement, not on the visit's bill. */ covered_by_agreement?: boolean }>;
+  rows: Record<string, VisitBillingRow>;
+}
+
+/** One completed service of the visit and where it is billed. */
+export interface VisitBillingRow {
+  invoice_id: string | null;
+  via_plan: boolean;
+  /** Planned work of a fixed-price plan: covered by its agreement, not on the visit's bill. */
+  covered_by_agreement?: boolean;
+  /** v1.63.8 (§12 rule 44): the service is on a line of an issued invoice - billed and locked (answers 409 `procedure.billed_locked` to a change). */
+  locked?: boolean;
+  locked_invoice?: { id: string; invoice_number: string | null } | null;
+  /** The open return request on this service. */
+  return_request?: ReturnRequest | null;
 }
 
 /** Invoices Read (a doctor's own visits): the visit's services and their collection. */
