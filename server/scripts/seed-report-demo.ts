@@ -12,7 +12,7 @@ import { runAsOrganization } from '../src/shared/request-context';
 import redis from '../src/config/redis';
 import { provisionDefaultRoles, syncCatalogue } from '../src/modules/permission/permission.service';
 import { addDays, nowInZone, parseDate } from '../src/shared/time';
-import { assertNotProduction } from '../src/shared/deployment';
+import { assertLocalDatabase, assertNotProduction } from '../src/shared/deployment';
 import {
   type BatchWriter,
   type Booking,
@@ -482,6 +482,8 @@ const volume = async (dryRun: boolean) => {
 async function main() {
   // 026 (R10, FR-009): aligned with the other development-only commands — refuses a production deployment.
   assertNotProduction('seed-report-demo');
+  // Audit tooling item: `APP_ENV` is a label (staging is not production) - the demo data goes only into a database on this machine.
+  assertLocalDatabase('seed-report-demo');
   const database = databaseName();
   if (!database || /_test$/i.test(database)) refuse(`database "${database}" — never a *_test database`);
   const dryRun = flag('--dry-run');

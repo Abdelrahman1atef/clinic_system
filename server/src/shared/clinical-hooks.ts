@@ -98,9 +98,23 @@ export interface EncounterCompletedContext {
   encounter: EncounterContext;
 }
 
+/**
+ * v1.63.8 (spec §12 rule 44): a procedure save that changes a locked field or cancels the procedure, asked inside the save's own transaction (`tx`) so billing can lock the
+ * procedure's invoices and refuse the change while the procedure is billed. `changes` names what the write touches among: service, tooth, surfaces, quantity, price,
+ * discount, cancel (never empty here - a save that touches none of them does not ask).
+ */
+export interface GuardProcedureChangeContext {
+  tx: Prisma.TransactionClient;
+  actor: ActorContext;
+  procedure: { id: string; planned_procedure_id: string | null; status: string };
+  changes: string[];
+}
+
 export interface ClinicalHooks {
   onEncounterOpened?: (ctx: EncounterOpenedContext) => Promise<void>;
   beforeProcedureSave?: (ctx: BeforeProcedureSaveContext) => Promise<void | ProcedureDerivations>;
+  /** v1.63.8 (spec §12 rule 44) - inside the procedure write's transaction; an AppError thrown here rolls the write back. */
+  guardProcedureChange?: (ctx: GuardProcedureChangeContext) => Promise<void>;
   onProcedureSaved?: (ctx: ProcedureSavedContext) => Promise<void>;
   /** 011 research R2 — reverts planned-item links on cancel (spec US3-6, M3). */
   onEncounterCancelled?: (ctx: EncounterCancelledContext) => Promise<void>;
@@ -144,6 +158,13 @@ export const runBeforeProcedureSave = async (ctx: BeforeProcedureSaveContext): P
     }
   }
   return derived;
+};
+
+/** v1.63.8 - guard inside the write's transaction: awaits each handler in order; an AppError thrown here propagates and nothing is written. */
+export const runGuardProcedureChange = async (ctx: GuardProcedureChangeContext): Promise<void> => {
+  for (const hooks of registered) {
+    if (hooks.guardProcedureChange) await hooks.guardProcedureChange(ctx);
+  }
 };
 
 /** After-hook: runs against already-committed state; never rethrows (self-healing on next write). */

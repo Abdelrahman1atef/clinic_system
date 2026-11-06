@@ -28,10 +28,11 @@ export const promoteToMain = (organization_id: string, id: string, data: Prisma.
     return tx.branch.update({ where: { id }, data: { ...data, is_main: true } });
   });
 
-/** Spec §5 rule 3: active patients or appointments from today onwards block deactivation. */
-export const countActiveUsage = async (branch_id: string) => {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
+/** Audit G12: the clinic's time zone, for "today" in the usage check below. */
+export const findOrganizationTimezone = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } });
+
+/** Spec §5 rule 3: active patients or appointments from `today` (the clinic's day, stored as that date at UTC midnight) onwards block deactivation. */
+export const countActiveUsage = async (branch_id: string, today: Date) => {
   const [patients, appointments] = await Promise.all([
     prisma.patient.count({ where: { branch_id, status: 'active' } }),
     prisma.appointment.count({ where: { branch_id, date: { gte: today }, status: { notIn: ['cancelled', 'completed', 'no_show'] } } }),

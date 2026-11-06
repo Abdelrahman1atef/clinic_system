@@ -3,6 +3,7 @@ import { invalidateDashboard } from '../../shared/cache';
 
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import * as repo from './invoice.repository';
+import * as returnRepo from './invoice.return.repository';
 import { runBeforeIssue, runOnIssued } from '../../shared/einvoice-hooks';
 import * as invoiceService from './invoice.service';
 import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
@@ -23,6 +24,11 @@ export interface CreditNoteInput {
   procedure_id?: string | null;
   patient_amount?: number | string | null;
   insurer_amount?: number | string | null;
+  /** v1.63.8 (spec §12 rule 44), set by the return approval only (never by the route): the line the note is made for, and whether it is the whole-line note. */
+  invoice_item_id?: string | null;
+  whole_line?: boolean;
+  /** The request this approval is deciding itself: the close-on-credit below leaves it alone. */
+  except_request_id?: string | null;
 }
 
 /** round-half-up of a x b / d in integer cents (non-negative); 0 when there is nothing to divide by. */
@@ -47,82 +53,148 @@ const chargedOf = (invoice: repo.InvoiceRow, items: repo.InvoiceItemRow[]) => {
   };
 };
 
-/** `POST /invoices/:id/credit-notes`. */
-export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor) => {
-  const today = await invoiceService.organizationToday(actor.organization_id);
-  const result = await repo.transaction(async (tx) => {
-    const locked = await repo.lock(tx, invoiceId, actor.organization_id);
-    // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
-    if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
-    if (!locked) throw notFound('billing.invoice_not_found');
-    if (!CREDITABLE_STATUSES.includes(locked.status)) throw conflict('billing.credit_not_allowed');
-    const invoice = await repo.findPlain(tx, invoiceId);
-    // 063: the certificate gate before anything is written (the credit note's own document is made after it exists, below).
-    await runBeforeIssue({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: invoiceId, issued_at: new Date() });
-    const remainingPatient = cents(invoice.patient_total) - cents(invoice.credit_patient);
-    const remainingInsurer = cents(invoice.insurer_total) - cents(invoice.credit_insurer);
-    const charged = chargedOf(invoice, await repo.findItems(tx, invoiceId));
+/** The note types the credit tests read: only what a line's remainder needs. */
+type TiedNote = { invoice_item_id: string | null; procedure_id: string | null; patient_amount: { toString(): string }; insurer_amount: { toString(): string } };
 
-    let patient = 0;
-    let insurer = 0;
-    let patientTax = 0;
-    let insurerTax = 0;
-    let procedureId: string | null = null;
-    if (input.procedure_id) {
-      const item = await repo.findItemByProcedure(tx, invoiceId, input.procedure_id);
-      if (!item) throw fieldError('procedure_id', 'validation.invalid_value');
-      if ((await repo.findCreditNotes(invoiceId, tx)).some((c) => c.procedure_id === input.procedure_id)) throw conflict('billing.credit_already_issued');
-      procedureId = input.procedure_id;
-      // What the line added to patient_total: its share and tax scaled by the invoice discount, as the totals were (rule 15).
-      patientTax = scale(cents(item.patient_tax), charged.discountedShare, charged.patientShares);
-      const patientShare = scale(cents(item.patient_share), charged.discountedShare, charged.patientShares);
-      insurerTax = cents(item.insurer_tax);
-      // Never more than what remains of the share (earlier credit notes may have lowered it).
-      patient = Math.min(patientShare + patientTax, remainingPatient);
-      insurer = Math.min(cents(item.insurer_share) + insurerTax, remainingInsurer);
+/**
+ * v1.63.8 (spec §12 rule 44): what one invoice line charged per share (gross, its tax inside - as a whole-line note takes it), what the notes tied to it have credited (by
+ * `invoice_item_id`, or the older whole-line note by `procedure_id`) and what remains. A line that charged nothing has nothing to credit.
+ */
+export const lineFigures = (invoice: repo.InvoiceRow, items: repo.InvoiceItemRow[], item: repo.InvoiceItemRow, notes: TiedNote[]) => {
+  const charged = chargedOf(invoice, items);
+  const patientTax = scale(cents(item.patient_tax), charged.discountedShare, charged.patientShares);
+  const patientGross = scale(cents(item.patient_share), charged.discountedShare, charged.patientShares) + patientTax;
+  const insurerTax = cents(item.insurer_tax);
+  const insurerGross = cents(item.insurer_share) + insurerTax;
+  const tied = notes.filter((n) => n.invoice_item_id === item.id || (item.procedure_id !== null && n.procedure_id === item.procedure_id));
+  const creditedPatient = tied.reduce((sum, n) => sum + cents(n.patient_amount), 0);
+  const creditedInsurer = tied.reduce((sum, n) => sum + cents(n.insurer_amount), 0);
+  const remainingPatient = Math.max(patientGross - creditedPatient, 0);
+  const remainingInsurer = Math.max(insurerGross - creditedInsurer, 0);
+  return {
+    patientGross,
+    insurerGross,
+    patientTax,
+    insurerTax,
+    remainingPatient,
+    remainingInsurer,
+    /** Billed (rule 44): the line charged something and some of it has not been credited. */
+    billed: patientGross + insurerGross > 0 && remainingPatient + remainingInsurer > 0,
+  };
+};
+
+/**
+ * The body of a credit note, inside the caller's transaction (the invoice's lock is taken here). `POST /invoices/:id/credit-notes` wraps it in its own transaction; the return
+ * approval (rule 44) runs it in the same transaction as the procedure's cancel and the request's decision.
+ */
+export const createCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor, today: string) => {
+  const locked = await repo.lock(tx, invoiceId, actor.organization_id);
+  // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
+  if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
+  if (!locked) throw notFound('billing.invoice_not_found');
+  if (!CREDITABLE_STATUSES.includes(locked.status)) throw conflict('billing.credit_not_allowed');
+  const invoice = await repo.findPlain(tx, invoiceId);
+  // 063: the certificate gate before anything is written (the credit note's own document is made after it exists, below).
+  await runBeforeIssue({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: invoiceId, issued_at: new Date() });
+  const remainingPatient = cents(invoice.patient_total) - cents(invoice.credit_patient);
+  const remainingInsurer = cents(invoice.insurer_total) - cents(invoice.credit_insurer);
+  const items = await repo.findItems(tx, invoiceId);
+
+  let patient = 0;
+  let insurer = 0;
+  let patientTax = 0;
+  let insurerTax = 0;
+  let procedureId: string | null = null;
+  let itemId: string | null = null;
+  const hasStated = Boolean(input.patient_amount) || Boolean(input.insurer_amount);
+  const line = input.invoice_item_id
+    ? items.find((i) => i.id === input.invoice_item_id)
+    : input.procedure_id
+      ? await repo.findItemByProcedure(tx, invoiceId, input.procedure_id)
+      : null;
+  if (input.invoice_item_id && !line) throw fieldError('invoice_item_id', 'validation.invalid_value');
+  if (input.procedure_id && !line) throw fieldError('procedure_id', 'validation.invalid_value');
+  if (line) {
+    const notes = await repo.findCreditNotes(invoiceId, tx);
+    const figures = lineFigures(invoice, items, line, notes);
+    itemId = line.id;
+    // The whole-line note (a procedure given and no stated amount, or the approval's whole-line request) credits what remains of the line; a part note a stated amount of it.
+    if (input.whole_line ?? !hasStated) {
+      if (input.procedure_id && notes.some((c) => c.procedure_id === input.procedure_id)) throw conflict('billing.credit_already_issued');
+      procedureId = input.procedure_id ?? line.procedure_id ?? null;
+      patient = Math.min(figures.remainingPatient, remainingPatient);
+      insurer = Math.min(figures.remainingInsurer, remainingInsurer);
+      patientTax = scale(patient, figures.patientTax, figures.patientGross);
+      insurerTax = scale(insurer, figures.insurerTax, figures.insurerGross);
     } else {
       patient = input.patient_amount ? toUnits(input.patient_amount) : 0;
       insurer = input.insurer_amount ? toUnits(input.insurer_amount) : 0;
       if (patient <= 0 && insurer <= 0) throw fieldError('patient_amount', 'validation.required');
-      // The tax inside an amount is the share's own ratio of tax to total — 0 when the invoice charged none (exempt lines, citizens).
-      patientTax = scale(patient, charged.patientTax, cents(invoice.patient_total));
-      insurerTax = scale(insurer, charged.insurerTax, cents(invoice.insurer_total));
+      if (patient > figures.remainingPatient) throw fieldError('patient_amount', 'billing.credit_exceeds_line');
+      if (insurer > figures.remainingInsurer) throw fieldError('insurer_amount', 'billing.credit_exceeds_line');
+      patientTax = scale(patient, figures.patientTax, figures.patientGross);
+      insurerTax = scale(insurer, figures.insurerTax, figures.insurerGross);
     }
-    // Audit C5-21: a credit note for a line that was worth nothing would consume a number for no money.
-    if (patient <= 0 && insurer <= 0) throw fieldError(input.procedure_id ? 'procedure_id' : 'patient_amount', 'billing.credit_nothing');
-    if (patient > remainingPatient) throw fieldError('patient_amount', 'billing.credit_exceeds');
-    if (insurer > remainingInsurer) throw fieldError('insurer_amount', 'billing.credit_exceeds');
+  } else {
+    const charged = chargedOf(invoice, items);
+    patient = input.patient_amount ? toUnits(input.patient_amount) : 0;
+    insurer = input.insurer_amount ? toUnits(input.insurer_amount) : 0;
+    if (patient <= 0 && insurer <= 0) throw fieldError('patient_amount', 'validation.required');
+    // The tax inside an amount is the share's own ratio of tax to total — 0 when the invoice charged none (exempt lines, citizens).
+    patientTax = scale(patient, charged.patientTax, cents(invoice.patient_total));
+    insurerTax = scale(insurer, charged.insurerTax, cents(invoice.insurer_total));
+  }
+  // Audit C5-21: a credit note for a line that was worth nothing would consume a number for no money.
+  if (patient <= 0 && insurer <= 0) throw fieldError(input.procedure_id ? 'procedure_id' : 'patient_amount', 'billing.credit_nothing');
+  if (patient > remainingPatient) throw fieldError('patient_amount', 'billing.credit_exceeds');
+  if (insurer > remainingInsurer) throw fieldError('insurer_amount', 'billing.credit_exceeds');
 
-    const year = today.slice(0, 4);
-    const sequence = await nextSequenceTx(tx, actor.organization_id, `credit_note:${year}`);
-    const created = await repo.createCreditNote(tx, {
-      organization_id: actor.organization_id,
-      invoice_id: invoiceId,
-      credit_number: `${CREDIT_PREFIX}-${year}-${padSequence(sequence)}`,
-      reason: input.reason,
-      procedure_id: procedureId,
-      patient_amount: fromUnits(patient),
-      insurer_amount: fromUnits(insurer),
-      patient_tax: fromUnits(Math.min(patientTax, patient)),
-      insurer_tax: fromUnits(Math.min(insurerTax, insurer)),
-      created_by: actor.id,
-    });
-    await repo.updateInvoice(tx, invoiceId, {
-      credit_patient: fromUnits(toUnits(invoice.credit_patient.toString()) + patient),
-      credit_insurer: fromUnits(toUnits(invoice.credit_insurer.toString()) + insurer),
-    });
-    await invoiceService.settle(tx, invoiceId);
-    // 063: LAST in the transaction - the credit note's e-invoice document (a Phase 1 credit note when its invoice has no signed document).
-    const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: created.id, issued_at: created.created_at });
-    if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoice(tx, created.id, einvoice);
-    return { created, after: await repo.findPlain(tx, invoiceId) };
+  const year = today.slice(0, 4);
+  const sequence = await nextSequenceTx(tx, actor.organization_id, `credit_note:${year}`);
+  const created = await repo.createCreditNote(tx, {
+    organization_id: actor.organization_id,
+    invoice_id: invoiceId,
+    credit_number: `${CREDIT_PREFIX}-${year}-${padSequence(sequence)}`,
+    reason: input.reason,
+    procedure_id: procedureId,
+    invoice_item_id: itemId,
+    patient_amount: fromUnits(patient),
+    insurer_amount: fromUnits(insurer),
+    patient_tax: fromUnits(Math.min(patientTax, patient)),
+    insurer_tax: fromUnits(Math.min(insurerTax, insurer)),
+    created_by: actor.id,
   });
+  await repo.updateInvoice(tx, invoiceId, {
+    credit_patient: fromUnits(toUnits(invoice.credit_patient.toString()) + patient),
+    credit_insurer: fromUnits(toUnits(invoice.credit_insurer.toString()) + insurer),
+  });
+  await invoiceService.settle(tx, invoiceId);
+  // 063: LAST in the transaction - the credit note's e-invoice document (a Phase 1 credit note when its invoice has no signed document).
+  const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: created.id, issued_at: created.created_at });
+  if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoice(tx, created.id, einvoice);
+  // v1.63.8 (rule 44 (b)): a note that leaves a line with nothing to credit closes the open request on that procedure as approved by this note.
+  if (line) {
+    const left = lineFigures(invoice, items, line, [...(await repo.findCreditNotes(invoiceId, tx))]);
+    if (!left.billed) await returnRepo.closeOpenRequestsOfLine(tx, line.id, created.id, actor.id, input.except_request_id ?? undefined);
+  }
+  return { created, after: await repo.findPlain(tx, invoiceId) };
+};
+
+/** What a committed credit note changes outside its transaction: the dashboard cache, and the answer's shape. */
+export const presentCreditResult = async (organization_id: string, invoiceId: string, result: Awaited<ReturnType<typeof createCreditNoteIn>>) => {
   // 025 (research R7, FR-032): the branch's dashboard shows the credit note at its next read.
-  await invalidateDashboard(actor.organization_id, result.after.branch_id);
+  await invalidateDashboard(organization_id, result.after.branch_id);
   return {
     ...invoiceService.presentCreditNote(result.created),
     invoice: { id: invoiceId, status: result.after.status, patient_balance: invoiceService.moneyString(result.after.patient_balance), insurer_balance: invoiceService.moneyString(result.after.insurer_balance) },
   };
+};
+
+/** `POST /invoices/:id/credit-notes`. */
+export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor) => {
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const result = await repo.transaction((tx) => createCreditNoteIn(tx, invoiceId, input, actor, today));
+  return presentCreditResult(actor.organization_id, invoiceId, result);
 };
 
 /**

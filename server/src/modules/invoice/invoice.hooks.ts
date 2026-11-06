@@ -2,8 +2,8 @@
  * 022 research R4, R11: where billing reacts to other modules, registered on import (`invoice.routes.ts`):
  * - `onEncounterCompleted`: the visit's draft invoice, whose id joins the completion response;
  * - `onEncounterCancelled`: a cancelled (reopened) visit's draft is cancelled with the reason `visit cancelled`;
- * - `beforeProcedureSave` (R8, §21 Billing 5): cancelling a procedure that is billed on an issued invoice goes through with the
- *   warning `billing.credit_note_suggested`, so the visit can offer a credit note;
+ * - `guardProcedureChange` (v1.63.8, §12 rule 44, §21 Billing 5): changing a locked field of, or cancelling, a procedure that is billed on an issued invoice is
+ *   refused (409 `procedure.billed_locked`) until a credit note covers its line - the way out is a return request;
  * - the hub summary's `balance` (US5: billed, paid, credits, outstanding, insurer pending);
  * - the Today board's `invoice` card field: `{ id, status, patient_balance }` of the visit's live invoice, filled only
  *   for a caller who holds Invoices Read (the seam has no permission field, so the check lives here);
@@ -26,17 +26,16 @@ import { registerSummarySource } from '../patient/patient.summary';
 import { registerTodayCardField, type TodayAppointmentRef } from '../appointment/appointment.today';
 import * as permissionService from '../permission/permission.service';
 import * as invoiceService from './invoice.service';
+import * as returnService from './invoice.return';
 import { boardCategories } from '../encounter/encounter.visit-category';
 
 // 060 (MVP v1.60 §12 rule 40): the appointment module asks, through the seam, what a patient owes from earlier invoices.
 registerOwingLookup((arrival) => invoiceService.owingOnArrival(arrival));
 
 registerClinicalHooks({
-  beforeProcedureSave: async ({ existingProcedure, status }) => {
-    if (status !== 'cancelled' || !existingProcedure || existingProcedure.status === 'cancelled') return;
-    const line = await invoiceService.issuedLineOfProcedure(existingProcedure.id);
-    return line ? { warnings: ['billing.credit_note_suggested'] } : undefined;
-  },
+  // v1.63.8 (MVP §12 rule 44): a billed service is locked - a locked field or a cancel on a procedure that is on an issued invoice is refused inside the save's own
+  // transaction (replaces the v1.17 warning `billing.credit_note_suggested`); the way out is a return request.
+  guardProcedureChange: (ctx) => returnService.guardProcedureChange(ctx),
   // MVP v1.17 §12 rules 13 and 27: the draft when there is something to bill, otherwise the visit's no-charge reason — merged into the
   // completion response (`invoice_id` only when a live invoice stands for the visit).
   onEncounterCompleted: async ({ actor, encounter }) => (await invoiceService.draftOnCompletion(encounter.id, actor)) ?? undefined,
