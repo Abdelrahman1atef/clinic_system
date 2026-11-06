@@ -31,20 +31,22 @@ export default function SupportSessionBanner() {
   if (!session) return null;
   const left = new Date(session.ends_at).getTime() - now;
   return (
-    <Alert variant="warning" className="rounded-none">
-      <div className="flex flex-wrap items-center justify-between gap-ds-3">
-        <span>
-          {t('support_session.banner', {
-            operator: session.operator_name,
-            mode: t(`support_session.mode.${session.mode}`),
-            user: `${user?.first_name ?? ''} ${user?.last_name ?? ''}`.trim(),
-          })}{' '}
-          <strong>{t('support_session.time_left', { time: countdown(left) })}</strong>
-        </span>
-        <Button variant="secondary" size="sm" onClick={() => void logout()}>
-          {t('support_session.end')}
-        </Button>
-      </div>
-    </Alert>
+    <div data-app-chrome>
+      <Alert variant="warning" className="rounded-none">
+        <div className="flex flex-wrap items-center justify-between gap-ds-3">
+          <span>
+            {t('support_session.banner', {
+              operator: session.operator_name,
+              mode: t(`support_session.mode.${session.mode}`),
+              user: `${user?.first_name ?? ''} ${user?.last_name ?? ''}`.trim(),
+            })}{' '}
+            <strong>{t('support_session.time_left', { time: countdown(left) })}</strong>
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => void logout()}>
+            {t('support_session.end')}
+          </Button>
+        </div>
+      </Alert>
+    </div>
   );
 }

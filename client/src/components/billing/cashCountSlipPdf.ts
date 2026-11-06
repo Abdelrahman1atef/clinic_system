@@ -1,4 +1,5 @@
 import type { CashCount } from '../../api/cash-counts';
+import { recordReportEvent } from '../../api/report-events';
 import { localToday } from '../../utils/date';
 import { clockTime } from '../reports/format';
 import { loadOrganizationHeader, printPdf } from './reportHeaders';
@@ -17,11 +18,13 @@ export interface CashCountSlipInput {
 }
 
 /**
- * v1.63.13 (MVP §12 rule 47): prints the hand-over slip of a cash count (not about a patient, so no report event - like the collections slip).
+ * v1.63.13 (MVP §12 rule 47): prints the hand-over slip of a cash count (not about a patient). 062 (FR-052): the `cash_count_slip` event is
+ * recorded first (subject = the count), never blocking the print.
  * `@react-pdf/renderer` stays a lazy chunk: the report is imported only here, when someone prints.
  */
-export const printCashCountSlip = ({ count, currency, employeeNumber, organization, rtl, language, formatTime, t }: CashCountSlipInput): Promise<void> =>
-  printPdf(async () => {
+export const printCashCountSlip = ({ count, currency, employeeNumber, organization, rtl, language, formatTime, t }: CashCountSlipInput): Promise<void> => {
+  void recordReportEvent({ kind: 'cash_count_slip', subject_id: count.id, format: 'pdf' }).catch(() => undefined);
+  return printPdf(async () => {
     const [{ buildCashCountSlipBlob }, header] = await Promise.all([import('../../reports/CollectionsSlipReport'), loadOrganizationHeader(organization, t('reports.tax_number'))]);
     return buildCashCountSlipBlob({
       count,
@@ -35,3 +38,4 @@ export const printCashCountSlip = ({ count, currency, employeeNumber, organizati
       t,
     });
   });
+};

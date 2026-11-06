@@ -59,13 +59,15 @@ export default function TenantStatusBanner() {
   // 032 (MVP v1.27 §25 rules B3, B10): the Owner goes from the bar straight to *Choose a plan* or *Pay now*.
   const action = can('subscription', 'manage') ? (banner === 'trial' || banner === 'trial_ended' || banner === 'cancelled' ? 'choose_plan' : 'pay_now') : null;
   return (
-    <Alert variant={banner === 'suspended' ? 'warning' : banner === 'cancelled' || banner === 'trial_ended' ? 'error' : 'info'} className="rounded-none">
-      <span>{text}</span>
-      {action && (
-        <Link to="/admin/subscription" className="ms-ds-2 font-semibold underline">
-          {t(`tenant_banner.${action}`)}
-        </Link>
-      )}
-    </Alert>
+    <div data-app-chrome>
+      <Alert variant={banner === 'suspended' ? 'warning' : banner === 'cancelled' || banner === 'trial_ended' ? 'error' : 'info'} className="rounded-none">
+        <span>{text}</span>
+        {action && (
+          <Link to="/admin/subscription" className="ms-ds-2 font-semibold underline">
+            {t(`tenant_banner.${action}`)}
+          </Link>
+        )}
+      </Alert>
+    </div>
   );
 }

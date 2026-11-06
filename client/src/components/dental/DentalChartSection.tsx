@@ -446,7 +446,6 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
             patientId={patientId}
             encounterId={encounterId}
             fileName={`dental-chart-${patientId}.pdf`}
-            onPrint={() => window.print()}
             buildPdfBlob={async () => {
               // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
               const [{ buildChartReportBlob }, patient] = await Promise.all([import('../../reports/ChartReport'), patientsApi.get(patientId)]);

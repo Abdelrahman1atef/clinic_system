@@ -11,11 +11,20 @@ export const REPORT_KINDS = [
   'prescription',
   // v1.63.14 (MVP §29 VD9, VD10): the medical report, the review notice and the detailed doctor's report.
   'medical_report', 'review_notice', 'detailed_report',
+  // v1.63.16 (062 FR-052): the perio 3D model (GLB, about one patient) and the money slips and summary (about no patient: the cash summary, a collections slip, a cash count slip).
+  'perio_model', 'cash_summary', 'collections_slip', 'cash_count_slip',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** 025 (MVP v1.20 §15 rule 15): the one kind about no patient — a *Reports* tab printed as a PDF. */
 export const BUSINESS_REPORT = 'business_report' satisfies ReportKind;
+
+/**
+ * v1.63.16 (062 FR-052): the kinds about no patient - a printed *Reports* tab and the money documents of a branch's day. They need no `patient_id` and print as a PDF;
+ * the audit entry is a `report` print of the organisation (or of the named subject), never a patient's.
+ */
+export const NON_PATIENT_KINDS = ['business_report', 'cash_summary', 'collections_slip', 'cash_count_slip'] as const satisfies readonly ReportKind[];
+export const isNonPatientKind = (kind: string): boolean => (NON_PATIENT_KINDS as readonly string[]).includes(kind);
 
 /** 025: the *Reports* tabs that print as a business report (`report` of the event). */
 export const PRINTABLE_TABS = ['revenue', 'patients', 'appointments', 'outstanding'] as const;
@@ -31,7 +40,8 @@ export const PRINTABLE_TABS_BY_SCOPE: Readonly<Record<'all' | 'summary' | 'finan
   financial: ['revenue', 'outstanding'],
 };
 
-export const REPORT_FORMATS = ['pdf', 'png', 'svg'] as const;
+/** `glb` (v1.63.16): the perio 3D model. */
+export const REPORT_FORMATS = ['pdf', 'png', 'svg', 'glb'] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 /** US14 (FR-088) export surface. */
@@ -80,4 +90,9 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   medical_report: { resource: 'visit_documents', action: 'print' },
   review_notice: { resource: 'visit_documents', action: 'print' },
   detailed_report: { resource: 'encounters', action: 'read' },
+  // v1.63.16 (062 FR-052): the 3D model is the perio chart's; the cash summary and a collections slip need Payments Read (as the screens); a cash count slip needs Cash Counts Read.
+  perio_model: { resource: 'perio_chart', action: 'read' },
+  cash_summary: { resource: 'payments', action: 'read' },
+  collections_slip: { resource: 'payments', action: 'read' },
+  cash_count_slip: { resource: 'cash_counts', action: 'read' },
 };

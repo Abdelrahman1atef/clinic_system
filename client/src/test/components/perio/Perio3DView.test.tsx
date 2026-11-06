@@ -4,6 +4,11 @@ import { Perio3DView } from '../../../components/perio/Perio3DView';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { examDetail } from './fixtures';
+import * as reportEventsApi from '../../../api/report-events';
+import { saveBlob } from '../../../utils/download';
+
+vi.mock('../../../api/report-events');
+vi.mock('../../../utils/download', () => ({ saveBlob: vi.fn() }));
 
 /**
  * `three` is not installed for the tests' runtime path we care about here — the component lazy-imports it, so we
@@ -60,6 +65,8 @@ describe('<Perio3DView>', () => {
     await switchLanguage('en');
     disposeSpy.mockClear();
     exportParse.mockClear();
+    vi.mocked(saveBlob).mockClear();
+    vi.mocked(reportEventsApi.recordReportEvent).mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -91,5 +98,21 @@ describe('<Perio3DView>', () => {
     const button = screen.getByRole('button', { name: 'Download glTF model' });
     await import('@testing-library/user-event').then(({ default: userEvent }) => userEvent.click(button));
     await waitFor(() => expect(exportParse).toHaveBeenCalled());
+  });
+
+  // 062 (FR-052): the GLB download is recorded (audit print) before the file is saved, and never blocks it.
+  it('records the perio_model report event, then saves the GLB through saveBlob', async () => {
+    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
+      const el = originalCreateElement(tag);
+      if (tag === 'canvas') (el as HTMLCanvasElement).getContext = (() => ({})) as never;
+      return el;
+    });
+    const exam = examDetail();
+    renderPage(<Perio3DView exam={exam} />);
+    await waitFor(() => expect(screen.getByTestId('perio-3d-canvas')).toBeInTheDocument());
+    await import('@testing-library/user-event').then(({ default: userEvent }) => userEvent.click(screen.getByRole('button', { name: 'Download glTF model' })));
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), `perio-model-${exam.id}.glb`));
+    expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith({ kind: 'perio_model', patient_id: exam.patient_id, subject_id: exam.id, format: 'glb' });
+    expect(vi.mocked(reportEventsApi.recordReportEvent).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(saveBlob).mock.invocationCallOrder[0]);
   });
 });

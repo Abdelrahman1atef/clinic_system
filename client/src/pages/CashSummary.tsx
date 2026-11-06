@@ -5,9 +5,11 @@ import { Coins, Inbox, Printer } from 'lucide-react';
 import * as billingApi from '../api/billing';
 import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
+import { recordReportEvent } from '../api/report-events';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
+import { exportErrorMessage } from '../utils/exportError';
 import { formatMoney } from '../utils/money';
 import { loadOrganizationHeader, printPdf } from '../components/billing/reportHeaders';
 import { invoicePath, personName } from '../components/billing/status';
@@ -79,6 +81,8 @@ export default function CashSummary() {
     if (!data) return;
     setPrinting(true);
     try {
+      // 062 (FR-052): not about a patient - the event first, never blocking the print.
+      void recordReportEvent({ kind: 'cash_summary', format: 'pdf' }).catch(() => undefined);
       await printPdf(async () => {
         const [{ buildCashSummaryReportBlob }, organization] = await Promise.all([
           import('../reports/CashSummaryReport'),
@@ -86,8 +90,8 @@ export default function CashSummary() {
         ]);
         return buildCashSummaryReportBlob({ summary: data, organization, rtl, language: i18n.language, t });
       });
-    } catch {
-      setError(t('reports.menu.error'));
+    } catch (err) {
+      setError(exportErrorMessage(err, t));
     } finally {
       setPrinting(false);
     }

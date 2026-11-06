@@ -34,7 +34,7 @@ export default function AnnouncementBanner() {
 
   if (notices.length === 0) return null;
   return (
-    <div data-testid="announcement-banner">
+    <div data-testid="announcement-banner" data-app-chrome>
       {notices.map((notice) => (
         <div key={notice.id} data-testid={`announcement-notice-${notice.id}`}>
           <Alert variant="error" className="rounded-none">

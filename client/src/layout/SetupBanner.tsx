@@ -20,7 +20,7 @@ export default function SetupBanner() {
   if (!state || isSetupReady(state) || pathname === '/dashboard' || tenantBanner === 'suspended' || tenantBanner === 'cancelled') return null;
   const left = state.items.filter((item) => item.required && !item.done).length;
   return (
-    <div data-testid="setup-banner">
+    <div data-testid="setup-banner" data-app-chrome>
       <Alert variant="warning" className="rounded-none">
         <span>{t('setup.banner', { count: left })}</span>
         <Link to="/dashboard#setup" className="ms-ds-2 font-semibold underline">

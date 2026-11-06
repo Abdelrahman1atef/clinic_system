@@ -14,7 +14,7 @@ import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
-import { loadOrganizationHeader, patientHeaderOf, printPdf } from './reportHeaders';
+import { loadOrganizationHeader, patientHeaderOf } from './reportHeaders';
 import { buildPaymentTicketBlob } from './ticketPdf';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
@@ -249,7 +249,6 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
               encounterId={invoice.encounter?.id ?? null}
               fileName={`${saved.payment_number}.pdf`}
               buildPdfBlob={buildReceipt}
-              onPrint={() => void printPdf(buildReceipt).catch(() => undefined)}
             />
             <ReportMenu
               label={t('payment.print_ticket')}
@@ -259,7 +258,6 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
               encounterId={invoice.encounter?.id ?? null}
               fileName={`${saved.payment_number}-ticket.pdf`}
               buildPdfBlob={buildTicket}
-              onPrint={() => void printPdf(buildTicket).catch(() => undefined)}
             />
           </div>
         </div>

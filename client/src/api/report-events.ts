@@ -8,12 +8,14 @@ export type ReportKind =
   // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
   | 'prescription'
   // v1.63.14 (MVP §29 VD9): the visit documents' prints (Visit Documents Print; the detailed report needs Encounters Read).
-  | 'medical_report' | 'review_notice' | 'detailed_report';
-export type ReportFormat = 'pdf' | 'png' | 'svg';
+  | 'medical_report' | 'review_notice' | 'detailed_report'
+  // 062 (FR-052): the 3-D perio model download (patient-scoped, `glb`) and the cash documents (not patient-scoped, `pdf`).
+  | 'perio_model' | 'cash_summary' | 'collections_slip' | 'cash_count_slip';
+export type ReportFormat = 'pdf' | 'png' | 'svg' | 'glb';
 
 export interface ReportEventInput {
   kind: ReportKind;
-  /** Every kind but `business_report` (a printed *Reports* tab is about no patient). */
+  /** Every kind but `business_report`, `cash_summary`, `collections_slip` and `cash_count_slip` (about no patient). */
   patient_id?: string;
   subject_id?: string;
   format: ReportFormat;

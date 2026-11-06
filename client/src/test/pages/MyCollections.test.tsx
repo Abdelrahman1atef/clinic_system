@@ -10,11 +10,15 @@ import { adminUser, makeApiError } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 import { localToday } from '../../utils/date';
 import * as slip from '../../reports/CollectionsSlipReport';
+import * as reportEventsApi from '../../api/report-events';
+import { ApiError } from '../../api/client';
+import { printPdf } from '../../components/billing/reportHeaders';
 
 vi.mock('../../api/cash-counts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/cash-counts')>()),
   cashCountsApi: { position: vi.fn(), list: vi.fn(), get: vi.fn(), count: vi.fn(), review: vi.fn(), void: vi.fn() },
 }));
+vi.mock('../../api/report-events');
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), collections: vi.fn() }));
 // The slip itself is built by react-pdf in a lazy chunk; here only what the page hands it is checked.
 vi.mock('../../reports/CollectionsSlipReport', () => ({ buildCollectionsSlipBlob: vi.fn(async () => new Blob(['%PDF'])) }));
@@ -80,6 +84,8 @@ describe('<MyCollections>', () => {
     await switchLanguage('en');
     vi.mocked(billingApi.collections).mockReset().mockResolvedValue(data());
     vi.mocked(slip.buildCollectionsSlipBlob).mockClear();
+    vi.mocked(reportEventsApi.recordReportEvent).mockReset().mockResolvedValue(undefined);
+    vi.mocked(printPdf).mockClear();
   });
 
   it('opens on today in the active branch: title, totals, cash to hand over, by method and her rows', async () => {
@@ -124,6 +130,26 @@ describe('<MyCollections>', () => {
     expect(props.collections.payments.map((p) => p.id)).toEqual(['pay1', 'pay2', 'pay3']);
     expect(props.collections.cash_to_hand_over).toBe('35.00');
     expect(props.printedAt).toContain(localToday());
+  });
+
+  // 062 (FR-052): the slip is a business document - its print is recorded (no patient) before the print starts.
+  it('records the collections_slip report event before printing the slip', async () => {
+    const u = userEvent.setup();
+    render();
+    await screen.findByText('PAY-00001');
+    await u.click(screen.getByRole('button', { name: 'Print hand-over slip' }));
+    await waitFor(() => expect(printPdf).toHaveBeenCalledTimes(1));
+    expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith({ kind: 'collections_slip', format: 'pdf' });
+    expect(vi.mocked(reportEventsApi.recordReportEvent).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(printPdf).mock.invocationCallOrder[0]);
+  });
+
+  it('shows the error with its reference when the slip cannot be printed', async () => {
+    const u = userEvent.setup();
+    vi.mocked(printPdf).mockRejectedValueOnce(new ApiError(500, 'boom', {}, undefined, 'ref-slip'));
+    render();
+    await screen.findByText('PAY-00001');
+    await u.click(screen.getByRole('button', { name: 'Print hand-over slip' }));
+    expect(await screen.findByText(/Could not produce the report \(ref-slip\)/)).toBeInTheDocument();
   });
 
   it('changing the day reads again: an earlier From reads the period up to To', async () => {

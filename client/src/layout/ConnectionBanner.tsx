@@ -14,16 +14,20 @@ export default function ConnectionBanner() {
 
   if (!online) {
     return (
-      <Alert variant="warning" className="rounded-none">
-        {t('connection.offline')}
-      </Alert>
+      <div data-app-chrome>
+        <Alert variant="warning" className="rounded-none">
+          {t('connection.offline')}
+        </Alert>
+      </div>
     );
   }
   if (service === 'restarting') {
     return (
-      <Alert variant="warning" className="rounded-none">
-        {t('connection.restarting')}
-      </Alert>
+      <div data-app-chrome>
+        <Alert variant="warning" className="rounded-none">
+          {t('connection.restarting')}
+        </Alert>
+      </div>
     );
   }
   return null;

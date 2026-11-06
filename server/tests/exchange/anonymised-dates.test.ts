@@ -65,7 +65,9 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     expect(res.headers['content-disposition']).not.toContain(patientId);
     const identified = await exportOf('format=csv&parts=chart&anonymise=false');
     expect(identified.status).toBe(200);
-    expect(identified.headers['content-disposition']).toContain(patientId);
+    // v1.63.16 (062 FR-040): the identified file is named by the file number (never the patient's UUID), the parts and the day
+    expect(identified.headers['content-disposition']).toContain('clinical-export-P-ANON-1-chart-');
+    expect(identified.headers['content-disposition']).not.toContain(patientId);
   });
 
   it('two anonymised files of the same patient are shifted independently (a file cannot be matched against another by its dates)', async () => {

@@ -13,6 +13,7 @@
     "./test-kit": "./test-kit/arch-checks.ts",
     "./scripts/copy-ui-assets.mjs": "./scripts/copy-ui-assets.mjs",
     "./pow": "./src/pow.ts",
+    "./download": "./src/download.ts",
     "./styles/*": "./styles/*"
   },
   "scripts": {
