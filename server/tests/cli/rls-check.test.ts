@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client';
 import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL } from '../setup/env';
 import {
   APP_ROLE_CLOSED_TABLES,
+  bypassGrantProblems,
   canonicalTenantExpression,
   collectRlsProblems,
   grantProblems,
@@ -102,10 +103,26 @@ describe('grantProblems (C1-14)', () => {
     ...APP_ROLE_CLOSED_TABLES.map(closed),
     row('permissions', { insert: false, update: false, delete: false }),
     row('_prisma_migrations', { insert: false, update: false, delete: false }),
+    row('audit_logs', { update: false, delete: false }),
+    row('einvoice_documents', { delete: false }),
   ];
 
   it('accepts the privileges db-roles gives the application role', () => {
     expect(grantProblems(intended())).toEqual([]);
+  });
+
+  // Hardening (063 review item h): a signed e-invoice document is a tax record - read, insert and update its bookkeeping, never delete it.
+  it('refuses a DELETE grant on einvoice_documents that came back, and requires SELECT, INSERT and UPDATE there', () => {
+    const withDelete = intended().map((r) => (r.relname === 'einvoice_documents' ? { ...r, delete: true } : r));
+    expect(grantProblems(withDelete)).toEqual(['einvoice_documents: clinic_app holds DELETE (it may read, insert and update, never delete)']);
+    for (const lost of ['select', 'insert', 'update'] as const) {
+      const rows = intended().map((r) => (r.relname === 'einvoice_documents' ? { ...r, [lost]: false } : r));
+      expect(grantProblems(rows)).toEqual([`einvoice_documents: clinic_app lacks ${lost.toUpperCase()} (it must read, insert and update)`]);
+    }
+    expect(grantProblems(intended().map((r) => (r.relname === 'einvoice_documents' ? { ...r, delete: true } : r)), 'app_user')).toEqual([
+      'einvoice_documents: app_user holds DELETE (it may read, insert and update, never delete)',
+    ]);
+    expect(grantProblems(intended().filter((r) => r.relname !== 'einvoice_documents'))).toEqual([]); // a database without the table (not migrated that far)
   });
 
   it('refuses any privilege on a closed (platform-only or identities) table', () => {
@@ -121,6 +138,31 @@ describe('grantProblems (C1-14)', () => {
       '_prisma_migrations: the application role cannot read it',
       'permissions: the application role holds INSERT, DELETE (it may only read)',
     ]);
+  });
+
+  it('refuses UPDATE or DELETE on the audit trail (spec §17 rule 1) and not being able to read or append to it', () => {
+    for (const patch of [{ update: true }, { delete: true }, { update: true, delete: true }]) {
+      const rows = intended().map((r) => (r.relname === 'audit_logs' ? { ...r, ...patch } : r));
+      const held = Object.keys(patch).map((p) => p.toUpperCase()).join(', ');
+      expect(grantProblems(rows)).toEqual([`audit_logs: clinic_app holds ${held} (it may only read and append)`]);
+    }
+    const unreadable = intended().map((r) => (r.relname === 'audit_logs' ? { ...r, select: false } : r));
+    expect(grantProblems(unreadable)).toEqual(['audit_logs: clinic_app cannot read it']);
+    const unwritable = intended().map((r) => (r.relname === 'audit_logs' ? { ...r, insert: false } : r));
+    expect(grantProblems(unwritable)).toEqual(['audit_logs: clinic_app cannot append to it']);
+    // the message names the role the check was made for
+    expect(grantProblems(intended().map((r) => (r.relname === 'audit_logs' ? { ...r, delete: true } : r)), 'app_user')).toEqual(['audit_logs: app_user holds DELETE (it may only read and append)']);
+  });
+
+  it('holds clinic_bypass to the same rule on both audit trails, naming the role in the message', () => {
+    const trail = (relname: string, patch: Partial<PrivilegeRow> = {}): PrivilegeRow => row(relname, { update: false, delete: false, ...patch });
+    expect(bypassGrantProblems([trail('audit_logs'), trail('platform_audit_logs')])).toEqual([]);
+    expect(bypassGrantProblems([trail('audit_logs', { update: true }), trail('platform_audit_logs', { delete: true })])).toEqual([
+      'audit_logs: clinic_bypass holds UPDATE (it may only read and append)',
+      'platform_audit_logs: clinic_bypass holds DELETE (it may only read and append)',
+    ]);
+    expect(bypassGrantProblems([trail('platform_audit_logs', { insert: false })])).toEqual(['platform_audit_logs: clinic_bypass cannot append to it']);
+    expect(bypassGrantProblems([])).toEqual([]); // the role does not exist on this server: nothing to check
   });
 
   it('refuses TRUNCATE, REFERENCES or TRIGGER on any table (TRUNCATE would skip the audit log\'s immutability trigger)', () => {

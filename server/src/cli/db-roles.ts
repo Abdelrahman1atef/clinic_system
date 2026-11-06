@@ -72,6 +72,19 @@ export const PLATFORM_ONLY_TABLES = [
 ] as const;
 
 /**
+ * Spec §17 rule 1 (audit C1-14 follow-up): audit entries are written and read, never changed. The immutability trigger refuses an UPDATE or a
+ * DELETE, and the application role no longer holds either privilege, so a statement that reached the table through a different door (a changed
+ * trigger, a replica role) is still refused by the grants. No code in `src/` updates or deletes an audit row; the foreign keys' SET NULL actions
+ * run as the table owner, not as the application role, so they do not need the grants (and the trigger refuses them as before).
+ */
+export const APPEND_ONLY_TABLES = ['audit_logs'] as const;
+/**
+ * The audited cross-organisation role is held to the same rule on both audit trails (the clinic's and the operator's, spec §17 rule 8): both
+ * tables have immutability triggers, so no UPDATE or DELETE can succeed for any role today, nothing depends on these privileges, and no code in
+ * `src/` or `scripts/` updates or deletes a row of either. SELECT and INSERT stay.
+ */
+export const BYPASS_APPEND_ONLY_TABLES = ['audit_logs', 'platform_audit_logs'] as const;
+/**
  * 063 hardening (review item h): a signed e-invoice document is a tax record - the application role may read, insert and update its bookkeeping, never delete it
  * (a bug or an injection in the clinic realm cannot remove one). The clinic's own deletion (data lifecycle) removes them through the audited bypass client.
  */
@@ -108,6 +121,9 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     `DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
+    // The audit trail is append-only for the application role (spec §17 rule 1).
+    ...APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
+    ...BYPASS_APPEND_ONLY_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE UPDATE, DELETE ON TABLE public.${table} FROM clinic_bypass; END IF; END $$`),
   );
   return statements;
 };
