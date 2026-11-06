@@ -23,6 +23,9 @@ export const update = (id: string, data: Prisma.WaitlistEntryUncheckedUpdateInpu
 
 export const remove = (id: string) => prisma.waitlistEntry.delete({ where: { id } });
 
+/** Audit G12: "today" for the expiry is the clinic's day, not the UTC one. */
+export const findOrganizationTimezone = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } });
+
 /** Spec §8 rule 9: entries whose preferred date passed expire (lazy, on read). */
 export const expirePast = (branch_id: string, today: Date) =>
   prisma.waitlistEntry.updateMany({

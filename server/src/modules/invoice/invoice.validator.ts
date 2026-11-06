@@ -104,3 +104,36 @@ export const validateCreateCreditNote = [
   clinicMoney('patient_amount'),
   clinicMoney('insurer_amount'),
 ];
+
+// ---- v1.63.8 (spec §12 rule 44): the return request ---------------------------------------------------------------------------
+
+/** `POST /procedures/:procedureId/return-requests`: a reason (3-500), the kind, and for a part the stated amounts of a share. */
+export const validateRequestReturn = [
+  uuidParam('procedureId'),
+  reasonText('reason'),
+  body('kind').exists({ values: 'null' }).withMessage(msg('validation.required', 'kind')).bail().isIn(['whole', 'part']).withMessage(msg('validation.invalid_value', 'kind', { values: 'whole, part' })),
+  clinicMoney('patient_amount'),
+  clinicMoney('insurer_amount'),
+];
+
+/** `GET /return-requests`. */
+export const validateListReturns = [
+  query('status').optional({ values: 'null' }).isIn(['requested', 'approved', 'declined', 'withdrawn']).withMessage(msg('validation.invalid_value', 'status')),
+  optionalUuidQuery('procedure_id'),
+  query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
+  query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+];
+
+/** `POST /return-requests/:id/approve`: optional stated amounts (a part of a whole-line request, or less of a part request) and a note. */
+export const validateApproveReturn = [
+  uuidParam('id'),
+  clinicMoney('patient_amount'),
+  clinicMoney('insurer_amount'),
+  body('note').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'note')).bail().trim().isLength({ max: 500 }).withMessage(msg('validation.max_length', 'note', { max: 500 })),
+];
+
+/** `POST /return-requests/:id/decline`: a reason. */
+export const validateDeclineReturn = [uuidParam('id'), reasonText('reason')];
+
+/** `POST /return-requests/:id/withdraw`. */
+export const validateWithdrawReturn = [uuidParam('id')];

@@ -27,7 +27,6 @@ import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
-import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import { FollowUpCard } from '../components/encounters/FollowUpCard';
 import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
 import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
@@ -164,8 +163,6 @@ export default function Encounter() {
   // 021 US20: *Treatment finished* is saved on its own (no other draft is touched).
   const [caseBusy, setCaseBusy] = useState(false);
 
-  // 022 US7: *Create credit note* after a procedure of an issued invoice was cancelled — the invoice and the procedure are pre-chosen.
-  const [creditFor, setCreditFor] = useState<{ invoice: invoicesApi.Invoice; procedureId: string } | null>(null);
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   // 018 R4: the chart is inline — `chartVersion` reloads its teeth in place after a save that changes it.
   const [chartVersion, setChartVersion] = useState(0);
@@ -1286,6 +1283,7 @@ export default function Encounter() {
               completed={isCompleted}
               onOpenInvoice={(invoiceId) => navigate(invoicePath(invoiceId))}
               collection={encounter.status === 'cancelled' ? null : billingInfo}
+              onReturnRequested={() => setBillingVersion((v) => v + 1)}
             />
           </section>
 
@@ -1353,17 +1351,6 @@ export default function Encounter() {
           </section>
       </div>
 
-      <CreditNoteDialog
-        open={!!creditFor}
-        invoice={creditFor?.invoice ?? null}
-        procedureId={creditFor?.procedureId}
-        onClose={() => setCreditFor(null)}
-        onSaved={(note) => {
-          setCreditFor(null);
-          toast.show({ variant: 'success', message: t('creditNote.created', { number: note.credit_number }) });
-        }}
-      />
-
       {canWaive && (
         <NoChargeDialog
           open={noChargeOpen}
@@ -1396,15 +1383,6 @@ export default function Encounter() {
           setProcedureDialog({ open: false, item: null });
           setTreatTooth(null);
           goToStep('diagnosis');
-        }}
-        onCreateCreditNote={(procedureId) => {
-          void invoicesApi
-            .list({ encounter_id: encounter.id })
-            .then(async (page) => {
-              const live = page.items.find((i) => i.status !== 'cancelled' && i.status !== 'draft');
-              if (live) setCreditFor({ invoice: await invoicesApi.get(live.id), procedureId });
-            })
-            .catch(() => undefined);
         }}
         onClose={() => {
           setProcedureDialog({ open: false, item: null });

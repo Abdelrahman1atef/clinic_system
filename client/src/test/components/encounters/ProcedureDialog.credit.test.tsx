@@ -9,7 +9,7 @@ import * as providersApi from '../../../api/providers';
 import * as treatmentPlansApi from '../../../api/treatment-plans';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
-import { adminUser } from '../../mocks/api';
+import { adminUser, makeApiError } from '../../mocks/api';
 
 vi.mock('../../../api/dental');
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), addProcedure: vi.fn(), updateProcedure: vi.fn() }));
@@ -29,11 +29,15 @@ const procedure = {
   planned_procedure_id: null, notes: null, performed_at: '2026-10-02T09:00:00.000Z', dental: null,
 } as unknown as encountersApi.Procedure;
 
+const LOCKED =
+  'This service is on invoice INV-2026-00012, which has been issued, so it cannot be changed or cancelled. Request a return instead: a credit note takes the line back.';
+
 /**
- * 022 US7 (§21 Billing 5, contracts/ui.md *Procedure form*): cancelling a procedure of an issued invoice answers with
- * `billing.credit_note_suggested`; with Invoices Update the dialog offers *Create credit note*, otherwise it points to the accounts desk.
+ * v1.63.8 (MVP §12 rule 44): a service on an issued invoice is billed and locked. Cancelling it answers 409 `procedure.billed_locked`
+ * (the message names the invoice); the dialog shows that message and never offers a credit note - the way out is a return request
+ * from the visit's Services list. (It replaces the 022 prompt that followed the old `billing.credit_note_suggested` warning.)
  */
-describe('ProcedureDialog — credit-note prompt', () => {
+describe('ProcedureDialog - a billed service cannot be cancelled', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
@@ -41,9 +45,7 @@ describe('ProcedureDialog — credit-note prompt', () => {
     vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
     vi.mocked(dentalApi.getChart).mockReset().mockResolvedValue({ id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' });
     vi.mocked(dentalApi.listTeeth).mockReset().mockResolvedValue([]);
-    vi.mocked(encountersApi.updateProcedure)
-      .mockReset()
-      .mockResolvedValue({ ...procedure, status: 'cancelled', warnings: ['billing.credit_note_suggested'] } as encountersApi.Procedure);
+    vi.mocked(encountersApi.updateProcedure).mockReset().mockRejectedValue(makeApiError(409, LOCKED));
   });
 
   const cancel = async (u: ReturnType<typeof userEvent.setup>) => {
@@ -53,27 +55,20 @@ describe('ProcedureDialog — credit-note prompt', () => {
     return dialog;
   };
 
-  it('offers Create credit note with the procedure when the user may update invoices; it is the second click after confirming the cancel', async () => {
+  it.each([true, false])('a 409 billed_locked answer shows the server message and no credit-note offer (Invoices Update: %s)', async (update) => {
     const u = userEvent.setup();
     const onSaved = vi.fn();
-    const onCreateCreditNote = vi.fn();
-    renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={procedure} onClose={() => {}} onSaved={onSaved} onCreateCreditNote={onCreateCreditNote} />, { user: withInvoices(true) as typeof adminUser });
+    renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={procedure} onClose={() => {}} onSaved={onSaved} />, { user: withInvoices(update) as typeof adminUser });
     const dialog = await cancel(u);
-    expect(await within(dialog).findByTestId('procedure-warnings')).toHaveTextContent('credit note is needed');
-    await u.click(within(dialog).getByRole('button', { name: 'Create credit note' }));
-    expect(onCreateCreditNote).toHaveBeenCalledWith('proc1');
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: 'proc1', status: 'cancelled' }), expect.anything());
-  });
-
-  it('without Invoices Update it says to ask the accounts desk and offers no credit-note button', async () => {
-    const u = userEvent.setup();
-    renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={procedure} onClose={() => {}} onSaved={() => {}} onCreateCreditNote={() => {}} />, { user: withInvoices(false) as typeof adminUser });
-    const dialog = await cancel(u);
-    expect(await within(dialog).findByText(/ask the accounts desk/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(LOCKED)).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Create credit note' })).toBeNull();
+    expect(within(dialog).queryByText(/credit note is needed/)).toBeNull();
+    expect(within(dialog).queryByText(/ask the accounts desk/)).toBeNull();
+    expect(screen.queryByTestId('procedure-warnings')).toBeNull();
+    expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('a cancel without warnings closes straight away', async () => {
+  it('a cancel that is allowed closes straight away', async () => {
     const u = userEvent.setup();
     vi.mocked(encountersApi.updateProcedure).mockResolvedValue({ ...procedure, status: 'cancelled' } as encountersApi.Procedure);
     const onSaved = vi.fn();

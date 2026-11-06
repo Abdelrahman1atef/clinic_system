@@ -212,8 +212,8 @@ describe('billing: refunds and credit notes', () => {
     });
   });
 
-  describe('cancelling a procedure of an issued invoice (§21 Billing 5)', () => {
-    it('the save answers with billing.credit_note_suggested; a procedure credit note takes the line amounts, once', async () => {
+  describe('cancelling a procedure of an issued invoice (§21 Billing 5, 32-33)', () => {
+    it('the cancel is refused (billed_locked) until a procedure credit note covers the line; the note takes the line amounts, once; then the cancel goes through (v1.63.8, rule 44)', async () => {
       const patient = await newPatient();
       const visit = await startVisit(app, ctx.ownerToken, { patient_id: patient.id, chief_complaint: 'Pain' });
       const procedure = await post(ctx.ownerToken, `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '100.00' });
@@ -223,14 +223,18 @@ describe('billing: refunds and credit notes', () => {
 
       expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
       const cancelled = await request(app).put(`/api/v1/procedures/${procedure.body.data.id}`).set(bearer(ctx.ownerToken)).send({ status: 'cancelled' });
-      expect(cancelled.status).toBe(200);
-      expect(cancelled.body.data.warnings).toContain('billing.credit_note_suggested');
+      expect(cancelled.status).toBe(409);
+      expect(cancelled.body.message).toMatch(/INV-\d{4}-\d+/);
 
       const note = await credit(ctx.accountant.token, invoiceId, { reason: 'Procedure cancelled', procedure_id: procedure.body.data.id });
       expect(note.status).toBe(201);
       expect(note.body.data).toMatchObject({ procedure_id: procedure.body.data.id, patient_amount: '115.00', insurer_amount: '0.00', patient_tax: '15.00' });
       expect((await credit(ctx.accountant.token, invoiceId, { reason: 'Again', procedure_id: procedure.body.data.id })).status).toBe(409);
       expect((await credit(ctx.accountant.token, invoiceId, { reason: 'Unknown', procedure_id: '6f1d2c3b-0000-4000-8000-000000000000' })).status).toBe(422);
+      // the line is credited, so the procedure is no longer billed: its own save may cancel it, with no suggestion left
+      const after = await request(app).put(`/api/v1/procedures/${procedure.body.data.id}`).set(bearer(ctx.ownerToken)).send({ status: 'cancelled' });
+      expect(after.status).toBe(200);
+      expect(after.body.data.warnings ?? []).not.toContain('billing.credit_note_suggested');
     });
 
     it('a procedure that is on no issued invoice raises no suggestion (a draft is refreshed instead)', async () => {

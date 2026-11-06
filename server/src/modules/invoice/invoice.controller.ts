@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as invoiceService from './invoice.service';
 import * as creditService from './invoice.credit';
+import * as returnService from './invoice.return';
 import type { BillAs } from './invoice.constants';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
@@ -39,7 +40,7 @@ export const visitConsultation = async (req: Request, res: Response) =>
 
 /** 052 (MVP v1.50 §12 rule 35, *Collected by*): the visit's services and the invoices that bill them. */
 export const visitBilling = async (req: Request, res: Response) =>
-  successResponse(res, await invoiceService.visitBilling(req.params.encounterId as string, actorOf(req), scopeOf(req)));
+  successResponse(res, await returnService.visitBillingWithReturns(req.params.encounterId as string, actorOf(req), scopeOf(req)));
 
 /** Invoices Send (§20 (a)): the doctor's own visits; Owner and Admin any. */
 const sendScopeOf = (req: Request): invoiceService.SendScope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'own');
@@ -104,6 +105,51 @@ export const createPlanInvoice = async (req: Request, res: Response) =>
 export const getPlanInvoices = async (req: Request, res: Response) => successResponse(res, await invoiceService.planInvoices(req.params.id as string, actorOf(req), scopeOf(req)));
 
 export const createCreditNote = async (req: Request, res: Response) =>
-  createdResponse(res, await creditService.createCreditNote(req.params.id as string, req.body, actorOf(req)), 'messages.credit_note_created');
+  createdResponse(
+    res,
+    await creditService.createCreditNote(
+      req.params.id as string,
+      // only what the route validates: the line link and the whole-line flag are the return approval's (spec §12 rule 44), never a client's
+      { reason: req.body.reason, procedure_id: req.body.procedure_id, patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount },
+      actorOf(req)
+    ),
+    'messages.credit_note_created'
+  );
 
 export const listCreditNotes = async (req: Request, res: Response) => successResponse(res, await creditService.listCreditNotes(req.params.id as string, actorOf(req), scopeOf(req)));
+
+// ---- v1.63.8 (spec §12 rule 44): the return request ----------------------------------------------------------------------------
+
+/** Invoices Request return: `all` = any visit, `own` = the visits the user provides (§20 (a)). */
+const returnScopeOf = (req: Request): returnService.RequestScope => (resolvedPermission(req)?.scope === 'own' ? 'own' : 'all');
+
+export const requestReturn = async (req: Request, res: Response) =>
+  createdResponse(
+    res,
+    await returnService.requestReturn(
+      req.params.procedureId as string,
+      { reason: req.body.reason, kind: req.body.kind, patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount },
+      actorOf(req),
+      returnScopeOf(req),
+      requestMeta(req)
+    ),
+    'messages.return_requested'
+  );
+
+/** `GET /return-requests` (Invoices Update): the queue of the branches the approver works in. */
+export const listReturns = async (req: Request, res: Response) => successResponse(res, await returnService.list(queryOf<returnService.ListQuery>(req), actorOf(req), { approve: true }));
+
+/** `GET /return-requests/mine` (Invoices Request return): the requests the user made. */
+export const listMyReturns = async (req: Request, res: Response) => successResponse(res, await returnService.list(queryOf<returnService.ListQuery>(req), actorOf(req), { approve: false }));
+
+export const approveReturn = async (req: Request, res: Response) =>
+  successResponse(
+    res,
+    await returnService.approve(req.params.id as string, { patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount, note: req.body.note }, actorOf(req), requestMeta(req)),
+    'messages.return_approved'
+  );
+
+export const declineReturn = async (req: Request, res: Response) =>
+  successResponse(res, await returnService.decline(req.params.id as string, { reason: req.body.reason }, actorOf(req), requestMeta(req)), 'messages.return_declined');
+
+export const withdrawReturn = async (req: Request, res: Response) => successResponse(res, await returnService.withdraw(req.params.id as string, actorOf(req), requestMeta(req)), 'messages.return_withdrawn');
