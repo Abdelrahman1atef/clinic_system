@@ -3645,6 +3645,12 @@ DELETE /api/v1/invoice-items/:id                     # Remove item
 POST   /api/v1/invoices/:id/payments                 # Record payment
 GET    /api/v1/payments                              # List payments
 GET    /api/v1/payments/:id/ticket                   # v1.63.12 - the data of the 80 mm collection ticket of one payment (Payments Read, own scope as the payment) - rule 46
+GET    /api/v1/billing/cash-position                 # v1.63.13 - a cashier's expected cash since their last count (Cash Counts Read; (a) own) - rule 47
+POST   /api/v1/cash-counts                           # v1.63.13 - count a cashier's cash and record the hand-over (Cash Counts Record) - rule 47
+GET    /api/v1/cash-counts                           # v1.63.13 - the counts, `open=true` for unreviewed differences (Cash Counts Read; (a) own) - rule 47
+GET    /api/v1/cash-counts/:id                       # v1.63.13 - one count (Cash Counts Read) - rule 47
+POST   /api/v1/cash-counts/:id/review                # v1.63.13 - resolve a shortage or surplus: explained | accepted + note (Cash Counts Review) - rule 47
+POST   /api/v1/cash-counts/:id/void                  # v1.63.13 - void the latest count, reason mandatory (Cash Counts Void - Owner only) - rule 47
 POST   /api/v1/payments/:id/refund                   # Refund payment
 
 GET    /api/v1/patients/:id/balance                   # Patient financial summary
@@ -3782,7 +3788,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     issue date and collected by payment date, by day and by service, for encounters of that provider.
     *v1.20*: and for plan invoices of that provider's treatment plans (attribution, §15 *Reporting Amendment* rule 16).
 26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
-    pipeline (audited as `print`); *v1.63.11*: the statement's content is rule 45; *v1.63.12*: the collection ticket's is rule 46.
+    pipeline (audited as `print`); *v1.63.11*: the statement's content is rule 45; *v1.63.12*: the collection ticket's is rule 46; *v1.63.13*: the cash count's is rule 47.
 27. **No-charge visits** (*revised 2026-10-08, owner decision* — invoice numbers are taken only on issue and an issued
     e-invoice cannot be cancelled, so the system never prepares an invoice that has nothing to charge):
     - **Nothing billable**: the consultation fee (rule 14) is 0 and, after leaving out work already billed (rule 14:
@@ -4206,6 +4212,48 @@ rule 23).
     - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
       made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.
     - A read only: no schema, migration or grant; the only data it needs (ticket number, room, licence, tax number, discount and coverage figures, QR) is already stored.
+47. *v1.63.13* - **The cash count (custody check)** (owner's requirement of 2026-10-24: *every money detail is recorded under the user who collected it, so the accountant can count each person's custody and find any shortage*;
+    owner's go of 2026-11-05: schedule it after the ticket). Rules 25 and 37 already say **who collected** each payment and refund (`received_by`) and how much cash each person should hand over; what was missing is the
+    comparison with **the cash actually counted**. The total collected alone proves no shortage - only *expected cash* against *counted cash* does. A read of figures that already exist plus one new record; **no payment, refund, invoice or
+    credit note is created or changed by a count**.
+    - **Custody of a cashier in a branch** (`cashier` = any user who recorded payments: reception, doctor, assistant, accountant). Between two counts it is *Opening* (the float left by the previous live count of that cashier in that branch)
+      **+ cash received − cash refunded** by that cashier on invoices of that branch, taking the rows by the instant they were **recorded** (`created_at`, as rule 37 - never the back-dated `payment_date`) after the previous
+      count and up to this one. **Card, bank transfer, insurance and other methods are never custody**: they are shown for information and never enter the expected amount. A refund belongs to the user who recorded it (rule 37), so a cash
+      refund of another person's payment lowers the refunder's custody and never re-attributes the original payment; the expected amount may therefore be negative and is shown as it is.
+    - **The first count of a cashier in a branch is a baseline, not a comparison.** Before it nobody has said what the drawer held, so expecting "every cash payment ever collected" would report a false shortage on a clinic that has run for
+      months. A baseline **fixes the float and starts the chain**: it records the counted amount, the amount handed over and the float left, **no expected amount and no difference** (they are empty, never 0), it is shown as *Baseline* and
+      is never open, reviewed or counted as balanced. Only counts after it compare. Voiding the baseline (it is the latest) makes the next count a baseline again.
+    - **Insurer payments are never custody**: the system records an insurer payment only by bank transfer, cheque or other (§12 rule 22) - there is no cash method - so it never enters the expected cash. Cash that an insurer hands over at the
+      desk is outside this count until the owner decides to add a cash method for insurer payments (then it would count in the custody of the user who recorded it, like a cash patient payment).
+    - **A payment is never reversed or deleted** (rule 19): what undoes cash is a **refund row**, which belongs to the period in which it is **recorded** (`created_at`). A period that has been counted is **never recalculated** - its figures
+      are fixed at the count - so a refund of a payment from an earlier, counted period lowers the custody of the period it is recorded in.
+    - **`GET /billing/cash-position?cashier_id=&branch_id=`** (Cash Counts Read; defaults: the reader, the active branch; a branch outside the reader's set 404; under the (a) scope only the reader's own position, another person 403): opening, cash received, cash
+      refunded, **expected cash** (for a cashier with no previous live count: `baseline: true` and no expected amount), the non-cash totals by method for information, the previous count and the time the period began. Read-only, not audited.
+    - **Counting** - `POST /cash-counts` `{ cashier_id, branch_id, counted_amount, handed_over_amount, note? }` (Cash Counts Record): the counter counts the cash in the drawer and, in the same step, records how much of it is taken away (handed over
+      to the accountant or the safe; `0 <= handed_over_amount <= counted_amount`). The server fixes everything at that instant, in one transaction: whether it is a baseline (no previous live count: nothing is compared), the period (from the previous live count's time, `counted_at` = the server clock, never typed), the
+      opening, received and refunded cash, the **expected** amount, the **difference = counted − expected** (negative = *shortage*, positive = *surplus*, zero = *balanced*) and the **float = counted − handed over**, which is the **next count's
+      opening**. A payment of that cashier and a count are serialised (one lock per organisation, cashier and branch), so a row recorded while the count runs falls in this period or the next, never in neither or both. Amounts are validated in the
+      currency's digits (rule 36); `counted_amount` may be 0.
+    - **A count is never edited.** A baseline and a balanced count are final. A count with a difference is **open** until reviewed. A **voided** count can be neither reviewed nor voided again (409 `cash_count.voided`).
+    - **Review** - `POST /cash-counts/:id/review` `{ resolution: explained | accepted, note }` (Cash Counts Review; note 3-300 characters, mandatory): the reviewer states what became of a shortage or a surplus (*explained* - a cause was found,
+      for example a mistaken entry or a recount; *accepted* - the clinic accepts the difference). **The review records the decision, not money**: no ledger, payment or invoice row is created, a recovery from the cashier or a write-off happens outside
+      the system and is named in the note. A reviewer is **never the cashier or the counter** (403 `cash_count.reviewer_conflict`) - **except the Owner, who may review any count** (a small clinic with an Owner and a receptionist and no Admin would otherwise never be able to close a
+      difference; an Owner who collects cash or counts is covered the same way). *Pending the owner's answer to the planner's recommendation; if the owner decides otherwise only this sentence and the test change.* A baseline or balanced count cannot be reviewed (409).
+    - **Void** - `POST /cash-counts/:id/void` `{ reason }` (Cash Counts Void - Owner only; reason 3-300): only the **latest live count** of that cashier in that branch (an older one 409 `cash_count.not_latest`); it stays visible, marked voided, and the
+      period reopens (the count before it is the boundary again, so the next count covers both periods). It is how a miscounted entry is corrected: void, then count again.
+    - **Reads** - `GET /cash-counts` (Cash Counts Read; `cashier_id`, `branch_id`, `from`, `to`, `open=true` for the unreviewed ones; branches in scope, rule 35; under (a) only the reader's own) and `GET /cash-counts/:id`: every figure above, who counted, who
+      reviewed, the resolution and note, voided state. A cashier **sees their own counts and their result** - a shortage is never kept from the person it is recorded against.
+    - **Record** - one table `cash_counts` (forced row-level security, §19; added to the tenant export; no soft delete - a count is voided, never deleted): `organization_id`, `branch_id`, `cashier_id`, `counted_by`, `counted_at` (server clock),
+      `period_from` (the previous live count's `counted_at`, null for the baseline), `is_baseline`, `opening_amount`, `cash_received`, `cash_refunded`, `expected_amount`, `counted_amount`, `handed_over_amount`, `float_amount`, `difference`, `note`,
+      `resolution` (`explained` | `accepted`, null until reviewed), `resolved_by`, `resolved_at`, `resolution_note`, `voided_at`, `voided_by`, `void_reason`; money `numeric(13,3)` (rule 36). Checks: `handed_over_amount` between 0 and `counted_amount`;
+      `float_amount = counted_amount - handed_over_amount`; a baseline has no `opening_amount`, `cash_received`, `cash_refunded`, `expected_amount` or `difference` (all null) and every other count has all of them, with
+      `difference = counted_amount - expected_amount`; a resolution needs its reviewer, time and note and never exists on a baseline or a balanced count; a void needs its actor, time and reason.
+    - **Hand-over slip**: the existing slip of rule 37 prints from a count too, with *Counted*, *Expected*, *Difference*, *Handed over* and *Float left* and the signature blocks *Handed over by* / *Received by*.
+    - **Audit**: every count, review and void is recorded by its own service (rule 8 of §17) with the actor, the cashier, the branch and the amounts.
+    - **Where**: the cash summary's *By receiver* card (rule 25) gets **Count cash** on each person's row for Cash Counts Record holders (one click opens the position and the two amounts - no navigation); a *Cash counts* page under *Billing*
+      (`/billing/cash-counts`) lists counts with *Open differences* and holds the review dialog; *My collections* shows the reader's own latest counts.
+    - **Not built (limits of this feature)**: reconciling card, transfer or insurance money against the bank or the card terminal; counting by banknote denomination; several drawers for one cashier; **cash paid out of the drawer for clinic expenses** - until an
+      expense record exists, such a payment is recorded as **handed over** with the reason in the note; automatic reminders for an open difference; blocking the front desk when a count is missing (a count never blocks a payment).
 
 ---
 
@@ -5298,6 +5346,9 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | payments        | (patient_id, payment_date)                     | B-Tree (*v1.17*) |
 | payments        | (organization_id, payment_date)                | B-Tree (*v1.20* — revenue reports, §15) |
 | payments        | (organization_id, received_by, created_at)     | B-Tree (*v1.48* — own collections, §12 rule 37) |
+| cash_counts     | (organization_id, cashier_id, branch_id, counted_at) WHERE voided_at IS NULL | B-Tree (*v1.63.13* - the latest live count, the next opening, §12 rule 47) |
+| cash_counts     | (organization_id, branch_id, counted_at)       | B-Tree (*v1.63.13* - the list) |
+| cash_counts     | (organization_id) WHERE resolution IS NULL AND difference <> 0 AND voided_at IS NULL | B-Tree (*v1.63.13* - open differences) |
 | invoices        | (organization_id, issued_at)                   | B-Tree (*v1.20* — billed by issue day, §15) |
 | credit_notes    | (organization_id, created_at)                  | B-Tree (*v1.20*) |
 | einvoice_settings | (organization_id)                            | Unique (*v1.63*) |
@@ -5498,6 +5549,10 @@ migrations/
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Income *(v1.48)*  | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ✅          |
+| Cash counts *(v1.63.13)* | Read   | ✅ | ✅ | ✅ (a) | ✅ (a) | ✅ (a) | ✅ |
+| Cash counts *(v1.63.13)* | Record | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Cash counts *(v1.63.13)* | Review | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Cash counts *(v1.63.13)* | Void   | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Documents         | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Documents         | Upload | ✅     | ✅     | ✅      | ✅         | ✅            | ❌          |
 | Messages          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ❌          |
@@ -5971,6 +6026,20 @@ migrations/
 | 61 | *v1.63.12*: An invoice with no e-invoice QR (or no appointment, doctor licence or clinic licence) | No QR is printed and none invented; the missing lines are left out, never printed empty |
 | 62 | *v1.63.12*: A receptionist limited to her own collections asks for another cashier's ticket | 404 (rule 37); a doctor or assistant has no ticket at all |
 | 63 | *v1.63.12*: A refund is recorded | The same ticket headed *Refund* with the amount as money returned |
+| 64 | *v1.63.13*: The accountant counts a cashier's drawer for the first time, on a clinic that has collected cash for months | A **baseline**: the counted amount, the hand-over and the float are recorded and the chain starts; no expected amount and no difference, shown as *Baseline*, never open; it is not compared with every cash payment ever collected (§12 rule 47) |
+| 65 | *v1.63.13*: The cashier took card and transfer payments too | They are shown for information and never enter the expected cash |
+| 66 | *v1.63.13*: A payment is recorded while the count is saved | It falls in this period or the next, never both and never neither (one lock per organisation, cashier and branch) |
+| 67 | *v1.63.13*: A cash payment is back-dated | It counts in the period it was recorded in (`created_at`), as in *My collections* |
+| 68 | *v1.63.13*: A cashier refunded cash from another person's payment | The refund lowers the refunder's custody; the original payment stays with its collector; the expected cash may read negative |
+| 69 | *v1.63.13*: The count differs from the expected cash | A shortage or surplus is open until a reviewer other than the cashier and the counter records *explained* or *accepted* with a note; no money row is created |
+| 70 | *v1.63.13*: The cashier reviews their own shortage, or the counter does | 403 `cash_count.reviewer_conflict` - except the Owner, who may review any count (a clinic with an Owner and a receptionist and no Admin can still close a difference) |
+| 71 | *v1.63.13*: A balanced count is reviewed | 409; it is final |
+| 72 | *v1.63.13*: A count was miscounted | The Owner voids the latest count with a reason and counts again; an older one 409 `cash_count.not_latest`; the voided one stays visible |
+| 73 | *v1.63.13*: A reader limited to their own collections opens the counts | Only their own counts and results; another person's position 403, another's count 404 |
+| 74 | *v1.63.13*: A voided count is reviewed or voided again | 409 `cash_count.voided` |
+| 75 | *v1.63.13*: An insurer payment is recorded by a user whose cash is counted | It never enters the expected cash (the system has no cash method for insurer payments); the count is unchanged |
+| 76 | *v1.63.13*: A cash refund is recorded for a payment taken in a period that was already counted | The refund lowers the custody of the period it is recorded in; the counted period is never recalculated |
+| 77 | *v1.63.13*: The baseline is voided | The next count is a baseline again; a count after a non-baseline void compares with the count before it |
 
 ### Reporting (*v1.20*)
 
