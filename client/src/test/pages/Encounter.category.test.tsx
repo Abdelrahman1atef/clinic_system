@@ -5,6 +5,7 @@ import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
+import * as coverageApi from '../../api/coverage';
 import * as perioApi from '../../api/perio';
 import * as documentsApi from '../../api/documents';
 import * as dentalApi from '../../api/dental';
@@ -49,8 +50,9 @@ vi.mock('../../api/appointments', async (importOriginal) => {
 });
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
-  return { ...actual, appointments: vi.fn() };
+  return { ...actual, appointments: vi.fn(), get: vi.fn() };
 });
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn() }));
 vi.mock('../../api/intake', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/intake')>();
   const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
@@ -75,7 +77,7 @@ const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersAp
 
 const renderVisit = (user: typeof doctorUser = doctorUser) => renderPage(<Encounter />, { route: '/encounters/e1', path: '/encounters/:id', user });
 
-const strip = () => within(screen.getByTestId('patient-strip'));
+const visitCard = () => within(screen.getByRole('region', { name: 'This visit' }));
 const finished = () => screen.queryByRole('checkbox', { name: 'Treatment finished' });
 
 /**
@@ -90,6 +92,8 @@ describe('<Encounter> — visit category and Treatment finished', () => {
     vi.mocked(encountersApi.setCase).mockReset();
     vi.mocked(appointmentsApi.get).mockReset();
     vi.mocked(patientsApi.appointments).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
+    vi.mocked(patientsApi.get).mockReset().mockResolvedValue({ id: 'p1', photo_url: null } as never);
+    vi.mocked(coverageApi.get).mockReset().mockResolvedValue(null);
     vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
@@ -102,19 +106,22 @@ describe('<Encounter> — visit category and Treatment finished', () => {
     vi.mocked(intakeApi.getForEncounter).mockReset().mockResolvedValue(null);
   });
 
-  it('shows the category fixed on the visit next to the name in the strip', async () => {
+  // 064 (MVP v1.63.10 §9 rule 16): the category is in the visit card, labelled apart from the financial file type - no longer in the strip.
+  it('shows the category fixed on the visit in the visit card', async () => {
     renderVisit();
     await screen.findByText('Visit ENC-00001');
-    expect(strip().getByText('Follow-up')).toBeInTheDocument();
+    expect(visitCard().getByText('Follow-up')).toBeInTheDocument();
+    expect(screen.queryByTestId('patient-strip')).toBeNull();
   });
 
   it('says New consultation for a new consultation (in Arabic too)', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ visit_category: 'new_consultation' }));
     renderVisit();
     await screen.findByText('Visit ENC-00001');
-    expect(strip().getByText('New consultation')).toBeInTheDocument();
+    const card = visitCard();
+    expect(card.getByText('New consultation')).toBeInTheDocument();
     await switchLanguage('ar');
-    expect(await strip().findByText('استشارة جديدة')).toBeInTheDocument();
+    expect(await card.findByText('استشارة جديدة')).toBeInTheDocument();
     await switchLanguage('en');
   });
 
