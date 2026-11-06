@@ -20,6 +20,9 @@ import { intakeApi } from '../../api/intake';
 import { intake as intakeFixture, partialIntake } from '../components/intake/fixtures';
 
 vi.mock('../../api/dental');
+// 064: the visit's cards read the patient (photo) and the coverage with Patients Read - answered here so no test reaches the network.
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) }));
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
   return { ...actual, create: vi.fn(), list: vi.fn() };

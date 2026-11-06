@@ -809,6 +809,7 @@ erDiagram
 | billing_confirmed_at | Timestamp | Optional           | *v1.47* — the first save of the billing settings (§12 rule 12; §5 SR3) — no invoice is issued before it |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write). *v1.53* (owner 2026-10-30): a clinic is **created with it on** (console, sign-up, bootstrap and demo CLIs, dev seed); the clinics that existed were switched on once by migration; the Owner may turn it off |
+| services_need_record | Boolean | Default: false | *v1.63.10* (owner 2026-11-05, the clinic tester's notes) - **no service before the consultation is recorded**: a new service (§9 Procedure) is refused until the visit has a chief complaint, a sign or symptom and a diagnosis (§9 rule 31). **Off by default and for every clinic that exists** - it is a sibling of `services_need_diagnosis`, not an extension of it, because that one is on in every clinic (v1.53) and the owner asked for this rule to be off unless chosen; changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
 | follow_up_policy_confirmed_at | Timestamp | Optional | *v1.54* — the first save of the *Follow-up policy* card (window, follow-ups, follow-up fee — Administration → Billing settings, Owner); the *Finish setup* item `follow_up_policy` is done once it is set (it replaces `free_follow_ups`); the migration stamps the clinics that had chosen an allowance |
 | free_follow_ups    | SmallInt  | Optional, 1–20       | *v1.50* — follow-ups without a service allowed in the window of §9 rule 23 before the next visit is a new consultation; empty = no limit. New clinics are created with 1 (by the application — console provisioning, self-service sign-up, `bootstrap`, the demo clinic, the seed; no database default); clinics created before v1.50 keep it empty (the rule as before) and are offered the recommended *Finish setup* step `free_follow_ups` (SR1) (Organization Write) |
@@ -980,7 +981,7 @@ doctor who is also its Owner and Admin, and one receptionist.
 ```
 # v1.22: POST /api/v1/organizations is removed — organisations are created from the platform (§25)
 GET    /api/v1/organizations/:id                  # Get organization
-PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis; v1.50: + free_follow_ups, null clears)
+PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis; v1.50: + free_follow_ups, null clears; v1.63.10: + services_need_record)
 POST   /api/v1/organizations/:id/logo             # v1.16 — upload the logo (JPEG/PNG ≤ 2 MB; Organization Write)
 GET    /api/v1/organizations/:id/logo             # v1.16 — the logo image (any signed-in member)
 
@@ -2363,6 +2364,15 @@ Appointment → Completed
     read are left out. One section is shown at a time (kept in the address as `?panel=`; the former `complaint` and
     `findings` open *Diagnosis*); an open visit starts on *Diagnosis*, a finished one on *Summary*; switching keeps unsaved
     drafts. (The v1.33 fold of the earlier visits to two rows is gone since 2026-10-23: they are their own section.)
+    *v1.63.10* (feature 064, owner request 2026-11-02, clarified 2026-11-03) - **compact top and compact Diagnosis**: the patient card shows the patient's photo - or, without a readable one, the
+    figure of their gender (initials for other or unknown) - beside the name, file number, phone, age and gender, once; the visit card holds the date, provider, appointment, the consultation /
+    follow-up category (separate from the financial file type) and the visit's actions; the **financial file type** is the patient's recorded coverage (§7): *Cash*, *Discount* with its percentage (the
+    owner's "company discount agreement" is this existing type - no corporate payer, field or contract exists) or *Insurance* with its company and status, whose policy details (class, policy and member
+    number, expiry, copay, medicine copay) open read-only in one click and close in one (Patients Read only; a failed or forbidden read is never shown as Cash; a current coverage is not proof that the
+    visit was billed through insurance). Clinical alerts, active medication courses and the read-only notice stay. In *Diagnosis* the compact intake (rule 17: one reader and editor, the values with
+    their units and BMI, notes and recorder behind a disclosure) follows the cards; *Chief complaint*, *Signs and symptoms* and *Diagnosis* share one row on a wide screen and stack on a narrow one
+    (390 px, no horizontal overflow), and the clinical and examination notes follow below with the one *Save notes*. No business rule changes: unsaved drafts, the stale-write check (rule 29) and the
+    assistants' limits (rule 14) are as before.
     - **Visits**: every visit of the patient the reader may see (Encounters Read with its scope, §20 (a)) — this visit
       first, marked *This visit*, then the rest by date, 20 a page with *Show more*; each row opens its visit and, for
       Documents Upload holders on a visit that is not cancelled, offers *Add photo or X-ray* (file picker → the upload
@@ -2568,12 +2578,27 @@ Appointment → Completed
     the status the writer read: of two simultaneous moves one wins and the other answers 409. A treatment plan's transitions (present, accept,
     amend, cancel) check the status again inside the plan's lock, so an accept and a cancel at once cannot both succeed.
 
+31. *v1.63.10* (feature 064, owner decision 2026-11-05, the clinic tester's notes) - **No service before the consultation is recorded.** With `Organization.services_need_record` (§5) on, a **new**
+    procedure on a visit - one service, or one per tooth (rule 27), through `POST /encounters/:id/procedures`, which also carries the work done for a plan item - is refused (400
+    validation error, one field failure per missing part - fields `chief_complaint`, `signs_symptoms`, `diagnosis`, keys `errors.record_missing_complaint` / `_signs_symptoms` / `_diagnosis`) until the visit has all three: (a) a **chief complaint** that is not blank; (b) at
+    least one **sign or symptom** finding (§9 rule 14: kinds `symptom` and `sign`, not removed) - a routine visit with nothing to find records the seeded catalogue sign **No signs or symptoms**
+    (لا توجد علامات أو أعراض; `seed_key` `local:none-found`, bilingual, inserted once into every clinic's catalogue by the existing insert-only seeders, existing clinics included), chosen deliberately like any
+    sign, which then counts and shows in the record - there is no separate "none" field; (c) at least one **diagnosis** finding (kind `diagnosis`, not removed - a chronic condition is history and
+    does not count, as in rule 26). It is read as the visit stands when the service is saved, so a reopened visit is held to it too. It gates only the creation: an edit, a cancel, a revive and a
+    removal of a sign or symptom after the service exist are not refused by it, and services recorded before the setting was turned on stay. No other write is gated (the consultation fee, a check-in
+    invoice, prescriptions, documents, the plan's own items). There is **no override** for one visit: an emergency is the Owner turning the setting off. It is a separate setting from
+    `services_need_diagnosis` (rule 26): the two stack - with both on, a service needs the record **and** its link to a diagnosis. `GET /encounters/:id` carries `services_need_record` and
+    `missing_for_services` (the same three names, computed by the same function the write uses; empty when the setting is off or the visit is complete), so the *Services* section
+    shows *Add service* disabled with the missing parts listed and a one-click way to *Diagnosis*; the server stays the authority. Assistants record signs and symptoms only (rule 14) and add no
+    services. The setting is the Owner's, in *Clinic settings* beside *Services need a diagnosis* (Organization Write); a change is audited with the organisation's update. No grant, route or
+    permission is new, and nothing is migrated beyond one additive column.
+
 ### API Endpoints
 
 ```
 POST   /api/v1/encounters                          # Create encounter
 GET    /api/v1/encounters                           # List encounters
-GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26)
+GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26; v1.63.10: + services_need_record, missing_for_services — rule 31)
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter (v1.49: *Close visit*, on the page or the doctor's row)
 POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope or *v1.59* own scope on one's own visit; v1.44: appointment untouched — rule 25)
@@ -5667,6 +5692,13 @@ migrations/
 | 12 | *v1.61.1* — Two tabs (or two users) edit the same visit's notes, a finding, a procedure, a tooth, a plan or the intake | The second save, made on the older read, is refused (409) and keeps the first; the writer reloads (§9 rule 29) |
 | 13 | *v1.61.1* — Two staff add different allergies to one patient file at once | The second is refused (409); the first allergy is kept; the second writer reloads and adds theirs |
 | 14 | *v1.61.1* — Close and cancel a visit (or accept and cancel a plan) at the same moment | One wins; the other answers 409 and the record ends consistent with the winner |
+| 15 | *v1.63.10* — *Services need the consultation record* on; a service is added to a visit with no complaint, no sign or symptom or no diagnosis | 400 validation error naming each missing part (`chief_complaint`, `signs_symptoms`, `diagnosis`); nothing is saved (§9 rule 31) |
+| 16 | *v1.63.10* — The visit has a chronic-condition finding but no diagnosis | Not enough: a chronic condition is history; the service is refused for the missing diagnosis |
+| 17 | *v1.63.10* — A service on several teeth while the record is incomplete | All or nothing: refused, no procedure is saved |
+| 18 | *v1.63.10* — The last sign or symptom is removed after services were recorded | Allowed; the setting gates only a new service |
+| 19 | *v1.63.10* — The setting is turned on with older services on visits that have no complaint | They stay; only a new service is refused |
+| 20 | *v1.63.10* — Both *Services need a diagnosis* and *Services need the consultation record* are on | The record is checked first, then the service form asks for its diagnosis link (rule 26) |
+| 21 | *v1.63.10* — A routine visit with nothing to find | The doctor chooses the catalogue sign *No signs or symptoms*; it counts as the sign or symptom and shows in the record (§9 rule 31) |
 
 ### Dental Chart (*v1.9*)
 

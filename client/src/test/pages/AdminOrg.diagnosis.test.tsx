@@ -42,6 +42,18 @@ describe('<AdminOrg> — services need a diagnosis', () => {
     expect(await screen.findByRole('checkbox', { name: NAME })).toBeChecked();
   });
 
+  it('v1.63.10: the record setting is off by default, explains itself and turns on with the others (MVP §9 rule 31)', async () => {
+    vi.mocked(organizationsApi.get).mockResolvedValue(organization({ services_need_record: false }));
+    renderPage(<AdminOrg />, { route: '/admin/org', path: '/admin/org' });
+    const toggle = await screen.findByRole('checkbox', { name: 'Services need the consultation record' });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/choose “No signs or symptoms”/)).toBeInTheDocument();
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(organizationsApi.update).toHaveBeenCalledWith('org1', expect.objectContaining({ services_need_record: true })));
+    expect(await screen.findByRole('checkbox', { name: 'Services need the consultation record' })).toBeChecked();
+  });
+
   it('reads «الخدمات تحتاج إلى تشخيص» in Arabic', async () => {
     await switchLanguage('ar');
     renderPage(<AdminOrg />, { route: '/admin/org', path: '/admin/org' });

@@ -276,6 +276,8 @@ export const CLINICAL_CATALOG_SEED: readonly SeedEntry[] = Object.freeze([
   local('symptom', 'fever-reported', 'Fever', 'حمى', ['fever', 'temperature', 'high temperature', 'chills', 'حرارة', 'سخونة', 'ارتفاع الحرارة']),
 
   // ── Signs (found on examination) ──
+  // v1.63.10 (spec §9 rule 31): the explicit "nothing found" a routine visit records when the clinic requires a sign or symptom before any service - a deliberate choice, not a default.
+  local('sign', 'none-found', 'No signs or symptoms', 'لا توجد علامات أو أعراض', ['none', 'nothing found', 'no findings', 'no complaint', 'routine visit', 'check-up', 'cleaning', 'لا شيء', 'لا توجد شكوى', 'زيارة روتينية', 'فحص دوري', 'تنظيف']),
   local('sign', 'visible-cavity', 'Visible cavity', 'تجويف ظاهر في السن', ['cavitation', 'carious lesion', 'hole in tooth', 'cavity', 'حفرة', 'نخر ظاهر', 'ثقب في السن', 'تسوس ظاهر']),
   local('sign', 'tooth-mobility', 'Tooth mobility', 'حركة السن', ['mobile tooth', 'loose tooth', 'mobility grade', 'tooth movement', 'سن متحرك', 'درجة الحركة', 'تحرك السن']),
   local('sign', 'bleeding-on-probing', 'Bleeding on probing', 'نزف عند الجسّ', ['BOP', 'gingival bleeding', 'bleeding pocket', 'نزف عند السبر', 'نزف اللثة عند الفحص']),

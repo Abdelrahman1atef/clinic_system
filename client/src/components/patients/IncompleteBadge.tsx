@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Badge } from '../ui';
+import { isIncomplete } from './incomplete';
 
 export interface IncompleteBadgeProps {
   /** `details_incomplete` from the API when the caller already has it; else derived from the two fields. */
@@ -15,10 +16,7 @@ export interface IncompleteBadgeProps {
 export const IncompleteBadge = ({ patient, className }: IncompleteBadgeProps) => {
   const { t } = useTranslation();
   const hasFields = 'date_of_birth' in patient || 'gender' in patient;
-  // Live walk 2026-10-20: a caller carrying neither the flag nor the fields (a follow-up row's patient) knows nothing —
-  // unknown is not incomplete.
-  const incomplete = patient.details_incomplete ?? (hasFields && (!patient.date_of_birth || !patient.gender));
-  if (!incomplete) return null;
+  if (!isIncomplete(patient)) return null;
 
   const missing = hasFields
     ? [!patient.date_of_birth && t('add_patient.dob'), !patient.gender && t('add_patient.gender')].filter(Boolean).join(', ')
