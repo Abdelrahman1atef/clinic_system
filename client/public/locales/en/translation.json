@@ -3224,6 +3224,7 @@
       "born": "born {{date}}",
       "national_id": "ID {{value}}",
       "previous_file_number": "Previous file {{value}}",
+      "alerts": "Patient alerts",
       "no_show": "Repeated no-shows",
       "next_appointment": "Next: {{date}} {{time}} · {{provider}}",
       "perio": "Perio {{date}} · BOP {{bop}}",

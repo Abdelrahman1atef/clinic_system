@@ -3248,6 +3248,7 @@
       "born": "تاريخ الميلاد {{date}}",
       "national_id": "الهوية {{value}}",
       "previous_file_number": "الملف السابق {{value}}",
+      "alerts": "تنبيهات المريض",
       "no_show": "تكرار عدم الحضور",
       "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
       "perio": "دواعم السن {{date}} · النزف {{bop}}",
