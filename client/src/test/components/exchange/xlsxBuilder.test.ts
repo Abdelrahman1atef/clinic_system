@@ -10,12 +10,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * path so this test can exercise the row-mapping logic without the real dependency. The component under test
  * does not exist yet either — this suite is written first and is expected to fail to resolve/run until then.
  */
-const writeXlsxFile = vi.fn().mockResolvedValue(undefined);
-vi.mock('write-excel-file', () => ({ default: writeXlsxFile }));
+// write-excel-file 4 (SEC-11): the browser entry returns an object, the file is a blob saved by the app's own helper. The real library is exercised by xlsxReal.test.ts.
+const toBlob = vi.fn().mockResolvedValue(new Blob(['x']));
+const writeXlsxFile = vi.fn(() => ({ toBlob }));
+const saveBlob = vi.fn();
+vi.mock('write-excel-file/browser', () => ({ default: writeXlsxFile }));
+vi.mock('../../../utils/download', () => ({ saveBlob }));
 
 describe('clinical-exchange buildXlsx (XLSX from JSON rows)', () => {
   beforeEach(() => {
     writeXlsxFile.mockClear();
+    saveBlob.mockClear();
   });
 
   it('maps JSON rows into a header row + data rows and calls write-excel-file with a filename', async () => {
@@ -28,10 +33,10 @@ describe('clinical-exchange buildXlsx (XLSX from JSON rows)', () => {
     await buildXlsx(rows, 'chart-export.xlsx');
 
     expect(writeXlsxFile).toHaveBeenCalledTimes(1);
-    const [sheetRows, options] = writeXlsxFile.mock.calls[0];
+    const [sheetRows] = writeXlsxFile.mock.calls[0] as unknown as [unknown[]];
     // One header row + one row per data row.
     expect(sheetRows.length).toBe(rows.length + 1);
-    expect(options.fileName).toBe('chart-export.xlsx');
+    expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'chart-export.xlsx');
   });
 
   it('builds a header from the row keys, in order, without leaking internal fields such as ids', async () => {
@@ -40,7 +45,7 @@ describe('clinical-exchange buildXlsx (XLSX from JSON rows)', () => {
 
     await buildXlsx(rows, 'out.xlsx');
 
-    const [sheetRows] = writeXlsxFile.mock.calls[0];
+    const [sheetRows] = writeXlsxFile.mock.calls[0] as unknown as [{ value: unknown }[][]];
     const headerCells = sheetRows[0].map((c: { value: unknown }) => c.value);
     expect(headerCells).not.toContain('id');
     expect(headerCells).toEqual(expect.arrayContaining(['tooth', 'condition']));

@@ -35,6 +35,7 @@ const REVOKE_ALLOWED: Record<string, string> = {
 /** Files that call an export helper without a `catch` of their own: path -> who handles the failure instead. */
 const NO_CATCH_ALLOWED: Record<string, string> = {
   'components/documents/documents.ts': 'downloadDocument only saves the file; both callers (PatientDocumentsSection, DocumentViewer) catch and show the error',
+  'components/exchange/buildXlsx.ts': 'builds the workbook and saves it; both callers (ExportMenu, AdminClinicalExport) catch and show the error',
   'components/patient-import/template.ts': 'builds the template from the loaded columns; PatientImport wraps every call in saveTemplate (error toast)',
 };
 

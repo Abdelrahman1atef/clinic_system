@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock, type MockInstance } from 'vitest';
 import axios from 'axios';
 import api, { ApiError, SESSION_EXPIRED_EVENT, applySession, clearSession, expiryReason, refreshAccessToken, setTokenGetter } from '../../api/client';
 import { __resetConnectionForTests, getConnectionSnapshot } from '../../api/connection';
@@ -109,12 +109,12 @@ describe('silent refresh', () => {
       error.request = {};
       return error;
     };
-    let expired: ReturnType<typeof vi.fn>;
+    let expired: Mock<(event: Event) => void>; // vitest 5: a bare vi.fn() is no longer assignable to an event listener
     let seenTokens: string[];
 
     beforeEach(() => {
       __resetConnectionForTests();
-      expired = vi.fn();
+      expired = vi.fn<(event: Event) => void>();
       window.addEventListener(SESSION_EXPIRED_EVENT, expired);
       seenTokens = [];
       api.defaults.adapter = async (config: any) => {
