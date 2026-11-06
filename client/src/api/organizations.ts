@@ -23,6 +23,8 @@ export interface Organization {
   mfa_required_for_all?: boolean;
   /** 051 (MVP v1.49 §5, §9 rule 26): off by default; on, every new service is linked to a diagnosis of the patient. */
   services_need_diagnosis?: boolean;
+  /** v1.63.10 (MVP §5, §9 rule 31): off by default; on, no new service before the visit has a complaint, a sign or symptom and a diagnosis. */
+  services_need_record?: boolean;
   /**
    * 052 (MVP v1.50 §5, §9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
    * consultation; `null` = no limit (a clinic from before v1.50 until its Owner chooses).
@@ -54,7 +56,7 @@ export const update = async (
     Pick<
       Organization,
       'name' | 'name_ar' | 'email' | 'phone' | 'patient_number_prefix' | 'follow_up_window_days' | 'voice_dictation_enabled' | 'mfa_required_for_all'
-      | 'services_need_diagnosis' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size'
+      | 'services_need_diagnosis' | 'services_need_record' | 'free_follow_ups' | 'license_number' | 'prescription_paper_size'
     >
   >
 ): Promise<Organization> => (await api.put<Organization>(`/organizations/${id}`, input)).data;

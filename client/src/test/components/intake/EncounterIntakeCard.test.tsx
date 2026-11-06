@@ -26,11 +26,12 @@ const reader = { ...doctorUser, permissions: doctorUser.permissions.filter((p) =
 const onChange = vi.fn();
 
 /** The page holds the intake (it also feeds the summary); the card loads it and reports every change. */
-function Harness({ encounter }: { encounter: EncounterIntakeCardProps['encounter'] }) {
+function Harness({ encounter, compact }: { encounter: EncounterIntakeCardProps['encounter']; compact?: boolean }) {
   const [value, setValue] = useState<Intake | null>(null);
   return (
     <EncounterIntakeCard
       encounter={encounter}
+      compact={compact}
       intake={value}
       onChange={(next) => {
         onChange(next);
@@ -119,5 +120,39 @@ describe('<EncounterIntakeCard>', () => {
     renderCard();
     expect(await screen.findByRole('alert')).toHaveTextContent('The intake could not be loaded');
     expect(screen.queryByText('No intake recorded')).toBeNull();
+  });
+
+  // 064 (MVP v1.63.10 §9 rule 16): the visit's compact reading - the same loader and the same editor, the notes and recorder behind a disclosure.
+  describe('compact', () => {
+    it('reads the values compactly with one loader and one editor, and re-reads nothing when the disclosure opens', async () => {
+      const user = userEvent.setup();
+      vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intake());
+      renderPage(<Harness encounter={visit()} compact />, { user: doctorUser });
+      expect(await screen.findByText('120/80')).toBeInTheDocument();
+      expect(screen.getByText('Body-mass index').nextElementSibling).toHaveTextContent('25.2');
+      expect(screen.queryByText('Calm, no complaints')).toBeNull();
+      expect(screen.getAllByRole('button', { name: 'Edit intake' })).toHaveLength(1);
+
+      await user.click(screen.getByRole('button', { name: 'Show notes and details' }));
+      expect(screen.getByText('Calm, no complaints')).toBeInTheDocument();
+      expect(intakeApi.getForEncounter).toHaveBeenCalledTimes(1);
+    });
+
+    it('records through the same dialog and says none recorded without a disclosure', async () => {
+      const user = userEvent.setup();
+      renderPage(<Harness encounter={visit()} compact />, { user: doctorUser });
+      expect(await screen.findByText('No intake recorded')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show notes and details' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Record intake' }));
+      expect(await screen.findByRole('dialog', { name: 'Record intake' })).toBeInTheDocument();
+    });
+
+    it('stays read-only on a completed visit', async () => {
+      vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intake());
+      renderPage(<Harness encounter={visit('completed')} compact />, { user: doctorUser });
+      expect(await screen.findByText('120/80')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit intake' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Show notes and details' })).toBeInTheDocument();
+    });
   });
 });

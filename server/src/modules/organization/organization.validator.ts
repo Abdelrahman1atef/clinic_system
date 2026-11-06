@@ -43,6 +43,8 @@ const OPTIONAL_FIELDS = [
   body('voice_dictation_enabled').optional().isBoolean().withMessage(msg('validation.invalid_value', 'voice_dictation_enabled')).toBoolean(),
   // 051 (MVP v1.49 §5, §9 rule 26): services need a diagnosis — off by default, the Owner's choice.
   body('services_need_diagnosis').optional().isBoolean().withMessage(msg('validation.invalid_value', 'services_need_diagnosis')).toBoolean(),
+  // v1.63.10 (MVP §5, §9 rule 31): no service before the consultation is recorded - off by default.
+  body('services_need_record').optional().isBoolean().withMessage(msg('validation.invalid_value', 'services_need_record')).toBoolean(),
   // 053 (MVP v1.51 §5, §28 RX15): A5 by default, A4 when the clinic prints on A4.
   enumIn('prescription_paper_size', PRESCRIPTION_PAPER_SIZES),
 ];

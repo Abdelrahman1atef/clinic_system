@@ -520,6 +520,8 @@ model Organization {
   voice_dictation_enabled      Boolean            @default(false)
   /// 051 (MVP v1.49 §5, §9 rule 26): a new service must be linked to a diagnosis of the patient — Owner only, off by default.
   services_need_diagnosis      Boolean            @default(false)
+  /// v1.63.10 (spec §5, §9 rule 31): no service before the consultation is recorded - a sibling of services_need_diagnosis, off by default and for every clinic.
+  services_need_record Boolean @default(false)
   /// Spec §5 (v1.16): the follow-up window of §9 rule 23, 1–365 days (hand-written CHECK in the hub_cycle migration).
   follow_up_window_days        Int                @default(14) @db.SmallInt
   /// 052 (MVP v1.50 §5, §9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
