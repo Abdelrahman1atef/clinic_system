@@ -19,9 +19,28 @@ const footerZone = (pdf: ParsedPdf, pageNumber: number) => {
   return page.lines.filter((l) => l.y < 56);
 };
 
-/** The item that holds `needle` (a Latin needle as a substring, an Arabic one by its words' letters). */
-const findItem = (items: Item[], needle: string): Item | undefined =>
-  items.find((i) => (ARABIC_LETTER.test(needle) ? needle.split(/\s+/).filter(Boolean).every((w) => skeleton(i.str).includes(skeleton(w)) || false) : westernDigits(stripBidi(i.str)).toLowerCase().includes(needle.toLowerCase())));
+/**
+ * The item that holds `needle`: an Arabic needle when every one of its words is among the item's words (as letter sets, see text.ts), any other needle as a whole word or phrase
+ * ("Tooth" never matches inside "Tooth numbering").
+ */
+const findItem = (items: Item[], needle: string): Item | undefined => {
+  if (ARABIC_LETTER.test(needle)) {
+    const wanted = needle.split(/\s+/).filter(Boolean).map(skeleton);
+    return items.find((i) => {
+      const have = new Set(i.str.split(/[\s:،,؛;()/-]+/).filter(Boolean).map(skeleton));
+      return wanted.every((w) => have.has(w));
+    });
+  }
+  const wanted = westernDigits(stripBidi(needle)).toLowerCase();
+  const isWordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+  return items.find((i) => {
+    const text = westernDigits(stripBidi(i.str)).toLowerCase();
+    for (let at = text.indexOf(wanted); at !== -1; at = text.indexOf(wanted, at + 1)) {
+      if (!isWordChar(text[at - 1]) && !isWordChar(text[at + wanted.length])) return true;
+    }
+    return false;
+  });
+};
 
 export const checks: Record<string, Check> = {
   /** The text the document promises is on it. */
@@ -160,7 +179,10 @@ export const checks: Record<string, Check> = {
   shaping: (pdf) => {
     const out: string[] = [];
     if (!pdf.fonts.some((f) => /cairo/i.test(f))) out.push(`no Cairo font embedded (fonts: ${pdf.fonts.join(', ') || 'none'})`);
-    if (/[�\u0000]/.test(pdf.text)) out.push('a replacement or null glyph is in the text (a missing glyph, .notdef)');
+    if (pdf.text.includes(String.fromCharCode(0xfffd))) out.push('a replacement glyph (U+FFFD) is in the text: a missing glyph (.notdef)');
+    // a glyph the font file maps to no letter comes back as a control character (a lam-alef ligature as U+0007): the text cannot be copied, searched or read by a screen reader
+    const control = [...pdf.text].find((c) => c.charCodeAt(0) < 32 && c !== '\n' && c !== '\t' && c !== '\r');
+    if (control) out.push(`a glyph with no text mapping (U+${control.charCodeAt(0).toString(16).padStart(4, '0').toUpperCase()}) is in the text: the PDF text cannot be copied or searched`);
     if (/[ﭐ-﷿ﹰ-﻿]/.test(pdf.text)) out.push('unmapped Arabic presentation forms in the text (shaping did not map back to letters)');
     return out;
   },
@@ -174,6 +196,17 @@ export const checks: Record<string, Check> = {
     const key = text.match(/\b(?:visitDocumentReports|visitDocuments|prescriptions|intake|dental|reports|common|errors|timeline|hub|billing|invoice|payment|statement|cashCounts|collections|ticket|cashSummary|business|perio|chart|skin|nav|roles|messages|einvoice)\.[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*\b/);
     if (key) out.push(`untranslated key "${key[0]}" printed`);
     return out;
+  },
+
+  /**
+   * react-pdf with Cairo drops the space before the word في ("في", in) in right-to-left text: "موافقتك في" is drawn and read as one word. A word that ends in
+   * في and is not one of the few real ones is that glue.
+   */
+  spaces: (pdf) => {
+    const REAL = new Set(['إضافي', 'اضافي', 'كافي', 'ثقافي', 'وظيفي', 'عرفي', 'حرفي']);
+    const glued = new Set<string>();
+    for (const m of stripBidi(pdf.text).matchAll(/[ء-ْ]{3,}في(?![ء-ي])/g)) if (!REAL.has(m[0])) glued.add(m[0]);
+    return [...glued].slice(0, 6).map((w) => `the space before "في" was dropped: "${w}" is one word on the page`);
   },
 
   /** A date is never printed as raw ISO text. */

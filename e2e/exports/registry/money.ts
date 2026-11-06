@@ -1,4 +1,265 @@
-import type { ExportSpec } from '../lib/spec';
+import type { ExportSpec, Lang } from '../lib/spec';
+import { CLINIC, PRINTING_USER } from './common';
 
-/** money documents: what each export of this group promises. */
-export const registry: ExportSpec[] = [];
+/**
+ * The money documents (§12 rules 14-47, §15, §25 rule B18). The needles are the fixture's own values (`fixtures/money.ts`) written the way each report prints them: amounts
+ * through `formatMoney` / `formatPlainAmount` (Western digits in English, Arabic-Indic with the Arabic decimal mark in Arabic; the harness compares a digit run as written, so an
+ * Arabic needle is written in Arabic-Indic digits). Arabic words are picked among those pdf.js reads back whole: a handful of Cairo ligatures (seen, ha, ha-sad ...) come back
+ * dropped or as an ASCII sign, so a needle with one of them cannot be matched (reported to the planner as a harness limit, not a gap in the product).
+ */
+const num = (value: number, lang: Lang): string =>
+  new Intl.NumberFormat(lang === 'ar' ? 'ar-SA-u-nu-arab' : 'en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+const both = (en: string[], ar: string[]): Record<Lang, string[]> => ({ en, ar });
+
+const PATIENT_ID = 'P-00001';
+
+/** The patient-line and number needles every patient document carries. */
+const patient = { en: ['Sara Ali', PATIENT_ID], ar: ['سارة علي', PATIENT_ID] };
+
+const base = {
+  size: 'A4' as const,
+  direction: 'language' as const,
+  footer: 'full' as const,
+  clinic: CLINIC,
+  user: PRINTING_USER,
+  letterhead: true,
+};
+
+/** The totals block of the standard invoice, as printed. */
+const invoiceFigures = (lang: Lang) => [num(786.6, lang), num(760, lang), num(76, lang), num(102.6, lang), num(486.6, lang), num(40, lang)];
+
+const invoiceTable = {
+  name: 'invoice lines',
+  headers: {
+    en: ['Description', 'Qty', 'Unit price', 'Discount', 'Net', 'VAT'],
+    // the Arabic Net header is read back in two pieces by pdf.js and a two-word Arabic header cannot be located by the columns check: single words only
+    ar: ['الوصف', 'الكمية', 'الخصم', 'الضريبة'],
+  },
+};
+
+const einvoiceTable = {
+  name: 'e-invoice lines',
+  headers: {
+    en: ['Description', 'Qty', 'Unit price', 'Discount', 'Taxable', 'Total'],
+    ar: ['الوصف', 'الكمية', 'الخصم', 'Taxable', 'Total'],
+  },
+};
+
+const statementTable = {
+  name: 'statement rows',
+  // the figure columns (Billed, Paid ...) share their words with the Totals block above, so the order check uses the four columns only the table has
+  headers: {
+    en: ['No.', 'Date and time', 'Visit', 'Invoice and services'],
+    ar: ['الرقم', 'الزيارة'],
+  },
+};
+
+export const registry: ExportSpec[] = [
+  {
+    ...base,
+    id: 'invoice',
+    title: 'Invoice (§12, 022 R12; discounts FIN-05)',
+    required: {
+      en: [...patient.en, 'Invoice INV-2026-00042', 'New consultation', 'Composite filling', 'Scaling and polishing', 'Partially paid', ...invoiceFigures('en'), 'Discount', '16'],
+      ar: [...patient.ar, 'فاتورة INV-2026-00042', 'استشارة جديدة', 'Composite filling', 'Scaling and polishing', ...invoiceFigures('ar'), 'الخصم', '16'],
+    },
+    identifiers: ['INV-2026-00042', PATIENT_ID],
+    samples: {
+      en: [{ text: 'Composite filling', side: 'left' }],
+      ar: [{ text: 'استشارة جديدة', side: 'right' }],
+    },
+    tables: [invoiceTable],
+    forbidden: ['Scan to verify'],
+  },
+  {
+    ...base,
+    id: 'invoice-einvoice',
+    title: 'Clinic e-invoice with the Phase 2 QR (063)',
+    // the title and the statements of an e-invoice print in both languages whatever the language of the document
+    required: {
+      en: [...patient.en, 'Simplified Tax Invoice', 'فاتورة ضريبية مبسطة', 'Seller', 'البائع', 'Smile Clinic', 'عيادة الابتسامة', '300012345600003', '1234', 'King Fahd Road', 'Scan to verify the e-invoice', 'VAT by rate', ...invoiceFigures('en').slice(0, 1), num(684, 'en'), num(102.6, 'en')],
+      ar: [...patient.ar, 'Simplified Tax Invoice', 'فاتورة ضريبية مبسطة', 'Seller', 'البائع', 'Smile Clinic', 'عيادة الابتسامة', '300012345600003', '1234', 'King Fahd Road', 'Scan to verify the e-invoice', 'VAT by rate', ...invoiceFigures('ar').slice(0, 1), num(684, 'ar'), num(102.6, 'ar')],
+    },
+    identifiers: ['INV-2026-00042', PATIENT_ID, '300012345600003'],
+    samples: {
+      en: [{ text: 'Composite filling', side: 'left' }],
+      ar: [{ text: 'Composite filling', side: 'right' }],
+    },
+    tables: [einvoiceTable],
+  },
+  {
+    ...base,
+    id: 'receipt',
+    title: 'Payment receipt, reprint (022 R12; FR-011)',
+    pages: 1,
+    // 300.00 is what the patient paid; 486.60 is what they owed right after that payment (the invoice has had a second payment since: its live balance is 386.60);
+    // the cashier is Rana Nader (the payment row carries received_by_user)
+    required: {
+      en: [...patient.en, 'Payment receipt', 'PAY-00007', 'INV-2026-00042', 'Card', 'AUTH-4821', num(300, 'en'), 'Balance on the invoice', num(486.6, 'en'), 'Rana Nader'],
+      ar: [...patient.ar, 'إيصال دفع', 'PAY-00007', 'INV-2026-00042', 'بطاقة', 'AUTH-4821', num(300, 'ar'), 'رصيد الفاتورة', num(486.6, 'ar'), 'رنا نادر'],
+    },
+    identifiers: ['PAY-00007', 'INV-2026-00042', 'AUTH-4821', PATIENT_ID],
+    samples: { en: [{ text: 'Receipt number', side: 'left' }], ar: [{ text: 'رقم الإيصال', side: 'right' }] },
+    // the forbidden check compares against the document's text with its digits turned Western, so the Arabic needle is written the same way
+    forbidden: ['386.60', '386٫60'],
+  },
+  {
+    ...base,
+    id: 'credit-note',
+    title: 'Credit note (022 R12; FR-012)',
+    pages: 1,
+    // the note's own issue date: 5 November 2026 (created_at)
+    required: {
+      en: [...patient.en, 'Credit note', 'CN-2026-00003', 'INV-2026-00042', 'Service not performed', num(115, 'en'), num(15, 'en'), '5 November 2026'],
+      ar: [...patient.ar, 'إشعار دائن', 'CN-2026-00003', 'INV-2026-00042', 'Service not performed', 'حصة المريض', num(115, 'ar'), num(15, 'ar'), '٥ نوفمبر ٢٠٢٦'],
+    },
+    identifiers: ['CN-2026-00003', 'INV-2026-00042', PATIENT_ID],
+    samples: { en: [{ text: 'Credit note number', side: 'left' }], ar: [{ text: 'رقم الإشعار الدائن', side: 'right' }] },
+  },
+  {
+    ...base,
+    id: 'statement',
+    title: 'Account statement, long, all providers (§12 rule 45; FR-013)',
+    // 5 November 2026 = generated_at: the statement states the day its balances stand on
+    required: {
+      en: [...patient.en, 'Account statement', 'Table 1', 'Dr Khaled Harbi', 'Table 2', 'Dr Mona Saad', 'Not linked to a doctor', 'INV-2026-00001', 'INV-2026-00040', 'CN-2026-00009', 'Received by', '237.00', '5 November 2026'],
+      ar: [...patient.ar, 'كشف حساب', 'الجدول', 'د. خالد الحربي', 'غير مرتبط بطبيب', 'INV-2026-00001', 'INV-2026-00040', 'CN-2026-00009', '٢٣٧٫٠٠', '٥ نوفمبر ٢٠٢٦'],
+    },
+    identifiers: ['INV-2026-00001', 'INV-2026-00040', 'ENC-00001', 'PAY-00001', PATIENT_ID],
+    samples: { en: [{ text: 'Table 1', side: 'left' }], ar: [{ text: 'د. خالد الحربي', side: 'right' }] },
+    tables: [statementTable],
+    allowShortLastPage: true,
+  },
+  {
+    ...base,
+    id: 'statement-summary',
+    title: "Account statement, the doctor's summary scope (§12 rule 45)",
+    required: {
+      en: [...patient.en, 'Account statement', 'Table 1', 'Dr Khaled Harbi', 'INV-2026-00001', 'INV-2026-00012', '237.00', '5 November 2026'],
+      ar: [...patient.ar, 'كشف حساب', 'الجدول', 'د. خالد الحربي', 'INV-2026-00001', 'INV-2026-00012', '٢٣٧٫٠٠', '٥ نوفمبر ٢٠٢٦'],
+    },
+    identifiers: ['INV-2026-00001', 'INV-2026-00012', 'ENC-00001', PATIENT_ID],
+    samples: { en: [{ text: 'Table 1', side: 'left' }], ar: [{ text: 'د. خالد الحربي', side: 'right' }] },
+    tables: [statementTable],
+    // a doctor's copy shows no payments, no credit notes, no Paid / Credits columns and no other doctor's table
+    forbidden: ['PAY-', 'CN-2026', 'Mona Saad', 'Credits'],
+    allowShortLastPage: true,
+  },
+  {
+    ...base,
+    id: 'cash-summary',
+    title: 'Cash summary (§12, 022 US9; FR-014)',
+    // the receivers are Rana Nader / رنا نادر and Omar Khalid / عمر خالد: the Arabic summary names them in Arabic
+    required: {
+      en: ['Cash summary', 'Rana Nader', 'Omar Khalid', num(800, 'en'), num(100, 'en'), 'By receiver', 'By payment method', 'Bank transfer'],
+      ar: ['ملخص الصندوق', 'رنا نادر', 'عمر خالد', num(800, 'ar'), num(100, 'ar'), 'حسب المستلم', 'تحويل بنكي'],
+    },
+    samples: { en: [{ text: 'By receiver', side: 'left' }], ar: [{ text: 'حسب المستلم', side: 'right' }] },
+  },
+  {
+    ...base,
+    id: 'collections-slip',
+    title: 'Collections hand-over slip (§12 rule 37)',
+    pages: 1,
+    required: {
+      en: ['Cash hand-over slip', 'Rana Nader', 'E-204', 'Downtown', 'Handed over by', 'Received by', 'Signature', 'PAY-00001', 'PAY-00004', 'Omar Zaki', num(450, 'en'), num(300, 'en')],
+      ar: ['رنا نادر', 'E-204', 'وسط المدينة', 'التوقيع', 'PAY-00001', 'PAY-00004', 'عمر زكي', num(450, 'ar'), num(300, 'ar')],
+    },
+    identifiers: ['PAY-00001', 'PAY-00004', 'INV-2026-00042', 'E-204'],
+    samples: { en: [{ text: 'Collected by', side: 'left' }], ar: [{ text: 'المحصِّل', side: 'right' }] },
+    tables: [{ name: 'payments and refunds', headers: { en: ['Recorded at', 'Patient', 'Amount'], ar: ['المريض', 'المبلغ'] } }],
+  },
+  {
+    ...base,
+    id: 'cash-count-slip',
+    title: 'Cash-count hand-over slip, a shortage (§12 rule 47)',
+    pages: 1,
+    required: {
+      en: ['Cash hand-over slip', 'Rana Nader', 'Dina Doctor', 'E-204', 'Downtown', 'Expected cash', num(500, 'en'), 'Counted cash', num(485, 'en'), 'Shortage', num(15, 'en'), num(400, 'en'), num(85, 'en'), 'Short at close', 'Handed over by', 'Received by'],
+      ar: ['رنا نادر', 'دينا', 'E-204', 'وسط المدينة', 'النقد المتوقّع', num(500, 'ar'), 'النقد المعدود', num(485, 'ar'), 'عجز', num(15, 'ar'), num(400, 'ar'), num(85, 'ar'), 'Short at close'],
+    },
+    identifiers: ['E-204'],
+    samples: { en: [{ text: 'Counted cash', side: 'left' }], ar: [{ text: 'النقد المعدود', side: 'right' }] },
+  },
+  {
+    ...base,
+    id: 'cash-count-slip-baseline',
+    title: 'Cash-count hand-over slip, the first count (a baseline)',
+    pages: 1,
+    required: {
+      en: ['Cash hand-over slip', 'Rana Nader', 'Baseline', 'Counted cash', num(200, 'en'), num(50, 'en'), num(150, 'en'), 'Handed over by', 'Received by'],
+      ar: ['رنا نادر', 'جرد أول', 'النقد المعدود', num(200, 'ar'), num(50, 'ar'), num(150, 'ar')],
+    },
+    identifiers: ['E-204'],
+    samples: { en: [{ text: 'Counted cash', side: 'left' }], ar: [{ text: 'النقد المعدود', side: 'right' }] },
+    // a baseline compares nothing
+    forbidden: ['Expected cash', 'Shortage', 'Surplus'],
+  },
+  {
+    ...base,
+    id: 'ticket',
+    title: '80 mm collection ticket (§12 rule 46)',
+    size: 'ticket',
+    footer: 'short',
+    pages: 1,
+    // the title and the not-a-tax-invoice line are printed in both languages whatever the interface language; every other label follows it
+    required: {
+      en: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'Licence no.', 'Sara Ali', 'Khaled Harbi', 'Rana Nader', 'Room 2', num(300, 'en'), num(786.6, 'en'), num(486.6, 'en'), '10%', 'Scan to verify the e-invoice'],
+      ar: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'سارة علي', 'خالد الحربي', 'Room 2', 'حصة المريض', num(300, 'ar'), num(786.6, 'ar'), num(486.6, 'ar'), '١٠%', 'Scan to verify the e-invoice'],
+    },
+    identifiers: ['PAY-00007', 'INV-2026-00042', PATIENT_ID, 'DR-5521', 'LIC-77', 'AUTH-4821', 'E-204'],
+    samples: { en: [{ text: 'Remaining', side: 'left' }], ar: [{ text: 'المتبقي', side: 'right' }] },
+  },
+  {
+    ...base,
+    id: 'platform-invoice',
+    title: "The platform's tax invoice to a clinic, in US dollars (§25 rule B18; FR-014)",
+    // the issuer is the platform: it has no clinic letterhead; the buyer is the clinic
+    clinic: { en: 'Clinic Platform Co.', ar: 'شركة منصة العيادة' },
+    user: undefined,
+    letterhead: false,
+    required: {
+      en: ['Simplified tax invoice', 'PINV-2026-00012', 'Clinic Platform Co.', 'Smile Clinic', '300098765400003', '300012345600003', 'Clinic plan - monthly', 'US$299.00', 'US$44.85', 'US$343.85', 'E-invoice QR code'],
+      ar: ['فاتورة ضريبية مبسطة', 'PINV-2026-00012', 'عيادة الابتسامة', '300098765400003', '300012345600003', 'باقة العيادة', num(299, 'ar'), num(44.85, 'ar'), num(343.85, 'ar')],
+    },
+    identifiers: ['PINV-2026-00012', '300098765400003', '300012345600003'],
+    samples: { en: [{ text: 'Seller', side: 'left' }], ar: [{ text: 'البائع', side: 'right' }] },
+    tables: [
+      {
+        name: 'invoice lines',
+        headers: { en: ['Description', 'Quantity', 'Unit price', 'Amount'], ar: ['الوصف', 'الكمية', 'المبلغ'] },
+      },
+    ],
+  },
+  {
+    ...base,
+    id: 'business-report-revenue',
+    title: 'Business report: revenue (§15 rule 15)',
+    required: {
+      en: ['Revenue report', 'Report details', '1–3 Oct 2026', 'All branches', 'Billed and collected', 'By doctor', 'Sara Ali', 'Omar Hasan', 'By service', 'Composite filling', 'Night guard', 'By payment method', num(212.5, 'en')],
+      ar: ['تقرير الإيرادات', 'تفاصيل التقرير', '٣–١ أكتوبر ٢٠٢٦', 'حسب الطبيب', 'سارة علي', 'Omar Hasan', 'ترميمي', 'Night guard', 'حسب طريقة الدفع', num(212.5, 'ar')],
+    },
+    samples: { en: [{ text: 'By doctor', side: 'left' }], ar: [{ text: 'حسب الطبيب', side: 'right' }] },
+    tables: [
+      { name: 'by doctor', headers: { en: ['Provider', 'Visits', 'Per visit'], ar: ['الزيارات'] } },
+      { name: 'by service', headers: { en: ['Item', 'Category', 'Quantity', 'Amount', 'Share'], ar: ['البند', 'الفئة', 'الكمية', 'المبلغ', 'الحصة'] } },
+    ],
+    allowShortLastPage: true,
+  },
+  {
+    ...base,
+    id: 'business-report-patients',
+    title: 'Business report: patients (§15 rule 15)',
+    required: {
+      en: ['Patients report', 'Report details', '1–3 Oct 2026', 'All branches', 'New and returning patients', 'Where patients come from', 'Social media', 'Referral', 'Not recorded', '26.7%'],
+      ar: ['تقرير المرضى', 'تفاصيل التقرير', '٣–١ أكتوبر ٢٠٢٦', 'وسائل التواصل الاجتماعي', 'حضور مباشر', 'إحالة', 'المصدر', '٢٦٫٧٪'],
+    },
+    samples: { en: [{ text: 'Report details', side: 'left' }], ar: [{ text: 'تفاصيل التقرير', side: 'right' }] },
+    tables: [{ name: 'acquisition', headers: { en: ['Source', 'Registered', 'Share'], ar: ['المصدر', 'المسجّلون', 'الحصة'] } }],
+  },
+];
+
+
+
+
+
