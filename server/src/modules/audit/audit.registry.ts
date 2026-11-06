@@ -78,7 +78,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     // Audit 2026-10-19 (A3-3, spec §17): the hub reads the patient through `/summary` (the record plus its clinical
     // parts), so opening a patient's file is recorded like `GET /patients/:id`.
     // 053 (MVP v1.51 §28): the patient's prescriptions list is a read of the patient too.
-    readSubs: ['balance', 'outstanding', 'credit-notes', 'summary', 'skin', 'prescriptions'],
+    readSubs: ['balance', 'outstanding', 'credit-notes', 'statement', 'summary', 'skin', 'prescriptions'],
     // 038 (MVP v1.34 §27.4): POST /:id/lesions and /:id/photo-consents create a dermatology lesion / photo consent;
     // GET /:id/skin (the skin record) is a read of the patient.
     nested: { lesions: 'derm-lesions', 'photo-consents': 'derm-photo-consents' },

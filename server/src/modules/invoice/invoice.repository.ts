@@ -553,6 +553,42 @@ export const findOutstanding = (patient_id: string, organization_id: string, own
     orderBy: [{ invoice_date: 'asc' }, { created_at: 'asc' }, { id: 'asc' }],
   });
 
+// ---- v1.63.11 (MVP §12 rule 45): the account statement -------------------------------------------------------------------
+
+const STATEMENT_INCLUDE = {
+  encounter: { select: { id: true, encounter_number: true, start_time: true, provider: { select: PERSON_SELECT } } },
+  treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
+  appointment: { select: { id: true, date: true, start_time: true, provider: { select: PERSON_SELECT } } },
+  items: { select: { id: true, description: true }, orderBy: [{ created_at: 'asc' as const }, { id: 'asc' as const }] },
+  payments: { orderBy: [{ created_at: 'asc' as const }, { id: 'asc' as const }], include: { receiver: { select: PERSON_SELECT } } },
+  credit_notes: { orderBy: [{ created_at: 'asc' as const }, { id: 'asc' as const }] },
+  // a return still asked for (rule 44): only which line it is on
+  return_requests: { where: { status: 'requested' as const }, select: { invoice_item_id: true } },
+} satisfies Prisma.InvoiceInclude;
+
+/** The patient as the statement's header names them (v1.63.11). */
+export const findPatientHeader = (id: string, organization_id: string) => prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: PATIENT_SELECT });
+
+export type StatementRow = Prisma.InvoiceGetPayload<{ include: typeof STATEMENT_INCLUDE }>;
+
+/**
+ * A patient's issued invoices (never a draft or a cancelled one), the latest `take` (one more is read, to tell whether there were more), optionally within `from`-`to` on the
+ * invoice date. `own_provider_id` narrows to the invoices attributed to that doctor (a doctor's summary scope). Every branch: a statement is about the patient (rule 45).
+ */
+export const findForStatement = (patient_id: string, organization_id: string, f: { from?: Date; to?: Date; own_provider_id?: string; take: number }) =>
+  prisma.invoice.findMany({
+    where: {
+      organization_id,
+      patient_id,
+      status: { in: [...BILLED_STATUSES] },
+      ...(f.from || f.to ? { invoice_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+      ...(f.own_provider_id ? attributedTo(f.own_provider_id) : {}),
+    },
+    include: STATEMENT_INCLUDE,
+    orderBy: [{ invoice_date: 'desc' }, { created_at: 'desc' }, { id: 'desc' }],
+    take: f.take + 1,
+  });
+
 // ---- plan invoices (US6) ----------------------------------------------------------------------------------------
 
 /** Statuses of an invoice that counts as billed to the patient (issued and not cancelled). */

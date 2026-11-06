@@ -61,6 +61,18 @@ describe('<PaymentDialog>', () => {
     expect(screen.getAllByRole('button', { name: 'Close' }).length).toBeGreaterThan(0);
   });
 
+  it('v1.63.12 rule 46: after saving, a Print ticket control sits next to the receipt', async () => {
+    const user = userEvent.setup();
+    renderPage(<PaymentDialog open invoiceId="inv1" invoice={invoice} onClose={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Print ticket' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save payment' }));
+    expect(await screen.findByRole('button', { name: 'Print ticket' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Receipt' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Print ticket' }));
+    expect(await screen.findByText('Print')).toBeInTheDocument();
+    expect(screen.getByText('Save PDF')).toBeInTheDocument();
+  });
+
   it('the receipt menu offers Print and Save PDF', async () => {
     const user = userEvent.setup();
     renderPage(<PaymentDialog open invoiceId="inv1" invoice={invoice} onClose={vi.fn()} />);

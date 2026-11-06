@@ -4,7 +4,7 @@
  */
 
 export const REPORT_KINDS = [
-  'chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'credit_note', 'statement', 'business_report',
+  'chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'ticket', 'credit_note', 'statement', 'business_report',
   // 038 (MVP v1.34 §27.3 DM10): the dermatology lesion summary and the photo consent form.
   'skin_summary', 'photo_consent',
   // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
@@ -65,6 +65,8 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   credit_note: { resource: 'invoices', action: 'read' },
   statement: { resource: 'invoices', action: 'read' },
   receipt: { resource: 'payments', action: 'read' },
+  // v1.63.12 (§12 rule 46): the 80 mm collection ticket (*Payment receipt*) of a payment needs Payments Read, like the A4 receipt.
+  ticket: { resource: 'payments', action: 'read' },
   // 025 rule 15: a printed *Reports* tab needs Reports Read (and the tab rule of its scope).
   business_report: { resource: 'reports', action: 'read' },
   // 038: both dermatology prints need Dermatology Read.

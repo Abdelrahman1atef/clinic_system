@@ -38,3 +38,6 @@ export const validateRefundPayment = [
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   reasonText('reason'),
 ];
+
+/** `GET /payments/:id/ticket`: the payment id only. */
+export const validateTicket = [uuidParam('id')];
