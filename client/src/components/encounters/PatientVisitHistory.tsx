@@ -22,9 +22,23 @@ const currentFirst = (rows: encountersApi.EncounterListItem[], currentId: string
   ...rows.filter((row) => row.id !== currentId),
 ];
 
+/** The saved values of the visit on screen: its row follows them (the list is fetched once, so without this the row stays as it was when the page opened). */
+export interface LiveVisit {
+  chief_complaint: string | null;
+  status: encountersApi.EncounterStatus;
+  /** Live findings and services not cancelled - what the step bar counts. */
+  diagnoses: number;
+  procedures: number;
+}
+
 export interface PatientVisitHistoryProps {
   patientId: string;
   currentId: string;
+  /**
+   * Clinic tester note 2026-11-05: the visit's own row showed no complaint and 0 findings and services while the step bar showed 1 and 2 - the list is fetched
+   * when the patient changes only. The page passes the visit's saved values (already in its state: no extra request, none per keystroke) and the row uses them.
+   */
+  live?: LiveVisit;
   /** Presets the upload dialog's *Pick on chart* dentition. */
   patientDateOfBirth?: string | null;
   onCount?: (count: number) => void;
@@ -38,7 +52,7 @@ export interface PatientVisitHistoryProps {
  * "No earlier visits"); `onCount` reports every row the reader may see. A Documents Upload holder files a photo or an X-ray to
  * any visit that is not cancelled from its row (§16), without leaving the visit on screen.
  */
-export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
+export function PatientVisitHistory({ patientId, currentId, live, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { bump } = useDocumentsRefresh();
@@ -87,7 +101,12 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
     }
   }, [rows, patientId]);
 
-  const items = rows ? currentFirst(rows, currentId) : null;
+  // This visit's row reads the page's saved values; every other row is as the server listed it.
+  const withLive = (row: encountersApi.EncounterListItem): encountersApi.EncounterListItem =>
+    live && row.id === currentId
+      ? { ...row, chief_complaint: live.chief_complaint, status: live.status, counts: { diagnoses: live.diagnoses, procedures: live.procedures } }
+      : row;
+  const items = rows ? currentFirst(rows, currentId).map(withLive) : null;
 
   return (
     <Card
@@ -115,7 +134,7 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
                   <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
                   {item.id === currentId && <Badge variant="info">{t('encounter.history.this_visit')}</Badge>}
                   <span className="font-medium">{`${item.provider.first_name} ${item.provider.last_name}`}</span>
-                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint ?? t('encounter.history.no_complaint')}</span>
+                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint?.trim() ? item.chief_complaint : t('encounter.history.no_complaint')}</span>
                   <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
                   <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
                   <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} reason={(item as { reopen_reason?: string | null }).reopen_reason} />
