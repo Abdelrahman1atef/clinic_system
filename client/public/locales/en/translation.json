@@ -219,7 +219,9 @@
     "paper": {
       "a5": "A5",
       "a4": "A4"
-    }
+    },
+    "services_need_record": "Services need the consultation record",
+    "services_need_record_hint": "A new service on a visit cannot be saved until the visit has its chief complaint, a sign or symptom and a diagnosis. For a routine visit with nothing to find, choose “No signs or symptoms”. Off by default."
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -1494,6 +1496,10 @@
     "file_number": "File number",
     "file_type": "Visit type",
     "age": "Age",
+    "context": {
+      "file_type_unavailable": "File type could not be loaded",
+      "retry": "Retry"
+    },
     "panels": {
       "label": "Visit sections",
       "diagnosis": "Diagnosis",
@@ -1534,7 +1540,12 @@
       "invoice_send_or_close": "Send the bill to reception while the visit stays open — reception collects it from the waiting room. Close visit when you are done; services added later go on the bill when you send again.",
       "diagnosis_reminder": "This visit has no diagnosis yet — link each service to the diagnosis it treats.",
       "diagnosis_reminder_required": "Record a diagnosis first — this clinic saves a service only with the diagnosis it treats.",
-      "open_diagnosis": "Open Diagnosis"
+      "open_diagnosis": "Open Diagnosis",
+      "record_required": "Before adding a service, record: {{parts}}.",
+      "record_part_complaint": "the chief complaint",
+      "record_part_signs_symptoms": "a sign or symptom (or “No signs or symptoms”)",
+      "record_part_diagnosis": "a diagnosis",
+      "record_join": ", "
     },
     "bill": {
       "send": "Send bill",
@@ -4183,6 +4194,8 @@
     "patient_file": "Patient file (allergies, chronic conditions, medications)",
     "recorded_by": "Recorded by {{name}}, {{time}}",
     "updated_by": "Updated by {{name}}, {{time}}",
+    "details_show": "Show notes and details",
+    "details_hide": "Hide notes and details",
     "bmi": "Body-mass index",
     "bmi_missing": "Not enough data",
     "range_hint": "{{min}}–{{max}} {{unit}}",

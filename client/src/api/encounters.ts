@@ -205,6 +205,9 @@ export interface EncounterDetail {
   billing_state?: VisitBillingState;
   /** 051 (MVP v1.49 §9 rule 26): the clinic requires a diagnosis on every new service (on the detail answer). */
   services_need_diagnosis?: boolean;
+  /** v1.63.10 (MVP §9 rule 31): the clinic requires the consultation record before any new service, and what this visit still lacks (on the detail answer). */
+  services_need_record?: boolean;
+  missing_for_services?: Array<'complaint' | 'signs_symptoms' | 'diagnosis'>;
   /** 051 (rule 26): an open visit's earlier diagnoses within the reader's scope (empty otherwise; on the detail answer). */
   earlier_diagnoses?: EarlierDiagnosis[];
 }
