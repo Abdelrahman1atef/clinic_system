@@ -46,6 +46,21 @@ describe('error tracking (D7, FR-020)', () => {
     expect(sentry.captureException).not.toHaveBeenCalled();
   });
 
+  it('warms the SDK up once at start when a destination is configured, so the first report does not initialise it', async () => {
+    const { mod, sentry } = loadWithDsn('https://key@example.com/1');
+    await mod.warmErrorTracking();
+    expect(sentry.init).toHaveBeenCalledTimes(1);
+    await mod.reportError(new Error('boom'), { reference: '7F3KQ92M' });
+    expect(sentry.init).toHaveBeenCalledTimes(1);
+    expect(sentry.captureException).toHaveBeenCalledTimes(1);
+  });
+
+  it('warms nothing up, and never imports the SDK, when no destination is configured', async () => {
+    const { mod, sentry } = loadWithDsn(undefined);
+    await mod.warmErrorTracking();
+    expect(sentry.init).not.toHaveBeenCalled();
+  });
+
   it('loads and initialises the SDK once, tagging the reference, once a destination is configured', async () => {
     const { mod, sentry } = loadWithDsn('https://key@example.com/1');
     await mod.reportError(new Error('boom'), { reference: '7F3KQ92M', route: '/patients/123' });
