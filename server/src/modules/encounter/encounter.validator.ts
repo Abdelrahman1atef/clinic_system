@@ -124,6 +124,8 @@ export const validateListEncounters = [
   query('status').optional({ values: 'null' }).isIn(ENCOUNTER_STATUSES as string[]).withMessage(msg('validation.invalid_value', 'status')),
   optionalDateQuery('from'),
   optionalDateQuery('to'),
+  // v1.63.15 (MVP §9 rule 32): add the short summary to each row
+  query('summary').optional().isBoolean().withMessage(msg('validation.invalid_value', 'summary')).toBoolean(),
   ...pagination(),
 ];
 

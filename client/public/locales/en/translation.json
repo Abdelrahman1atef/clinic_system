@@ -1522,6 +1522,9 @@
       "counts": "{{findings}} findings · {{services}} services",
       "show_more": "Show more ({{count}})",
       "this_visit": "This visit",
+      "list_separator": ", ",
+      "diagnoses_label": "Diagnoses",
+      "notes_label": "Notes",
       "add_file": "Add photo or X-ray to {{number}}"
     },
     "services": {
@@ -3288,6 +3291,7 @@
       "all_providers": "All providers",
       "open_list": "Open in the visits list",
       "complaint": "Complaint",
+      "summary": "Diagnosis and notes",
       "findings": "Findings",
       "empty": "No visits for this patient"
     },
