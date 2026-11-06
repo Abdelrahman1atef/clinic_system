@@ -281,6 +281,95 @@ describe('billing: a billed service is locked, and a return request is the way o
     });
   });
 
+  describe('what the lock also covers (review of the first version)', () => {
+    let serviceId: string;
+    beforeAll(async () => {
+      serviceId = (await prisma.service.create({ data: { branch_id: ctx.branchId, organization_id: ctx.organizationId, name: 'Crown', duration: 60, default_price: 350, dental_kind: 'crown' } })).id;
+    });
+
+    /** An accepted per-session plan with one item for the patient, made by the Doctor. */
+    const acceptedPlan = async (patientId: string) => {
+      const made = await post(ctx.doctor.token, 'treatment-plans', { patient_id: patientId, title: 'Crown' });
+      const planId = made.body.data.id as string;
+      const phase = await post(ctx.doctor.token, `treatment-plans/${planId}/phases`, { name: 'Fit' });
+      const item = await post(ctx.doctor.token, `treatment-phases/${phase.body.data.id}/procedures`, { service_id: serviceId });
+      expect((await post(ctx.doctor.token, `treatment-plans/${planId}/present`)).status).toBe(200);
+      expect((await post(ctx.doctor.token, `treatment-plans/${planId}/accept`, { acknowledgment_method: 'verbal' })).status).toBe(200);
+      return { planId, itemId: item.body.data.id as string };
+    };
+
+    it('the name is locked too: it is the description of the invoice line, so a billed service cannot be renamed into other work', async () => {
+      const b = await billed();
+      const res = await edit(ctx.ownerToken, b.procedureId, { name: 'Teeth whitening' });
+      expect(res.status).toBe(409);
+      expect((await procedureOf(b.procedureId)).name).toBe('Filling');
+      expect((await edit(ctx.ownerToken, b.procedureId, { name: 'Filling' })).status).toBe(200); // the same name is no change
+    });
+
+    it('on a plan invoice, unlinking the procedure from its plan item is refused - and so are the cancel and a price change', async () => {
+      const patient = await newPatient();
+      const plan = await acceptedPlan(patient.id);
+      const visit = await startVisit(app, ctx.ownerToken, { patient_id: patient.id, chief_complaint: 'Crown' });
+      const crown = await post(ctx.ownerToken, `encounters/${visit.id}/procedures`, { service_id: serviceId, name: 'Crown', unit_price: 350, planned_procedure_id: plan.itemId });
+      expect(crown.status).toBe(201);
+      const invoice = await post(ctx.receptionist.token, `treatment-plans/${plan.planId}/invoices`, { scope: 'items', planned_procedure_ids: [plan.itemId] });
+      expect(invoice.status).toBe(201);
+      expect((await post(ctx.accountant.token, `invoices/${invoice.body.data.id}/issue`)).status).toBe(200);
+      const id = crown.body.data.id as string;
+      expect((await edit(ctx.ownerToken, id, { planned_procedure_id: null })).status).toBe(409);
+      expect((await edit(ctx.ownerToken, id, { status: 'cancelled' })).status).toBe(409);
+      expect((await edit(ctx.ownerToken, id, { unit_price: '999.00' })).status).toBe(409);
+      expect((await procedureOf(id)).planned_procedure_id).toBe(plan.itemId);
+    });
+
+    it('a cancelled procedure that still has an uncredited line is not revived; one a return took back is not either - the work is entered again as a new service', async () => {
+      const historic = await billed();
+      await prisma.procedure.update({ where: { id: historic.procedureId }, data: { status: 'cancelled' } }); // as before the lock existed
+      expect((await edit(ctx.ownerToken, historic.procedureId, { status: 'completed' })).status).toBe(409);
+      expect((await procedureOf(historic.procedureId)).status).toBe('cancelled');
+
+      const returned = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, returned.procedureId);
+      expect((await approve(asked.body.data.id)).status).toBe(200);
+      expect((await procedureOf(returned.procedureId)).status).toBe('cancelled');
+      const revive = await edit(ctx.ownerToken, returned.procedureId, { status: 'completed' });
+      expect(revive.status).toBe(409);
+      expect((await procedureOf(returned.procedureId)).status).toBe('cancelled');
+      // a cancelled procedure that was never billed is revived as before
+      const free = await billed({ issue: false });
+      expect((await edit(ctx.ownerToken, free.procedureId, { status: 'cancelled' })).status).toBe(200);
+      expect((await edit(ctx.ownerToken, free.procedureId, { status: 'completed' })).status).toBe(200);
+    });
+
+    it('the writer in the treatment plan is guarded the same way: completing a plan item with a billed procedure of the visit is refused', async () => {
+      const b = await billed();
+      const plan = await acceptedPlan(b.patientId);
+      const res = await post(ctx.doctor.token, `planned-procedures/${plan.itemId}/complete`, { procedure_id: b.procedureId });
+      expect(res.status).toBe(409);
+      expect((await procedureOf(b.procedureId)).planned_procedure_id).toBeNull();
+      // a procedure that is not billed links as before
+      const free = await billed({ issue: false });
+      const other = await acceptedPlan(free.patientId);
+      expect((await post(ctx.doctor.token, `planned-procedures/${other.itemId}/complete`, { procedure_id: free.procedureId })).status).toBe(200);
+    });
+
+    it('the bell goes to the approvers who work in the branch of the invoice (and those with access to every branch), not to one limited to another', async () => {
+      const north = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'North', code: 'NRT-PSL' } });
+      const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'North clerk', slug: 'north_clerk' } });
+      const update = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'invoices', action: 'update' } } });
+      await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: update.id, scope: 'all' } });
+      const clerk = await prisma.user.create({
+        data: { organization_id: ctx.organizationId, branch_id: north.id, email: 'north-clerk-psl@test.clinic', password_hash: 'x', first_name: 'North', last_name: 'Clerk', user_roles: { create: [{ role_id: role.id }] } },
+      });
+      const b = await billed();
+      const asked = await requestReturn(ctx.receptionist.token, b.procedureId);
+      expect(asked.status).toBe(201);
+      const notices = (userId: string) => prisma.notification.count({ where: { user_id: userId, title_key: 'notification.procedure_return_requested.title' } });
+      expect(await notices(ctx.accountant.id)).toBeGreaterThanOrEqual(1);
+      expect(await notices(clerk.id)).toBe(0);
+    });
+  });
+
   describe('with e-invoicing (§12 rule 43)', () => {
     it('the certificate gate applies to an approval: nothing changes while it is refused; then the note is a signed credit-note document', async () => {
       await onboard(app, ctx);

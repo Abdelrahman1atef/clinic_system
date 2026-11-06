@@ -4075,8 +4075,9 @@ rule 23).
     **Billed.** A procedure is *billed* while it is on a line of an issued invoice - `issued`, `partially_paid`, `overdue`, `paid` or `refunded` - through the line's
     `procedure_id`, or through the `planned_procedure_id` it performed on a plan invoice (rule 21), **unless** that line is fully credited (below) or its invoice is
     (`credit_patient` + `credit_insurer` at or above `total`, the way rule 19 reads *fully credited*). Paid or not: an issued invoice has its number and, in a clinic that
-    signs (rule 43), a signed document, so it is never edited (rule 19). **Locked.** While a procedure is billed, a change to its **service, tooth or surfaces, quantity,
-    unit price or discount**, and its **cancellation or removal**, are refused - 409 `procedure.billed_locked`, naming the invoice number and the way out (*request a
+    signs (rule 43), a signed document, so it is never edited (rule 19). **Locked.** While a procedure is billed, a change to its **service and its name** (the
+    invoice line's description), **tooth or surfaces, quantity, unit price, discount, its plan link and its additional-cost link** (they decide which line is its own and what is
+    billable), and **any change of status** - a cancellation or removal, or a cancelled procedure revived - are refused - 409 `procedure.billed_locked`, naming the invoice number and the way out (*request a
     return*); its notes, material and shade, which are not on the invoice, stay editable. **Not locked:** a procedure on no invoice or only on a draft (edited as before;
     *removing* one is the existing cancel - a soft delete: the row, its audit entries and its history stay, and the draft's refresh drops its line); a procedure under a
     **fixed-price plan** (§11 rules 20-22), whose money is on the `plan_agreement` line, not on the procedure; and a procedure whose invoice or line is fully credited, which
@@ -4102,7 +4103,9 @@ rule 23).
     request), never more, and may decline with a reason. Approval is a compare-and-set on `requested`; a holder of Invoices Update may still credit directly
     (`POST /invoices/:id/credit-notes`, rule 20 unchanged), and a note that leaves the line's remainder at zero unlocks the procedure and closes an open request on it as
     approved by that note.
-    (c) After a whole-line return the corrected work is entered as a **new** procedure and billed by a new draft (the visit's supplementary draft, rule 39); a closed visit is
+    (c) A cancelled procedure that has a line on an issued invoice - credited in full by a return, or a historic cancel that was never credited - is **not revived** (409
+    `procedure.credited_no_revive` / `billed_locked`): the invoice has it, and corrected work is a new procedure. The plan's own writer is guarded the same way: completing a plan
+    item by linking a billed procedure of the visit is refused as a change of its plan link. After a whole-line return the corrected work is entered as a **new** procedure and billed by a new draft (the visit's supplementary draft, rule 39); a closed visit is
     **reopened as usual** first (§9). Nothing on an issued invoice is ever changed.
     (d) *With e-invoicing* (rule 43) the credit note is an ordinary one: when the invoice has a signed document the note gets its own signed document naming the invoice,
     chained at the next place and reported within 24 hours; when the invoice is Phase 1 the note is Phase 1 with its own basic QR. The certificate gate applies to the
@@ -4115,7 +4118,7 @@ rule 23).
     edit racing an issue therefore either lands first (the issue bills what was saved) or finds the invoice issued and is refused; there is no moment in which an issued line
     and its procedure disagree.
     (f) Every transition is self-audited with its actor (`procedure_return`: requested, approved, declined, withdrawn - the approval's entry names the credit note); a request
-    tells every holder of Invoices Update in the branch by a bell notice, and a decision tells the requester. **Data**: table `procedure_return_requests` (§19; forced
+    tells every holder of Invoices Update who works in the invoice's branch (assigned to it, or with access to every branch) by a bell notice, and a decision tells the requester. **Data**: table `procedure_return_requests` (§19; forced
     row-level security; `invoice_id`, `invoice_item_id`, `procedure_id`, `requested_by`, `reason`, `kind` whole | part, the stated amounts, `status`, `decided_by` /
     `decided_at`, `decision_reason`, `credit_note_id`) and the nullable `credit_notes.invoice_item_id`; one migration with the per-organisation grants step for Invoices
     Request return (the system roles above and custom roles that hold Invoices Update or Create), its rollback file, the migration test and the RBAC matrix, as Invoices Send
@@ -5846,7 +5849,7 @@ migrations/
 | 29 | *v1.50*: Cancel a visit whose invoice is issued | Refused (`encounter.has_issued_invoice`) until that invoice is cancelled or fully credited; a draft is cancelled with the visit |
 | 30 | *v1.50*: *Send* after the consultation was paid at check-in | Procedures only; the consultation stays on the check-in invoice (§12 rule 29) |
 | 31 | *v1.50*: Desk switches cash ↔ insurance on the draft | Re-snapshotted and re-priced, audited; an issued invoice is never switched |
-| 32 | *v1.63.8*: Edit the service, tooth, quantity, price or discount of a procedure on an issued invoice | 409 `procedure.billed_locked` naming the invoice; notes, material and shade still save (§12 rule 44) |
+| 32 | *v1.63.8*: Edit the service, its name, the tooth, quantity, price, discount, or the plan or additional-cost link of a procedure on an issued invoice | 409 `procedure.billed_locked` naming the invoice; notes, material and shade still save (§12 rule 44) |
 | 33 | *v1.63.8*: Cancel (remove) a procedure on an issued invoice - paid or not | Refused the same way; the way out is a return request (§12 rule 44); an unbilled or draft-only procedure is cancelled as before |
 | 34 | *v1.63.8*: Reception or the doctor requests a return; an Invoices Update holder approves it in full | One transaction: the credit note (rule 20) and the procedure `cancelled` through the normal save path; the chart and plan-item reactions run right after the commit; the corrected work is a new procedure on a supplementary draft |
 | 35 | *v1.63.8*: Approval for a part of the line (a price correction) | A part note tied to the line; the procedure stays billed and locked; never above the line's remainder or the invoice's share; further parts allowed until the line is fully credited, then it unlocks |
@@ -5858,6 +5861,9 @@ migrations/
 | 41 | *v1.63.8*: A procedure under a fixed-price plan | Not locked - its money is on the `plan_agreement` line (§11 rules 20-22) |
 | 42 | *v1.63.8*: An edit of a procedure races the issue of its invoice | Both take the invoice lock: the edit lands before the issue, or finds the invoice issued and is refused |
 | 43 | *v1.63.8*: The corrected work after a whole-line return, on a closed visit | The visit is reopened as usual, the new procedure is entered and billed by a supplementary draft |
+| 44 | *v1.63.8*: Revive a cancelled procedure that has a line on an issued invoice (credited by a return, or never credited) | 409 `procedure.credited_no_revive` / `procedure.billed_locked`; the corrected work is entered as a new procedure |
+| 45 | *v1.63.8*: Unlink a billed procedure from its plan item, or complete a plan item by linking a billed procedure | Refused: the plan link is a locked field, and the plan's own writer runs the same guard |
+| 46 | *v1.63.8*: A return is requested while the approvers work in another branch | The bell goes to the approvers of the invoice's branch and those with access to every branch only |
 
 ### Reporting (*v1.20*)
 

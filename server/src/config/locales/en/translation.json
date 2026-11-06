@@ -1923,6 +1923,7 @@
     }
   },
   "procedure": {
-    "billed_locked": "This service is on invoice {{number}}, which has been issued, so it cannot be changed or cancelled. Request a return instead: a credit note takes the line back."
+    "billed_locked": "This service is on invoice {{number}}, which has been issued, so it cannot be changed or cancelled. Request a return instead: a credit note takes the line back.",
+    "credited_no_revive": "This service was taken back by a credit note on invoice {{number}}, so it cannot be restored. Enter the corrected work as a new service."
   }
 }

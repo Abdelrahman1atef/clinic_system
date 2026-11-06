@@ -51,8 +51,14 @@ const billedLinesOf = async (tx: repo.Tx, organization_id: string, procedure: { 
 /** The guard behind `registerClinicalHooks`: a locked field or a cancel on a billed procedure is refused (409 `procedure.billed_locked`). */
 export const guardProcedureChange = async (ctx: GuardProcedureChangeContext): Promise<void> => {
   const first = (await billedLinesOf(ctx.tx, ctx.actor.organization_id, ctx.procedure))[0];
-  if (!first) return;
-  throw new AppError(409, 'procedure.billed_locked', { code: 'billed_locked', invoice_id: first.invoice_id, invoice_number: first.invoice_number, changes: ctx.changes }, { number: first.invoice_number ?? '' });
+  if (first) {
+    throw new AppError(409, 'procedure.billed_locked', { code: 'billed_locked', invoice_id: first.invoice_id, invoice_number: first.invoice_number, changes: ctx.changes }, { number: first.invoice_number ?? '' });
+  }
+  // A cancelled procedure with a line on an issued invoice - credited in full by a return - is not revived: the invoice has it, and corrected work is a new procedure (rule 44 (c)).
+  if (ctx.changes.includes('revive')) {
+    const issued = (await rrepo.findLinesOfProcedure(ctx.tx, ctx.actor.organization_id, ctx.procedure)).find((l) => BILLED_STATUSES.includes(l.invoice_status));
+    if (issued) throw new AppError(409, 'procedure.credited_no_revive', { code: 'credited_no_revive', invoice_id: issued.invoice_id, invoice_number: issued.invoice_number }, { number: issued.invoice_number ?? '' });
+  }
 };
 
 // ---- presentation --------------------------------------------------------------------------------------------------------
@@ -173,7 +179,10 @@ export const requestReturn = async (procedureId: string, input: RequestInput, ac
     });
   });
   await recordEvent(created, 'requested', actor, meta, { kind: { before: null, after: created.kind }, reason: { before: null, after: created.reason } });
-  const approvers = (await permissionService.holdersOf(actor.organization_id, 'invoices', 'update')).map((h) => h.id).filter((id) => id !== actor.id);
+  // "In the branch" (rule 44 (f)): the approvers who work in the invoice's branch - assigned to it, or with access to every branch.
+  const members = new Set(await branchService.branchMemberIds(created.invoice.branch_id));
+  const everywhere = new Set((await permissionService.holdersOf(actor.organization_id, 'branches', 'access_all')).map((h) => h.id));
+  const approvers = (await permissionService.holdersOf(actor.organization_id, 'invoices', 'update')).map((h) => h.id).filter((id) => id !== actor.id && (members.has(id) || everywhere.has(id)));
   await notify(created, 'requested', approvers, byOf(created, 'requester'));
   return present(created);
 };

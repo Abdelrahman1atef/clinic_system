@@ -975,9 +975,24 @@ export const listProcedures = async (encounterId: string, actor: Actor, scope: S
   return (await repo.findProceduresByEncounter(encounter.id)).map(serializeProcedure);
 };
 
-/** v1.63.8 (spec §12 rule 44): which of the locked fields a procedure edit changes (service, tooth, surfaces, quantity, price, discount) and whether it cancels the procedure. */
+/**
+ * v1.63.8 (spec §12 rule 44): which of the locked fields a procedure edit changes - the service and its name (the invoice line's description), tooth, surfaces, quantity,
+ * price, discount, the plan link and the additional-cost link (they decide which line is the procedure's and what is billable) - and any change of status (a cancel, or a
+ * cancelled procedure revived).
+ */
 const lockedChanges = (
-  existing: { service_id: string | null; tooth_number: number | null; tooth_surface: string[]; quantity: { toString(): string }; unit_price: { toString(): string }; discount: { toString(): string }; status: string },
+  existing: {
+    name: string;
+    service_id: string | null;
+    tooth_number: number | null;
+    tooth_surface: string[];
+    quantity: { toString(): string };
+    unit_price: { toString(): string };
+    discount: { toString(): string };
+    status: string;
+    planned_procedure_id: string | null;
+    additional_cost_request_id: string | null;
+  },
   data: Record<string, unknown>,
   after: { quantity: number; unit_price: number; discount: number },
   resultingStatus: string
@@ -985,12 +1000,15 @@ const lockedChanges = (
   const out: string[] = [];
   const sameSurfaces = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
   if (data.service_id !== undefined && data.service_id !== existing.service_id) out.push('service');
+  if (data.name !== undefined && data.name !== existing.name) out.push('name');
   if (data.tooth_number !== undefined && data.tooth_number !== (existing.tooth_number ?? null)) out.push('tooth');
   if (data.tooth_surface !== undefined && !sameSurfaces(data.tooth_surface as string[], existing.tooth_surface)) out.push('surfaces');
   if (data.quantity !== undefined && after.quantity !== Number(existing.quantity)) out.push('quantity');
   if (data.unit_price !== undefined && after.unit_price !== Number(existing.unit_price)) out.push('price');
   if (data.discount !== undefined && after.discount !== Number(existing.discount)) out.push('discount');
-  if (resultingStatus === 'cancelled' && existing.status !== 'cancelled') out.push('cancel');
+  if (data.planned_procedure_id !== undefined && data.planned_procedure_id !== existing.planned_procedure_id) out.push('plan_link');
+  if (data.additional_cost_request_id !== undefined && data.additional_cost_request_id !== existing.additional_cost_request_id) out.push('additional_cost');
+  if (resultingStatus !== existing.status) out.push(resultingStatus === 'cancelled' ? 'cancel' : 'revive');
   return out;
 };
 
