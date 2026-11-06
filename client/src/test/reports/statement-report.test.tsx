@@ -261,7 +261,8 @@ describe('StatementReport', () => {
     expect(tableHeading(TWO_DOCTORS.tables[1], 'ar', t)).toBe('الجدول 2 — د. Mona Saad');
     expect(tableHeading(TWO_DOCTORS.tables[2], 'ar', t)).toBe('الجدول 3 — غير مرتبط بطبيب');
     const doc = reportOf(TWO_DOCTORS, { rtl: true, language: 'ar' });
-    expect(doc).toContain('الجدول 1 — د. خالد الحربي');
+    // the document prints the table number in Arabic-Indic digits (062 FR-003); the heading function keeps the plain number
+    expect(doc).toContain('الجدول ١ — د. خالد الحربي');
     expect(doc).toContain('"textAlign":"right"');
   });
 });
