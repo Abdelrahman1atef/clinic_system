@@ -388,6 +388,17 @@
     "reason": "السبب",
     "by": "بواسطة",
     "system": "النظام",
+    "system_reasons": {
+      "trial_ended": "انتهت الفترة التجريبية",
+      "trial_grace_ended": "انتهت مهلة ما بعد الفترة التجريبية",
+      "subscription_paid": "تم دفع الاشتراك",
+      "subscription_recovered": "تم تدارك دفعة اشتراك فاشلة",
+      "bank_transfer_started": "بدأ اشتراك بالتحويل البنكي",
+      "subscription_failed": "فشلت دفعة الاشتراك",
+      "subscription_grace_ended": "انتهت مهلة السداد والاشتراك غير مدفوع",
+      "subscription_ended": "انتهى الاشتراك",
+      "subscription_upgraded": "تمت ترقية الاشتراك"
+    },
     "no_history": "لا توجد تغييرات مسجّلة للحالة",
     "roles_column": "الأدوار",
     "locked": "مقفل",
