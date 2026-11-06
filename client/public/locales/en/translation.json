@@ -1063,6 +1063,7 @@
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again.",
     "signed_out_idle": "You were signed out after an hour without activity. Please sign in again.",
+    "organization_deleted": "This clinic account has been deleted, so there is nothing to sign in to. Contact the clinic or the service provider if you did not expect this.",
     "signed_out_hours": "You were signed out after 12 hours, as every working day does. Please sign in again.",
     "request_new_link": "Request a new link",
     "change_password": "Change password",

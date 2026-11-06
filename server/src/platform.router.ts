@@ -18,7 +18,7 @@ import platformSettingsRoutes from './modules/platform-settings/platform-setting
 import platformHealthRoutes from './modules/platform-health/platform-health.routes';
 import platformLifecycleRoutes from './modules/platform-lifecycle/platform-lifecycle.routes';
 import { platformAudit } from './middleware/platform-audit.middleware';
-import { scopeToTenant } from './middleware/platform-tenant-scope.middleware';
+import { refuseWritesToDeletedClinic, scopeToTenant } from './middleware/platform-tenant-scope.middleware';
 
 /**
  * 027 (MVP v1.22 §25, constitution 1.3.0/1.3.1): the platform realm's router, mounted at `/api/v1/platform` before the
@@ -31,6 +31,8 @@ const platform = Router({ caseSensitive: true });
 platform.use(requireAllowedAddress);
 platform.use(platformAudit);
 platform.use('/tenants/:id', scopeToTenant);
+// 034 L10 / todo-later 666: no change reaches a deleted clinic from the console either.
+platform.use('/tenants/:id', refuseWritesToDeletedClinic);
 platform.use('/auth', platformAuthRoutes);
 platform.use('/admins', platformAdminRoutes);
 platform.use('/audit-logs', platformAuditRoutes);

@@ -124,7 +124,7 @@ export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
  * Finish plan B3 (B2 polish): why the session ended - the API's 401 carries `session_idle` (an hour without activity) or
  * `session_expired` (12 hours). The sign-in page names the reason instead of the generic expiry text.
  */
-export type ExpiryReason = 'idle' | 'hours';
+export type ExpiryReason = 'idle' | 'hours' | 'deleted';
 let sessionEndReason: ExpiryReason | null = null;
 export const expiryReason = (): ExpiryReason | null => sessionEndReason;
 export const noteExpiryReason = (error: unknown): void => {
@@ -132,6 +132,7 @@ export const noteExpiryReason = (error: unknown): void => {
   const code = body && typeof body === 'object' && !Array.isArray(body) ? (body as { code?: unknown }).code : undefined;
   if (code === 'session_idle') sessionEndReason = 'idle';
   else if (code === 'session_expired') sessionEndReason = 'hours';
+  else if (code === 'organization_deleted') sessionEndReason = 'deleted';
 };
 /** 028 (P48): the API said the support session this tab runs in has ended (AuthContext shows the "session ended" screen). */
 export const SUPPORT_SESSION_ENDED_EVENT = 'support-session:ended';
@@ -522,6 +523,7 @@ api.interceptors.response.use(
       }
       // 034 (§25 L10): the clinic was deleted — nothing is reachable any more; the session ends.
       if (status === 403 && detailsRecord?.code === 'organization_deleted') {
+        noteExpiryReason(error); // the sign-in page then says the clinic account was deleted, not that a session expired
         window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
       }
       // 028 (§25 P33): not in the plan — the server's message is already in the reader's language; a toast shows it.

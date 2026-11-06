@@ -242,7 +242,11 @@ export default function Login() {
     >
       <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>
         {notice && !banner && <Alert variant="success">{notice}</Alert>}
-        {sessionExpired && !banner && <Alert variant="info">{t(endReason === 'idle' ? 'auth.signed_out_idle' : endReason === 'hours' ? 'auth.signed_out_hours' : 'auth.session_expired')}</Alert>}
+        {sessionExpired && !banner && (
+          <Alert variant={endReason === 'deleted' ? 'warning' : 'info'}>
+            {t(endReason === 'idle' ? 'auth.signed_out_idle' : endReason === 'hours' ? 'auth.signed_out_hours' : endReason === 'deleted' ? 'auth.organization_deleted' : 'auth.session_expired')}
+          </Alert>
+        )}
         {banner && (
           <Alert variant="error" className="text-center">
             {banner}
