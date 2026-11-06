@@ -3644,6 +3644,7 @@ DELETE /api/v1/invoice-items/:id                     # Remove item
 
 POST   /api/v1/invoices/:id/payments                 # Record payment
 GET    /api/v1/payments                              # List payments
+GET    /api/v1/payments/:id/ticket                   # v1.63.12 - the data of the 80 mm collection ticket of one payment (Payments Read, own scope as the payment) - rule 46
 POST   /api/v1/payments/:id/refund                   # Refund payment
 
 GET    /api/v1/patients/:id/balance                   # Patient financial summary
@@ -3781,7 +3782,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     issue date and collected by payment date, by day and by service, for encounters of that provider.
     *v1.20*: and for plan invoices of that provider's treatment plans (attribution, §15 *Reporting Amendment* rule 16).
 26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
-    pipeline (audited as `print`); *v1.63.11*: the statement's content is rule 45.
+    pipeline (audited as `print`); *v1.63.11*: the statement's content is rule 45; *v1.63.12*: the collection ticket's is rule 46.
 27. **No-charge visits** (*revised 2026-10-08, owner decision* — invoice numbers are taken only on issue and an issued
     e-invoice cannot be cancelled, so the system never prepares an invoice that has nothing to charge):
     - **Nothing billable**: the consultation fee (rule 14) is 0 and, after leaving out work already billed (rule 14:
@@ -4176,6 +4177,35 @@ rule 23).
       Read, on a visit that is not cancelled - nobody has to open the patient file. The visit's button prints the same statement for the visit's patient with this visit's row marked. Both are a bilingual PDF
       through the report pipeline (rule 26), audited as `print` of the patient (the audit names the patient, never an amount).
     - A read only: no schema, migration, grant or write.
+46. *v1.63.12* - **The collection ticket** (the clinic tester's notes of 2026-11-05, item 4; owner decision the same day: *small printed ticket after the fee*). A small roll-paper ticket for **one payment**, printed
+    the moment the money is taken, so the patient leaves the desk with proof of what was paid, to whom, for which visit and what is still owed. It is **added to** the A4 receipt of rule 26, not a replacement.
+    `GET /payments/:id/ticket` (Payments Read - the same scope rule as the payment itself, rule 37: a reader limited to their own collections gets the tickets of the payments they took, another's is 404)
+    returns everything the ticket prints in one answer; the print is a bilingual PDF through the report pipeline (rule 26), 80 mm wide (the height follows the content), audited as `print` of the payment.
+    - **It is a payment receipt, never a tax invoice** (planner decision 2026-11-06): the ticket carries the clinic's VAT number and may carry the invoice's QR, so a reader could take it for the tax document. It is therefore **titled
+      *Payment receipt* (إيصال دفع)** and carries the line ***This is not a tax invoice* (هذا ليس فاتورة ضريبية)**, in Arabic and English, **in every case** - with or without a QR, a test document, a refund (*Refund receipt*) or a copy.
+      The invoice stays the tax document; the QR printed on the ticket is the invoice's, as the invoice's own print shows it.
+    - **What it carries, in this order** (a fixed list in this feature; the clinic's choice of fields is the second step, below):
+      1. **Letterhead**: the clinic's logo, name (Arabic and English), **clinic licence number** (`Organization.license_number`, §5) and **VAT number** (`Organization.tax_id`); a line missing on the clinic is left out, never printed empty.
+      2. **The visit**: the day's **ticket number** and the **room** of the appointment (rule 24 of §8; the check-in appointment of the invoice, else the visit's appointment - a payment with neither prints no ticket-number or room line),
+         the **doctor** (the invoice's attribution, §15) with their **licence number** when they have one, and the **patient** (name and file number; never the national ID, phone or date of birth).
+      3. **The collection**: date and **time of collection** in the clinic's time zone (the payment's `created_at`, not the back-dated payment date; when the two differ the payment date is printed as well), the **invoice
+         number** (or *Check-in fee* wording when the invoice is the check-in invoice), the ticket's own payment number, and **who took the money** (name; employee number when set).
+      4. **The payment, by type**: method (cash, card, transfer, ...) and **the amount paid**, the reference number for a card or transfer; a **refund** prints the same ticket headed *Refund* with the amount shown as money returned.
+      5. **How the amount came about**, from the invoice's own stored figures (never recalculated): the invoice total, the **discount** (`discount_amount`, with its percentage when `discount_type` is percentage), the **company / file discount**
+         (`discount_pct` of a coverage of kind *discount*, shown with the percentage and the company's name when it has one), the **insurer's share** (`insurer_total`, with the insurer's name and the co-pay percentage) and **the patient's
+         share**; a line whose figure is 0 is left out.
+      6. **Where the account stands after this payment**: *Paid so far* (the patient's net payments up to and including this one) and *Remaining* (the patient's share less credit notes dated before it and less that net payment,
+         never below 0; a credit due is not shown on a ticket). Because both are computed from the rows up to this payment, **a reprint a month later shows exactly the first print**.
+      7. **QR**: the invoice's **e-invoice QR** (rule 43) when the invoice has one - the Phase 2 QR of a signed document or the Phase 1 QR stored on the invoice - drawn as a vector path (as `EInvoiceQr`); with none, **no QR is printed and none is
+         invented**. Under the *Test document* wording of rule 43 the ticket carries the same statement.
+    - **Where**: a **Print ticket** button in the payment dialog's success step (the desk takes the payment and prints with one click; this is the only extra click), on every payment row of the invoice page (and of the patient's Billing tab where
+      its payment rows already carry a print control). The Today card's *Receipt* and *My collections* open the invoice, whose payment rows carry the button, so neither needs one of its own. A reprint is marked **Copy** on the ticket (the first print, made from the dialog, is not), and the audit counts it.
+    - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
+    - **Who can print**: whoever can read the payment (Payments Read); a doctor and an assistant have no Payments Read and so no ticket (the doctor's own payments are not theirs to print). A cancelled invoice's payment cannot exist (rule 19).
+    - **The second step (not built here)**: the clinic choosing which of the lines 1-7 to print (a setting under Billing settings) and a narrower roll; the fixed list above is kept as one list in one place so that setting only filters it.
+    - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
+      made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.
+    - A read only: no schema, migration or grant; the only data it needs (ticket number, room, licence, tax number, discount and coverage figures, QR) is already stored.
 
 ---
 
@@ -5935,6 +5965,12 @@ migrations/
 | 55 | *v1.63.11*: A reader limited to one branch opens the statement of a patient seen in two | Every branch's tables, as the patient file shows them; the visit links work (reads are clinic-wide), writes in the other branch still answer 404 |
 | 56 | *v1.63.11*: A paid invoice was credited afterwards | A *Credit due* amount, positive, beside an *Owing* of 0; the table and grand total list *Owing* and *Credit due* separately and never net them |
 | 57 | *v1.63.11*: The statement is truncated | The totals say, beside them, that they cover only the latest 500 invoices |
+| 58 | *v1.63.12*: The desk takes a payment | One click on *Print ticket* in the success step prints the 80 mm *Payment receipt* (always with *This is not a tax invoice*, Arabic and English): letterhead with licence and VAT number, ticket number and room, doctor, patient, time of collection, invoice number, method and amount, discounts and insurer share, paid so far and remaining (§12 rule 46) |
+| 59 | *v1.63.12*: The ticket of a payment is printed again a month later | The same figures as the first print, marked *Copy*; later payments and credit notes do not change it |
+| 60 | *v1.63.12*: A payment of an invoice with a file discount and an insurer share | The invoice discount, the company discount with its percentage and name, the insurer's share and the patient's share each on their own line; a zero line is left out |
+| 61 | *v1.63.12*: An invoice with no e-invoice QR (or no appointment, doctor licence or clinic licence) | No QR is printed and none invented; the missing lines are left out, never printed empty |
+| 62 | *v1.63.12*: A receptionist limited to her own collections asks for another cashier's ticket | 404 (rule 37); a doctor or assistant has no ticket at all |
+| 63 | *v1.63.12*: A refund is recorded | The same ticket headed *Refund* with the amount as money returned |
 
 ### Reporting (*v1.20*)
 
