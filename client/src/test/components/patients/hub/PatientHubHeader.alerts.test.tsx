@@ -81,4 +81,27 @@ describe('<PatientHubHeader> — the clinical alerts', () => {
     renderHeader(patientWith({ allergies: ['البنسلين'] }));
     expect(screen.getByRole('group', { name: 'تنبيهات المريض' })).toHaveTextContent('البنسلين');
   });
+
+  // the same override bug as the allergy chip: the expired card's red was a class stacked on the chip's neutral colours
+  it.each([
+    ['expired', 'bg-danger-bg'],
+    ['expiring', 'bg-warning-bg'],
+  ] as const)('shows a %s insurance card in the tone of its status, with no neutral background beside it', (status, expected) => {
+    renderPage(
+      <PatientHubHeader
+        summary={summaryFor({
+          patient: PATIENT,
+          coverage: { file_type: 'insured', discount_pct: null, insurance_company: { id: 'c1', name: 'Bupa', name_ar: null }, card_expiry: '2026-09-30', status } as never,
+        })}
+        actions={[]}
+        onOpenAppointment={vi.fn()}
+        onOpenPerio={vi.fn()}
+        onOpenCoverage={vi.fn()}
+      />,
+      { route: '/patients/p1', path: '/patients/:id' }
+    );
+    const chip = screen.getByRole('button', { name: /^File type/ });
+    expect(chip.className).toMatch(new RegExp(expected));
+    expect(chip.className).not.toMatch(/bg-surface/);
+  });
 });

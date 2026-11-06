@@ -6,7 +6,7 @@ export interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   pressed?: boolean;
   size?: 'sm' | 'md';
   /** A coloured chip (an alert): the colours replace the neutral ones, they are not stacked on them - two utilities for one property are decided by the order of the stylesheet, not by the class list. */
-  tone?: 'danger' | 'warning';
+  tone?: 'danger' | 'warning' | 'info';
   /** The chip element, e.g. as the anchor of a `Popover` (021: the hub's alert chips). */
   ref?: Ref<HTMLButtonElement>;
 }
@@ -14,6 +14,7 @@ export interface ChipProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 const tones = {
   danger: 'border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text',
   warning: 'border-warning-bg bg-warning-bg text-warning-text hover:bg-warning-bg hover:text-warning-text',
+  info: 'border-info-bg bg-info-bg text-info-text hover:bg-info-bg hover:text-info-text',
 } as const;
 
 const sizes = { sm: 'px-ds-3 py-[3px] text-sm', md: 'px-ds-4 py-[6px] text-md' } as const;

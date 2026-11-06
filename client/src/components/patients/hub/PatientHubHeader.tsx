@@ -13,7 +13,7 @@ import { ImageAvatar } from '../../ImageAvatar';
 import { SecondName } from '../../SecondName';
 import { personNames } from '../../../utils/names';
 import { countryName } from '../../../utils/countries';
-import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
+import { STATUS_TONE, expiryNote, fileTypeLabel } from '../coverage';
 import { BalanceChip } from '../../billing/BalanceChip';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -365,7 +365,8 @@ export function PatientHubHeader({
               <Chip
                 aria-label={[t('coverage.chip.label', { value: fileType }), cardNote].filter(Boolean).join(' — ')}
                 data-status={coverage?.status ?? 'valid'}
-                className={cn('max-w-[min(320px,100%)]', coverage && STATUS_CHIP[coverage.status])}
+                tone={coverage ? STATUS_TONE[coverage.status] : undefined}
+                className="max-w-[min(320px,100%)]"
                 onClick={onOpenCoverage}
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
