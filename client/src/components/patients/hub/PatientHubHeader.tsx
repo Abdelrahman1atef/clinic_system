@@ -63,15 +63,8 @@ export interface PatientHubHeaderProps {
 /** What the condensed line keeps of the details line: who the patient is at a glance. */
 const CONDENSED_META = new Set(['number', 'age', 'gender', 'phone']);
 
-/**
- * How an alert looks by what it means: an allergy is the one that can hurt the patient today (red); chronic conditions, medicines, notes and repeated no-shows
- * are what to keep in mind (amber). The icon and the label say it too - colour is never the only signal.
- */
-const ALERT_TONE = {
-  danger: 'border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text',
-  warning: 'border-warning-bg bg-warning-bg text-warning-text hover:bg-warning-bg hover:text-warning-text',
-} as const;
-type AlertTone = keyof typeof ALERT_TONE;
+/** How an alert looks by what it means: an allergy is the one that can hurt the patient today (red, the kit's `danger` tone); chronic conditions, medicines, notes and repeated no-shows are what to keep in mind (amber, `warning`). The icon and the label say it too - colour is never the only signal. */
+type AlertTone = 'danger' | 'warning';
 
 /**
  * A clinical alert as a chip that lists its items (or says what it means) when pressed (ui §2). `wrap`: in the full header the chip shows every item on as many
@@ -87,7 +80,8 @@ function AlertChip({ label, items, icon, detail, tone = 'danger', wrap = false }
         aria-expanded={open}
         aria-haspopup="dialog"
         data-tone={tone}
-        className={cn(wrap ? 'h-auto max-w-full whitespace-normal py-ds-1 text-start' : 'max-w-[min(280px,100%)]', ALERT_TONE[tone])}
+        tone={tone}
+        className={wrap ? 'h-auto max-w-full whitespace-normal py-ds-1 text-start' : 'max-w-[min(280px,100%)]'}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">

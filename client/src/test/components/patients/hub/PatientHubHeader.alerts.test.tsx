@@ -47,8 +47,13 @@ describe('<PatientHubHeader> — the clinical alerts', () => {
     expect(tone(/^Current medications/)).toBe('warning');
     expect(tone(/^Medical notes/)).toBe('warning');
     expect(tone(/^Repeated no-shows/)).toBe('warning');
-    expect(within(group).getByRole('button', { name: /^Allergies/ }).className).toMatch(/bg-danger-bg/);
-    expect(within(group).getByRole('button', { name: /^Chronic conditions/ }).className).toMatch(/bg-warning-bg/);
+    // the tone's colours stand alone: a neutral background beside them would win or lose by stylesheet order (the allergy chip showed white)
+    const allergy = within(group).getByRole('button', { name: /^Allergies/ }).className;
+    expect(allergy).toMatch(/bg-danger-bg/);
+    expect(allergy).not.toMatch(/bg-surface/);
+    const chronic = within(group).getByRole('button', { name: /^Chronic conditions/ }).className;
+    expect(chronic).toMatch(/bg-warning-bg/);
+    expect(chronic).not.toMatch(/bg-surface/);
   });
 
   it('shows every allergy in full in the full header - wrapped, not cut', () => {
