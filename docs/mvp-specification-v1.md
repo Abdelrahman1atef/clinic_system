@@ -4165,7 +4165,13 @@ rule 23).
       note, as the invoice detail already shows them. A **doctor** (Invoices Read `summary`) gets **only their own tables** - the invoices attributed to them, as everywhere in billing - with the
       totals the summary scope has always shown, the share billed and the balance: **never** a payment, what was paid, a credit note, or another doctor's table (not even its name). An Assistant has no access.
       The statement is no wider than the invoice detail: nothing in it is a figure a user could not already open invoice by invoice.
-    - **Size**: at most the latest 500 invoices; beyond that the answer carries `truncated` and the print asks for a period.
+    - **Branches** (§6 rule 35): the statement follows the **patient-file rule** - every branch, even for a reader limited to some branches - because it is about the patient, as `GET /invoices?patient_id=`
+      already is; opening an invoice or a visit of another branch by its id stays 404, so a row of such a branch shows its visit number as text and carries no link (`linkable: false`). This is deliberate:
+      the statement shows figures only, never an invoice's lines or payments beyond what rule 45 lists.
+    - **Credit due** (rule 20): an invoice whose credit notes exceed what the patient owes has a negative `patient_balance`. A row shows it as **Credit due**, positive, in its own column, and its *Owing* is 0.
+      A table and the grand total keep two separate lines - *Owing* (the sum of the positive balances) and *Credit due* (the sum of the credits owed back) - and **never net one against the other**.
+    - **Size**: at most the latest 500 invoices; beyond that the answer carries `truncated`, the totals cover **only the rows shown**, and the print says so **beside the totals** ("The totals cover only the latest 500
+      invoices") as well as asking for a period, so a partial sum is never read as the whole account.
     - **Where**: *Print statement* on the patient's Billing tab (it replaces the page of totals and open invoices) and a new **Patient statement** button in the visit's billing area, for anyone with Invoices
       Read, on a visit that is not cancelled - nobody has to open the patient file. The visit's button prints the same statement for the visit's patient with this visit's row marked. Both are a bilingual PDF
       through the report pipeline (rule 26), audited as `print` of the patient (the audit names the patient, never an amount).
@@ -5926,6 +5932,9 @@ migrations/
 | 52 | *v1.63.11*: A patient with no issued invoice | An empty statement saying nothing has been billed; a draft or cancelled invoice is never listed |
 | 53 | *v1.63.11*: More than 500 issued invoices | The latest 500, `truncated`; the print asks for a period |
 | 54 | *v1.63.11*: The statement is printed from a visit | The same statement as from the Billing tab, with that visit's row marked; a cancelled visit has no button |
+| 55 | *v1.63.11*: A reader limited to one branch opens the statement of a patient seen in two | Every branch's tables, as the patient file shows them; a row of another branch has its visit number as text and no link |
+| 56 | *v1.63.11*: A paid invoice was credited afterwards | A *Credit due* amount, positive, beside an *Owing* of 0; the table and grand total list *Owing* and *Credit due* separately and never net them |
+| 57 | *v1.63.11*: The statement is truncated | The totals say, beside them, that they cover only the latest 500 invoices |
 
 ### Reporting (*v1.20*)
 
