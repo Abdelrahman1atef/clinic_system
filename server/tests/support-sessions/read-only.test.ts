@@ -652,3 +652,35 @@ describe('a suspended clinic (the tenant-status walk sends an ordinary token to 
     }
   });
 });
+
+/**
+ * v1.63.15 (MVP section 9 rule 32): the visit list's excerpt of the notes goes only to the visit's own doctor, an Owner or an Admin - never to a support session, even
+ * one that runs as that doctor. Through the real route with a real support token: the list controller has to pass the session to the service.
+ */
+describe('the visit list under a support session (v1.63.15)', () => {
+  it('gives the diagnosis names but no excerpt and no raw notes to a session running as the visit's own doctor', async () => {
+    const doctor = await createUserWithRoles(app, ctx, ['doctor']);
+    const visit = await prisma.encounter.create({
+      data: {
+        branch_id: ctx.branchId, patient_id: patientId, provider_id: doctor.userId, created_by: doctor.userId, encounter_number: 'ENC-SUP-1', encounter_date: new Date(),
+        status: 'in_progress', clinical_notes: 'Private clinical notes of the doctor.', examination_notes: 'Private examination notes.',
+      },
+    });
+    await prisma.diagnosis.create({ data: { encounter_id: visit.id, patient_id: patientId, kind: 'diagnosis', name: 'Deep caries' } });
+    const url = `${API}/encounters?patient_id=${patientId}&summary=true`;
+
+    // the control: the doctor's own sign-in gets the excerpt - so a leak through the session would show
+    const own = await request(app).get(url).set(bearer(doctor.token));
+    expect(own.status).toBe(200);
+    expect(own.body.data.items.find((i: { id: string }) => i.id === visit.id).summary).toEqual({ excerpt: 'Private clinical notes of the doctor.', diagnoses: ['Deep caries'] });
+
+    const { token } = await enter(sessionBody({ user_id: doctor.userId }));
+    const res = await request(app).get(url).set(bearer(token));
+    expect(res.status).toBe(200);
+    const row = res.body.data.items.find((i: { id: string }) => i.id === visit.id);
+    expect(row.summary).toEqual({ excerpt: null, diagnoses: ['Deep caries'] });
+    expect(JSON.stringify(res.body)).not.toContain('Private');
+    expect(row).not.toHaveProperty('clinical_notes');
+    expect(row).not.toHaveProperty('examination_notes');
+  });
+});
