@@ -407,6 +407,13 @@ Never claim until it exists and is verified: ZATCA/Fatoora compliance or e-invoi
 *available* that the registry marks otherwise · invented testimonials or request counts. The citizen-VAT wording must
 be checked by a tax adviser (**Uncertain**).
 
+> **Status 2026-11-06 (audit DOC-OPS-24):** two guardrails are not yet enforced by the build. (1) The branch switcher and
+> per-user branch access now exist (047), but the build-time fallback registry snapshot `landing/src/data/snapshot.fallback.json`
+> still lists a *Multi-branch* plan (5 branches, SAR 1,199 - an illustrative D4 price) that the pricing table shows whenever the
+> build cannot reach the API, and `landing/scripts/check-claims.mjs` has no rule for "multi-branch" wording. (2) Card payment is
+> not live (`PAYMENT_GATEWAY` is `none` in production), while the checker's rule matches only the phrase "online payment(s)", not wording such as "pay by card". Which
+> plans are public at launch is an owner decision (D4); until then treat the guardrail above as a review step, not a check.
+
 ## 15. Technology (D20, D23)
 
 | Choice | Recommendation |

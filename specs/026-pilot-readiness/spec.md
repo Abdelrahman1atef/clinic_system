@@ -135,6 +135,7 @@ the plan review or the quickstart walk.
   migrations), the dependency audit (fails on high or critical advisories in runtime dependencies; development-only
   advisories are reported), the image builds and the end-to-end journey. `master` only receives commits whose checks
   passed.
+  *(amended 2026-11-06, DOC-02: hosted GitHub CI is disabled by the owner; the checks are run locally and recorded, see `.specify/memory/constitution.md` 1.4.2 and `.github/workflows/ci.yml`.)*
 - **D13 — The critical path, automated.** The 23 steps of §22 run as one automated journey in a real browser against
   the built images with the message channel set to *log*: the 24-hour reminder is produced by running the
   communication tick at a chosen time. An Arabic pass checks the main screens (sign-in, patient registration, booking,
@@ -392,6 +393,8 @@ A change pushed to the repository is checked automatically: lint, types, both te
 an empty database, schema drift, the dependency audit, the images, and the whole critical path in a browser. A change
 that breaks any of them never reaches `master`.
 
+> **Amended 2026-11-06 (DOC-02):** the pipeline is defined in `.github/workflows/ci.yml`, but the owner keeps hosted GitHub CI disabled and merges go straight to `master` (no pull requests), so no hosted run gates `master`. The real gate is the same checks run locally and recorded in the feature's `quickstart.md` (`.specify/memory/constitution.md` 1.4.2, lines 231, 289). Re-enabling CI is an owner decision.
+
 **Why this priority**: §22 critical path, §24 Phase 6 *End-to-end workflow testing*, threat T16; the pilot cannot
 depend on someone remembering to run every suite.
 
@@ -607,6 +610,7 @@ staging server and reaches a working clinic with a restore drill done, using onl
 
 - **FR-010**: The API MUST allow cross-origin reads only from the configured list of origins; with none configured in
   production the server MUST refuse to start.
+  > **Amended 2026-11-06 (DOC-02):** since 034 the allow-list is `CLIENT_URL` + `CORS_ORIGINS` + live clinic addresses (`<slug>.<APP_BASE_DOMAIN>` and active custom domains); a failed lookup answers false (`server/src/middleware/security.middleware.ts:25-31`, used by `corsPolicy` at :111-117).
 - **FR-011**: Every response MUST carry security headers: a content security policy (no inline scripts for the web
   application; nothing allowed for API responses), framing refused, type sniffing refused, strict transport security,
   a strict referrer policy and a restrictive permissions policy.
@@ -683,6 +687,8 @@ staging server and reaches a working clinic with a restore drill done, using onl
   Redis, the client suite, both builds, the migration check (apply to an empty database; no drift between schema and
   migrations), the dependency audit (failing on high or critical advisories in runtime dependencies), the image builds,
   the client download-size budget and the end-to-end journey.
+
+  > **Amended 2026-11-06 (DOC-02):** the pipeline is defined in `.github/workflows/ci.yml`, but the owner keeps hosted GitHub CI disabled and merges go straight to `master` (no pull requests), so no hosted run gates `master`. The real gate is the same checks run locally and recorded in the feature's `quickstart.md` (`.specify/memory/constitution.md` 1.4.2, lines 231, 289). Re-enabling CI is an owner decision.
 - **FR-036**: The end-to-end journey MUST perform the 23 steps of §22 in a real browser against the built images in
   English, with message sending on the log channel and the 24-hour reminder produced by running the communication tick
   at a chosen time; an Arabic pass MUST check that sign-in, patient registration, booking, the visit, the invoice and

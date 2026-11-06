@@ -129,6 +129,7 @@ edit the first patient's allergies and phone, and the profile's banners update; 
    its icon (B008-5).
 9. **Given** the registration form, **Then** no gender is preselected; a patient registered without choosing one
    is stored with no gender, never as male (B001-2).
+   > **Amended 2026-11-06 (DOC-02):** Superseded: gender is required to register (MVP v1.14, `docs/mvp-specification-v1.md` §7 `gender` row; `server/src/modules/patient/patient.validator.ts:93` `notEmpty` on create). No gender is still preselected, but the form no longer lets a patient be saved without one, except an edit of an imported (incomplete) patient (026 D21, `client/src/components/patients/PatientForm.tsx:42`).
 10. **Given** a user searches patients, **Then** the search is not recorded in the audit log as a patient
     creation (K1).
 
@@ -460,6 +461,7 @@ pages stay Arabic. Force a render error; the crash screen shows the Arabic messa
 - **FR-011** (B008-5): Profile alerts MUST show their icons.
 - **FR-012** (B001-2): The registration form MUST NOT preselect a gender; a patient registered without one MUST
   be stored with no gender.
+  > **Amended 2026-11-06 (DOC-02):** The second half is superseded by MVP v1.14 and 026 D21: gender is required on create (`patient.validator.ts:93`); an empty gender survives only on imported (incomplete) patients (MVP §7 rule 19). The "no preset" half still holds.
 - **FR-013** (K1): Patient searches MUST NOT be recorded as patient creations in the audit log.
 
 **Visits (§9)**
@@ -591,6 +593,7 @@ pages stay Arabic. Force a render error; the crash screen shows the Arabic messa
   dialling code matches numbers as plain digits, as today.
 - Gender is optional in the data model (§7 lists male/female/other and the stored field is optional), so no
   preset and no forced choice is the correct fix.
+  > **Amended 2026-11-06 (DOC-02):** No longer true: MVP v1.14 made gender required on create and not blankable later (§7 `gender` row, `docs/mvp-specification-v1.md:1425`); see the amendment on FR-012.
 - Unsaved-notes protection is explicit, not an autosave timer. Notes are saved on the user's own actions
   (*Save notes*, *Complete visit*, *Book follow-up*), which keeps 009 FR-009's explicit-save intent.
 - *Reopen* is kept for the roles whose §20 encounter update grant is full-scope (Owner/Admin). Doctors' grant is

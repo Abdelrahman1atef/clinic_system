@@ -50,7 +50,7 @@ pass unchanged, apart from location queries for the moved follow-up card.
     - it renders mirrored under `dir="rtl"`.
   - Gallery entry in `client/src/pages/dev/Gallery.tsx` (en/ar). `gallery.test`, `design-system.test` and
     `tokens.test` stay green.
-- [X] T003 [P] `client/src/hooks/useScrollSpy.ts` + `client/src/test/hooks/useScrollSpy.test.ts` [R2]:
+- [X] T003 [P] `client/src/hooks/useScrollSpy.ts` + `client/src/test/hooks/useScrollSpy.test.ts` [R2] (amended 2026-11-06, DOC-02: built, but no longer used by the visit page since the 2026-10-19 one-section-at-a-time revision - only its test imports it):
   - With a mocked `IntersectionObserver`, it returns the top-most intersecting id.
   - It builds `rootMargin` from the offset.
   - Without `IntersectionObserver`, it returns the first id.
@@ -102,7 +102,7 @@ stays in view.
 
 ### Implementation for User Story 1
 
-- [X] T008 [US1] `client/src/pages/Encounter.tsx` [R2, R3, contracts/ui.md §3]:
+- [X] T008 [US1] `client/src/pages/Encounter.tsx` [R2, R3, contracts/ui.md §3] (amended 2026-11-06, DOC-02: the sticky StepBar and scroll anchors were replaced by `VisitPanelBar` with one section shown at a time, MVP §9 rule 16 revised 2026-10-19; `Encounter.tsx:888,1106`):
   - **Sections**: wrap the existing cards in `<section id="step-…" aria-labelledby className="scroll-mt-[var(--visit-header-h)]">`,
     in step order (complaint, findings, chart placeholder, procedures, plan).
   - **Header**: render `StepBar` inside the sticky wrapper. Measure the wrapper with `ResizeObserver`, which sets

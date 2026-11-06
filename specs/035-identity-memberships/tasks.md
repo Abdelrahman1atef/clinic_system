@@ -92,7 +92,7 @@
   `createUser` with a known identity → 409 `errors.identity_exists` (offer Invite); `user.invitation.ts` accept path for
   an existing identity: `{ token, password }` verifies the identity password (attempt slot + lock-out), factor
   `{ challenge }` when enrolled, then activates the membership and signs in; decline/expiry removes the pending
-  membership only; `GET /api/public/invitations/:token` (rate-limited) `{ organization, existing_account }`; signup
+  membership only *(amended 2026-11-06, DOC-02: no decline or expiry removal exists, the invited row remains and holds a seat - `user.invitation.ts:8-15`, `limit.repository.ts:65-68`)*; `GET /api/public/invitations/:token` (rate-limited) `{ organization, existing_account }`; signup
   `sign_in_instead` via identity; platform `ownerEmailTaken` via identity
 - [X] T016 [P] [US2] Tests `tests/identity/invitation-existing.test.ts` (pending membership, accept with password,
   wrong password counts, factor challenge, expiry keeps identity, already-member refused, create refused); update

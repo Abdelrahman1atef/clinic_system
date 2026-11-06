@@ -51,6 +51,19 @@ The script refuses (no change) while an e-mail belongs to several clinics — re
 factor back onto their staff row, restores the global e-mail unique index, and removes `identities`.
 `tests/migrations/identity-rollback.test.ts` replays it on every test run.
 
+**The script removes only its own `_prisma_migrations` row.** A later migration that changes `identities`,
+`20261024100000_identity_password_change` (adds `identities.must_change_password`; in every database deployed from
+2026-10-24 on), stays recorded as applied after the table is dropped. So, in the same maintenance window and before any
+deploy of 035 or later again, also run:
+
+```sh
+psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -c "DELETE FROM \"_prisma_migrations\" WHERE \"migration_name\" = '20261024100000_identity_password_change';"
+```
+
+Without that, rolling forward again re-creates `identities` from the 035 migration but never re-runs the later one, so the
+`must_change_password` column is missing. The test above does not replay a roll-forward and this extra step has not been
+run against a real database; if in doubt, restore from the backup taken in step 2 instead (`backup-restore.md`).
+
 ## Day to day
 
 | Situation | What happens / what to do |

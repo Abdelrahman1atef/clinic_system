@@ -18,7 +18,7 @@ build on. Visibility rules are cosmetic, because the API enforces §20. All text
 | Tooth notation | `components/dental/teeth.ts` (`parseToothLabel`, `toothNameParts`, `defaultChartType`), `hooks/useToothLabelMode.ts`, `components/dental/ToothNumberInput.tsx` | Typed teeth are read in the chart's mode. `ToothNumberInput({ value, onChange(n, invalid), name, label, error })` shows the resolved tooth name. The mode syncs across components and tabs. |
 | Documents refresh | `components/documents/DocumentsRefresh.tsx` | `{ version, bump }` context. Falls back to a local counter when there is no provider. |
 | Patient picker | `components/patients/PatientPicker.tsx({ value, onChange, label, onError? })` | Search → listbox → selected chip with *Change*. Used by the booking dialog, Waitlist, the appointment list filter and the plans list filter. |
-| Patient form | `components/patients/PatientForm.tsx` + `EMPTY_PATIENT_FORM`, `toFormValues`, `changedFields` | Shared by Add and Edit patient. Gender starts empty ("Not specified"). |
+| Patient form | `components/patients/PatientForm.tsx` + `EMPTY_PATIENT_FORM`, `toFormValues`, `changedFields` | Shared by Add and Edit patient. Gender starts empty ("Not specified"). (Amended 2026-11-06, DOC-02: gender is now required to register - MVP v1.14, 026 D21; `PatientForm.tsx:42`.) |
 | Language toggle | `layout/LanguageToggle.tsx` | Used by `TopHeader` and `AuthLayout`. |
 | Visit start helper | `components/encounters/startVisit.ts` → `startVisitFromAppointment(id)` | Returns the new visit's id, or the existing one on a 409. |
 | Appointment transitions | `api/appointments.ts` `APPOINTMENT_TRANSITIONS`, `canTransition(from, to)` | Mirrors the server v1.5 table. |
@@ -28,7 +28,7 @@ build on. Visibility rules are cosmetic, because the API enforces §20. All text
 | ID | Surface | Behaviour after 013 |
 |---|---|---|
 | B001-1/3 | Crash screen | Translated message, collapsed details, token classes. |
-| B001-2 | Add patient | No gender preset. *Not specified* is a real, selectable option. |
+| B001-2 | Add patient | No gender preset. *Not specified* is a real, selectable option. (Amended 2026-11-06, DOC-02: superseded - the preset stays off but a gender must be chosen, MVP v1.14 / 026 D21.) |
 | B002-1 | Sign-in / forgot / reset | Language toggle in the card, top end. |
 | B003-1 | Roles & permissions | Unsaved edits are kept per role, and the option reads "Name (unsaved)" with an *Unsaved changes* badge. *Save* (or *Save all changes*) saves every dirty role. *Discard* drops the current role's edits. There is a leave guard. |
 | B004-1/2/3 | Audit log | Description column. Row actions *History* and *User history*. Filters apply on change and live in the URL (no Apply button). The history banner has *Show all entries*. |

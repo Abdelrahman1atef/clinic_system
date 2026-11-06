@@ -13,7 +13,7 @@ machines. Feature folder: `specs/032-subscription-billing/`.
 | `ALLOW_SANDBOX_BILLING` | `false` | Production refuses `PAYMENT_GATEWAY=sandbox` unless this is `true` (a staging that looks like production). |
 | `EINVOICE_PROVIDER` / `EINVOICE_SANDBOX_KEY` | `sandbox` | The e-invoicing provider; the sandbox signs with a test key (secp256k1). |
 | `ALLOW_SANDBOX_EINVOICING` | `false` | *044 (audit FIN-03)*: production refuses the sandbox provider unless this is `true` — a pilot that acknowledges its documents are **not** tax invoices: every platform invoice and credit note issued through it prints as *Test document — not a tax invoice* with a notice. Without it, `SELLER_*` must be the operator's real details (no placeholder; VAT 15 digits 3…3, CR 10 digits). |
-| `SELLER_NAME(_AR)`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` | placeholders | The seller block of every platform invoice. **Set before go-live.** |
+| `SELLER_NAME(_AR)`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` | placeholders | The seller block of every platform invoice. **Set the operator's real legal details before go-live.** Production refuses a placeholder (and a VAT number that is not 15 digits starting and ending with 3, or a CR that is not 10 digits) unless `ALLOW_SANDBOX_EINVOICING=true` - and with that flag the check is skipped and every document is marked as a test (`config/env.ts` `assertProductionSecretsAreSafe`). |
 | `BILLING_VAT_RATE` | `15` | VAT % added to VAT-exclusive plan prices (half up, integer halalas). |
 | `BILLING_RETRY_DAYS` | `1,3,7` | Days after the first failure on which a card charge is retried. |
 | `BILLING_GRACE_DAYS` | `14` | Days past due before the subscription is *unpaid* and the clinic suspended (read-only). |
@@ -127,7 +127,9 @@ is shown to finance with the provider's message (*Retry e-invoice* after fixing 
 **Going live with ZATCA** (owner item): onboard the seller (CSR → compliance CSID → compliance checks → production CSID),
 store the certificate and private key as secrets, implement the provider in `server/src/shared/einvoicing/` against the
 `EInvoicingProvider` interface (UBL 2.1 XML, XAdES signature, clearance / reporting APIs), switch `EINVOICE_PROVIDER`.
-The chain, counters and QR fields are already in place.
+The chain, counters and QR fields are already in place. **A code change comes first**: `EINVOICE_PROVIDER` accepts only `sandbox`
+today (`config/env.ts`, `oneOf('EINVOICE_PROVIDER', ['sandbox'])`), so until a real provider is added the only production
+setting that starts is `ALLOW_SANDBOX_EINVOICING=true` (platform invoices then print as *Test document*).
 
 ## A real gateway driver (decision D7)
 

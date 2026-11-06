@@ -14,7 +14,7 @@
 - [x] Success criteria measurable (counts, status codes, single-flight, p95)
 - [x] Acceptance scenarios defined (16 across 3 stories)
 - [x] Edge cases identified (concurrent refresh, Redis down, no SMTP, inactive account, idempotent logout, clock skew)
-- [x] Scope bounded (no access-token denylist, no reuse-family detection, rate limiting → Phase 6)
+- [x] Scope bounded (no access-token denylist, no reuse-family detection, rate limiting → Phase 6) (amended 2026-11-06, DOC-02: reuse detection, rate limits and an access-token revoked-before check were added by 026 - `auth.constants.ts:12-21`)
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness

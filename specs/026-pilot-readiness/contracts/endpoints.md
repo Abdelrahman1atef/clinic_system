@@ -8,7 +8,7 @@ envelopes gain `reference` (`{ status: "error", message, error?, reference: "7F3
 
 | Behaviour | Contract |
 |---|---|
-| Allowed origins | `Access-Control-Allow-Origin` only for `CLIENT_URL`'s origin and `CORS_ORIGINS`; `Access-Control-Allow-Credentials: true`; other origins get no CORS headers (the browser blocks the read) |
+| Allowed origins | `Access-Control-Allow-Origin` only for `CLIENT_URL`'s origin and `CORS_ORIGINS`; `Access-Control-Allow-Credentials: true`; other origins get no CORS headers (the browser blocks the read) *(amended 2026-11-06, DOC-02: since 034 the allow-list also admits live clinic addresses, `<slug>.<APP_BASE_DOMAIN>` and active custom domains, and a failed lookup answers false - `server/src/middleware/security.middleware.ts:25-31`, `corsPolicy` :111-117)* |
 | Security headers | every response: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Strict-Transport-Security` (production), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Permissions-Policy: camera=(), microphone=(self), geolocation=()` (microphone: 021 voice dictation) |
 | Body limit | JSON/form > `MAX_JSON_BODY` (1 MB) → **413** `errors.payload_too_large`; `/patient-imports` POST accepts 8 MB |
 | Per-address limits | **429** `errors.too_many_attempts` (`{{minutes}}`), header `Retry-After: <s>`, `error: { retry_after_seconds }` — buckets in MVP §6 rule 17 |

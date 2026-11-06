@@ -86,6 +86,8 @@ patient (or registers them with *Register and check in*), chooses the doctor, se
 consultation fee now* ticked: the patient is booked into the doctor's next free slot today, checked in, and the
 payment dialog opens.
 
+> **Amended 2026-11-06 (DOC-02):** Superseded in part by MVP v1.37 (owner 2026-10-23, `docs/mvp-specification-v1.md` §8 rule 23) and 039: the walk-in is `POST /appointments/walk-in`, which books the clinic's current minute (no working-hours, holiday or free-slot check; the old free-slot search is gone) and checks the patient in at once, rule 22 deciding Checked-in or Awaiting payment (`server/src/modules/appointment/appointment.routes.ts:35-36`, `client/src/api/appointments.ts:227-228`).
+
 **Why this priority**: the tester asked to make walk-in attendance work first (N14) and to register and open a
 consultation in one go (N13); today the walk-in check-in is reachable only from the patient's page.
 
@@ -265,6 +267,7 @@ rows.
 - **FR-008**: The walk-in check-in MUST show the fee of the visit category for the chosen doctor and, when it is above
   0 and the user may create invoices and record payments, offer *Take the consultation fee now* (ticked by default),
   which opens the payment dialog on the check-in invoice after the check-in.
+  > **Amended 2026-11-06 (DOC-02):** Superseded in part by MVP v1.37 (owner 2026-10-23, `docs/mvp-specification-v1.md` §8 rule 23) and 039: the walk-in is `POST /appointments/walk-in`, which books the clinic's current minute (no working-hours, holiday or free-slot check; the old free-slot search is gone) and checks the patient in at once, rule 22 deciding Checked-in or Awaiting payment (`server/src/modules/appointment/appointment.routes.ts:35-36`, `client/src/api/appointments.ts:227-228`).
 - **FR-009**: The clinic dashboard's waiting room MUST offer *Walk-in* (find a patient, then the walk-in dialog) to
   users who may book appointments, on today only; registration MUST offer *Register and check in* beside *Register and
   book* to the same users.

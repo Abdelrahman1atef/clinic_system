@@ -278,6 +278,7 @@ designated layer.
   "forbidden" answer; organisations are created only through the seed/bootstrap step. The only
   endpoints reachable without credentials are sign-in, token refresh, forgot-password,
   reset-password and the health check.
+  > **Amended 2026-11-06 (DOC-02):** the five-route list and SC-003's "documented five exceptions" describe 001 only; the current public allow-list is the `PUBLIC` array in `server/tests/architecture/auth-matrix.test.ts:14-47` (see the amendment in `contracts/api-envelope.md`).
 - **FR-011**: Every endpoint that creates or modifies data MUST validate its input before any
   business rule executes, in all six existing modules.
 

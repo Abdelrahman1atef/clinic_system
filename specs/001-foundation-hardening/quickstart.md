@@ -6,19 +6,22 @@ proves. Run from the repository root on Windows PowerShell unless stated.
 ## Prerequisites
 
 ```powershell
-docker compose up -d                       # postgres:15 (5432) + redis:7 (6379)
+docker compose up -d                       # postgres:15 (host port 5433; was 5432 - amended 2026-11-06, DOC-02, docker-compose.yml:12) + redis:7 (6379)
 cd server; npm ci; cd ..\client; npm ci; cd ..
 Copy-Item server\.env.example server\.env  # then fill DATABASE_URL, JWT_SECRET
 Copy-Item client\.env.example client\.env  # VITE_API_URL=http://localhost:5000/api/v1
 ```
+
+> **Amended 2026-11-06 (DOC-02):** Since 028 the runtime `DATABASE_URL` in `server/.env.example` uses the `clinic_app` role and migrations use `DATABASE_MIGRATION_URL` (the database owner); run `npm run db:roles` (server/package.json) once to create the roles. `server/.env.test` also points at port 5433 (the host port in `docker-compose.yml:12`).
 
 ## 1. Recorded database history (SC-001, User Story 1)
 
 **Fresh database**
 ```powershell
 cd server
-$env:DATABASE_URL = "postgresql://postgres:mysecretpassword@localhost:5432/clinic_system_fresh"
-npx prisma migrate deploy        # expect: 2 migrations applied (0_init, *_typed_enums)
+$env:DATABASE_URL = "postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_fresh"
+$env:DATABASE_MIGRATION_URL = $env:DATABASE_URL   # amended 2026-11-06, DOC-02: schema.prisma:9 `directUrl` needs it since 028
+npx prisma migrate deploy        # expect: 2 migrations applied (0_init, *_typed_enums) - today every directory of server/prisma/migrations (95)
 npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma
 # expect: "No difference detected."
 ```

@@ -51,7 +51,7 @@ status rules (§25 P11) — rows marked *read-like* are allowed while suspended 
 | Method & path | Permission | Step-up | Notes |
 |---|---|---|---|
 | `GET /tenants/:id/data` | tenants:read | — | exports (no download), deletion schedule and history, domains, slug |
-| `POST /tenants/:id/exports` | tenants:export | ✓ | queued; the clinic's Owners get the link |
+| `POST /tenants/:id/exports` | tenants:export *(amended 2026-11-06, DOC-02: built as `tenants:data_export`, platform owner only, with step-up - `server/src/modules/platform-lifecycle/platform-lifecycle.routes.ts:16`, `server/src/config/platform-permissions.ts:55`; `tenants:export` is the older 027 key that platform_support and platform_finance hold, `platform-permissions.ts:65,71`)* | ✓ | queued; the clinic's Owners get the link |
 | `POST /tenants/:id/deletion` | tenants:delete | ✓ | `{ scheduled_for, reason }`; 409 not cancelled; 422 before retention end |
 | `DELETE /tenants/:id/deletion` | tenants:delete | ✓ | `{ reason }` cancels |
 | `POST /tenants/:id/domains/:domainId/disable` | tenants:domains | ✓ | `{ reason }` |

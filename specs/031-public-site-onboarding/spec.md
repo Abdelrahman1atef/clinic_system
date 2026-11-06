@@ -119,6 +119,7 @@ the pending-review notice; Lighthouse mobile scores ≥ 90 for performance, acce
 **Acceptance Scenarios**:
 
 1. **Given** the classic page, **When** it renders, **Then** pricing lists the public plans with their names, prices and limits.
+   > **Amended 2026-11-06 (DOC-02):** the listed prices are VAT-exclusive (032 FR-027) and the page says only that prices are indicative (`landing/src/i18n/en.ts:164`), so checkout shows a higher VAT-inclusive total. Owner decision needed: add "excluding 15 % VAT" (en and ar) to the pricing table and FAQ, or publish VAT-inclusive amounts.
 2. **Given** any page, **When** its HTML is read, **Then** it has a title, description, canonical and Arabic/English alternates.
 3. **Given** the site, **When** crawled, **Then** a sitemap lists every page and the request thank-you state is not indexed.
 4. **Given** any page text, **When** reviewed, **Then** no forbidden claim appears (ZATCA, NPHIES, HIPAA, unbuilt specialties, mobile apps, Hijri calendar, hosting country).
@@ -219,6 +220,7 @@ specialty, saw a fit or asked for a specialty, opened the tour and clicked a cal
   sees a reference to quote to support.
 - **Invitation to an e-mail that already has an account**: refused with "already a user" (one identity per e-mail until
   feature 034).
+  > **Amended 2026-11-06 (DOC-02):** superseded by feature 035 (identity memberships, not 034): only a member of the same clinic is refused (`server/src/modules/user/user.service.ts:169`); a person with an account elsewhere is invited as a pending membership (MVP §6 rule 32).
 - **Trial limits**: a trial clinic has the trial plan's limits; invitations and providers count toward them.
 - **Challenge reused or expired**: refused; the form gets a fresh challenge automatically.
 - **Offline while submitting**: the form keeps the typed values and says the connection dropped.
@@ -256,6 +258,7 @@ specialty, saw a fit or asked for a specialty, opened the tour and clicked a cal
 - **FR-011**: The classic page MUST show value points, feature blocks, a specialties grid, security overview, pricing from
   the public plans, FAQ and a final call to action; legal pages (privacy, terms, data processing, cookies,
   sub-processors) MUST exist in both languages with a visible *pending legal review* notice.
+  > **Amended 2026-11-06 (DOC-02):** the legal pages are still drafts (`landing/src/i18n/en.ts:250`) while sign-up already accepts `terms_version` (default `2026-10-19`, `server/src/config/env.ts:334`; checked in `server/src/modules/signup/signup.service.ts`) and `SIGNUP_ENABLED` defaults to true (`env.ts:312`). `docs/operations/go-live-checklist.md:131` decides `SIGNUP_ENABLED` but has no legal-review gate; the open item is `docs/todo-later.md:724`. Owner decision: add the gate (legal texts reviewed, `TERMS_VERSION` / `CONSENT_TEXT_VERSION` bumped, then sign-up on) and keep self-service sign-up off until then.
 - **FR-012**: The brand name, domain addresses and support contacts MUST come from configuration (placeholder until D12).
 - **FR-013**: The site MUST honour reduced motion, work without JavaScript for reading, and keep the explorer and forms
   as islands loaded after first paint.
@@ -324,3 +327,4 @@ specialty, saw a fit or asked for a specialty, opened the tour and clicked a cal
 - SMS verification, a sandbox demo tenant, 3D anatomy and A/B testing of the greeting are out of scope.
 - Trial plan = the existing *Clinic* plan with `TRIAL_DAYS` (028); subscription billing is feature 032.
 - One identity per e-mail (memberships are feature 034): sign-up and invitations refuse an e-mail that already has a user.
+  > **Amended 2026-11-06 (DOC-02):** memberships are feature 035, and invitations no longer refuse a known person elsewhere (`server/src/modules/user/user.service.ts:168-181`, MVP §6 rule 32); sign-up still answers `sign_in_instead` for a known e-mail (`server/src/modules/signup/signup.service.ts`).

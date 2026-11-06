@@ -616,8 +616,10 @@ in each user's language during its window.
 - [X] T108 [P] E2E `e2e/support-session.spec.ts` (console start → clinic banner → refused save → Owner ends) and
   `e2e/entitlements.spec.ts` (perio off → read-only notice; limit refusal toast); `e2e/critical-path.spec.ts` handles the
   Owner's second-factor set-up step.
+  > **Amended 2026-11-06 (DOC-02):** these specs were written, not run, and matched no Playwright project until `f70bc75` (2026-10-20) added the `platform` project (`e2e/playwright.config.ts:51-52`); the first recorded green run of `support-session.spec.ts` and `entitlements.spec.ts` is `specs/044-launch-blockers/evidence/e2e-run.txt` (2026-10-27).
 - [X] T109 (E2E written but not run — see quickstart.md) Full verification: server suite (as `clinic_app`), client 4 shards, admin tests, lints, typechecks, builds,
   `client` bundle check, E2E; record results in `quickstart.md`.
+  > **Amended 2026-11-06 (DOC-02):** the E2E part of this verification was first run green on 2026-10-27, after `f70bc75` wired the specs into Playwright: `specs/044-launch-blockers/evidence/e2e-run.txt` (10 passed, including the entitlements and support-session specs).
 - [X] T110 [P] Docs: `docs/operations/support.md` (support sessions, factor-reset identity check, lead erasure
   requests), `docs/operations/first-day-setup.md` (Owner second factor), `docs/operations/go-live-checklist.md` (RLS
   roles verified, passkeys for operators).

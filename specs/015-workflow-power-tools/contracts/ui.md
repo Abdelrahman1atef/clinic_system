@@ -56,5 +56,5 @@ and `ar`. "Shown to" is the client mirror of the server rule (`hooks/usePermissi
 
 | Where | Behaviour |
 |---|---|
-| `ResetPassword` page | Success with a session → `login(result, result.user)` → `/dashboard` with toast "Password changed — you're signed in"; `null` → sign-in page with today's notice. |
+| `ResetPassword` page | Success with a session → `login(result, result.user)` → `/dashboard` with toast "Password changed — you're signed in"; `null` → sign-in page with today's notice. (Amended 2026-11-06, DOC-02: a challenge result goes to `/factor-setup` or the sign-in challenge step, and the call is `login(result)`; `client/src/pages/ResetPassword.tsx:39-47`.) |
 | `AdminRoles` new-role dialog | *Copy permissions from* `Select` (empty = none) listing the organisation's roles; after create, the new role's pill is selected and its matrix shows the copied grants. |

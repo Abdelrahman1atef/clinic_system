@@ -59,6 +59,8 @@ The doctor opens a visit and sees a step bar under the visit header: *Complaint*
 The bar stays visible while scrolling and highlights the part currently on screen. Steps can be done in any order,
 and none of them stops the doctor from completing the visit.
 
+> **Amended 2026-11-06 (DOC-02):** Superseded in part by the owner's reception walk of 2026-10-19 (MVP spec §9 rule 16, *Revised 2026-10-19, 2026-10-23 and v1.49*): the visit page now shows ONE section at a time, chosen with the `VisitPanelBar` buttons (kept in the address as `?panel=`); inactive sections are `hidden` (`client/src/pages/Encounter.tsx:126-130,868,888,1106`). The step ticks still exist (as completion marks and counts on those buttons); the sticky scrolling bar, scroll-to-anchor and scroll spy of this story do not. `StepBar` (`packages/ui/src/StepBar.tsx`) is now used only by the dev gallery and `client/src/hooks/useScrollSpy.ts` only by its test.
+
 **Why this priority**: it gives the long visit page a map. Its value doesn't depend on the chart or summary
 changes.
 
@@ -187,6 +189,7 @@ complaint, the procedure and the total, and warns "No diagnosis recorded". Compl
 - **FR-003**: Clicking a step MUST scroll to its section (respecting reduced-motion settings) and move keyboard focus
   to the section heading.
 - **FR-004**: The step whose section is at the top of the view MUST be marked as current.
+  > **Amended 2026-11-06 (DOC-02):** FR-002 to FR-004 and SC-002 are replaced by the one-section-at-a-time `VisitPanelBar` (MVP §9 rule 16, revised 2026-10-19; `client/src/pages/Encounter.tsx:1106`): no scroll-to-section and no scroll spy; the current section is the chosen panel.
 - **FR-005**: A step MUST show a completion mark when its part is done:
 
   | Step | Done when |
@@ -280,4 +283,5 @@ No new data. The visit's steps and summary are derived from what the page alread
   (016).
 - "Chart conditions added in this visit" are the conditions whose visit link is this visit.
 - The visit page stays one scrolling page. Steps are anchors, not separate screens.
+  > **Amended 2026-11-06 (DOC-02):** No longer true since 2026-10-19: the page shows one section at a time (`Encounter.tsx:888` hides the inactive sections); see the amendment under User Story 1.
 - Tick states are computed on the page; nothing about steps is stored.

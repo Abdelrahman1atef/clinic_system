@@ -13,7 +13,7 @@ Legend: ☐ not done · ☑ done.
 | A1 | Hosting region/provider decided with counsel (hosting decision D3 — `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md`); PDPL transfer rules reviewed | ☐ | | | Provider: ____  Region: ____ |
 | A2 | Managed or bundled Postgres/Redis decided (`docs/operations/deployment.md` §4) and which data-loss window applies (managed PITR ≤ 15 min, or bundled + hourly backup ≤ 1 h — D10) | ☐ | | | |
 | A3 | Document storage decided: local disk or S3-compatible bucket (`docs/operations/deployment.md` §5) | ☐ | | | |
-| A4 | `deploy/.env` filled from `deploy/env.production.example` **before the first `up`** — every variable of `docs/operations/deployment.md` §3's table: `JWT_SECRET` (32+ random chars, not a known example), `REDIS_PASSWORD`, `DATABASE_URL`, `DATABASE_BYPASS_URL`, `DATABASE_MIGRATION_URL`, `DB_APP_PASSWORD`, `DB_BYPASS_PASSWORD`, `CLIENT_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `PLATFORM_JWT_SECRET`, `ADMIN_URL`, `PLATFORM_ALLOWED_IPS` (space-separated), `PLATFORM_MASTER_KEY_FILE` with the key file created, `PUBLIC_CHALLENGE_SECRET`, `BACKUP_HEARTBEAT_URL`, `SMTP_HOST` (audit 2026-10-25 DOC-OPS-03) | ☐ | | | |
+| A4 | `deploy/.env` filled from `deploy/env.production.example` **before the first `up`** — every variable of `docs/operations/deployment.md` §3's table: `IMAGE_REGISTRY` (your own registry namespace — blank falls back to `ghcr.io/clinic`), `IMAGE_TAG`, `JWT_SECRET` (32+ random chars, not a known example), `REDIS_PASSWORD`, `DATABASE_URL`, `DATABASE_BYPASS_URL`, `DATABASE_MIGRATION_URL`, `DB_APP_PASSWORD`, `DB_BYPASS_PASSWORD`, `CLIENT_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `PLATFORM_JWT_SECRET`, `ADMIN_URL`, `PLATFORM_ALLOWED_IPS` (space-separated), `PLATFORM_MASTER_KEY_FILE` with the key file created, `PUBLIC_CHALLENGE_SECRET`, `BACKUP_HEARTBEAT_URL`, `SMTP_HOST` (audit 2026-10-25 DOC-OPS-03) | ☐ | | | |
 | A5 | Domain DNS points at the server; `SITE_ADDRESS` set; Caddy obtained its TLS certificate (`curl -I https://<address>` returns a valid cert, not Caddy's internal CA) | ☐ | | | |
 | A6 | `SUPPORT_PHONE` / `SUPPORT_WHATSAPP` / `SUPPORT_EMAIL` set to a contact staff can actually reach (`docs/operations/support.md`) | ☐ | | | |
 | A7 | `ERROR_TRACKING_DSN` decided (set to a self-hosted/in-region tracker, or deliberately left empty) | ☐ | | | |
@@ -55,13 +55,14 @@ Full steps in `docs/operations/first-day-setup.md`.
 
 | # | Item | ☑ | Who | Date | Notes |
 |---|---|---|---|---|---|
-| E1 | Organisation profile (name in both languages, timezone, currency) | ☐ | | | |
+| E1 | Organisation profile (name, e-mail, phone, logo; Arabic name, timezone and country confirmed as set by `bootstrap` — the page has no field for them; currency in E5) | ☐ | | | |
 | E2 | Branch, rooms/chairs and working hours (incl. holidays) set up | ☐ | | | |
 | E3 | Staff users created with the right roles | ☐ | | | |
 | E4 | Services and pricing (incl. per-provider fees where they differ) | ☐ | | | |
-| E5 | Billing settings (VAT, citizen exemption, default fees, invoice terms) — *v1.47*: every doctor's consultation fees chosen (0 = free) and the settings saved once; the dashboard's *Finish setup* card shows no step *Needed before work* and the bar is gone | ☐ | | | |
+| E5 | Billing settings (VAT rate, citizen exemption, default fees, payment terms in days, currency) — *v1.47*: every doctor's consultation fees chosen (0 = free) and the settings saved once; the dashboard's *Finish setup* card shows no step *Needed before work* and the bar is gone | ☐ | | | |
 | E6 | Message templates and communication settings (send window, automations, provider — or deliberately left `none`; `log` is refused in production because it reports messages as sent that never leave) | ☐ | | | |
 | E7 | Existing patients imported (or decided not to) — `docs/operations/first-day-setup.md` §7 | ☐ | | | |
+| E8 | *Payment before the waiting room* (v1.35, spec §8 rule 22) — it is ON by default in every clinic, existing ones included, with the amount *Full patient share*: once a doctor's consultation fee is above 0, a checked-in patient waits under *Awaiting payment* until the fee is paid or the desk lets them in with a reason. Decide it for this clinic (*Billing settings → Payment before the waiting room*: off, *Any payment*, or *Full patient share*) and tell the front desk | ☐ | | | |
 
 ## F. Repository hygiene
 
@@ -136,11 +137,14 @@ Runbook: `docs/operations/billing.md`.
 
 - [ ] Payment gateway (decision D7): `PAYMENT_GATEWAY=none` until a real driver exists (card subscribing answers
   *online payment is not available*; bank transfer from the console still works).
-- [ ] ZATCA onboarding done and the real `EINVOICE_PROVIDER` switched on — or platform invoicing deliberately stays on
-  the sandbox for the pilot with `ALLOW_SANDBOX_EINVOICING=true` (044: production refuses the sandbox otherwise, and its
-  documents print as *Test document — not a tax invoice*).
+- [ ] ZATCA onboarding done and a real e-invoicing provider switched on — **no real provider exists in the code yet**:
+  `EINVOICE_PROVIDER` accepts only `sandbox` (`server/src/config/env.ts`), so today platform invoicing in production stays
+  on the sandbox with `ALLOW_SANDBOX_EINVOICING=true` (044: production refuses the sandbox otherwise, and its documents
+  print as *Test document — not a tax invoice*). A real provider needs a code change first (`billing.md`, *E-invoicing*).
 - [ ] `SELLER_NAME` / `SELLER_NAME_AR`, `SELLER_VAT_NUMBER`, `SELLER_CR_NUMBER`, `SELLER_ADDRESS`, `SELLER_CITY` hold the
-  operator's real legal details (placeholders until D12).
+  operator's real legal details (placeholders until D12). **Blocker for any real platform invoice**: with
+  `ALLOW_SANDBOX_EINVOICING=true` the start-up check for placeholders is skipped, so the API starts with the fake details
+  (VAT `300000000000003`, "King Fahd Road") on test-marked invoices — do not send those to a paying clinic.
 
 ## K. Clinic data lifecycle and addresses (feature 034)
 
@@ -150,7 +154,7 @@ Runbook: `docs/operations/tenant-lifecycle.md`.
 - [ ] Clinic addresses: `TENANT_SUBDOMAINS=true` only with `APP_BASE_DOMAIN` and a wildcard DNS record
   `*.<APP_BASE_DOMAIN>`; certificates come on demand per host (a wildcard DNS-01 certificate through a Caddy DNS plugin
   is the alternative if Let's Encrypt rate limits ever matter).
-- [ ] `TLS_ASK_TOKEN` set (≥ 32 random characters) whenever clinic addresses or custom domains are on.
+- [ ] `TLS_ASK_TOKEN` set (≥ 32 random characters) — required in production whenever `EDGE_MODE=caddy` (the default), clinic addresses on or not; the API refuses to start without it.
 
 ## L. Identity and memberships (feature 035)
 

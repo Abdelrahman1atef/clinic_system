@@ -14,7 +14,6 @@ export const CONTRACT: Record<string, PlatformRole[]> = {
   'tenants:read': ALL_ROLES,
   'tenants:export': ['platform_owner', 'platform_support', 'platform_finance'],
   'tenants:create': ['platform_owner', 'platform_support'],
-  'tenants:update': ['platform_owner', 'platform_support'],
   'tenants:plan': ['platform_owner', 'platform_finance'],
   'tenants:suspend': ['platform_owner', 'platform_support', 'platform_finance'],
   'tenants:cancel': ['platform_owner'],

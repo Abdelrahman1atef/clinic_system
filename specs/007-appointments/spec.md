@@ -104,6 +104,7 @@ Admins (or the provider themselves) set the provider's weekly availability per b
 - **FR-006**: Endpoints per §8 (list with filters + pagination, create, get, update, delete=cancel, check-in, start, complete, no-show, reschedule, calendar, slots; waitlist CRUD) plus §6 `/providers`, `/providers/:id/schedule` (GET/PUT). Permissions per §20 with the `own` qualifier applied to reads/updates for doctors and assistants.
 - **FR-007**: Redis cache for today's branch list and slot lists (TTL 60 s) invalidated on writes.
 - **FR-008**: Audit registry covers appointments, waitlist, provider schedules; sensitive read not required.
+  > **Amended 2026-11-06 (DOC-02):** As built in 007 the provider-schedule write was not audited (the audit register's DOC-SPEC-A-15 finding); it is now (audit AUDT-01 / B4): `providerService.setSchedule` records an `update` of `provider_schedule` with the before and after schedule (`server/src/modules/provider/provider.service.ts:73-90`), listed as self-audited in `modules/audit/audit.registry.ts:271-272`.
 - **FR-009**: Client: *Appointments* page (day grid by provider/room, week grid by provider, list filters, status colours, actions), *Book appointment* dialog with patient search, provider, date, slot picker, room/type/priority/notes, *Reschedule* and *Cancel* dialogs, *Waitlist* page, provider *Schedule* editor in Admin → Users; en + ar.
 
 ### Success Criteria *(mandatory)*

@@ -58,6 +58,8 @@ cited lines) and the MVP spec v1.7 amendment (commit `57d526e`). Paths are relat
 - **Security**: the link is single-use (GETDEL), short-lived (`PASSWORD_RESET_TTL_MINUTES`) and only sent to active
   accounts; a holder of the link could already set the password and sign in (clarified 2026-09-29).
 
+> **Amended 2026-11-06 (DOC-02):** R4's "login payload" is superseded by 026 (cookie-only session), 028 and 035: the controller sets the refresh token as an HttpOnly cookie and strips it from the body, and may answer an MFA or clinic-chooser challenge instead of a session (`server/src/modules/auth/auth.controller.ts:146-152`; `server/tests/auth/reset.test.ts:85-86` asserts `refresh_token` is undefined). The client handles the challenge and otherwise calls `login(result)` (`client/src/pages/ResetPassword.tsx:39-47`).
+
 ## R5 — Role created from another role
 
 - **Decision**: `POST /roles` accepts optional `copy_from_role_id` (uuid, same organisation, else 404
