@@ -37,6 +37,16 @@ const loadSentry = (): Promise<SentryModule | null> => {
   return sentryPromise;
 };
 
+/**
+ * SEC-11: `@sentry/node` 11 takes about 0.4 s to initialise (8.x took 15 ms; measured on this code, the same with every option that skips parts of the setup),
+ * and `init` runs on the event loop. Without a destination configured nothing is loaded (no cost at all); with one, the SDK is warmed up once at start, in the
+ * background, so the first 5xx of an incident does not pay it. Never throws.
+ */
+export const warmErrorTracking = async (): Promise<void> => {
+  if (!env.ERROR_TRACKING_DSN) return;
+  await loadSentry();
+};
+
 export interface ErrorContext {
   /** The same reference shown to the user and written to the log line (R13). */
   reference?: string;

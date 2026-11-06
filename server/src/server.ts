@@ -4,6 +4,7 @@ import type http from 'http';
 import { env, isProduction } from './config/env';
 import { logger } from './config/logger';
 import { logEvent } from './shared/log/events';
+import { warmErrorTracking } from './shared/error-tracking';
 import { onUncaughtException, onUnhandledRejection } from './shared/log/process';
 import { startHeartbeat, stopHeartbeat } from './shared/log/heartbeat';
 import app from './app';
@@ -169,6 +170,8 @@ const startServer = async () => {
       logEvent('process.started', { node: process.version, pid: process.pid, port: env.WORKER_HEALTH_PORT });
       startHeartbeat();
     }
+    // SEC-11: with an error-tracking destination configured the SDK initialises now, not on the first error (see warmErrorTracking); none configured = nothing loaded.
+    void warmErrorTracking();
   } catch (error) {
     logger.error('Failed to start server', { error: error instanceof Error ? error.message : String(error) });
     process.exit(1);
