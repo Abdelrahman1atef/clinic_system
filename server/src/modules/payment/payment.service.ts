@@ -9,6 +9,8 @@ import { addDays, isoDate, parseDate } from '../../shared/time';
 import * as invoiceRepo from '../invoice/invoice.repository';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './payment.repository';
+import { buildTicket } from './payment.ticket';
+import { runDocumentsOf } from '../../shared/einvoice-hooks';
 import { BACKDATE_FREE_DAYS, IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
 import { createHash } from 'node:crypto';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
@@ -246,4 +248,16 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
   });
   await invalidateDashboard(actor.organization_id, result.branch_id);
   return { ...presentPayment(result.created), invoice: { id: original.invoice_id, status: result.settled.status, patient_balance: result.settled.patient_balance } };
+};
+
+/**
+ * v1.63.12 (MVP §12 rule 46): `GET /payments/:id/ticket` - everything the 80 mm *Payment receipt* of one payment prints. Payments Read: a reader limited to their own collections
+ * (rule 37) gets the tickets of the payments they took; another's, or one of a branch the reader does not work in, is simply not found.
+ */
+export const paymentTicket = async (id: string, actor: Actor, scope: ListScope) => {
+  const row = await repo.findForTicket(id, actor.organization_id);
+  if (!row || !worksIn(row.invoice.branch_id) || (scope !== 'all' && row.received_by !== actor.id)) throw notFound('billing.payment_not_found');
+  const documents = await runDocumentsOf(actor.organization_id, row.invoice.id);
+  const document = documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient') ?? null;
+  return buildTicket(row, { documentQr: document ? { qr: document.qr, test: document.test } : null });
 };

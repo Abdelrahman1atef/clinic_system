@@ -11,6 +11,9 @@ import { hubTabsFor } from '../../../components/patients/hub/hubTabs';
 import * as invoicesApi from '../../../api/invoices';
 import * as patientsApi from '../../../api/patients';
 import * as paymentsApi from '../../../api/payments';
+import * as documentsApi from '../../../api/documents';
+import * as reportEventsApi from '../../../api/report-events';
+import * as statementPdf from '../../../components/billing/statementPdf';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { adminUser, doctorUser, receptionistUser } from '../../mocks/api';
@@ -20,6 +23,9 @@ vi.mock('../../../api/invoices');
 vi.mock('../../../api/payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/payments')>()), list: vi.fn(), create: vi.fn() }));
 vi.mock('../../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/patients')>()), balance: vi.fn() }));
 vi.mock('../../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue(new Error('no logo')) }));
+vi.mock('../../../api/documents');
+vi.mock('../../../api/report-events');
+vi.mock('../../../components/billing/statementPdf', () => ({ buildPatientStatementBlob: vi.fn().mockResolvedValue(new Blob(['pdf'], { type: 'application/pdf' })) }));
 
 const BALANCE: patientsApi.Balance = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', credit_due: '0.00', insurer_pending: '40.00', currency: 'SAR' };
 /** MVP v1.17 §12 rule 20: a credit note on a share the patient had already paid — the clinic owes the patient 25.00 back. */
@@ -124,7 +130,22 @@ describe('<BillingTab>', () => {
     expect(screen.queryByRole('button', { name: /Record payment/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Create invoice' })).toBeNull();
     expect(screen.queryByText(/Use Create invoice only for charges outside a visit/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Statement' })).toBeNull();
+  });
+
+  // v1.63.11 (MVP §12 rule 45): the statement is for a doctor too — the server narrows it to their own tables, without payments.
+  it('a doctor gets the statement menu and builds it through the shared statement helper', async () => {
+    const user = userEvent.setup();
+    vi.mocked(reportEventsApi.recordReportEvent).mockResolvedValue(undefined);
+    vi.mocked(documentsApi.upload).mockResolvedValue({ id: 'doc1' } as unknown as documentsApi.DocumentDto);
+    vi.mocked(statementPdf.buildPatientStatementBlob).mockClear();
+    renderTab(doctor as typeof adminUser);
+    await screen.findByText('INV-2026-00002');
+    await user.click(screen.getByRole('button', { name: 'Statement' }));
+    await user.click(await screen.findByText(/save to documents/i));
+    await waitFor(() => expect(statementPdf.buildPatientStatementBlob).toHaveBeenCalledTimes(1));
+    expect(statementPdf.buildPatientStatementBlob).toHaveBeenCalledWith(expect.objectContaining({ patient: PATIENT, language: 'en' }));
+    expect(vi.mocked(statementPdf.buildPatientStatementBlob).mock.calls[0][0].highlightVisitId).toBeUndefined();
+    expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'statement', patient_id: 'p1' }));
   });
 
   it('a negative patient balance shows as Credit due: positive amount in the invoice row (no payment offered) and a Credit due total', async () => {

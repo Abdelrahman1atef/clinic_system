@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createPayment, listPayments, refundPayment } from './payment.controller';
-import { validateCreatePayment, validateListPayments, validateRefundPayment } from './payment.validator';
+import { createPayment, getTicket, listPayments, refundPayment } from './payment.controller';
+import { validateCreatePayment, validateListPayments, validateRefundPayment, validateTicket } from './payment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -12,6 +12,8 @@ const validate422 = validateRequestWith(422);
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('payments', 'read'), validateListPayments, validate422, listPayments);
+// v1.63.12 (MVP §12 rule 46): the data of the 80 mm collection ticket of one payment.
+router.get('/:id/ticket', requirePermission('payments', 'read'), validateTicket, validate422, getTicket);
 router.post('/:id/refund', requirePermission('payments', 'refund'), validateRefundPayment, validate422, refundPayment);
 
 /** Mounted at /api/v1/invoices/:id/payments, before the invoice router. */
