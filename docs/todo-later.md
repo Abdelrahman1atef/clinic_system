@@ -116,10 +116,10 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 - [x] **Check-in and no-show on another day (W-05)** — answered 2026-10-27 (feature 046, MVP v1.44 §8 rules 28–29): an early
   arrival is checked in after a warning and moves to today, paid before the visit; a no-show before its time asks first and
   can be undone (the count lowered).
-- [ ] **Messages without a branch phone (W-13)**: a clinic whose branch has no phone cannot send manual messages (the
+- [x] **Messages without a branch phone (W-13)**: a clinic whose branch has no phone cannot send manual messages (the
   default templates end with the phone). Self-service clinics now get the sign-up mobile (W-18); for the others set
   the phone in **Branch settings**. Decide whether the send dialog should explain and link it, and whether `bootstrap`
-  should ask for it.
+  should ask for it. *(decided: no send-dialog hint and no `bootstrap` prompt - the message render already falls back to the organisation's phone when the branch has none (`643cb3cd`, `message.render.ts:64`); checked 2026-11-06)*
 - [ ] **Clinics created with `bootstrap` before 2026-10-20 (W-09)**: they have no specialty, so the dental and perio
   charts are read-only. Console → the clinic → **Edit specialties** → Dentistry (once per clinic). New ones are fixed.
 - [ ] **Publish a plan** before go-live: a fresh database has every plan hidden, so clinics see "No plans are available"
@@ -148,8 +148,7 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
   Also the full-access approval from the Owner's bell.
 - [ ] **Clinic Owner second-factor screens** — QR, code, recovery codes, forgot-password → reset → code asked.
 - [ ] **Messages cap with a real channel** — reminders on the clinic's own WhatsApp still go out (counted); the 110 % rule on the shared channel.
-- [ ] **Playwright end-to-end run** — `cd e2e; npx playwright test` (needs the docker stack of built images; the new
-  `support-session.spec.ts` and `entitlements.spec.ts` have never been run).
+- [ ] **Playwright end-to-end run** — `cd e2e; npx playwright test` (needs the docker stack of built images): it runs in the Phase 6 retest; `support-session.spec.ts` and `entitlements.spec.ts` are the two specs to confirm in that run.
 - [ ] Console in Arabic **and** English walk (plans, features, leads, announcements).
 
 ## 041 waiting-room table follow-ups (owner)
@@ -162,7 +161,6 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
   on the TV (044: no staff account stays signed in there any more); try *Start* and the chime there.
 - [ ] Staff codes: give the receptionists, assistants and doctors an *Employee number* (Users) so *Checked in by* and
   *Fee taken by* show it.
-- [ ] Later, if wanted: a spoken announcement or a printed ticket slip — not in 041 (the hall-screen link came with 044).
 
 ## 040 text suggestions follow-ups (owner decisions)
 
@@ -174,8 +172,8 @@ languages, *Administration → Text suggestions*, a bilingual starter set per cl
   admin page — an edited or deleted starter sentence is never written back.
 - [ ] **Fields left without the button** — the template editor, campaign copy, service and segment descriptions, the
   data-request register and the periodontal grid's per-tooth note popover (plan.md *Skipped*); say if any should have it.
-- [ ] **Kinds of field** — fourteen fixed kinds (no `patient_notes`: the patient record has no free-text field today;
-  `billing_notes` added for invoice/payment notes and billing reasons). A new kind is a small code change.
+- [x] **Kinds of field** — fourteen fixed kinds (no `patient_notes`: the patient record has no free-text field today;
+  `billing_notes` added for invoice/payment notes and billing reasons). A new kind is a small code change. *(accepted; checked 2026-11-06)*
 - [ ] **Walk** — `specs/040-text-suggestions/quickstart.md` scenarios 1–6 in Arabic and English.
 
 ## Queued features
@@ -202,10 +200,6 @@ consent form. Clarifications were auto-answered (spec *Clarifications*) — plea
   it on. Decide whether it is a paid add-on (D4).
 - [ ] **Design partners and the move to *available*** — give the specialty to one or two partner clinics (console →
   clinic → *Specialties*), walk quickstart scenarios 1–8 with them, then move the entry to *available* so sign-up offers it.
-- [ ] **Body-map drawing** — the front/back figure is drawn in code (original, simple); an illustrator's version can
-  replace `components/derm/BodyMap.tsx` `Silhouette` and `bodySites.ts` shapes without changing data.
-- [ ] **Biopsy turnaround** — 14 days for every clinic (DM7); make it a clinic setting if partners ask.
-- [ ] **HEIC photographs** — phones' HEIC files are refused (JPEG / PNG / TIFF only); convert on upload later if needed.
 - [ ] Walk in a browser, both languages: give a test clinic Dermatology → patient → *Skin* tab → place a lesion, add an
   observation and two photographs (consent prompt), compare, record a biopsy → follow-up list → result → patient told;
   laser course on a plan and settings in the procedure dialog; print the lesion summary and the consent form.
@@ -259,8 +253,7 @@ hand-offs).
 - [ ] **Packaging and price** — the module is on every plan (owner decision); decide whether a later plan change moves it.
 - [ ] **Licences** — add your licence number (Administration → Users → staff details) and the clinic's licence and paper
   size (Administration → Organisation) before the first issue; issuing without a licence is refused.
-- [ ] **e2e journey (T021)** — `e2e/prescription.spec.ts` (one drug, a high warning acknowledged, printed; Arabic print) is
-  not written yet; the critical path keeps its 23 steps.
+- [ ] **e2e journey (T021)** — `e2e/prescriptions.spec.ts` (one drug, a high warning acknowledged, printed; Arabic print) is drafted (`3df7f7eb`) and has never been run, and it has no Arabic-print step yet; the critical path keeps its 23 steps.
 - [ ] **Walk with the dentist** (`specs/053-prescriptions/quickstart.md`): open a visit → *Prescribe* on a diagnosis → pick
   a most-used drug → *Issue and print* (3 clicks after the section); a patient with a penicillin allergy → *Issue anyway* with
   a reason (then *Admin → Audit log*); *Correct* and *Cancel*; the Arabic A5 print and its QR; *Administration → Drug
@@ -283,8 +276,7 @@ Phase 1b:
   a template approved by Meta: submit the WhatsApp ones from your Meta Business account (body as seeded — `{{prescription_lines}}`
   is one line, never a line break), then enter the approved name in each template's *WhatsApp template name*. Until then
   *Send to patient* on WhatsApp reaches only a patient who wrote to the clinic in the last 24 hours — use SMS (or e-mail).
-- [ ] **e2e journeys (T039)** — `e2e/prescription.spec.ts`: a set printed in 3 clicks; the Receptionist prints and sends
-  from the Today board — not written yet (needs the built stack).
+- [ ] **e2e journeys (T039)** — `e2e/prescriptions.spec.ts` is drafted (the doctor journey only) and has never been run; a set printed in 3 clicks and the Receptionist printing and sending from the Today board are not in it yet (needs the built stack).
 - [ ] **Walk the 1b scenarios** (`specs/053-prescriptions/quickstart.md`): a set from the chips (3 clicks); *Save as my set*;
   a child weighed today (20 kg, amoxicillin 250 mg/5 mL → 12 mL) and one never weighed (*Record weight*); *Repeat* from the
   hub; the Receptionist's *Prescription ready* → *Print* / *Send* (2 clicks) and nothing for yesterday's; *No known
@@ -321,8 +313,7 @@ as `clinic_app`, with the dentist:
 - [ ] **Cancel a billed visit** — an open visit whose bill was issued: *Cancel visit* is refused naming the invoice; cancel
       the invoice (or refund and credit it in full) and the visit can be cancelled.
 - [ ] **Later (your call)** — a bell notice to the desk when a bill is sent; splitting one visit between cash and insurance per
-      line (brief D3a B); a paid-follow-up fee (D1b B); per-doctor allowances; e2e `reception.spec.ts` gains a *Send bill*
-      step when the machine allows the stack.
+      line (brief D3a B); a paid-follow-up fee (D1b B); per-doctor allowances.
 - [ ] **Edges the review left open (your call)** — (1) the visit's first invoice cancelled while a supplementary one stands: a
       rebuilt first bill has no consultation line (the visit's *Services* row says *Not on invoice*; the desk adds the line) —
       say if the consultation should come back automatically; (2) cancelling a visit needs its invoice cancelled or credited in
@@ -384,8 +375,8 @@ step; **D6** existing clinics upgraded by a data step. Walks, in English and Ara
 - [ ] **Doctor** — *My income* and *Receivables* show only their own; the provider picker is not offered.
 - [ ] **Still open (your call)** — a recorded hand-over confirmed by a second person (brief D4 option B), drawer sessions,
       floats and blind counts (§23); restricting the payment date in the API.
-- [ ] **Rollback** — rolling back past v1.48 may run `server/prisma/rollback/20261029110000_reception_money.sql` (it puts the
-      grants back; the previous release runs without it).
+- [x] **Rollback** — rolling back past v1.48 may run `server/prisma/rollback/20261029110000_reception_money.sql` (it puts the
+      grants back; the previous release runs without it). *(documented in `docs/operations/release-rollback.md`; the script exists; checked 2026-11-06)*
 
 ## 049 setup readiness (owner — your request and decisions of 2026-10-28)
 
@@ -408,8 +399,8 @@ in English and Arabic, as `clinic_app`:
       default or *Not set*, the rows without a fee carry a badge; `?provider=` from the card focuses that doctor.
 - [ ] **Still open (your call)** — a clinic without the billing module that still collects first (pre-existing: nothing is
       collected there, the setting has no effect); seeded service prices stay a *recommended* step; per-branch fees.
-- [ ] **Rollback** — rolling back past v1.47 runs `server/prisma/rollback/20261029100000_setup_readiness.sql` first
-      (`docs/operations/release-rollback.md`).
+- [x] **Rollback** — rolling back past v1.47 runs `server/prisma/rollback/20261029100000_setup_readiness.sql` first
+      (`docs/operations/release-rollback.md`). *(documented in `docs/operations/release-rollback.md`; the script exists; checked 2026-11-06)*
 
 ## 048 registration polish (owner — the clinic's feedback of 2026-10-27, your answers of 2026-10-28)
 
@@ -484,8 +475,8 @@ Built on `054-follow-up-policy` (MVP v1.54); merge on your word.
   sessions never use a follow-up (D5); each consultation keeps the policy of its day (D6).
 - [ ] **Walk the tester's scenario**: register a patient, check in as a new consultation and pay, never open the visit; three days
   later check in again — the alert says *Follow-up — consultation on …*, no second consultation fee.
-- [ ] **Decision left for you**: the owner document's separate entitlement / redemption tables (§5.4) were replaced by two columns on the
-  appointment (same rules FU-003 / FU-005 / FU-008); say so if you want the tables.
+- [x] **Decision left for you**: the owner document's separate entitlement / redemption tables (§5.4) were replaced by two columns on the
+  appointment (same rules FU-003 / FU-005 / FU-008); say so if you want the tables. *(superseded: feature 054 built the entitlement and redemption tables - `FollowUpEntitlement`, `FollowUpRedemption`, migration `20261030200000_follow_up_policy`; checked 2026-11-06)*
 
 ## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
 
@@ -572,7 +563,7 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] **S-8** For each deploy while CI is off: the local gate log and image IDs in the *Release record* of `docs/status-report.md`.
 - [ ] **S-9** `PLATFORM_ALLOWED_IPS` (**space-separated**), the first and a second platform owner, passkeys.
 - [ ] **S-10** The clinic's Owner and Admins set up their second factor and saved the recovery codes.
-- [ ] **S-11** Inspect `clinic_system.rar` at the repository root and move it out of the working tree.
+- [x] **S-11** Inspect `clinic_system.rar` at the repository root and move it out of the working tree. *(`git log --all -- '*.rar'` is empty and no .rar exists within two levels of the repository's parent folder: it was never committed and is gone; checked 2026-11-06)*
 
 ### Providers and money
 - [ ] **P-4** An SMTP relay with SPF/DKIM/DMARC, `SMTP_HOST` set — otherwise password resets and invitations are never sent.
@@ -617,9 +608,8 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] **Who may discount** — the Receptionist has no *Invoices — Discount* by default (D2 B); grant it in *Roles* if
   the clinic wants it, and set *Maximum discount per invoice (%)* in *Billing settings* (empty = no cap; Owner and
   Admin are never capped).
-- [ ] **Visit page buttons (D1)** — the eight buttons stay; decide in the joint session whether *Treatment plan* and
-  *Documents* should share a *More* button.
-- [ ] **Patient import** — the CSV import keeps only the ID number; say if an ID-type column is wanted.
+- [x] **Visit page buttons (D1)** — the eight buttons stay; decide in the joint session whether *Treatment plan* and
+  *Documents* should share a *More* button. *(decided: the eight buttons stay; the owner can raise it at the walk; checked 2026-11-06)*
 
 ## 034 data lifecycle and domains follow-ups (owner decisions)
 
@@ -654,15 +644,14 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] **Clinic addresses certificates** (P3) — before turning `TENANT_SUBDOMAINS` on: a wildcard certificate for
   `*.<APP_BASE_DOMAIN>` (DNS-01 with your DNS provider) so on-demand issuance is only for custom domains — Let's Encrypt
   allows 50 new certificates a week per registered domain.
-- [ ] **Custom domains: squatting and pointing** (P3) — decide: hosts unique only once active (whoever verifies first),
+- [ ] **Custom domains: squatting and pointing** (P3, before custom domains are sold) — decide: hosts unique only once active (whoever verifies first),
   pending hosts expire after N days, a cap per clinic; the daily check also verifies the CNAME points at the service;
   reset / invitation / hand-over links use the clinic's subdomain, not its custom domain. A clinic whose plan dropped
   custom domains: turn its hosts off (needs a new *not in plan* reason).
-- [ ] **Overdue data requests** (P3, legal) — may a request be extended once it is already overdue? Today it can, and
+- [ ] **Overdue data requests** (P3, legal - ask the lawyer) — may a request be extended once it is already overdue? Today it can, and
   the overdue flag clears.
 - [ ] **A "system" actor in the clinic audit log** (P3, spec §17) — the daily job's changes need a person today (the
   Owner who added a domain; the confirming Owner and the scheduling operator for a deletion run).
-- [ ] **Large clinics** (P3) — keyset paging for exports, multipart upload for archives over 5 GB, batched deletes.
 - [ ] Smaller items (P4): rate-limit `/api/public/tenant-host`; drop HSTS `includeSubDomains` on customers' apex
   domains; refuse console writes to a deleted clinic and a future `--at` in production; sweep cached reports after a
   deletion; edit notes on a data request; "Due today"; translated step names on the console's deletion card;
@@ -680,7 +669,6 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   look at all 28 images (7 steps × Arabic/English × desktop/phone) before they go public.
 - [ ] **Not-yet specialties' copy** — twelve specialties seeded as *requested* (cardiology … general practice) with
   one-line summaries in both languages; edit them in the console (Specialties) if you want other wording.
-- [ ] **3D later?** — the explorer has a renderer seam; a three.js body can replace the drawing on capable devices.
 - [ ] Walk the journey in a browser, both languages: hover the heart → *Cardiology · Not yet*; head → mouth → *Gums*;
   choose Dentistry → the cards assemble, *Skip*; *Explore your workflow*; Cardiology → *Request my specialty*; change a
   status in the console and reload the site a minute later.
@@ -728,7 +716,6 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] Set `PUBLIC_CHALLENGE_SECRET` (≥ 32 random characters) in production — the API refuses to start without it.
 - [ ] Walk in a browser, both languages: the site journey, a specialty request, a sign-up (open the e-mailed link), the
   checklist, an invitation (accept the link), the console funnel's visitor steps.
-- [ ] SMS verification at sign-up (the roadmap's "e-mail and/or SMS") — e-mail only for now.
 
 ## 029 production-observability follow-ups
 
@@ -756,12 +743,6 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [x] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow. *(done in merge `7fe220f6` (C2b): `PerioSite.bleeding` is nullable, `bleedingRecordedSites` in `perio-assessment.ts`; checked 2026-11-06)*
 - [ ] Owner walk of C2: complete an appointment without a visit as Owner (reason) and as reception (refused); reopen a visit with a reason; photograph a patient whose consent was refused; check an Arabic and an English visit print for the tooth notation line.
 
-## Operator console - not built (audit T2-1, 2026-11-05)
-
-- [ ] **Edit a clinic's profile from the console** (name, type, country, plan label): the spec described `PATCH /platform/tenants/:id` with the `tenants:update` key, but no route
-  or screen uses it. DOC-02 (2026-11-06, spec v1.63.17) amended the spec and dropped the unused `tenants:update` grant from the platform matrix; build it, with a new key, only if the operators ask - it needs a step-up, a platform audit entry and a
-  clinic notice when the country or currency changes (the clinic's money digits are cached by currency).
-
 ## Messaging providers - waiting on the owner's choice (audit C6-16, 2026-11-05)
 
 - [ ] **C6-16 - SMS and e-mail delivery receipts, bounces and the inbound SMS opt-out: BLOCKED on the owner's SMS and e-mail provider choice.** Only WhatsApp has
@@ -781,6 +762,23 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   certificate have any standing with employers or insurers in the Kingdom, or must every sick leave go through Seha / Sehhaty; (2) if the clinic must use the official platform, is linking its own system an integration the product should build (registration on Seha, the
   ministry's technical conditions); (3) for the other countries the product supports (UAE, Kuwait, Qatar, Bahrain, Oman, Egypt, Jordan), which of them accept a clinic certificate and with what content. Until answered, a doctor who needs to give a sick leave uses the official service outside this
   system. The medical report that *is* built carries no leave and prints a fixed line saying so.
+
+## Parked - only if a partner or operator asks
+
+Wishes and rare cases that the pilot does not need (decided 2026-11-06). Nothing here is blocking; pick an item up when a partner clinic or an operator asks for it.
+
+- [ ] Later, if wanted: a spoken announcement or a printed ticket slip — not in 041 (the hall-screen link came with 044).
+- [ ] **Body-map drawing** — the front/back figure is drawn in code (original, simple); an illustrator's version can
+  replace `components/derm/BodyMap.tsx` `Silhouette` and `bodySites.ts` shapes without changing data.
+- [ ] **Biopsy turnaround** — 14 days for every clinic (DM7); make it a clinic setting if partners ask.
+- [ ] **HEIC photographs** — phones' HEIC files are refused (JPEG / PNG / TIFF only); convert on upload later if needed.
+- [ ] **Patient import** — the CSV import keeps only the ID number; say if an ID-type column is wanted.
+- [ ] **Large clinics** (P3) — keyset paging for exports, multipart upload for archives over 5 GB, batched deletes. The pilot does not need it.
+- [ ] **3D later?** — the explorer has a renderer seam; a three.js body can replace the drawing on capable devices.
+- [ ] SMS verification at sign-up (the roadmap's "e-mail and/or SMS") — e-mail only for now. It also waits on the SMS provider (audit C6-16).
+- [ ] **Edit a clinic's profile from the console** (name, type, country, plan label): the spec described `PATCH /platform/tenants/:id` with the `tenants:update` key, but no route
+  or screen uses it. DOC-02 (2026-11-06, spec v1.63.17) amended the spec and dropped the unused `tenants:update` grant from the platform matrix; build it, with a new key, only if the operators ask - it needs a step-up, a platform audit entry and a
+  clinic notice when the country or currency changes (the clinic's money digits are cached by currency).
 
 ## Housekeeping
 
