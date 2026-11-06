@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { IntakeValues } from '../../../components/intake/IntakeValues';
 import { switchLanguage } from '../../setup';
 import { intake, partialIntake } from './fixtures';
@@ -57,5 +58,53 @@ describe('<IntakeValues>', () => {
     expect(valueOf('درجة الحرارة')).toBe('٣٦٫٨ °م');
     expect(valueOf('سكر الدم')).toBe('١١٠ ملغ/دل · صائم');
     expect(valueOf('مؤشر كتلة الجسم')).toBe('٢٥٫٢');
+  });
+});
+
+/** 064 (MVP v1.63.10 §9 rule 16): the visit's compact reading - values, units and BMI shown, notes and recorder behind one disclosure. */
+describe('<IntakeValues compact>', () => {
+  it('keeps every value with its unit and the BMI, and holds the note and recorder behind Show notes and details', async () => {
+    const user = userEvent.setup();
+    render(<IntakeValues compact intake={intake({ updated_by: { id: 'u2', name: 'Dina Doctor' }, updated_at: '2026-10-01T09:40:00.000Z' })} />);
+    expect(valueOf('Blood pressure')).toBe('120/80 mmHg');
+    expect(valueOf('Pulse')).toBe('72 bpm');
+    expect(valueOf('Blood sugar')).toBe('110 mg/dL · Fasting');
+    expect(valueOf('Body-mass index')).toBe('25.2');
+    expect(screen.queryByText('Calm, no complaints')).toBeNull();
+    expect(screen.queryByText(/^Recorded by/)).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: 'Show notes and details' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(valueOf('Note')).toBe('Calm, no complaints');
+    expect(screen.getByText(/^Recorded by Rana Reception, /)).toBeInTheDocument();
+    expect(screen.getByText(/^Updated by Dina Doctor, /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide notes and details' })).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Hide notes and details' }));
+    expect(screen.queryByText('Calm, no complaints')).toBeNull();
+  });
+
+  it('handles an intake with only a note: no values, BMI missing, the note behind the disclosure', async () => {
+    const user = userEvent.setup();
+    render(<IntakeValues compact intake={partialIntake({ notes: 'Fasting since midnight' })} />);
+    expect(screen.queryByText('Pulse')).toBeNull();
+    expect(valueOf('Body-mass index')).toBe('Not enough data');
+    expect(screen.queryByText('Fasting since midnight')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show notes and details' }));
+    expect(screen.getByText('Fasting since midnight')).toBeInTheDocument();
+  });
+
+  it('is the full list by default: note and recorder shown, no disclosure', () => {
+    render(<IntakeValues intake={intake()} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(valueOf('Note')).toBe('Calm, no complaints');
+    expect(screen.getByText(/^Recorded by Rana Reception, /)).toBeInTheDocument();
+  });
+
+  it('reads the disclosure in Arabic', async () => {
+    await switchLanguage('ar');
+    render(<IntakeValues compact intake={intake()} />);
+    expect(screen.getByRole('button', { name: 'إظهار الملاحظات والتفاصيل' })).toBeInTheDocument();
   });
 });

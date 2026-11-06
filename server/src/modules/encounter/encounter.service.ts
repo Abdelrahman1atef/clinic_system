@@ -166,10 +166,11 @@ const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scop
  * MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected); 051: services need no diagnosis; 052: no
  * limit on free follow-ups.
  */
-export const DEFAULT_CATEGORY_SETTINGS: { timezone: string; follow_up_window_days: number; services_need_diagnosis: boolean; free_follow_ups: number | null } = {
+export const DEFAULT_CATEGORY_SETTINGS: { timezone: string; follow_up_window_days: number; services_need_diagnosis: boolean; services_need_record: boolean; free_follow_ups: number | null } = {
   timezone: 'UTC',
   follow_up_window_days: 14,
   services_need_diagnosis: false,
+  services_need_record: false,
   free_follow_ups: null,
 };
 
@@ -358,6 +359,9 @@ export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope,
   return {
     ...serializeDetail(row),
     services_need_diagnosis: settings.services_need_diagnosis,
+    // v1.63.10 (rule 31): the setting and, while it is on, what the visit still lacks before a service may be added.
+    services_need_record: settings.services_need_record,
+    missing_for_services: settings.services_need_record ? missingForServices(row) : [],
     earlier_diagnoses: earlier.map(({ encounter, ...diagnosis }) => ({
       ...diagnosis,
       encounter_id: encounter.id,
@@ -869,6 +873,25 @@ const assertDiagnosisLink = async (diagnosisId: string, encounter: ProcedureEnco
   if (!valid) throw validationError([{ field: 'diagnosis_id', key: 'errors.diagnosis_link_invalid' }]);
 };
 
+/**
+ * v1.63.10 (MVP §9 rule 31): what a visit still lacks before a service may be added when the clinic requires the consultation record - a chief complaint that is not blank, at
+ * least one live sign or symptom finding and at least one live diagnosis finding (a chronic condition is history and does not count). Empty = complete. The one function the
+ * write and the visit read both use.
+ */
+export const missingForServices = (visit: { chief_complaint: string | null; diagnoses: { kind: string }[] }): Array<'complaint' | 'signs_symptoms' | 'diagnosis'> => {
+  const missing: Array<'complaint' | 'signs_symptoms' | 'diagnosis'> = [];
+  if (!(visit.chief_complaint ?? '').trim()) missing.push('complaint');
+  if (!visit.diagnoses.some((d) => d.kind === 'symptom' || d.kind === 'sign')) missing.push('signs_symptoms');
+  if (!visit.diagnoses.some((d) => d.kind === 'diagnosis')) missing.push('diagnosis');
+  return missing;
+};
+
+const RECORD_FIELDS = { complaint: 'chief_complaint', signs_symptoms: 'signs_symptoms', diagnosis: 'diagnosis' } as const;
+
+/** One field failure per missing part, each with its own words (`errors.record_missing_*`); nothing is saved. */
+const procedureRecordIncomplete = (missing: ReturnType<typeof missingForServices>) =>
+  validationError(missing.map((part) => ({ field: RECORD_FIELDS[part], key: `errors.record_missing_${part}` })));
+
 const procedureDiagnosisRequired = () => validationError([{ field: 'diagnosis_id', key: 'errors.procedure_diagnosis_required' }]);
 
 /** Work spanning several teeth (§10 rule 15 `covered_teeth` kinds) keeps a free quantity. */
@@ -907,6 +930,11 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   if (tooth_number !== null && quantity > 1 && !isSpanningKind(dental?.kind as string | undefined)) throw quantityPerToothError();
   const total_price = computeTotal(unit_price, quantity, discount);
 
+  // v1.63.10 (MVP §9 rule 31): with the clinic's setting on, no service before the consultation is recorded - read as the visit stands now, before the diagnosis link is asked for.
+  if ((await categorySettings(actor.organization_id)).services_need_record) {
+    const missing = missingForServices(encounter);
+    if (missing.length > 0) throw procedureRecordIncomplete(missing);
+  }
   // 051 (rule 26): the diagnosis the service treats — checked when sent, required when the clinic says so.
   const diagnosis_id = (data.diagnosis_id as string | null | undefined) ?? null;
   if (diagnosis_id) await assertDiagnosisLink(diagnosis_id, encounter, actor, scope);

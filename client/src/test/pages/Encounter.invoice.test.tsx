@@ -52,8 +52,10 @@ vi.mock('../../api/appointments', async (importOriginal) => {
 });
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
-  return { ...actual, appointments: vi.fn() };
+  // 064: the visit's cards read the patient (photo) with Patients Read - answered here so no test reaches the network.
+  return { ...actual, appointments: vi.fn(), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) };
 });
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
 vi.mock('../../api/intake', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/intake')>();
   const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
