@@ -6,6 +6,7 @@ import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
+import * as coverageApi from '../../api/coverage';
 import * as perioApi from '../../api/perio';
 import * as documentsApi from '../../api/documents';
 import * as dentalApi from '../../api/dental';
@@ -54,8 +55,10 @@ vi.mock('../../api/appointments', async (importOriginal) => {
 });
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
-  return { ...actual, appointments: vi.fn() };
+  // 064: the visit's cards read the patient (photo) and the coverage with Patients Read.
+  return { ...actual, appointments: vi.fn(), get: vi.fn() };
 });
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn() }));
 vi.mock('../../api/intake', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/intake')>();
   const fns = { getForAppointment: vi.fn(), saveForAppointment: vi.fn(), getForEncounter: vi.fn(), saveForEncounter: vi.fn() };
@@ -134,6 +137,8 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
     vi.mocked(encountersApi.complete).mockReset();
     vi.mocked(appointmentsApi.get).mockReset().mockResolvedValue(appointment());
     vi.mocked(patientsApi.appointments).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
+    vi.mocked(patientsApi.get).mockReset().mockResolvedValue({ id: 'p1', photo_url: null } as never);
+    vi.mocked(coverageApi.get).mockReset().mockResolvedValue(null);
     vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(perioApi.create).mockReset();
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
@@ -151,7 +156,8 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
 
   // ---- FR-026: the patient strip -----------------------------------------------------------------------------
   describe('patient strip', () => {
-    it('sits in the sticky header, above the section buttons, with the name, age, gender and alerts', async () => {
+    // 064 (MVP v1.63.10 §9 rule 16): the strip keeps the clinical alerts; who the patient is, the intake and the appointment moved to their cards.
+    it('sits in the sticky header, above the section buttons, with the clinical alerts only', async () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       const el = screen.getByTestId('patient-strip');
@@ -160,41 +166,45 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       const stepBar = document.querySelector('[data-testid="step-bar"]') as HTMLElement;
       expect(el.compareDocumentPosition(stepBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-      expect(strip().getByRole('link', { name: 'Sara Ali' })).toHaveAttribute('href', '/patients/p1?tab=visits');
-      expect(strip().getByText('P-00001')).toBeInTheDocument();
-      expect(strip().getByText(/^\d+ years$/)).toBeInTheDocument();
-      expect(strip().getByText('Female')).toBeInTheDocument();
       expect(strip().getByText('Allergies: Penicillin')).toBeInTheDocument();
       expect(strip().getByText('Current medications: Metformin')).toBeInTheDocument();
       expect(strip().getByText('Repeated no-shows')).toBeInTheDocument();
       expect(strip().queryByText(/Chronic conditions/)).toBeNull();
+      // Identity once, in the patient card.
+      expect(strip().queryByRole('link')).toBeNull();
+      expect(strip().queryByText('P-00001')).toBeNull();
+      const card = within(screen.getByRole('region', { name: 'Patient' }));
+      expect(card.getByRole('link', { name: 'Sara Ali' })).toHaveAttribute('href', '/patients/p1?tab=visits');
+      expect(card.getByText('P-00001')).toBeInTheDocument();
+      expect(card.getByText(/^\d+ years$/)).toBeInTheDocument();
+      expect(card.getByText('Female')).toBeInTheDocument();
     });
 
-    it('shows the visit intake (020) in one line, loaded once with the page', async () => {
+    it('shows the visit intake (020) once, in its card, loaded once with the page - not again in the strip', async () => {
       vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
       renderVisit();
       await screen.findByText('Visit ENC-00001');
-      expect(await strip().findByText(/BP 120\/80 · Pulse 72/)).toBeInTheDocument();
+      expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
+      expect(strip().queryByText(/BP 120\/80/)).toBeNull();
+      expect(strip().queryByText('No intake')).toBeNull();
       expect(intakeApi.getForEncounter).toHaveBeenCalledTimes(1);
     });
 
-    it('offers Record intake when there is none, which goes to the Diagnosis section (051) (no second editor)', async () => {
+    it('has one intake editor: Record intake is in the Diagnosis intake card, not in the strip', async () => {
       const user = userEvent.setup();
-      const scrollSpy = vi.fn();
-      Element.prototype.scrollIntoView = scrollSpy;
       renderVisit();
       await screen.findByText('Visit ENC-00001');
-      expect(await strip().findByText('No intake')).toBeInTheDocument();
-      await user.click(strip().getByRole('button', { name: 'Record intake' }));
-      expect(scrollSpy.mock.contexts[0]).toBe(document.getElementById('step-diagnosis'));
-      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(strip().queryByRole('button', { name: 'Record intake' })).toBeNull();
+      await user.click(await step('diagnosis').findByRole('button', { name: 'Record intake' }));
+      expect(await screen.findByRole('dialog', { name: 'Record intake' })).toBeInTheDocument();
     });
 
-    it('links the appointment number: it opens the appointment', async () => {
+    it('links the appointment number in the visit card: it opens the appointment', async () => {
       const user = userEvent.setup();
       renderVisit();
       await screen.findByText('Visit ENC-00001');
-      await user.click(strip().getByRole('button', { name: 'Open appointment APT-00009' }));
+      expect(strip().queryByRole('button', { name: 'Open appointment APT-00009' })).toBeNull();
+      await user.click(within(screen.getByRole('region', { name: 'This visit' })).getByRole('button', { name: 'Open appointment APT-00009' }));
       await waitFor(() => expect(appointmentsApi.get).toHaveBeenCalledWith('a1'));
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
     });

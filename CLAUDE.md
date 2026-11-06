@@ -909,6 +909,13 @@ server/src/
                                      #   pages/AdminEInvoicing (/admin/einvoicing), components/einvoicing/{TaxDetailsForm,OnboardingSteps,CertificateNotice,
                                      #   DocumentsTable,EInvoiceChip,EInvoiceBanner}, reports/EInvoiceQr (QR + bilingual title on InvoiceReport / CreditNoteReport).
                                      #   Owner items: Q1 insurer share, Q4 certificate rule, the real simulation walk, counsel L-4 - docs/todo-later.md.
+  # 064 (compact diagnosis + the consultation record, MVP v1.63.10 §9 rules 16 / 31 - see specs/064-compact-diagnosis/): client - components/encounters/{VisitContextCards,
+                                     #   useVisitContext (photo + coverage reads, idle / loading / error / ready, stale answers dropped), InsurancePolicyModal (read-only), visitRecord (the missing-parts
+                                     #   mirror)}, PatientStrip `contextOnly`, intake `compact`, the Diagnosis panel as three columns with the notes row below. Server - organizations.services_need_record
+                                     #   (migration 20261106200000, off by default, Owner via Organization Write): encounter.service missingForServices (complaint, signs_symptoms, diagnosis) used by
+                                     #   POST /encounters/:id/procedures (400, one field failure per missing part, before the rule-26 link check) and GET /encounters/:id (`services_need_record`,
+                                     #   `missing_for_services`); the seeded catalogue sign `local:none-found` "No signs or symptoms"; the Services section disables Add procedure and lists the missing
+                                     #   parts, AdminOrg has the toggle.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

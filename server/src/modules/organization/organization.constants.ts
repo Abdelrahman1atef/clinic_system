@@ -17,6 +17,8 @@ export const ORGANIZATION_UPDATABLE_FIELDS = [
   'mfa_required_for_all',
   // 051 (MVP v1.49 §5, §9 rule 26): off by default; on, a new service must be linked to a diagnosis of the patient.
   'services_need_diagnosis',
+  // v1.63.10 (MVP §5, §9 rule 31): no service before the consultation is recorded - off by default and for every clinic, the Owner's choice.
+  'services_need_record',
   // 052 (MVP v1.50 §5, §9 rule 23): free follow-ups in the window (1–20; null = no limit).
   'free_follow_ups',
   // 053 (MVP v1.51 §5, §28 RX15): the paper a prescription prints on (a5 by default, or a4).
