@@ -8,6 +8,7 @@ import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { InvoiceCreditNote } from '../api/invoices';
 import { formatMoney } from '../utils/money';
+import { formatLongInstant } from '../utils/date';
 import type { Translate } from '../components/billing/status';
 
 export interface CreditNoteReportProps {
@@ -27,6 +28,7 @@ export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteR
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const lines: ReportLine[] = [
     { label: t('reports.credit_note.number'), value: note.credit_number },
+    ...(note.created_at ? [{ label: t('invoice.date'), value: formatLongInstant(note.created_at, language) }] : []),
     { label: t('reports.receipt.invoice'), value: invoice.invoice_number ?? t('invoice.draft') },
     { label: t('invoice.reason'), value: note.reason },
   ];

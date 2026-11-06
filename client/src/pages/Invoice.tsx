@@ -28,6 +28,7 @@ import {
 } from '../components/ui';
 import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
+import { balanceAfterPayment } from '../components/billing/receiptBalance';
 import { toothLabelOf } from '../components/dental/teeth';
 import { useCurrency } from '../hooks/useCurrency';
 import { PERCENT_STEP } from '../utils/currencyUnits';
@@ -153,7 +154,7 @@ export default function Invoice() {
       : phase1
         ? { qr: await qrPathOf(phase1.qr), test: false, seller: phase1.seller, issuedAt: invoice.issued_at ?? undefined, print: null }
         : null;
-    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice });
+    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice, toothMode: labelMode });
   };
   const buildReceiptPdf = (payment: invoicesApi.InvoicePayment) => async () => {
     const [{ buildReceiptReportBlob }, organization] = await Promise.all([
@@ -162,7 +163,8 @@ export default function Invoice() {
     ]);
     return buildReceiptReportBlob({
       payment,
-      invoice: { invoice_number: invoice.invoice_number, patient_balance: invoice.patient_balance, currency: invoice.currency },
+      // FR-011: the balance right after THIS payment, not the invoice's live one
+      invoice: { invoice_number: invoice.invoice_number, patient_balance: balanceAfterPayment(invoice, payment.id) ?? invoice.patient_balance, currency: invoice.currency },
       patient: patientHeaderOf(invoice.patient),
       organization,
       rtl,

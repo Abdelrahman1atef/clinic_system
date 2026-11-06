@@ -28,7 +28,7 @@ const einvoice = async () => {
   return { qr: await qrPathOf(fx.EINVOICE_QR_TEXT), test: false, seller: fx.SELLER, issuedAt: fx.INVOICE.issued_at ?? undefined, print: fx.EINVOICE_PRINT };
 };
 
-const PRINTED_AT = '2026-11-05 18:02';
+const PRINTED_AT = '2026-11-20T12:42:00';
 
 export const builders: Record<string, Builder> = {
   invoice: async (lang) => {
@@ -39,14 +39,20 @@ export const builders: Record<string, Builder> = {
     const [{ buildInvoiceReportBlob }, c, e] = await Promise.all([import('@client/reports/InvoiceReport'), context(lang), einvoice()]);
     return bytes(await buildInvoiceReportBlob({ invoice: fx.INVOICE, patient: patientHeader, ...c, einvoice: e }));
   },
-  // pages/Invoice.tsx buildReceiptPdf: the receipt of the first payment, reprinted after a second one - the page hands over the invoice's LIVE balance (386.60).
+  // pages/Invoice.tsx buildReceiptPdf: the receipt of the first payment, reprinted after a second one (live balance 386.60) - the page hands over the balance right after
+  // THAT payment, worked out by the same helper (486.60).
   receipt: async (lang) => {
-    const [{ buildReceiptReportBlob }, c] = await Promise.all([import('@client/reports/ReceiptReport'), context(lang)]);
-    const live = { ...fx.INVOICE, patient_paid: '400.00', patient_balance: '386.60' };
+    const [{ buildReceiptReportBlob }, { balanceAfterPayment }, c] = await Promise.all([
+      import('@client/reports/ReceiptReport'),
+      import('@client/components/billing/receiptBalance'),
+      context(lang),
+    ]);
+    const second = { ...fx.INVOICE.payments[0], id: 'pay-second', payment_number: 'PAY-00008', amount: '100.00' };
+    const live = { ...fx.INVOICE, payments: [fx.INVOICE.payments[0], second], patient_paid: '400.00', patient_balance: '386.60' };
     return bytes(
       await buildReceiptReportBlob({
-        payment: fx.INVOICE.payments[0],
-        invoice: { invoice_number: live.invoice_number, patient_balance: live.patient_balance, currency: live.currency },
+        payment: live.payments[0],
+        invoice: { invoice_number: live.invoice_number, patient_balance: balanceAfterPayment(live, live.payments[0].id) ?? live.patient_balance, currency: live.currency },
         patient: patientHeader,
         ...c,
       })

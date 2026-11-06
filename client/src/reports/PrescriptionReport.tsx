@@ -55,7 +55,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
   const clinic = letterhead.clinic;
   const patient = letterhead.patient;
   const branch = letterhead.branch;
-  const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(locale) : '—';
+  const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(locale, { dateStyle: 'long' }) : '—';
   const prescriber = rx.prescriber_snapshot;
   const name = (en: string, ar: string | null | undefined) => (rtl && ar ? ar : en);
 

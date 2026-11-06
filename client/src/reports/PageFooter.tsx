@@ -1,0 +1,58 @@
+import { Text, StyleSheet } from '@react-pdf/renderer';
+import { FONT_FAMILY } from './fonts';
+import { getPrintContext, type PrintName } from './printContext';
+import { dateLocale } from '../utils/date';
+
+/**
+ * 062 FR-001: the one page footer of every PDF with a page count - the clinic, "printed on" (long date and the reader's time format) and the printing user, then
+ * "page x of y". One centred paragraph on every page, so the right-to-left mechanism has nothing to place; digits follow the document language (Arabic-Indic in Arabic).
+ * The 80 mm ticket has its own one-line `TicketFooter` below (a ticket is one page).
+ */
+const s = StyleSheet.create({
+  footer: { position: 'absolute' as const, left: 28, right: 28, bottom: 14, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 8, color: '#555555' },
+  rtl: { direction: 'rtl' as const },
+  ticket: { marginTop: 6, textAlign: 'center' as const, fontFamily: FONT_FAMILY, fontSize: 7, color: '#555555' },
+});
+
+/** The room a page leaves under its content for the footer (added to the page's own bottom padding). */
+export const FOOTER_ROOM = 22;
+
+const nameOf = (n: PrintName | null | undefined, language: string) => (n ? (language === 'ar' && n.name_ar ? n.name_ar : n.name) : '');
+
+const whenText = (language: string): string => {
+  const ctx = getPrintContext();
+  if (!ctx) return '';
+  const now = ctx.now ? ctx.now() : new Date();
+  // date and time are formatted apart and joined with a space: the combined long pattern carries a word ("في") whose leading space Arabic text drops in react-pdf (062 A8, FR-072)
+  const zone = ctx.timeZone ? { timeZone: ctx.timeZone } : {};
+  const date = new Intl.DateTimeFormat(dateLocale(language), { dateStyle: 'long', ...zone }).format(now);
+  const time = new Intl.DateTimeFormat(dateLocale(language), { timeStyle: 'short', hour12: ctx.timeFormat === '12h', ...zone }).format(now);
+  return `${date} ${time}`;
+};
+
+const numberText = (value: number, language: string) => new Intl.NumberFormat(dateLocale(language)).format(value);
+
+/** `clinic` replaces the session's clinic in the footer (the platform's own invoice to a clinic is the platform's document, not the clinic's). */
+export const PageFooter = ({ language, clinic }: { language: string; clinic?: PrintName | null }) => {
+  const ctx = getPrintContext();
+  if (!ctx) return null;
+  const { t } = ctx;
+  const lead = [nameOf(clinic ?? ctx.clinic, language), t('reports.footer.printed_on', { when: whenText(language) }) + (ctx.user ? ` ${t('reports.footer.printed_by', { name: nameOf(ctx.user, language) })}` : '')]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <Text
+      fixed
+      style={language === 'ar' ? [s.footer, s.rtl] : s.footer}
+      render={({ pageNumber, totalPages }) => `${lead} · ${t('reports.footer.page_of', { page: numberText(pageNumber, language), total: numberText(totalPages, language) })}`}
+    />
+  );
+};
+
+/** The ticket's one short line: the clinic and when it was printed, no page count. */
+export const TicketFooter = ({ language }: { language: string }) => {
+  const ctx = getPrintContext();
+  if (!ctx) return null;
+  const line = [nameOf(ctx.clinic, language), ctx.t('reports.footer.printed_on', { when: whenText(language) })].filter(Boolean).join(' · ');
+  return <Text style={language === 'ar' ? [s.ticket, s.rtl] : s.ticket}>{line}</Text>;
+};

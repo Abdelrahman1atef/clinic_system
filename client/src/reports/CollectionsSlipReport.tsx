@@ -5,7 +5,7 @@ import type { Collections } from '../api/billing';
 import type { CashCount } from '../api/cash-counts';
 import { differenceText } from '../components/billing/cashCountText';
 import { clockTime } from '../components/reports/format';
-import { localToday } from '../utils/date';
+import { formatLongDay, formatLongInstant, localToday } from '../utils/date';
 import { formatMoney } from '../utils/money';
 
 /**
@@ -29,6 +29,10 @@ export interface CollectionsSlipReportProps {
 
 const BLANK = '______________________';
 
+/** FR-004: the printing moment (an ISO instant the page hands over) as a long date and the reader's time; anything that is not a date is printed as it came. */
+const printedStamp = (value: string, language: string, formatTime: (hhmm: string) => string): string =>
+  Number.isNaN(Date.parse(value)) ? value : `${formatLongInstant(value, language)} ${formatTime(clockTime(value))}`;
+
 const nameOf = (p: { name: string; name_ar: string | null }, language: string): string => (language === 'ar' && p.name_ar ? p.name_ar : p.name);
 
 export const collectionsSlipLines = ({ collections: c, language, printedAt, formatTime = (hhmm) => hhmm, t }: Omit<CollectionsSlipReportProps, 'organization' | 'rtl'>) => {
@@ -39,8 +43,8 @@ export const collectionsSlipLines = ({ collections: c, language, printedAt, form
     { label: t('collections.slip.cashier'), value: nameOf(c.cashier, language) },
     { label: t('collections.slip.employee_number'), value: c.cashier.employee_number ?? '—' },
     { label: t('collections.slip.branch'), value: branchName },
-    period ? { label: t('collections.slip.period'), value: `${c.from} – ${c.to}` } : { label: t('collections.slip.day'), value: c.date },
-    { label: t('collections.slip.printed_at'), value: printedAt },
+    period ? { label: t('collections.slip.period'), value: `${formatLongDay(c.from, language)} – ${formatLongDay(c.to, language)}` } : { label: t('collections.slip.day'), value: formatLongDay(c.date, language) },
+    { label: t('collections.slip.printed_at'), value: printedStamp(printedAt, language, formatTime) },
   ];
   const totals: ReportLine[] = [
     { label: t('collections.received'), value: money(c.total_received) },
@@ -52,10 +56,10 @@ export const collectionsSlipLines = ({ collections: c, language, printedAt, form
   const methodColumns = [t('collections.method'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.count')];
   const methodRows = c.by_method.map((m) => [t(`payment.method.${m.method}`), money(m.received), money(m.refunded), money(m.net), String(m.count)]);
   const dayColumns = [t('collections.day'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.cash_to_hand_over'), t('collections.count')];
-  const dayRows = period ? c.by_day.map((d) => [d.date, money(d.received), money(d.refunded), money(d.net), money(d.cash_to_hand_over), String(d.count)]) : [];
+  const dayRows = period ? c.by_day.map((d) => [formatLongDay(d.date, language), money(d.received), money(d.refunded), money(d.net), money(d.cash_to_hand_over), String(d.count)]) : [];
   const rowColumns = [t('collections.recorded_at'), t('collections.number'), t('collections.invoice'), t('collections.patient'), t('collections.method'), t('collections.amount')];
   const rows = [...c.payments, ...c.refunds].map((r) => [
-    period ? `${r.recorded_date} ${formatTime(r.recorded_time)}` : formatTime(r.recorded_time),
+    period ? `${formatLongDay(r.recorded_date, language)} ${formatTime(r.recorded_time)}` : formatTime(r.recorded_time),
     r.payment_number,
     r.invoice.invoice_number ?? '—',
     nameOf(r.patient, language),
@@ -119,9 +123,9 @@ export const cashCountSlipLines = ({ count: c, currency, employeeNumber, languag
     { label: t('collections.slip.cashier'), value: nameOf(c.cashier, language) },
     ...(employeeNumber !== undefined ? [{ label: t('collections.slip.employee_number'), value: employeeNumber ?? '—' }] : []),
     { label: t('collections.slip.branch'), value: branchName },
-    { label: t('cashCounts.slip.counted_at'), value: `${localToday(new Date(c.counted_at))} ${formatTime(clockTime(c.counted_at))}` },
+    { label: t('cashCounts.slip.counted_at'), value: `${formatLongDay(localToday(new Date(c.counted_at)), language)} ${formatTime(clockTime(c.counted_at))}` },
     { label: t('cashCounts.slip.counted_by'), value: nameOf(c.counted_by, language) },
-    { label: t('collections.slip.printed_at'), value: printedAt },
+    { label: t('collections.slip.printed_at'), value: printedStamp(printedAt, language, formatTime) },
   ];
   const figures: ReportLine[] = c.is_baseline
     ? [

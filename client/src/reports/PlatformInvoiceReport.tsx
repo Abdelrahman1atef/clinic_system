@@ -4,7 +4,7 @@ import { renderPdfBlob } from './pdf';
 import { qrPathOf, type QrPath } from './qr';
 import type { Party, PlatformInvoice } from '../api/subscription';
 import { formatMoney } from '../utils/money';
-import { dateLocale } from '../utils/date';
+import { formatLongAny } from '../utils/date';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -20,7 +20,7 @@ const partyLines = (party: Party, rtl: boolean, t: Translate) =>
     { label: t('reports.platform_invoice.name'), value: (rtl && party.name_ar) || party.name || '—' },
     { label: t('reports.platform_invoice.vat_number'), value: party.vat_number || '—' },
     ...(party.cr_number ? [{ label: t('reports.platform_invoice.cr_number'), value: party.cr_number }] : []),
-    { label: t('reports.platform_invoice.address'), value: [party.address, party.city].filter(Boolean).join('، ') || '—' },
+    { label: t('reports.platform_invoice.address'), value: [party.address, party.city].filter(Boolean).join(rtl ? '، ' : ', ') || '—' },
   ];
 
 /**
@@ -32,14 +32,14 @@ const partyLines = (party: Party, rtl: boolean, t: Translate) =>
 export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: PlatformInvoiceReportProps & { qr: QrPath | null }) => {
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const row = rtl ? styles.tableRowRtl : styles.tableRow;
-  const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(language)) : '—');
+  const date = (iso: string | null) => (iso ? formatLongAny(iso, language) : '—');
   const title = invoice.einvoice.sandbox
     ? t('reports.platform_invoice.title_sandbox')
     : invoice.einvoice.type === 'standard'
       ? t('reports.platform_invoice.title_standard')
       : t('reports.platform_invoice.title_simplified');
   return (
-    <ReportDocument title={`${title} ${invoice.number ?? ''}`.trim()} rtl={rtl}>
+    <ReportDocument title={`${title} ${invoice.number ?? ''}`.trim()} rtl={rtl} footerClinic={{ name: invoice.seller.name ?? '', name_ar: invoice.seller.name_ar }}>
       {invoice.einvoice.sandbox && <Text style={styles.subtitle}>{t('reports.platform_invoice.sandbox_notice')}</Text>}
       <ReportSection
         title={t('reports.platform_invoice.details')}

@@ -204,7 +204,7 @@ describe('TicketReport', () => {
   it('prints the lines that exist: licence, VAT, ticket and room, doctor licence, reference, employee number, the back-dated payment date', () => {
     const doc = docOf(full());
     for (const present of [
-      'Licence no.: LIC-77', 'Tax number: 300012345600003', 'Ticket no.', '"14"', 'Room 2', 'DR-5521', 'AUTH-9', 'E-204', 'Payment date', '2026-11-04', '2026-11-05 10:15',
+      'Licence no.: LIC-77', 'Tax number: 300012345600003', 'Ticket no.', '"14"', 'Room 2', 'DR-5521', 'AUTH-9', 'E-204', 'Payment date', '4 November 2026', '5 November 2026 10:15 AM',
     ]) {
       expect(doc).toContain(present);
     }

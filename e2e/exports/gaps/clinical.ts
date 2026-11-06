@@ -6,15 +6,12 @@ import type { Gap } from '../known-gaps';
  * subsets of these PDFs draw (see the report of the clinical group: harness false positives for the first four, a glyph defect of the product behind the last), so they stay red
  * until the harness reads Arabic reliably.
  */
-const FOOTER = 'no footer: page x of y, the clinic, the printed-on date and the printing user (FR-001)';
 const LETTERHEAD = 'the page shell prints no letterhead: the report never passes `organization` to ReportDocument, so the clinic is not named on page 1 (FR-001 letterhead and own date)';
 const TITLES_LEFT = 'in Arabic the title, the notation line and every section heading are set against the left margin while the patient line sits at the right (ReportDocument has no right alignment for its Text blocks)';
 const WESTERN = 'Arabic document with Western digits (counts, values, tooth numbers, percentages): one digit system per document (FR-003)';
 
 export const gaps: Gap[] = [
   // ---- chart-report
-  { id: 'chart-report', lang: 'en', check: 'footer', tranche: 3, reason: FOOTER },
-  { id: 'chart-report', lang: 'ar', check: 'footer', tranche: 3, reason: FOOTER },
   { id: 'chart-report', lang: 'en', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'chart-report', lang: 'ar', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'chart-report', lang: 'ar', check: 'direction', tranche: 3, reason: TITLES_LEFT },
@@ -23,8 +20,6 @@ export const gaps: Gap[] = [
   { id: 'chart-report', lang: 'ar', check: 'digits', tranche: 3, reason: WESTERN },
 
   // ---- perio-report
-  { id: 'perio-report', lang: 'en', check: 'footer', tranche: 3, reason: FOOTER },
-  { id: 'perio-report', lang: 'ar', check: 'footer', tranche: 3, reason: FOOTER },
   { id: 'perio-report', lang: 'en', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'perio-report', lang: 'ar', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'perio-report', lang: 'ar', check: 'direction', tranche: 3, reason: TITLES_LEFT },
@@ -43,8 +38,6 @@ export const gaps: Gap[] = [
   { id: 'perio-report', lang: 'ar', check: 'dates', tranche: 3, reason: 'the next recall date prints as raw ISO "2027-02-05" (recallLines passes assessment.next_recall_date as stored)' },
 
   // ---- stability-report
-  { id: 'stability-report', lang: 'en', check: 'footer', tranche: 3, reason: FOOTER },
-  { id: 'stability-report', lang: 'ar', check: 'footer', tranche: 3, reason: FOOTER },
   { id: 'stability-report', lang: 'en', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'stability-report', lang: 'ar', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'stability-report', lang: 'en', check: 'fields', tranche: 3, reason: 'no exam date (the stability report prints no date at all: FR-023, FR-001 own date)' },
@@ -56,8 +49,6 @@ export const gaps: Gap[] = [
   { id: 'stability-report', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western 20 and 6 in the Arabic target lines ("اللويحة أقل من 20%", "6 مم"): one digit system per document (FR-003)' },
 
   // ---- visit-summary
-  { id: 'visit-summary', lang: 'en', check: 'footer', tranche: 3, reason: FOOTER },
-  { id: 'visit-summary', lang: 'ar', check: 'footer', tranche: 3, reason: FOOTER },
   { id: 'visit-summary', lang: 'en', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   { id: 'visit-summary', lang: 'ar', check: 'letterhead', tranche: 3, reason: LETTERHEAD },
   {
@@ -74,8 +65,6 @@ export const gaps: Gap[] = [
   { id: 'visit-summary', lang: 'ar', check: 'dates', tranche: 3, reason: 'the follow-up date prints as raw ISO "2026-11-19" (followUp.follow_up_date as stored)' },
 
   // ---- skin-summary
-  { id: 'skin-summary', lang: 'en', check: 'footer', tranche: 3, reason: FOOTER },
-  { id: 'skin-summary', lang: 'ar', check: 'footer', tranche: 3, reason: FOOTER },
   { id: 'skin-summary', lang: 'en', check: 'fields', tranche: 3, reason: 'the biopsy line prints "2026-11-01" (raw ISO) instead of the long date "1 November 2026" (FR-004)' },
   {
     id: 'skin-summary', lang: 'ar', check: 'fields', tranche: 3,
@@ -87,8 +76,6 @@ export const gaps: Gap[] = [
   { id: 'skin-summary', lang: 'ar', check: 'digits', tranche: 3, reason: 'mixed digit systems: Western sizes, lesion numbers and dates next to the catalogue\'s Arabic-Indic "٦ مم" (FR-003)' },
 
   // ---- photo-consent
-  { id: 'photo-consent', lang: 'en', check: 'footer', tranche: 3, reason: FOOTER },
-  { id: 'photo-consent', lang: 'ar', check: 'footer', tranche: 3, reason: FOOTER },
   {
     id: 'photo-consent', lang: 'en', check: 'direction', tranche: 4,
     reason: 'the three hint lines ("Used by the clinic for my care only.") are lines with an empty label in a space-between row, so a short text is pushed against the right margin in English (and the left one in Arabic)',

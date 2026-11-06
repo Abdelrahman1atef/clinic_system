@@ -3710,6 +3710,11 @@
     }
   },
   "reports": {
+    "footer": {
+      "page_of": "صفحة {{page}} من {{total}}",
+      "printed_on": "تاريخ الطباعة: {{when}}",
+      "printed_by": "بواسطة {{name}}"
+    },
     "tooth_notation": "ترقيم الأسنان: {{notation}}",
     "menu": {
       "label": "طباعة / حفظ",
@@ -3814,6 +3819,9 @@
       "table_heading_none": "الجدول {{n}} — غير مرتبط بطبيب",
       "table_total": "إجمالي الجدول {{n}}",
       "period_between": "الفترة: من {{from}} إلى {{to}}",
+      "as_of": "حتى {{date}}",
+      "scope_all": "جميع مقدّمي الخدمة",
+      "scope_summary": "عملك أنت فقط",
       "period_from": "الفترة: من {{from}}",
       "period_to": "الفترة: حتى {{to}}",
       "refund": "استرداد",

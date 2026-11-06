@@ -22,8 +22,9 @@ mkdirSync(path.dirname(entry), { recursive: true });
 writeFileSync(
   entry,
   [
-    `import '${posix(here)}/common';`,
+    `import { preparePrint } from '${posix(here)}/common';`,
     ...groups.map((g, i) => `import { builders as g${i} } from '${posix(here)}/groups/${g}';`),
+    `export { preparePrint };`,
     `export const builders = { ${groups.map((_g, i) => `...g${i}`).join(', ')} };`,
     '',
   ].join('\n')
@@ -47,7 +48,7 @@ await build({
   logLevel: 'warning',
 });
 
-const { builders } = await import(pathToFileURL(bundle).href);
+const { builders, preparePrint } = await import(pathToFileURL(bundle).href);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const only = process.argv.slice(2);
@@ -57,6 +58,7 @@ for (const id of Object.keys(builders)) {
   for (const lang of ['en', 'ar']) {
     const file = `${id}.${lang}.pdf`;
     try {
+      await preparePrint(lang);
       writeFileSync(path.join(out, file), await builders[id](lang));
       manifest.push({ id, lang, file });
     } catch (error) {
@@ -67,18 +69,24 @@ for (const id of Object.keys(builders)) {
 // FR-071: documents built OVERLAPPING and in the reverse order of the run above (a double click, a bulk print) through the same production path: sequence.spec.ts compares their text
 // with the first build's. The prescription is in on purpose: a lost letter in a drug name matters most there.
 const BURST = ['prescription', 'ticket', 'statement', 'cash-summary', 'business-report-revenue', 'invoice', 'medical-report'].filter((id) => id in builders && (only.length === 0 || only.includes(id)));
-const burstJobs = BURST.slice().reverse().flatMap((id) => ['ar', 'en'].map((lang) => ({ id, lang })));
-const burstFiles = await Promise.all(
-  burstJobs.map(async ({ id, lang }) => {
-    const file = `burst-${id}.${lang}.pdf`;
-    try {
-      writeFileSync(path.join(out, file), await builders[id](lang));
-      return { id, lang, file };
-    } catch (error) {
-      return { id, lang, file, error: String(error?.stack ?? error) };
-    }
-  })
-);
+// the print context (clinic, user, labels) is the app's one interface language, so the overlap is within one language at a time
+const burstFiles = [];
+for (const lang of ['ar', 'en']) {
+  await preparePrint(lang);
+  burstFiles.push(
+    ...(await Promise.all(
+      BURST.slice().reverse().map(async (id) => {
+        const file = `burst-${id}.${lang}.pdf`;
+        try {
+          writeFileSync(path.join(out, file), await builders[id](lang));
+          return { id, lang, file };
+        } catch (error) {
+          return { id, lang, file, error: String(error?.stack ?? error) };
+        }
+      })
+    ))
+  );
+}
 writeFileSync(path.join(out, 'burst.json'), JSON.stringify(burstFiles, null, 2));
 writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log(`built ${manifest.filter((m) => !m.error).length} of ${manifest.length} PDFs into ${out}`);

@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import { createInstance, type TFunction } from 'i18next';
 import { Font } from '@react-pdf/renderer';
 
+import { setPrintContext } from '@client/reports/printContext';
+import { CLINIC, PRINTING_USER } from '../registry/common';
+
 export type Lang = 'en' | 'ar';
 export type Builder = (lang: Lang) => Promise<Uint8Array>;
 
@@ -33,3 +36,15 @@ export const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer
 
 /** The interface language of a document made for `lang`: the date locale the visit documents use. */
 export const localeOf = (lang: Lang) => (lang === 'ar' ? 'ar' : 'en');
+
+/** FR-001: the clinic, the person at the printer and the printing moment every footer names - set before each build, the same for every run. */
+export const preparePrint = async (lang: Lang) => {
+  setPrintContext({
+    clinic: { name: CLINIC.en, name_ar: CLINIC.ar },
+    user: { name: PRINTING_USER.en, name_ar: PRINTING_USER.ar },
+    timeFormat: '12h',
+    t: await translator(lang),
+    now: () => new Date('2026-11-20T09:42:00Z'),
+    timeZone: 'Asia/Riyadh',
+  });
+};

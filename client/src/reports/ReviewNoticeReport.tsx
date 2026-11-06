@@ -37,7 +37,7 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
   const on = notice.encounter.encounter_date.slice(0, 10);
 
   return (
-    <VisitDocumentPage size="A4">
+    <VisitDocumentPage size="A4" language={language}>
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
       <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_review')} />
       {/* a notice needs the patient's name and file number only: it stays one short page */}

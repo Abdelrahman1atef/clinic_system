@@ -64,6 +64,7 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
   return (
     <VisitDocumentPage
       size="A4"
+      language={language}
       marks={{
         cancelled: cancelled ? [tEn('visitDocumentReports.cancelled_mark'), tAr('visitDocumentReports.cancelled_mark')] : undefined,
         sample: doc.wording_confirmed ? undefined : [tEn('visitDocumentReports.sample_mark'), tAr('visitDocumentReports.sample_mark')],

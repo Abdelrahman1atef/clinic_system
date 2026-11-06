@@ -3,6 +3,7 @@ import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader } from './builders';
 import type { CashSummary } from '../api/billing';
 import { formatMoney } from '../utils/money';
+import { formatLongDay } from '../utils/date';
 
 export interface CashSummaryReportProps {
   summary: CashSummary;
@@ -18,13 +19,13 @@ const received = (money: (v: string) => string, f: { received: string; refunded:
 export const cashSummaryLines = ({ summary, language, t }: Pick<CashSummaryReportProps, 'summary' | 'language' | 't'>) => {
   const money = (v: string) => formatMoney(v, summary.currency, language);
   const totals: ReportLine[] = [
-    { label: t('cashSummary.date'), value: summary.date },
+    { label: t('cashSummary.date'), value: formatLongDay(summary.date, language) },
     { label: t('cashSummary.received'), value: money(summary.total_received) },
     { label: t('cashSummary.refunded'), value: money(summary.total_refunded) },
     { label: t('cashSummary.net'), value: money(summary.net) },
   ];
   const methods: ReportLine[] = summary.by_method.map((m) => ({ label: t(`payment.method.${m.method}`), value: received(money, m, t) }));
-  const receivers: ReportLine[] = summary.by_receiver.map((r) => ({ label: r.receiver.name, value: received(money, r, t) }));
+  const receivers: ReportLine[] = summary.by_receiver.map((r) => ({ label: language === 'ar' && r.receiver.name_ar ? r.receiver.name_ar : r.receiver.name, value: received(money, r, t) }));
   return { totals, methods, receivers };
 };
 

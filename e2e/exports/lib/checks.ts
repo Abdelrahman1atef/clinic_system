@@ -105,7 +105,8 @@ export const checks: Record<string, Check> = {
   /** The letterhead names the clinic on the first page, in the language (and both languages for a bilingual document). */
   letterhead: (pdf, { spec, lang }) => {
     if (!spec.letterhead) return [];
-    const first = { ...pdf, text: pdf.pages[0].lines.map((l) => l.text).join('\n') } as ParsedPdf;
+    // the footer names the clinic too: only what sits above the footer zone is the letterhead
+    const first = { ...pdf, text: pdf.pages[0].lines.filter((l) => l.y >= 56).map((l) => l.text).join('\n') } as ParsedPdf;
     const names = spec.direction === 'bilingual' ? [spec.clinic.en, spec.clinic.ar] : [spec.clinic[lang]];
     return names.filter((n) => !hasText(first, n)).map((n) => `the first page has no letterhead naming "${n}"`);
   },

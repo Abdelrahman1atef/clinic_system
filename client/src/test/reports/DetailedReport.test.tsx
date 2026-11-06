@@ -123,7 +123,7 @@ describe('DetailedReport', () => {
   it('lists every other attachment, and an embeddable one that was not ticked or not readable, by name and date only', () => {
     const body = printed(render(detailedReport(), [image('a1')]));
     expect(body).toContain('Attachments not embedded / مرفقات غير مضمّنة');
-    expect(body).toMatch(/Lab result · \d{2}\/\d{2}\/\d{4}/);
+    expect(body).toMatch(/Lab result · \d{1,2} \w+ \d{4}/);
     expect(body).toContain('photo.png ·');
     // the embedded one is not repeated in the list
     expect(body.match(/Bitewing/g)).toHaveLength(1);

@@ -162,7 +162,7 @@ describe('StatementReport', () => {
     expect(rowNumber(1, 0)).toBe('1.1');
     expect(rowNumber(2, 1)).toBe('2.2');
     const cells = statementRowCells(TWO_DOCTORS.tables[0].rows[1], 1, 1, ctxOf(TWO_DOCTORS));
-    expect(cells).toEqual(['1.2', '2026-11-03 11:00', 'ENC-2', 'INV-2026-00002\nCrown', '115.00', '90.00', '0.00', '25.00', '0.00']);
+    expect(cells).toEqual(['1.2', '3 November 2026 11:00 AM', 'ENC-2', 'INV-2026-00002\nCrown', '115.00', '90.00', '0.00', '25.00', '0.00']);
     expect(statementColumns('all', t)).toEqual(['No.', 'Date and time', 'Visit', 'Invoice and services', 'Billed', 'Paid', 'Credits', 'Outstanding', 'Credit due']);
     expect(statementColumns('all', t)).toHaveLength(cells.length);
     const doc = reportOf(TWO_DOCTORS);
@@ -202,12 +202,12 @@ describe('StatementReport', () => {
   it('under a row: its payments (date, time, method, amount, who took it), credit notes and the return requested', () => {
     const ctx = ctxOf(TWO_DOCTORS);
     const [first, second] = TWO_DOCTORS.tables[0].rows;
-    expect(paymentLine(payment, ctx)).toMatch(/^2026-11-01 10:05 · PAY-00001 · Cash · .*200\.00 · Received by: Rana Hamed$/);
+    expect(paymentLine(payment, ctx)).toMatch(/^1 November 2026 10:05 AM · PAY-00001 · Cash · .*200\.00 · Received by: Rana Hamed$/);
     expect(subLines(first, ctx)).toHaveLength(1);
     expect(subLines(second, ctx)).toEqual(['Return requested: Crown']);
     const note = subLines(TWO_DOCTORS.tables[1].rows[0], ctx);
     expect(note).toHaveLength(1);
-    expect(note[0]).toMatch(/^Credit note: CN-2026-00001 · 2026-11-05 · .*25\.00$/);
+    expect(note[0]).toMatch(/^Credit note: CN-2026-00001 · 5 November 2026 · .*25\.00$/);
     expect(subLines(TWO_DOCTORS.tables[2].rows[0], ctx)).toEqual([]);
     expect(paymentLine({ ...payment, kind: 'refund', amount: '20.00' }, ctx)).toContain('Refund');
     const doc = reportOf(TWO_DOCTORS);
@@ -220,7 +220,7 @@ describe('StatementReport', () => {
     const copy = doctorCopy();
     expect(statementColumns('summary', t)).toEqual(['No.', 'Date and time', 'Visit', 'Invoice and services', 'Billed', 'Outstanding', 'Credit due']);
     const cells = statementRowCells(copy.tables[0].rows[0], 1, 0, ctxOf(copy));
-    expect(cells).toEqual(['1.1', '2026-11-01 09:30', 'ENC-1', 'INV-2026-00001\nFilling\nX-ray', '200.00', '200.00', '0.00']);
+    expect(cells).toEqual(['1.1', '1 November 2026 9:30 AM', 'ENC-1', 'INV-2026-00001\nFilling\nX-ray', '200.00', '200.00', '0.00']);
     expect(grandTotalLines(ctxOf(copy)).map((l) => l.label)).toEqual(['Billed', 'Outstanding', 'Credit due to the patient']);
     const doc = reportOf(copy);
     expect(doc).not.toContain('"Paid"');
@@ -242,10 +242,10 @@ describe('StatementReport', () => {
 
   it('prints the period when one is set, and nothing billed when there are no tables', () => {
     expect(periodLine(TWO_DOCTORS, t)).toBeNull();
-    expect(periodLine({ ...TWO_DOCTORS, period: { from: '2026-10-01', to: '2026-10-31' } }, t)).toBe('Period: 2026-10-01 to 2026-10-31');
-    expect(periodLine({ ...TWO_DOCTORS, period: { from: '2026-10-01', to: null } }, t)).toBe('Period: from 2026-10-01');
-    expect(periodLine({ ...TWO_DOCTORS, period: { from: null, to: '2026-10-31' } }, t)).toBe('Period: up to 2026-10-31');
-    expect(reportOf({ ...TWO_DOCTORS, period: { from: '2026-10-01', to: '2026-10-31' } })).toContain('Period: 2026-10-01 to 2026-10-31');
+    expect(periodLine({ ...TWO_DOCTORS, period: { from: '2026-10-01', to: '2026-10-31' } }, t)).toBe('Period: 1 October 2026 to 31 October 2026');
+    expect(periodLine({ ...TWO_DOCTORS, period: { from: '2026-10-01', to: null } }, t)).toBe('Period: from 1 October 2026');
+    expect(periodLine({ ...TWO_DOCTORS, period: { from: null, to: '2026-10-31' } }, t)).toBe('Period: up to 31 October 2026');
+    expect(reportOf({ ...TWO_DOCTORS, period: { from: '2026-10-01', to: '2026-10-31' } })).toContain('Period: 1 October 2026 to 31 October 2026');
 
     const none: Statement = { ...TWO_DOCTORS, tables: [], totals: totals() };
     const doc = reportOf(none);

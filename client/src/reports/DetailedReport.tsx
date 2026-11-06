@@ -140,7 +140,7 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
   const showsTeeth = report.diagnoses.some((d) => d.tooth_numbers.length > 0) || report.procedures.some((p) => p.tooth_number !== null) || embedded.some((e) => e.attachment.tooth_numbers.length > 0);
 
   return (
-    <VisitDocumentPage size="A4">
+    <VisitDocumentPage size="A4" language={language}>
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
       <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_detailed')} />
       {patient && (

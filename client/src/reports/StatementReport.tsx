@@ -4,6 +4,9 @@ import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { Statement, StatementPayment, StatementRow, StatementTable, StatementTotals } from '../api/invoices';
 import { formatMoney, formatPlainAmount } from '../utils/money';
+import { formatLongAny, formatLongDay } from '../utils/date';
+import { formatTime } from '../utils/formatTime';
+import { getPrintContext } from './printContext';
 import { personName, type Translate } from '../components/billing/status';
 
 export interface StatementReportProps {
@@ -70,7 +73,7 @@ export const statementRowCells = (row: StatementRow, tableNumber: number, index:
   const all = hasMoneyColumns(ctx.statement.scope);
   return [
     rowNumber(tableNumber, index),
-    `${row.date} ${row.time}`,
+    stamp(row.date, row.time, ctx),
     visitCell(row, ctx.highlightVisitId, ctx.t('invoice.draft')),
     [row.invoice_number ?? ctx.t('invoice.draft'), ...row.lines].join('\n'),
     plain(row.billed),
@@ -110,13 +113,22 @@ export const tableHeading = (table: StatementTable, language: string, t: Transla
     : t('reports.statement.table_heading_none', { n: table.number });
 
 /** The period line under the title, or `null` for the whole account. */
-export const periodLine = (statement: Statement, t: Translate): string | null => {
-  const { from, to } = statement.period;
+export const periodLine = (statement: Statement, t: Translate, language = 'en'): string | null => {
+  const from = statement.period.from ? formatLongDay(statement.period.from, language) : null;
+  const to = statement.period.to ? formatLongDay(statement.period.to, language) : null;
   if (from && to) return t('reports.statement.period_between', { from, to });
   if (from) return t('reports.statement.period_from', { from });
   if (to) return t('reports.statement.period_to', { to });
   return null;
 };
+
+/** FR-013: the *as of* date (when the statement was read) and one line naming its scope - all providers, or only the reader's own work. */
+export const scopeLine = (statement: Statement, t: Translate, language: string): string =>
+  `${t('reports.statement.as_of', { date: formatLongAny(statement.generated_at, language) })} · ${t(statement.scope === 'all' ? 'reports.statement.scope_all' : 'reports.statement.scope_summary')}`;
+
+/** FR-004: a day as a long date and its time in the reader's time format. */
+const stamp = (date: string, time: string, ctx: StatementContext): string =>
+  `${formatLongDay(date, ctx.language)} ${formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') })}`;
 
 /** A payment under its row: when, method, amount (a refund says so), and who took it. */
 export const paymentLine = (payment: StatementPayment, ctx: StatementContext): string => {
@@ -124,11 +136,11 @@ export const paymentLine = (payment: StatementPayment, ctx: StatementContext): s
   const amount = formatMoney(payment.amount, currency, language);
   const kind = payment.kind === 'refund' ? `${t('reports.statement.refund')} ` : '';
   const status = payment.kind !== 'refund' && payment.status === 'refunded' ? ` (${t('reports.statement.payment_refunded')})` : '';
-  return `${payment.date} ${payment.time} · ${payment.payment_number} · ${t(`payment.method.${payment.payment_method}`)} · ${kind}${amount}${status} · ${t('payment.received_by')}: ${personName(payment.received_by, language)}`;
+  return `${stamp(payment.date, payment.time, ctx)} · ${payment.payment_number} · ${t(`payment.method.${payment.payment_method}`)} · ${kind}${amount}${status} · ${t('payment.received_by')}: ${personName(payment.received_by, language)}`;
 };
 
 export const creditNoteLine = (note: StatementRow['credit_notes'][number], ctx: StatementContext): string =>
-  `${ctx.t('reports.credit_note.title')}: ${note.credit_number} · ${note.date} · −${formatMoney(note.amount, ctx.currency, ctx.language)}`;
+  `${ctx.t('reports.credit_note.title')}: ${note.credit_number} · ${formatLongDay(note.date, ctx.language)} · −${formatMoney(note.amount, ctx.currency, ctx.language)}`;
 
 /** The rows under a statement row: its payments, its credit notes and the services a return was asked for. */
 export const subLines = (row: StatementRow, ctx: StatementContext): string[] => [
@@ -163,12 +175,13 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
     </View>
   );
   const note = truncatedNote(statement, t);
-  const period = periodLine(statement, t);
+  const period = periodLine(statement, t, language);
   const noteText = note && <Text style={styles.tableNote}>{note}</Text>;
 
   return (
     <ReportDocument title={t('reports.statement.title')} patient={patient} rtl={rtl} organization={organization}>
-      {period && <Text style={styles.subtitle}>{period}</Text>}
+      <Text style={rtl ? [styles.subtitle, styles.cellRtl] : styles.subtitle}>{scopeLine(statement, t, language)}</Text>
+      {period && <Text style={rtl ? [styles.subtitle, styles.cellRtl] : styles.subtitle}>{period}</Text>}
       <ReportSection title={t('reports.statement.totals')} lines={grandTotalLines(ctx)} rtl={rtl} />
       {noteText}
       {statement.tables.length === 0 ? (
