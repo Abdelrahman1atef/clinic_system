@@ -19,14 +19,14 @@ Development is **spec-driven** with GitHub Spec Kit: `/speckit-specify → clari
 
 ## Read first
 
-1. [`docs/mvp-specification-v1.md`](docs/mvp-specification-v1.md): the authoritative product spec (v1.34)
+1. [`docs/mvp-specification-v1.md`](docs/mvp-specification-v1.md): the authoritative product spec (v1.63)
 2. [`.specify/memory/constitution.md`](.specify/memory/constitution.md): the non-negotiable principles (1.4.4)
 3. [`AGENTS.md`](AGENTS.md): how an agent (Codex) works here — task lanes, local gate, codebase map, recipes
 4. [`docs/rules.md`](docs/rules.md): coding standards (i18n, design system, API envelope, layering, git)
 5. [`phases.md`](phases.md): phase checklist, what is done and what is next
 6. [`docs/status-report.md`](docs/status-report.md): feature log and hand-offs; [`docs/todo-later.md`](docs/todo-later.md): the owner's open items
 7. [`docs/user-stories-and-workflows.md`](docs/user-stories-and-workflows.md) (+ `.ar.md`): every user story, the walk script
-8. [`specs/README.md`](specs/README.md): the feature backlog (001–038, all merged)
+8. [`specs/README.md`](specs/README.md): the feature backlog (001–064; every feature is merged except 062, export quality, which is in progress)
 9. [`CLAUDE.md`](CLAUDE.md): Claude's context (structure, commands, conventions)
 
 ## Quick start
@@ -94,6 +94,31 @@ quickstart (click counts) and tasks.
 | 036 | Landing body figure: layered anatomy with Skin / Skeleton / Organs | §26 (v1.32) | Phase 9 | [specs/036](specs/036-landing-body-figure/) |
 | 037 | Reception decisions: check-in invoice, discount grant, ID type with insurance, doctors' own invoices | §7–§9, §12, §15, §20 (v1.33) | Phase 6 | [specs/037](specs/037-reception-decisions/) |
 | 038 | Dermatology module — the second specialty, in beta | §27 (v1.34) | Phase 11 | [specs/038](specs/038-dermatology-module/) |
+| 039 | Payment before the waiting room: *Awaiting payment*, the check-in gate | §8 rule 22, §12 rule 33 (v1.35) | — | [specs/039](specs/039-payment-before-waiting-room/) |
+| 040 | Text suggestions on every long free-text field | §3 (v1.36) | — | [specs/040](specs/040-text-suggestions/) |
+| 041 | Waiting-room table, hall screen, call modes | §8 rules 24–27 (v1.40) | — | [specs/041](specs/041-waiting-room-table/) |
+| 043 | Pilot blockers (Wave 0 of the 2026-10-25 readiness audit): backup image, restore, Express 5.3 | (v1.41) | — | [specs/043](specs/043-pilot-blockers/) |
+| 044 | Launch blockers (Wave 1): hall-screen links, WhatsApp webhook hardening, subscription payment idempotency | (v1.42) | — | [specs/044](specs/044-launch-blockers/) |
+| 045 | Three-decimal currencies (FIN-04) | §12 rule 36 (v1.43) | — | [specs/045](specs/045-three-decimal-currencies/) |
+| 046 | Reception and visit decisions: early check-in, bulk reschedule, reopened-visit mark | §8, §9 (v1.44) | — | [specs/046](specs/046-reception-visit-decisions/) |
+| 047 | Branch access: staff limited to their branches | §6 rule 35 (v1.45) | — | [specs/047](specs/047-branch-access/) |
+| 048 | Registration polish: gender figure, birth-date check, waiting-list wording | §7, §8 (v1.46) | — | [specs/048](specs/048-registration-polish/) |
+| 049 | Setup readiness: *Finish setup* before work | §5 (v1.47) | — | [specs/049](specs/049-setup-readiness/) |
+| 050 | Reception money: own collections, no doctors' income | §12, §20 (v1.48) | — | [specs/050](specs/050-reception-money/) |
+| 051 | Doctor's visit flow: diagnosis-linked services, earlier diagnoses | §9 (v1.49) | — | [specs/051](specs/051-doctor-visit-flow/) |
+| 052 | Bill hand-off: *Send cash / insurance bill*, free follow-up, *Collected by* | §12 (v1.50) | — | [specs/052](specs/052-bill-handoff/) |
+| 053 | Prescriptions (phase 1a and 1b) | §28 (v1.51) | — | [specs/053](specs/053-prescriptions/) |
+| 054 | Follow-up policy: the paid arrival starts it | §8, §9 (v1.54) | — | [specs/054](specs/054-follow-up-policy/) |
+| 055 | Dev clock: simulate the past or the future (development only) | — | — | [specs/055](specs/055-dev-clock/) |
+| 056 | Treatment sessions | §11 (v1.56) | — | [specs/056](specs/056-treatment-sessions/) |
+| 057 | Pricing agreement: per session or a fixed plan price | §11, §12 (v1.57) | — | [specs/057](specs/057-pricing-agreement/) |
+| 058 | Additional cost approval | §11, §12 (v1.58) | — | [specs/058](specs/058-additional-cost-approval/) |
+| 059 | A doctor reopens their own finished visit | §9 rules 9, 25 (v1.59) | — | [specs/059](specs/059-doctor-reopen-visits/) |
+| 060 | The desk is alerted to bills | §12, §13, §15 | — | [specs/060](specs/060-desk-bill-alerts/) |
+| 061 | VAT is checked again when an invoice is issued | §12 rules 15–17 (v1.61) | — | [specs/061](specs/061-vat-check-at-issue/) |
+| 062 | Export quality: every PDF, Excel, CSV and file complete and correct (in progress) | §16 (v1.63.16) | — | [specs/062](specs/062-export-quality/) |
+| 063 | Clinic e-invoicing: ZATCA Phase 1 and Phase 2 | §12 rule 43 (v1.63) | — | [specs/063](specs/063-clinic-einvoicing/) |
+| 064 | Compact diagnosis and the consultation record | §9 rules 16, 31 (v1.63.10) | — | [specs/064](specs/064-compact-diagnosis/) |
 
 Hotfixes merged on their own branches: `bugfix/tenant-isolation` (organisation-scoped branch overrides, numbering
 unique per organisation, fonts tracked), `bugfix/no-charge-visits`, `bugfix/nested-modal-escape`, the 2026-10-19

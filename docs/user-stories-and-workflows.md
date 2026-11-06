@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.34 (up to feature 038 — the dermatology module, in beta; 037 — the front desk from the tester's notes; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
+> **Version Alignment:** MVP Specification v1.63 - these stories were last aligned at v1.40 (up to feature 041 - the waiting-room table; 040 text suggestions; 039 payment before the waiting room); features 042 onward (v1.41-v1.63) are described in the specification only. Earlier alignment: v1.34 (up to feature 038 — the dermatology module, in beta; 037 — the front desk from the tester's notes; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
 
 ---
 

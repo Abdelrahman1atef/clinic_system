@@ -1698,9 +1698,9 @@ GET    /api/v1/patients/:id/timeline                # Get unified timeline (v1.1
 GET    /api/v1/patients/:id/summary                 # v1.16 — hub header + Overview (rule 8)
 GET    /api/v1/patients/:id/teeth/:toothNumber/history   # v1.16 — per-tooth history (rule 10)
 GET    /api/v1/patients/:id/appointments             # Patient's appointments
-GET    /api/v1/patients/:id/encounters               # Patient's encounters
+GET    /api/v1/patients/:id/encounters               # *v1.63.17* - no route of its own (DOC-02, §7 R21): a patient's visits are `GET /encounters?patient_id=:id`
 GET    /api/v1/patients/:id/treatment-plans          # Patient's treatment plans
-GET    /api/v1/patients/:id/invoices                 # Patient's invoices
+GET    /api/v1/patients/:id/invoices                 # *v1.63.17* - no route of its own (DOC-02, §7 R21): a patient's invoices are `GET /invoices?patient_id=:id`
 GET    /api/v1/patients/:id/documents                # Patient's documents
 GET    /api/v1/patients/:id/messages                 # Patient's communication history
 GET    /api/v1/patients/:id/balance                  # Financial summary
@@ -5764,7 +5764,7 @@ migrations/
 | 5 | Provider calls in sick (day-of) | Bulk reschedule option for all their appointments (*v1.44*: §8 rule 30 — move to another doctor or day, or cancel, the patients told; the ones that do not fit stay for the desk) |
 | 6 | Walk-in patient (no appointment) | Allow creating encounter without appointment |
 | 7 | Appointment in the past | Prevent new bookings in the past |
-| 8 | Concurrent edit conflict | Optimistic locking via `updated_at` versioning |
+| 8 | Concurrent edit conflict | Optimistic locking via `updated_at` versioning - *v1.63.17* (DOC-02, audit T2-8): checked when the request carries the `updated_at` the client last read (the clinic's appointment dialog sends it with its edits); a request that omits it, such as a script, is not version-checked |
 | 9 | *v1.35* — Patient arrives and cannot pay the consultation | Awaiting payment (§8 rule 22); the desk lets them in with a reason, or marks them No-show if they leave |
 | 10 | *v1.35* — Payment and let-in at the same moment | The first move wins; the payment is kept either way, the second move changes nothing |
 | 11 | *v1.44* — Patient arrives on another day than booked | After a warning the appointment moves to today and is paid before the visit (§8 rule 28) |
@@ -6715,7 +6715,7 @@ GET    /api/v1/platform/overview
 GET    /api/v1/platform/tenants                        # ?q&status&type&country&page&page_size (&format=csv)
 POST   /api/v1/platform/tenants                        # provisioning (rule P15), step-up
 GET    /api/v1/platform/tenants/:id
-PATCH  /api/v1/platform/tenants/:id                    # profile, type, country, plan label — step-up
+# (*v1.63.17* - no `PATCH /platform/tenants/:id` (DOC-02, audit T2-1): a clinic's profile, country and plan label are edited by its Owner in the app (Organization Write); the console changes a clinic through provisioning, status moves, plan assignment and limits, and holds no `tenants:update` permission)
 GET    /api/v1/platform/tenants/:id/status-history
 POST   /api/v1/platform/tenants/:id/suspend | /reactivate | /cancel   # { reason } — step-up
 GET    /api/v1/platform/tenants/:id/staff | /branches | /usage?from&to | /audit-logs
@@ -6937,7 +6937,13 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   migrations run as the owner role (`DATABASE_MIGRATION_URL`); the bypass role (`BYPASSRLS`, `DATABASE_BYPASS_URL`) is
   used only through one helper for console metadata reads, usage counting, webhook routing, provisioning, seeding and
   start-up provisioning, and each use is recorded (platform audit entry for console requests; one log line per job
-  run with the job and the organisations touched).
+  run with the job and the organisations touched). *v1.63.17* (DOC-02, audit C1-09): the bypass client may be imported only by
+  the allow-listed files (`server/tests/architecture/bypass-allowlist.ts`: the platform realm, usage, leads, specialties, plans,
+  announcements, feature flags, entitlements, trials, support sessions, limits, the sign-in and identity look-ups, the channel,
+  e-invoice key re-wrapping, clinic deletion, permission-catalogue and payment-gateway repositories, the queue files, jobs,
+  `config/`, the CLIs and start-up); `bypass-usage.test.ts` refuses any other static import, dynamic `import()` or `require`,
+  and `bypass-transitive.test.ts` refuses a route to it through other files. The look-ups made before the clinic is known
+  (sign-in, payment-gateway and WhatsApp routing) are bounded by that list and are not logged one by one.
 - **P59** — Each clinic request and each per-organisation job step runs its queries with `app.organization_id` set for
   the transaction (`set_config(…, true)`), never for a session; an empty or missing setting gives no rows and refuses
   writes.
@@ -7600,7 +7606,8 @@ No core table gains a dermatology column: a specialty keeps its data in its own 
 | `POST /patients/:patientId/lesions` · `PATCH /derm-lesions/:id` · `DELETE /derm-lesions/:id` | `derm_chart:write` |
 | `GET /derm-lesions/:id` — observations, photographs, biopsies, procedures | `derm_chart:read` |
 | `POST /derm-lesions/:id/observations` | `derm_chart:observe` |
-| `POST /derm-lesions/:id/photos` (multipart) · `DELETE /derm-lesions/:id/photos/:photoId` (unlink) | `derm_chart:observe` (+ `documents:upload`) |
+| `POST /derm-lesions/:id/photos` (multipart) | `derm_chart:observe` (+ `documents:upload`) |
+| `DELETE /derm-lesions/:id/photos/:photoId` (unlink) | `derm_chart:write` - *v1.63.17* (DOC-02, audit T2-3): an assistant adds photographs (observe) but only a doctor, Owner or Admin unlinks one |
 | `POST /derm-lesions/:id/biopsies` · `POST /derm-biopsies/:id/result` · `/notified` · `/cancel` | `derm_chart:write` |
 | `GET` / `PUT /procedures/:procedureId/derm-settings` | `derm_chart:read` / `derm_chart:write` |
 | `GET /patients/:patientId/photo-consents` · `POST` same · `POST /derm-photo-consents/:id/withdraw` | `derm_chart:read` / `derm_chart:observe` |

@@ -1,6 +1,6 @@
 # To do later (owner)
 
-Open items after feature 038 — the whole backlog 001–038 is merged (2026-10-23). Tick a line when done; delete the
+Open items after feature 064 (the backlog 001–041 was merged by 2026-10-24; 042–064 followed - 062, export quality, is in progress). Tick a line when done; delete the
 file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
@@ -231,7 +231,7 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 
 ## 039 payment before the waiting room (owner decisions of 2026-10-23)
 
-- [ ] **Confirm the default ON** — every clinic, existing ones included, now collects the consultation before the
+- [ ] **Confirm the default ON** (also go-live checklist E8, DOC-02) — every clinic, existing ones included, now collects the consultation before the
   waiting room (*Billing settings → Payment before the waiting room*, amount *Full patient share*). A clinic with a
   consultation fee above 0 sees its checked-in patients wait at the desk (*Awaiting payment*) until paid or let in. Say if
   existing clinics should start with it off instead (a one-line data step), or if the default amount should be *Any payment*.

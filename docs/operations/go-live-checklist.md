@@ -62,6 +62,7 @@ Full steps in `docs/operations/first-day-setup.md`.
 | E5 | Billing settings (VAT, citizen exemption, default fees, invoice terms) — *v1.47*: every doctor's consultation fees chosen (0 = free) and the settings saved once; the dashboard's *Finish setup* card shows no step *Needed before work* and the bar is gone | ☐ | | | |
 | E6 | Message templates and communication settings (send window, automations, provider — or deliberately left `none`; `log` is refused in production because it reports messages as sent that never leave) | ☐ | | | |
 | E7 | Existing patients imported (or decided not to) — `docs/operations/first-day-setup.md` §7 | ☐ | | | |
+| E8 | *Payment before the waiting room* (v1.35, spec §8 rule 22) — it is ON by default in every clinic, existing ones included, with the amount *Full patient share*: once a doctor's consultation fee is above 0, a checked-in patient waits under *Awaiting payment* until the fee is paid or the desk lets them in with a reason. Decide it for this clinic (*Billing settings → Payment before the waiting room*: off, *Any payment*, or *Full patient share*) and tell the front desk | ☐ | | | |
 
 ## F. Repository hygiene
 
