@@ -3562,7 +3562,23 @@
       "balance_after": "Balance on the invoice"
     },
     "statement": {
-      "title": "Account statement"
+      "title": "Account statement",
+      "totals": "Totals",
+      "col_number": "No.",
+      "col_when": "Date and time",
+      "col_visit": "Visit",
+      "col_invoice": "Invoice and services",
+      "table_heading": "Table {{n}} — Dr {{name}}",
+      "table_heading_none": "Table {{n}} — Not linked to a doctor",
+      "table_total": "Total of table {{n}}",
+      "period_between": "Period: {{from}} to {{to}}",
+      "period_from": "Period: from {{from}}",
+      "period_to": "Period: up to {{to}}",
+      "refund": "Refund",
+      "payment_refunded": "refunded",
+      "return_requested": "Return requested: {{service}}",
+      "truncated": "The totals cover only the latest {{limit}} invoices — choose a period",
+      "empty": "Nothing has been billed."
     },
     "credit_note": {
       "title": "Credit note",
@@ -4294,6 +4310,7 @@
     "insurer_pending_detail": "The insurers still owe {{amount}} on this patient's invoices.",
     "create_invoice": "Create invoice",
     "statement": "Statement",
+    "patient_statement": "Patient statement",
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
     "open_invoices": "Open invoices",

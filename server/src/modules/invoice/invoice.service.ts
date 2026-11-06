@@ -20,6 +20,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
+import { buildStatement, statementLimit } from './invoice.statement';
 import { runBeforeIssue, runDocumentsOf, runOnIssued, type EInvoiceSeller } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
@@ -2061,6 +2062,38 @@ export const patientBalance = async (patient_id: string, organization_id: string
     credit_due: fromUnits(-toUnits(sums.credit_balance)),
     insurer_pending: money(sums.insurer_pending),
     currency,
+  };
+};
+
+/**
+ * v1.63.11 (MVP §12 rule 45): `GET /patients/:id/statement` - the account statement by doctor. Invoices Read: the whole statement; a doctor's `summary` scope gets only the
+ * tables of the invoices attributed to them, with the share billed and the balance - never a payment, a paid figure, a credit note or another doctor's table.
+ */
+export const patientStatement = async (patient_id: string, actor: Actor, scope: Scope, q: { from?: string; to?: string } = {}) => {
+  await markOverdue(actor.organization_id);
+  const patient = await repo.findPatientHeader(patient_id, actor.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const settings = await settingsOrThrow(actor.organization_id);
+  const limit = statementLimit();
+  const rows = await repo.findForStatement(patient_id, actor.organization_id, {
+    from: q.from ? parseDate(q.from) : undefined,
+    to: q.to ? parseDate(q.to) : undefined,
+    own_provider_id: scope === 'summary' ? actor.id : undefined,
+    take: limit,
+  });
+  const truncated = rows.length > limit;
+  const built = buildStatement(rows.slice(0, limit), scope, settings.timezone);
+  return {
+    patient: patientRef(patient),
+    currency: await repo.organizationCurrency(actor.organization_id),
+    period: { from: q.from ?? null, to: q.to ?? null },
+    scope,
+    // with `truncated` the totals cover only the rows shown (the print says so beside them)
+    truncated,
+    limit,
+    generated_at: new Date().toISOString(),
+    tables: built.tables,
+    totals: built.totals,
   };
 };
 

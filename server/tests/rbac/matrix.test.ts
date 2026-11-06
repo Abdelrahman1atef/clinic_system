@@ -260,6 +260,8 @@ const ROUTES: GuardedRoute[] = [
   // 022 US5: what a patient owes — Invoices Read (it was Patients Read)
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/balance`, permission: 'invoices:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/outstanding`, permission: 'invoices:read' },
+  // v1.63.11 (§12 rule 45): the account statement by doctor - Invoices Read; a doctor's summary scope gets their own tables only.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/statement`, permission: 'invoices:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/credit-notes`, permission: 'invoices:read' },
   // 022 US3: payments — the probe invoice is a draft, so an allowed role is refused by state (409), never by grant (403)
   { method: 'get', path: () => '/api/v1/payments', permission: 'payments:read' },

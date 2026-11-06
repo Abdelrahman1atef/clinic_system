@@ -1,60 +1,202 @@
-import { View, Text } from '@react-pdf/renderer';
+import { View, Text, StyleSheet } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
-import type { InvoiceSummary } from '../api/invoices';
-import type { Balance } from '../api/patients';
-import { formatMoney } from '../utils/money';
+import type { Statement, StatementPayment, StatementRow, StatementTable, StatementTotals } from '../api/invoices';
+import { formatMoney, formatPlainAmount } from '../utils/money';
+import { personName, type Translate } from '../components/billing/status';
 
 export interface StatementReportProps {
-  balance: Balance;
-  /** The invoices that still owe money. */
-  outstanding: InvoiceSummary[];
+  statement: Statement;
   patient: ReportPatientHeader;
   organization: ReportOrganizationHeader | null;
   currency: string;
   rtl: boolean;
   language: string;
-  t: (key: string) => string;
+  t: Translate;
+  /** The visit the statement was opened from: its row is marked with a star (the visit's *Patient statement* button). */
+  highlightVisitId?: string;
 }
 
-export const statementLines = (balance: Balance, currency: string, language: string, t: (key: string) => string): ReportLine[] => {
-  const money = (v: string) => formatMoney(v, currency, language);
+/** What the cell builders need: the document's language and money format. */
+export interface StatementContext {
+  statement: Statement;
+  currency: string;
+  language: string;
+  t: Translate;
+  highlightVisitId?: string;
+}
+
+// v1.63.11 (MVP §12 rule 45): the columns' widths. The label column (invoice number and lines) is the wide one.
+const layout = StyleSheet.create({
+  numberCol: { flex: 0.7 },
+  whenCol: { flex: 1.5 },
+  visitCol: { flex: 1.5 },
+  linesCol: { flex: 3.2 },
+  amountCol: { flex: 1.2 },
+  tableHeading: { fontSize: 11, fontWeight: 700, marginBottom: 2 },
+  subRow: { fontSize: 8, color: '#555555', paddingLeft: 14, paddingRight: 14, paddingVertical: 1 },
+  totalRow: { flexDirection: 'row' as const, paddingVertical: 3, borderTopWidth: 1, borderTopColor: '#999999', fontWeight: 700 },
+});
+
+type Style = (typeof styles)[keyof typeof styles] | (typeof layout)[keyof typeof layout];
+
+const hasMoneyColumns = (scope: Statement['scope']) => scope === 'all';
+
+/** The column headers in reading order; a doctor's statement has no Paid / Credited columns (never a column of dashes). */
+export const statementColumns = (scope: Statement['scope'], t: Translate): string[] => [
+  t('reports.statement.col_number'),
+  t('reports.statement.col_when'),
+  t('reports.statement.col_visit'),
+  t('reports.statement.col_invoice'),
+  t('billing.billed'),
+  ...(hasMoneyColumns(scope) ? [t('billing.paid'), t('billing.credits')] : []),
+  t('billing.outstanding'),
+  t('billing.credit_due'),
+];
+
+/** `n.1`, `n.2` ... — the row's number inside its table. */
+export const rowNumber = (tableNumber: number, index: number): string => `${tableNumber}.${index + 1}`;
+
+/** The visit's number (the invoice's own when it has no visit), starred when it is the visit the statement was opened from. */
+export const visitCell = (row: StatementRow, highlightVisitId: string | undefined, draftLabel: string): string => {
+  const label = row.visit ? row.visit.number : (row.invoice_number ?? draftLabel);
+  return highlightVisitId && row.visit?.id === highlightVisitId ? `* ${label}` : label;
+};
+
+/** One row's cells, aligned with `statementColumns`. */
+export const statementRowCells = (row: StatementRow, tableNumber: number, index: number, ctx: StatementContext): string[] => {
+  const plain = (v: string) => formatPlainAmount(v, ctx.currency, ctx.language);
+  const all = hasMoneyColumns(ctx.statement.scope);
   return [
-    { label: t('billing.billed'), value: money(balance.billed) },
-    { label: t('billing.paid'), value: money(balance.paid) },
-    { label: t('billing.credits'), value: money(balance.credits) },
-    { label: t('billing.outstanding'), value: money(balance.outstanding) },
-    // MVP §12 rule 20: owed back to the patient after a credit note on a share already paid.
-    ...(Number(balance.credit_due) > 0 ? [{ label: t('billing.credit_due_patient'), value: money(balance.credit_due) }] : []),
-    ...(Number(balance.insurer_pending) > 0 ? [{ label: t('billing.insurer_pending'), value: money(balance.insurer_pending) }] : []),
+    rowNumber(tableNumber, index),
+    `${row.date} ${row.time}`,
+    visitCell(row, ctx.highlightVisitId, ctx.t('invoice.draft')),
+    [row.invoice_number ?? ctx.t('invoice.draft'), ...row.lines].join('\n'),
+    plain(row.billed),
+    ...(all ? [plain(row.paid ?? '0'), plain(row.credited ?? '0')] : []),
+    plain(row.owing),
+    plain(row.credit_due),
   ];
 };
 
-/** 022 R12: the patient's statement — what was billed, paid and credited, and the invoices still open. */
-export const StatementReport = ({ balance, outstanding, patient, organization, currency, rtl, language, t }: StatementReportProps) => {
-  const money = (v: string) => formatMoney(v, currency, language);
-  const row = rtl ? styles.tableRowRtl : styles.tableRow;
+/** A table's closing row; the grand totals are shown as a block (`grandTotalLines`) instead. */
+export const statementTotalCells = (label: string, totals: StatementTotals, ctx: StatementContext): string[] => {
+  const plain = (v: string) => formatPlainAmount(v, ctx.currency, ctx.language);
+  const all = hasMoneyColumns(ctx.statement.scope);
+  return ['', '', '', label, plain(totals.billed), ...(all ? [plain(totals.paid ?? '0'), plain(totals.credited ?? '0')] : []), plain(totals.owing), plain(totals.credit_due)];
+};
+
+/** The grand totals block: Owing and Credit due are two figures, never netted (rule 20). */
+export const grandTotalLines = (ctx: StatementContext): ReportLine[] => {
+  const { totals, scope } = ctx.statement;
+  const money = (v: string) => formatMoney(v, ctx.currency, ctx.language);
+  return [
+    { label: ctx.t('billing.billed'), value: money(totals.billed) },
+    ...(hasMoneyColumns(scope) ? [{ label: ctx.t('billing.paid'), value: money(totals.paid ?? '0') }, { label: ctx.t('billing.credits'), value: money(totals.credited ?? '0') }] : []),
+    { label: ctx.t('billing.outstanding'), value: money(totals.owing) },
+    { label: ctx.t('billing.credit_due_patient'), value: money(totals.credit_due) },
+  ];
+};
+
+/** The sentence printed beside the totals when only the latest invoices were read; `null` when the statement is whole. */
+export const truncatedNote = (statement: Statement, t: Translate): string | null =>
+  statement.truncated ? t('reports.statement.truncated', { limit: statement.limit }) : null;
+
+/** *Table 2 — Dr Name* / *Table 3 — Not linked to a doctor*. */
+export const tableHeading = (table: StatementTable, language: string, t: Translate): string =>
+  table.doctor
+    ? t('reports.statement.table_heading', { n: table.number, name: personName(table.doctor, language) })
+    : t('reports.statement.table_heading_none', { n: table.number });
+
+/** The period line under the title, or `null` for the whole account. */
+export const periodLine = (statement: Statement, t: Translate): string | null => {
+  const { from, to } = statement.period;
+  if (from && to) return t('reports.statement.period_between', { from, to });
+  if (from) return t('reports.statement.period_from', { from });
+  if (to) return t('reports.statement.period_to', { to });
+  return null;
+};
+
+/** A payment under its row: when, method, amount (a refund says so), and who took it. */
+export const paymentLine = (payment: StatementPayment, ctx: StatementContext): string => {
+  const { t, language, currency } = ctx;
+  const amount = formatMoney(payment.amount, currency, language);
+  const kind = payment.kind === 'refund' ? `${t('reports.statement.refund')} ` : '';
+  const status = payment.kind !== 'refund' && payment.status === 'refunded' ? ` (${t('reports.statement.payment_refunded')})` : '';
+  return `${payment.date} ${payment.time} · ${payment.payment_number} · ${t(`payment.method.${payment.payment_method}`)} · ${kind}${amount}${status} · ${t('payment.received_by')}: ${personName(payment.received_by, language)}`;
+};
+
+export const creditNoteLine = (note: StatementRow['credit_notes'][number], ctx: StatementContext): string =>
+  `${ctx.t('reports.credit_note.title')}: ${note.credit_number} · ${note.date} · −${formatMoney(note.amount, ctx.currency, ctx.language)}`;
+
+/** The rows under a statement row: its payments, its credit notes and the services a return was asked for. */
+export const subLines = (row: StatementRow, ctx: StatementContext): string[] => [
+  ...row.payments.map((p) => paymentLine(p, ctx)),
+  ...row.credit_notes.map((c) => creditNoteLine(c, ctx)),
+  ...(row.return_requested.length > 0 ? [ctx.t('reports.statement.return_requested', { service: row.return_requested.join(ctx.language === 'ar' ? '، ' : ', ') })] : []),
+];
+
+/**
+ * v1.63.11 (MVP §12 rule 45): the patient's account statement — one numbered table per doctor, each row an invoice by the date and time of
+ * the visit it bills, with its payments and credit notes beneath, a totals row per table and the grand totals. Bilingual, right to left in Arabic.
+ */
+export const StatementReport = ({ statement, patient, organization, currency, rtl, language, t, highlightVisitId }: StatementReportProps) => {
+  const ctx: StatementContext = { statement, currency, language, t, highlightVisitId };
+  const columns = statementColumns(statement.scope, t);
+  const cellStyle = (index: number, extra: Style[] = []): Style[] => [
+    index === 0 ? layout.numberCol : index === 1 ? layout.whenCol : index === 2 ? layout.visitCol : index === 3 ? layout.linesCol : layout.amountCol,
+    ...(rtl ? [styles.cellRtl] : []),
+    ...extra,
+  ];
+  const ordered = <T,>(cells: readonly T[]): { cell: T; index: number }[] => {
+    const indexed = cells.map((cell, index) => ({ cell, index }));
+    return rtl ? indexed.reverse() : indexed;
+  };
+  const rowOf = (cells: string[], key: string | number, extra: Style[] = [], style: Style = styles.tableRow) => (
+    <View key={key} style={style} wrap={false}>
+      {ordered(cells).map(({ cell, index }) => (
+        <Text key={index} style={cellStyle(index, extra)}>
+          {cell}
+        </Text>
+      ))}
+    </View>
+  );
+  const note = truncatedNote(statement, t);
+  const period = periodLine(statement, t);
+  const noteText = note && <Text style={styles.tableNote}>{note}</Text>;
+
   return (
     <ReportDocument title={t('reports.statement.title')} patient={patient} rtl={rtl} organization={organization}>
-      <ReportSection title={t('billing.title')} lines={statementLines(balance, currency, language, t)} rtl={rtl} />
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{t('billing.open_invoices')}</Text>
-        <View style={styles.table}>
-          <View style={row}>
-            <Text style={styles.cellHead}>{t('invoice.number')}</Text>
-            <Text style={styles.cellHead}>{t('invoice.due_date')}</Text>
-            <Text style={styles.cellHead}>{t('invoice.patient_balance')}</Text>
-          </View>
-          {outstanding.map((invoice) => (
-            <View key={invoice.id} style={row}>
-              <Text style={styles.cell}>{invoice.invoice_number ?? t('invoice.draft')}</Text>
-              <Text style={styles.cell}>{invoice.due_date ?? '—'}</Text>
-              <Text style={styles.cell}>{money(invoice.patient_balance)}</Text>
-            </View>
-          ))}
+      {period && <Text style={styles.subtitle}>{period}</Text>}
+      <ReportSection title={t('reports.statement.totals')} lines={grandTotalLines(ctx)} rtl={rtl} />
+      {noteText}
+      {statement.tables.length === 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.label}>{t('reports.statement.empty')}</Text>
         </View>
-      </View>
+      ) : (
+        statement.tables.map((table) => (
+          <View key={table.number} style={styles.section}>
+            <Text style={[layout.tableHeading, ...(rtl ? [styles.cellRtl] : [])]}>{tableHeading(table, language, t)}</Text>
+            <View style={[styles.table, styles.tableCompact]}>
+              {rowOf(columns, 'head', [styles.total])}
+              {table.rows.map((row, index) => (
+                <View key={row.invoice_id} wrap={false}>
+                  {rowOf(statementRowCells(row, table.number, index, ctx), 'cells')}
+                  {subLines(row, ctx).map((line, i) => (
+                    <Text key={i} style={[layout.subRow, ...(rtl ? [styles.cellRtl] : [])]}>
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+              ))}
+              {rowOf(statementTotalCells(t('reports.statement.table_total', { n: table.number }), table.totals, ctx), 'total', [styles.total], layout.totalRow)}
+            </View>
+            {noteText}
+          </View>
+        ))
+      )}
     </ReportDocument>
   );
 };

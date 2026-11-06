@@ -153,3 +153,10 @@ export const declineReturn = async (req: Request, res: Response) =>
   successResponse(res, await returnService.decline(req.params.id as string, { reason: req.body.reason }, actorOf(req), requestMeta(req)), 'messages.return_declined');
 
 export const withdrawReturn = async (req: Request, res: Response) => successResponse(res, await returnService.withdraw(req.params.id as string, actorOf(req), requestMeta(req)), 'messages.return_withdrawn');
+
+/** The statement fails closed: only a full Invoices Read gets everyone's tables and money; any narrower grant (a doctor's `summary`, a custom role's `own`) gets the narrowed one (v1.63.11). */
+const statementScopeOf = (req: Request): invoiceService.Scope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'summary');
+
+/** `GET /patients/:id/statement` - v1.63.11, MVP §12 rule 45 (Invoices Read; a doctor's `summary` scope gets their own tables only). */
+export const getStatement = async (req: Request, res: Response) =>
+  successResponse(res, await invoiceService.patientStatement(req.params.id as string, actorOf(req), statementScopeOf(req), queryOf<{ from?: string; to?: string }>(req)));

@@ -3610,7 +3610,23 @@
       "balance_after": "رصيد الفاتورة"
     },
     "statement": {
-      "title": "كشف حساب"
+      "title": "كشف حساب",
+      "totals": "الإجماليات",
+      "col_number": "الرقم",
+      "col_when": "التاريخ والوقت",
+      "col_visit": "الزيارة",
+      "col_invoice": "الفاتورة والخدمات",
+      "table_heading": "الجدول {{n}} — د. {{name}}",
+      "table_heading_none": "الجدول {{n}} — غير مرتبط بطبيب",
+      "table_total": "إجمالي الجدول {{n}}",
+      "period_between": "الفترة: من {{from}} إلى {{to}}",
+      "period_from": "الفترة: من {{from}}",
+      "period_to": "الفترة: حتى {{to}}",
+      "refund": "استرداد",
+      "payment_refunded": "مستردة",
+      "return_requested": "طلب إرجاع: {{service}}",
+      "truncated": "تشمل الإجماليات أحدث {{limit}} فاتورة فقط — اختر فترة",
+      "empty": "لا توجد مبالغ مفوترة بعد."
     },
     "credit_note": {
       "title": "إشعار دائن",
@@ -4378,6 +4394,7 @@
     "insurer_pending_detail": "لا تزال شركات التأمين مدينة بمبلغ {{amount}} على فواتير هذا المريض.",
     "create_invoice": "إنشاء فاتورة",
     "statement": "كشف الحساب",
+    "patient_statement": "كشف حساب المريض",
     "credits_hint": "إشعارات دائنة {{amount}}",
     "no_invoices": "لا توجد فواتير بعد",
     "open_invoices": "الفواتير المفتوحة",
