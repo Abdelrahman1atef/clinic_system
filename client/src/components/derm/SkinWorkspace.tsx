@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dermApi, type Biopsy, type Skin } from '../../api/derm';
+import { recordReportEvent } from '../../api/report-events';
 import { isApiError } from '../../api/client';
 import { fetchFile } from '../../api/documents';
 import { useAuth } from '../../context/AuthContext';
@@ -10,6 +11,7 @@ import { ReportMenu } from '../reports/ReportMenu';
 import { NotInPlanNotice } from '../plan/NotInPlanNotice';
 import type { ReportPatientHeader } from '../../reports/builders';
 import { svgToPngBlob } from '../../utils/svgImage';
+import { exportErrorMessage } from '../../utils/exportError';
 import { Alert, Badge, Button, Skeleton, useToast } from '../ui';
 import { BodyMap, type PlacedLesion } from './BodyMap';
 import { LesionDialog } from './LesionDialog';
@@ -100,6 +102,16 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId, onChanged
     return buildPhotoConsentBlob({ patient, organization, rtl, t });
   };
 
+  /** 062 (FR-051, FR-052): the blank consent form's print — the event first (never blocking it), a failure says so. */
+  const printConsentForm = async () => {
+    void recordReportEvent({ kind: 'photo_consent', patient_id: patient.id, subject_id: skin?.consent?.id, format: 'pdf' }).catch(() => undefined);
+    try {
+      await printPdf(buildConsentForm);
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
+    }
+  };
+
   if (error && !skin) return <Alert variant="error">{error}</Alert>;
   if (!skin) return <Skeleton className="h-96 w-full" />;
 
@@ -111,7 +123,7 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId, onChanged
         {skin.counts.flagged > 0 && <Badge variant="danger">{t('derm.counts.flagged', { count: skin.counts.flagged })}</Badge>}
         {skin.counts.resolved > 0 && <Badge variant="neutral">{t('derm.counts.resolved', { count: skin.counts.resolved })}</Badge>}
         <span className="ms-auto flex flex-wrap gap-ds-2">
-          <ReportMenu label={t('derm.report.print_summary')} kind="skin_summary" patientId={patient.id} fileName={`skin-${patient.patient_number}.pdf`} buildPdfBlob={buildSummary} onPrint={() => void printPdf(buildSummary)} />
+          <ReportMenu label={t('derm.report.print_summary')} kind="skin_summary" patientId={patient.id} fileName={`skin-${patient.patient_number}.pdf`} buildPdfBlob={buildSummary} />
         </span>
       </div>
       {canWrite && <p className="text-sm text-text-secondary">{t('derm.map.place_hint')}</p>}
@@ -139,7 +151,7 @@ export function SkinWorkspace({ patient, encounterId, initialLesionId, onChanged
             consent={skin.consent}
             canRecord={canObserve}
             onChanged={reload}
-            onPrintForm={() => void printPdf(buildConsentForm)}
+            onPrintForm={() => void printConsentForm()}
           />
           {selected && (
             <Button variant="ghost" size="sm" onClick={() => setSelected(null)}>

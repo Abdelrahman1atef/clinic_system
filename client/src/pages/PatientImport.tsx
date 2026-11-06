@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { isApiError } from '../api/client';
+import { exportErrorMessage } from '../utils/exportError';
 import * as branchesApi from '../api/branches';
 import * as patientImportsApi from '../api/patient-imports';
 import { readImportFile, type ReadFileError } from '../components/patient-import/readFile';
@@ -21,6 +22,15 @@ export default function PatientImport() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
+
+  /** 062 (FR-051): a template download that fails says so. */
+  const saveTemplate = async (build: () => void | Promise<void>) => {
+    try {
+      await build();
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
+    }
+  };
 
   const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
   const [branchId, setBranchId] = useState<string>(user?.branch_id ?? '');
@@ -214,10 +224,10 @@ export default function PatientImport() {
             />
           )}
           <div className="mb-ds-4 flex flex-wrap gap-ds-3">
-            <Button variant="secondary" size="sm" onClick={() => void downloadXlsxTemplate(columns, i18n.language === 'ar' ? 'ar' : 'en')}>
+            <Button variant="secondary" size="sm" onClick={() => void saveTemplate(() => downloadXlsxTemplate(columns, i18n.language === 'ar' ? 'ar' : 'en'))}>
               {t('patient_import.template_xlsx')}
             </Button>
-            <Button variant="secondary" size="sm" onClick={() => downloadCsvTemplate(columns, i18n.language === 'ar' ? 'ar' : 'en')}>
+            <Button variant="secondary" size="sm" onClick={() => void saveTemplate(() => downloadCsvTemplate(columns, i18n.language === 'ar' ? 'ar' : 'en'))}>
               {t('patient_import.template_csv')}
             </Button>
           </div>

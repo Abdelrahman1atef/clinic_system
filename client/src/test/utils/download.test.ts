@@ -34,6 +34,9 @@ describe('saveBlob', () => {
   it('releases the object URL once the download has started', () => {
     saveBlob(new Blob(['x']), 'x.txt');
     expect(revokeObjectURL).not.toHaveBeenCalled();
+    // 062 (FR-050): not on the next task, not after a second - only after the helper's delay.
+    vi.advanceTimersByTime(1_000);
+    expect(revokeObjectURL).not.toHaveBeenCalled();
     vi.runAllTimers();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/file-1');
   });

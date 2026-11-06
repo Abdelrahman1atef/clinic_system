@@ -6,7 +6,7 @@ import * as repo from './clinical-exchange.repository';
 import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
 import { addDays, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import {
-  BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION,
+  BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION, isNonPatientKind,
   type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
 } from './clinical-exchange.constants';
 import { anonymise, randomDateShiftDays, shiftDateText } from './anonymise';
@@ -54,6 +54,22 @@ const recordBusinessReport = async (user: AuthUser, grantScope: string | null | 
 };
 
 /**
+ * v1.63.16 (062 FR-052): the cash summary, a collections slip and a cash count slip are about no patient: the grant of the kind was checked (Payments Read / Cash Counts Read, as the
+ * screens), and the audit `print` entry names the kind and, when the client names one, the subject (the cash count, the cashier) - never a patient.
+ */
+const recordMoneyDocument = async (user: AuthUser, input: ReportEventInput) => {
+  await auditService.record({
+    organization_id: user.organization_id,
+    branch_id: user.branch_id,
+    user_id: user.id,
+    action: 'print',
+    entity_type: 'report',
+    entity_id: input.subject_id ?? user.organization_id,
+    description: `print ${input.kind} report (${input.format})`,
+  });
+};
+
+/**
  * contracts/endpoints.md `POST /report-events` — any signed-in user who may read the subject.
  * Checks the read grant the kind needs (dental_chart/perio_chart/encounters:read), confirms the
  * patient is in the caller's organisation, then records the audit `print` entry (no persisted row:
@@ -66,6 +82,7 @@ export const recordReportEvent = async (user: AuthUser, input: ReportEventInput)
   const grant = permissions.find((p) => p.resource === required.resource && p.action === required.action);
   if (!grant) throw forbidden('errors.forbidden');
   if (input.kind === BUSINESS_REPORT) return recordBusinessReport(user, grant.scope, input);
+  if (isNonPatientKind(input.kind)) return recordMoneyDocument(user, input);
 
   const patientId = input.patient_id as string;
   const patient = await repo.findPatient(patientId, user.organization_id);
@@ -214,7 +231,7 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
     changes: { format: query.format, parts: query.parts, anonymised: shouldAnonymise } as never,
   });
 
-  return { format: query.format, payload, anonymised: shouldAnonymise };
+  return { format: query.format, payload, anonymised: shouldAnonymise, patient_number: patient.patient_number };
 };
 
 export const exportPerioQr = async (user: AuthUser, perioExamId: string) => {

@@ -57,6 +57,7 @@ import { PatientVisitHistory } from '../components/encounters/PatientVisitHistor
 import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
 import { printLabelMode, toothLabelOf } from '../components/dental/teeth';
 import { dateLocale } from '../utils/date';
+import { exportErrorMessage } from '../utils/exportError';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
@@ -714,7 +715,9 @@ export default function Encounter() {
   const latestIssued = issuedPrescriptions[issuedPrescriptions.length - 1];
   const printLatestPrescription = () => {
     if (!latestIssued || !rx) return;
-    void import('../components/prescriptions/print').then(({ printPrescription }) => printPrescription(latestIssued, rx.letterhead));
+    void import('../components/prescriptions/print')
+      .then(({ printPrescription }) => printPrescription(latestIssued, rx.letterhead))
+      .catch((err: unknown) => toast.show({ variant: 'error', message: exportErrorMessage(err, t) }));
   };
   /** *Prescribe* on a diagnosis row (§9 rule 16): the *Prescription* section opens with that diagnosis linked. */
   const prescribe = (diagnosisId: string) => {
@@ -852,7 +855,6 @@ export default function Encounter() {
       subjectId={encounter.id}
       encounterId={encounter.id}
       fileName={`visit-${encounter.encounter_number}.pdf`}
-      onPrint={() => window.print()}
       buildPdfBlob={async () => {
         // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
         const { buildVisitReportBlob } = await import('../reports/VisitReport');

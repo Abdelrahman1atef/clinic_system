@@ -124,4 +124,6 @@ export const corsPolicy = (): RequestHandler =>
       void isAllowedOrigin(origin).then((ok) => callback(null, ok), () => callback(null, false));
     },
     credentials: true,
+    // v1.63.16 (062 FR-053): the browser may read the file name the server chose (`filename*` carries Arabic and other non-ASCII names) from a cross-origin download.
+    exposedHeaders: ['Content-Disposition'],
   });

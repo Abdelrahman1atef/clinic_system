@@ -37,8 +37,8 @@ export const prescriptionPdf = async (prescription: Prescription, letterhead: Le
   return buildPrescriptionBlob({ prescription, letterhead, logo, t: i18n.getFixedT(language), tOther: i18n.getFixedT(other), locale: dateLocale(language) });
 };
 
-/** *Issue and print* / *Print prescription*: the PDF into the browser's print dialog, and the report event. */
+/** *Issue and print* / *Print prescription*: the report event first (a failed record never stops the print), then the PDF into the browser's print dialog. */
 export const printPrescription = async (prescription: Prescription, letterhead: Letterhead): Promise<void> => {
-  await printPdf(() => prescriptionPdf(prescription, letterhead));
   await reportEventsApi.recordReportEvent({ kind: 'prescription', patient_id: prescription.patient_id, subject_id: prescription.id, format: 'pdf' }).catch(() => undefined);
+  await printPdf(() => prescriptionPdf(prescription, letterhead));
 };

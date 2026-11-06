@@ -10,20 +10,11 @@ import type { AuditEntry, AuditOutcome, AuditQuery } from '../api/audit';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { dateLocale } from '@clinic/ui/date-locale';
+import { saveBlob } from '@clinic/ui/download';
 
 const OUTCOME_VARIANT: Record<AuditOutcome, BadgeVariant> = { success: 'success', refused: 'warning', failed: 'danger' };
 
 const FILTER_KEYS = ['action', 'outcome', 'from', 'to'] as const;
-
-/** Saves a blob under a file name (the browser downloads it). */
-const saveBlob = (blob: Blob, name: string) => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
-};
 
 /**
  * Audit log (contracts/ui.md): every platform request, newest first — filters by action, outcome and dates, a table

@@ -1,9 +1,11 @@
 import { body, query } from 'express-validator';
 import { enumIn, msg, uuidBody, uuidParam } from '../../shared/validation';
-import { REPORT_KINDS, REPORT_FORMATS, EXPORT_FORMATS, COHORT_KINDS, COHORT_FORMATS, COHORT_EXAM_TYPES, BUSINESS_REPORT, PRINTABLE_TABS } from './clinical-exchange.constants';
+import { REPORT_KINDS, REPORT_FORMATS, EXPORT_FORMATS, COHORT_KINDS, COHORT_FORMATS, COHORT_EXAM_TYPES, BUSINESS_REPORT, NON_PATIENT_KINDS, PRINTABLE_TABS } from './clinical-exchange.constants';
 
 const isBusinessReport = body('kind').equals(BUSINESS_REPORT);
-const isPatientReport = body('kind').not().equals(BUSINESS_REPORT);
+// v1.63.16 (062 FR-052): the cash summary and the money slips are about no patient either - they print as a PDF and need no `report` tab.
+const isNonPatientReport = body('kind').isIn([...NON_PATIENT_KINDS]);
+const isPatientReport = body('kind').not().isIn([...NON_PATIENT_KINDS]);
 
 /** A calendar day `YYYY-MM-DD` that exists. */
 const optionalDay = (field: string) =>
@@ -23,10 +25,10 @@ export const validateReportEvent = [
   enumIn('kind', REPORT_KINDS, false),
   // `.if()` gates the validators after it: a patient report needs its patient, a business report may leave it out.
   body('patient_id').if(isPatientReport).isUUID().withMessage(msg('validation.invalid_uuid', 'patient_id')),
-  body('patient_id').if(isBusinessReport).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'patient_id')),
+  body('patient_id').if(isNonPatientReport).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'patient_id')),
   uuidBody('subject_id', true),
   enumIn('format', REPORT_FORMATS, false),
-  body('format').if(isBusinessReport).equals('pdf').withMessage(msg('validation.invalid_value', 'format', { values: 'pdf' })),
+  body('format').if(isNonPatientReport).equals('pdf').withMessage(msg('validation.invalid_value', 'format', { values: 'pdf' })),
   body('report')
     .if(isBusinessReport)
     .exists({ values: 'null' })

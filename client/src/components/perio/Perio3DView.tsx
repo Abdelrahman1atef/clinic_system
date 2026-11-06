@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PerioExamDetail } from '../../api/perio';
+import { recordReportEvent } from '../../api/report-events';
+import { saveBlob } from '../../utils/download';
 import { Alert, Button, LIGHT_ISLAND, cn, lightIslandClassName } from '../ui';
 
 export interface Perio3DViewProps {
@@ -101,12 +103,13 @@ export function Perio3DView({ exam }: Perio3DViewProps) {
         scene as never,
         (result: ArrayBuffer | Record<string, unknown>) => {
           const blob = new Blob([result instanceof ArrayBuffer ? result : JSON.stringify(result)], { type: 'model/gltf-binary' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `perio-model-${exam.id}.glb`;
-          a.click();
-          URL.revokeObjectURL(url);
+          // 062 (FR-052): the event first, never blocking the file.
+          void recordReportEvent({ kind: 'perio_model', patient_id: exam.patient_id, subject_id: exam.id, format: 'glb' }).catch(() => undefined);
+          try {
+            saveBlob(blob, `perio-model-${exam.id}.glb`);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : t('errors.unexpected'));
+          }
         },
         (err: unknown) => setError(err instanceof Error ? err.message : t('errors.unexpected')),
         { binary: true }

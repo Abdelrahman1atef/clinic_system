@@ -18,6 +18,7 @@ import { useDocumentsRefresh } from '../../../components/documents/documents-ref
 import { flushPreferences, getPreference } from '../../../preferences/store';
 import * as patientsApi from '../../../api/patients';
 import * as reportEventsApi from '../../../api/report-events';
+import { printPdf } from '../../../components/billing/reportHeaders';
 
 vi.mock('../../../api/dental');
 vi.mock('../../../api/documents', async (importOriginal) => {
@@ -37,6 +38,10 @@ vi.mock('../../../api/patients', async (importOriginal) => {
   return { ...actual, get: vi.fn() };
 });
 vi.mock('../../../api/report-events');
+vi.mock('../../../components/billing/reportHeaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../components/billing/reportHeaders')>()),
+  printPdf: vi.fn(async () => undefined),
+}));
 
 const CHART: dentalApi.DentalChart = { id: 'chart1', patient_id: 'p1', chart_type: 'adult', notes: null, last_updated_at: '', created_at: '' };
 const writer = { ...adminUser, roles: ['doctor'], permissions: [...adminUser.permissions, 'dental_chart:read', 'dental_chart:write'] };
@@ -587,13 +592,16 @@ describe('<DentalChartSection> — 021 US13 (T122/T123 fix): chart Image / Print
     expect(screen.getByRole('button', { name: /print \/ save/i })).toBeInTheDocument();
   });
 
-  it('prints via the browser and records the report event, without touching the PDF chunk', async () => {
+  // 062 (FR-005): the chart prints as the same PDF as Save PDF (through printPdf) - the application page is never printed.
+  it('prints the chart report as a PDF and records the report event, never window.print', async () => {
     const user = userEvent.setup();
+    vi.mocked(printPdf).mockClear();
     await renderSection(adultTeeth());
     const printSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     await user.click(screen.getByRole('button', { name: /print \/ save/i }));
     await user.click(await screen.findByText(/^print$/i));
-    expect(printSpy).toHaveBeenCalled();
+    await waitFor(() => expect(printPdf).toHaveBeenCalledTimes(1));
+    expect(printSpy).not.toHaveBeenCalled();
     await waitFor(() => expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'chart', format: 'pdf' })));
   });
 

@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import * as patientImportsApi from '../../api/patient-imports';
 import { saveBlob } from '../../utils/download';
+import { exportErrorMessage } from '../../utils/exportError';
 import {
   Alert, Button, Checkbox, SegmentedControl, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
-  Pagination,
+  Pagination, useToast,
 } from '../ui';
 
 export interface PreviewTableProps {
@@ -22,6 +23,7 @@ const TAKE = 20;
  */
 export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProps) {
   const { t } = useTranslation();
+  const toast = useToast();
   const [group, setGroup] = useState<patientImportsApi.RowGroup>('ready');
   const [skip, setSkip] = useState(0);
   const [page, setPage] = useState<patientImportsApi.Page<patientImportsApi.ImportRow>>({ items: [], total: 0 });
@@ -46,8 +48,12 @@ export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProp
   }, [preview.id, group, skip]);
 
   const downloadRefused = async () => {
-    const blob = await patientImportsApi.refusedRowsCsv(preview.id);
-    saveBlob(blob, `patient-import-refused-${preview.id}.csv`);
+    try {
+      const blob = await patientImportsApi.refusedRowsCsv(preview.id);
+      saveBlob(blob, `patient-import-refused-${preview.id}.csv`);
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
+    }
   };
 
   const pageCount = Math.max(1, Math.ceil(page.total / TAKE));

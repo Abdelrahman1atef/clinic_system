@@ -2,7 +2,9 @@ import { useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image as ImageIcon } from 'lucide-react';
 import { Button, Popover, useToast } from '../ui';
-import { svgToPngBlob, svgToSvgBlob, downloadBlob } from '../../utils/svgImage';
+import { svgToPngBlob, svgToSvgBlob } from '../../utils/svgImage';
+import { saveBlob } from '../../utils/download';
+import { exportErrorMessage } from '../../utils/exportError';
 import * as reportEventsApi from '../../api/report-events';
 import type { ReportKind } from '../../api/report-events';
 
@@ -36,9 +38,9 @@ export const ImageMenu = ({ containerRef, kind, patientId, subjectId, fileNamePr
       const height = box.height || svg.viewBox.baseVal.height || 400;
       const blob = format === 'png' ? await svgToPngBlob(svg, { width, height }) : await svgToSvgBlob(svg, { width, height });
       await reportEventsApi.recordReportEvent({ kind, patient_id: patientId, subject_id: subjectId, format }).catch(() => undefined);
-      downloadBlob(blob, `${fileNamePrefix}.${format}`);
-    } catch {
-      toast.show({ variant: 'error', message: t('reports.menu.error') });
+      saveBlob(blob, `${fileNamePrefix}.${format}`);
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     } finally {
       setBusy(false);
     }

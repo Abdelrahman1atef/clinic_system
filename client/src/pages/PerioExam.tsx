@@ -26,7 +26,8 @@ import { QrExportModal } from '../components/exchange/QrExportModal';
 import { perioReadingLines, stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
 import { printLabelMode, type LabelMode } from '../components/dental/teeth';
 import type { StripPatient } from '../components/patients/stripPatient';
-import { downloadBlob } from '../utils/svgImage';
+import { saveBlob } from '../utils/download';
+import { exportErrorMessage } from '../utils/exportError';
 import { recordReportEvent } from '../api/report-events';
 import {
   Alert, Badge, Button, Card, Chip, EmptyState, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Toggle, useToast,
@@ -432,7 +433,6 @@ export default function PerioExam() {
                 subjectId={exam.id}
                 encounterId={exam.encounter_id}
                 fileName={`perio-exam-${exam.id}.pdf`}
-                onPrint={() => window.print()}
                 buildPdfBlob={async () => {
                   // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
                   const [{ buildPerioReportBlob }, assessment] = await Promise.all([
@@ -465,9 +465,9 @@ export default function PerioExam() {
               )
               .then((blob) => {
                 void recordReportEvent({ kind: 'stability', patient_id: exam.patient_id, subject_id: exam.id, format: 'pdf' }).catch(() => undefined);
-                downloadBlob(blob, `stability-${exam.id}.pdf`);
+                saveBlob(blob, `stability-${exam.id}.pdf`);
               })
-              .catch(() => show({ variant: 'error', message: t('reports.menu.error') }))
+              .catch((err: unknown) => show({ variant: 'error', message: exportErrorMessage(err, t) }))
           }
         />
       )}

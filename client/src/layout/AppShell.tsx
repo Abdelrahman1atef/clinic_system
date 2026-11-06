@@ -42,7 +42,7 @@ export default function AppShell() {
 
   return (
     <BillAlertsProvider key={branchId}>
-    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
+    <div data-app-shell className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
       <SupportSessionBanner />
       <TopHeader onMenu={onMenu} menuExpanded={wide ? !collapsed : drawerOpen} />
       <ConnectionBanner />

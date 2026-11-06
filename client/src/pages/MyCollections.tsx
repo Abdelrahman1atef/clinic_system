@@ -4,9 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { HandCoins, Inbox, Printer } from 'lucide-react';
 import * as billingApi from '../api/billing';
 import { isApiError } from '../api/client';
+import { recordReportEvent } from '../api/report-events';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
+import { exportErrorMessage } from '../utils/exportError';
 import { formatMoney } from '../utils/money';
 import { useFormatTime } from '../utils/time';
 import { clockTime } from '../components/reports/format';
@@ -87,6 +89,8 @@ export default function MyCollections() {
     if (!data) return;
     setPrinting(true);
     try {
+      // 062 (FR-052): not about a patient - the event first, never blocking the print.
+      void recordReportEvent({ kind: 'collections_slip', format: 'pdf' }).catch(() => undefined);
       await printPdf(async () => {
         const [{ buildCollectionsSlipBlob }, organization] = await Promise.all([
           import('../reports/CollectionsSlipReport'),
@@ -102,8 +106,8 @@ export default function MyCollections() {
           t,
         });
       });
-    } catch {
-      setError(t('reports.menu.error'));
+    } catch (err) {
+      setError(exportErrorMessage(err, t));
     } finally {
       setPrinting(false);
     }

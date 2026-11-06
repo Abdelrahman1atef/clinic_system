@@ -3,7 +3,6 @@ import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { ReportPatientHeader } from '../../reports/builders';
 import { ReportMenu } from '../reports/ReportMenu';
-import { printPdf } from './reportHeaders';
 import { buildPatientStatementBlob } from './statementPdf';
 
 export interface VisitStatementButtonProps {
@@ -34,7 +33,6 @@ export function VisitStatementButton({ patient, encounterId, cancelled = false }
         encounterId={encounterId}
         fileName={`statement-${patient.patient_number}.pdf`}
         buildPdfBlob={build}
-        onPrint={() => void printPdf(build).catch(() => undefined)}
       />
     </div>
   );

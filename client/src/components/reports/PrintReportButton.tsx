@@ -5,6 +5,7 @@ import * as reportsApi from '../../api/reports';
 import { useAuth } from '../../context/AuthContext';
 import type { BusinessReportFilters } from '../../reports/businessReportData';
 import { loadOrganizationHeader, printPdf } from '../billing/reportHeaders';
+import { exportErrorMessage } from '../../utils/exportError';
 import { Button, useToast } from '../ui';
 import type { PrintSource, ReportTab } from './reportTabs';
 
@@ -44,8 +45,8 @@ export function PrintReportButton({ tab, source, filters }: PrintReportButtonPro
         ]);
         return buildBusinessReportBlob({ ...input, filters, organization, rtl: i18n.language === 'ar', language: i18n.language, t });
       });
-    } catch {
-      toast.show({ variant: 'error', message: t('reports.menu.error') });
+    } catch (err) {
+      toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     } finally {
       setBusy(false);
     }

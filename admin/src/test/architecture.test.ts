@@ -59,4 +59,20 @@ describe('operator console architecture', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  // 062 (FR-050): every download goes through the kit's saveBlob (the URL is revoked after a real delay) - no private copy, no revoke here.
+  it('062: saves files only through @clinic/ui/download - no local saveBlob and no revokeObjectURL', async () => {
+    const { default: fs } = await import('node:fs');
+    const offenders: string[] = [];
+    const walk = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'test' ? [] : walk(path.join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []));
+    for (const file of walk(srcDir)) {
+      const text = fs.readFileSync(file, 'utf8');
+      const name = path.relative(srcDir, file).split(path.sep).join('/');
+      if (/revokeObjectURL/.test(text)) offenders.push(`${name}: revokeObjectURL`);
+      if (/(const|function)\s+saveBlob\b/.test(text)) offenders.push(`${name}: a local saveBlob`);
+      if (/window\.print\(/.test(text)) offenders.push(`${name}: window.print()`);
+    }
+    expect(offenders).toEqual([]);
+  });
 });

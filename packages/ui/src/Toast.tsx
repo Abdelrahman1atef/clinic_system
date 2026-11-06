@@ -136,6 +136,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
     <div
       role="status"
       aria-live="polite"
+      data-app-chrome
       className="fixed bottom-ds-5 end-ds-5 z-50 flex w-[360px] max-w-[calc(100vw-40px)] flex-col gap-ds-2"
     >
       {items.map((item) => (

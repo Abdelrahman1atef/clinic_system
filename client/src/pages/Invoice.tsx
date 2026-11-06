@@ -17,7 +17,7 @@ import * as einvoicingApi from '../api/einvoicing';
 import { RefundDialog } from '../components/billing/RefundDialog';
 import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
-import { loadOrganizationHeader, patientHeaderOf, printPdf } from '../components/billing/reportHeaders';
+import { loadOrganizationHeader, patientHeaderOf } from '../components/billing/reportHeaders';
 import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
@@ -331,7 +331,6 @@ export default function Invoice() {
                 encounterId={invoice.encounter?.id ?? null}
                 fileName={`${invoice.invoice_number ?? 'invoice'}.pdf`}
                 buildPdfBlob={buildInvoicePdf}
-                onPrint={() => void printPdf(buildInvoicePdf).catch(() => undefined)}
               />
             )}
             <Button size="sm" variant="secondary" onClick={() => navigate('/billing/invoices')}>
@@ -581,7 +580,6 @@ export default function Invoice() {
                           encounterId={invoice.encounter?.id ?? null}
                           fileName={`${p.payment_number}.pdf`}
                           buildPdfBlob={buildReceiptPdf(p)}
-                          onPrint={() => void printPdf(buildReceiptPdf(p)).catch(() => undefined)}
                         />
                       )}
                       {can('payments', 'read') && (
@@ -593,7 +591,6 @@ export default function Invoice() {
                           encounterId={invoice.encounter?.id ?? null}
                           fileName={`${p.payment_number}-ticket.pdf`}
                           buildPdfBlob={buildTicketPdf(p)}
-                          onPrint={() => void printPdf(buildTicketPdf(p)).catch(() => undefined)}
                         />
                       )}
                     </TableCell>
@@ -633,7 +630,6 @@ export default function Invoice() {
                         encounterId={invoice.encounter?.id ?? null}
                         fileName={`${c.credit_number}.pdf`}
                         buildPdfBlob={buildCreditNotePdf(c)}
-                        onPrint={() => void printPdf(buildCreditNotePdf(c)).catch(() => undefined)}
                       />
                     </TableCell>
                   </TableRow>

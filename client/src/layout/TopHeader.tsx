@@ -31,7 +31,7 @@ export default function TopHeader({ onMenu, menuExpanded }: TopHeaderProps) {
   const { t } = useTranslation();
 
   return (
-    <header className="flex h-header shrink-0 items-center gap-ds-2 border-b border-border bg-surface px-ds-3 md:gap-ds-4 md:px-ds-5">
+    <header data-app-chrome className="flex h-header shrink-0 items-center gap-ds-2 border-b border-border bg-surface px-ds-3 md:gap-ds-4 md:px-ds-5">
       <Button variant="ghost" size="sm" iconOnly aria-label={t('topbar.menu')} aria-expanded={menuExpanded} onClick={onMenu}>
         <Menu className="h-5 w-5" aria-hidden="true" />
       </Button>
