@@ -117,6 +117,16 @@ describe('billing: the cash count (§12 rule 47)', () => {
     expect(await position(ctx.accountant.token, c.userId)).toMatchObject({ opening_amount: '0.00', cash_received: '0.00', expected_amount: '0.00' });
   });
 
+  it('nobody counts their own cash - an Accountant who collects is counted by someone else; the Owner may count themselves', async () => {
+    const acc = await cashier('accountant');
+    await pay(acc.token, '10.00');
+    const own = await count(acc.token, acc.userId, '10.00', '0.00');
+    expect(own.status).toBe(403);
+    expect(await prisma.cashCount.count({ where: { cashier_id: acc.userId } })).toBe(0);
+    expect((await counted(ctx.ownerToken, acc.userId, '10.00', '0.00')).state).toBe('baseline'); // someone else counts them
+    expect((await counted(ctx.ownerToken, ctx.userId, '0.00', '0.00')).state).toBe('baseline'); // the Owner counts their own drawer
+  });
+
   it('a balanced count is final; the hand-over cannot exceed the count; amounts keep the currency digits', async () => {
     const c = await cashier();
     await counted(ctx.accountant.token, c.userId, '0.00', '0.00');

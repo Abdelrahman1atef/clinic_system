@@ -10,7 +10,7 @@ import * as invoiceRepo from '../invoice/invoice.repository';
 import * as billingRepo from '../billing/billing.repository';
 import * as repo from './cash-count.repository';
 import { ENTITY_TYPE, type Resolution } from './cash-count.constants';
-import { differenceOf, expectedOf, floatOf, mayReview, stateOf } from './cash-count.rules';
+import { differenceOf, expectedOf, floatOf, mayCount, mayReview, stateOf } from './cash-count.rules';
 
 /**
  * v1.63.13 (MVP §12 rule 47): the cash count - the accountant counts one cashier's cash in one branch and the system compares it with the cash the
@@ -166,6 +166,8 @@ export const count = async (input: CountInput, actor: Actor) => {
   const branch_id = await branchService.branchInScope(input.branch_id, actor);
   const cashier = await repo.findCashier(input.cashier_id, actor.organization_id);
   if (!cashier) throw notFound('errors.not_found');
+  // Nobody counts their own cash (the Owner excepted): `mayCount`, beside `mayReview`.
+  if (!mayCount({ id: actor.id, roles: await permissionService.rolesOfUser(actor.id) }, cashier.id)) throw forbidden('cash_count.self_count');
   const counted = toUnits(input.counted_amount);
   const handedOver = toUnits(input.handed_over_amount);
   if (handedOver > counted) throw fieldError('handed_over_amount', 'cash_count.handed_over_exceeds');

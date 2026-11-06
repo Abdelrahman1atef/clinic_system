@@ -37,7 +37,7 @@ const validId = (value: string | null): string | null =>
 export default function CashSummary() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { can } = usePermissions();
+  const { can, roles } = usePermissions();
   // 025 (FR-015): a revenue report's day row opens this page on that day — and on the report's branch when it had one.
   const [params] = useSearchParams();
   const [date, setDate] = useState(() => validDay(params.get('date')) ?? localToday());
@@ -157,7 +157,9 @@ export default function CashSummary() {
                   t={t}
                   action={
                     can('cash_counts', 'record')
-                      ? (r) => (
+                      ? (r) =>
+                          // Nobody counts their own cash, the Owner excepted (rule 47): no button on the reader's own row.
+                          r.key === user?.id && !roles.includes('owner') ? null : (
                           <Button size="sm" variant="ghost" aria-label={t('cashCounts.count_cash_named', { name: r.label })} onClick={() => setCounting({ id: r.key, name: r.label })}>
                             {t('cashCounts.count_cash')}
                           </Button>

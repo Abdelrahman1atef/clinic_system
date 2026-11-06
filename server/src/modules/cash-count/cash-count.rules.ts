@@ -41,6 +41,12 @@ export const stateOf = (c: StateInput): CountState => {
 };
 
 /**
+ * Who may count a cashier's cash: never the cashier themselves - the person holding the cash is not the only one checking it - EXCEPT the Owner (a clinic with an Owner and no
+ * Accountant would otherwise never be counted by anyone). The owner's decision of 2026-11-06; with `mayReview`, the only places that decide who counts and who reviews.
+ */
+export const mayCount = (counter: { id: string; roles: readonly string[] }, cashierId: string): boolean => counter.roles.includes('owner') || counter.id !== cashierId;
+
+/**
  * Who may review a count: never the cashier it is recorded against and never the one who counted - EXCEPT the Owner, who may review any
  * count (a small clinic with an Owner and a receptionist and no Admin would otherwise never be able to close a difference).
  * The owner's decision of 2026-11-06; the only place that decides it.

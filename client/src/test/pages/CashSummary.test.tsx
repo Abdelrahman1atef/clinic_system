@@ -131,6 +131,13 @@ describe('<CashSummary>', () => {
     expect(cashApi.cashCountsApi.position).toHaveBeenCalledWith({ cashier_id: 'u1', branch_id: 'br1' });
   });
 
+  // v1.63.13 (rule 47): nobody counts their own cash - no button on the reader's own row, the Owner excepted.
+  it('does not offer Count cash on the reader's own row unless they are the Owner', async () => {
+    render({ ...accounts(['cash_counts:read', 'cash_counts:record']), roles: ['accountant'] });
+    await screen.findByText('PAY-00001');
+    expect(screen.queryByRole('button', { name: /Count cash/ })).toBeNull();
+  });
+
   // 050 (MVP v1.48 §12 rule 37, US5): each receiver opens their collections of the day and branch, where the slip prints.
   it('each name in By receiver opens that person\'s collections of the summary\'s day and branch', async () => {
     render();

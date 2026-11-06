@@ -1937,6 +1937,7 @@
     "voided": "This cash count was voided",
     "not_reviewable": "Only a count with a shortage or a surplus can be reviewed",
     "already_reviewed": "This difference was already reviewed",
+    "self_count": "The cashier cannot count their own cash",
     "reviewer_conflict": "The cashier and the person who counted cannot review this count",
     "not_latest": "Only the latest count of this cashier in this branch can be voided",
     "handed_over_exceeds": "The handed-over amount cannot be more than the counted amount"

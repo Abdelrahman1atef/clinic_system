@@ -1,4 +1,4 @@
-import { differenceOf, expectedOf, floatOf, mayReview, stateOf } from '../../src/modules/cash-count/cash-count.rules';
+import { differenceOf, expectedOf, floatOf, mayCount, mayReview, stateOf } from '../../src/modules/cash-count/cash-count.rules';
 
 /** v1.63.13 (MVP §12 rule 47): the pure rules of a cash count. Who may review is one function: its test is the only place an owner's different answer changes. */
 describe('cash count rules', () => {
@@ -26,6 +26,12 @@ describe('cash count rules', () => {
     expect(stateOf({ ...base, difference_units: 300 })).toBe('open');
     expect(stateOf({ ...base, is_baseline: true, difference_units: null })).toBe('baseline');
     expect(stateOf({ ...base, voided_at: new Date(), resolution: 'accepted' })).toBe('voided');
+  });
+
+  it('nobody counts their own cash - the Owner excepted', () => {
+    expect(mayCount({ id: 'accountant', roles: ['accountant'] }, 'cashier')).toBe(true);
+    expect(mayCount({ id: 'cashier', roles: ['accountant'] }, 'cashier')).toBe(false);
+    expect(mayCount({ id: 'cashier', roles: ['owner'] }, 'cashier')).toBe(true);
   });
 
   it('a reviewer is never the cashier or the counter - the Owner excepted', () => {

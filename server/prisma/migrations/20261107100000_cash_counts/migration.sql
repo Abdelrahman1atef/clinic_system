@@ -70,6 +70,8 @@ ALTER TABLE "cash_counts" FORCE ROW LEVEL SECURITY;
 CREATE POLICY "tenant_isolation" ON "cash_counts" FOR ALL
   USING (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)
   WITH CHECK (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid);
+-- D3 P1: the bypass group role (clinic_bypass, the migration owner) has its own policy beside the tenant one; `rls-check`, the restore and the deploy check need it.
+CREATE POLICY "rls_bypass" ON "cash_counts" AS PERMISSIVE FOR ALL TO clinic_rls_bypass USING (true) WITH CHECK (true);
 
 SELECT public.ensure_parent_tenant_guards();
 
