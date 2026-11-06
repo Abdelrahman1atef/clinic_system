@@ -123,6 +123,8 @@ Module `core.admin` owns `tenant_data`, `data_requests`, `domains` (custom-domai
 `org.custom_domains` tool module). Platform permissions: `tenants:export`, `tenants:delete`, `tenants:domains` (platform
 owner; `tenants:read` shows the *Data* tab read-only).
 
+> **Amended 2026-11-06 (DOC-02):** the export permission as built is `tenants:data_export` (platform owner only), not `tenants:export`, which already existed from 027 and is held by support and finance (`server/src/config/platform-permissions.ts:55,65,71`).
+
 ## State transitions
 
 - Export: queued → preparing → ready → expired; queued/preparing → failed (retry creates a new export).

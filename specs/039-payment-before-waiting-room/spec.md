@@ -119,6 +119,7 @@ typed → confirm → the card is under *Waiting*; the audit log shows the appoi
 - **Another day's appointment checked in** (records caught up later): no payment is due — the check-in invoice is for today only.
 - **A doctor's walk-in visit** (started without an appointment, §9 rule 1): the appointment is created In-progress — no
   check-in, no payment step.
+  > **Amended 2026-11-06 (DOC-02):** changed by MVP v1.37 §8 rule 23 (owner 2026-10-23): while rule 22 makes the consultation due, `POST /encounters` without an appointment is refused with 409 `encounter.walk_in_payment_required` and the doctor uses *Walk-in check-in* instead (`server/src/modules/encounter/encounter.service.ts:295-300`, `server/src/shared/checkin-payment.ts:55`, `server/src/modules/invoice/invoice.hooks.ts:141`).
 - **No-show or cancel while awaiting**: allowed as from Checked-in; a draft or paid check-in invoice stays as 037 left it.
 - **Two desks at once** (one pays, one lets in): the second move finds the appointment no longer Awaiting payment and
   changes nothing (the payment itself is never refused because of it).

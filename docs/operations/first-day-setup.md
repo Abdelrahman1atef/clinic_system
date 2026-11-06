@@ -9,9 +9,12 @@ Do these in order — later steps depend on earlier ones (rooms and hours before
 
 ## 1. Organisation profile
 
-**Administration → Organization.** Confirm or set the organisation's name in both languages, the timezone and the
-currency `bootstrap` was run with (`--org-name-ar`, `--timezone`, `--currency`) — these drive every date, time and
-money display in the application. Add the organisation's logo if you have one.
+**Administration → Organization.** The page edits the organisation's name, e-mail and phone, the licence number, the
+prescription paper size, the patient file-number prefix, the voice-dictation and visit-record switches, the second-factor
+requirement, and the logo — add the logo if you have one. It has **no field for the Arabic name, the timezone or the
+country**: those are set once by `bootstrap` (`--org-name-ar`, `--timezone`, `--country`; the defaults are `SA` and
+`Asia/Riyadh`) and drive every date and time in the application, so check them with the engineer before the first
+patient. The **currency** is chosen under **Administration → Billing settings** (§5), not here.
 
 ## 2. Branch, rooms and working hours
 
@@ -19,8 +22,10 @@ Help topic: **Set up rooms and working hours**.
 
 **Administration → Branch settings.**
 
-1. Confirm the branch's address and country (the country decides how phone numbers are canonicalised — §7 of the
-   MVP spec — so get it right before importing or registering patients).
+1. Confirm the branch's name, Arabic name, code, city and phone, and which branch is the main one. The branch form has
+   **no address or country field**: the country decides how phone numbers are canonicalised (§7 of the MVP spec), and
+   for the first branch it is the `--country` `bootstrap` was run with — confirm it with the engineer before importing
+   or registering patients.
 2. **Rooms**: add every room or chair the clinic uses. The calendar and the booking dialog only offer rooms that
    exist here.
 3. **Working hours**: set the opening and closing time for each day the branch is open. Add any known holidays
@@ -75,9 +80,10 @@ on day one.
 
 ## 5. Billing settings
 
-**Administration → Billing settings.** Set VAT (rate and whether it is included or added), the citizen/exemption
-rule that applies to this clinic, any organisation-wide default fees, and the terms text that prints on invoices
-and receipts. *v1.47*: a new clinic's default consultation fees are **not set** — choose them (0 means free) or give every
+**Administration → Billing settings.** Set the VAT rate (VAT is always calculated on top of the line amounts — there is
+no *included* option), the citizen exemption rule that applies to this clinic, any organisation-wide default fees, the
+payment terms in days (0 = due the day it is issued), the discount cap, the check-in payment rule, and the clinic's
+currency. There is no free-text terms field. *v1.47*: a new clinic's default consultation fees are **not set** — choose them (0 means free) or give every
 doctor their own, and press *Save* once even if nothing changes: no invoice is issued before the first save, and a doctor
 without a fee cannot be checked in while the clinic collects the fee first. If the clinic accepts insurance, add the insurer(s) under **Administration → Insurance companies**
 first (coverage rules are configured per plan there).

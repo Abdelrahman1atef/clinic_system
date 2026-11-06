@@ -19,6 +19,8 @@
   `Checkbox` *Take the consultation fee now* (ticked) when the fee > 0 and the user may invoice and take payments.
 - Confirm → book + check in (unchanged) → when ticked: `POST /appointments/:id/invoice` → close → `PaymentDialog`.
 
+> **Amended 2026-11-06 (DOC-02):** Superseded in part by MVP v1.37 (owner 2026-10-23, `docs/mvp-specification-v1.md` §8 rule 23) and 039: the walk-in is `POST /appointments/walk-in`, which books the clinic's current minute (no working-hours, holiday or free-slot check; the old free-slot search is gone) and checks the patient in at once, rule 22 deciding Checked-in or Awaiting payment (`server/src/modules/appointment/appointment.routes.ts:35-36`, `client/src/api/appointments.ts:227-228`).
+
 ## Waiting room (`WaitingList.tsx`)
 
 - Header: *Walk-in* (`UserPlus` icon, secondary, small) on today only for `appointments:create` → walk-in dialog with

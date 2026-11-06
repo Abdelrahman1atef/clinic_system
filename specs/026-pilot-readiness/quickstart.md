@@ -79,6 +79,8 @@ Push a throwaway branch with, one at a time: a failing test, a lint error, a sch
 `DROP COLUMN` migration without a note, a vulnerable runtime package, a broken critical-path step, an oversized import
 in `main.tsx` → each run fails at the named job; a clean push is all green; a failed E2E run has its trace artifact.
 
+> **Amended 2026-11-06 (DOC-02):** the pipeline is defined in `.github/workflows/ci.yml`, but the owner keeps hosted GitHub CI disabled and merges go straight to `master` (no pull requests), so no hosted run gates `master`. The real gate is the same checks run locally and recorded in each feature's `quickstart.md` (`.specify/memory/constitution.md` 1.4.2, lines 231, 289). Re-enabling CI is an owner decision. This section therefore describes what the pipeline would do if switched on; it has no recorded hosted run.
+
 ## 8. Patient import (US5)
 
 1. Patients → *Import* (1 click). *Excel template* and *CSV template* buttons; headings in both languages; the progress

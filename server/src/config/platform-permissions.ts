@@ -12,7 +12,6 @@ export const PLATFORM_PERMISSION_KEYS = [
   'tenants:read',
   'tenants:export',
   'tenants:create',
-  'tenants:update',
   'tenants:plan',
   'tenants:suspend',
   'tenants:cancel',
@@ -62,7 +61,7 @@ export type PlatformPermission = (typeof PLATFORM_PERMISSION_KEYS)[number];
 export const PLATFORM_PERMISSION_MATRIX: Record<PlatformRole, readonly PlatformPermission[]> = {
   platform_owner: [...PLATFORM_PERMISSION_KEYS],
   platform_support: [
-    'overview:read', 'tenants:read', 'tenants:export', 'tenants:create', 'tenants:update', 'tenants:suspend', 'channels:verify',
+    'overview:read', 'tenants:read', 'tenants:export', 'tenants:create', 'tenants:suspend', 'channels:verify',
     'support:act', 'health:read', 'queues:retry', 'audit:read',
     'plans:read', 'tenants:trial', 'tenants:specialties', 'registry:read', 'leads:read', 'leads:write', 'demand:read', 'announcements:write', 'support:read_only', 'staff:factor_reset',
     'billing:read',

@@ -23,7 +23,7 @@
 
 ## Phase 3: US1 — Matrix enforcement (P1)
 
-- [X] T012 [US1] Guard organisation routes (`organization:read/write`), re-open `POST /organizations` and provision roles in `organization.service.ts`
+- [X] T012 [US1] Guard organisation routes (`organization:read/write`), re-open `POST /organizations` and provision roles in `organization.service.ts` (amended 2026-11-06, DOC-02: the route was removed by 027; provisioning is `provisionTenant` in `platform-tenant.service.ts:465`)
 - [X] T013 [P] [US1] Guard branch routes (`branches:read/write`) in `branch.routes.ts`
 - [X] T014 [P] [US1] Guard user routes (`users:read/write`) and role routes (`roles:read/write`)
 - [X] T015 [US1] Add roles to JWT payload and `roles`+`permissions` to login result in `auth.service.ts`; extend `AuthUser` type

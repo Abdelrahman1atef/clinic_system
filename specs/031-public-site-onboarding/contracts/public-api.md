@@ -10,7 +10,7 @@ writes with a contact also pass `public-contact`. 429 answers carry `retry_after
 | Route | Answer |
 |---|---|
 | `GET /specialties` | `{ version, regions: [{ slug, name, name_ar, anchor_key, parent, sort_order, specialties: [slug] }], specialties: [{ slug, name, name_ar, status, parent, children: [slug], summary, summary_ar, coverage: [{ text, text_ar, included }], is_featured, sort_order, request_count }] }` — no *declined*; `request_count` = qualified distinct leads rounded down to the ten when ≥ 10, else `null`. Cache 10 min. |
-| `GET /plans` | `{ plans: [{ code, name, name_ar, price_monthly, price_yearly, currency, limits, module_keys, sort_order }] }` — active and public only. |
+| `GET /plans` | `{ plans: [{ code, name, name_ar, price_monthly, price_yearly, currency, limits, module_keys, sort_order }] }` — active and public only. *(amended 2026-11-06, DOC-02: the amounts are VAT-exclusive SAR; checkout adds `BILLING_VAT_RATE` (15 %) on top, `server/src/shared/subscription-math.ts:39-45`, `server/src/modules/subscription/subscription.invoices.ts:66`. The landing pricing section carries only the note "Prices are indicative", `landing/src/i18n/en.ts:164`.)* |
 | `GET /challenge` | `{ id, algorithm: "SHA-256", salt, challenge, max_number, expires_at, signature }` |
 
 ## Writes

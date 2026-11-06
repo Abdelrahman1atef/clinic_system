@@ -67,7 +67,7 @@ cd ../server; npx tsx scripts/perf-timing.ts --base-url http://localhost:5000   
 | Client tests | 8 shards, 254 files: 2 568 passed, 1 skipped, 0 failed |
 | Admin tests / typecheck / build | 26 files, 212 tests passed; `tsc -b` clean; `vite build` ok |
 | Lint / typecheck / build | server, client, admin: lint 0 errors (warnings only, none new in kind); typecheck clean; builds ok |
-| E2E | specs written (`support-session.spec.ts`, `entitlements.spec.ts`, Owner second-factor step in `helpers/sign-in.ts`); **not run** — needs the docker stack of built images (memory on this machine); the owner or CI runs `npx playwright test` |
+| E2E | specs written (`support-session.spec.ts`, `entitlements.spec.ts`, Owner second-factor step in `helpers/sign-in.ts`); **not run** — needs the docker stack of built images (memory on this machine); the owner or CI runs `npx playwright test` (amended 2026-11-06, DOC-02: first run green 2026-10-27, `specs/044-launch-blockers/evidence/e2e-run.txt`; the specs matched no Playwright project until `f70bc75`, `e2e/playwright.config.ts:51-52`) |
 
 ## Recorded results
 

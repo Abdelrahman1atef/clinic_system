@@ -374,7 +374,7 @@ spec US1 *Independent Test*.
 - [X] T039 §21 Reporting coverage map `server/tests/reports/README.md`: every case #1–#18 → its named test; the six
   SC-003 identities → their tests (SC-008).
 - [X] T040 Demo and volume data `server/scripts/seed-report-demo.ts` + `server/package.json` script
-  `"seed:report-demo": "tsx scripts/seed-report-demo.ts"` (refuses to run unless `NODE_ENV` is `development`; a month
+  `"seed:report-demo": "tsx scripts/seed-report-demo.ts"` (refuses to run unless `NODE_ENV` is `development` [amended 2026-11-06, DOC-02: it refuses `APP_ENV=production`, any database not on this machine and any `*_test` database - `server/scripts/seed-report-demo.ts:484-488`; it does not read `NODE_ENV`]; a month
   for the walk — two doctors, every appointment status, a reschedule, a rebooked no-show, reminders, visit / plan /
   manual invoices, payments by every method, a refund, a credit note, insurer payments, balances in every bucket;
   `--volume year` → a throw-away organisation with 25 000 appointments / 20 000 invoices and one day of 150

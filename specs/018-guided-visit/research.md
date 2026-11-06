@@ -21,6 +21,8 @@ there is *Mark chart reviewed*, and the follow-up lives in *Summary*. MVP spec *
 
 ## R2 — Sticky placement and the scroll spy
 
+> **Amended 2026-11-06 (DOC-02):** R2 and R3 were superseded by the 2026-10-19 revision of MVP §9 rule 16 (one section at a time, `VisitPanelBar`, `client/src/pages/Encounter.tsx:1106`); the scroll spy is no longer wired to the page.
+
 - **Decision**:
   - `StepBar` renders **inside** the existing sticky wrapper on `Encounter.tsx:276`, under `PageHeader`. There is
     one sticky block, so nothing stacks.

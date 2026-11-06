@@ -520,6 +520,7 @@ and STOP routed per organisation; no secret anywhere.
 - [X] T097 [P] `e2e/console.spec.ts`: bootstrap via CLI helper, sign in with a generated TOTP code at
   `https://admin.localhost`, create a clinic, suspend it, see the clinic app's banner and a refused save, reactivate;
   `e2e/global-setup.ts` health checks on `127.0.0.1`; `deploy/compose.e2e.yaml` admin host.
+  > **Amended 2026-11-06 (DOC-02):** the console, entitlements and support-session specs matched no Playwright project until `f70bc75` (2026-10-20) added the `platform` project (`e2e/playwright.config.ts:51-52`); the first recorded green run is `specs/044-launch-blockers/evidence/e2e-run.txt` (2026-10-27, tests 3-7 of 10 passed).
 - [X] T098 [P] Performance check with `server/scripts/perf-timing.ts`: platform list/detail p95 < 300 ms at 50
   organisations; tenant-status overhead < 2 ms p95 on clinic routes; record in quickstart.md.
 - [X] T099 [P] Docs: `docs/operations/deployment.md` (platform bootstrap, allowed-address lock-out recovery, master-key
@@ -529,6 +530,7 @@ and STOP routed per organisation; no secret anywhere.
 - [X] T100 Full verification: server full run, client 4 shards, `npm test -w admin`, `npm test -w packages/ui`, lints,
   type-checks, all builds, `npm ls react --all`, migration-safety check, e2e; quickstart scenarios 1–17 walked in en and
   ar; click counts filled in quickstart.md.
+  > **Amended 2026-11-06 (DOC-02):** the e2e step of this task: the console, entitlements and support-session specs matched no Playwright project until `f70bc75` (2026-10-20) added the `platform` project (`e2e/playwright.config.ts:51-52`); the first recorded green run is `specs/044-launch-blockers/evidence/e2e-run.txt` (2026-10-27, tests 3-7 of 10 passed).
 - [X] T101 Merge-time docs: tick Phase 7 items in `phases.md`; `docs/status-report.md` (feature log, owner walks: console in
   en/ar, Embedded Signup with a Meta test app); `CLAUDE.md` (structure: `packages/ui`, `admin/`, platform modules, counts of
   models / enums / migrations); `docs/saas-docs/CURRENT_STATE.md` (F3, F6, F7, F8, F12 fixed; D-1/D-2 fixed;

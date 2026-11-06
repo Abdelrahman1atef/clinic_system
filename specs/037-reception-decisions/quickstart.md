@@ -18,7 +18,7 @@ Set a provider's fees in *Admin → Billing settings* (new consultation 200, fol
 | US1 no double charge | doctor: start, complete with no procedure | no new invoice; visit billing *Invoiced (paid)* |
 | US1 procedures | complete another visit with a priced procedure | completion draft with the procedure only |
 | US1 free follow-up | book a follow-up (fee 0) | only *Check in*; no chip |
-| US2 walk-in | dashboard → *Walk-in* → patient → doctor → keep the box → confirm | card under *Waiting*; payment dialog with the fee |
+| US2 walk-in | dashboard → *Walk-in* → patient → doctor → keep the box → confirm | card under *Waiting*; payment dialog with the fee *(amended 2026-11-06, DOC-02: superseded in part by MVP v1.37 §8 rule 23 and 039 - `POST /appointments/walk-in` books the current minute, and the card may land under *Awaiting payment* when rule 22 applies, `server/src/modules/appointment/appointment.routes.ts:35-36`)* |
 | US2 register | *Add patient* → *Register and check in* | walk-in dialog for the new patient |
 | US3 doctor's list | doctor → *Invoices* | check-in and own plan invoices listed, no payment rows |
 | US4 discount | receptionist → payment dialog on a draft → no *Discount*; owner grants *Invoices — Discount* to Receptionist → field shown; set max 10 % → 15 % refused | as stated |

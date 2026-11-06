@@ -46,23 +46,23 @@
 
 | # | Threat | Today | Control | Ref |
 |---|---|---|---|---|
-| T1 | IDOR via client-supplied `branch_id` / ids | **Vulnerable** (F1, F2) | Ownership check on every override; required org params; isolation suite | R1 |
+| T1 | IDOR via client-supplied `branch_id` / ids | **Fixed (027), and row-level security forced since 028** (F1, F2; isolation suite `server/tests/isolation/`) | Ownership check on every override; required org params; isolation suite | R1 |
 | T2 | Cross-tenant cache read | **Fixed 2026-10-11 (026)** (F13) | Org-prefixed keys; two-tenant cache tests | R12 |
-| T3 | Number collisions reveal or block tenants | **Present** (F4, F5) | Per-org numbering | R2 |
-| T4 | Tenant self-elevates plan / un-suspends | **Present** (F6) | Remove fields from allow-list; platform-owned status | R3 |
-| T5 | Spam/phishing through shared WhatsApp/SMS identity | **Present** (F8) | Per-tenant credentials; trial limits; content templates only for automation | R5 |
-| T6 | Credential stuffing on `/auth/*` | Per-account lockout + **IP rate limits (Shipped 026)**; partial — breached-password check and MFA still missing | IP rate limits, breached-password check (optional), MFA for Owners/Admins | R8 |
-| T7 | Bot abuse of public forms / sign-up | n/a yet | CAPTCHA, IP + contact rate limits, e-mail/phone verification, disposable-domain list | R14 |
-| T8 | SSRF via tenant-configurable gateway URLs | n/a yet (global today) | Provider allowlist or public-IP-only resolution; no redirects; timeouts | R15 |
+| T3 | Number collisions reveal or block tenants | **Fixed** — per-organisation counters (`shared/sequence.ts` `nextSequence(organization_id, name)`) (F4, F5) | Per-org numbering | R2 |
+| T4 | Tenant self-elevates plan / un-suspends | **Fixed** — the organisation's self-service allow-list has no plan or status field (`ORGANIZATION_UPDATABLE_FIELDS`); status and plan are set from the console (F6) | Remove fields from allow-list; platform-owned status | R3 |
+| T5 | Spam/phishing through shared WhatsApp/SMS identity | **Mitigated (027–028)** — per-clinic channel credentials; the shared `platform_default` sender is for pilots only (F8) | Per-tenant credentials; trial limits; content templates only for automation | R5 |
+| T6 | Credential stuffing on `/auth/*` | Per-account lockout + **IP rate limits (Shipped 026)** + **TOTP second factor for Owners and Admins, enforced in production (Shipped 028)**; partial — only a short weak-password list (`shared/weak-passwords.ts`), no breached-password service | IP rate limits, breached-password check (optional), MFA for Owners/Admins | R8 |
+| T7 | Bot abuse of public forms / sign-up | **Shipped 031** — proof-of-work challenge, address and contact limits, e-mailed sign-up link; no CAPTCHA and no disposable-domain list | CAPTCHA, IP + contact rate limits, e-mail/phone verification, disposable-domain list | R14 |
+| T8 | SSRF via tenant-configurable gateway URLs | **Shipped 027** — a clinic-typed address goes only through the SSRF-safe client (https, public addresses, no redirects: `shared/channels/post-json.ts`) | Provider allowlist or public-IP-only resolution; no redirects; timeouts | R15 |
 | T9 | XSS → token theft | React escaping (Shipped); CSP + refresh token in `HttpOnly`/`Secure`/`SameSite=Strict` cookie, access token in memory only (Shipped 026 — D25) | CSP, no `dangerouslySetInnerHTML` without sanitising, refresh token in `HttpOnly` cookie (D25) | R8 |
-| T10 | Platform admin compromise | n/a yet | Separate realm, TOTP, IP allowlist, step-up, no patient data by default, dual control for MFA resets | 027 |
-| T11 | Impersonation abuse | n/a yet | Reason, time box, read-only default, Owner approval for full, dual audit, banner | 027 P5 |
+| T10 | Platform admin compromise | **Shipped 027–028** (see section 4) | Separate realm, TOTP, IP allowlist, step-up, no patient data by default, dual control for MFA resets | 027 |
+| T11 | Impersonation abuse | **Shipped 028** — support sessions (see section 4) | Reason, time box, read-only default, Owner approval for full, dual audit, banner | 027 P5 |
 | T12 | Webhook spoofing (WhatsApp, payments) | Signed WhatsApp webhook (Shipped) | Per-tenant secrets; signature + timestamp; idempotency | R5, 029 |
 | T13 | Malicious file upload | Content sniffing, size limit, allowed types (Shipped); S3-compatible object storage alongside local, private bucket (Shipped 026) | Object storage, no inline HTML/SVG serving, `Content-Disposition`, AV scan (optional) | R6, R16 |
 | T14 | Public file URLs leak | **Fixed 2026-10-11 (026)** — no pre-signed or long-lived URLs at all: every download streams through the authorised API endpoint (permission + organisation + private flag checked), private bucket, no file URL ever appears in a response | Authorised download; pre-signed URLs ≤ 5 min; private bucket | R16 |
-| T15 | Data loss / ransomware | **Fixed 2026-10-11 (026)**: scheduled encrypted (age) off-site dumps with heartbeat monitoring, documented and rehearsed restore drill (target RPO ≤ 15 min, RTO ≤ 4 h) | Managed Postgres PITR, encrypted off-site dumps, bucket versioning, quarterly restore drill | 026 |
+| T15 | Data loss / ransomware | **Fixed 2026-10-11 (026)**: scheduled encrypted (age) off-site dumps with heartbeat monitoring, a documented restore drill (target RTO ≤ 4 h; **RPO is 1 hour with the bundled stack's hourly backups, ≤ 15 min only with managed point-in-time recovery** - `docs/operations/deployment.md` §4). Only a local rehearsal is logged; the real quarterly drill (K1) is not yet done - `docs/operations/backup-restore.md` | Managed Postgres PITR, encrypted off-site dumps, bucket versioning, quarterly restore drill | 026 |
 | T16 | Supply-chain compromise | Lockfiles; **CI `npm audit` (high/critical fails the build), pinned Node 24, image build (Shipped 026)** | CI `npm audit`/advisory checks, pinned Node, minimal runtime deps, image scanning | 026 |
-| T17 | PHI in logs or analytics | winston stdout; no policy | Log redaction policy; analytics without PII | §5.10 |
+| T17 | PHI in logs or analytics | **Shipped 026, 029** — log redaction of sensitive keys and value patterns (`shared/redact.ts`, section 4) | Log redaction policy; analytics without PII | §5.10 |
 | T18 | Mass export by a legitimate user | Exports audited (Shipped) | Export permissions (Shipped), rate limits, alert on unusual volume | 025/027 |
 
 ### 3.3 Platform realm specifics
@@ -76,7 +76,7 @@ owner require a second platform owner (dual control).
 - bcrypt password hashing; password rules (spec §6 rule 7).
 - 15-min JWT + 7-day rotating opaque refresh tokens in Redis with reuse rejection; sign out of all devices.
 - Lockout after 5 failures for 15 min; single-use 60-min reset links.
-- RBAC re-resolved per request; 57 pairs; scopes; owner safety rails; matrix replayed by tests.
+- RBAC re-resolved per request; the pairs of spec §20 (`PERMISSION_MATRIX` in `server/src/config/permissions.ts`); scopes; owner safety rails; matrix replayed by tests.
 - Immutable `audit_logs` (DB trigger refuses update/delete) for writes, sign-in/out, sensitive reads, exports, prints.
 - Validators on every write; Prisma (parameterised) only in repositories.
 - Foreign ids answer 404; many cross-tenant tests.
@@ -84,7 +84,7 @@ owner require a second platform owner (dual control).
 - Signed WhatsApp webhook; consent checked at send time; send window; dedup.
 - Errors without stack traces in production.
 
-**Shipped 026–038** (the tables in §3 and §5 predate some of these; the code and `docs/operations/` runbooks govern):
+**Shipped 026–038** (the tables in §3 and §5 predate some of these, and the "Today" column of §3.2 was re-baselined against this list on 2026-11-06; the code and `docs/operations/` runbooks govern):
 
 - Row-level security **forced** on every table carrying clinic data (`clinic_app` role, `app.organization_id` per
   query; audited `clinic_bypass` client allow-listed by an architecture test); `node dist/cli/rls-check.js` verifies (028).
@@ -183,7 +183,7 @@ cross-tenant 404 spikes on a single account (probing signal).
 | Postgres | Managed PITR (≥ 7 days) + daily encrypted logical dump to separate storage/account, 35-day retention |
 | Object storage | Versioning + cross-account/region replica (residency permitting, D3) |
 | Redis | Not a source of truth except sessions/queues; persistence on; loss = re-login and re-enqueue (boot re-enqueues stale messages — Shipped) |
-| RPO / RTO | ≤ 15 min / ≤ 4 h for the pilot; revisit for paid tiers |
+| RPO / RTO | RTO ≤ 4 h. RPO ≤ 1 h with the bundled stack (hourly backups, decision D10), ≤ 15 min only on managed Postgres with point-in-time recovery; revisit for paid tiers |
 | Drill | Quarterly full restore into an isolated environment, documented |
 | Per-tenant restore | Through tenant export/import tooling (shared schema makes point restore of one tenant impractical) |
 

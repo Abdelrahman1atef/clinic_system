@@ -759,7 +759,7 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 ## Operator console - not built (audit T2-1, 2026-11-05)
 
 - [ ] **Edit a clinic's profile from the console** (name, type, country, plan label): the spec described `PATCH /platform/tenants/:id` with the `tenants:update` key, but no route
-  or screen uses it. DOC-02 amends the spec and drops the unused grant from the platform matrix; build it only if the operators ask - it needs a step-up, a platform audit entry and a
+  or screen uses it. DOC-02 (2026-11-06, spec v1.63.17) amended the spec and dropped the unused `tenants:update` grant from the platform matrix; build it, with a new key, only if the operators ask - it needs a step-up, a platform audit entry and a
   clinic notice when the country or currency changes (the clinic's money digits are cached by currency).
 
 ## Messaging providers - waiting on the owner's choice (audit C6-16, 2026-11-05)

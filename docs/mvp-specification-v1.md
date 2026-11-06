@@ -4879,7 +4879,7 @@ from the records at read time and cached for minutes (rule 14); only indexes are
 | Not closed | A settled appointment dated before today still in `scheduled`, `confirmed`, `awaiting_payment` (*v1.35*), `checked_in` or `in_progress`. |
 | Billed invoice | An invoice in `issued`, `partially_paid`, `paid`, `overdue` or `refunded` (never `draft` or `cancelled`), placed on the day of its `issued_at`. |
 | Billed | Σ `total` of billed invoices (VAT included); *VAT* = Σ `tax_amount` of the same invoices. |
-| Credit notes | Σ (`patient_amount` + `insurer_amount` + `patient_tax` + `insurer_tax`) of credit notes, placed on the day of their `created_at`. |
+| Credit notes | Σ (`patient_amount` + `insurer_amount`) of credit notes, placed on the day of their `created_at`. *v1.63.17* (DOC-02, audit SPEC-D-01): the amounts already include their tax, so `patient_tax` and `insurer_tax` are not added again (owner-confirmed 2026-10-09; `report.repository.ts` sums the two amounts). |
 | Net billed | Billed − Credit notes. |
 | Collected from patients | Σ `amount` of `payment` rows − Σ `amount` of `refund` rows, placed on their `payment_date`. |
 | Collected from insurers | Σ `amount` of insurer payments, placed on their `payment_date` (allocated or not). |
@@ -6722,8 +6722,8 @@ GET    /api/v1/platform/tenants/:id/staff | /branches | /usage?from&to | /audit-
 GET    /api/v1/platform/tenants/:id/channels
 PUT    /api/v1/platform/tenants/:id/channels/:channel  # manual credentials — step-up
 POST   /api/v1/platform/tenants/:id/channels/:channel/verify | /disable | /platform-default
-GET    /api/v1/platform/staff                          # ?email (v1.31: one row per person with their memberships — §6 rule 28)
-POST   /api/v1/platform/tenants/:id/users/:userId/reset-link | /unlock | /revoke-sessions   # { reason }
+GET    /api/v1/platform/staff                          # ?q (3 to 100 characters; *v1.63.17*, DOC-02: the parameter is `q`, not `email`) (v1.31: one row per person with their memberships — §6 rule 28) — `support:act`
+POST   /api/v1/platform/staff/:userId/reset-link | /unlock | /revoke-sessions   # { reason } — *v1.63.17* (DOC-02): the path is `/staff/:userId/...` (not under `/tenants/:id`), `support:act`, step-up
 POST   /api/v1/platform/identities/:id/factor/reset    # v1.31 — step-up, { reason }: a shared second factor (§6 rule 31), recorded in every clinic of the person
 GET    /api/v1/platform/health                         # readiness, queue counts, webhook errors, failed messages per clinic
 POST   /api/v1/platform/queues/:name/retry-failed

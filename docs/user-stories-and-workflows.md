@@ -502,11 +502,11 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Review item pricing, tax, and applicable clinic discounts.
   3. Click **Issue Invoice** (Transitions from `Draft` -> `Issued`).
   4. Click **Record Payment**:
-     - Enter amount paid.
-     - Select payment method (`cash`, `credit_card`, `debit_card`, `bank_transfer`).
-     - Enter reference/transaction number if paying via POS terminal.
-  5. Click **Submit Payment**.
-  6. Click **Print Receipt** or **Send via WhatsApp** to deliver the digital receipt.
+     - Enter amount paid (filled with the balance due).
+     - Select the **Method**: *Cash*, *Card*, *Bank transfer* or *Other*.
+     - Enter the **Reference number** if paying via POS terminal.
+  5. Click **Save payment**.
+  6. On the confirmation, open **Receipt** → **Print**, **Save PDF** or **Save to documents**. The receipt is not sent to the patient by the system (US-PAT-04).
   - **Shortcut (2026-10-22, tester's notes N9/N18)**: when the doctor completes a visit, its card in the dashboard's *Waiting room* (and the Today board) shows **Take payment** on the visit's draft. The dialog lists the invoice's lines, total, doctor and warnings; **Issue and save payment** issues the invoice and records the payment (cash, full amount pre-filled) — two clicks. A zero total is issued as paid with nothing due. The **Invoices** list offers the same per row: **Take payment** on a draft, **Record payment** on an open invoice with a balance.
   - **Paying at check-in** *(v1.33, owner decision D4)*: the consultation is usually collected when the patient arrives, with **Check in and pay** on the card (US-REC-04). The card then shows the check-in invoice's state as a chip — *Paid*, *Part paid*, *To pay* (issued, nothing paid yet) or *Draft* — and offers **Take payment** while it is a draft or the patient still owes part of it. When the doctor completes the visit the consultation is not billed again: only the procedures go on the visit's own invoice, and nothing is prepared when there is nothing else to bill. The check-in invoice counts in the appointment's doctor's income. The patient file's *Billing* tab → **Create invoice** still makes an invoice of no visit and no doctor — only for charges outside a visit. *(v1.35)* Where the clinic collects before the waiting room (US-ADM-04), the patient waits at the desk (*Awaiting payment*) until the check-in invoice is paid per the clinic's rule — or is let in without payment with a reason (US-REC-04).
   - **Discount** *(v1.33, owner decision D2)*: in the payment dialog of a draft, the *Discount* field (amount or percent, then **Apply discount**) appears only to users whose role holds *Invoices — Discount* — the Owner, Admin and Accountant by default; a Receptionist only when the clinic grants it in **Roles** (US-OWN-02). The discount must stay within the clinic's *Maximum discount per invoice (%)* (US-ADM-04) unless you are the Owner or an Admin; a larger one is refused with a message naming the maximum. Discounts the doctor recorded on the visit's procedures are kept on the invoice either way.
@@ -514,7 +514,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Expected Outcome & System Side Effects:**
   - Invoice transitions: `Issued` -> `Paid` (or `Partially Paid`).
   - Patient outstanding balance decrements accordingly.
-  - Cash ledger entry created under current receptionist's daily shift drawer.
+  - The payment is recorded with the receptionist as *Received by*, and shows in **Billing → Payments**, the Cash summary and the receptionist's **My collections** (US-REC-13). There is no cashier shift or drawer (US-ACC-03).
 
 ---
 
@@ -1033,7 +1033,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-DOC-17: Recording Periodontal Microbiology Samples
 - **User Story:**
   > *As a Doctor, I want to record a patient's periodontal bacteria test results and compare two samples, so that I can see whether treatment changed the bacteria.*
-- **Permissions Required:** `microbiology:read` (to see), `microbiology:write` (to add) — Owner, Admin, Doctor and Assistant by default
+- **Permissions Required:** `microbiology:read` (to see), `microbiology:write` (to add, correct or delete) — Owner, Admin, Doctor and Assistant by default
 - **UI Route:** `/patients/:id?tab=perio` (the patient file's **Periodontal** tab → **Microbiology** card)
 - **How to Do the Job (Step-by-Step):**
   1. Open the patient file → **Periodontal** tab. The **Microbiology** card is under the exams.
@@ -1043,12 +1043,12 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   5. Add **Notes** if needed and click **Save Changes**.
   6. Choose a sample date in **Sample**. The radar chart and the list under it show its 12 values; values above 0 are highlighted.
   7. To compare, choose another date in **Compare with**: its shape is drawn over the first. **No comparison** removes it.
+  8. To fix a wrong sample, choose its date, click **Correct**, change the values and save. To remove it, click **Delete** and confirm *Delete this sample?* with **Delete sample**.
 - **Expected Outcome & System Side Effects:**
   - The samples are listed newest first. A value field takes 0–9 only (a larger number becomes 9).
-  - Without `microbiology:read` the card is hidden (reception, accounting). **Add sample** shows only with `microbiology:write`.
+  - Without `microbiology:read` the card is hidden (reception, accounting). **Add sample**, **Correct** and **Delete** show only with `microbiology:write`.
+  - A deleted sample leaves the chart and the comparison; the deletion is kept in the audit log.
   - The radar chart stays light in dark mode, like the other clinical drawings.
-
-> Gap (final walk 2026-10-23): §10 rule P23 lists editing and (soft) deleting a sample (`PUT` / `DELETE /microbiology-samples/:id`), but the card offers neither — a wrong sample cannot be corrected or removed on screen.
 
 ### US-DOC-18: Writing and Printing a Prescription
 - **User Story:**
@@ -1115,20 +1115,17 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-ACC-02: Invoice Adjustments, Discounts & Insurance Splits
 - **User Story:**
   > *As an Accountant, I want to apply promotional discounts, tax configurations, and insurance company copay splits to an invoice.*
-- **Permissions Required:** `invoices:update` (setting or changing a discount: `invoices:discount`)
+- **Permissions Required:** `invoices:create` (preparing a draft; setting or changing a discount also needs `invoices:discount`)
 - **UI Route:** `/billing/invoices/:id`
 - **How to Do the Job (Step-by-Step):**
-  1. Open the target draft or issued invoice.
-  2. To apply a discount:
-     - Click **Add Discount**. Select percentage (`%`) or fixed monetary amount (`EGP` / `SAR` / `USD`).
-     - Enter authorization reason (e.g., *Family Discount*, *Seasonal Promotion*).
+  1. Open the target **draft** invoice. Only a draft can be adjusted; an issued invoice changes only by a credit note (US-ACC-04).
+  2. To apply an invoice discount:
+     - Click **Edit details**. Under **Invoice discount** choose *None*, *Amount* (a fixed monetary amount in the clinic's currency) or *Percent*, then enter the **Discount**. There is no reason field.
      - *(v1.33)* The discount controls show only to holders of *Invoices — Discount* (US-OWN-02), and the discount must stay within the clinic's *Maximum discount per invoice (%)* unless you are the Owner or an Admin (US-ADM-04).
-  3. To configure insurance claim split:
-     - Select patient's registered Insurance Policy (recorded in *File type and insurance* on the patient file; an insurance file needs the patient's ID number and type — US-REC-01).
-     - Specify patient copay percentage (e.g., `20%`) and insurer coverage (e.g., `80%`).
+  3. The insurance split is not typed on the invoice. It comes from the patient's *File type and insurance* on the patient file (an insurance file needs the patient's ID number and type — US-REC-01): the patient pays the copay percentage and the insurance company the rest. After the coverage changes on the file, click **Refresh** on the draft to work the shares out again; **Bill as** switches the draft between the patient's coverage and cash (US-REC-09).
   4. Review recalculated:
      - Subtotal -> Discount -> Net Taxable -> VAT (if applicable) -> **Patient Share** -> **Insurer Share**.
-  5. Click **Save Invoice Changes**.
+  5. Click **Save Changes** in the *Edit details* dialog (the due date and notes are edited there too).
 
 ---
 
@@ -1173,20 +1170,22 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 
 ### US-ACC-05: Insurer Receivables & Claim Settlement
 - **User Story:**
-  > *As an Accountant, I want to track outstanding insurance receivables, submit batch claims, and record bulk insurer settlement payments.*
-- **Permissions Required:** `invoices:read`, `payments:create`
+  > *As an Accountant, I want to track outstanding insurance receivables and record the payments an insurance company sends, spread over the invoices they settle.*
+- **Permissions Required:** `income:read` (see the receivables), `invoices:update` (record or reverse an insurer payment)
 - **UI Route:** `/billing/receivables`
 - **How to Do the Job (Step-by-Step):**
-  1. Open **Billing -> Insurer Receivables** (`/billing/receivables`).
-  2. View aging report of unpaid insurer claims grouped by Insurance Company (e.g., *Bupa*, *AXA*, *Tawuniya*).
+  1. Open **Billing -> Receivables** (`/billing/receivables`).
+  2. Pick the **Insurance company** (e.g., *Bupa*, *AXA*, *Tawuniya*): the page shows what it still owes, aged *0-30 days*, *31-60 days*, *61-90 days* and *Over 90 days*, with its open invoices.
   3. When an insurance remittance payment arrives:
-     - Click **Record Insurer Settlement**.
-     - Select Insurance Company, Bank Transfer Reference, and Total Settlement Amount.
-     - Check off the individual claims covered by this bulk remittance.
-     - Enter deductions / disallowed amounts with claim rejection reasons.
-  4. Click **Apply Settlement**.
+     - Click **Record insurer payment**.
+     - The **Amount** is filled with everything owed and spread over the open invoices, oldest first. Change the amount, choose the **Method** (*Bank transfer*, *Cheque* or *Other*) and add the **Reference number**.
+     - Change the **Allocate** amount of any invoice, or set it to nothing, so the payment covers only the invoices it settles; what is not allocated stays *on account*.
+  4. Click **Save insurer payment**.
 - **Expected Outcome & System Side Effects:**
-  - Selected invoice insurer portions marked as `Paid`. Disallowed amounts adjusted or billed back to patient balance according to policy rules.
+  - The payment gets a number, its allocations lower each invoice's insurer balance (an invoice whose insurer share is fully covered stops being listed), and it appears under **Payments received**.
+  - A mistaken payment is undone with **Reverse** and a reason: its amounts return to the invoices, and the payment stays on record.
+  - The form has no deduction or disallowed-amount fields and no claim rejection reasons; an amount the insurer refuses to pay simply stays owed, or is lowered with a credit note on the invoice (US-ACC-04).
+  > Gap (audit 2026-10-25): there is no batch claim submission and no recording of rejected or disallowed amounts with reasons.
 
 ---
 
@@ -1606,19 +1605,18 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **UI Route:** `/patients/:patientId/perio/:examId`
 - **How to Do the Job (Step-by-Step):**
   1. Open the completed, locked Periodontal Exam.
-  2. Notice that regular clinicians only see a read-only view. As Owner/Admin, the **Reopen Examination** button is enabled.
-  3. Click **Reopen Examination**.
-  4. Enter a mandatory clinical justification reason.
-  5. The exam transitions from `Completed` back to `Draft`.
+  2. Notice that regular clinicians only see a read-only view. As Owner/Admin, the **Reopen exam** button is shown.
+  3. Click **Reopen exam** and confirm *Reopen this exam for editing?* (there is no reason to type).
+  4. The exam transitions from `Completed` back to `Draft`.
 - **Expected Outcome & System Side Effects:**
   - Status reverted to `Draft`.
-  - High-priority audit entry recorded with owner ID and justification reason.
+  - The reopening is recorded in the audit log with the user who did it; the previous summary stays in the audit trail.
 
 ---
 
 ### US-OWN-04: Executive Business Intelligence & Clinic Analytics
 - **User Story:**
-  > *As a Clinic Owner, I want an executive dashboard displaying total clinic revenue, collection efficiency, chair occupancy rates, and patient acquisition sources.*
+  > *As a Clinic Owner, I want an executive dashboard displaying total clinic revenue, collection efficiency, who is in the chair now, and patient acquisition sources.*
 - **Permissions Required:** `reports:read` (scope: `all`)
 - **UI Route:** `/dashboard` and `/reports`
 - **How to Do the Job (Step-by-Step):**
@@ -1627,7 +1625,8 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
      - Today's Appointments & Completion Rate.
      - Net Billed Revenue vs. Cash Collected.
      - New Patient Acquisition vs. Returning Patients.
-  3. Open **Reports** (`/reports`) to evaluate branch comparison and provider production rankings.
+  3. Open **Reports** (`/reports`): the **Revenue** tab shows what each provider produced (**By doctor**) and what each service brought in (**By service**), and the **Patients** tab shows **Where patients come from**. In a clinic with several branches, the **Branch** filter shows one branch at a time.
+  > Gap (audit 2026-10-25): there is no chair-occupancy figure (the dashboard only counts patients *In chair* now) and no side-by-side branch comparison or provider ranking; branches are compared by changing the **Branch** filter.
 
 ---
 
@@ -1638,15 +1637,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **UI Route:** `/admin/clinical-export`
 - **How to Do the Job (Step-by-Step):**
   1. Open **Administration → Clinical data export** (page *Export clinical data*).
-  2. Choose the **Data set**: *Chart* or *Perio*.
-  3. Set the dates **From** and **To**.
-  4. Choose the **Format**: *JSON*, *CSV* or *Excel (.xlsx)*.
-  5. Click **Export**; the file downloads.
+  2. Choose the **Data set**: *Chart*, *Perio* or *Stability report*.
+  3. For *Perio* or *Stability report*, optionally choose the **Exam type** (*Every type* by default).
+  4. Set the dates **From** and **To** (the clinic's calendar days).
+  5. Choose the **Format**: *JSON*, *CSV* or *Excel (.xlsx)*.
+  6. Click **Export**; the file downloads.
 - **Expected Outcome & System Side Effects:**
-  - The export is always anonymised: one row per patient whose file was created between the two dates, with an anonymous token, the birth year and the gender.
+  - The export is always anonymised: patients appear only as an anonymous token (one per patient inside one file; a new file gets new tokens), with the birth year and the gender.
+  - *Chart*: one row per condition diagnosed and per procedure performed in the dates, with the tooth, name, severity, surfaces, status and month. *Perio*: one row per probing site of the exams dated in the range (exam type, month, tooth, mobility, site, probing depth, recession, bleeding). *Stability report*: one row per exam, with the figures stored when it was completed.
   - There is no age-group or diagnosis filter, and no FHIR for a cohort (FHIR is per patient — US-DOC-11). Each export is recorded in the audit log.
-
-> Gap (final walk 2026-10-23): §10 X2 asks for a cohort export filtered by date range and exam type; the *Data set* choice (*Chart* / *Perio*) changes nothing and the file holds no chart or perio data — only the token, birth year and gender of patients whose file was created in the dates.
 
 ---
 
@@ -1901,9 +1900,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Channel:** Automated WhatsApp message via Meta Cloud API
 - **Patient Experience Flow:**
   1. Patient calls or books an appointment.
-  2. Within 60 seconds, patient receives a WhatsApp notification:
-     > *"Hello [Name], your appointment with Dr. [Doctor] at [Clinic] is scheduled for [Date] at [Time]. Address: [Location Link]. To reschedule or cancel, please reply to this message."*
-  3. Patient confirms arrival by replying *"Yes"* or tapping an interactive quick-reply button.
+  2. Within about a minute (inside the clinic's sending window), patient receives a WhatsApp notification (the clinic's default wording; the clinic may edit it):
+     > *"Hello [First name], your appointment at [Clinic] with [Doctor] is confirmed for [Date] at [Time]. To change it, please call us on [Branch phone]."*
+  3. The patient changes or cancels by calling the clinic; replying to the message does not confirm, move or cancel the appointment. Staff mark it *Confirmed* with **Confirm** in the appointment dialog.
+  > Gap (audit 2026-10-25): replying *Yes* or tapping a quick-reply button does nothing — the only incoming message the system reads is a STOP reply (US-PAT-05) — and the message carries no address or location link.
 
 ---
 
@@ -1934,10 +1934,12 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 ### US-PAT-04: Electronic Receipt Delivery & Balance Transparency
 - **User Story:**
   > *As a Patient, I want to receive a digital copy of my invoice and payment receipt directly on my phone after checkout.*
-- **Channel:** WhatsApp / Email PDF delivery
+- **Channel:** At the desk: the receipt printed or saved by staff. By message: a payment reminder on WhatsApp, SMS or e-mail
 - **Patient Experience Flow:**
-  1. Following checkout at reception, patient receives a digital receipt:
-     > *"Thank you for visiting [Clinic]. Receipt #REC-00341 for [Amount] [Currency] has been issued. Your current balance is 0.00. Download PDF: [Secure Link]"*
+  1. Following checkout at reception, staff give the patient the receipt: **Receipt** → **Print**, **Save PDF** or **Save to documents** (US-ACC-03). The system does not send the receipt or a PDF link.
+  2. If the invoice still has a balance the patient owes, the *Invoice issued* automation (US-ADM-06; off until the clinic switches it on) or a staff member's **Send payment reminder** on the invoice sends the patient the clinic's *Payment reminder* text:
+     > *"Hello [First name], this is a reminder from [Clinic] that [Amount] is due. Your outstanding balance is [Balance]. For any questions, please call us on [Branch phone]."*
+  > Gap (audit 2026-10-25): there is no automatic digital receipt (no message with receipt number or PDF link after payment); the receipt leaves the clinic only printed or as a file staff save.
 
 ---
 
@@ -1948,8 +1950,10 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
 - **Patient Experience Flow:**
   1. Patient receives a promotional or seasonal campaign message.
   2. Patient replies: `STOP` or `إيقاف`.
-  3. The system webhook immediately processes the keyword, sets `marketing_opt_in: false`, and sends an automated acknowledgment:
-     > *"You have been unsubscribed from promotional updates. You will continue to receive critical appointment reminders."*
+  3. The system webhook processes the keyword (or the *Stop promotions* button) and switches the patient's marketing consent off, recorded with the method *patient reply*, the date and no staff user. Nothing is sent back to the patient.
+  - **Expected Outcome & System Side Effects:**
+    - Campaigns skip the patient from then on; critical appointment reminders continue.
+    - The patient's consent card shows *Stopped by WhatsApp reply on {date}*.
 
 ---
 
@@ -2946,7 +2950,7 @@ To demonstrate how these user stories interconnect in daily clinic operations, h
 │                                                                                        │
 │ 2. RECEPTIONIST: Arrival & Front-Desk Intake                                           │
 │    - Patient arrives -> Clicks "Check-In"                                              │
-│    - Records vital signs (BP 125/82, HR 78, Pain Score 8/10)                           │
+│    - Records vital signs (BP 125/82, HR 78, SpO2 98%)                                  │
 │    - Patient moves to "Checked-In" on Today's Board                                    │
 │                                                                                        │
 │ 3. DENTAL ASSISTANT: Operatory Seating & Chairside Triage                             │
@@ -2957,7 +2961,7 @@ To demonstrate how these user stories interconnect in daily clinic operations, h
 │    - Clicks "Start Visit" -> Encounter transitions to In-Progress                      │
 │    - Examines Tooth 46 -> Marks deep caries on Disto-Occlusal (DO) surfaces           │
 │    - Dictates symptoms ("Spontaneous throbbing pain") -> Assistant records as scribe   │
-│    - Records diagnosis: K04.01 (Irreversible pulpitis)                                 │
+│    - Records diagnosis: K04.02 (Irreversible pulpitis)                                 │
 │                                                                                        │
 │ 5. DOCTOR: Procedure Execution & Condition Resolution                                  │
 │    - Performs Emergency Pulpectomy & Temporary Restoration on Tooth 46                 │
@@ -2967,13 +2971,13 @@ To demonstrate how these user stories interconnect in daily clinic operations, h
 │                                                                                        │
 │ 6. ACCOUNTANT / RECEPTIONIST: Checkout, Invoicing & Payment                            │
 │    - Opens checkout -> Generates invoice INV-2026-00412 for Pulpectomy                 │
-│    - Patient pays 50% Cash and 50% Credit Card -> Issues Receipt REC-00341             │
-│    - Digital receipt and 1-week follow-up reminder dispatched via WhatsApp             │
+│    - Patient pays 50% Cash and 50% Card -> Prints each payment's receipt               │
+│    - Receipts printed or saved as PDF; 1-week follow-up added to the Follow-ups list   │
 │                                                                                        │
 │ 7. SYSTEM BACKGROUND WORKERS:                                                          │
 │    - Logs immutable audit entries with before/after diffs                              │
 │    - Invalidates provider availability cache in Redis                                  │
-│    - Schedules 24-hour post-op follow-up check message                                 │
+│    - Messages the patient on the follow-up date if not yet booked                      │
 │                                                                                        │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```

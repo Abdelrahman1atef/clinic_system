@@ -11,7 +11,7 @@ Feature folder: `specs/034-tenant-lifecycle-domains/`.
 | `TENANT_RETENTION_DAYS` | `90` | Days after cancellation before a deletion may run. **Placeholder until the legal decision D10** (medical-record retention, contract terms). |
 | `TENANT_SUBDOMAINS` | `false` | `true`: `<slug>.<APP_BASE_DOMAIN>` serves the clinic app. Needs a wildcard DNS record `*.<APP_BASE_DOMAIN>` pointing at the proxy. |
 | `APP_BASE_DOMAIN` | empty | The base of clinic addresses, e.g. `clinic.example.com` → `smile.clinic.example.com`. Development: `localhost` (browsers resolve `*.localhost`). |
-| `TLS_ASK_TOKEN` | empty | Shared by Caddy and the API: Caddy sends it to `GET /internal/tls-ask`; the API refuses a wrong one (403). **Required** once clinic addresses or custom domains are on (≥ 32 random characters). |
+| `TLS_ASK_TOKEN` | empty | Shared by Caddy and the API: Caddy sends it to `GET /internal/tls-ask`; the API refuses a wrong one (403). **Required in production whenever `EDGE_MODE=caddy`** (the default), whether or not clinic addresses or custom domains are on: ≥ 32 random characters, and the API refuses to start without it (`config/env.ts`); with no token set a production-mode API answers no ask at all (`internal.router.ts`). `EDGE_MODE=proxy` (a balancer ends TLS) needs none. |
 
 The daily lifecycle job runs at 01:40 (scheduler `platform:lifecycle`, queue `tenant-lifecycle`). Run it once by hand
 with `node dist/cli/lifecycle-tick.js [--at <ISO>]` (development: `npx tsx scripts/lifecycle-tick.ts`). Its steps, each

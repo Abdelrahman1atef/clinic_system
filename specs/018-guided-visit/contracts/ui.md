@@ -1,5 +1,7 @@
 # UI Contract: Guided Visit (018)
 
+> **Amended 2026-11-06 (DOC-02):** Superseded in part by MVP spec §9 rule 16 (*Revised 2026-10-19*): the visit page is no longer one scrolling page with a sticky `StepBar` and `#step-*` anchors. It shows one section at a time through `components/encounters/VisitPanelBar` (`?panel=` in the address, inactive sections `hidden`: `client/src/pages/Encounter.tsx:126-130,888,1106`). `StepBar` now lives in `packages/ui/src/StepBar.tsx` and is used only by the dev gallery; `useScrollSpy` only by its test. Sections 1 to 3 below describe the original 018 design.
+
 ## 1. Kit: `StepBar` (`client/src/components/ui/StepBar.tsx`, exported from `ui/index.ts`)
 
 ```ts

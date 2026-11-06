@@ -213,7 +213,7 @@ are not application code: `deploy/` (runtime topology), `e2e/` (browser journey,
 | General per-address limit fails open when Redis is down | Redis outage already blocks sessions; failing closed on every read would turn a cache outage into a total outage for signed-in users | Auth buckets fail closed (they guard credentials) |
 | `perf-data.ts` writes `audit_logs` and other tables with `createMany` directly | 1 000 000 audit rows through services would take hours; scripts are outside the layering rule (dev-only, refused in production) | Services for the demo clinic (R30) where realism matters |
 | Maintenance page text is static bilingual HTML, not `t()` (constitution III) | The proxy serves it exactly when the API — and often the web application — cannot run; it must not depend on JavaScript or the locale loader | A React page cannot render while the bundle or the API is down; both languages are shown side by side so no language switch is needed; reviewed with the Arabic copy in T080 |
-| Branch protection on `master` is an owner setting | GitHub settings are outside the repository | Documented in `docs/operations/release-rollback.md` and the go-live checklist |
+| Branch protection on `master` is an owner setting | GitHub settings are outside the repository | Documented in `docs/operations/release-rollback.md` and the go-live checklist (amended 2026-11-06, DOC-02: hosted GitHub CI is disabled by the owner and no hosted run gates `master`; the gate is the recorded local checks, `.specify/memory/constitution.md` 1.4.2) |
 
 ## Merge-time doc edits (applied in the final docs commit just before the merge)
 

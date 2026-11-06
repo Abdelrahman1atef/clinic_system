@@ -12,7 +12,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Workflows & State Machines
 - [x] Business Rules & Edge Cases
 - [x] Acceptance Criteria
-- [ ] Database Schema Design (DDL/Prisma) — partial: 13 models (core + permissions/role_permissions/user_roles) as versioned migrations, all tables snake_case plural per App. A (feature 003); remaining entities arrive with their modules
+- [ ] Database Schema Design (DDL/Prisma) — partial: the schema grows with each module - 125 models in `server/prisma/schema.prisma` as of 2026-11-06 (it was 13 after feature 003), all as versioned migrations and all tables snake_case plural per App. A; the item stays open as a living one
 - [ ] API Contract (OpenAPI Spec)
 - [x] Project Rules & Workflow definition
 
@@ -37,7 +37,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Design system components — full kit on Tailwind 4 `@theme` tokens (project blue, Cairo): Button, Input, Select, Textarea, Toggle, FormField, Alert, Badge, IconWrapper, Card, StatCard/StatsGrid, PageHeader, Table family, FilterBar, Modal, Pagination, Avatar, Timeline, DetailCard, Toast, EmptyState, Skeleton; gallery at `/dev/gallery`; guards: no raw tags, token-only styling, gallery coverage (feature 002)
 - [x] Standardized API response wrapper — enforced by an architecture test; shared axios client on the frontend (feature 001)
 - [x] Error Boundary + global error guards
-- [x] Test harness (Jest + Supertest / Vitest + RTL) — 30 server suites / 386 tests, 32 client files / 148 tests; isolated `clinic_system_test` DB + Redis DB 1 (features 001/004/005)
+- [x] Test harness (Jest + Supertest / Vitest + RTL) — 30 server suites / 386 tests, 32 client files / 148 tests (the counts when features 001/004/005 were built; the suites have grown since - the current figures are in the hand-off sections of `docs/status-report.md`); isolated `clinic_system_test` DB + Redis DB 1 (features 001/004/005)
 - [x] Spec-Driven Development tooling (GitHub Spec Kit) — installed 2026-09-20 (constitution v1.0.0, `specs/README.md` backlog)
 
 ## Phase 2 — Patient & Scheduling (Estimated: 2-3 weeks)
@@ -181,7 +181,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 7 — Multi-tenant core (milestone M2)
 
-> **Feature 027 `platform-core`** (MVP v1.22) — implemented on branch `027-platform-core` (2026-10-12; tasks T001–T103 done except the merge, T102 — it waits for the owner and the owner's walks). Exit: two clinics in production without collision or cross-reads; the operator console
+> **Feature 027 `platform-core`** (MVP v1.22) — implemented on branch `027-platform-core` (2026-10-12; tasks T001–T103 done; merged into `master` 2026-10-14, `4f8613c4`). Exit: two clinics in production without collision or cross-reads; the operator console
 > live read-only with lifecycle actions; the platform audit log live.
 
 - [x] Per-organisation numbering — patient, appointment, visit and plan numbers unique per organisation, migration `20261008120000_tenant_numbering` (`bugfix/tenant-isolation`, 2026-10-08)
@@ -244,8 +244,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 > Dark theme across the clinic app, the operator console and the shared `packages/ui` kit. *2026-10-19*: took feature
 > number **030** (owner: build and merge every remaining feature) — the public site and every later SaaS feature shift
-> by one more: public site **031**, subscription billing **032**, data lifecycle and domains **033**, identity
-> memberships **034**, second specialty **035**. Spec + clarify (default System, saved per account, images never
+> by one more (the numbers as they stood on 2026-10-19; what was built: public site **031**, landing experience **033**, subscription billing **032**, data lifecycle and domains **034**, identity
+> memberships **035**, second specialty (dermatology) **038**). Spec + clarify (default System, saved per account, images never
 > recoloured), MVP v1.25 §3 *Theming Amendment*.
 
 - [x] Dark theme tokens — dark values for every existing `@theme` token (no hex outside the tokens), contrast checked to WCAG AA, `tokens.test.ts` and the design-system tests updated (dark mode)
@@ -304,7 +304,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 ## Later (not scheduled)
 
 - [ ] Dedicated database per tenant for an Enterprise contract (D1)
-- [ ] Branch switcher and per-user branch access — the multi-branch tier (R10)
+- [x] Branch switcher and per-user branch access — the multi-branch tier (R10) — built as feature 047 (branch access; MVP v1.45 §6 rule 35)
 - [ ] Separate worker containers, load balancing and a reporting read replica (growth topology)
 - [ ] Interactive sandbox demo tenant; optional 3D anatomy on the public site (D19, D20)
 - [ ] Integrations — lab, imaging, pharmacy, NPHIES insurance claims, patient e-invoicing (after tax advice, D15)

@@ -10,6 +10,7 @@
 
 - 201 → the user (status `invited`); the e-mail carries `${CLIENT_URL}/invite?token=…` in the clinic's language.
 - 409 `errors.email_taken` when any user has the e-mail; 403 `plan_limit_reached` (users / providers) as for creation.
+  *(amended 2026-11-06, DOC-02: since 035 `email_taken` applies only to a member of this clinic, `server/src/modules/user/user.service.ts:169`; a person with an account elsewhere becomes a pending membership accepted by signing in, `user.service.ts:168-181`, MVP §6 rule 32.)*
 - Audit: `create` of the user with description `invite`.
 
 `POST /api/v1/users/:id/invitation` → 200 `{ status: "sent" }`; 409 `errors.not_invited` unless the user is `invited`.
