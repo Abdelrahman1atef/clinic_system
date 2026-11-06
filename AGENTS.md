@@ -1,6 +1,6 @@
 # AGENTS.md — rules for AI coding agents (Codex and any other agent)
 
-Codex maintains this repository from 2026-10-23 on (features 001–038 are built and merged). These rules apply to every
+Codex maintains this repository from 2026-10-23 on (features 001–064 are built and merged, except 062, in progress; `specs/README.md` has the list). These rules apply to every
 change, however small. When in doubt the documents win, in this order:
 
 1. `docs/mvp-specification-v1.md` — **the product spec, the source of truth** (index in `CLAUDE.md`).

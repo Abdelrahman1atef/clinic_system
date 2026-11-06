@@ -3,8 +3,8 @@
 Bilingual (Arabic/English) clinic management platform: single-branch dental clinic first, architected
 to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `server/` (Express + Prisma), `client/` (React + Vite clinic app), `admin/` (operator console),
 `landing/` (Astro public site) and `packages/ui` (shared kit). Development is **spec-driven** with GitHub Spec Kit (installed with
-`uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.0.8`). Features 001–038 are built and merged
-(MVP v1.34); `AGENTS.md` holds the rules for Codex, which maintains the project from here on.
+`uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.0.8`). Features 001–064 are built and merged, except 062 (export quality, in progress); 042 was the
+production readiness audit (no build) and prescriptions phase 2 is on hold (MVP v1.63.17, 2026-11-06); `AGENTS.md` holds the rules for Codex, which maintains the project from here on.
 
 ## Read first, in this order
 
@@ -19,6 +19,8 @@ to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `serv
 5. `docs/status-report.md` — session hand-off: what is built, what the agent verified, what the owner
    must test manually. Update it at the end of every feature.
 6. `specs/README.md` — the feature backlog mapping remaining work to `/speckit-specify` prompts.
+7. `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md` and `16-status-2026-10-31.md` — the current
+   finish plan and what has been merged under it.
 
 ### MVP spec index (`docs/mvp-specification-v1.md`)
 
@@ -37,7 +39,8 @@ to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `serv
 | 11 | Module 7 — Treatment Plans | 23 | Out of scope (post-MVP) |
 | 12 | Module 8 — Billing & Payments | 24 | Phased execution plan |
 | 25 | Platform (SaaS) Administration (v1.22, 027; v1.23, 028) | 26 | Public site, specialty registry & growth (part 1 built in 028, part 2 in 031, 033, 036) |
-| 27 | Specialty modules — Dermatology (v1.34, 038, beta) | App. A | Naming conventions |
+| 27 | Specialty modules — Dermatology (v1.34, 038, beta) | 28 | Prescriptions (v1.51, 053; phase 2 on hold) |
+| 29 | Visit Documents (v1.63.14) | App. A | Naming conventions |
 | App. B | Environment variables | | |
 
 **SaaS track (Phases 7–11, features 027–038, all merged)**: `docs/saas-docs/` holds the roadmap, architecture and decision
@@ -334,7 +337,7 @@ server/src/
                                      #   cross-organisation client (`clinic_bypass`, `DATABASE_BYPASS_URL`, allow-listed by tests/architecture/bypass-usage.test.ts),
                                      #   migrations run as the owner role (`DATABASE_MIGRATION_URL`); `npm run db:roles` (src/cli/db-roles.ts, prisma/roles.sql) creates
                                      #   the roles, `node dist/cli/rls-check.js` verifies the policies; jobs/workers/CLIs run each unit of work as its organisation.
-                                     #   MODULES: config/modules.ts = 20 modules (22 since 038) (essential / core / specialty / tool, `moduleOf(resource)`), modules/entitlement
+                                     #   MODULES: config/modules.ts = the module list (23 as of 064; kinds essential / records / tool, specialty core / dentistry / dermatology, `moduleOf(resource)`), modules/entitlement
                                      #   (entitled = essential, or no live off-override and (live on-override, or plan ∩ specialties ∩ global flag) — P32; a role grant is
                                      #   dropped when its module is off; record modules keep read access, the rest answer 403 `errors.module_not_entitled`; login and
                                      #   `/auth/status` carry `modules`, `read_only_modules`, `features`, plan), modules/plan + plan-usage (catalogue, retire, stale-version
@@ -552,6 +555,10 @@ server/src/
                                      #   / provisionAllOrganizations / scripts/seed.ts). Client: components/text-suggestions/ — SuggestedTextarea (kit
                                      #   Textarea + `labelAction`, a new optional kit FormField `action` slot) on every long text field, SuggestionsDialog in
                                      #   a portal, insertText.ts (S5); pages/AdminTextSuggestions (/admin/text-suggestions, Administration nav, help topic).
+  # 041 (waiting-room table, MVP v1.40 §8 rules 24–27 — see specs/041-waiting-room-table/): the day's arrived patients as a table ordered by a daily ticket per branch,
+                                     #   an actions column, *Call patient* in the Owner's call mode (table only / sound / sound and the hall screen), cards behind a Table / Cards switch. Server
+                                     #   appointment.calls.ts; client components/appointments/WaitingTable, components/branches/CallModeCard, pages/WaitingDisplay (hall-screen links came with 044).
+  # 042 = the production readiness audit of 2026-10-25 (docs/audits/2026-10-25-production-readiness/, no build); its waves became 043 onward.
   # 043 (pilot blockers — Wave 0 of the 2026-10-25 production readiness audit, MVP v1.41 — see specs/043-pilot-blockers/,
                                      #   docs/audits/2026-10-25-production-readiness/): deploy/backup/Dockerfile.dockerignore = an allow-list
                                      #   (BuildKit reads it instead of the root .dockerignore, which drops server/ — the backup image could not
@@ -839,6 +846,8 @@ server/src/
                                      #   first window / allowance save; onboarding item follow_up_policy (path /admin/billing#follow-up-policy). Client:
                                      #   components/billing/FollowUpPolicyCard (on AdminBillingSettings; the inputs left AdminOrg), components/appointments/
                                      #   FollowUpBasisNote (alert + Today chip, LiveFollowUpNote in AppointmentDialog), help topic follow_up_policy.
+  # 055 (dev clock, MVP v1.55 — see specs/055-dev-clock/): development only; DEV_TIME_TRAVEL=true with NODE_ENV=development mounts GET/PUT/DELETE /api/v1/dev/clock (loopback +
+                                     #   same-site, Redis `dev:clock:offset_ms`, no migration); shared/dev-clock.ts swaps globalThis.Date for a Proxy; dev builds of the client apply the same shift; header *Dev clock*.
   # 056 (treatment sessions — the owner's analysis and decisions of 2026-10-30 #4 / #7 / #10 / #11; MVP v1.56 §8, §9, §11 rules 17–19, §12, §19 — see
                                      #   specs/056-treatment-sessions/; stacked on 054): migrations 20261031100000_treatment_sessions_enum (VisitCategory +=
                                      #   treatment_session, NoChargeReason += treatment_session) + 20261031100100_treatment_sessions (treatment_plans.expected_session_count
@@ -885,6 +894,16 @@ server/src/
                                      #   of the visit's lines and counts. Client: api/additional-costs, components/treatment-plans/{AdditionalCostsCard, AdditionalCostItem,
                                      #   AdditionalCostDialogs} on the plan page, pages/AdditionalCostApprovals (/billing/approvals, additional_costs:approve), ProcedureDialog
                                      #   *Additional cost* picker, VisitServicesCard *Pending approval* badge, locales additionalCosts.*, help topic additional_costs.
+  # 059 (a doctor reopens their own visit, MVP v1.59 §9 rules 9 / 25 — see specs/059-doctor-reopen-visits/): Encounters Update at own scope reopens the doctor's own completed visit at
+                                     #   any time, from the visit page and the *Closed visits* rows; another doctor's visit answers 404; the supplementary invoice is unchanged.
+  # 060 (desk bill alerts, MVP v1.60 §12 rule 40, §13 rule 23 (d), §6 rule 9 — see specs/060-desk-bill-alerts/): home card, pop-up with a chime (`bill_alert_sound`), bell and an Invoices badge
+                                     #   on a doctor's sent bill, a visit closed with an amount due and the arrival of a patient who owes from before; GET /billing/to-collect; shared/billing-events.ts seam;
+                                     #   client components/billing/{BillAlerts,BillsToCollectPanel}, components/dashboard/BillsToCollect.
+  # 061 (VAT check at issue, MVP v1.61 §12 rule 42 — see specs/061-vat-check-at-issue/): Issue reads the VAT terms again (rate, citizen exemption, service lines) and refuses a stale draft
+                                     #   (409 invoice.vat_changed) until Refresh; a service line's tax follows its service; the issue audit entry carries the terms.
+  # 062 (export quality, IN PROGRESS on branch 062-export-quality, spec note v1.63.16 — read Amendment A at the end of specs/062-export-quality/spec.md first): on master so far, tranche 1
+                                     #   and FR-070: client reports/pdf.ts renderPdfBlob is the only PDF build path, builds run one at a time and reports/fonts.ts resetReportFonts runs before each, because react-pdf's
+                                     #   parsed font leaks its glyph map between documents (a printed Arabic page could lose a letter).
   # 063 (clinic e-invoicing - ZATCA Phase 1 + 2 for the clinic's own invoices and credit notes; MVP v1.63 §12 rule 43; Lane 3 - see
                                      #   specs/063-clinic-einvoicing/, runbook docs/operations/einvoicing.md): tables einvoice_settings / einvoice_units (sealed key,
                                      #   CSR, certificates, chain position last_icv + last_hash) / einvoice_documents (immutable content, status pending / reported /
@@ -916,6 +935,11 @@ server/src/
                                      #   POST /encounters/:id/procedures (400, one field failure per missing part, before the rule-26 link check) and GET /encounters/:id (`services_need_record`,
                                      #   `missing_for_services`); the seeded catalogue sign `local:none-found` "No signs or symptoms"; the Services section disables Add procedure and lists the missing
                                      #   parts, AdminOrg has the toggle.
+  # The tester's notes of 2026-11-05 (no feature folders; see 16-status-2026-10-31.md): paid services locked (v1.63.8, §12 rule 44): a service on an issued invoice answers 409
+                                     #   procedure.billed_locked; a return request approved by an Invoices Update holder issues the credit note in one transaction. Statement (v1.63.11): GET /patients/:id/statement,
+                                     #   tables per doctor. Payment receipt (v1.63.12): GET /payments/:id/ticket, an 80 mm bilingual PDF, not a tax invoice. Cash count (v1.63.13): modules/cash-count, pages/CashCounts,
+                                     #   components/billing/CashCount*; custody lock shared with payments and refunds; the first count is a baseline. Visit documents (v1.63.14, §29): modules/visit-document,
+                                     #   components/visit-documents/; a medical report, a review notice and a doctor's report; the sick leave is not built. Visit summaries (v1.63.15): GET /encounters?summary=true.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json
@@ -944,7 +968,7 @@ server/src/
                                      # message content, codes, card data, names); config/logger.ts defaultMeta (service/env/version) + 8KB size cap
   utils/response.ts                  # successResponse / createdResponse / errorResponse / fileResponse (the only res.* — envelope + file streaming, 012);
                                      # 029: errorResponse logs `access.denied` once per 403 from a known refusal key
-server/prisma/schema.prisma          # 105 models (snake_case plural via @@map) + 142 enums as of 038 (54 + 81 at 025) (023 added the communication + message_send_params migrations; 024 the segmentation migration; 025 reporting_indexes); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
+server/prisma/schema.prisma          # 125 models (snake_case plural via @@map) + 180 enums as of 064 (105 + 142 at 038, 54 + 81 at 025) (023 added the communication + message_send_params migrations; 024 the segmentation migration; 025 reporting_indexes); migrations/ (0_init, typed_enums, rbac_permissions, audit_logs,
                                      # branch_settings, appointments, patient_numbering, encounters, dental_chart, tooth_condition_types,
                                      # dental_procedure_kinds, treatment_plans, documents, patient_phone_normalized, user_preferences, workflow_power_tools — 015: holiday ranges/copy, waitlist link, clinical_findings — 017: catalogue table, finding kinds + permission data step, perio_charting — 019: exam/tooth/site tables + perio_chart permission data step, visit_intake — 020: visit_intakes + GlucoseTiming, three hand-written CHECKs, the encounters follow-up index, encounters:record_intake / follow_ups:read permission data step, etc.)
 server/scripts/{seed.ts,copy-locales.cjs}
@@ -985,7 +1009,7 @@ client/src/
                                      #   opens the file picker directly — the second kit file input) — 014;
                                      # Toast takes an optional action button (015, e.g. *Undo*);
                                      # Combobox (017: async search-as-you-type listbox, footer option, most-used on focus);
-                                     # StepBar (018: numbered steps with completion ticks, aria-current="step", scrolls sideways when narrow)
+                                     # StepBar (018: numbered steps with completion ticks, aria-current="step", scrolls sideways when narrow; kept in the kit and the gallery, the visit page no longer mounts it)
   components/patients/QuickPatientDialog.tsx   # 015: register a patient inside the booking dialog (returns the new patient)
   components/appointments/RescheduleConfirmDialog.tsx   # 015: confirm a drag-to-reschedule (cancel + linked create)
   components/documents/useArchiveWithUndo.ts   # 015: archive with a 10 s Undo toast
@@ -1000,7 +1024,7 @@ client/src/
                                      # canTransition), ProviderScheduleDialog (014: branch hours, *Copy to other open days*), AppointmentList (013 list
                                      # view), WaitlistEntryDialog (014, extracted from the Waitlist page; *Add to waitlist* from booking)
   components/encounters/             # 018 (MVP v1.11): visitSteps.ts (pure completion marks: saved values only, never blocking), summaryWarnings.ts (soft warnings, open visit only),
-                                     #   VisitSummaryCard (recap + warnings + follow-up + *Complete visit*), FollowUpCard (moved into *Summary*); the page is six `#step-*` sections under a sticky StepBar,
+                                     #   VisitSummaryCard (recap + warnings + follow-up + *Complete visit*), FollowUpCard (moved into *Summary*); the page now opens one section at a time through `VisitPanelBar` and `?panel=` (the others are hidden),
                                      #   the chart is inline (no modal), `chartVersion` → DentalChartSection `refreshKey`;
                                      # FindingDialog (017; was DiagnosisDialog), findings/ (EncounterFindingsCard — catalogue search + groups, FindingRow — one-click role/certainty/teeth,
                                      #   addToChart.ts — mapped finding → dental chart via the bulk endpoints), ProcedureDialog (service picker pre-fills name/price, live total; material/shade + Resolves conditions when a tooth is set;
@@ -1043,7 +1067,7 @@ client/src/
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
   hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
-  hooks/useScrollSpy.ts              # 018: top-most section in view (IntersectionObserver, first id without it) — the visit's step bar
+  hooks/useScrollSpy.ts              # 018: top-most section in view (IntersectionObserver, first id without it) — no longer mounted, only its own test uses it
   context/AuthContext.tsx            # 026: nothing in browser storage — restored from the HttpOnly cookie by one silent refresh; logout revokes on the API; listens for auth:session-expired;
                                      # hydrates/resets the preferences store (014)
   context/sessionReturn.ts           # 014: last email in sessionStorage after a session expiry; returnPath (sign-in → the page you were on)
@@ -1087,7 +1111,7 @@ is not connected. Full rule: `docs/rules.md` §11.
 
 ## Known drift
 
-The constitution's *Known drift* list records the remaining deviations (`Branch.code` uniqueness enforced in the service not the DB → 006; the free-text Service status was retired by 022). Features 001, 003–008 retired
+The constitution's *Known drift* list records the remaining deviations (today the clinic refresh lifetime against NIST SP 800-63B-4; `Branch.code` was retired by 006, the free-text Service status by 022). Features 001, 003–008 retired
 the rest; architecture tests in both workspaces now fail on raw `res.json`, Prisma outside
 repositories, raw form tags, axios outside `api/client.ts`, `en`/`ar` divergence, non-snake_case
 tables, and any route whose behaviour deviates from the §20 matrix.
@@ -1095,5 +1119,5 @@ tables, and any route whose behaviour deviates from the §20 matrix.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
-at specs/043-pilot-blockers/plan.md (the feature in progress)
+at specs/062-export-quality/spec.md (the feature in progress; it has no plan.md, so read Amendment A at its end first)
 <!-- SPECKIT END -->
