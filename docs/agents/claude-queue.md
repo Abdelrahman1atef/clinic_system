@@ -214,7 +214,7 @@ spec and the code disagree; the agent ran out of time or context.
 - **Lane / why blocked:** bugs Lane 1–2. Items 1–5 Lane 3 (H1; item 1 also H4). Build in the order below. Names and the tester's photos stay out of the repo.
 - **What was done:** read every message and photo, and traced the causes in code. None of the bugs is reproduced yet, so each fix starts from a failing test.
 - **Where it stopped:** nothing committed for these notes except this entry. The three bugs are with the security/ops/UI lane.
-- **Bugs (security/ops/UI lane, now):**
+- **Bugs (security/ops/UI lane, done: 5880bb51, c4252c4d, f438ea17):**
   - Tag filter misses on case (`Vip` vs `VIP`): `patient.repository.ts` `hasSome` is exact.
   - "Unsaved notes" prompt after a save: `Encounter.tsx` `notesDirty`; the server trims and the client never resets `notes`.
   - The current visit's row in *Visits* stays stale: `PatientVisitHistory.tsx` fetches on `patientId` only.
