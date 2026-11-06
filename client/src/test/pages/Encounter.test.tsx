@@ -675,6 +675,43 @@ describe('<Encounter>', () => {
     expect(await screen.findByText('visits page')).toBeInTheDocument();
   });
 
+  // Clinic tester note 2026-11-05: the server trims what it stores, so a note typed with a trailing space or line break (or a suggestion inserted on a new
+  // line) never equalled the saved text - the "Unsaved notes" prompt came up after a successful save.
+  it('does not ask about unsaved notes after a save whose text the server trimmed (tester note 2026-11-05)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockImplementation(async (_id, input) => detail({ clinical_notes: String(input.clinical_notes ?? '').trim() || null }));
+    renderWithRoutes();
+    const box = await screen.findByLabelText(/Clinical notes/);
+    fireEvent.change(box, { target: { value: 'Needs a crown \n' } });
+    await user.click(screen.getByRole('button', { name: 'Save notes' }));
+    await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(1));
+    expect(box).toHaveValue('Needs a crown \n'); // what the person typed stays in the box
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByText('visits page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Unsaved notes' })).toBeNull();
+  });
+
+  it('still asks when the typed text differs from the saved text beyond its edges, and not for edge whitespace alone', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ clinical_notes: 'Saved note' }));
+    renderWithRoutes();
+    const box = await screen.findByLabelText(/Clinical notes/);
+    fireEvent.change(box, { target: { value: 'Saved note\n\n  ' } }); // only trailing whitespace added: nothing would change on the server
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByText('visits page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Unsaved notes' })).toBeNull();
+  });
+
+  it('asks again when real text is added after the trailing whitespace', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ clinical_notes: 'Saved note' }));
+    renderWithRoutes();
+    const box = await screen.findByLabelText(/Clinical notes/);
+    fireEvent.change(box, { target: { value: 'Saved note \n more' } });
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByRole('dialog', { name: 'Unsaved notes' })).toBeInTheDocument();
+  });
+
   it('keeps unsaved notes when the language changes (B009-1)', async () => {
     const user = userEvent.setup();
     renderEncounter();

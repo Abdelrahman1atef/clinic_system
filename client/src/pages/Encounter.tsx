@@ -432,12 +432,16 @@ export default function Encounter() {
   const editable = isOpen && canUpdate;
   const savedNotes = notesOf(encounter);
   const savedFollowUp = followUpOf(encounter);
-  const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => notes[k] !== savedNotes[k]);
+  // Tester note 2026-11-05: the server trims every text it stores, so the saved text never has the trailing space or line break the doctor (or a suggestion
+  // inserted on a new line) left behind - compared as typed, such a note stayed "unsaved" for good and the leave prompt appeared after a successful save.
+  // What would be stored is the trimmed text, so that is what is compared; what the person typed is left in the box untouched.
+  const sameText = (typed: string, saved: string) => typed.trim() === saved.trim();
+  const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => !sameText(notes[k], savedNotes[k]));
   const followUpDirty =
     followUpEditable &&
     (followUp.follow_up_needed !== savedFollowUp.follow_up_needed ||
       followUp.follow_up_date !== savedFollowUp.follow_up_date ||
-      followUp.follow_up_notes !== savedFollowUp.follow_up_notes);
+      !sameText(followUp.follow_up_notes, savedFollowUp.follow_up_notes));
 
   // Audit CLN-04: every visit write names the version of the visit as this page last read it.
   const version = (): { expected_updated_at?: string } => (encounter.updated_at ? { expected_updated_at: encounter.updated_at } : {});
