@@ -88,16 +88,16 @@ export const parseAllowlist = (raw: string | undefined): IpAllowlist => {
       throw new Error(`PLATFORM_ALLOWED_IPS: "${entry}" has an invalid prefix length`);
     }
     const prefix = Number(prefixText);
-    // Audit T2-6: an IPv6 range that overlaps `::ffff:0:0/96` is matched by IPv4 clients too (`::ffff:0:0/96` itself is a /96, long enough for the width rule,
-    // yet admits every IPv4 address) - write the IPv4 form of what is meant.
-    if (type === 'ipv6' && overlapsMapped(address, prefix)) {
-      throw new Error(`PLATFORM_ALLOWED_IPS: "${entry}" is an IPv4-mapped IPv6 range (it would match IPv4 clients) - write the IPv4 form, for example 203.0.113.0/24`);
-    }
     const minimum = minPrefixFor(address, prefix, type);
     if (prefix < minimum) {
       throw new Error(
         `PLATFORM_ALLOWED_IPS: "${entry}" is too wide (a public range must be /${MIN_PUBLIC_PREFIX.ipv4} or longer for IPv4 and /${MIN_PUBLIC_PREFIX.ipv6} or longer for IPv6; a private or loopback block may be listed at its own width)`
       );
+    }
+    // Audit T2-6: an IPv6 range that overlaps `::ffff:0:0/96` is matched by IPv4 clients too (`::ffff:0:0/96` itself is a /96, long enough for the width rule,
+    // yet admits every IPv4 address) - write the IPv4 form of what is meant. The width rule runs first, so `::/0` is "too wide".
+    if (type === 'ipv6' && overlapsMapped(address, prefix)) {
+      throw new Error(`PLATFORM_ALLOWED_IPS: "${entry}" is an IPv4-mapped IPv6 range (it would match IPv4 clients) - write the IPv4 form, for example 203.0.113.0/24`);
     }
     list.addSubnet(address, prefix, type);
   }
