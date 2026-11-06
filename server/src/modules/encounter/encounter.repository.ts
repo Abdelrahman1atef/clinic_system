@@ -231,8 +231,13 @@ export const nextEncounterNumber = async (organization_id: string): Promise<stri
   return `${ENCOUNTER_NUMBER_PREFIX}${String(value).padStart(ENCOUNTER_NUMBER_WIDTH, '0')}`;
 };
 
+/**
+ * Audit G12: `last_visit_date` only moves forward. Reopening an older visit and completing it again used to overwrite a newer date with the older
+ * one (the last visit then read wrong in the patient search and the segments' `last_visit_date` filters); the write now applies only while the
+ * stored date is empty or older - one conditional statement, so two completions at once cannot move it back either.
+ */
 export const setPatientLastVisit = (patient_id: string, date: Date) =>
-  prisma.patient.update({ where: { id: patient_id }, data: { last_visit_date: date } });
+  prisma.patient.updateMany({ where: { id: patient_id, OR: [{ last_visit_date: null }, { last_visit_date: { lt: date } }] }, data: { last_visit_date: date } });
 
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
