@@ -21,7 +21,7 @@ import { placeholderValues, placeholdersOf, renderMessage, type NameParts, type 
 import { recipientFor, type Recipient } from './message.recipient';
 import { enqueueQuietly } from './message.queue';
 import {
-  DEFAULT_TAKE, MESSAGE_ENTITY_TYPE, PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS, SKIP, USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS,
+  DEFAULT_TAKE, FAIL, MESSAGE_ENTITY_TYPE, PATIENT_RATE_LIMIT, PATIENT_RATE_WINDOW_SECONDS, SKIP, USER_RATE_LIMIT, USER_RATE_WINDOW_SECONDS,
   patientRateKey, userRateKey,
 } from './message.constants';
 import { runAsOrganization } from '../../shared/request-context';
@@ -620,6 +620,7 @@ export interface AutomaticInput {
 export type AutomaticResult =
   | { status: 'queued'; message_id: string; channel: MessageChannel }
   | { status: 'skipped'; message_id: string; reason: string }
+  | { status: 'failed'; message_id: string; reason: string }
   | { status: 'duplicate' }
   | { status: 'ignored'; reason: 'patient_not_found' | 'patient_inactive' | 'no_channel' };
 
@@ -633,8 +634,11 @@ export const existingDedupKeys = (keys: readonly string[]): Promise<Set<string>>
 export const failedAutomaticByBranch = (organization_id: string, from: Date, to: Date): Promise<Map<string, number>> =>
   messageRepository.countFailedAutomaticByBranch(organization_id, from, to);
 
-/** Rule 17: when no channel works, the most telling reason — opted out, then no recipient, then no template. */
-const SKIP_PRIORITY = [SKIP.plan_limit, SKIP.opted_out, SKIP.no_recipient, SKIP.no_template] as const;
+/**
+ * Rule 17: when no channel works, the most telling reason — plan limit, opted out, a number or address that is on file but unusable (§21 Comm-2: that
+ * one is a FAILURE, audit T2-5), no recipient at all, then no template.
+ */
+const SKIP_PRIORITY = [SKIP.plan_limit, SKIP.opted_out, FAIL.invalid_recipient, SKIP.no_recipient, SKIP.no_template] as const;
 
 const insertAutomatic = async (data: Parameters<typeof messageRepository.create>[0]) => {
   try {
@@ -683,7 +687,8 @@ const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), o
     }
     const recipient = recipientFor(channel, patient, patient.branch.country);
     if (!recipient.valid) {
-      reasons.add(SKIP.no_recipient);
+      // MVP §21 Comm-2 (audit T2-5): a number or address on file that cannot be used is a failure the clinic should fix; none on file is a skip.
+      reasons.add(recipient.raw ? FAIL.invalid_recipient : SKIP.no_recipient);
       continue;
     }
     const template = await templateService.findDefault(input.organization_id, input.template_type, channel, language);
@@ -728,6 +733,24 @@ const queueAutomaticIn = async (input: AutomaticInput, now: Date = new Date(), o
 
   if (!firstAvailable) return { status: 'ignored', reason: 'no_channel' };
   const reason = SKIP_PRIORITY.find((r) => reasons.has(r)) as string;
+  if (reason === FAIL.invalid_recipient) {
+    // Nothing left the clinic and nothing transient can fix it: stored `failed` (no attempts, never retried, never counted in the allowance),
+    // so the daily failed summary names it and staff see why; a resend works once the number is corrected.
+    const failed = await insertAutomatic({
+      ...base,
+      template_id: null,
+      channel: firstAvailable,
+      recipient: '',
+      subject: null,
+      body: '',
+      status: 'failed',
+      failed_at: now,
+      error_message: reason,
+      language,
+    });
+    if (!failed) return { status: 'duplicate' };
+    return { status: 'failed', message_id: failed.id, reason };
+  }
   const row = await insertAutomatic({
     ...base,
     template_id: null,
