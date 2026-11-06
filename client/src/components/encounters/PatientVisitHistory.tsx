@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { History, ImagePlus } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
+import { VisitSummaryLine } from './VisitSummaryLine';
 import { usePermissions } from '../../hooks/usePermissions';
 import { hubPath } from '../patients/hub/hubTabs';
 import { DocumentUploadDialog } from '../documents/DocumentUploadDialog';
@@ -69,7 +70,7 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
     setRows(null);
     setFailed(false);
     encountersApi
-      .list({ patient_id: patientId, take: PAGE })
+      .list({ patient_id: patientId, take: PAGE, summary: true })
       .then((res) => {
         if (cancelled) return;
         setRows(res.items);
@@ -91,7 +92,7 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
     if (!rows) return;
     setLoadingMore(true);
     try {
-      const res = await encountersApi.list({ patient_id: patientId, skip: rows.length, take: PAGE });
+      const res = await encountersApi.list({ patient_id: patientId, skip: rows.length, take: PAGE, summary: true });
       setRows([...rows, ...res.items.filter((item) => !rows.some((row) => row.id === item.id))]);
       setTotal(res.total);
     } catch {
@@ -138,6 +139,8 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
                   <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
                   <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
                   <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} reason={(item as { reopen_reason?: string | null }).reopen_reason} />
+                  {/* this visit's own summary is the page itself (and its saved values change under it), so the line is for the other visits */}
+                  {item.id !== currentId && <VisitSummaryLine summary={item.summary} className="basis-full text-sm" />}
                 </Link>
                 {canUpload && item.status !== 'cancelled' && (
                   <FileTrigger
