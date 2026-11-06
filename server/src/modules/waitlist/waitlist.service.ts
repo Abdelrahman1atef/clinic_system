@@ -31,7 +31,9 @@ export const addToWaitlist = async (body: Record<string, unknown>, actor: Actor)
 export const listWaitlist = async (actor: Actor, branch_id?: string, status?: WaitlistStatus) => {
   // Tenant isolation before the expiry write: another organisation's branch is a 404.
   const branch = await branchInScope(branch_id, actor);
-  await waitlistRepository.expirePast(branch, parseDate(nowInZone('UTC').date));
+  // Audit G12: an entry expires when its preferred date is before the CLINIC's today (a clinic east of UTC lost the morning's entries a day early).
+  const timezone = (await waitlistRepository.findOrganizationTimezone(actor.organization_id))?.timezone ?? 'UTC';
+  await waitlistRepository.expirePast(branch, parseDate(nowInZone(timezone).date));
   return waitlistRepository.findMany(branch, actor.organization_id, status);
 };
 

@@ -336,6 +336,22 @@ describe('pricing agreement (057)', () => {
       expect(invoice.items.filter((i) => i.line_kind === 'procedure').map((i) => i.description)).toEqual(['Filling']);
     });
 
+    it('v1.63.8 (§12 rule 44): a procedure of a fixed-price plan is never locked, even once the plan is billed and issued - its money is on the agreement line, not on the procedure', async () => {
+      const patientId = await newPatient();
+      const plan = await presentedPlan(patientId);
+      await accept(plan.id, { pricing_mode: 'fixed_plan', billing_schedule: 'full', agreed_total: '3000' });
+      const apt = await createAppointment(ctx, { status: 'checked_in', patientId, startTime: nextStart() });
+      const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Crown visit' });
+      const crown = await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { service_id: serviceId, name: 'Crown', unit_price: 350, planned_procedure_id: plan.items[0] });
+      const whole = await bill(plan.id, { scope: 'plan' });
+      expect(whole.status).toBe(201);
+      expect((await send('post', ctx.accountant.token, `invoices/${whole.body.data.id}/issue`)).status).toBe(200);
+      const read = (await send('get', ctx.doctor.token, `encounters/${visit.id}/billing`)).body.data;
+      expect(read.rows[crown.body.data.id]).toMatchObject({ covered_by_agreement: true, locked: false, locked_invoice: null });
+      expect((await send('put', ctx.doctor.token, `procedures/${crown.body.data.id}`, { unit_price: 360 })).status).toBe(200);
+      expect((await send('put', ctx.doctor.token, `procedures/${crown.body.data.id}`, { status: 'cancelled' })).status).toBe(200);
+    });
+
     it('the visit billing read marks the covered crown (walk D4): covered by the agreement, never counted as unbilled', async () => {
       const patientId = await newPatient();
       const plan = await presentedPlan(patientId);

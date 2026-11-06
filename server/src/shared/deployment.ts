@@ -18,9 +18,24 @@ export const isLocalDatabaseUrl = (url: string | undefined): boolean => {
   }
 };
 
-/** The destructive tools' second guard: exits unless `DATABASE_URL` is local (see `isLocalDatabaseUrl`). */
+/**
+ * The databases a development tool's clients connect to: the application client (`DATABASE_URL`) and the audited bypass client
+ * (`DATABASE_BYPASS_URL`, which the dev data tools write through; without one it falls back to `DATABASE_URL`).
+ */
+export const connectedDatabaseUrls = (config: { DATABASE_URL?: string; DATABASE_BYPASS_URL?: string } = env): (string | undefined)[] => [
+  config.DATABASE_URL,
+  config.DATABASE_BYPASS_URL ?? config.DATABASE_URL,
+];
+
+/** True when every database the tool's clients reach is on this machine (a local application URL beside a remote bypass URL is not). */
+export const allDatabasesLocal = (config: { DATABASE_URL?: string; DATABASE_BYPASS_URL?: string } = env): boolean => connectedDatabaseUrls(config).every(isLocalDatabaseUrl);
+
+/**
+ * The destructive and data-writing development tools' second guard: exits unless EVERY database they connect to is local (see
+ * `isLocalDatabaseUrl`) - the bypass client too, since the tools write through it. The report-demo seed ran on staging before this guard (audit tooling item).
+ */
 export const assertLocalDatabase = (commandName: string): void => {
-  if (isLocalDatabaseUrl(env.DATABASE_URL)) return;
+  if (allDatabasesLocal()) return;
   logger.error('Command refused: the database is not on this machine', { command: commandName });
   process.exit(1);
 };

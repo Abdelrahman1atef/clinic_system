@@ -272,6 +272,13 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe', patient_amount: '1.00' }) },
   // 063: credit what remains and reissue - Invoices Update and Invoices Create together (the fixture invoice is a draft, so an allowed role gets a 409, never a 403).
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-and-reissue`, permission: ['invoices:update', 'invoices:create'], body: () => ({ reason: 'matrix probe' }) },
+  // v1.63.8 (§12 rule 44): the return request - asking is Invoices Request return, the queue and the decisions Invoices Update (unknown ids: an allowed role gets a 404, never a 403).
+  { method: 'post', path: () => '/api/v1/procedures/00000000-0000-4000-8000-000000000000/return-requests', permission: 'invoices:request_return', body: () => ({ reason: 'matrix probe', kind: 'whole' }) },
+  { method: 'get', path: () => '/api/v1/return-requests', permission: 'invoices:update' },
+  { method: 'get', path: () => '/api/v1/return-requests/mine', permission: 'invoices:request_return' },
+  { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/approve', permission: 'invoices:update', body: () => ({}) },
+  { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/decline', permission: 'invoices:update', body: () => ({ reason: 'matrix probe' }) },
+  { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:request_return', body: () => ({}) },
   // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
   { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },
   { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'income:read' },
@@ -902,6 +909,11 @@ describe('spec §20 permission matrix', () => {
       'all', 'all', 'own', null, null, null,
     ]);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'invoices' && p.action === 'send')?.qualifiers).toEqual(['own']);
+    // v1.63.8 (§20, §12 rule 44): asking for a billed service to be taken back - Owner, Admin, Accountant and Receptionist all, the Doctor (a) the visits they provide; never the Assistant.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === 'invoices' && g.action === 'request_return')?.scope ?? null)).toEqual([
+      'all', 'all', 'own', null, 'all', 'all',
+    ]);
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'invoices' && p.action === 'request_return')?.qualifiers).toEqual(['own']);
     // 040 (§20 v1.36): text suggestions — every role reads (and keeps its own), Owner and Admin maintain the clinic's.
     expect(SYSTEM_ROLE_SLUGS.every((slug) => grants(slug).has('text_suggestions:read'))).toBe(true);
     expect(SYSTEM_ROLE_SLUGS.filter((slug) => grants(slug).has('text_suggestions:write'))).toEqual(['owner', 'admin']);
