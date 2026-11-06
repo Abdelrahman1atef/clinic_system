@@ -24,6 +24,7 @@
     "clear-data": "tsx scripts/clear-patient-records.ts",
     "openapi": "tsx scripts/openapi.ts",
     "openapi:check": "tsx scripts/openapi.ts --check",
+    "load-test": "tsx scripts/load-test.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {

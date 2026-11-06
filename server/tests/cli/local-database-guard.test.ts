@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { allDatabasesLocal, connectedDatabaseUrls, isLocalDatabaseUrl } from '../../src/shared/deployment';
+import { env } from '../../src/config/env';
+import { allDatabasesLocal, assertLocalDatabase, connectedDatabaseUrls, isLocalDatabaseUrl } from '../../src/shared/deployment';
 
 /** Finish plan B3 (audit C1-15): the tool that truncates every clinic's records runs only against a database on this machine. */
 describe('isLocalDatabaseUrl', () => {
@@ -55,6 +56,51 @@ describe('every database a development tool connects to', () => {
     expect(allDatabasesLocal({ DATABASE_URL: local, DATABASE_BYPASS_URL: staging })).toBe(false);
     expect(allDatabasesLocal({ DATABASE_URL: staging })).toBe(false);
     expect(allDatabasesLocal({})).toBe(false);
+  });
+});
+
+/**
+ * The guard itself, not only its pieces: assertLocalDatabase exits the process unless EVERY database the tool's clients reach is local. A local application
+ * URL beside a remote bypass URL (the one the dev data tools write through) must exit - checking only DATABASE_URL, the old behaviour, lets it through.
+ */
+describe('assertLocalDatabase', () => {
+  const local = 'postgresql://postgres:pw@localhost:5433/clinic_system';
+  const staging = 'postgresql://clinic:pw@db.staging.example.com:5432/clinic';
+  const config = env as { DATABASE_URL: string; DATABASE_BYPASS_URL?: string };
+  const saved = { app: config.DATABASE_URL, bypass: config.DATABASE_BYPASS_URL };
+  let exit: jest.SpyInstance;
+
+  beforeEach(() => {
+    exit = jest.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+  });
+  afterEach(() => {
+    exit.mockRestore();
+    config.DATABASE_URL = saved.app;
+    config.DATABASE_BYPASS_URL = saved.bypass;
+  });
+
+  const run = (app: string, bypass: string | undefined): void => {
+    config.DATABASE_URL = app;
+    config.DATABASE_BYPASS_URL = bypass;
+    assertLocalDatabase('test-command');
+  };
+
+  it('exits with code 1 when the bypass URL is remote beside a local application URL', () => {
+    expect(() => run(local, staging)).toThrow('exit 1');
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it('exits with code 1 when the application URL is remote', () => {
+    expect(() => run(staging, undefined)).toThrow('exit 1');
+    expect(() => run(staging, local)).toThrow('exit 1');
+  });
+
+  it('does not exit when every database is local, with or without a bypass URL', () => {
+    expect(() => run(local, undefined)).not.toThrow();
+    expect(() => run(local, 'postgresql://postgres:pw@127.0.0.1:5434/clinic_system_dev')).not.toThrow();
+    expect(exit).not.toHaveBeenCalled();
   });
 });
 
