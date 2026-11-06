@@ -19,7 +19,7 @@ vi.mock('@react-pdf/renderer', () => {
   };
 });
 
-import { TICKET_WIDTH, TicketReport, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
+import { TICKET_WIDTH, TicketReport, isStacked, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
 import type { PaymentTicket } from '../../api/payments';
 import { switchLanguage, t } from '../setup';
 
@@ -110,6 +110,59 @@ describe('TicketReport', () => {
       expect(doc).toContain(TITLE);
       expect(doc).toContain(NOT_TAX);
     }
+  });
+
+  it('an Arabic row is the mirror of an English one: the same spread, label and value swapped to the opposite edges (the first Arabic print bunched them on one edge)', async () => {
+    /** Every row's container style, and the text alignments of its two texts, in order of appearance. */
+    const rowsOf = (rtl: boolean, language: string) => {
+      const tree = TicketReport({ ticket: full(), organization: null, qr: qrPath, rtl, language, t }) as unknown as { props: unknown };
+      const rows: Array<{ container: Record<string, unknown>; label: string; value: string }> = [];
+      const walk = (node: unknown) => {
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (!node || typeof node !== 'object') return;
+        const props = (node as { props?: { style?: unknown; children?: unknown } }).props;
+        if (!props) return;
+        const children = Array.isArray(props.children) ? props.children : [props.children];
+        const texts = children.filter((c): c is { props: { style: unknown } } => !!c && typeof c === 'object' && 'props' in c);
+        const style = props.style as Record<string, unknown> | undefined;
+        if (style && style.justifyContent === 'space-between' && texts.length === 2) {
+          const align = (c: { props: { style: unknown } }) => (([] as Array<Record<string, unknown>>).concat(c.props.style as never).find((x) => x.textAlign) ?? {}).textAlign as string;
+          rows.push({ container: style, label: align(texts[0]), value: align(texts[1]) });
+        }
+        walk(props.children);
+      };
+      walk(tree);
+      return rows;
+    };
+    await switchLanguage('en');
+    const en = rowsOf(false, 'en');
+    await switchLanguage('ar');
+    const ar = rowsOf(true, 'ar');
+    expect(en.length).toBeGreaterThan(8);
+    expect(ar).toHaveLength(en.length);
+    for (let i = 0; i < en.length; i += 1) {
+      // both spread to the edges inside a left-to-right container (react-pdf ignores space-between and flexGrow under rtl)
+      expect(en[i].container).toMatchObject({ justifyContent: 'space-between', direction: 'ltr', flexDirection: 'row' });
+      expect(ar[i].container).toMatchObject({ justifyContent: 'space-between', direction: 'ltr', flexDirection: 'row-reverse' });
+      // the label is at the start edge of its language and the value at the other
+      expect([en[i].label, en[i].value]).toEqual(['left', 'right']);
+      expect([ar[i].label, ar[i].value]).toEqual(['right', 'left']);
+    }
+  });
+
+  it('a long label and value print on two lines, each the full width, instead of squeezing the label', () => {
+    const long = full({
+      breakdown: {
+        total: '230.00', discount: null, patient_share: '115.00', insurer: null,
+        file_discount: { pct: '5.00', company: { name: 'Gulf Cooperative Medical Insurance and Health Services Company', name_ar: null } },
+      },
+    });
+    const line = ticketBlocks(long, { language: 'en', t }).flatMap((b) => b.lines).find((l) => l.label.includes('Gulf Cooperative'));
+    expect(line).toBeDefined();
+    expect(isStacked(line!)).toBe(true);
+    expect(isStacked({ label: 'Doctor', value: 'Khaled Harbi' })).toBe(false);
+    // a stacked row is taller than a one-line row in the height estimate
+    expect(ticketHeight(long)).toBeGreaterThan(ticketHeight(full({ breakdown: { ...long.breakdown, file_discount: { pct: '5.00', company: null } } })));
   });
 
   it('a refund is titled Refund receipt, still not a tax invoice, and shows the amount as money returned', () => {
