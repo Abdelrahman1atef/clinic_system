@@ -33,6 +33,13 @@ const SENSITIVE_KEY = new RegExp(
 );
 
 /**
+ * A bare `name` is a harmless key on its own (a service's, a clinic's, a role's) but a person's name when it sits inside an object that names a person
+ * (`{ patient: { name } }`, `{ guardian: { name } }`) - found by SEC-11's real-SDK test: the nested patient's name reached the error tracker. Matched against the
+ * key of the object that holds it, in any case, as a whole word or a `_`-joined part.
+ */
+const PERSON_OBJECT_KEY = /(^|_)(patient|person|user|member|guardian|contact|staff|doctor|provider|owner|customer|client|beneficiary|insured|giver|consenter|registrant|attendee|requester|recorder|receiver)s?($|_)/i;
+
+/**
  * Keys whose values are identifiers or line metadata, never personal values: not value-scanned, so an all-digit job id
  * or revision is never mistaken for a phone number (a key that names a personal attribute is still masked above).
  */
@@ -86,19 +93,20 @@ export const maskValues = (value: string): string => {
   return out;
 };
 
-const redactValue = (value: unknown, seen: Set<unknown>, max: number = MAX_STRING): unknown => {
+const redactValue = (value: unknown, seen: Set<unknown>, max: number = MAX_STRING, holder = ''): unknown => {
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') return truncate(maskValues(value), max);
   if (typeof value !== 'object') return value;
   if (seen.has(value)) return '[circular]';
   seen.add(value);
 
-  if (Array.isArray(value)) return value.map((item) => redactValue(item, seen));
+  // an array of people (`patients: [{ name }]`) is held by the same key as one person
+  if (Array.isArray(value)) return value.map((item) => redactValue(item, seen, max, holder));
   if (value instanceof Date) return value;
 
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    if (SENSITIVE_KEY.test(key)) {
+    if (SENSITIVE_KEY.test(key) || (key.toLowerCase() === 'name' && PERSON_OBJECT_KEY.test(holder))) {
       out[key] = REDACTED;
       continue;
     }
@@ -110,7 +118,7 @@ const redactValue = (value: unknown, seen: Set<unknown>, max: number = MAX_STRIN
       out[key] = truncate(val);
       continue;
     }
-    out[key] = redactValue(val, seen, key === 'stack' ? MAX_STACK : MAX_STRING);
+    out[key] = redactValue(val, seen, key === 'stack' ? MAX_STACK : MAX_STRING, key);
   }
   return out;
 };
