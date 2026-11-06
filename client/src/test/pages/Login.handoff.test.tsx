@@ -11,7 +11,7 @@ import { switchLanguage } from '../setup';
 
 vi.mock('../../api/auth', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/auth')>();
-  return { ...original, login: vi.fn(), verifyFactor: vi.fn(), redeemHandoff: vi.fn(), followHandoff: vi.fn() };
+  return { ...original, login: vi.fn(), verifyFactor: vi.fn(), redeemHandoff: vi.fn(), peekHandoff: vi.fn(), followHandoff: vi.fn() };
 });
 vi.mock('../../api/public', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/public')>();
@@ -63,12 +63,17 @@ describe('<AuthHandoff>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(authApi.redeemHandoff).mockReset();
+    vi.mocked(authApi.peekHandoff).mockReset();
   });
 
-  it('redeems the code from the address fragment once and clears it', async () => {
+  // todo-later 652: the code is read from the fragment (and the fragment cleared), looked at without being spent, and redeemed once on Continue
+  it('redeems the code from the address fragment once, on Continue, and clears it', async () => {
     window.history.replaceState(null, '', '/auth/handoff#code=abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG');
+    vi.mocked(authApi.peekHandoff).mockResolvedValue({ name: 'Admin User', name_ar: null, email: adminUser.email });
     vi.mocked(authApi.redeemHandoff).mockResolvedValue({ user: adminUser, support: null });
     renderAnonymous(<AuthHandoff />, '/auth/handoff');
+    expect(authApi.redeemHandoff).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(authApi.redeemHandoff).toHaveBeenCalledWith('abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG'));
     expect(authApi.redeemHandoff).toHaveBeenCalledTimes(1);
     expect(window.location.hash).toBe('');
@@ -76,8 +81,9 @@ describe('<AuthHandoff>', () => {
 
   it('explains an expired or used link', async () => {
     window.history.replaceState(null, '', '/auth/handoff#code=used');
-    vi.mocked(authApi.redeemHandoff).mockRejectedValue(makeApiError(401, 'Invalid'));
+    vi.mocked(authApi.peekHandoff).mockRejectedValue(makeApiError(401, 'Invalid'));
     renderAnonymous(<AuthHandoff />, '/auth/handoff');
     expect(await screen.findByText(/expired or was already used/)).toBeInTheDocument();
+    expect(authApi.redeemHandoff).not.toHaveBeenCalled();
   });
 });

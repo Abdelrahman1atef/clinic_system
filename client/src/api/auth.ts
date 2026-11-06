@@ -168,6 +168,10 @@ export const confirmFactorSetup = async (challengeToken: string, code: string): 
 export const redeemHandoff = async (code: string): Promise<LoginResult> =>
   openSession((await api.post<SessionPayload>('/auth/handoff/redeem', { code }, { headers: { 'X-Requested-With': 'clinic-web' } })).data);
 
+/** `POST /auth/handoff/peek` (todo-later 652): who the code would sign in on this address - nothing is spent, no session opens. */
+export const peekHandoff = async (code: string): Promise<{ name: string; name_ar: string | null; email: string }> =>
+  (await api.post<{ name: string; name_ar: string | null; email: string }>('/auth/handoff/peek', { code }, { headers: { 'X-Requested-With': 'clinic-web' } })).data;
+
 /** 026 (R1/R4): reads the session from the `clinic_rt` cookie — called once on load and by the proactive timer.
  * Under the refresh lock (final walk 2026-10-23), like every other refresh: concurrent restores rotate one at a time. */
 export const refresh = async (): Promise<LoginResult> =>

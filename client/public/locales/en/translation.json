@@ -6301,6 +6301,10 @@
   "handoff": {
     "title": "Signing you in",
     "signing_in": "Taking you to your clinic…",
+    "checking": "Checking the sign-in link…",
+    "confirm": "You are about to sign in to this clinic as {{name}} ({{email}}).",
+    "continue": "Continue",
+    "not_you": "Not you? Back to sign-in",
     "invalid": "This sign-in link has expired or was already used. Please sign in again."
   },
   "address": {
