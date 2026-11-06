@@ -69,24 +69,26 @@ describe('export plumbing (062 tranche 1)', () => {
       expect(row).toBeTruthy();
     });
 
-    it('records the print of a cash count slip under the count it names, for a Cash Counts Read holder; a doctor holds neither grant', async () => {
+    it('records the print of a cash count slip under the count it names, for a Cash Counts Read holder; the cash summary needs Payments Read, which a doctor lacks', async () => {
       const count = '7a1d2c3b-0000-4000-8000-0000000000c1';
       expect((await send(ownerToken, { kind: 'cash_count_slip', subject_id: count, format: 'pdf' })).status).toBe(204);
       const row = await waitForAudit({ action: 'print', entity_type: 'report', entity_id: count });
       expect(row.description).toContain('cash_count_slip');
       const doctor = await createUserWithRoles(app, ctx, ['doctor']);
       expect((await send(doctor.token, { kind: 'cash_summary', format: 'pdf' })).status).toBe(403);
-      expect((await send(doctor.token, { kind: 'cash_count_slip', format: 'pdf' })).status).toBe(403);
+      expect((await send(doctor.token, { kind: 'collections_slip', format: 'pdf' })).status).toBe(403);
+      const assistant = await createUserWithRoles(app, ctx, ['assistant']);
+      expect((await send(assistant.token, { kind: 'cash_summary', format: 'pdf' })).status).toBe(403);
     });
 
     it('the money documents print as a PDF only and a patient is optional but must be an id when given', async () => {
-      expect((await send(ownerToken, { kind: 'cash_summary', format: 'png' })).status).toBe(422);
-      expect((await send(ownerToken, { kind: 'collections_slip', format: 'pdf', patient_id: 'not-an-id' })).status).toBe(422);
+      expect((await send(ownerToken, { kind: 'cash_summary', format: 'png' })).status).toBe(400);
+      expect((await send(ownerToken, { kind: 'collections_slip', format: 'pdf', patient_id: 'not-an-id' })).status).toBe(400);
     });
 
     it('records the 3D model as a GLB of a patient, and a patient is required', async () => {
       expect((await send(ownerToken, { kind: 'perio_model', patient_id: patientId, format: 'glb' })).status).toBe(204);
-      expect((await send(ownerToken, { kind: 'perio_model', format: 'glb' })).status).toBe(422);
+      expect((await send(ownerToken, { kind: 'perio_model', format: 'glb' })).status).toBe(400);
     });
 
     it('a business report is unchanged: it names its tab and prints as a PDF', async () => {
