@@ -65,10 +65,10 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 
 ## Final walk 2026-10-23 — open findings (`docs/walks/final-walk.md` §6)
 
-- [ ] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio
+- [x] **F-004 (spec gap, decide)** — the cohort export (US-OWN-05, §10 X2) ignores the data set: build the chart / perio *(done in `9c5d5784` + `386a579e` (merge `08a4ba90`): the export carries chart, perio and stability content; not walked in a browser; checked 2026-11-06)*
       content, or narrow the spec.
-- [ ] **F-005 (spec gap)** — microbiology samples cannot be edited or deleted in the UI (§10 P23; the API can).
-- [ ] **Client bundle at 266.9 / 267 KB (decide)** — after 039 + 040 the first download is 0.1 KB under the budget
+- [x] **F-005 (spec gap)** — microbiology samples cannot be edited or deleted in the UI (§10 P23; the API can). *(done in `be36c935` (merge `08a4ba90`); checked 2026-11-06)*
+- [x] **Client bundle at 266.9 / 267 KB (decide)** — after 039 + 040 the first download is 0.1 KB under the budget *(done in `4c2ed619` (lazy routes); the first download is 253.0 / 267 KB on 2026-11-06; checked 2026-11-06)*
       (`client/scripts/check-bundle-size.mjs`). Either raise the budget (e.g. 275 KB) or have the next client feature move
       something out of the main chunk first (the dashboard / Today card code is the largest recent growth).
 - [ ] **Clinic currency after invoicing (decide)** — the currency is now chosen in Billing settings (MVP v1.37 §12 rule 34) but
@@ -107,7 +107,7 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
   Choose: show such visits as *unbilled work* in *Visits to invoice* (recommended first step) and/or create a
   supplementary draft (needs a spec rule and an index change). — *Answered 2026-10-28 (decision D3b): a supplementary
   draft (MVP v1.50 §12 rule 39, one draft per visit), built by 052 on `052-bill-handoff` — see the 052 block below.*
-- [ ] **Three-decimal currencies** (KWD, BHD, OMR, JOD): money is two-decimal everywhere — confirm the pilot countries
+- [x] **Three-decimal currencies** (KWD, BHD, OMR, JOD): money is two-decimal everywhere — confirm the pilot countries *(done by feature 045 (`cca6cc4f`, `server/src/shared/currency-units.ts`, migration `20261027100000_money_three_decimals`): money is in the currency's own digits; checked 2026-11-06)*
   or plan the change.
 - [ ] **Behaviour changes to tell staff**: Admins can no longer edit Owners; doctors and assistants see the whole patient
   on the hub (other providers' visits listed, not opened); Accountants lose appointments on the hub; a payment for the
@@ -606,7 +606,7 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
       `PLATFORM_ALLOWED_IPS` refuses an outside address at Caddy and the API; certificates on the app, admin and public hosts.
 
 ### Left out of 043 (engineering, small)
-- [ ] The import preview's English "Procedure on tooth N" text and the perio furcation error name the stored tooth number;
+- [x] The import preview's English "Procedure on tooth N" text and the perio furcation error name the stored tooth number; *(done in `e19e092b` (both notations in the import preview and the furcation error; medical notes on the appointment dialog); checked 2026-11-06)*
       medical notes are not on the appointment dialog's alert line.
 
 ## 037 front desk follow-ups (owner — the tester's notes, decisions D1–D6 of 2026-10-22)
@@ -739,9 +739,9 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   consider a shorter discovery interval or keeping job containers a minute before removal if their lines matter.
 - [ ] Loki / Grafana lines with their own JSON `service` field (`cluster`, `http`) are labelled with it — consider
   keeping the compose service name for non-application containers in `deploy/observability/alloy.alloy`.
-- [ ] `message.dispatch.failed`'s `channel` field is `'unknown'` — the send job only carries the message id; fix
+- [x] `message.dispatch.failed`'s `channel` field is `'unknown'` — the send job only carries the message id; fix *(done in `5f6b6532` (`channelOfMessage`, `message.queue.ts`); checked 2026-11-06)*
   needs a small repository read in `message.queue.ts`'s failed handler.
-- [ ] `timedCall('s3', …)` logs a normal "not found" read (`open()` returning `null`) as `outcome: 'error'` — consider
+- [x] `timedCall('s3', …)` logs a normal "not found" read (`open()` returning `null`) as `outcome: 'error'` — consider *(done in `5f6b6532` (`storage.ts`: a not-found read is an ok call); checked 2026-11-06)*
   suppressing that case so it does not count towards `obs-dependency-failing`.
 
 ## 030 dark mode follow-ups
@@ -753,7 +753,7 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 
 ## Audit C2 follow-ups (2026-11-02)
 
-- [ ] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow.
+- [x] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow. *(done in merge `7fe220f6` (C2b): `PerioSite.bleeding` is nullable, `bleedingRecordedSites` in `perio-assessment.ts`; checked 2026-11-06)*
 - [ ] Owner walk of C2: complete an appointment without a visit as Owner (reason) and as reception (refused); reopen a visit with a reason; photograph a patient whose consent was refused; check an Arabic and an English visit print for the tooth notation line.
 
 ## Operator console - not built (audit T2-1, 2026-11-05)
