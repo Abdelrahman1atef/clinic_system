@@ -102,6 +102,9 @@ export const findProcedureForLink = (id: string, organization_id: string) =>
 export const updateProcedureLink = (tx: Tx, id: string, data: { planned_procedure_id: string; treatment_plan_id: string }) =>
   tx.procedure.update({ where: { id }, data });
 
+/** v1.63.8 (spec §12 rule 44): the state billing's guard needs before a procedure is relinked to a plan item (the second writer of a procedure's plan link). */
+export const findProcedureForGuard = (tx: Tx, id: string) => tx.procedure.findUnique({ where: { id }, select: { id: true, planned_procedure_id: true, status: true } });
+
 /** 011 US4 (T046) — light projection for the patient timeline (no phases/items). */
 export const findPlansForTimeline = (patient_id: string, organization_id: string, page: TimelinePage) =>
   prisma.treatmentPlan.findMany({

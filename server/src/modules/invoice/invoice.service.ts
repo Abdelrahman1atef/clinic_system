@@ -2384,5 +2384,3 @@ export const planInvoices = async (planId: string, actor: Actor, scope: Scope) =
   };
 };
 
-/** The issued invoice line that bills a procedure, if there is one (the credit-note suggestion of a cancelled procedure). */
-export const issuedLineOfProcedure = (procedureId: string) => repo.findIssuedLineOfProcedure(procedureId);

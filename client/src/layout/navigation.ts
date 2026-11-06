@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -64,6 +64,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
       // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
       { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'] },
+      // v1.63.8 (§12 rule 44): the return requests waiting for a credit note - Invoices Update (Owner, Admin, Accountant).
+      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'] },
     ],
   },
   {

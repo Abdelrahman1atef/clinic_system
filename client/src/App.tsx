@@ -69,6 +69,7 @@ const MyIncome = lazy(() => import('./pages/MyIncome'));
 // 050 (MVP v1.48 §12 rule 37): one person's collections of a day and the hand-over slip (Payments Read).
 const MyCollections = lazy(() => import('./pages/MyCollections'));
 const AdditionalCostApprovals = lazy(() => import('./pages/AdditionalCostApprovals'));
+const ProcedureReturns = lazy(() => import('./pages/ProcedureReturns'));
 // 025 (MVP v1.20 §15): the reports — Reports Read (Owner, Admin, Doctor own practice, Accountant money only).
 const Reports = lazy(() => import('./pages/Reports'));
 // 024 US1–US3: patient segments (Segmentation Read — Owner, Admin) — the list and the builder (new or saved).
@@ -218,6 +219,7 @@ export function AppRoutes() {
         <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read" fullScope><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
         {/* 058 (MVP v1.58 FR-007): the financial approval of additional costs - Owner, Accountant (Admin when a role grants it). */}
         <Route path="billing/approvals" element={<RequirePermission permission="additional_costs:approve"><LazyPage><AdditionalCostApprovals /></LazyPage></RequirePermission>} />
+        <Route path="billing/returns" element={<RequirePermission permission="invoices:update"><LazyPage><ProcedureReturns /></LazyPage></RequirePermission>} />
         <Route path="billing/collections" element={<RequirePermission permission="payments:read"><LazyPage><MyCollections /></LazyPage></RequirePermission>} />
         <Route path="billing/income" element={<RequirePermission permission="income:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
         <Route path="marketing/segments" element={<RequirePermission permission="segmentation:read"><LazyPage><Segments /></LazyPage></RequirePermission>} />
