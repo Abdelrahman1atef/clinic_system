@@ -6715,7 +6715,7 @@ GET    /api/v1/platform/overview
 GET    /api/v1/platform/tenants                        # ?q&status&type&country&page&page_size (&format=csv)
 POST   /api/v1/platform/tenants                        # provisioning (rule P15), step-up
 GET    /api/v1/platform/tenants/:id
-# (*v1.63.17* - no `PATCH /platform/tenants/:id` (DOC-02, audit T2-1): a clinic's profile, country and plan label are edited by its Owner in the app (Organization Write); the console changes a clinic through provisioning, status moves, plan assignment and limits, and holds no `tenants:update` permission)
+# (*v1.63.17* - no `PATCH /platform/tenants/:id` (DOC-02, audit T2-1): the Owner edits the clinic's name (both languages), contact and tax details, licence number, currency, time zone, language and the other organisation settings in the app (Organization Write, `ORGANIZATION_UPDATABLE_FIELDS`); the plan changes only through the console's plan assignment; the organisation's type and country are set when the clinic is provisioned and nothing edits them afterwards, in the app or the console; the console holds no `tenants:update` permission)
 GET    /api/v1/platform/tenants/:id/status-history
 POST   /api/v1/platform/tenants/:id/suspend | /reactivate | /cancel   # { reason } — step-up
 GET    /api/v1/platform/tenants/:id/staff | /branches | /usage?from&to | /audit-logs
