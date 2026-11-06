@@ -305,6 +305,9 @@ export const undo = async (id: string, organization_id: string, actor: Actor): P
     if (touches.microbiology.has(p.id)) reasons.push('has_microbiology');
     if (touches.clinical_import.has(p.id)) reasons.push('has_clinical_import');
     if (touches.campaign.has(p.id)) reasons.push('has_campaign');
+    if (touches.derm.has(p.id)) reasons.push('has_derm');
+    if (touches.prescription.has(p.id)) reasons.push('has_prescriptions');
+    if (touches.follow_up_entitlement.has(p.id)) reasons.push('has_follow_up_entitlement');
     if (p.updated_at.getTime() - p.created_at.getTime() > EDIT_GRACE_MS) reasons.push('edited');
     if (reasons.length > 0) kept.push({ patient_id: p.id, patient_number: p.patient_number, name: `${p.first_name} ${p.last_name}`, reasons });
     else toRemove.push(p);

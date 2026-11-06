@@ -1,6 +1,7 @@
 import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { toothInBothNotations } from '../../shared/teeth';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import {
   SITE_CODES, attachmentLevel, cairoType, furcationEntrances, indexSets, recessionOf, summarize,
@@ -142,16 +143,16 @@ const assertDraft = (exam: { status: string }) => {
 };
 
 /** Research R2 — an active provider of the organisation. */
-const assertExaminer = async (examinerId: string, actor: Actor) => {
-  const user = await repo.findUser(examinerId, actor.organization_id);
+const assertExaminer = async (examinerId: string, actor: Actor, tx?: repo.Tx) => {
+  const user = await repo.findUser(examinerId, actor.organization_id, tx);
   if (!user || !user.is_provider || user.status !== 'active') {
     throw validationError([{ field: 'examiner_id', key: 'errors.perio_examiner_invalid' }]);
   }
 };
 
 /** Research R2 — the visit must be the same patient's and not cancelled (the documents' shape). */
-const assertEncounter = async (encounterId: string, patientId: string, actor: Actor) => {
-  const encounter = await repo.findEncounter(encounterId, actor.organization_id);
+const assertEncounter = async (encounterId: string, patientId: string, actor: Actor, tx?: repo.Tx) => {
+  const encounter = await repo.findEncounter(encounterId, actor.organization_id, tx);
   if (!encounter || encounter.patient_id !== patientId) {
     throw validationError([{ field: 'encounter_id', key: 'errors.encounter_patient_mismatch' }]);
   }
@@ -274,7 +275,11 @@ export const startExam = async (patientId: string, body: Record<string, unknown>
     return { tooth_number: i + FIRST_TOOTH, skipped: status === 'missing', implant: status === 'implant' };
   });
 
-  const examType = resolveExamType(data, { exam_type: 'initial', exam_type_label: null }) ?? { exam_type: 'initial' as PerioExamType, exam_type_label: null };
+  // Audit F-019 (MVP v1.61.5 section 10 P14): with no type given the exam follows from the earlier ones - the first is Initial, the one after an Initial is a
+  // Re-evaluation, any other follows as Maintenance. The clinician can still change it on the exam.
+  const earlier = await repo.findLatestCompletedType(patientId, actor.organization_id);
+  const defaultType: PerioExamType = earlier === null ? 'initial' : earlier === 'initial' ? 're_evaluation' : 'maintenance';
+  const examType = resolveExamType(data, { exam_type: defaultType, exam_type_label: null }) ?? { exam_type: defaultType, exam_type_label: null };
 
   const timezone = (await repo.findOrganizationTimezone(actor.organization_id))?.timezone ?? 'UTC';
   const exam = await repo.createWithReadings({
@@ -307,11 +312,11 @@ export const updateHeader = async (id: string, body: Record<string, unknown>, ac
       update.exam_type_label = typeChange.exam_type_label;
     }
     if (data.examiner_id) {
-      await assertExaminer(data.examiner_id, actor);
+      await assertExaminer(data.examiner_id, actor, tx);
       update.examiner_id = data.examiner_id;
     }
     if (data.encounter_id !== undefined) {
-      if (data.encounter_id) await assertEncounter(data.encounter_id, exam.patient_id, actor);
+      if (data.encounter_id) await assertEncounter(data.encounter_id, exam.patient_id, actor, tx);
       update.encounter_id = data.encounter_id;
     }
     if (data.notes !== undefined) update.notes = data.notes;
@@ -382,7 +387,7 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
     for (const entrance of ENTRANCES) {
       const grade = body.furcation?.[entrance];
       if (grade != null && (current.implant || !entrances.includes(entrance))) {
-        throw new AppError(400, 'errors.perio_furcation_entrance', undefined, { tooth: toothNumber, entrance });
+        throw new AppError(400, 'errors.perio_furcation_entrance', undefined, { tooth: toothInBothNotations(toothNumber), entrance });
       }
     }
 
@@ -437,7 +442,7 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
         site: code,
         probing_depth: 'probing_depth' in given ? (given.probing_depth ?? null) : (existing?.probing_depth ?? null),
         gingival_margin: 'gingival_margin' in given ? (given.gingival_margin ?? null) : (existing?.gingival_margin ?? null),
-        bleeding: 'bleeding' in given ? Boolean(given.bleeding) : (existing?.bleeding ?? false),
+        bleeding: 'bleeding' in given ? (given.bleeding ?? null) : (existing?.bleeding ?? null),
         suppuration: 'suppuration' in given ? Boolean(given.suppuration) : (existing?.suppuration ?? false),
         plaque: 'plaque' in given ? (given.plaque ?? null) : (existing?.plaque ?? null),
         plaque_index: 'plaque_index' in given ? (given.plaque_index ?? null) : (existing?.plaque_index ?? null),
@@ -449,7 +454,7 @@ export const saveTooth = async (examId: string, toothNumber: number, body: Tooth
         'probing_depth', 'gingival_margin', 'bleeding', 'suppuration', 'plaque', 'plaque_index', 'gingival_index', 'mpi', 'mbi',
       ] as const) {
         if (field in given) {
-          track(`sites.${code}.${field}`, existing ? existing[field] : field === 'bleeding' || field === 'suppuration' ? false : null, next[field]);
+          track(`sites.${code}.${field}`, existing ? existing[field] : field === 'suppuration' ? false : null, next[field]);
         }
       }
       sites.push(next);
@@ -517,9 +522,10 @@ const ageYearsAt = (dateOfBirth: Date | null, examDate: Date): number | null => 
 const resuggest = async (
   exam: repo.ExamRow,
   actor: Actor,
-  risk: { smoking: string | null; diabetes: string | null; hba1c: number | null; teeth_lost_perio: number | null; bone_loss_pct: number | null }
+  risk: { smoking: string | null; diabetes: string | null; hba1c: number | null; teeth_lost_perio: number | null; bone_loss_pct: number | null },
+  tx?: repo.Tx
 ): Promise<AssessResult> => {
-  const patient = await repo.findPatientDob(exam.patient_id, actor.organization_id);
+  const patient = await repo.findPatientDob(exam.patient_id, actor.organization_id, tx);
   const options: AssessOptions = {
     ageYears: ageYearsAt(patient?.date_of_birth ?? null, exam.exam_date),
     risk: { smoking: risk.smoking as RiskFactors['smoking'], diabetes: risk.diabetes as RiskFactors['diabetes'], hba1c: risk.hba1c },
@@ -543,7 +549,7 @@ export const completeExam = async (id: string, actor: Actor) => {
         smoking: existing.smoking, diabetes: existing.diabetes,
         hba1c: existing.hba1c ? Number(existing.hba1c) : null,
         teeth_lost_perio: existing.teeth_lost_perio, bone_loss_pct: existing.bone_loss_pct,
-      });
+      }, tx);
       await repo.updateAssessment(tx, existing.id, { suggested: suggested as unknown as Prisma.InputJsonValue });
     } else {
       const previous = await repo.findPreviousAssessment(exam.patient_id, actor.organization_id, id, tx);
@@ -554,7 +560,7 @@ export const completeExam = async (id: string, actor: Actor) => {
         teeth_lost_perio: previous?.teeth_lost_perio ?? null,
         bone_loss_pct: null,
       };
-      const suggested = await resuggest(completed, actor, risk);
+      const suggested = await resuggest(completed, actor, risk, tx);
       await repo.createAssessment(tx, {
         perio_exam_id: id,
         patient_id: exam.patient_id,
@@ -662,7 +668,7 @@ export const copyLayers = async (examId: string, body: { layers: CopyLayer[]; so
           const sourceSite = sourceTooth.sites.find((s) => s.site === code);
           const value = sourceSite ? (sourceSite as unknown as Record<string, unknown>)[siteField] : null;
           const current = siteUpdates.get(code) ?? {};
-          (current as Record<string, unknown>)[siteField] = value ?? (siteField === 'bleeding' ? false : null);
+          (current as Record<string, unknown>)[siteField] = value ?? null;
           siteUpdates.set(code, current);
         }
         layersApplied.push(layer);
@@ -716,7 +722,7 @@ export const undoCopy = async (examId: string, layers: CopyLayer[], actor: Actor
           continue;
         }
         const siteField = LAYER_SITE_FIELD[layer]!;
-        (siteFields as Record<string, unknown>)[siteField] = siteField === 'bleeding' ? false : null;
+        (siteFields as Record<string, unknown>)[siteField] = null;
       }
       await repo.clearCopiedLayers(tx, tooth.id, remove, toothUpdate, siteFields);
       touched.push(tooth.tooth_number);
@@ -811,7 +817,7 @@ export const updateAssessment = async (examId: string, body: AssessmentBody, act
       teeth_lost_perio: body.teeth_lost_perio !== undefined ? body.teeth_lost_perio : existing.teeth_lost_perio,
       bone_loss_pct: body.bone_loss_pct !== undefined ? body.bone_loss_pct : existing.bone_loss_pct,
     };
-    const suggested = await resuggest(exam, actor, risk);
+    const suggested = await resuggest(exam, actor, risk, tx);
 
     const update: Prisma.PerioAssessmentUncheckedUpdateInput = {
       suggested: suggested as unknown as Prisma.InputJsonValue,

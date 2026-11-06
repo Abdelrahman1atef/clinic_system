@@ -22,7 +22,12 @@
         "Set the working hours of every branch under Branch settings.",
         "Each step ticks itself. Hide the card once the clinic is ready; it comes back if a step is undone (for example a new doctor without fees)."
       ],
-      "related": ["setup_rooms_hours", "setup_users_roles", "setup_services", "check_in_patient"]
+      "related": [
+        "setup_rooms_hours",
+        "setup_users_roles",
+        "setup_services",
+        "check_in_patient"
+      ]
     },
     "setup_rooms_hours": {
       "title": "Set up rooms and working hours",
@@ -33,7 +38,11 @@
         "Under Working hours, set the opening and closing time for each day the branch is open, and add any holidays.",
         "Save — the calendar and the booking dialog now offer these rooms and hours."
       ],
-      "related": ["setup_users_roles", "setup_services", "book_appointment"]
+      "related": [
+        "setup_users_roles",
+        "setup_services",
+        "book_appointment"
+      ]
     },
     "setup_users_roles": {
       "title": "Add staff and assign roles",
@@ -44,7 +53,10 @@
         "Assign a role (Doctor, Assistant, Receptionist, Accountant or Admin) — Administration > Roles shows exactly what each one can do.",
         "Save. The new user signs in with the password you set and changes it from their own account menu."
       ],
-      "related": ["setup_rooms_hours", "setup_services"]
+      "related": [
+        "setup_rooms_hours",
+        "setup_services"
+      ]
     },
     "setup_services": {
       "title": "Set up services and pricing",
@@ -55,7 +67,10 @@
         "Set a different fee for a specific provider if one doctor charges differently for the same service.",
         "Save — the service now appears in the procedure dialog and on new invoice lines."
       ],
-      "related": ["setup_rooms_hours", "issue_invoice"]
+      "related": [
+        "setup_rooms_hours",
+        "issue_invoice"
+      ]
     },
     "read_dashboard": {
       "title": "Read the dashboard",
@@ -66,7 +81,10 @@
         "The finance cards show today's revenue and what is still owed.",
         "Use Quick links to jump straight to the page you use most."
       ],
-      "related": ["read_reports", "review_audit_log"]
+      "related": [
+        "read_reports",
+        "review_audit_log"
+      ]
     },
     "review_audit_log": {
       "title": "Review the audit log",
@@ -77,7 +95,9 @@
         "Open an entry to see exactly what changed — the values before and after.",
         "Use this to check a surprising change or to answer a staff member's question about an edit."
       ],
-      "related": ["read_dashboard"]
+      "related": [
+        "read_dashboard"
+      ]
     },
     "register_patient": {
       "title": "Register a patient",
@@ -88,7 +108,10 @@
         "Watch for a possible-duplicate warning — it shows an existing patient with a similar name and phone before you register a second record by mistake.",
         "Set the communication choices (WhatsApp, SMS, e-mail, marketing) and choose Register Patient."
       ],
-      "related": ["book_appointment", "import_patients"]
+      "related": [
+        "book_appointment",
+        "import_patients"
+      ]
     },
     "book_appointment": {
       "title": "Book an appointment",
@@ -99,7 +122,11 @@
         "Choose the provider and date; the free slots for that day appear as buttons — pick one.",
         "Set the type, room and chief complaint if you know them, then choose Book appointment."
       ],
-      "related": ["register_patient", "confirm_remind", "check_in_patient"]
+      "related": [
+        "register_patient",
+        "confirm_remind",
+        "check_in_patient"
+      ]
     },
     "confirm_remind": {
       "title": "Confirm a booking and send reminders",
@@ -110,7 +137,10 @@
         "To send one yourself, open the appointment and choose Send reminder.",
         "Open Messages to see every message sent for that patient, including whether it was delivered."
       ],
-      "related": ["book_appointment", "check_in_patient"]
+      "related": [
+        "book_appointment",
+        "check_in_patient"
+      ]
     },
     "check_in_patient": {
       "title": "Check a patient in",
@@ -121,7 +151,10 @@
         "A patient without an appointment can still be checked in as a walk-in from Today.",
         "The visit now appears under Visits for the doctor to open."
       ],
-      "related": ["book_appointment", "open_visit"]
+      "related": [
+        "book_appointment",
+        "open_visit"
+      ]
     },
     "book_follow_up": {
       "title": "Book a follow-up",
@@ -132,7 +165,56 @@
         "Pick a date and a free slot, then choose Book appointment.",
         "The row disappears from Follow-ups once the new appointment exists."
       ],
-      "related": ["complete_visit", "book_appointment"]
+      "related": [
+        "complete_visit",
+        "book_appointment"
+      ]
+    },
+    "follow_up_policy": {
+      "title": "Set the follow-up policy",
+      "summary": "The clinic decides how a returning patient is treated: how many days after a paid consultation a visit is a follow-up, how many follow-ups that window holds and what each costs. The arrival at the desk decides it, whether or not the doctor opened the visit.",
+      "steps": [
+        "Open Administration, then Billing settings, and find the Follow-up policy card.",
+        "Window: the number of days (1–365) after a paid consultation in which a visit with the same doctor is a follow-up.",
+        "Follow-ups in the window: how many return visits the window holds (1–20), or tick No limit. Treatment sessions (a visit with a service done) never use one.",
+        "Follow-up fee: the clinic default (0 = free); each doctor can keep their own below.",
+        "Press Save follow-up policy. The step leaves your Finish setup list.",
+        "At the desk, the alert on booking, walk-in and check-in tells you which consultation, which doctor, how many are used and until when. Only the doctor can end a window early with Treatment finished."
+      ],
+      "related": [
+        "finish_setup",
+        "check_in_patient"
+      ]
+    },
+    "treatment_sessions": {
+      "title": "Treatment sessions",
+      "summary": "A treatment session is a visit that belongs to an accepted treatment plan. It has no consultation fee, never uses a follow-up, and is numbered automatically (Session 2 of 3). The doctor fills in nothing extra.",
+      "steps": [
+        "Open the treatment plan and set Expected sessions (a medical reason is asked only when you raise the number after the plan was accepted).",
+        "Press Book session on the plan: the booking opens with the patient, the plan and the doctor filled in.",
+        "At the desk, the patient checks in with no consultation fee; the card reads Session 2/3.",
+        "A visit that was not booked as a session can be linked in one click: Session of TP-… in the visit's Treatment plan section.",
+        "A cancelled or no-show session stays listed on the plan but is not counted; the other sessions close up."
+      ],
+      "related": [
+        "create_treatment_plan",
+        "check_in_patient"
+      ]
+    },
+    "plan_agreement": {
+      "title": "Pricing a treatment plan",
+      "summary": "When you accept a plan you choose how it is priced: per session (each item at its own price, the way plans always worked) or one fixed price for the whole plan. A fixed price is never billed above the agreed total.",
+      "steps": [
+        "On the presented plan press Accept and choose Pricing: Per session, or Fixed price.",
+        "For a fixed price enter the agreed total (it may differ from the items) and choose Full amount, or By phase with an amount for each phase that adds up to the total.",
+        "Bill it from the plan's Agreement card: Bill full amount, or Bill phase n. The patient can pay any invoice in several payments.",
+        "A fixed price is cash only for now; planned work done in a visit is covered by the agreement, while work outside the plan is billed on the visit as usual.",
+        "If an invoice is cancelled or credited, that amount can be billed again — never more than the agreed total."
+      ],
+      "related": [
+        "create_treatment_plan",
+        "issue_invoice"
+      ]
     },
     "issue_invoice": {
       "title": "Issue an invoice",
@@ -143,7 +225,10 @@
         "Choose Issue — the invoice gets its number and can no longer be edited, only cancelled or credited.",
         "A visit with nothing billable can be marked No charge instead of issuing an empty invoice."
       ],
-      "related": ["take_payment", "send_payment_reminder"]
+      "related": [
+        "take_payment",
+        "send_payment_reminder"
+      ]
     },
     "take_payment": {
       "title": "Take a payment",
@@ -154,7 +239,10 @@
         "Save — the invoice's balance and the day's cash summary update at once.",
         "A payment can be refunded or corrected with a credit note from the same invoice."
       ],
-      "related": ["issue_invoice", "cash_summary"]
+      "related": [
+        "issue_invoice",
+        "cash_summary"
+      ]
     },
     "send_payment_reminder": {
       "title": "Send a payment reminder",
@@ -165,7 +253,10 @@
         "The message goes out on whichever channel the patient accepts (WhatsApp, SMS or e-mail) and is logged under Messages.",
         "The patient report's receivables list shows every balance still outstanding."
       ],
-      "related": ["issue_invoice", "take_payment"]
+      "related": [
+        "issue_invoice",
+        "take_payment"
+      ]
     },
     "open_visit": {
       "title": "Open a visit",
@@ -176,7 +267,10 @@
         "A section already saved gets a tick; nothing here blocks you from skipping ahead and coming back.",
         "Your list opens on Open. Closed visits (n) shows the visits you closed today; Open visit there opens one to read, add a file or set its follow-up."
       ],
-      "related": ["check_in_patient", "record_diagnosis"]
+      "related": [
+        "check_in_patient",
+        "record_diagnosis"
+      ]
     },
     "record_diagnosis": {
       "title": "Record the diagnosis",
@@ -185,9 +279,13 @@
         "On the open visit, open Diagnosis (it is where the visit starts).",
         "Type the chief complaint, search the catalogue for signs and symptoms, and write the clinical and examination notes; Save notes keeps the complaint and both notes.",
         "Search the catalogue (English or Arabic) under Diagnosis, set the role, the certainty and the tooth or teeth; add it to the chart with one click when it should also show there.",
-        "A chronic condition is added to the patient's record once, for every future visit to see. A diagnosis a service is linked to cannot be removed until that service is cancelled."
+        "A chronic condition is added to the patient's record once, for every future visit to see. A diagnosis a service is linked to cannot be removed until that service is cancelled.",
+        "When the clinic requires the consultation record, no service can be added until the visit has its chief complaint, a sign or symptom and a diagnosis. For a routine visit with nothing to find, choose “No signs or symptoms” yourself — it counts, and it shows in the record."
       ],
-      "related": ["open_visit", "record_procedures"]
+      "related": [
+        "open_visit",
+        "record_procedures"
+      ]
     },
     "update_dental_chart": {
       "title": "Update the dental chart",
@@ -198,7 +296,11 @@
         "Choose a condition or a surface and save it — existing work, planned work and both can be shown separately.",
         "Switch label mode (Universal, FDI or Palmer) and the Advanced chart view from Chart settings if your team prefers them."
       ],
-      "related": ["record_diagnosis", "create_treatment_plan", "upload_xray"]
+      "related": [
+        "record_diagnosis",
+        "create_treatment_plan",
+        "upload_xray"
+      ]
     },
     "create_treatment_plan": {
       "title": "Create a treatment plan",
@@ -209,7 +311,10 @@
         "Have the patient accept the plan once they agree to it.",
         "Complete a planned item once it is actually done — it then shows as existing work on the chart."
       ],
-      "related": ["update_dental_chart", "record_procedures"]
+      "related": [
+        "update_dental_chart",
+        "record_procedures"
+      ]
     },
     "record_procedures": {
       "title": "Record a procedure",
@@ -220,7 +325,10 @@
         "For diagnosis is chosen for you from the diagnosis of that tooth (or the visit's only one); an earlier visit's diagnosis can be picked for a later stage of the same work. When the clinic requires it, a service is not saved without one — record it right there with Add diagnosis.",
         "Link it to a planned item from the patient's treatment plan when it completes one. Save; the list shows each service's tooth and the diagnosis it is linked to."
       ],
-      "related": ["create_treatment_plan", "complete_visit"]
+      "related": [
+        "create_treatment_plan",
+        "complete_visit"
+      ]
     },
     "upload_xray": {
       "title": "Upload an X-ray or photo",
@@ -231,7 +339,10 @@
         "Mark it private if only clinical staff should see it.",
         "It appears under Documents on the visit and the patient's profile from then on."
       ],
-      "related": ["update_dental_chart", "open_visit"]
+      "related": [
+        "update_dental_chart",
+        "open_visit"
+      ]
     },
     "complete_visit": {
       "title": "Close the visit",
@@ -243,7 +354,11 @@
         "Choose Close visit and confirm — on the visit, or on the patient's row of your waiting room.",
         "A billable visit now has a draft invoice waiting for reception (a bill you sent is refreshed, as cash or insurance as you sent it); one with nothing to bill is marked No charge instead. Switch on Treatment finished only when the whole course of treatment is over."
       ],
-      "related": ["record_procedures", "issue_invoice", "book_follow_up"]
+      "related": [
+        "record_procedures",
+        "issue_invoice",
+        "book_follow_up"
+      ]
     },
     "bills_to_collect": {
       "title": "Collect the bills that are waiting",
@@ -254,7 +369,10 @@
         "An issued bill opens the payment dialog; a bill the doctor sent as a draft opens its invoice, where you review and issue it.",
         "To silence the chime, switch off Bill alert sound in your account menu. Your browser plays the chime only after you have clicked the page once."
       ],
-      "related": ["take_payment", "issue_invoice"]
+      "related": [
+        "take_payment",
+        "issue_invoice"
+      ]
     },
     "record_intake": {
       "title": "Record intake measurements",
@@ -265,7 +383,10 @@
         "The BMI is calculated for you from weight and height.",
         "Save; the values appear on the visit and the patient's file for any doctor to see."
       ],
-      "related": ["record_symptoms_signs", "open_visit"]
+      "related": [
+        "record_symptoms_signs",
+        "open_visit"
+      ]
     },
     "record_symptoms_signs": {
       "title": "Record symptoms and signs",
@@ -276,7 +397,10 @@
         "Set the tooth if it applies and save.",
         "The doctor sees it already recorded when they open the same visit."
       ],
-      "related": ["record_diagnosis", "record_intake"]
+      "related": [
+        "record_diagnosis",
+        "record_intake"
+      ]
     },
     "cash_summary": {
       "title": "Read the cash summary",
@@ -287,7 +411,11 @@
         "The totals break down by payment method — cash, card, bank transfer and insurer.",
         "Print or export it for the end-of-day record."
       ],
-      "related": ["take_payment", "read_reports", "my_collections"]
+      "related": [
+        "take_payment",
+        "read_reports",
+        "my_collections"
+      ]
     },
     "my_collections": {
       "title": "Count your collections and print the hand-over slip",
@@ -298,7 +426,11 @@
         "A payment you recorded today with an earlier payment date still counts today; it is marked Dated with that date.",
         "Choose Print hand-over slip, count the cash with the person who receives it, and both sign the slip."
       ],
-      "related": ["take_payment", "issue_invoice", "cash_summary"]
+      "related": [
+        "take_payment",
+        "issue_invoice",
+        "cash_summary"
+      ]
     },
     "read_reports": {
       "title": "Read reports",
@@ -309,7 +441,10 @@
         "A doctor's own reports show only their own practice; the full view needs Reports Read at full scope.",
         "Export a table to CSV or print the whole report from the buttons above it."
       ],
-      "related": ["read_dashboard", "cash_summary"]
+      "related": [
+        "read_dashboard",
+        "cash_summary"
+      ]
     },
     "change_password": {
       "title": "Change your password",
@@ -319,7 +454,9 @@
         "Enter your current password, then the new one twice.",
         "Choose Save — you stay signed in on this device; every other device is signed out."
       ],
-      "related": ["report_a_problem"]
+      "related": [
+        "report_a_problem"
+      ]
     },
     "import_patients": {
       "title": "Import patients from a file",
@@ -330,7 +467,9 @@
         "Review the preview — Ready, Possible duplicate and Refused rows are sorted and counted for you; tick which possible duplicates to import anyway.",
         "Choose Import to create the patients, or Discard to start over; an applied import can be undone within 30 days for any patient nobody has touched since."
       ],
-      "related": ["register_patient"]
+      "related": [
+        "register_patient"
+      ]
     },
     "use_text_suggestions": {
       "title": "Insert suggested text instead of typing",
@@ -341,7 +480,10 @@
         "To keep a text you write often, type it in the field and choose Save current text as my suggestion; nobody else sees it, and you can edit or delete it from the same dialog.",
         "Owners and Admins keep the clinic's sentences under Administration → Text suggestions: add, edit, reorder, switch off and delete, per kind of field and language."
       ],
-      "related": ["record_diagnosis", "record_procedures"]
+      "related": [
+        "record_diagnosis",
+        "record_procedures"
+      ]
     },
     "prescriptions": {
       "title": "Write and print a prescription",
@@ -356,7 +498,11 @@
         "For a child under 12 the doctor doses by weight: the intake weight of the last 30 days shows on each line with the dose it gives (Use weight dose); without a recent weight choose Record weight.",
         "Send to patient sends an issued prescription as a text message (WhatsApp, SMS or e-mail). From the patient's file, Recent prescriptions offers Print and Repeat."
       ],
-      "related": ["record_diagnosis", "manage_drugs", "prescription_sets"]
+      "related": [
+        "record_diagnosis",
+        "manage_drugs",
+        "prescription_sets"
+      ]
     },
     "manage_drugs": {
       "title": "Keep the clinic's drug list",
@@ -367,7 +513,10 @@
         "Tick the drug's safety classes (for example penicillin or NSAID) and its adult daily maximum in mg — the warnings use them.",
         "Switch a drug off instead of deleting it; issued prescriptions keep what they printed. A starter drug keeps its name, form, strength and route. Controlled drugs are never offered to prescribers."
       ],
-      "related": ["prescriptions", "prescription_sets"]
+      "related": [
+        "prescriptions",
+        "prescription_sets"
+      ]
     },
     "prescription_sets": {
       "title": "Keep prescription sets",
@@ -377,7 +526,38 @@
         "Owners and Admins: open Administration → Prescription sets to add, change, switch off or delete the clinic's sets. Six starter sets of a dental clinic are drafts until a clinician of the clinic reviews them.",
         "In the next visit the sets that match the visit's diagnosis show first; a drug that has been switched off since is left out with a note."
       ],
-      "related": ["prescriptions", "manage_drugs"]
+      "related": [
+        "prescriptions",
+        "manage_drugs"
+      ]
+    },
+    "additional_costs": {
+      "title": "Ask for, agree to and approve an additional cost",
+      "summary": "Extra work the treatment plan did not include goes through three separate steps: the doctor asks with the medical reason, the patient agrees (the desk records it), and finance approves. Nothing is billed before both.",
+      "steps": [
+        "Doctor: on an accepted plan choose Request additional cost - what, the medical reason and the amount. The request waits for the patient.",
+        "Doctor, front desk or Owner: choose Record consent - who agreed (the patient or a named guardian), how, and the signed paper if there is one. The record keeps your name as the person who recorded it. If the patient declines, the request ends.",
+        "Owner or Accountant: open Billing → Pending approvals and choose Approve or Reject (a rejection needs a reason). Approving adds the cost to the plan - a planned item, or a new version of a fixed price - and it can then be billed once.",
+        "Emergency work done before the approval: pick the request when you record the service in the visit. It stays off the visit invoice until the cost is approved, and is never billed if it is rejected. A request nobody decides within 30 days of the consent expires; ask again if it is still needed."
+      ],
+      "related": [
+        "complete_visit",
+        "bills_to_collect"
+      ]
+    },
+    "billed_service_return": {
+      "title": "Take back a service that is already billed",
+      "summary": "A service on an issued invoice is locked: it cannot be edited or cancelled. To take it back, ask for a return - the accounts desk approves it, a credit note is issued and, for the whole line, the service is cancelled in the same step.",
+      "steps": [
+        "Doctor or front desk: in the visit's Services list, the billed service shows the invoice it is on. Choose Request return.",
+        "Say what comes back - the whole line, or a part with the amount - and give the reason. The service then shows Return requested.",
+        "Owner, Admin or Accountant: open Billing → Return requests. Choose Approve (as asked, or approve less with the amount) or Decline (a decline needs a reason). Approving issues the credit note.",
+        "The requester gets a notice with the answer. A request nobody has decided can be withdrawn by the person who made it."
+      ],
+      "related": [
+        "complete_visit",
+        "issue_invoice"
+      ]
     },
     "hand_over_prescription": {
       "title": "Hand the prescription over at the desk",
@@ -388,7 +568,9 @@
         "Or choose Send prescription: the dialog picks the first channel the patient can receive on and shows the text; choose Send.",
         "Only today's issued prescriptions of your branches are offered; a draft or another day's prescription stays with the doctor."
       ],
-      "related": ["prescriptions"]
+      "related": [
+        "prescriptions"
+      ]
     },
     "report_a_problem": {
       "title": "Report a problem",
@@ -399,7 +581,9 @@
         "Mention the reference, the page you were on and whether anyone else saw the same thing.",
         "If the service looks down (a 'Service restarting' message), wait a minute and try again before reporting — it usually recovers on its own."
       ],
-      "related": ["change_password"]
+      "related": [
+        "change_password"
+      ]
     }
   }
 }

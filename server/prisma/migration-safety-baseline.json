@@ -1,0 +1,18 @@
+[
+  "20260920100000_typed_enums",
+  "20260921120000_rbac_permissions",
+  "20260922090000_branch_settings",
+  "20260922120000_appointments",
+  "20260923134449_tooth_condition_types",
+  "20260930070553_clinical_findings",
+  "20261001145724_hub_cycle",
+  "20261002133145_chart_depth",
+  "20261002173901_perio_depth",
+  "20261006200000_billing",
+  "20261008130000_segmentation",
+  "20261012100100_platform_core",
+  "20261019110000_user_status_invited",
+  "20261023130000_appointment_status_awaiting_payment",
+  "20261031100000_treatment_sessions_enum",
+  "20261031200000_pricing_agreement_enum"
+]

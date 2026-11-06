@@ -260,9 +260,20 @@ const ROUTES: GuardedRoute[] = [
   // 022 US5: what a patient owes — Invoices Read (it was Patients Read)
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/balance`, permission: 'invoices:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/outstanding`, permission: 'invoices:read' },
+  // v1.63.11 (§12 rule 45): the account statement by doctor - Invoices Read; a doctor's summary scope gets their own tables only.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/statement`, permission: 'invoices:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/credit-notes`, permission: 'invoices:read' },
   // 022 US3: payments — the probe invoice is a draft, so an allowed role is refused by state (409), never by grant (403)
   { method: 'get', path: () => '/api/v1/payments', permission: 'payments:read' },
+  // v1.63.12 (§12 rule 46): the data of the 80 mm collection ticket of one payment - Payments Read.
+  { method: 'get', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/ticket`, permission: 'payments:read' },
+  // v1.63.13 (§12 rule 47, §20): the cash count - read ((a) own), record, review, void (Owner only).
+  { method: 'get', path: () => '/api/v1/billing/cash-position', permission: 'cash_counts:read' },
+  { method: 'get', path: () => '/api/v1/cash-counts', permission: 'cash_counts:read' },
+  { method: 'get', path: () => '/api/v1/cash-counts/00000000-0000-4000-8000-0000000000ca', permission: 'cash_counts:read' },
+  { method: 'post', path: () => '/api/v1/cash-counts', permission: 'cash_counts:record', body: () => ({}) },
+  { method: 'post', path: () => '/api/v1/cash-counts/00000000-0000-4000-8000-0000000000ca/review', permission: 'cash_counts:review', body: () => ({ resolution: 'accepted', note: 'Probe note' }) },
+  { method: 'post', path: () => '/api/v1/cash-counts/00000000-0000-4000-8000-0000000000ca/void', permission: 'cash_counts:void', body: () => ({ reason: 'Probe reason' }) },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/payments`, permission: 'payments:create', body: () => ({ amount: '1.00', payment_method: 'cash' }) },
   // 022 US6-US8: plan invoices (a draft plan answers 409 to an allowed role), refunds, credit notes (draft invoice: 409), insurer receivables and payments
   { method: 'get', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:read' },
@@ -270,6 +281,15 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/refund`, permission: 'payments:refund', body: () => ({ amount: '1.00', reason: 'matrix probe' }) },
   { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:read' },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe', patient_amount: '1.00' }) },
+  // 063: credit what remains and reissue - Invoices Update and Invoices Create together (the fixture invoice is a draft, so an allowed role gets a 409, never a 403).
+  { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-and-reissue`, permission: ['invoices:update', 'invoices:create'], body: () => ({ reason: 'matrix probe' }) },
+  // v1.63.8 (§12 rule 44): the return request - asking is Invoices Request return, the queue and the decisions Invoices Update (unknown ids: an allowed role gets a 404, never a 403).
+  { method: 'post', path: () => '/api/v1/procedures/00000000-0000-4000-8000-000000000000/return-requests', permission: 'invoices:request_return', body: () => ({ reason: 'matrix probe', kind: 'whole' }) },
+  { method: 'get', path: () => '/api/v1/return-requests', permission: 'invoices:update' },
+  { method: 'get', path: () => '/api/v1/return-requests/mine', permission: 'invoices:request_return' },
+  { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/approve', permission: 'invoices:update', body: () => ({}) },
+  { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/decline', permission: 'invoices:update', body: () => ({ reason: 'matrix probe' }) },
+  { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:request_return', body: () => ({}) },
   // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
   { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },
   { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'income:read' },
@@ -437,6 +457,18 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/cancel`, permission: 'prescriptions:write', body: () => ({ reason: 'Probe reason' }) },
   { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/correct`, permission: 'prescriptions:write', body: () => ({ reason: 'Probe reason' }) },
   { method: 'delete', path: () => `/api/v1/prescriptions/${randomUUID()}`, permission: 'prescriptions:write' },
+  // v1.63.14 (§29, §20): visit documents - read, issue, cancel, correct, print the review notice, the detailed report, the wording and its confirmation (Owner only).
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents`, permission: 'visit_documents:read' },
+  { method: 'post', path: () => `/api/v1/encounters/${randomUUID()}/visit-documents`, permission: 'visit_documents:write', body: () => ({ kind: 'medical_report', body_en: 'A statement of at least twenty characters.' }) },
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents/review-notice`, permission: 'visit_documents:print' },
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/detailed-report`, permission: 'encounters:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/visit-documents`, permission: 'visit_documents:read' },
+  { method: 'get', path: () => `/api/v1/visit-documents/${randomUUID()}`, permission: ['visit_documents:read', 'visit_documents:print'], any: true },
+  { method: 'post', path: () => `/api/v1/visit-documents/${randomUUID()}/cancel`, permission: 'visit_documents:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'post', path: () => `/api/v1/visit-documents/${randomUUID()}/correct`, permission: 'visit_documents:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'get', path: () => '/api/v1/visit-document-templates', permission: 'visit_documents:wording' },
+  { method: 'put', path: () => '/api/v1/visit-document-templates/review_notice', permission: 'visit_documents:wording', body: () => ({ body_en: 'Review on {{follow_up_date}}', body_ar: 'مراجعة {{follow_up_date}}' }) },
+  { method: 'post', path: () => '/api/v1/visit-document-templates/review_notice/confirm', permission: 'visit_documents:confirm' },
   { method: 'get', path: () => '/api/v1/drug-catalog', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
   { method: 'get', path: () => '/api/v1/drug-catalog?all=true&status=all', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
   {
@@ -530,10 +562,25 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/subscription/cancel', permission: 'subscription:manage' },
   { method: 'post', path: () => '/api/v1/subscription/resume', permission: 'subscription:manage' },
   { method: 'post', path: () => '/api/v1/subscription/card', permission: 'subscription:manage' },
+  // 063 (MVP v1.63 §12 rule 43, §20 *E-invoicing* Read — Owner, Admin, Accountant; Manage — Owner only): the clinic's ZATCA setup and its documents.
+  { method: 'get', path: () => '/api/v1/einvoicing/status', permission: 'einvoicing:read' },
+  { method: 'get', path: () => '/api/v1/einvoicing/documents', permission: 'einvoicing:read' },
+  { method: 'get', path: () => '/api/v1/einvoicing/documents/00000000-0000-4000-8000-0000000000ad', permission: 'einvoicing:read' },
+  { method: 'get', path: () => '/api/v1/einvoicing/documents/00000000-0000-4000-8000-0000000000ad/xml', permission: 'einvoicing:read' },
+  { method: 'put', path: () => '/api/v1/einvoicing/settings', permission: 'einvoicing:manage', body: () => ({ legal_name: 'Probe' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/start', permission: 'einvoicing:manage' },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/compliance-csid', permission: 'einvoicing:manage', body: () => ({ otp: '123456' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/compliance-checks', permission: 'einvoicing:manage' },
+  { method: 'post', path: () => '/api/v1/einvoicing/onboarding/production-csid', permission: 'einvoicing:manage' },
+  { method: 'post', path: () => '/api/v1/einvoicing/certificate/renew', permission: 'einvoicing:manage', body: () => ({ otp: '123456' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/certificate/revoke', permission: 'einvoicing:manage', body: () => ({ confirm: true, reason: 'Probe reason' }) },
+  { method: 'put', path: () => '/api/v1/einvoicing/switch', permission: 'einvoicing:manage', body: () => ({ enabled: false }) },
+  { method: 'put', path: () => '/api/v1/einvoicing/emergency', permission: 'einvoicing:manage', body: () => ({ on: false, reason: 'Probe reason' }) },
+  { method: 'post', path: () => '/api/v1/einvoicing/documents/00000000-0000-4000-8000-0000000000ad/retry', permission: 'einvoicing:manage' },
   { method: 'get', path: () => '/api/v1/communication-settings', permission: 'message_templates:write' },
   { method: 'put', path: () => '/api/v1/communication-settings', permission: 'message_templates:write', body: () => ({ window_start: '08:00' }) },
   { method: 'get', path: () => '/api/v1/communication/channels', permission: 'message_templates:write' },
-  { method: 'post', path: () => '/api/v1/communication/channels/whatsapp/connect', permission: 'message_templates:write', body: () => ({ code: 'c', waba_id: 'w', phone_number_id: 'p' }) },
+  { method: 'post', path: () => '/api/v1/communication/channels/whatsapp/connect', permission: 'message_templates:write', body: () => ({ code: 'c', waba_id: '9000002', phone_number_id: '9100002' }) },
   // 023 US1 (MVP v1.18 §13 rules 11–20, §20 *Messages*): Messages Send previews and sends (a free text to the fixture patient);
   // Messages Read reads the patient's history — the doctor's summary scope only for their own patients (the fixture gives the
   // doctor an appointment with the patient, so the allowed doctor is not refused as *not own*).
@@ -868,7 +915,11 @@ describe('spec §20 permission matrix', () => {
     expect(grants('admin').has('organization:write')).toBe(false);
     // Admin lacks `organization:write`, since 028 `support_access:read|manage`, since 032 `subscription:read|manage` (Owner
     // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 8);
+    // 058: nor `additional_costs:record_consent` / `approve` (Owner-led; the Owner may grant `approve` to the Admin role in the role editor).
+    // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
+    // v1.63.14: nor `visit_documents:confirm` (Owner only - confirming the wording of a medical report).
+    // v1.63.13: nor `cash_counts:record` / `void` (the Owner and the Accountant count, only the Owner voids; Admin reads and reviews).
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 14);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
     expect(grants('admin').has('tenant_data:export')).toBe(false);
@@ -883,6 +934,11 @@ describe('spec §20 permission matrix', () => {
       'all', 'all', 'own', null, null, null,
     ]);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'invoices' && p.action === 'send')?.qualifiers).toEqual(['own']);
+    // v1.63.8 (§20, §12 rule 44): asking for a billed service to be taken back - Owner, Admin, Accountant and Receptionist all, the Doctor (a) the visits they provide; never the Assistant.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === 'invoices' && g.action === 'request_return')?.scope ?? null)).toEqual([
+      'all', 'all', 'own', null, 'all', 'all',
+    ]);
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'invoices' && p.action === 'request_return')?.qualifiers).toEqual(['own']);
     // 040 (§20 v1.36): text suggestions — every role reads (and keeps its own), Owner and Admin maintain the clinic's.
     expect(SYSTEM_ROLE_SLUGS.every((slug) => grants(slug).has('text_suggestions:read'))).toBe(true);
     expect(SYSTEM_ROLE_SLUGS.filter((slug) => grants(slug).has('text_suggestions:write'))).toEqual(['owner', 'admin']);
@@ -901,6 +957,18 @@ describe('spec §20 permission matrix', () => {
       DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === resource && g.action === action)?.scope ?? null;
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'income', 'read'))).toEqual(['all', 'all', 'own', null, null, 'all']);
     expect(scopeOf('receptionist', 'payments', 'read')).toBe('own');
+    // v1.63.13 (§20, §12 rule 47): cash counts - everyone who collects cash reads their own (a); Owner and Accountant count; Owner and Admin review; only the Owner voids.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'read'))).toEqual(['all', 'all', 'own', 'own', 'own', 'all']);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'record'))).toEqual(['all', null, null, null, null, 'all']);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'review'))).toEqual(['all', 'all', null, null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'void'))).toEqual(['all', null, null, null, null, null]);
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'cash_counts' && p.action === 'read')?.qualifiers).toEqual(['own']);
+    // v1.63.14 (§29, §20): visit documents - read for Owner, Admin, Assistant, Doctor (a); write for Owner, Admin, Doctor (a); the wording for Owner and Admin; print also for the Receptionist; confirm Owner only.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'read'))).toEqual(['all', 'all', 'own', 'all', null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'write'))).toEqual(['all', 'all', 'own', null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'print'))).toEqual(['all', 'all', 'own', 'all', 'all', null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'wording'))).toEqual(['all', 'all', null, null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'confirm'))).toEqual(['all', null, null, null, null, null]);
     expect(scopeOf('accountant', 'payments', 'read')).toBe('all');
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'payments' && p.action === 'read')?.qualifiers).toEqual(['own']);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'income' && p.action === 'read')?.qualifiers).toEqual(['own']);

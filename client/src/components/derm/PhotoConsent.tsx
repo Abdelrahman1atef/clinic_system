@@ -86,7 +86,7 @@ export function PhotoConsentCard({ patientId, consent, canRecord, onChanged, onP
       <div className="space-y-ds-3">
         <div className="flex flex-wrap items-center justify-between gap-ds-2">
           <h3 className="text-md font-semibold text-text">{t('derm.consent.title')}</h3>
-          {consent?.allows_photos ? <Badge variant="success">{t('derm.consent.allows')}</Badge> : <Badge variant="warning">{consent?.withdrawn_on ? t('derm.consent.withdrawn') : t('derm.consent.none')}</Badge>}
+          {consent?.allows_photos ? <Badge variant="success">{t('derm.consent.allows')}</Badge> : <Badge variant="warning">{consent?.withdrawn_on ? t('derm.consent.withdrawn') : consent && !consent.clinical_record ? t('derm.consent.refused') : t('derm.consent.none')}</Badge>}
         </div>
         {error && <Alert variant="error">{error}</Alert>}
         {consent ? (

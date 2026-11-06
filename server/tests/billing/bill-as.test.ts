@@ -83,7 +83,7 @@ describe('billing: the route of an invoice (bill_as)', () => {
     const sent = await post(ctx.doctor.token, `encounters/${v.id}/bill`, { bill_as: 'cash' });
     const id = sent.body.data.invoice.id as string;
     expect((await post(ctx.doctor.token, `encounters/${v.id}/complete`)).status).toBe(200);
-    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+    expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
     expect((await post(ctx.doctor.token, `encounters/${v.id}/procedures`, { name: 'Polish', unit_price: '30.00' })).status).toBe(201);
     const again = await post(ctx.doctor.token, `encounters/${v.id}/complete`);
     expect(again.body.data.invoice_id).toBe(id);

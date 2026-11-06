@@ -140,7 +140,7 @@ export const downloadLink = (actor: ExportActor, exportId: string) =>
     if (row.status !== 'ready' || !row.storage_key) throw new AppError(409, 'errors.tenant_export_not_ready', { code: 'tenant_export_not_ready' });
     const token = crypto.randomBytes(32).toString('base64url');
     await redis.set(tokenKey(token), JSON.stringify({ exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null }), 'EX', LINK_TTL_SECONDS);
-    return { url: `/api/v1/tenant-exports/download/${token}`, expires_in: LINK_TTL_SECONDS };
+    return { url: `/api/v1/tenant-exports/download?token=${token}`, expires_in: LINK_TTL_SECONDS };
   });
 
 /** Opens the archive for a download token (consumed on use). */
@@ -152,7 +152,7 @@ export const download = async (token: string, meta: Meta) => {
     const row = await repo.find(claim.organizationId, claim.exportId);
     const clinic = await repo.organizationBrief(claim.organizationId);
     if (!row || !row.storage_key || row.status !== 'ready' || !clinic || clinic.status === 'deleted') throw notFound('errors.tenant_export_not_found');
-    const opened = await storage().open(row.storage_key);
+    const opened = await storage().open(row.storage_key, { organizationId: claim.organizationId });
     if (!opened) throw notFound('errors.tenant_export_not_found');
     const now = new Date();
     await repo.markDownloaded(row.id, now);

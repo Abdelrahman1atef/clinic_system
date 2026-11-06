@@ -8,18 +8,20 @@ import KitPreferences from './components/KitPreferences';
 import AppShell from './layout/AppShell';
 import Login from './pages/Login';
 import SupportSession from './pages/SupportSession';
-import Dashboard from './pages/Dashboard';
 import PatientsList from './pages/PatientsList';
 import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
-import Today from './pages/Today';
-import Waitlist from './pages/Waitlist';
-import Encounters from './pages/Encounters';
 import TreatmentPlans from './pages/TreatmentPlans';
-import Gallery from './pages/dev/Gallery';
 
 import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
+
+// F0 (finish plan D23, 2026-10-31): the home, Today, waiting-list, visits and gallery pages load on demand — the first download had no room left.
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Today = lazy(() => import('./pages/Today'));
+const Waitlist = lazy(() => import('./pages/Waitlist'));
+const Encounters = lazy(() => import('./pages/Encounters'));
+const Gallery = lazy(() => import('./pages/dev/Gallery'));
 
 // 019: the periodontal pages carry the tooth artwork, so they load on demand and stay out of the main chunk.
 // 2026-10-24: the rarely used sign-in steps load on demand (the first download sits at its budget).
@@ -51,6 +53,8 @@ const Subscription = lazy(() => import('./pages/Subscription'));
 const ClinicData = lazy(() => import('./pages/ClinicData'));
 const DataRequests = lazy(() => import('./pages/DataRequests'));
 const AddressDomains = lazy(() => import('./pages/AddressDomains'));
+// 063 (MVP v1.63 §12 rule 43): the clinic's ZATCA e-invoicing.
+const AdminEInvoicing = lazy(() => import('./pages/AdminEInvoicing'));
 const AuthHandoff = lazy(() => import('./pages/AuthHandoff'));
 // 022 US2: invoices (Invoices Read) — the list and one invoice.
 const Invoices = lazy(() => import('./pages/Invoices'));
@@ -61,9 +65,13 @@ const Payments = lazy(() => import('./pages/Payments'));
 const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
 // 022 US9-US10: the daily cash summary (Payments Read, full scope since 050) and provider income (050: Income Read).
 const CashSummary = lazy(() => import('./pages/CashSummary'));
+// v1.63.13 (MVP §12 rule 47): the cash counts and their review (Cash Counts Read).
+const CashCounts = lazy(() => import('./pages/CashCounts'));
 const MyIncome = lazy(() => import('./pages/MyIncome'));
 // 050 (MVP v1.48 §12 rule 37): one person's collections of a day and the hand-over slip (Payments Read).
 const MyCollections = lazy(() => import('./pages/MyCollections'));
+const AdditionalCostApprovals = lazy(() => import('./pages/AdditionalCostApprovals'));
+const ProcedureReturns = lazy(() => import('./pages/ProcedureReturns'));
 // 025 (MVP v1.20 §15): the reports — Reports Read (Owner, Admin, Doctor own practice, Accountant money only).
 const Reports = lazy(() => import('./pages/Reports'));
 // 024 US1–US3: patient segments (Segmentation Read — Owner, Admin) — the list and the builder (new or saved).
@@ -91,6 +99,8 @@ const AdminTextSuggestions = lazy(() => import('./pages/AdminTextSuggestions'));
 const AdminDrugs = lazy(() => import('./pages/AdminDrugs'));
 // 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
 const AdminPrescriptionSets = lazy(() => import('./pages/AdminPrescriptionSets'));
+// v1.63.14 (MVP §29 VD7): the wording of the medical report and the review notice — Visit Documents Wording (Owner, Admin).
+const AdminDocumentWording = lazy(() => import('./pages/AdminDocumentWording'));
 const AdminClinicalExport = lazy(() => import('./pages/AdminClinicalExport'));
 const AdminBranchSettings = lazy(() => import('./pages/AdminBranchSettings'));
 // 026 US9 (R29, D19, FR-054): the in-app guide — any signed-in user, no permission of its own.
@@ -163,13 +173,13 @@ export function AppRoutes() {
         <Route index element={<Navigate to="/dashboard" replace />} />
         {/* Reception walk (owner request 2026-10-19): one workspace — Dashboard, Appointments, Waitlist, Follow-ups, Visits as tabs. */}
         <Route element={<WorkspaceLayout />}>
-          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="dashboard" element={<LazyPage><Dashboard /></LazyPage>} />
           <Route path="appointments" element={<RequirePermission permission="appointments:read"><LazyPage><Appointments /></LazyPage></RequirePermission>} />
           {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
-          <Route path="today" element={<RequirePermission permission="appointments:read"><Today /></RequirePermission>} />
-          <Route path="waitlist" element={<RequirePermission permission="appointments:read"><Waitlist /></RequirePermission>} />
+          <Route path="today" element={<RequirePermission permission="appointments:read"><LazyPage><Today /></LazyPage></RequirePermission>} />
+          <Route path="waitlist" element={<RequirePermission permission="appointments:read"><LazyPage><Waitlist /></LazyPage></RequirePermission>} />
           <Route path="follow-ups" element={<RequirePermission permission="follow_ups:read"><LazyPage><FollowUps /></LazyPage></RequirePermission>} />
-          <Route path="encounters" element={<RequirePermission permission="encounters:read"><Encounters /></RequirePermission>} />
+          <Route path="encounters" element={<RequirePermission permission="encounters:read"><LazyPage><Encounters /></LazyPage></RequirePermission>} />
         </Route>
         <Route path="reports" element={<RequirePermission permission="reports:read"><LazyPage><Reports /></LazyPage></RequirePermission>} />
         <Route path="patients" element={<PatientsList />} />
@@ -193,6 +203,7 @@ export function AppRoutes() {
         <Route path="admin/text-suggestions" element={<RequirePermission permission="text_suggestions:write"><LazyPage><AdminTextSuggestions /></LazyPage></RequirePermission>} />
         <Route path="admin/drugs" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminDrugs /></LazyPage></RequirePermission>} />
         <Route path="admin/prescription-sets" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminPrescriptionSets /></LazyPage></RequirePermission>} />
+        <Route path="admin/document-wording" element={<RequirePermission permission="visit_documents:wording"><LazyPage><AdminDocumentWording /></LazyPage></RequirePermission>} />
         {/* 021 US14 (clinical_exchange): cohort export — Owner/Admin only. */}
         <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><LazyPage><AdminClinicalExport /></LazyPage></RequirePermission>} />
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
@@ -204,12 +215,17 @@ export function AppRoutes() {
         <Route path="admin/clinic-data" element={<RequirePermission permission="tenant_data:export"><LazyPage><ClinicData /></LazyPage></RequirePermission>} />
         <Route path="admin/data-requests" element={<RequirePermission permission="data_requests:read"><LazyPage><DataRequests /></LazyPage></RequirePermission>} />
         <Route path="admin/address" element={<RequirePermission permission="domains:read"><LazyPage><AddressDomains /></LazyPage></RequirePermission>} />
+        <Route path="admin/einvoicing" element={<RequirePermission permission="einvoicing:read"><LazyPage><AdminEInvoicing /></LazyPage></RequirePermission>} />
         <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
         <Route path="billing/payments" element={<RequirePermission permission="payments:read" fullScope><LazyPage><Payments /></LazyPage></RequirePermission>} />
         <Route path="billing/receivables" element={<RequirePermission permission="income:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />
         <Route path="billing/cash-summary" element={<RequirePermission permission="payments:read" fullScope><LazyPage><CashSummary /></LazyPage></RequirePermission>} />
+        <Route path="billing/cash-counts" element={<RequirePermission permission="cash_counts:read"><LazyPage><CashCounts /></LazyPage></RequirePermission>} />
+        {/* 058 (MVP v1.58 FR-007): the financial approval of additional costs - Owner, Accountant (Admin when a role grants it). */}
+        <Route path="billing/approvals" element={<RequirePermission permission="additional_costs:approve"><LazyPage><AdditionalCostApprovals /></LazyPage></RequirePermission>} />
+        <Route path="billing/returns" element={<RequirePermission permission="invoices:update"><LazyPage><ProcedureReturns /></LazyPage></RequirePermission>} />
         <Route path="billing/collections" element={<RequirePermission permission="payments:read"><LazyPage><MyCollections /></LazyPage></RequirePermission>} />
         <Route path="billing/income" element={<RequirePermission permission="income:read"><LazyPage><MyIncome /></LazyPage></RequirePermission>} />
         <Route path="marketing/segments" element={<RequirePermission permission="segmentation:read"><LazyPage><Segments /></LazyPage></RequirePermission>} />
@@ -222,7 +238,7 @@ export function AppRoutes() {
         <Route path="help" element={<LazyPage><Help /></LazyPage>} />
         <Route path="help/:topicId" element={<LazyPage><Help /></LazyPage>} />
         {/* Developer-only component gallery (not linked from navigation). */}
-        <Route path="dev/gallery" element={<Gallery />} />
+        <Route path="dev/gallery" element={<LazyPage><Gallery /></LazyPage>} />
         {/* Final walk 2026-10-23: an unknown address shows a not-found page inside the shell (it rendered nothing). */}
         <Route path="*" element={<LazyPage><NotFound /></LazyPage>} />
       </Route>

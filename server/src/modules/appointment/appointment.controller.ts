@@ -62,7 +62,11 @@ export const cancelAppointment = async (req: Request, res: Response) => {
 
 const action = (to: 'in_progress' | 'completed' | 'no_show', messageKey: string) => async (req: Request, res: Response) => {
   // 046 (MVP v1.44 §8 rule 29): `{ early: true }` — the desk confirmed a no-show before the appointment's time.
-  const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req), { early: req.body?.early === true });
+  // CLN-13 (D9): `{ reason }` - why an Owner or Admin completes an appointment that has no visit.
+  const appointment = await appointmentService.transition(req.params.id as string, to, actorOf(req), scopeOf(req), {
+    early: req.body?.early === true,
+    ...(to === 'completed' && typeof req.body?.reason === 'string' ? { complete_reason: req.body.reason } : {}),
+  });
   return successResponse(res, (await presenterOf(req))(appointment), messageKey);
 };
 

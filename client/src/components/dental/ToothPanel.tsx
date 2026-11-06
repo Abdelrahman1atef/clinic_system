@@ -8,13 +8,16 @@ import { TEETH, toothLabel, type LabelMode } from './teeth';
 import { conditionText, orthoTexts, workLabel } from './chartText';
 import { MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS } from './rules';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
-import { namePair } from '../../utils/names';
+import { namePair, personNames } from '../../utils/names';
 import {
   Alert, Badge, Button, Checkbox, DetailCard, Popover, SegmentedControl, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow,
   useToast,
 } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { dateLocale } from '../../utils/date';
+
+/** Audit CLN-04: a tooth write names the version of the tooth as the panel last read it - a tooth another user changed since answers 409. */
+const versionOf = (tooth: { updated_at?: string }) => (tooth.updated_at ? { expected_updated_at: tooth.updated_at } : {});
 
 export interface ToothPanelProps {
   tooth: dentalApi.Tooth;
@@ -92,7 +95,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSaving(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { status, notes: notes || undefined });
+      const updated = await dentalApi.updateTooth(tooth.id, { status, notes: notes || undefined, ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.tooth_panel.saved') });
       onUpdated({ ...tooth, ...updated });
     } catch (err) {
@@ -110,7 +113,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSavingStatus(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { status: next });
+      const updated = await dentalApi.updateTooth(tooth.id, { status: next, ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.tooth_panel.status_saved', { tooth: label, status: t(`dental.tooth_status.${next}`) }) });
       showWarnings(updated.warnings);
       onUpdated({ ...tooth, ...updated });
@@ -129,7 +132,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSavingDetail(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { missing_detail: next });
+      const updated = await dentalApi.updateTooth(tooth.id, { missing_detail: next, ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.tooth_panel.saved') });
       onUpdated({ ...tooth, ...updated });
     } catch (err) {
@@ -146,7 +149,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSavingMobility(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { mobility: next });
+      const updated = await dentalApi.updateTooth(tooth.id, { mobility: next, ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.mobility.saved') });
       showWarnings(updated.warnings);
       onUpdated({ ...tooth, ...updated });
@@ -168,6 +171,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     form.reset();
     try {
       const updated = await dentalApi.updateTooth(tooth.id, {
+        ...versionOf(tooth),
         ortho_appliance: orthoDraft.ortho_appliance || null,
         ortho_drift: orthoDraft.ortho_drift || null,
         ortho_vertical: orthoDraft.ortho_vertical || null,
@@ -365,6 +369,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                   <TableHeaderCell>{t('dental.condition_dialog.severity')}</TableHeaderCell>
                   <TableHeaderCell>{t('common.status')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.tooth_panel.diagnosed')}</TableHeaderCell>
+                  <TableHeaderCell>{t('dental.tooth_panel.recorded_by')}</TableHeaderCell>
                   <TableHeaderCell>{t('dental.procedure_columns.encounter')}</TableHeaderCell>
                   {(canWrite || onTreat) && (
                     <TableHeaderCell align="end">
@@ -393,6 +398,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
                       )}
                     </TableCell>
                     <TableCell>{dateFmt(c.diagnosed_at)}</TableCell>
+                    <TableCell>{c.recorder ? personNames(c.recorder, i18n.language).primary : '—'}</TableCell>
                     <TableCell>{c.encounter ? t('dental.tooth_panel.encounter', { number: c.encounter.encounter_number }) : '—'}</TableCell>
                     {(canWrite || onTreat) && (
                       <TableCell align="end">

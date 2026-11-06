@@ -1,9 +1,8 @@
-import fs from 'fs';
-import path from 'path';
 import request from 'supertest';
 import app from '../../src/app';
 import { msg } from '../setup/i18n';
 import { disconnectDb } from '../setup/db';
+import { registeredRoutes, routeKey } from '../setup/routes';
 
 /**
  * SC-002 / SC-003: every registered route except the documented public ones
@@ -42,7 +41,7 @@ const PUBLIC: Route[] = [
   // 034 (§6 rule 27, §25 L3, L18): the hand-over code, the single-use export download token and the proxy's certificate
   // question (private network, optional shared token) are their own credentials.
   { method: 'post', path: '/api/v1/auth/handoff/redeem' },
-  { method: 'get', path: '/api/v1/tenant-exports/download/:token' },
+  { method: 'get', path: '/api/v1/tenant-exports/download' },
   { method: 'get', path: '/internal/tls-ask' },
   // 035 (§6 rule 29): the clinic chooser's single-use token is its own credential (issued after a proven password).
   { method: 'post', path: '/api/v1/auth/choose' },
@@ -439,39 +438,14 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/patient-imports/:id/undo' },
 ];
 
-// Express 5 keeps mount paths inside matcher closures, so recover the prefixes
-// from app.ts itself and let each layer confirm which one it owns via match().
-const appSource = fs.readFileSync(path.resolve(__dirname, '../../src/app.ts'), 'utf8');
-const MOUNTS = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((m) => m[1]);
-
-// A router mounted at /api/v1/branches also matches the nested /api/v1/branches/:branchId/rooms
-// prefix, so the shortest matching mount is the one that really owns the layer.
-const mountPathOf = (layer: any): string => {
-  const matching = MOUNTS.filter((prefix) => typeof layer.match === 'function' && layer.match(prefix));
-  return matching.sort((a, b) => a.length - b.length)[0] ?? '';
-};
-
-const walk = (stack: any[], prefix = ''): Route[] =>
-  stack.flatMap((layer) => {
-    if (layer.route) {
-      const methods = Object.keys(layer.route.methods ?? {}).filter((m) => layer.route.methods[m]);
-      const paths: string[] = Array.isArray(layer.route.path) ? layer.route.path : [layer.route.path];
-      return methods.flatMap((method) => paths.map((p) => ({ method, path: `${prefix}${p}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1') })));
-    }
-    if (layer.handle?.stack) {
-      return walk(layer.handle.stack, `${prefix}${mountPathOf(layer)}`);
-    }
-    return [];
-  });
-const key = (r: Route) => `${r.method.toUpperCase()} ${r.path}`;
+const key = routeKey;
 const concrete = (path: string) => path.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');
 
 describe('authentication matrix (SC-002, SC-003)', () => {
-  const router = (app as any).router ?? (app as any)._router;
-  // 027: the platform realm has its own tokens, error and matrix (tests/platform/{realms,matrix}.test.ts); the clinic walk
+    // 027: the platform realm has its own tokens, error and matrix (tests/platform/{realms,matrix}.test.ts); the clinic walk
   // below is about clinic tokens and the 401 `errors.unauthorized` envelope.
   // 031: `/api/public` takes no token by design (the bot check, limits and single-use tokens guard it — tests/public, tests/signup).
-  const discovered = walk(router.stack).filter((r) => !r.path.startsWith('/api/v1/platform') && !r.path.startsWith('/api/public'));
+  const discovered = registeredRoutes(app).filter((r) => !r.path.startsWith('/api/v1/platform') && !r.path.startsWith('/api/public'));
   const discoveredKeys = new Set(discovered.map(key));
 
   afterAll(disconnectDb);

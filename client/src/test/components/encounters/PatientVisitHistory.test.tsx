@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { PatientVisitHistory } from '../../../components/encounters/PatientVisitHistory';
+import { PatientVisitHistory, type LiveVisit } from '../../../components/encounters/PatientVisitHistory';
 import * as encountersApi from '../../../api/encounters';
 import { renderPage } from '../../render';
 import { adminUser, receptionistUser } from '../../mocks/api';
@@ -51,7 +52,7 @@ describe('<PatientVisitHistory>', () => {
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('v1'), visit('cur', { status: 'in_progress' }), visit('v2', { chief_complaint: null, status: 'cancelled' })], total: 3 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(3);
-    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 20 });
+    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 20, summary: true });
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/patients/p1?tab=visits', '/encounters/cur', '/encounters/v1', '/encounters/v2']);
     expect(within(screen.getAllByRole('listitem')[0]).getByText('This visit')).toBeInTheDocument();
     expect(screen.getAllByText('This visit')).toHaveLength(1);
@@ -81,7 +82,7 @@ describe('<PatientVisitHistory>', () => {
     expect(onCount).toHaveBeenLastCalledWith(7);
     await user.click(screen.getByRole('button', { name: 'Show more (2)' }));
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(7);
-    expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 5, take: 20 });
+    expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 5, take: 20, summary: true });
     expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
   });
 
@@ -125,5 +126,84 @@ describe('<PatientVisitHistory>', () => {
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
     expect(await screen.findByText('لا توجد زيارات بعد')).toBeInTheDocument();
     expect(screen.getByText('الزيارات')).toBeInTheDocument();
+  });
+});
+
+/**
+ * Clinic tester note 2026-11-05: this visit's own row showed no complaint and 0 findings and services while the step bar showed 1 and 2 - the list is
+ * fetched when the patient changes, so the row stayed as it was when the page opened. The page now passes the visit's saved values (`live`) and the row
+ * follows them, with no further request.
+ */
+describe('<PatientVisitHistory> the visit on screen follows its saved values', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+    vi.mocked(encountersApi.list).mockReset();
+  });
+
+  const Harness = () => {
+    const [live, setLive] = useState<LiveVisit>({ chief_complaint: null, status: 'in_progress', diagnoses: 0, procedures: 0 });
+    return (
+      <>
+        <button onClick={() => setLive({ chief_complaint: 'Pain on the left side', status: 'in_progress', diagnoses: 1, procedures: 2 })}>saved</button>
+        <button onClick={() => setLive({ chief_complaint: 'Pain on the left side', status: 'completed', diagnoses: 1, procedures: 2 })}>completed</button>
+        <PatientVisitHistory patientId="p1" currentId="cur" live={live} />
+      </>
+    );
+  };
+
+  it('shows the complaint, the counts and the status of this visit from the page, while every other row stays as listed - and never asks the server again', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [visit('cur', { status: 'in_progress', chief_complaint: null, counts: { diagnoses: 0, procedures: 0 } }), visit('v1', { chief_complaint: 'Old toothache', counts: { diagnoses: 3, procedures: 1 } })],
+      total: 2,
+    } as never);
+    renderPage(<Harness />);
+    const rows = async () => (await screen.findAllByRole('listitem')).map((li) => li.textContent ?? '');
+    expect((await rows())[0]).toContain('No complaint recorded');
+    expect((await rows())[0]).toContain('0 findings · 0 services');
+    await user.click(screen.getByRole('button', { name: 'saved' }));
+    expect((await rows())[0]).toContain('Pain on the left side');
+    expect((await rows())[0]).toContain('1 findings · 2 services');
+    expect((await rows())[0]).not.toContain('No complaint recorded');
+    expect((await rows())[1]).toContain('Old toothache');
+    expect((await rows())[1]).toContain('3 findings · 1 services');
+    await user.click(screen.getByRole('button', { name: 'completed' }));
+    expect(within(screen.getAllByRole('listitem')[0]).getByText('Completed')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('listitem')[1]).getByText('Completed')).toBeInTheDocument(); // v1 was listed completed
+    expect(encountersApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('a complaint that was cleared (empty or blank text, not only null) reads "No complaint recorded" - on this visit\'s row and on a listed one', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress' }), visit('v1', { chief_complaint: '   ' }), visit('v2', { chief_complaint: '' })], total: 3 } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" live={{ chief_complaint: '', status: 'in_progress', diagnoses: 1, procedures: 0 }} />);
+    await screen.findAllByText('Dina Doctor');
+    expect(screen.getAllByText('No complaint recorded')).toHaveLength(3);
+    expect(screen.queryByText('Toothache')).toBeNull(); // the listed complaint of the visit on screen is replaced by the cleared one
+  });
+
+  it('without `live` the rows are exactly as the server listed them (the patient hub\'s Visits tab)', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress', chief_complaint: 'Listed complaint' })], total: 1 } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
+    expect(await screen.findByText('Listed complaint')).toBeInTheDocument();
+  });
+
+  it('shows the diagnosis names and the excerpt under each other visit, and none for this visit or a visit without a summary', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [
+        visit('v1', { summary: { diagnoses: ['Deep caries', 'Pulpitis'], excerpt: 'Pain on the lower right for three days.' } }),
+        visit('cur', { status: 'in_progress', summary: { diagnoses: ['Own diagnosis'], excerpt: 'Own notes' } }),
+        visit('v2', { summary: { diagnoses: ['Gingivitis'], excerpt: null } }),
+        visit('v3'),
+      ],
+      total: 4,
+    } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
+    const lines = await screen.findAllByTestId('visit-summary');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toHaveTextContent('Deep caries, Pulpitis');
+    expect(lines[0]).toHaveTextContent('Pain on the lower right for three days.');
+    expect(lines[1]).toHaveTextContent('Gingivitis');
+    expect(screen.queryByText('Own diagnosis')).not.toBeInTheDocument();
+    expect(screen.queryByText('Own notes')).not.toBeInTheDocument();
   });
 });

@@ -35,8 +35,26 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   // 053 (MVP v1.51 §28 RX22): support may read prescriptions but never create, issue, cancel or correct one.
   { methods: WRITES, pattern: /^\/prescriptions(\/|$)/, why: 'prescriptions' },
   { methods: WRITES, pattern: /^\/encounters\/[^/]+\/prescriptions(\/|$)/, why: 'prescriptions' },
+  // v1.63.14 (MVP §29 VD1): support may read visit documents but never issue, cancel, correct or reword one.
+  { methods: WRITES, pattern: /^\/visit-documents(\/|$)/, why: 'visit documents' },
+  { methods: WRITES, pattern: /^\/visit-document-templates(\/|$)/, why: 'visit documents' },
+  { methods: WRITES, pattern: /^\/encounters\/[^/]+\/visit-documents(\/|$)/, why: 'visit documents' },
+  // Audit SEC-12 (finish plan B1, 2026-10-31): the 034 / 035 surfaces — whole-clinic export and deletion, the clinic's address and domains,
+  // the PDPL register, and the person's own clinic list and switch — stay with the clinic's people.
+  { methods: null, pattern: /^\/tenant-exports(\/|$)/, why: 'clinic data export' },
+  { methods: WRITES, pattern: /^\/tenant-deletion(\/|$)/, why: 'clinic deletion' },
+  { methods: WRITES, pattern: /^\/domains(\/|$)/, why: 'custom domains' },
+  { methods: WRITES, pattern: /^\/organization\/address(\/|$)/, why: 'clinic address' },
+  { methods: WRITES, pattern: /^\/data-requests(\/|$)/, why: 'data requests' },
+  // Audit CLN-11: a patient's whole record leaves only through the clinic's own people.
+  { methods: null, pattern: /^\/data-requests\/[^/]+\/record$/, why: 'a patient\'s full record' },
+  { methods: null, pattern: /^\/auth\/(memberships|switch|choose)(\/|$)/, why: 'memberships and clinic switching' },
   // 053 phase 1b (RX17, RX18, RX22): nor send one to the patient (`/prescriptions/:id/send`, covered above), nor keep sets.
   { methods: WRITES, pattern: /^\/prescription-sets(\/|$)/, why: 'prescriptions' },
+  // 063 (review finding): onboarding, the certificate, the environment, the switch and the emergency switch stay with the clinic's Owner; and a signed e-invoice
+  // document carries the patient's national ID, so even reading its XML is the clinic's own act.
+  { methods: WRITES, pattern: /^\/einvoicing(\/|$)/, why: 'e-invoicing' },
+  { methods: null, pattern: /^\/einvoicing\/documents\/[^/]+\/xml$/, why: 'signed e-invoice documents' },
 ];
 
 /** A `?format=csv` read (reports, audit log, lists) is an export wherever it is. */

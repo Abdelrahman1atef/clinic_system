@@ -7,7 +7,7 @@ import ForgotPassword from '../../pages/ForgotPassword';
 import { ProtectedRoute } from '../../App';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui';
-import { SESSION_EXPIRED_EVENT } from '../../api/client';
+import { SESSION_EXPIRED_EVENT, noteExpiryReason } from '../../api/client';
 import * as authApi from '../../api/auth';
 import { renderAnonymous } from '../render';
 import { makeApiError, adminUser } from '../mocks/api';
@@ -136,6 +136,19 @@ describe('<Login> — context carried (014)', () => {
     expect(await screen.findByText('Profile page')).toBeInTheDocument();
     expect(sessionStorage.getItem('auth.lastEmail')).toBeNull();
   });
+
+  // Finish plan B3 (B2 polish): after an idle or 12-hour sign-out the page says which one.
+  it.each([['session_idle', 'You were signed out after an hour without activity.'], ['session_expired', 'You were signed out after 12 hours']])(
+    'names the reason after a %s sign-out',
+    async (code, text) => {
+      renderAnonymous(<Login />, '/login');
+      noteExpiryReason({ response: { data: { error: { code } } } });
+      act(() => {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      });
+      expect(await screen.findByText(new RegExp(text))).toBeInTheDocument();
+    }
+  );
 
   it('forgets the email on an explicit sign-out', async () => {
     sessionStorage.setItem('auth.lastEmail', adminUser.email);

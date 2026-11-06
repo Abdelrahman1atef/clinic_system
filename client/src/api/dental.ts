@@ -45,6 +45,8 @@ export interface DentalChart {
 
 export interface ToothCondition {
   id: string;
+  /** Audit C4-18: who recorded it (null on a record from before the author was kept). */
+  recorder?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   tooth_record_id: string;
   encounter_id: string | null;
   condition: ToothConditionType;
@@ -71,6 +73,7 @@ export interface ToothCondition {
 export type SavedCondition = ToothCondition & { warnings?: string[] };
 
 export interface Tooth {
+  updated_at?: string;
   id: string;
   dental_chart_id: string;
   tooth_number: number;
@@ -157,6 +160,8 @@ export interface UpdateChartInput {
 }
 
 export interface UpdateToothInput {
+  /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   status?: ToothStatus;
   notes?: string;
   /** 021 US6: refused (422) unless the tooth is — or this write makes it — missing; null clears it. */

@@ -19,6 +19,13 @@ describe('redact (R14, FR-019)', () => {
     expect(list[0].clinical_notes).toBe('[redacted]');
   });
 
+  // 063: e-invoicing keys and secrets
+  it('redacts the e-invoicing signing material', () => {
+    const out = redact({ private_key_box: { ct: 'x' }, compliance_secret_box: 'y', production_secret: 'z', csr_pem: '-----BEGIN', csid: 'c', production_certificate: 'pem', otp: '123456', zatca_message: 'accepted' }) as Record<string, unknown>;
+    for (const key of ['private_key_box', 'compliance_secret_box', 'production_secret', 'csr_pem', 'csid', 'production_certificate', 'otp']) expect([key, out[key]]).toEqual([key, '[redacted]']);
+    expect(out.zatca_message).toBe('accepted');
+  });
+
   it('truncates strings over 500 characters', () => {
     const long = 'x'.repeat(600);
     const out = redact({ message: long }) as Record<string, unknown>;
@@ -43,6 +50,30 @@ describe('redact (R14, FR-019)', () => {
     expect(redact(undefined)).toBeUndefined();
     const date = new Date();
     expect(redact(date)).toEqual(date);
+  });
+});
+
+describe('a bare `name` inside an object that names a person (SEC-11)', () => {
+  it('is redacted, at any depth and in an array of people', () => {
+    const out = redact({
+      patient: { name: 'Sara Hassan', id: 'p1' },
+      visit: { guardian: { name: 'Omar Hassan' } },
+      doctors: [{ name: 'Dr. Ali' }, { name: 'Dr. Dina' }],
+      requested_by_user: { Name: 'Mona' },
+    }) as Record<string, any>;
+    expect(out.patient).toEqual({ name: '[redacted]', id: 'p1' });
+    expect(out.visit.guardian.name).toBe('[redacted]');
+    expect(out.doctors).toEqual([{ name: '[redacted]' }, { name: '[redacted]' }]);
+    expect(out.requested_by_user.Name).toBe('[redacted]');
+  });
+
+  it('leaves the name of a thing alone: a service, a role, a clinic, a plan, a branch', () => {
+    const out = redact({ service: { name: 'Scaling' }, role: { name: 'Owner' }, organization: { name: 'Nour Clinic' }, plan: { name: 'Pro' }, name: 'top level' }) as Record<string, any>;
+    expect(out.service.name).toBe('Scaling');
+    expect(out.role.name).toBe('Owner');
+    expect(out.organization.name).toBe('Nour Clinic');
+    expect(out.plan.name).toBe('Pro');
+    expect(out.name).toBe('top level');
   });
 });
 

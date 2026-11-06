@@ -9,7 +9,8 @@ import { startVisitFromAppointment } from '../encounters/startVisit';
 import { providerName } from '../../api/providers';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
-import { localToday } from '../../utils/date';
+import { formatDay, localToday } from '../../utils/date';
+import { LiveFollowUpNote } from './FollowUpBasisNote';
 import { Alert, Badge, Button, DetailCard, DetailRow, Input, Modal } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { STATUS_VARIANT } from './CalendarGrid';
@@ -25,6 +26,8 @@ import { PrescriptionReadyActions } from '../prescriptions/PrescriptionReadyActi
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
+// Audit CLN-13 (D9): rarely opened too.
+const CompleteWithoutVisitDialog = lazy(() => import('./CompleteWithoutVisitDialog'));
 
 const PATIENT_ALERTS = [
   { key: 'patient_profile.alert_allergies', field: 'allergies' },
@@ -66,7 +69,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const backTo = from ?? searchParams.get('from');
-  const { can, isProvider } = usePermissions();
+  const { can, isProvider, isApprover } = usePermissions();
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState(false);
@@ -83,6 +86,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   // 039 (MVP v1.35 §8 rule 22): the check-in invoice being paid at the desk, and *Let in without payment*.
   const [payingId, setPayingId] = useState<string | null>(null);
   const [admitting, setAdmitting] = useState(false);
+  const [completingWithoutVisit, setCompletingWithoutVisit] = useState(false);
   // 046 (MVP v1.44 §8 rules 28–29): an arrival on another day, or a no-show before its time, waits for the desk's confirmation.
   const [confirming, setConfirming] = useState<'check_in' | 'no_show' | null>(null);
   // A warning the server gave with a done action (an early arrival's clash today, an undone no-show's taken time).
@@ -120,6 +124,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
 
   if (!appointment) return null;
   const a = appointment;
+  const planSession = (a as { plan_session?: { number: number | null; of: number | null; plan_number: string } | null }).plan_session;
   const canUpdate = can('appointments', 'update');
   const canDelete = can('appointments', 'delete');
   const patientLabel = i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`;
@@ -262,7 +267,18 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           {t('appointments.actions.start')}
         </Button>
       )}
-      {canUpdate && allows('completed') && (
+      {/* Audit CLN-13 (D9): no closed appointment without a record - one with no visit is closed by an Owner or Admin, with a reason. */}
+      {canUpdate && allows('completed') && a.encounter === null && isApprover && (
+        <Button size="sm" isLoading={busy} onClick={() => setCompletingWithoutVisit(true)}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          {t('appointments.complete_without_visit.action')}
+        </Button>
+      )}
+      {/* The desk is told why there is no Complete button, instead of the action silently missing. */}
+      {canUpdate && allows('completed') && a.encounter === null && !isApprover && (
+        <p className="basis-full text-sm text-text-secondary" data-testid="complete-needs-visit">{t('appointments.complete_without_visit.staff_hint')}</p>
+      )}
+      {canUpdate && allows('completed') && a.encounter !== null && (
         <Button size="sm" isLoading={busy} onClick={() => run(() => appointmentsApi.complete(a.id))}>
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.complete')}
@@ -336,7 +352,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         {notice && <Alert variant="warning">{notice}</Alert>}
         <EarlyActionConfirm
           open={confirming !== null}
-          message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: a.date.slice(0, 10) }) : t('appointments.early.no_show_warning', { date: a.date.slice(0, 10), time: fmt(a.start_time) })}
+          message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: formatDay(a.date, i18n.language) }) : t('appointments.early.no_show_warning', { date: formatDay(a.date, i18n.language), time: fmt(a.start_time) })}
           confirmLabel={confirming === 'check_in' ? t('appointments.early.check_in_today') : t('appointments.early.no_show_confirm')}
           busy={busy}
           onConfirm={confirmEarly}
@@ -360,8 +376,17 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           <Badge variant="secondary">{t(`appointments.types.${a.type}`)}</Badge>
           {a.patient.no_show_flag && <Badge variant="danger">{t('appointments.no_show_warning')}</Badge>}
           {a.early_from_date && <Badge variant="warning">{t('appointments.early.moved_from', { date: a.early_from_date.slice(0, 10) })}</Badge>}
+          {/* Owner walk 2026-10-31 (D3): a plan session reads with its number and plan. */}
+          {planSession && planSession.number !== null && (
+            <Badge variant="info">
+              {planSession.of === null ? t('treatmentSessions.chip_plain', { number: planSession.number }) : t('treatmentSessions.chip', { number: planSession.number, total: planSession.of })} · {planSession.plan_number}
+            </Badge>
+          )}
           <IncompleteBadge patient={a.patient} />
         </div>
+        {mode === 'view' && canUpdate && appointmentsApi.offersCheckIn(next) && (
+          <LiveFollowUpNote patientId={a.patient_id} providerId={a.provider_id} date={a.date.slice(0, 10) === localToday() ? localToday() : a.date.slice(0, 10)} />
+        )}
 
         {/* 014 P4 (S008-5): the patient's alerts, where the front desk and the doctor already are. */}
         {PATIENT_ALERTS.map(({ key, field }) => {
@@ -373,9 +398,15 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
             </Alert>
           ) : null;
         })}
+        {a.patient.medical_notes?.trim() && (
+          <Alert variant="error">
+            <span className="font-semibold">{t('patient_profile.alert_medical_notes')}: </span>
+            {a.patient.medical_notes.trim()}
+          </Alert>
+        )}
 
         <DetailCard>
-          <DetailRow label={t('appointments.date')} value={<span dir="ltr">{a.date.slice(0, 10)}</span>} />
+          <DetailRow label={t('appointments.date')} value={<span dir="ltr">{formatDay(a.date, i18n.language)}</span>} />
           <DetailRow label={t('appointments.time')} value={<span><TimeRange from={a.start_time} to={a.end_time} /> ({a.duration} {t('appointments.minutes')})</span>} />
           <DetailRow label={t('appointments.provider')} value={providerName(a.provider, i18n.language)} />
           <DetailRow label={t('appointments.room')} value={a.room?.name ?? t('appointments.no_room')} />
@@ -462,7 +493,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           patient={{ id: a.patient.id, name: patientLabel.trim() }}
           presetType="appointment_reminder"
           related={{ type: 'appointment', id: a.id }}
-          contextLabel={t('messages.context.appointment', { number: a.appointment_number, date: a.date.slice(0, 10), time: fmt(a.start_time) })}
+          contextLabel={t('messages.context.appointment', { number: a.appointment_number, date: formatDay(a.date, i18n.language), time: fmt(a.start_time) })}
           onClose={() => setRemindingId(null)}
         />
       )}
@@ -476,6 +507,19 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
             void appointmentsApi.get(a.id).then(onChanged, () => undefined);
           }}
         />
+      )}
+      {completingWithoutVisit && (
+        <Suspense fallback={null}>
+          <CompleteWithoutVisitDialog
+            complete={(reason) => appointmentsApi.complete(a.id, reason)}
+            patientName={patientLabel.trim()}
+            onClose={() => setCompletingWithoutVisit(false)}
+            onCompleted={(updated) => {
+              setCompletingWithoutVisit(false);
+              onChanged(updated);
+            }}
+          />
+        </Suspense>
       )}
       {admitting && (
         <Suspense fallback={null}>

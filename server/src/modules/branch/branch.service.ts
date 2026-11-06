@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { AppError, conflict, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { currentBranchAccess, type BranchAccess } from '../../shared/request-context';
+import { nowInZone, parseDate } from '../../shared/time';
 import * as branchRepository from './branch.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
@@ -130,7 +131,9 @@ export const updateBranch = async (id: string, body: Record<string, unknown>, or
 /** Spec §5 rule 3: soft delete, refused while the branch still has active patients or upcoming appointments. */
 export const deleteBranch = async (id: string, organization_id: string) => {
   const existing = await getBranch(id, organization_id);
-  if ((await branchRepository.countActiveUsage(id)) > 0) throw conflict('errors.branch_in_use');
+  // Audit G12: "upcoming" starts at the clinic's today, not the UTC day.
+  const timezone = (await branchRepository.findOrganizationTimezone(organization_id))?.timezone ?? 'UTC';
+  if ((await branchRepository.countActiveUsage(id, parseDate(nowInZone(timezone).date))) > 0) throw conflict('errors.branch_in_use');
   if (existing.is_main && (await branchRepository.countMainBranches(existing.organization_id, id)) === 0) {
     throw conflict('errors.main_branch_required');
   }

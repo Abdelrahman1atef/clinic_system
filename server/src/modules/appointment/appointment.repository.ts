@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { AppError } from '../../shared/errors';
-import { nextSequence, padSequence } from '../../shared/sequence';
+import { nextSequence, nextSequenceTx, padSequence } from '../../shared/sequence';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
 export const APPOINTMENT_INCLUDE = {
@@ -11,6 +11,8 @@ export const APPOINTMENT_INCLUDE = {
     select: {
       id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, phone: true, no_show_count: true,
       allergies: true, chronic_conditions: true, current_medications: true,
+      // Audit 043 leftover: the medical notes an import or a registration left on the file sit beside the other alerts.
+      medical_notes: true,
       // 026 (D21, FR-048a): whether the patient is *Incomplete* — computed in `appointment.service.ts` `serialize`.
       date_of_birth: true, gender: true,
     },
@@ -106,13 +108,29 @@ export const findRoomBookings = (room_id: string, date: Date, excludeId?: string
  * Spec §8: APT-00001 from the per-organisation `appointments` counter (never a row count) — unique per organisation,
  * like the patient, visit and plan numbers (tenant_numbering migration; it replaced the database-wide sequence).
  */
-export const nextAppointmentNumber = async (organization_id: string): Promise<string> =>
-  `APT-${padSequence(await nextSequence(organization_id, 'appointments'))}`;
+export const nextAppointmentNumber = async (organization_id: string, db?: Db): Promise<string> =>
+  // AUD-14 / TEN-04: inside a caller's transaction the counter moves on that transaction (a rolled-back visit gives its number back).
+  `APT-${padSequence(db ? await nextSequenceTx(db, organization_id, 'appointments') : await nextSequence(organization_id, 'appointments'))}`;
+
+/** The booking's day as the lock keys write it. */
+const lockDay = (date: string | Date): string => new Date(date).toISOString().slice(0, 10);
 
 /**
- * Creates the appointment inside a transaction that serialises bookings per provider and date with a
- * Postgres advisory lock, so two racing requests cannot both pass the conflict check (research R3).
- * `conflicts()` runs inside the lock and returns a message key when the slot is no longer free.
+ * Audit G7 (MVP §5 rule 7): the locks a booking takes before it checks its conflicts - one per provider and day (a provider is never double-booked)
+ * and, when it names a room, one per room and day (room capacity). The room check used to run under the provider's lock only, so two
+ * DIFFERENT providers booking the same room at the same time could both pass it. Transaction-scoped advisory locks (a session-level one would not
+ * survive a transaction pooler), taken in sorted key order so two writers that need both never wait on each other in opposite order.
+ */
+const lockSlot = async (tx: Prisma.TransactionClient, slot: { provider_id: string; date: string | Date; room_id?: string | null }) => {
+  const day = lockDay(slot.date);
+  const keys = [`${slot.provider_id}:${day}`, ...(slot.room_id ? [`room:${slot.room_id}:${day}`] : [])].sort();
+  for (const key of keys) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+};
+
+/**
+ * Creates the appointment inside a transaction that serialises bookings per provider and date (and per room and date, G7) with
+ * Postgres advisory locks, so two racing requests cannot both pass the conflict check (research R3).
+ * `conflicts()` runs inside the locks and returns a message key when the slot is no longer free.
  */
 export const createLocked = (
   data: Prisma.AppointmentUncheckedCreateInput,
@@ -120,7 +138,7 @@ export const createLocked = (
   afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>
 ) =>
   prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
+    await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
@@ -140,7 +158,7 @@ export const rescheduleLocked = (
   conflicts: (tx: Db) => Promise<string | null>
 ) =>
   prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${data.provider_id}:${new Date(data.date as string | Date).toISOString().slice(0, 10)}`}))`;
+    await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
@@ -162,22 +180,22 @@ export const update = (id: string, data: Prisma.AppointmentUncheckedUpdateInput,
 /**
  * Audit 2026-10-19 (AUD-13, spec §21 case 8): `PUT /appointments/:id` checked its conflicts and then wrote with no lock,
  * so a move and a booking (or two moves) could take the same slot, and the optimistic lock was check-then-write. A move
- * now takes the same advisory lock as a booking on its *target* provider-day (`lockOn`) and checks its conflicts again
- * inside it; every change is written only while the row is still the one that was read (`updated_at`) — 0 rows → 409
+ * now takes the same advisory locks as a booking on its *target* provider-day and room-day (`lockOn`, G7) and checks its conflicts
+ * again inside them; every change is written only while the row is still the one that was read (`updated_at`) — 0 rows → 409
  * `errors.stale_update`.
  */
 export const updateLocked = (
   id: string,
   readAt: Date,
   data: Prisma.AppointmentUncheckedUpdateManyInput,
-  lockOn: { provider_id: string; date: string } | null,
+  lockOn: { provider_id: string; date: string; room_id?: string | null } | null,
   conflicts: (tx: Db) => Promise<string | null>,
   /** 046 (MVP v1.44 §8 rule 29): a no-show re-booked in place lowers this patient's count in the same transaction. */
   noShowUndoneOf: string | null = null
 ) =>
   prisma.$transaction(async (tx) => {
     if (lockOn) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${lockOn.provider_id}:${lockOn.date}`}))`;
+      await lockSlot(tx, lockOn);
       const clash = await conflicts(tx);
       if (clash) throw new BookingConflict(clash);
     }
@@ -215,13 +233,24 @@ export const createWithin = (db: Db, data: Prisma.AppointmentUncheckedCreateInpu
  * it was read with — 0 rows → 409 `errors.stale_update` — and a no-show raises the patient's count in the same
  * transaction, so a double click counts once and a cancel never overwrites a check-in made meanwhile.
  */
+export const updateFromStatusWithin = async (
+  tx: Prisma.TransactionClient,
+  id: string,
+  from: AppointmentStatus,
+  data: Prisma.AppointmentUncheckedUpdateManyInput,
+  noShowOf: string | null
+) => {
+  const { count } = await tx.appointment.updateMany({ where: { id, status: from }, data: { ...data, updated_at: new Date() } });
+  if (count === 0) throw new AppError(409, 'errors.stale_update');
+  if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
+  return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+};
+
 export const updateFromStatus = (id: string, from: AppointmentStatus, data: Prisma.AppointmentUncheckedUpdateManyInput, noShowOf: string | null) =>
-  prisma.$transaction(async (tx) => {
-    const { count } = await tx.appointment.updateMany({ where: { id, status: from }, data: { ...data, updated_at: new Date() } });
-    if (count === 0) throw new AppError(409, 'errors.stale_update');
-    if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
-    return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
-  });
+  prisma.$transaction((tx) => updateFromStatusWithin(tx, id, from, data, noShowOf));
+
+/** 054 (MVP v1.54 §9 rule 23): an arrival's decision (history read under the lock) and its status write commit together. */
+export const inTransaction = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(run);
 
 // ---- lookups needed by the booking rules (all scoped) -----------------------------------------
 
@@ -235,8 +264,8 @@ export const findRoom = (id: string, branch_id: string) => prisma.room.findFirst
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id }, select: { id: true, duration: true } });
 
-export const findBranchWithOrganization = (id: string, organization_id: string) =>
-  prisma.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, call_mode: true, organization: { select: { timezone: true } } } });
+export const findBranchWithOrganization = (id: string, organization_id: string, db: Db | typeof prisma = prisma) =>
+  db.branch.findFirst({ where: { id, organization_id }, select: { id: true, status: true, call_mode: true, organization: { select: { timezone: true } } } });
 
 export const findWorkingHours = (branch_id: string, day_of_week: number) =>
   prisma.workingHours.findMany({ where: { branch_id, day_of_week, is_open: true } });

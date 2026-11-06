@@ -19,6 +19,13 @@ export type PaymentRow = Prisma.PaymentGetPayload<object>;
 
 export const createPayment = (tx: Tx, data: Prisma.PaymentUncheckedCreateInput) => tx.payment.create({ data });
 
+/** Audit FIN-13 (D6): the payment an `Idempotency-Key` was first used for in this organisation. */
+export const findByIdempotencyKey = (tx: Tx, organization_id: string, idempotency_key: string) =>
+  tx.payment.findFirst({ where: { organization_id, idempotency_key } });
+
+/** The key of a payment older than its keep time is released so it can be used again. */
+export const clearIdempotencyKey = (tx: Tx, id: string) => tx.payment.update({ where: { id }, data: { idempotency_key: null, idempotency_hash: null } });
+
 export interface ListFilters {
   organization_id: string;
   from?: Date;
@@ -62,3 +69,45 @@ export const sumRefunded = async (tx: Tx, payment_id: string) => {
   const result = await tx.payment.aggregate({ where: { refund_of_payment_id: payment_id, kind: 'refund' }, _sum: { amount: true } });
   return result._sum.amount?.toString() ?? '0';
 };
+
+// ---- v1.63.12 (MVP §12 rule 46): the collection ticket -----------------------------------------------------------------------------
+
+const PROVIDER_SELECT = { ...PERSON_SELECT, license_number: true } as const;
+const ROOMED_APPOINTMENT = { select: { ticket_number: true, room: { select: { name: true } } } } as const;
+
+const TICKET_INCLUDE = {
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+  receiver: { select: { ...PERSON_SELECT, employee_number: true } },
+  invoice: {
+    select: {
+      id: true,
+      invoice_number: true,
+      branch_id: true,
+      appointment_id: true,
+      file_type: true,
+      bill_as: true,
+      discount_pct: true,
+      discount_amount: true,
+      discount_type: true,
+      copay_pct: true,
+      total: true,
+      patient_total: true,
+      insurer_total: true,
+      einvoice_mode: true,
+      einvoice_qr: true,
+      organization: { select: { name: true, name_ar: true, tax_id: true, license_number: true, currency: true, timezone: true } },
+      insurance_company: { select: { name: true, name_ar: true } },
+      encounter: { select: { provider: { select: PROVIDER_SELECT }, appointment: ROOMED_APPOINTMENT } },
+      treatment_plan: { select: { provider: { select: PROVIDER_SELECT } } },
+      appointment: { select: { ticket_number: true, room: { select: { name: true } }, provider: { select: PROVIDER_SELECT } } },
+      // what the account stood at when this payment was taken is worked out from the rows up to it (the answer never follows later ones)
+      payments: { select: { id: true, kind: true, amount: true, created_at: true }, orderBy: [{ created_at: 'asc' as const }, { id: 'asc' as const }] },
+      credit_notes: { select: { patient_amount: true, created_at: true } },
+    },
+  },
+} satisfies Prisma.PaymentInclude;
+
+export type TicketRow = Prisma.PaymentGetPayload<{ include: typeof TICKET_INCLUDE }>;
+
+/** A payment of the organisation with everything its ticket prints (rule 46). */
+export const findForTicket = (id: string, organization_id: string) => prisma.payment.findFirst({ where: { id, organization_id }, include: TICKET_INCLUDE });

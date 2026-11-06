@@ -103,6 +103,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('insurance_companies', 'write',             true,  true,  false,      false,     false,     true),
   row('treatment_plans', 'read',                  true,  true,  true,       true,      'summary', true),
   row('treatment_plans', 'write',                 true,  true,  true,       false,     false,     false),
+  // 058 (MVP v1.58 s11 rules 23-26, s20): additional costs - the Doctor asks (own plans), the patient's consent is recorded by the Doctor
+  // (own), the Receptionist or the Owner, the financial approval is the Owner's and the Accountant's (Admin only when a role grants it;
+  // the role editor refuses it on the system Doctor and Receptionist). Existing organisations get these from the additional_cost_approval data step.
+  row('additional_costs', 'request',              true,  true,  'own',      false,     false,     false),
+  row('additional_costs', 'record_consent',       true,  false, 'own',      false,     true,      false),
+  row('additional_costs', 'approve',              true,  false, false,      false,     false,     true),
+  row('additional_costs', 'read',                 true,  true,  true,       true,      true,      true),
   // 053 (MVP v1.51 §28, §20 note (f)): prescriptions — read clinic-wide (the lists are per patient and per visit), written by the
   // Doctor on the visits they provide (a), printed by the clinical roles; phase 1b (RX16): the Receptionist prints and sends the
   // issued prescriptions of today's visits in her branches (Print without Read — narrowed by the prescription service). The clinic's
@@ -111,6 +118,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('prescriptions', 'read',                    true,  true,  true,       true,      false,     false),
   row('prescriptions', 'write',                   true,  true,  'own',      false,     false,     false),
   row('prescriptions', 'print',                   true,  true,  true,       true,      true,      false),
+  // v1.63.14 (MVP §29, §20): visit documents - the medical report, the review notice and the detailed doctor's report (the sick leave is not built). Read: Owner, Admin, Assistant all, Doctor (a);
+  // write (issue, cancel, correct): Owner, Admin, Doctor (a); the wording of the templates: Owner and Admin; print an issued one: also the Receptionist (today's, VD3); confirm the wording: Owner only.
+  row('visit_documents', 'read',                  true,  true,  'own',      true,      false,     false),
+  row('visit_documents', 'write',                 true,  true,  'own',      false,     false,     false),
+  row('visit_documents', 'print',                 true,  true,  'own',      true,      true,      false),
+  row('visit_documents', 'wording',               true,  true,  false,      false,     false,     false),
+  row('visit_documents', 'confirm',               true,  false, false,      false,     false,     false),
   row('drug_catalog', 'write',                    true,  true,  false,      false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),
   row('services', 'write',                        true,  true,  false,      false,     false,     false),
@@ -123,6 +137,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // draft) with the chosen route for the desk; the doctor their own visits. Existing organisations get it from the bill_handoff
   // migration's data step (system roles only).
   row('invoices', 'send',                         true,  true,  'own',      false,     false,     false),
+  // v1.63.8 (spec 12 rule 44): asking for a billed service to be taken back; approving it is Invoices Update (the grant that issues credit notes).
+  row('invoices', 'request_return',               true,  true,  'own',      false,     true,      true),
   // 050 (MVP v1.48 §12 rule 37, §20 (a)): the Receptionist reads the payments and refunds she recorded in the work lists
   // (the payment list, the cash summary, *My collections*); a patient's or an invoice's payments stay whole.
   row('payments', 'read',                         true,  true,  false,      false,     'own',     true),
@@ -131,6 +147,16 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   // 050 (MVP v1.48 §12 rules 22, 25, §20): the doctors' income, the insurer receivables and the insurer-payment list — never
   // the Receptionist or the Assistant; a doctor (a) their own. Existing organisations get it from the reception_money migration.
   row('income', 'read',                           true,  true,  'own',      false,     false,     true),
+  // 063 (MVP v1.63 §12 rule 43, §20): clinic e-invoicing - the status, documents and signed XML are read by the Owner, Admin and Accountant; onboarding, the
+  // certificate, the switch and the emergency switch are the Owner's alone. Existing organisations get these from the clinic_einvoicing migration's data step.
+  // v1.63.13 (MVP §12 rule 47, §20): the cash count. Everyone who collects cash reads their own counts (a); the Owner and the Accountant count; the Owner and Admin
+  // review a shortage (a reviewer is never the cashier or the counter, the Owner excepted); only the Owner voids. Existing organisations get these from the cash_counts migration.
+  row('cash_counts', 'read',                      true,  true,  'own',      'own',     'own',     true),
+  row('cash_counts', 'record',                    true,  false, false,      false,     false,     true),
+  row('cash_counts', 'review',                    true,  true,  false,      false,     false,     false),
+  row('cash_counts', 'void',                      true,  false, false,      false,     false,     false),
+  row('einvoicing', 'read',                       true,  true,  false,      false,     false,     true),
+  row('einvoicing', 'manage',                     true,  false, false,      false,     false,     false),
   row('documents', 'read',                        true,  true,  true,       true,      false,     false),
   row('documents', 'upload',                      true,  true,  true,       true,      true,      false),
   row('messages', 'read',                         true,  true,  'summary',  false,     true,      false),
@@ -218,6 +244,25 @@ export const findCatalogueEntry = (resource: string, action: string) =>
  */
 export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access', 'tenant_data'];
 export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RESOURCES.includes(resource);
+
+/**
+ * Audit SEC-02 / G8 (finish plan B1, 2026-10-31): single pairs only the Owner role may hold — the clinic's own settings (`organization:write`
+ * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
+ * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
+ */
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage', 'cash_counts:void', 'visit_documents:confirm'];
+/** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
+export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
+/** A grant no role but the Owner may carry: an Owner-only resource or pair. */
+export const isOwnerOnlyGrant = (resource: string, action: string): boolean => isOwnerOnlyResource(resource) || OWNER_ONLY_PAIRS.includes(`${resource}:${action}`);
+/** A grant a custom role may never carry: Owner-only, or reserved to the system Owner / Admin roles. */
+export const isReservedGrant = (resource: string, action: string): boolean => isOwnerOnlyGrant(resource, action) || SYSTEM_ROLE_ONLY_PAIRS.includes(`${resource}:${action}`);
+/** Whether a role (by slug) may hold the grant when permissions are resolved. */
+export const roleMayHold = (roleSlug: string, resource: string, action: string): boolean => {
+  if (isOwnerOnlyGrant(resource, action)) return roleSlug === 'owner';
+  if (SYSTEM_ROLE_ONLY_PAIRS.includes(`${resource}:${action}`)) return roleSlug === 'owner' || roleSlug === 'admin';
+  return true;
+};
 
 /**
  * Rank used to pick the most permissive scope when several roles grant the same pair. 025 (MVP v1.20 §15 rule 3,

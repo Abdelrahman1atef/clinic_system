@@ -1,0 +1,16 @@
+# D3 P4 - EDGE_MODE=proxy: a provider load balancer, an ingress or Cloudflare ends TLS in front of this Caddy. Caddy then serves plain
+# HTTP (the entrypoint makes every site address `http://...`), turns automatic HTTPS off, trusts X-Forwarded-For from the balancer only
+# (TRUSTED_PROXY_CIDRS; `private_ranges` by default) so the client address the access log, the rate limits and the console allow-list see
+# is the real one, and serves NO on-demand catch-all site: a clinic's custom domain is certified by the balancer (a provider-managed
+# certificate, or Cloudflare for SaaS) and arrives here as an ordinary Host header.
+
+(edge_global) {
+	auto_https off
+	servers {
+		trusted_proxies static {$TRUSTED_PROXY_CIDRS:private_ranges}
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+(edge_sites) {
+}

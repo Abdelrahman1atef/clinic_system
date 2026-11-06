@@ -42,22 +42,41 @@ export default function Invoices() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const [providerId, setProviderId] = useState('');
   const [insurerId, setInsurerId] = useState('');
   const [overdue, setOverdue] = useState(false);
+  // 063: the e-invoice state filter - offered only to a clinic that has e-invoicing set up (it holds E-invoicing Read).
+  const [einvoiceStatus, setEinvoiceStatus] = useState('');
   const [providers, setProviders] = useState<billingApi.PersonRef[]>([]);
   const [insurers, setInsurers] = useState<insuranceApi.InsuranceCompany[]>([]);
   const canPickPeople = can('patients', 'read');
   const [searchParams, setSearchParams] = useSearchParams();
+  // Audit F-035: the list opens on the status in the address (`?status=overdue`, from a link or a reload); an unknown value is ignored.
+  const [status, setStatus] = useState(() => {
+    const asked = searchParams.get('status');
+    return STATUSES.includes(asked as invoicesApi.InvoiceStatus) ? (asked as string) : '';
+  });
+  const changeStatus = (next: string) => {
+    setStatus(next);
+    setPage(1);
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next) params.set('status', next);
+        else params.delete('status');
+        return params;
+      },
+      { replace: true }
+    );
+  };
   // 060: a third view, *Bills to collect* (`?view=to-collect`) — the desk's list of every bill with something to pay.
   const requested = searchParams.get('view');
   const canCollect = useBillAlerts().eligible;
   const view: 'invoices' | 'visits' | 'to-collect' = requested === 'visits' ? 'visits' : requested === 'to-collect' && canCollect ? 'to-collect' : 'invoices';
-  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? {} : { view: next }, { replace: true });
+  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? (status ? { status } : {}) : { view: next }, { replace: true });
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
   // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
   const readsAnyIncome = canFully('income', 'read');
@@ -94,6 +113,7 @@ export default function Invoices() {
         provider_id: providerId || undefined,
         insurance_company_id: insurerId || undefined,
         overdue: overdue || undefined,
+        einvoice_status: (einvoiceStatus || undefined) as invoicesApi.InvoiceQuery['einvoice_status'],
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       });
@@ -105,7 +125,7 @@ export default function Invoices() {
     } finally {
       setLoading(false);
     }
-  }, [status, from, to, patient, providerId, insurerId, overdue, page, t]);
+  }, [status, from, to, patient, providerId, insurerId, overdue, einvoiceStatus, page, t]);
 
   useEffect(() => {
     if (view === 'invoices') void load();
@@ -165,7 +185,7 @@ export default function Invoices() {
             name="invoice-status"
             aria-label={t('invoice.status_label')}
             value={status}
-            onChange={(e) => filter(setStatus)(e.target.value)}
+            onChange={(e) => changeStatus(e.target.value)}
             options={[{ value: '', label: t('invoice.all_statuses') }, ...STATUSES.map((s) => ({ value: s, label: t(`invoice.status.${s}`) }))]}
           />
         </FilterBarItem>
@@ -195,6 +215,17 @@ export default function Invoices() {
             options={[{ value: '', label: t('invoice.all_insurers') }, ...insurers.map((c) => ({ value: c.id, label: personName(c, i18n.language) }))]}
           />
         </FilterBarItem>
+        {can('einvoicing', 'read') && (
+          <FilterBarItem>
+            <Select
+              name="invoice-einvoice"
+              aria-label={t('einvoicing.filter_label')}
+              value={einvoiceStatus}
+              onChange={(e) => filter(setEinvoiceStatus)(e.target.value)}
+              options={[{ value: '', label: t('einvoicing.filter_all') }, ...(['none', 'pending', 'reported', 'cleared', 'rejected'] as const).map((s) => ({ value: s, label: t(`einvoicing.filter_states.${s}`) }))]}
+            />
+          </FilterBarItem>
+        )}
         <FilterBarItem>
           <Checkbox name="invoice-overdue" label={t('invoice.overdue_only')} checked={overdue} onChange={(e) => filter(setOverdue)(e.target.checked)} />
         </FilterBarItem>

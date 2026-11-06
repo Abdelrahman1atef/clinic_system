@@ -41,6 +41,7 @@ export interface SummaryPrescriptions {
 export type NationalIdType = 'national_id' | 'iqama' | 'passport' | 'border_number';
 
 export interface Patient {
+  updated_at?: string;
   id: string;
   patient_number: string;
   first_name: string;
@@ -100,6 +101,8 @@ export interface Patient {
 
 export interface DuplicateMatch {
   id: string;
+  /** Audit CLN-09: why the file was offered - the phone and name, the national ID, or the Arabic name and date of birth. */
+  matched_on?: ('phone_name' | 'national_id' | 'name_ar_dob')[];
   patient_number: string;
   first_name: string;
   last_name: string;
@@ -154,6 +157,9 @@ export interface CreatePatientInput {
 /** Spec §7 update (013 B008-2): every registration field except the branch; `null` clears an optional one. */
 export type UpdatePatientInput = {
   [K in Exclude<keyof CreatePatientInput, 'branch_id'>]?: CreatePatientInput[K] | null;
+} & {
+  /** Audit C4-27: the version of the patient file as it was read - a file changed since answers 409 (reload it). */
+  expected_updated_at?: string;
 };
 
 export interface AdvancedSearchInput {
@@ -196,7 +202,7 @@ export interface TimelineItemData {
   actor?: { id: string; name: string } | null;
   ref?: { entity_type: string; id: string } | null;
   /** 046 (MVP v1.44 §9 rule 25): a completed visit reopened later — who and when. */
-  edited?: { at: string; by: { id: string; name: string } | null } | null;
+  edited?: { at: string; by: { id: string; name: string } | null; reason?: string | null } | null;
 }
 
 /** MVP v1.16 §7 rule 11 (021 research R5): cursor paging — `next_cursor` is null on the last page. */
@@ -408,7 +414,7 @@ export const search = async (q: string, branch_id?: string): Promise<Patient[]> 
 export const advancedSearch = async (input: AdvancedSearchInput): Promise<Page<Patient>> =>
   (await api.post<Page<Patient>>('/patients/search', input)).data;
 
-export const duplicates = async (input: { phone: string; first_name: string; last_name: string }): Promise<DuplicateMatch[]> =>
+export const duplicates = async (input: { phone: string; first_name: string; last_name: string; national_id?: string; first_name_ar?: string; last_name_ar?: string; date_of_birth?: string }): Promise<DuplicateMatch[]> =>
   (await api.get<DuplicateMatch[]>('/patients/duplicates', { params: input })).data;
 
 export const get = async (id: string): Promise<Patient> => (await api.get<Patient>(`/patients/${id}`)).data;

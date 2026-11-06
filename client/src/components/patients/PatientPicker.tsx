@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Search, UserPlus } from 'lucide-react';
 import * as patientsApi from '../../api/patients';
 import { Badge, Button, Input } from '../ui';
 import { joinName, namePair } from '../../utils/names';
 import { IncompleteBadge } from './IncompleteBadge';
+import { ageParts, localToday } from '../../utils/date';
 
 export interface PatientPickerProps {
   value: patientsApi.Patient | null;
@@ -23,6 +24,13 @@ export interface PatientPickerProps {
 const patientDisplayName = (p: Pick<patientsApi.Patient, 'first_name' | 'last_name'> & { first_name_ar?: string | null; last_name_ar?: string | null }, language: string) =>
   namePair(joinName([p.first_name, p.last_name]), joinName([p.first_name_ar, p.last_name_ar]), language).primary;
 
+/** The patient's age in years: the server's `age` when it sends one, else worked out from the date of birth. */
+const TYPING_MIN_CHARS = 2;
+const TYPING_DEBOUNCE_MS = 300;
+
+const ageOf = (p: patientsApi.Patient & { age?: number | null }): number | null =>
+  typeof p.age === 'number' ? p.age : p.date_of_birth ? (ageParts(p.date_of_birth.slice(0, 10), localToday())?.years ?? null) : null;
+
 /**
  * Search → pick → selected chip with *Change* (013 research R10). One component for the booking dialog, the
  * waitlist, the appointment list filter and the treatment-plans patient filter. Enter in the search box
@@ -33,18 +41,39 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<patientsApi.Patient[]>([]);
   const [searched, setSearched] = useState(false);
+  // Audit CLN-08 / C4-09: only the newest search owns the list - an older, slower answer must not replace it (wrong-patient risk).
+  const requestSeq = useRef(0);
+  // Audit F-012: the term last searched (by hand or by typing), so the typing search never repeats what Enter just asked.
+  const lastSearched = useRef('');
 
   const search = async () => {
     if (!query.trim()) return;
+    lastSearched.current = query.trim();
+    const seq = ++requestSeq.current;
     try {
-      setResults(await patientsApi.search(query.trim()));
+      const found = await patientsApi.search(query.trim());
+      if (seq !== requestSeq.current) return;
+      setResults(found);
       setSearched(true);
     } catch (err) {
-      onError?.(err);
+      if (seq === requestSeq.current) onError?.(err);
     }
   };
 
+  // Audit F-012: search as you type like the header search - two characters, a short pause; Enter and the button still search at once.
+  const term = query.trim();
+  useEffect(() => {
+    if (term.length < TYPING_MIN_CHARS || term === lastSearched.current) return;
+    const timer = setTimeout(() => {
+      if (term !== lastSearched.current) void search(); // Enter may have searched this term during the pause
+    }, TYPING_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- search reads the current query; only a new term should restart the pause
+  }, [term]);
+
   const pick = (p: patientsApi.Patient | null) => {
+    requestSeq.current += 1;
+    lastSearched.current = '';
     onChange(p);
     setResults([]);
     setSearched(false);
@@ -78,6 +107,7 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
               placeholder={t('patients.search_placeholder')}
               value={query}
               onChange={(e) => {
+                requestSeq.current += 1;
                 setQuery(e.target.value);
                 setSearched(false);
               }}
@@ -103,7 +133,12 @@ export default function PatientPicker({ value, onChange, label, onError, showNoS
                       {patientDisplayName(p, i18n.language)}
                       <IncompleteBadge patient={p} />
                     </span>
-                    <span className="text-sm text-text-secondary tabular-nums" dir="ltr">{p.phone}</span>
+                    <span className="flex flex-wrap justify-end gap-x-ds-2 text-sm text-text-secondary tabular-nums" dir="ltr" data-testid="picker-identity">
+                      <span>{p.patient_number}</span>
+                      <span>{p.phone}</span>
+                      {ageOf(p) !== null && <span>{t('search.age_years', { age: ageOf(p) })}</span>}
+                      {p.national_id && <span>{t('hub.header.national_id', { value: p.national_id })}</span>}
+                    </span>
                   </Button>
                 </li>
               ))}

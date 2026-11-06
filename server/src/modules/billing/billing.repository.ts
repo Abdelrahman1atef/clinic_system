@@ -116,12 +116,12 @@ export const migrationFinishedAt = async (migration_name: string): Promise<Date 
 
 export interface VisitListFilters {
   organization_id: string;
-  state: 'not_invoiced' | 'no_charge' | 'stale_draft';
+  state: 'not_invoiced' | 'no_charge' | 'stale_draft' | 'no_visit';
   /** Not invoiced: completed at or after this instant. */
   completed_since: Date;
   /** Stale drafts: prepared before this instant. */
   draft_before: Date;
-  reason?: 'free_follow_up' | 'covered_by_plan' | 'waived';
+  reason?: 'free_follow_up' | 'covered_by_plan' | 'waived' | 'treatment_session';
   provider_id?: string;
   from?: Date;
   to?: Date;
@@ -182,6 +182,32 @@ export const findVisits = (f: VisitListFilters, skip: number, take: number) =>
   prisma.encounter.findMany({ where: visitWhere(f), select: VISIT_ROW_SELECT, orderBy: [{ encounter_date: 'desc' }, { end_time: 'desc' }, { id: 'desc' }], skip, take });
 
 export const countVisits = (f: VisitListFilters) => prisma.encounter.count({ where: visitWhere(f) });
+
+// ---- Audit CLN-13 (D9): appointments an Owner or Admin closed with no visit ---------------------------------------------
+
+const noVisitWhere = (f: VisitListFilters): Prisma.AppointmentWhereInput => ({
+  branch: { organization_id: f.organization_id },
+  ...(f.branch_ids ? { branch_id: { in: [...f.branch_ids] } } : {}),
+  ...(f.provider_id ? { provider_id: f.provider_id } : {}),
+  ...(f.from || f.to ? { date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+  status: 'completed',
+  completed_without_visit_reason: { not: null },
+});
+
+const NO_VISIT_SELECT = {
+  id: true, appointment_number: true, date: true, start_time: true, check_out_time: true, completed_without_visit_reason: true, completed_without_visit_by: true,
+  patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, status: true } },
+  provider: { select: PERSON_SELECT },
+} satisfies Prisma.AppointmentSelect;
+
+export type NoVisitRow = Prisma.AppointmentGetPayload<{ select: typeof NO_VISIT_SELECT }>;
+
+export const findNoVisit = (f: VisitListFilters, skip: number, take: number) =>
+  prisma.appointment.findMany({ where: noVisitWhere(f), select: NO_VISIT_SELECT, orderBy: [{ date: 'desc' }, { start_time: 'desc' }, { id: 'desc' }], skip, take });
+
+export const countNoVisit = (f: VisitListFilters) => prisma.appointment.count({ where: noVisitWhere(f) });
+
+export const findUserNames = (ids: string[]) => prisma.user.findMany({ where: { id: { in: ids } }, select: PERSON_SELECT });
 
 // ---- 060: bills to collect ---------------------------------------------------------------------------------------
 

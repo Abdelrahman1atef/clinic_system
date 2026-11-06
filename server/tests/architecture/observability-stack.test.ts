@@ -61,11 +61,22 @@ describe('observability stack — isolation (029 T045, FR-021)', () => {
     }
   });
 
-  it('mounts the Docker socket read-only, and only into Alloy', () => {
+  it('mounts the Docker socket read-only, and only into the socket proxy - Alloy reaches Docker through it', () => {
     const mounts = Object.entries({ ...base.services, ...obs.services }).flatMap(([name, s]) =>
       (s.volumes ?? []).filter((v) => v.includes('docker.sock')).map((v) => ({ name, v }))
     );
-    expect(mounts).toEqual([{ name: 'alloy', v: '/var/run/docker.sock:/var/run/docker.sock:ro' }]);
+    expect(mounts).toEqual([{ name: 'docker-proxy', v: '/var/run/docker.sock:/var/run/docker.sock:ro' }]);
+    const alloyConfig = fs.readFileSync(path.resolve(__dirname, '../../../deploy/observability/alloy.alloy'), 'utf8');
+    expect(alloyConfig).not.toContain('docker.sock');
+    expect(alloyConfig.match(/host\s+= "tcp:\/\/docker-proxy:2375"/g)).toHaveLength(2);
+  });
+
+  it('the socket proxy allows reading containers and networks and nothing that writes', () => {
+    const proxy = obs.services['docker-proxy'] as { image?: string; environment?: Record<string, string | number>; networks?: string[] };
+    expect(proxy.image).toMatch(/^tecnativa\/docker-socket-proxy:/);
+    expect(proxy.environment).toMatchObject({ CONTAINERS: 1, POST: 0 });
+    expect(Object.entries(proxy.environment ?? {}).filter(([, v]) => v === 1).map(([k]) => k).sort()).toEqual(['CONTAINERS', 'NETWORKS']);
+    expect(proxy.networks).toEqual(['observability']);
   });
 });
 
@@ -99,7 +110,7 @@ describe('observability stack — versions and buffers (029 T045, R14, R15)', ()
   it('pins every stack image to an exact release (no latest, no major-only tag)', () => {
     for (const name of STACK) {
       const image = obs.services[name].image ?? '';
-      expect(image).toMatch(/^grafana\/(loki|alloy|grafana):v?\d+\.\d+\.\d+$/);
+      expect(image).toMatch(/^grafana\/(loki|alloy|grafana):v?\d+\.\d+\.\d+(@sha256:[0-9a-f]{64})?$/);
     }
   });
 

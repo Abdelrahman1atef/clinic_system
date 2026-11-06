@@ -47,6 +47,10 @@ export const membershipsOf = (identity_id: string) =>
 
 export const countMemberships = (identity_id: string) => bypassDb.user.count({ where: { identity_id } });
 
+/** SEC-04: the person's memberships other than this one that are not still waiting (`invited`) - the ones that make an account shared. */
+export const countOtherLiveMemberships = (identity_id: string, exceptUserId: string) =>
+  bypassDb.user.count({ where: { identity_id, id: { not: exceptUserId }, status: { not: 'invited' } } });
+
 /** The second-factor enrolment date of each person (staff lists show "factor on" from the person since 035). */
 export const enrolmentOf = async (ids: string[]): Promise<Map<string, Date | null>> =>
   new Map(

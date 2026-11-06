@@ -21,7 +21,7 @@ const Harness = ({ onSubmit, onCreateNew }: { onSubmit: () => void; onCreateNew?
 };
 
 describe('<PatientPicker> (013 R10)', () => {
-  beforeEach(() => vi.mocked(patientsApi.search).mockResolvedValue([nour]));
+  beforeEach(() => vi.mocked(patientsApi.search).mockReset().mockResolvedValue([nour]));
 
   it('searches on Enter without submitting the surrounding form, then picks and clears', async () => {
     const onSubmit = vi.fn();
@@ -48,6 +48,54 @@ describe('<PatientPicker> (013 R10)', () => {
     await userEvent.click(screen.getByRole('option', { name: /نور سعيد/ }));
     expect(screen.getByText('نور سعيد')).toBeInTheDocument();
     await switchLanguage('en');
+  });
+
+  // Audit CLN-08: two patients of the same name are told apart by file number, phone, age and national ID.
+  it('shows file number, phone, age and national ID on each result row', async () => {
+    vi.mocked(patientsApi.search).mockResolvedValue([{ ...nour, national_id: '1098765432', age: 34 } as patientsApi.Patient]);
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    const identity = await screen.findByTestId('picker-identity');
+    expect(identity).toHaveTextContent('P-00009');
+    expect(identity).toHaveTextContent('+966500000009');
+    expect(identity).toHaveTextContent('34y');
+    expect(identity).toHaveTextContent('1098765432');
+  });
+
+  // Audit CLN-08: a slow answer to an earlier search never replaces the newest one.
+  it('keeps only the newest search answer', async () => {
+    let releaseFirst: (rows: patientsApi.Patient[]) => void = () => undefined;
+    vi.mocked(patientsApi.search)
+      .mockImplementationOnce(() => new Promise<patientsApi.Patient[]>((resolve) => { releaseFirst = resolve; }))
+      .mockResolvedValueOnce([{ ...nour, id: 'p2', first_name: 'Second', last_name: 'Answer' } as patientsApi.Patient]);
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nou{enter}');
+    await userEvent.type(screen.getByRole('searchbox'), 'r{enter}');
+    expect(await screen.findByRole('option', { name: /Second Answer/ })).toBeInTheDocument();
+    releaseFirst([nour]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole('option', { name: /Nour Said/ })).toBeNull();
+    expect(screen.getByRole('option', { name: /Second Answer/ })).toBeInTheDocument();
+  });
+
+  // Audit F-012: the booking search finds patients as you type, like the header search - no Search click or Enter needed.
+  it('searches while typing after a short pause, once per term, and not for a single character', async () => {
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'N');
+    await new Promise((r) => setTimeout(r, 450));
+    expect(patientsApi.search).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByRole('searchbox'), 'our');
+    expect(await screen.findByRole('option', { name: /Nour Said/ })).toBeInTheDocument();
+    expect(patientsApi.search).toHaveBeenCalledTimes(1);
+    expect(patientsApi.search).toHaveBeenCalledWith('Nour');
+  });
+
+  it('does not repeat the search Enter just made when the pause ends', async () => {
+    render(<Harness onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByRole('searchbox'), 'Nour{enter}');
+    await screen.findByRole('option', { name: /Nour Said/ });
+    await new Promise((r) => setTimeout(r, 450));
+    expect(patientsApi.search).toHaveBeenCalledTimes(1);
   });
 
   it('offers New patient only when onCreateNew is given, with the typed query', async () => {

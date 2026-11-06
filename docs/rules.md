@@ -178,7 +178,22 @@ page), is **not done**.
    what was submitted (field names only in validation errors; `received` / `already_listed` / `check_email` /
    `sign_in_instead` statuses that reveal nothing about other accounts). Tables written here without a clinic
    (`pending_signups`, `site_events`) are on the row-level-security exempt list with a reason.
-6. **032 — payments:** card data never reaches our servers. Card details are typed only on the payment gateway's own
+6. **D3 P1 — the second door of every row-level-security table:** the audited `clinic_bypass` role and the migration owner reach every
+   organisation through ONE permissive policy per table, `rls_bypass ... TO clinic_rls_bypass USING (true) WITH CHECK (true)`, not
+   through the `BYPASSRLS` attribute (managed PostgreSQL does not give it out). Policies are schema: a migration that creates a tenant
+   table creates `tenant_isolation` AND `rls_bypass` side by side (`tests/architecture/rls-bypass-migrations.test.ts` fails when a
+   migration after `20261102400000_rls_bypass_policies` forgets the second; `rls-check` fails on a forced table without it). `db-roles`
+   only creates the group role and the memberships; the application role is never a member of `clinic_rls_bypass` (start-up and
+   `rls-check` refuse it).
+   **C1-08 — a child never points at another clinic's parent:** a migration that adds, renames or drops a foreign key ends with
+   `SELECT public.ensure_parent_tenant_guards();` (it adds the key's `ptg_*` guard trigger, drops the guards of keys that are gone, and
+   stops the migration when old data already crosses organisations). `tests/rls/parent-tenant.test.ts` and `rls-check` fail on a foreign
+   key without its guard or a guard without its key. Fix a fixture that builds a child under another organisation, never the guard
+   (`staffOf(organizationId, branchId)` in `tests/setup/auth.ts` gives a second clinic its own `created_by`). A guard depends on its column,
+   so a migration or rollback file that DROPs a foreign-key column first runs `SELECT public.drop_parent_tenant_guards('<table>', '<column>');`
+   (in a rollback file inside `DO ... IF to_regprocedure('public.drop_parent_tenant_guards(text,text)') IS NOT NULL THEN ...`, on ONE line -
+   the migration tests split a rollback file at a semicolon that ends a line). Never `CASCADE`.
+7. **032 — payments:** card data never reaches our servers. Card details are typed only on the payment gateway's own
    page (`shared/payments/gateway.ts` — `createCheckout` / `createCardSetup` return its address); the system keeps a
    gateway token **sealed** (`shared/secret-box.ts`, `token_sealed`) and the brand, last four digits and expiry — no
    column, log line or response ever holds a card number or security code (`tests/security/card-data.test.ts`). The

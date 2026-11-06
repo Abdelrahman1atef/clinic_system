@@ -98,10 +98,12 @@ describe('WhatsApp stop replies (US7)', () => {
   const resetConsents = async () => {
     await prisma.marketingConsent.deleteMany({});
     for (const patient_id of [byWhatsApp, byPhone, byPhoneBlank, otherWhatsApp, foreign]) {
+      // C1-08: a row's recorder must belong to the row's own clinic (parent-tenant guard), so the other clinic's patient has no recorder of this clinic's staff.
+      const by = patient_id === foreign ? null : staffId;
       await prisma.marketingConsent.create({
         data: {
           patient_id, marketing_opt_in: true, sms_opt_in: patient_id !== byWhatsApp, marketing_method: 'phone', marketing_changed_at: CHANGED_AT,
-          marketing_changed_by: staffId, consent_date: CHANGED_AT, updated_by: staffId,
+          marketing_changed_by: by, consent_date: CHANGED_AT, updated_by: by,
         },
       });
     }
@@ -114,14 +116,14 @@ describe('WhatsApp stop replies (US7)', () => {
     expect(row!.consent_date.getTime()).toBeGreaterThanOrEqual(since - 1000);
   };
   const expectUnchanged = async (patient_id: string) =>
-    expect(await consentOf(patient_id)).toMatchObject({ marketing_opt_in: true, marketing_method: 'phone', marketing_changed_at: CHANGED_AT, marketing_changed_by: staffId });
+    expect(await consentOf(patient_id)).toMatchObject({ marketing_opt_in: true, marketing_method: 'phone', marketing_changed_at: CHANGED_AT, marketing_changed_by: patient_id === foreign ? null : staffId });
 
   beforeAll(async () => {
     await resetDb();
     await startAudit();
     ctx = await seedOrgBranchAdmin();
     staffId = ctx.userId;
-    // 027 (D-1): the shared platform number belongs to the organisations on it; a stop on it is for the one that last messaged the phone.
+    // 027 (D-1): the shared platform number belongs to the organisations on it; a stop on it is for the clinic whose message was replied to, else every clinic that messaged the phone in the last 30 days (E1, D8).
     await useSharedWhatsAppNumber(ctx.organizationId);
     byWhatsApp = await newPatient(ctx.branchId, { phone: '+966500009999', phone_normalized: '+966500009999', whatsapp_number: E164, whatsapp_normalized: E164 });
     byPhone = await newPatient(ctx.branchId, { phone: '0500001111', phone_normalized: E164 });
@@ -259,13 +261,13 @@ describe('WhatsApp stop replies (US7)', () => {
         'junk',
       ]);
       expect(incomingOf(payload)).toEqual([
-        { from: E164, type: 'text', values: ['STOP'] },
-        { from: E164, type: 'button', values: ['Stop promotions', 'Stop promotions'] },
-        { from: E164, type: 'interactive', values: ['stop_promotions', 'Stop promotions'] },
+        { from: E164, type: 'text', values: ['STOP'], contextId: null },
+        { from: E164, type: 'button', values: ['Stop promotions', 'Stop promotions'], contextId: null },
+        { from: E164, type: 'interactive', values: ['stop_promotions', 'Stop promotions'], contextId: null },
       ]);
       expect(incomingOf(null)).toEqual([]);
       expect(incomingOf({ entry: [{ changes: [{ value: { messages: [text('STOP', 'not-a-number')] } }] }] })).toEqual([]);
-      expect(incomingOf({ entry: [{ changes: [{ value: { messages: [text('STOP', '+966 50 000 1111')] } }] }] })).toEqual([{ from: E164, type: 'text', values: ['STOP'] }]);
+      expect(incomingOf({ entry: [{ changes: [{ value: { messages: [text('STOP', '+966 50 000 1111')] } }] }] })).toEqual([{ from: E164, type: 'text', values: ['STOP'], contextId: null }]);
     });
   });
 });

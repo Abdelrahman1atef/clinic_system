@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
 import { lastEmail, returnPath } from '../context/sessionReturn';
 import * as authApi from '../api/auth';
+import { expiryReason } from '../api/client';
 import { isChallenge, type FactorChallenge } from '../api/mfa';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { useTenantHost } from '../hooks/useTenantHost';
@@ -24,6 +25,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { t } = useTranslation();
   const { login, isAuthenticated, sessionExpired } = useAuth();
+  const endReason = sessionExpired ? expiryReason() : null;
   const navigate = useNavigate();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const notice = state?.notice;
@@ -240,7 +242,7 @@ export default function Login() {
     >
       <form className="space-y-ds-5" onSubmit={handleSubmit} noValidate>
         {notice && !banner && <Alert variant="success">{notice}</Alert>}
-        {sessionExpired && !banner && <Alert variant="info">{t('auth.session_expired')}</Alert>}
+        {sessionExpired && !banner && <Alert variant="info">{t(endReason === 'idle' ? 'auth.signed_out_idle' : endReason === 'hours' ? 'auth.signed_out_hours' : 'auth.session_expired')}</Alert>}
         {banner && (
           <Alert variant="error" className="text-center">
             {banner}

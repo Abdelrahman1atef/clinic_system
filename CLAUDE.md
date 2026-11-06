@@ -821,6 +821,101 @@ server/src/
                                      #   allergies* + pregnancy flag; hub header chips, OverviewTab card, PatientStrip `onCourse`; NextStepsPanel *Send to
                                      #   patient*; help topic prescription_sets. Tests: server tests/prescription-sets/{sets,apply},
                                      #   tests/prescriptions/{child-dosing,repeat-summary,front-desk}, tests/patients/{allergy-pregnancy,allergy-rules}.
+  # 054 (follow-up policy — the tester's scenario and the owner's decisions of 2026-10-30; MVP v1.54 §5, §8, §9 rule 23, §19 — see
+                                     #   specs/054-follow-up-policy/): migration 20261030200000_follow_up_policy (appointments.visit_category +
+                                     #   tables follow_up_entitlements (window, allowed count, fee snapshot, dates, closed state; forced RLS, tenant-tables KEEP) and follow_up_redemptions (slot, unique per appointment and per entitlement slot) written by the arrival decision's `record` in the same transaction, organizations.follow_up_policy_confirmed_at, backfill from
+                                     #   the live visit, rollback prisma/rollback/20261030200000_follow_up_policy.sql). shared/visit-category.ts
+                                     #   arrivalCategoryFor (the rule over ARRIVALS: anchor = latest new-consultation arrival, its own snapshotted window /
+                                     #   allowance, closed case, treatment sessions never count; result carries `basis`); visitCategoryFor kept for the
+                                     #   fixture. shared/arrival-category.ts = the seam (registerArrivalCategory / decideArrival) the appointment module
+                                     #   calls without importing encounters; modules/encounter/encounter.arrival.ts registers it (advisory lock on
+                                     #   organisation:patient:provider, history, decision, stamp), encounter.arrival.repository.ts (findArrivalHistory — an
+                                     #   arrived appointment with no stamp reads as its live visit's category; visits without an appointment too).
+                                     #   appointment.service transition: first arrival (or an early one that moves to today) decides in ONE transaction with
+                                     #   the status write (repo.inTransaction / updateFromStatusWithin); the check-in gate takes `category`;
+                                     #   createWalkInForEncounter stamps its own appointment; createEncounter copies the stamp (FixedCategory), else the
+                                     #   arrival rule at creation. encounter.visit-category.ts: answer + Today card fields visit_category /
+                                     #   follow_ups_since_consultation / follow_up_basis. organization.service stamps follow_up_policy_confirmed_at on the
+                                     #   first window / allowance save; onboarding item follow_up_policy (path /admin/billing#follow-up-policy). Client:
+                                     #   components/billing/FollowUpPolicyCard (on AdminBillingSettings; the inputs left AdminOrg), components/appointments/
+                                     #   FollowUpBasisNote (alert + Today chip, LiveFollowUpNote in AppointmentDialog), help topic follow_up_policy.
+  # 056 (treatment sessions — the owner's analysis and decisions of 2026-10-30 #4 / #7 / #10 / #11; MVP v1.56 §8, §9, §11 rules 17–19, §12, §19 — see
+                                     #   specs/056-treatment-sessions/; stacked on 054): migrations 20261031100000_treatment_sessions_enum (VisitCategory +=
+                                     #   treatment_session, NoChargeReason += treatment_session) + 20261031100100_treatment_sessions (treatment_plans.expected_session_count
+                                     #   CHECK 1–50 + session_count_reason / _changed_at / _changed_by, appointments.treatment_plan_id and encounters.treatment_plan_id FKs
+                                     #   SET NULL + indexes, data step: a visit whose live procedures belong to ONE plan is linked; rollback prisma/rollback/
+                                     #   20261031100100_treatment_sessions.sql). shared/session-plan.ts = the seam (registerSessionPlanLookup / assertSessionPlan: same
+                                     #   patient, plan accepted / in_progress, organisation-level, any doctor) so the appointment and encounter modules never import
+                                     #   treatment plans; modules/treatment-plan/treatment-plan.sessions.ts (+ .sessions.repository.ts: setExpectedSessions with a reason
+                                     #   when raising on an open plan, buildSessions / sessionTotal / sessionsOfPlan = the COMPUTED list, sessionLabels, the `plan_session`
+                                     #   Today card field, linkVisitToPlan) — PUT /treatment-plans/:id/sessions, GET /treatment-plans/:id adds sessions; appointment:
+                                     #   treatment_plan_id on create / update (before arrival) / walk-in; encounter: copied at creation, PUT /encounters/:id/treatment-plan,
+                                     #   first plan procedure links the visit (reconcileProcedureLink); encounter.arrival.ts: an appointment linked to an open plan arrives as
+                                     #   `treatment_session` (fee 0 in consultationFee, system reason `treatment_session`, Today stat `treatment_sessions`); the pure rule
+                                     #   ignores sessions for anchor and allowance but keeps their case_closed. Client: components/treatment-plans/{SessionsCard (+ expected
+                                     #   dialog), VisitSessionControl}, plan picker in BookAppointmentDialog and WalkInCheckInDialog, Appointments page carries `treatmentPlan`
+                                     #   in the navigation state (*Book session*), Today chip `session`, locales treatmentSessions.*, help topic treatment_sessions.
+  # 057 (pricing agreement — the owner's analysis and decisions of 2026-10-30 #3 / #11 / #12; MVP v1.57 §11 rules 20–22, §12 rule 41, §19 — see
+                                     #   specs/057-pricing-agreement/; stacked on 056): migrations 20261031200000_pricing_agreement_enum (LineKind += plan_agreement) +
+                                     #   20261031200100_pricing_agreement (enums PlanPricingMode / PlanBillingSchedule, treatment_plans.pricing_mode default per_session, table
+                                     #   plan_agreements — forced RLS, tenant-tables KEEP, checks: fixed ⇔ schedule, by_phase ⇔ phase_amounts, total ≥ 0 — and
+                                     #   invoice_items.plan_agreement_id / treatment_phase_id; NO data step: every plan stays per session; rollback only before the first
+                                     #   plan_agreement line). modules/treatment-plan/treatment-plan.agreement.ts (+ .repository.ts): buildAgreement validates the accept step's
+                                     #   pricing choice (total at the clinic's digits, schedule, phase amounts adding up, defaults in proportion) and acceptPlan records version 1
+                                     #   inside its own lock; agreementOf = the live agreement in GET /treatment-plans/:id. invoice.service invoiceForFixedPlan (via invoiceForPlan):
+                                     #   scope follows the schedule (400 plan.scope_not_allowed), one plan_agreement line for target − billed under repo.lockPlanRow taken inside
+                                     #   the patient-locked build(tx), cash snapshot, 409 plan.agreement_exceeded; agreementBilled / repo.sumAgreementBilled = live lines minus the
+                                     #   net of credit notes; encounterLines treats planned items of a fixed plan as billed elsewhere (repo.findFixedPlanItemIds);
+                                     #   planInvoices adds `agreement` figures (net). Client: AcceptPlanDialog `pricing` control (per session / fixed, full / by phase with a running
+                                     #   sum), components/treatment-plans/AgreementCard, PlanInvoiceDialog follows the schedule, locales planAgreement.*, help topic plan_agreement.
+  # 058 (additional cost approval — the owner's decisions of 2026-10-30 #4 / #5 / #8 / #9; MVP v1.58 §11 rules 23–26, §12 rule 33, §19, §20 — see
+                                     #   specs/058-additional-cost-approval/; stacked on 057): migration 20261102100000_additional_cost_approval (enums, table
+                                     #   additional_cost_requests — forced RLS, tenant-tables KEEP, checks: amount > 0, reason 3–1000, consent record whole or absent and a guardian
+                                     #   named, decision ⇔ decided_at — procedures / planned_procedures.additional_cost_request_id, pairs + per-organisation grants; rollback only
+                                     #   before the first request). §20 resource `additional_costs` (module core.plans): request (Owner, Admin, Doctor own), record_consent (Owner,
+                                     #   Receptionist, Doctor own), approve (Owner, Accountant — role.service refuses it on the system Doctor and Receptionist), read (all).
+                                     #   modules/additional-cost: service (requestCost on an accepted / in-progress plan 409 additional_cost.plan_not_open; recordConsent names the
+                                     #   recorder and the consenter apart, agreed → pending_financial_approval with expires_at = +30 days, declined → rejected; decide only after the
+                                     #   consent, compare-and-set 409 additional_cost.stale_state, effect in the same transaction under the plan row lock; withdraw = the requester
+                                     #   or an Owner; expire = the daily step), effect (per session: planned item in the last open phase or a new phase *Additional*; fixed plan:
+                                     #   agreement version n+1, by-phase adds to the last phase; an emergency procedure becomes the work of a completed planned item at the approved
+                                     #   amount), link (assertLinkable — the encounter module's check: pending, same patient, one procedure, quantity 1), expiry (lifecycle step
+                                     #   `additional-costs`, directory read in platform-lifecycle.hosts.repository), every transition self-audited with the actor, bell notices
+                                     #   (type alert, keys notification.additional_cost_*). invoice.repository BILLABLE_PROCEDURE leaves a procedure of an unapproved request out
+                                     #   of the visit's lines and counts. Client: api/additional-costs, components/treatment-plans/{AdditionalCostsCard, AdditionalCostItem,
+                                     #   AdditionalCostDialogs} on the plan page, pages/AdditionalCostApprovals (/billing/approvals, additional_costs:approve), ProcedureDialog
+                                     #   *Additional cost* picker, VisitServicesCard *Pending approval* badge, locales additionalCosts.*, help topic additional_costs.
+  # 063 (clinic e-invoicing - ZATCA Phase 1 + 2 for the clinic's own invoices and credit notes; MVP v1.63 §12 rule 43; Lane 3 - see
+                                     #   specs/063-clinic-einvoicing/, runbook docs/operations/einvoicing.md): tables einvoice_settings / einvoice_units (sealed key,
+                                     #   CSR, certificates, chain position last_icv + last_hash) / einvoice_documents (immutable content, status pending / reported /
+                                     #   cleared / rejected, retry bookkeeping) / einvoice_attempts under forced RLS (migration 20261104100000_clinic_einvoicing; enums
+                                     #   EInvoice*, InsurerShareMode, InvoiceEInvoiceMode; invoices / credit_notes.einvoice_mode none | phase1 | phase2); permissions
+                                     #   `einvoicing:read` (Owner, Admin, Accountant) / `einvoicing:manage` (Owner only - also an OWNER_ONLY_PAIR) in module core.billing.
+                                     #   shared/einvoicing/ (REUSED, not forked): ubl.ts (UBL 2.1 builder, kinds invoice / credit_note / debit_note for the checks only),
+                                     #   xades.ts (hash transform, XAdES-BES signature with native crypto, 9-tag QR), csr.ts (secp256k1 key + CSR), provider.ts
+                                     #   (ZatcaGateway port), sandbox.ts (sandboxZatcaGateway - OTP 123456, failure modes), zatca-gateway.ts (the real HTTPS client,
+                                     #   paths/headers confirmed on the first simulation walk). shared/einvoice-hooks.ts = THE seam: invoice.service issueInvoice and
+                                     #   invoice.credit createCreditNote call runBeforeIssue (certificate gate, line/buyer/amount checks - before anything is written)
+                                     #   and runOnIssued (LAST block of their transaction: the document(s) + the unit's chain row FOR UPDATE; lock order invoice ->
+                                     #   patient billing -> unit); runDocumentsOf feeds the invoice answer's `einvoice` block; billing never imports the module.
+                                     #   modules/clinic-einvoice/: gate.ts (CertificateGate - Q4: block + Owner emergency switch), strategy.ts (InsurerShareStrategy -
+                                     #   `patient_only` built, `split` = 501 until Q1), documents.ts (orchestrator), onboarding.ts (start / compliance CSID / checks /
+                                     #   production CSID / renew / revoke; gatewayFor), report.ts (runReportTick: due documents in ICV order, backoff 5 min / 15 min /
+                                     #   1 h / hourly, 20 h and 24 h notices, certificate 30 / 7 day notices), notices.ts, queue.ts (`einvoice:tick` every 5 min,
+                                     #   registered queue `einvoice`), hooks.ts (registers the seam and the `einvoice_blockers` Today card field), service / controller /
+                                     #   validator / routes at /api/v1/einvoicing; src/cli/einvoice-tick.ts; scripts/einvoice-build-timing.ts (~3 ms under the lock).
+                                     #   Invoice side: `einvoice_status` on rows + filter, `einvoice` block on the detail (Invoices Read all), POST /invoices/:id/
+                                     #   credit-and-reissue (Invoices Update + Create). Tenant export carries the signed XML (einvoice/ folder). Client: api/einvoicing.ts,
+                                     #   pages/AdminEInvoicing (/admin/einvoicing), components/einvoicing/{TaxDetailsForm,OnboardingSteps,CertificateNotice,
+                                     #   DocumentsTable,EInvoiceChip,EInvoiceBanner}, reports/EInvoiceQr (QR + bilingual title on InvoiceReport / CreditNoteReport).
+                                     #   Owner items: Q1 insurer share, Q4 certificate rule, the real simulation walk, counsel L-4 - docs/todo-later.md.
+  # 064 (compact diagnosis + the consultation record, MVP v1.63.10 §9 rules 16 / 31 - see specs/064-compact-diagnosis/): client - components/encounters/{VisitContextCards,
+                                     #   useVisitContext (photo + coverage reads, idle / loading / error / ready, stale answers dropped), InsurancePolicyModal (read-only), visitRecord (the missing-parts
+                                     #   mirror)}, PatientStrip `contextOnly`, intake `compact`, the Diagnosis panel as three columns with the notes row below. Server - organizations.services_need_record
+                                     #   (migration 20261106200000, off by default, Owner via Organization Write): encounter.service missingForServices (complaint, signs_symptoms, diagnosis) used by
+                                     #   POST /encounters/:id/procedures (400, one field failure per missing part, before the rule-26 link check) and GET /encounters/:id (`services_need_record`,
+                                     #   `missing_for_services`); the seeded catalogue sign `local:none-found` "No signs or symptoms"; the Services section disables Add procedure and lists the missing
+                                     #   parts, AdminOrg has the toggle.
   shared/perio-research.ts           # 021 US15: surface areas, ICC(2,1), Bland-Altman, Pearson r + t-CDF p-value, chi-square + incomplete gamma (Lanczos ln Γ)
   shared/intake.ts                   # 020: SPEC §9 VisitIntake rules as data and pure functions — INTAKE_FIELDS (range, decimals, unit), isValidIntakeValue, bmi,
                                      # isEmptyIntake; mirrored in client/src/components/intake/intake.ts, both tested against tests/fixtures/intake-reference.json

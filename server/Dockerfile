@@ -7,7 +7,7 @@
 # Built with this directory (`server/`) as the build context (`deploy/compose.yaml`: `context: ./server`).
 
 ### ---- build ---------------------------------------------------------------------------------------------------
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 # Prisma's query engine needs libssl on Alpine.
 RUN apk add --no-cache openssl
@@ -21,7 +21,7 @@ COPY src ./src
 RUN npm run build
 
 ### ---- runtime --------------------------------------------------------------------------------------------------
-FROM node:24-alpine AS runtime
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN apk add --no-cache openssl
@@ -38,7 +38,13 @@ RUN mkdir -p /app/uploads && chown -R node:node /app/uploads
 # the error-tracking release. Passed as a build arg by deploy/scripts/deploy.sh and the CI publish job; `dev` otherwise.
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# D3 P6: deploy.sh reads the release from the image itself - no checkout on the host.
+LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-api
 
 USER node
 EXPOSE 5000
+# D3 P8: an image-level liveness probe for runtimes that read it (plain `docker run`, Swarm, Nomad); Compose and Kubernetes bring their own
+# (readiness is GET /health/ready, which also checks the database, Redis and storage - a slow dependency must not restart a live process).
+# A `worker` process answers on WORKER_HEALTH_PORT, or - with none set - has nothing to probe and reports healthy.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3   CMD node -e "const w=process.env.PROCESS_ROLE==='worker';const p=w?process.env.WORKER_HEALTH_PORT:(process.env.PORT||5000);if(!p||p==='0')process.exit(0);require('http').get('http://127.0.0.1:'+p+'/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
 CMD ["node", "dist/server.js"]

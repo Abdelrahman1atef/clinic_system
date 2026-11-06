@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
 import { env, isTest } from '../config/env';
 import { logEvent } from './log/events';
 import { timedCall } from './log/outbound';
+import { resolveVettedAddress } from './http-guard';
 
 export interface Mail {
   to: string;
@@ -41,6 +42,13 @@ export const __forceRealMailerForTest = (value: boolean): void => {
   forceReal = value;
 };
 
+/**
+ * E1 (audit C6-10): port 465 is implicit TLS; on any other port the connection must upgrade with STARTTLS (`requireTLS`) - a server that does not
+ * offer it (or a middlebox that strips it) must fail the send instead of receiving the SMTP password and the patient's e-mail in clear.
+ */
+export const smtpSecurity = (port: number, requireTls = true): { secure: boolean; requireTLS?: boolean } =>
+  port === 465 ? { secure: true } : { secure: false, ...(requireTls ? { requireTLS: true } : {}) };
+
 let transporter: Transporter | null = null;
 
 const smtp = (): Transporter => {
@@ -48,7 +56,7 @@ const smtp = (): Transporter => {
     transporter = nodemailer.createTransport({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
-      secure: env.SMTP_PORT === 465,
+      ...smtpSecurity(env.SMTP_PORT, env.SMTP_REQUIRE_TLS),
       auth: env.SMTP_USER ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } : undefined,
     });
   }
@@ -70,7 +78,8 @@ export const sendMail = async (mail: Mail, tenant?: TenantSmtp): Promise<string 
   const { fromName, replyTo, kind, ...rest } = mail;
   if (tenant) {
     return timedCall('smtp', 'send', async () => {
-      const transport = nodemailer.createTransport({ host: tenant.host, port: tenant.port, secure: tenant.port === 465, auth: tenant.user ? { user: tenant.user, pass: tenant.password } : undefined });
+      const address = await resolveVettedAddress(tenant.host); // C3-06: pinned to a vetted public address; the name stays for TLS
+      const transport = nodemailer.createTransport({ host: address, port: tenant.port, ...smtpSecurity(tenant.port), tls: { servername: tenant.host }, auth: tenant.user ? { user: tenant.user, pass: tenant.password } : undefined });
       const info = await transport.sendMail({ from: tenant.from, ...(replyTo ? { replyTo } : {}), ...rest });
       return typeof info?.messageId === 'string' ? info.messageId : undefined;
     });

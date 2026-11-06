@@ -16,6 +16,8 @@ const PROVIDER_SELECT = { id: true, first_name: true, last_name: true, first_nam
 
 /** 017: the chart mapping of a finding's catalogue entry — drives *Add to chart* (research R9). */
 const CATALOG_MAPPING = { select: { dental_condition: true, tooth_status: true } } as const;
+/** Audit C4-18: who recorded a finding, shown where the visit's provider used to stand in. */
+const RECORDER = { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } as const;
 
 const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
 
@@ -36,13 +38,15 @@ export const DETAIL_INCLUDE = {
   provider: { select: PROVIDER_SELECT },
   appointment: { select: APPOINTMENT_SELECT },
   reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
-  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING } },
+  diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } },
   procedures: {
     orderBy: { created_at: 'asc' as const },
     include: {
       provider: { select: { id: true, first_name: true, last_name: true } },
       tooth_procedure: { where: { deleted_at: null } },
       diagnosis: { select: LINKED_DIAGNOSIS_SELECT },
+      // 058: the additional-cost request the work belongs to (the visit page's *Pending approval* note).
+      additional_cost_request: { select: { id: true, status: true } },
     },
   },
 } as const;
@@ -94,23 +98,33 @@ export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany(
  * The organisation's time zone and follow-up window (MVP v1.16 §5); 051 (MVP v1.49 §9 rule 26): whether services need a diagnosis;
  * 052 (MVP v1.50 §9 rule 23): the free follow-ups of the window (`null` = no limit).
  */
-export const findCategorySettings = (organization_id: string) =>
-  prisma.organization.findUnique({
+export const findCategorySettings = (organization_id: string, client: Prisma.TransactionClient = prisma) =>
+  client.organization.findUnique({
     where: { id: organization_id },
-    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true, free_follow_ups: true },
+    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true, services_need_record: true, free_follow_ups: true },
   });
 
 /** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */
-export type CategoryOf = (history: VisitHistoryRow[]) => $Enums.VisitCategory;
+export type CategoryOf = (tx: Prisma.TransactionClient) => Promise<$Enums.VisitCategory>;
 
-const createCategorised = async (tx: Prisma.TransactionClient, data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) => {
-  const history = await findVisitHistory({ organization_id, patient_ids: [data.patient_id], provider_ids: [data.provider_id] }, tx);
-  return tx.encounter.create({ data: { ...data, visit_category: categoryOf(history) }, include: DETAIL_INCLUDE });
+/** 054 (MVP v1.54 FR-003): the category fixed at the appointment's arrival, when it has one. */
+export type FixedCategory = $Enums.VisitCategory | null;
+
+const createCategorised = async (
+  tx: Prisma.TransactionClient,
+  data: Prisma.EncounterUncheckedCreateInput,
+  organization_id: string,
+  categoryOf: CategoryOf,
+  fixed: FixedCategory = null
+) => {
+  if (fixed) return tx.encounter.create({ data: { ...data, visit_category: fixed }, include: DETAIL_INCLUDE });
+  void organization_id;
+  return tx.encounter.create({ data: { ...data, visit_category: await categoryOf(tx) }, include: DETAIL_INCLUDE });
 };
 
 /** 021 research R35: the visit and its category are written in one transaction — the category is never recomputed. */
-export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf) =>
-  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf));
+export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf, fixed: FixedCategory = null) =>
+  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf, fixed));
 
 /**
  * 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit and its appointment are written in one transaction —
@@ -125,16 +139,31 @@ export const createWithAppointment = async <T extends { appointment: { id: strin
 ) =>
   prisma.$transaction(async (tx) => {
     const linked = await withAppointment(tx);
-    const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf);
+    // 054: the walk-in appointment fixed its category in this transaction (createWalkInForEncounter) — the visit copies it.
+    const fixed = (linked.appointment as { visit_category?: FixedCategory }).visit_category ?? null;
+    const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf, fixed);
     return { encounter, linked };
   });
 
 /** 021 research R7 (MVP v1.16 §8 rule 15): the visit's update and the move it causes on its appointment commit together. */
-export const updateAlongside = async <T>(id: string, data: Prisma.EncounterUncheckedUpdateInput, alongside: (tx: Prisma.TransactionClient) => Promise<T>) =>
+export const updateAlongside = async <T>(
+  id: string,
+  data: Prisma.EncounterUncheckedUpdateInput,
+  alongside: (tx: Prisma.TransactionClient) => Promise<T>,
+  /** Audit CLN-04: the status the writer read - the update is made only while the visit is still in it (else `StaleStatus`, rolling everything back). */
+  fromStatus?: Prisma.EncounterWhereInput['status']
+) =>
   prisma.$transaction(async (tx) => {
-    const updated = await tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+    if (fromStatus) {
+      const claimed = await tx.encounter.updateMany({ where: { id, status: fromStatus }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+      if (claimed.count !== 1) throw new StaleStatus();
+    }
+    const updated = fromStatus ? await tx.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : await tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
     return { updated, alongside: await alongside(tx) };
   });
+
+/** The visit left the status its writer read (another tab completed, cancelled or reopened it first). */
+export class StaleStatus extends Error {}
 
 export const findById = (id: string, organization_id: string) =>
   prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, include: DETAIL_INCLUDE });
@@ -167,27 +196,65 @@ const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
   ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
 });
 
-export const findMany = (filters: ListFilters, skip: number, take: number) =>
-  prisma.encounter.findMany({
+/**
+ * Clinic tester note 2026-11-05: a listed row counted every finding and service ever recorded - a removed (soft-deleted) finding and a cancelled service too -
+ * so it could show more than the visit page's step bar for the same visit. The counts are the live ones, as the hub summary counts them (`findRecentForPatient`).
+ */
+const LIVE_COUNTS = { diagnoses: { where: { deleted_at: null } }, procedures: { where: { status: { not: 'cancelled' as const } } } };
+
+/** v1.63.15 (MVP §9 rule 32): the names a list row's summary shows - the visit's live diagnosis findings, oldest first. */
+const SUMMARY_DIAGNOSES = {
+  where: { deleted_at: null, kind: 'diagnosis' as const },
+  orderBy: { created_at: 'asc' as const },
+  select: { name: true, name_ar: true },
+} as const;
+
+export type SummaryDiagnosis = { name: string; name_ar: string | null };
+
+export const findMany = async (filters: ListFilters, skip: number, take: number, withSummary = false) => {
+  const rows = await prisma.encounter.findMany({
     where: whereOf(filters),
-    include: { ...LIST_INCLUDE, _count: { select: { diagnoses: true, procedures: true } } },
+    include: { ...LIST_INCLUDE, _count: { select: LIVE_COUNTS }, ...(withSummary ? { diagnoses: SUMMARY_DIAGNOSES } : {}) },
     orderBy: [{ encounter_date: 'desc' }, { created_at: 'desc' }],
     skip,
     take,
   });
+  return rows as ((typeof rows)[number] & { diagnoses?: SummaryDiagnosis[] })[];
+};
 
 export const count = (filters: ListFilters) => prisma.encounter.count({ where: whereOf(filters) });
 
 export const update = (id: string, data: Prisma.EncounterUncheckedUpdateInput) =>
   prisma.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
 
+/** Audit CLN-04: the update only when the visit is still at the version the writer read; `null` when someone changed it first. */
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.EncounterUncheckedUpdateInput) => {
+  const claimed = await prisma.encounter.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
+};
+
+/** Audit CLN-04: a status move made only from the status the writer read (a double click or two tabs: one wins); `null` for the other. */
+export const updateFromStatus = async (id: string, from: Prisma.EncounterWhereInput['status'], data: Prisma.EncounterUncheckedUpdateInput) => {
+  const claimed = await prisma.encounter.updateMany({ where: { id, status: from }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
+};
+
+/** 056 (MVP v1.56 §9): a visit's procedures that belong to a plan (an unlink is refused while there are any). */
+export const countPlanProcedures = (encounter_id: string, treatment_plan_id: string) =>
+  prisma.procedure.count({ where: { encounter_id, treatment_plan_id, status: { not: 'cancelled' } } });
+
 export const nextEncounterNumber = async (organization_id: string): Promise<string> => {
   const value = await nextSequence(organization_id, 'encounters');
   return `${ENCOUNTER_NUMBER_PREFIX}${String(value).padStart(ENCOUNTER_NUMBER_WIDTH, '0')}`;
 };
 
+/**
+ * Audit G12: `last_visit_date` only moves forward. Reopening an older visit and completing it again used to overwrite a newer date with the older
+ * one (the last visit then read wrong in the patient search and the segments' `last_visit_date` filters); the write now applies only while the
+ * stored date is empty or older - one conditional statement, so two completions at once cannot move it back either.
+ */
 export const setPatientLastVisit = (patient_id: string, date: Date) =>
-  prisma.patient.update({ where: { id: patient_id }, data: { last_visit_date: date } });
+  prisma.patient.updateMany({ where: { id: patient_id, OR: [{ last_visit_date: null }, { last_visit_date: { lt: date } }] }, data: { last_visit_date: date } });
 
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
@@ -213,7 +280,7 @@ export const findConsultationFees = async (provider_id: string, organization_id:
 // ---- diagnoses ----------------------------------------------------------------------------------
 
 export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
-  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING } });
+  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
 /**
  * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.
@@ -225,7 +292,7 @@ export const createChronicFinding = (
   entryFor: (existing: string[]) => string | null,
 ) =>
   prisma.$transaction(async (tx) => {
-    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING } });
+    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
     const rows = await tx.$queryRaw<{ chronic_conditions: string[] | null }[]>`
       SELECT chronic_conditions FROM patients WHERE id = ${data.patient_id}::uuid FOR UPDATE`;
     const before = rows[0]?.chronic_conditions ?? [];
@@ -239,10 +306,16 @@ export const createChronicFinding = (
 export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ where: { id, deleted_at: null } });
 
 export const findDiagnosesByEncounter = (encounter_id: string) =>
-  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING } });
+  prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
 export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) =>
-  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING } });
+  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+
+/** Audit CLN-04: a finding update only at the version the writer read; `null` when someone changed it first. */
+export const updateDiagnosisIfCurrent = async (id: string, expected: Date, data: Prisma.DiagnosisUncheckedUpdateInput) => {
+  const claimed = await prisma.diagnosis.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.DiagnosisUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } }) : null;
+};
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
@@ -324,6 +397,8 @@ const PROCEDURE_INCLUDE = {
   provider: { select: { id: true, first_name: true, last_name: true } },
   tooth_procedure: { where: { deleted_at: null } },
   diagnosis: { select: LINKED_DIAGNOSIS_SELECT },
+  // 058: the request the work belongs to - its state tells the visit whether the cost is still waiting.
+  additional_cost_request: { select: { id: true, status: true } },
 } as const;
 
 export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
@@ -342,6 +417,28 @@ export const findProceduresByEncounter = (encounter_id: string) =>
 
 export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
   prisma.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+
+/** Audit CLN-04: a procedure update only at the version the writer read; `null` when someone changed it first. */
+export const updateProcedureIfCurrent = async (id: string, expected: Date, data: Prisma.ProcedureUncheckedUpdateInput) => {
+  const claimed = await prisma.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+};
+
+/**
+ * v1.63.8 (spec §12 rule 44): the same write inside one transaction that first runs `guard` (billing locks the procedure's invoices there and may refuse), so the check and the
+ * write cannot be separated by an issue. `expected` is the optimistic-lock stamp (null = last write wins); a stale stamp answers null.
+ */
+export const updateProcedureGuarded = (id: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput, guard: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await guard(tx);
+    if (!expected) return tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+    const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+    return claimed.count === 1 ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+  });
+
+/** v1.63.8: the cancel of a procedure written inside the caller's transaction (a whole-line return, spec §12 rule 44). */
+export const cancelProcedureWithin = (tx: Prisma.TransactionClient, id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
+  tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
 
 export const findService = (id: string, branch_id: string) => prisma.service.findFirst({ where: { id, branch_id } });
 

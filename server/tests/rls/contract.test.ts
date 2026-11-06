@@ -95,6 +95,16 @@ describe('row-level security contract (clinic_app)', () => {
     expect(await as(null, (tx) => tx.organization.count())).toBe(0);
   });
 
+  // Finish plan B3 (audit C1-13, MVP §25 P59): with no organisation set a write is refused too, not only a read hidden.
+  it('no organisation set → every kind of write is refused', async () => {
+    await expect(as(null, (tx) => tx.room.create({ data: { branch_id: a.branchId, organization_id: a.organizationId, name: 'No setting' } }))).rejects.toThrow(/row-level security|violates|permission denied/i);
+    await expect(as(null, (tx) => tx.patient.create({ data: { branch_id: a.branchId, organization_id: a.organizationId, patient_number: 'PX-1', first_name: 'X', last_name: 'Y', phone: '+966500009999' } }))).rejects.toThrow(/row-level security|violates|permission denied/i);
+    expect((await as(null, (tx) => tx.patient.updateMany({ data: { first_name: 'Nobody' } }))).count).toBe(0);
+    expect((await as(null, (tx) => tx.room.deleteMany())).count).toBe(0);
+    expect((await prisma.patient.findFirst({ where: { patient_number: 'PA-1' } }))?.first_name).toBe('PA-1');
+    expect(await prisma.room.count({ where: { name: 'No setting' } })).toBe(0);
+  });
+
   it('a pooled connection reused A → (nothing) → B leaks nothing', async () => {
     const single = new PrismaClient({ datasources: { db: { url: `${process.env.DATABASE_URL}&connection_limit=1` } } });
     try {

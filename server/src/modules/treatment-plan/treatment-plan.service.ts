@@ -1,6 +1,10 @@
+import { agreementOf, buildAgreement, type AgreementInput } from './treatment-plan.agreement';
+import { createAgreement } from './treatment-plan.agreement.repository';
+import { linkVisitToPlan, sessionsOfPlan } from './treatment-plan.sessions';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { assertCurrent, expectedVersion, staleWrite, isCurrent } from '../../shared/version';
 import { money, roundMoney } from '../../shared/money';
 import { surfacesFor, dedupeSurfaces } from '../../shared/teeth';
 import * as repo from './treatment-plan.repository';
@@ -8,6 +12,7 @@ import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import * as documentService from '../document/document.service';
 import { invalidatePatient } from '../patient/patient.service';
+import { runGuardProcedureChange } from '../../shared/clinical-hooks';
 import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
   BeforeProcedureSaveContext, EncounterCancelledContext, ProcedureDerivations, ProcedureSavedContext,
@@ -99,6 +104,11 @@ export const serializeDetail = (plan: PlanDetailRow) => {
     completed_at: plan.completed_at,
     cancelled_at: plan.cancelled_at,
     cancel_reason: plan.cancel_reason,
+    // 056 (MVP v1.56 §11): the doctor's estimate of the plan's visits and the latest reason for changing it.
+    pricing_mode: plan.pricing_mode,
+    expected_session_count: plan.expected_session_count,
+    session_count_reason: plan.session_count_reason,
+    session_count_changed_at: plan.session_count_changed_at,
     amends: plan.amends,
     amended_by: amendedByOf(plan),
     superseded_items: superseded,
@@ -245,7 +255,13 @@ export const createPlan = async (body: Record<string, unknown>, actor: Actor) =>
   return serializeDetail(await loadPlan(created.id, actor.organization_id));
 };
 
-export const getPlan = async (id: string, actor: Actor) => serializeDetail(await loadPlan(id, actor.organization_id));
+export const getPlan = async (id: string, actor: Actor) => {
+  const plan = serializeDetail(await loadPlan(id, actor.organization_id));
+  // 056: the plan's sessions are computed from its linked visits and appointments (nothing stored).
+  const { sessions, sessions_total, sessions_done, sessions_booked } = await sessionsOfPlan(id, actor.organization_id);
+  // 057: the live pricing agreement (`null` for a plan accepted before v1.57 - it reads as per session).
+  return { ...plan, sessions, sessions_total, sessions_done, sessions_booked, agreement: await agreementOf(id) };
+};
 
 export interface ListQuery {
   status?: string;
@@ -308,6 +324,9 @@ export const listPlansForPatient = async (patientId: string, actor: Actor, opts:
 
 export const updatePlan = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const existing = await loadPlan(id, actor.organization_id);
+  // Audit CLN-04: an edit made on a plan another tab has since changed is refused (409) - checked here and again inside the lock.
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = pick(body, PLAN_UPDATE_FIELDS) as Record<string, unknown>;
 
   const groups = groupsForFields(data);
@@ -319,6 +338,7 @@ export const updatePlan = async (id: string, body: Record<string, unknown>, acto
   }
 
   await repo.withPlanLock(id, async (tx) => {
+    if (!isCurrent((await repo.lockedPlanState(tx, id)).updated_at, expected)) throw staleWrite();
     const update: Prisma.TreatmentPlanUncheckedUpdateInput = {
       ...(data.title !== undefined ? { title: data.title as string } : {}),
       ...(data.description !== undefined ? { description: data.description as string | null } : {}),
@@ -355,6 +375,7 @@ export const presentPlan = async (id: string, actor: Actor) => {
   if (nonCancelled.length === 0) throw new AppError(409, 'errors.plan_empty');
 
   await repo.withPlanLock(id, async (tx) => {
+    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'presented');
     await repo.updatePlanFields(tx, id, { status: 'presented', presented_at: new Date() });
   });
 
@@ -424,8 +445,14 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
     acknowledgmentDocumentId = doc.id;
   }
 
+  // 057 (MVP v1.57 §11): the pricing choice is validated before anything is written and recorded in the acceptance's own lock - an
+  // invalid agreement refuses the whole acceptance. Nothing chosen = per session, as before.
+  const agreement = await buildAgreement(plan, pick(body, ['pricing_mode', 'agreed_total', 'billing_schedule', 'phase_amounts']) as AgreementInput, actor);
+
   let closure: ClosureResult | null = null;
   await repo.withPlanLock(id, async (tx) => {
+    // Audit C4-25: the status is checked again under the lock - an accept and a cancel at once cannot both pass.
+    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'accepted');
     await repo.updatePlanFields(tx, id, {
       status: 'accepted',
       accepted_at: new Date(),
@@ -433,6 +460,7 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
       acknowledgment_note: (data.acknowledgment_note as string | undefined) ?? null,
       acknowledgment_document_id: acknowledgmentDocumentId,
     });
+    await createAgreement(tx, agreement);
     if (plan.amends_plan_id) closure = await closeAmendedOriginal(tx, plan);
   });
 
@@ -505,6 +533,8 @@ export const amendPlan = async (id: string, actor: Actor) => {
 
   let newPlanId = '';
   await repo.withPlanLock(id, async (tx) => {
+    const lockedStatus = (await repo.lockedPlanState(tx, id)).status as PlanStatus;
+    if (!PENDING_AMEND_SOURCE_STATUSES.includes(lockedStatus)) throw new AppError(409, 'errors.invalid_plan_transition', undefined, { from: lockedStatus, to: 'draft' });
     const created = await repo.createPlanTx(tx, {
       branch_id: plan.branch_id,
       patient_id: plan.patient.id,
@@ -565,6 +595,7 @@ export const cancelPlan = async (id: string, body: Record<string, unknown>, acto
 
   let discountClamped = false;
   await repo.withPlanLock(id, async (tx) => {
+    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'cancelled');
     await repo.updatePlanFields(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancel_reason: reason });
     for (const item of openItems) {
       assertItemTransition(item.status as ItemStatus, 'cancelled');
@@ -1046,6 +1077,13 @@ const isPlanClosed = async (planId: string, organization_id: string): Promise<bo
  * `beforeProcedureSave` handler (contracts/clinical-hooks.md) — validates a requested
  * `planned_procedure_id` link before anything is persisted. Four branches, first match wins.
  */
+/**
+ * Audit C4-24 (MVP v1.61.1 §11): a procedure linked to a planned item on a tooth the procedure does not name - the plan would mark the planned
+ * tooth done for work done on another. The save goes through; the answer carries a warning (the dialog pre-fills the item's tooth, but it can be changed).
+ */
+const toothWarning = (plannedTooth: number | null, procedureTooth: number | null | undefined): { warnings?: string[] } =>
+  plannedTooth != null && plannedTooth !== (procedureTooth ?? null) ? { warnings: ['treatment_plan.tooth_differs'] } : {};
+
 export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Promise<ProcedureDerivations> => {
   const previousLink = ctx.existingProcedure?.planned_procedure_id ?? null;
   const requested = ctx.planned_procedure_id;
@@ -1067,7 +1105,7 @@ export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Prom
   if (requested === previousLink) {
     const item = await repo.findItem(requested, ctx.actor.organization_id);
     if (!item) return { treatment_plan_id: null };
-    return { treatment_plan_id: item.treatment_phase.treatment_plan_id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'] };
+    return { treatment_plan_id: item.treatment_phase.treatment_plan_id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'], ...toothWarning(item.tooth_number, ctx.tooth_number) };
   }
 
   // 4. A new or different link.
@@ -1084,7 +1122,7 @@ export const validatePlannedLink = async (ctx: BeforeProcedureSaveContext): Prom
   if (!(OPEN_ITEM_STATUSES as readonly string[]).includes(item.status)) {
     throw new AppError(409, 'errors.planned_procedure_not_linkable', { reason: 'not_open' });
   }
-  return { treatment_plan_id: plan.id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'] };
+  return { treatment_plan_id: plan.id, planned_kind: item.dental_kind as ProcedureDerivations['planned_kind'], ...toothWarning(item.tooth_number, ctx.tooth_number) };
 };
 
 /** Reopens (or, in a closed plan, cancels — FR-015) the item this procedure used to complete. */
@@ -1165,6 +1203,10 @@ export const reconcileProcedureLink = async (ctx: ProcedureSavedContext): Promis
       await completeItemFromProcedure(item, ctx);
     }
   }
+
+  // 056 (MVP v1.56 §9, FR-002): a visit that records work of a plan is a session of it - the first plan wins.
+  const planId = ctx.procedure.treatment_plan_id ?? ctx.derived.treatment_plan_id ?? null;
+  if (planId && ctx.procedure.status === 'completed' && ctx.encounter.status !== 'cancelled') await linkVisitToPlan(ctx.encounter.id, planId);
 };
 
 /** `onEncounterCancelled` handler — reverts every item completed by a procedure of that encounter. */
@@ -1208,7 +1250,14 @@ export const completeItem = async (id: string, body: Record<string, unknown>, ac
 
   await repo.withPlanLock(plan.id, async (tx) => {
     await repo.updateItemFields(tx, id, { status: 'completed', completed_date, procedure_id });
-    if (procedure_id) await repo.updateProcedureLink(tx, procedure_id, { planned_procedure_id: id, treatment_plan_id: plan.id });
+    if (procedure_id) {
+      // v1.63.8 (spec §12 rule 44): relinking a procedure to another plan item is a change billing locks while the procedure is billed - the same guard as a procedure save.
+      const current = await repo.findProcedureForGuard(tx, procedure_id);
+      if (current && current.planned_procedure_id !== id) {
+        await runGuardProcedureChange({ tx, actor: { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id }, procedure: current, changes: ['plan_link'] });
+      }
+      await repo.updateProcedureLink(tx, procedure_id, { planned_procedure_id: id, treatment_plan_id: plan.id });
+    }
     await repo.recompute(tx, plan.id, {});
   });
 

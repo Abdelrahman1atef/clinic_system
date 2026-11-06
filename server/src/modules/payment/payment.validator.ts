@@ -1,4 +1,4 @@
-import { body, query } from 'express-validator';
+import { body, header, query } from 'express-validator';
 import { enumIn, clinicMoney, msg, pagination, reasonText, uuidParam } from '../../shared/validation';
 import { PAYMENT_METHODS } from './payment.constants';
 
@@ -9,10 +9,13 @@ const optionalEnumQuery = (field: string, values: readonly string[]) => query(fi
 /** `POST /invoices/:id/payments`: an amount above zero and one of the patient-payment methods. */
 export const validateCreatePayment = [
   uuidParam('id'),
+  // Audit FIN-13 (D6): an optional Idempotency-Key of 8-128 safe characters (a UUID is what the client sends).
+  header('Idempotency-Key').optional().trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
   clinicMoney('amount', { optional: false }),
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   enumIn('payment_method', PAYMENT_METHODS, false),
   body('payment_date').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'payment_date')),
+  body('date_reason').optional({ values: 'null' }).trim().isLength({ min: 3, max: 300 }).withMessage(msg('validation.max_length', 'date_reason', { max: 300 })),
   body('reference_number').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'reference_number', { max: 100 })),
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
 ];
@@ -35,3 +38,6 @@ export const validateRefundPayment = [
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   reasonText('reason'),
 ];
+
+/** `GET /payments/:id/ticket`: the payment id only. */
+export const validateTicket = [uuidParam('id')];

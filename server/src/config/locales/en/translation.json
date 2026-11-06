@@ -1,5 +1,6 @@
 {
   "errors": {
+    "stale_write": "This record was changed by someone else - reload it and try again",
     "patient_not_found": "Patient not found",
     "user_not_found": "User not found",
     "organization_not_found": "Organization not found",
@@ -25,7 +26,8 @@
     "role_in_use": "This role is still assigned to one or more users",
     "owner_role_restricted": "Only an owner can grant or revoke the owner role",
     "owner_account_restricted": "Only an owner can change another owner's e-mail, password, status or second factor",
-    "owner_only_grant": "Subscription and Support access permissions belong to the owner role only",
+    "approve_not_for_role": "The financial approval of additional costs cannot be given to the Doctor or Receptionist role",
+    "owner_only_grant": "Subscription, Support access, Clinic data, clinic settings and domain permissions — and audit-log reading — belong to the system roles only",
     "permission_not_found": "Unknown permission",
     "invalid_refresh_token": "Session expired, please sign in again",
     "account_locked": "Too many failed attempts. The account is locked, try again in {{minutes}} minutes",
@@ -34,6 +36,8 @@
     "cross_site_request": "This request did not come from the application — try again from the clinic's site",
     "session_reused": "This session was used from somewhere else and has been ended for your safety. Please sign in again",
     "session_revoked": "Your session has ended. Please sign in again",
+    "session_idle": "You were signed out after a period without activity. Please sign in again",
+    "session_expired": "Your working day has ended - for your safety you are signed out after 12 hours. Please sign in again",
     "too_many_attempts": "Too many attempts — try again in {{minutes}} minutes",
     "current_password_wrong": "Current password is incorrect",
     "payload_too_large": "This request is larger than allowed",
@@ -119,6 +123,7 @@
     "plan_empty": "The plan needs at least one planned procedure before it can be presented.",
     "plan_amendment_pending": "This plan already has a pending amendment.",
     "plan_discount_exceeds_total": "The plan discount cannot exceed its estimated total.",
+    "plan_not_open_for_sessions": "Only an accepted or in-progress treatment plan can hold sessions.",
     "discount_exceeds_price": "The discount cannot exceed the estimated price.",
     "phase_not_empty": "This phase still holds planned procedures.",
     "planned_procedure_not_open": "This planned procedure is not open.",
@@ -205,6 +210,7 @@
     "support_session_not_active": "This support session is not active",
     "support_session_not_pending": "This support request is no longer waiting for a decision",
     "support_session_read_only": "This support session is read-only",
+    "support_session_required": "This action is only available inside a support session",
     "support_session_forbidden": "This action is not available during a support session",
     "support_session_ended": "The support session has ended",
     "mfa_code_invalid": "The code is not valid",
@@ -259,6 +265,7 @@
     "payment_already_received": "A payment for this invoice was already received — it has been applied now, nothing more is charged.",
     "payment_outcome_unknown": "The bank has not confirmed the upgrade payment yet. It is checked again automatically — try again in a few minutes; you will not be charged twice.",
     "platform_invoice_shared": "This invoice was already shared with the tax authority — issue a credit note instead.",
+    "platform_invoice_issued": "An issued invoice is never cancelled: it already has its place in the tax invoice chain. Issue a credit note instead.",
     "credit_exceeds_invoice": "The amount is more than what is left to credit on this invoice.",
     "einvoice_not_cleared": "This tax invoice is still being cleared — try again in a few minutes.",
     "refund_exceeds_payment": "The amount is more than what is left to refund on this payment.",
@@ -287,6 +294,9 @@
     "domain_not_found": "Domain not found.",
     "domain_not_verified": "The verification record was not found yet. DNS changes can take a while.",
     "domain_base_host": "Use your own domain, not an address of this service.",
+    "data_request_record_not_access": "Only an access request can produce the patient record.",
+    "data_request_record_refused": "A refused request does not produce the patient record.",
+    "data_request_record_no_patient": "Name the patient in the request first: the record is made from the patient file.",
     "data_request_not_found": "Request not found.",
     "data_request_reason_required": "Give a reason for refusing.",
     "data_request_already_extended": "This request has already been extended once.",
@@ -296,6 +306,7 @@
     "handoff_invalid": "This sign-in link has expired. Please sign in again.",
     "choice_invalid": "This clinic choice has expired. Please sign in again.",
     "membership_not_found": "You are not a member of that clinic.",
+    "invitation_accept_required": "This person already has an account - they join by accepting the invitation with their own password",
     "factor_shared": "This person also works in another clinic, so only platform support can reset their second factor.",
     "identity_exists": "A person with this e-mail already has an account. Invite them instead — they join with their own password.",
     "email_shared": "This person also works in another clinic. They change their sign-in e-mail themselves from My profile.",
@@ -310,6 +321,7 @@
     "derm_observation_mismatch": "The observation belongs to another lesion",
     "photo_consent_required": "Record the patient's photo consent (or confirm verbal consent) before adding a photograph",
     "photo_consent_withdrawn": "The patient withdrew photo consent — record a new consent first",
+    "photo_consent_refused": "The patient refused photo consent - record a new consent (with who gave it and when) before photographing",
     "derm_photo_not_found": "Photograph not found",
     "derm_document_mismatch": "The document belongs to another patient",
     "derm_consent_not_found": "Photo consent not found",
@@ -329,7 +341,10 @@
     "derm_size_invalid": "Enter a size from {{min}} to {{max}} mm",
     "display_limit": "This branch already has five hall screens — remove one first.",
     "display_not_found": "Hall screen not found",
-    "channel_webhook_not_found": "This number has no webhook address of its own (it is not connected by hand)."
+    "channel_webhook_not_found": "This number has no webhook address of its own (it is not connected by hand).",
+    "record_missing_complaint": "Write the chief complaint before adding a service",
+    "record_missing_signs_symptoms": "Record a sign or symptom before adding a service (or \"No signs or symptoms\" if there is none)",
+    "record_missing_diagnosis": "Record a diagnosis before adding a service"
   },
   "messages": {
     "login_success": "Logged in successfully",
@@ -457,10 +472,22 @@
     "refund_recorded": "Refund recorded",
     "credit_note_created": "Credit note created",
     "insurer_payment_recorded": "Insurer payment recorded",
+    "insurer_payment_reversed": "Insurer payment reversed",
     "payment_recorded": "Payment recorded",
     "invoice_item_deleted": "Line removed",
     "visit_no_charge": "Visit marked as no charge",
     "bill_sent": "Bill sent to the front desk",
+    "additional_cost_requested": "Additional cost requested - waiting for the patient",
+    "additional_cost_consent_recorded": "Patient consent recorded",
+    "additional_cost_decided": "Decision recorded",
+    "additional_cost_withdrawn": "Request withdrawn",
+    "cash_count_recorded": "Cash count recorded",
+    "cash_count_reviewed": "Review recorded",
+    "cash_count_voided": "Cash count voided",
+    "visit_document_issued": "Medical report issued",
+    "visit_document_cancelled": "Medical report cancelled",
+    "visit_document_wording_saved": "Wording saved - it needs the owner's confirmation again",
+    "visit_document_wording_confirmed": "Wording confirmed",
     "bill_unchanged": "The bill is already issued and nothing new was added",
     "bill_withdrawn": "Nothing is left to bill: the sent bill was withdrawn",
     "message_template_saved": "Template saved",
@@ -575,7 +602,12 @@
     "password_change_required": "Choose your own password to continue — the first-time password works only once.",
     "patient_called": "Patient called",
     "display_created": "Hall screen added",
-    "display_removed": "Hall screen removed"
+    "display_removed": "Hall screen removed",
+    "credit_and_reissue": "Credit note issued and a new draft created.",
+    "return_requested": "Return requested",
+    "return_approved": "Return approved - the credit note was issued",
+    "return_declined": "Return declined",
+    "return_withdrawn": "Return withdrawn"
   },
   "validation": {
     "required": "{{field}} is required",
@@ -932,6 +964,7 @@
   },
   "appointment": {
     "visit_open": "Visit {{number}} is still in progress — the appointment completes when the visit is completed",
+    "complete_needs_visit": "An appointment is closed by closing its visit. Ask an Owner or Admin to complete one that has no visit.",
     "rebook_invalid": "Only a no-show or cancelled appointment of the same patient and branch can be rebooked",
     "walk_in_overlap": "The walk-in appointment overlaps another appointment of the provider",
     "encounter_cancelled": "Returned to checked-in because its visit was cancelled",
@@ -986,7 +1019,25 @@
   "diagnosis": {
     "laterality_with_teeth": "A side is recorded only for a finding without teeth"
   },
+  "treatment_plan": {
+    "session_reason_required": "Give the medical reason for raising the number of expected sessions.",
+    "agreement_total_invalid": "Enter the agreed total as an amount of at least 0, with no more decimals than the clinic currency has.",
+    "agreement_schedule_required": "Choose how a fixed price is billed: in full or phase by phase.",
+    "agreement_schedule_not_allowed": "A per-session plan has no billing schedule, and a full schedule has no phase amounts.",
+    "agreement_no_phases": "A plan with no phases cannot be billed phase by phase.",
+    "agreement_phase_amounts_invalid": "Give one amount for each phase of the plan, each at least 0 with the clinic currency's decimals.",
+    "agreement_phase_sum": "The phase amounts must add up to the agreed total."
+  },
+  "plan": {
+    "agreement_exceeded": "This would bill more than the plan's agreed price. Agreed {{agreed_total}}, already billed {{billed}}, remaining {{remaining}}.",
+    "scope_not_allowed": "A fixed-price plan is billed as agreed: the full amount, or phase by phase.",
+    "agreement_line_locked": "A line of the plan's agreed price cannot be changed - only its wording. Cancel this draft to bill the plan again.",
+    "agreement_cash_only": "A fixed-price plan is billed as cash, so this invoice cannot be billed to the patient's coverage."
+  },
   "encounter": {
+    "classification_pending": "This visit is waiting for its classification - choose whether it is a session of the treatment plan or a consultation before completing it.",
+    "not_pending_classification": "This visit is not waiting for a classification.",
+    "plan_has_procedures": "This visit has procedures of that treatment plan - remove or move them before unlinking it.",
     "cancelled": "This visit was cancelled and can no longer be changed",
     "follow_up_updated": "Follow-up saved",
     "case_closed": "Treatment marked as finished — the next visit with this doctor will be a new consultation",
@@ -1095,16 +1146,26 @@
     "invoice_cancelled": "This invoice is cancelled",
     "invoice_has_payments": "An invoice with payments cannot be cancelled; refund the payments first",
     "payment_exceeds_balance": "The payment is more than the patient balance",
+    "payment_date_future": "A payment cannot be dated in the future",
+    "idempotency_key_reused": "The same Idempotency-Key was already used for another payment request",
     "payment_not_allowed": "This invoice cannot take a payment in its current status",
     "refund_exceeds": "The refund is more than the remaining refundable amount",
     "credit_exceeds": "The credit note is more than what remains of the invoice",
+    "credit_nothing": "There is nothing to credit: the line was worth nothing",
     "allocation_exceeds": "The allocations are more than the payment or the insurer balance",
+    "insurer_payment_reversed": "This insurer payment was already reversed",
     "payment_not_found": "The payment was not found",
     "invoice_item_not_found": "Invoice line not found",
     "credit_not_allowed": "This invoice cannot take a credit note in its current status",
     "credit_already_issued": "A credit note was already issued for this procedure",
     "payment_not_refundable": "Only a payment can be refunded",
-    "route_frozen": "The bill is already issued and keeps how it is billed; the front desk changes an issued invoice with a credit note"
+    "route_frozen": "The bill is already issued and keeps how it is billed; the front desk changes an issued invoice with a credit note",
+    "credit_exceeds_line": "The amount is more than what remains of this invoice line",
+    "return_nothing_billed": "This service is not on an issued invoice, or its line has already been credited in full",
+    "return_already_open": "A return has already been requested for this service",
+    "return_not_found": "Return request not found",
+    "return_not_open": "This return request has already been decided",
+    "return_exceeds_request": "The amount is more than was asked for in the request"
   },
   "invoice": {
     "encounter_not_completed": "The visit is not completed yet",
@@ -1114,7 +1175,10 @@
     "plan_not_billable": "Only an accepted treatment plan can be invoiced",
     "nothing_to_invoice": "There is nothing left to invoice",
     "encounter_cancelled": "The visit of this invoice was cancelled",
+    "issued_not_cancellable": "An issued invoice is not cancelled - correct it with a credit note",
+    "vat_changed": "The tax terms changed since this draft was made (VAT rate, citizen exemption or a service's tax status). Refresh the draft to issue it with the current terms.",
     "nothing_to_bill": "Nothing to bill: the visit was completed again with nothing to charge",
+    "no_lines": "An invoice with no lines cannot be issued",
     "visit_has_invoice": "This visit already has an invoice; cancel it first",
     "no_consultation_fee": "Nothing to collect: the consultation fee of this visit is 0",
     "appointment_not_billable": "The consultation can be collected only for an open appointment of today",
@@ -1125,7 +1189,8 @@
       "covered_by_plan": "Nothing to bill: every service of this visit is already on a treatment plan invoice",
       "paid_at_check_in": "Nothing to bill: the consultation was paid at check-in and no service is waiting to be billed",
       "free_follow_up": "Nothing to bill: a free follow-up with no service to charge",
-      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed"
+      "no_fee": "Nothing to bill: the consultation fee is 0 and no service is waiting to be billed",
+      "treatment_session": "Nothing to bill: a treatment session has no consultation fee and no service is waiting to be billed"
     }
   },
   "message": {
@@ -1167,13 +1232,16 @@
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent",
       "organization_suspended": "The clinic is suspended",
-      "plan_limit": "The monthly message allowance of the plan is used up"
+      "plan_limit": "The monthly message allowance of the plan is used up",
+      "expired": "The message waited too long and was not sent",
+      "appointment_changed": "The appointment was cancelled, completed or had already started"
     },
     "fail": {
       "invalid_recipient": "The number or e-mail address is not valid",
       "provider": "The provider did not accept the message",
       "channel_unavailable": "This channel is not set up on the server",
-      "channel_not_connected": "This clinic has not connected this channel"
+      "channel_not_connected": "This clinic has not connected this channel",
+      "outcome_unknown": "The provider did not answer in time, so the message may or may not have been delivered - check with the patient before sending it again"
     },
     "marketing_campaign_only": "Marketing templates are sent only in campaigns; choose another template",
     "campaign_not_resendable": "A campaign message cannot be sent again; send a new campaign instead"
@@ -1200,6 +1268,19 @@
     "nothing_to_change": "Send at least one preference",
     "method_invalid": "Choose in person, by phone or a signed form"
   },
+  "additional_cost": {
+    "not_found": "Additional cost request not found",
+    "stale_state": "This request has already moved on - reload it",
+    "plan_not_open": "The treatment plan must be accepted or in progress",
+    "expired": "The 30 days to decide this request have passed",
+    "withdraw_not_allowed": "Only the person who asked, or an owner, can withdraw this request",
+    "encounter_invalid": "That visit does not belong to this patient",
+    "document_invalid": "Pick a consent form document of this patient",
+    "link_invalid": "That additional cost request does not belong to this patient",
+    "link_closed": "That additional cost request is already decided, withdrawn or expired",
+    "link_taken": "Another procedure is already recorded for that request",
+    "link_quantity": "Work recorded for an additional cost is one unit - quantity must be 1"
+  },
   "notification": {
     "bill_sent": {
       "title": "New bill to collect",
@@ -1212,6 +1293,26 @@
     "arrived_owing": {
       "title": "Patient arrived with a balance",
       "body": "{{patient}} checked in — owes {{amount}} {{currency}} from earlier visits"
+    },
+    "additional_cost_consent": {
+      "title": "Additional cost waits for approval",
+      "body": "{{patient}} agreed to an additional {{amount}} {{currency}} requested by Dr {{user}}"
+    },
+    "additional_cost_declined": {
+      "title": "Patient declined an additional cost",
+      "body": "{{patient}} declined the additional {{amount}} {{currency}} you requested"
+    },
+    "additional_cost_approved": {
+      "title": "Additional cost approved",
+      "body": "The additional {{amount}} {{currency}} for {{patient}} was approved"
+    },
+    "additional_cost_rejected": {
+      "title": "Additional cost rejected",
+      "body": "The additional {{amount}} {{currency}} for {{patient}} was rejected"
+    },
+    "additional_cost_expired": {
+      "title": "Additional cost request expired",
+      "body": "The additional {{amount}} {{currency}} for {{patient}} was not decided in 30 days and expired"
     },
     "not_found": "Notification not found",
     "appointment_created": {
@@ -1371,6 +1472,38 @@
     "lifecycle_domain_disabled": {
       "title": "Your custom domain was disabled",
       "body": "{{host}} no longer shows its verification record."
+    },
+    "einvoice_deadline_near": {
+      "title": "E-invoices are close to the 24-hour deadline",
+      "body": "{{count}} e-invoice(s) have not reached ZATCA for 20 hours. We keep trying; open E-invoicing to see why."
+    },
+    "einvoice_deadline_passed": {
+      "title": "E-invoices passed the 24-hour reporting deadline",
+      "body": "{{count}} e-invoice(s) were not reported to ZATCA within 24 hours. Open E-invoicing and follow the late-report steps."
+    },
+    "einvoice_rejected": {
+      "title": "ZATCA refused an e-invoice",
+      "body": "The e-invoice number {{number}} was refused. Open E-invoicing to read the reason, then credit and reissue the invoice."
+    },
+    "einvoice_certificate_refused": {
+      "title": "ZATCA refused the e-invoicing certificate",
+      "body": "ZATCA did not accept the clinic's e-invoicing certificate, so no e-invoice could be reported. The documents are waiting and nothing was rejected. Open E-invoicing and renew the certificate before the 24-hour deadline."
+    },
+    "einvoice_certificate_expiring": {
+      "title": "The e-invoicing certificate expires soon",
+      "body": "The clinic certificate expires in {{days}} day(s). Renew it in E-invoicing before it stops signing invoices."
+    },
+    "procedure_return_requested": {
+      "title": "A billed service is waiting to be taken back",
+      "body": "{{user}} asks to return {{service}} for {{patient}} (invoice {{number}})"
+    },
+    "procedure_return_approved": {
+      "title": "Return approved",
+      "body": "The return of {{service}} for {{patient}} was approved by {{user}} (invoice {{number}})"
+    },
+    "procedure_return_declined": {
+      "title": "Return declined",
+      "body": "The return of {{service}} for {{patient}} was declined by {{user}} (invoice {{number}})"
     }
   },
   "webhook": {
@@ -1475,7 +1608,9 @@
       "sms_no_phone": "To stop our offers, contact {{clinic}}.",
       "email": "To stop our offers, call us on {{phone}}.",
       "email_no_phone": "To stop our offers, contact {{clinic}}."
-    }
+    },
+    "opt_out_confirmed": "Promotional messages are stopped. Your appointment and care messages continue. To change or cancel an appointment, please contact the clinic.",
+    "opt_out_confirmed_clinic": "Promotional messages from {{clinic}} are stopped. Your appointment and care messages continue. To change or cancel an appointment, please contact the clinic."
   },
   "reports": {
     "invalid_range": "The end date cannot be before the start date",
@@ -1758,5 +1893,67 @@
   "setup": {
     "consultation_fee_not_set": "{{name}}'s consultation fee is not set yet — choose it in Billing settings first (0 means free).",
     "billing_not_confirmed": "Review the billing settings and press Save first — invoices cannot be issued before."
+  },
+  "einvoicing": {
+    "otp_invalid": "The one-time code was not accepted. Generate a new code in the Fatoora portal and try again.",
+    "otp_expired": "The one-time code has expired. Generate a new code in the Fatoora portal and try again.",
+    "compliance_step_failed": "ZATCA did not accept this step: {{reason}}",
+    "gateway_unavailable": "ZATCA is not reachable right now. Nothing was changed; try again in a few minutes.",
+    "tax_details_incomplete": "Complete the clinic tax details first (VAT number, legal name and national address).",
+    "no_unit": "There is no e-invoicing unit yet. Start the setup first.",
+    "unit_exists": "This clinic already has an e-invoicing unit for this environment.",
+    "step_out_of_order": "This step cannot be done now. Follow the setup steps in order.",
+    "sandbox_refused_in_production": "The sandbox environment is not allowed on a production server.",
+    "environment_locked": "The environment cannot be changed while a unit exists for the current one.",
+    "switch_on": "Turn e-invoicing off before changing the environment.",
+    "not_onboarded": "Finish the ZATCA setup with a valid certificate before turning e-invoicing on.",
+    "currency_unsupported": "E-invoicing needs the clinic currency to be Saudi riyal (SAR).",
+    "certificate_not_valid": "The clinic e-invoicing certificate is not valid, so this invoice cannot be issued. Renew the certificate or ask the Owner to use the emergency switch.",
+    "exempt_line_unsupported": "These services are VAT-exempt and cannot be e-invoiced yet: {{services}}.",
+    "vat_not_configured": "The VAT rate is not set but the invoice carries tax. Check the billing settings.",
+    "buyer_id_missing": "The patient national ID is missing or is not a citizen ID. Fix the patient file or admit the patient without payment.",
+    "amount_mismatch": "The invoice amounts cannot be reproduced exactly in the e-invoice document. Review the invoice lines.",
+    "split_not_built": "Splitting an insurance invoice into insurer and patient documents is not available yet.",
+    "document_not_found": "E-invoice document not found.",
+    "document_not_pending": "Only a pending document can be retried.",
+    "vat_number_format": "The VAT number must be 15 digits, starting and ending with 3.",
+    "legal_name_too_long": "The clinic name is too long for the e-invoice QR code. Shorten it (about 75 Arabic letters or 150 Latin letters at most).",
+    "building_format": "The building number must be 4 digits.",
+    "postal_format": "The postal code must be 5 digits.",
+    "otp_format": "The one-time code must be 6 digits.",
+    "messages": {
+      "settings_saved": "E-invoicing settings saved.",
+      "unit_created": "The e-invoicing unit was created.",
+      "compliance_csid": "The compliance certificate was issued.",
+      "production_csid": "The production certificate was issued. The clinic is onboarded.",
+      "renewed": "The certificate was renewed.",
+      "revoked": "The certificate was revoked.",
+      "switch_saved": "E-invoicing switch saved.",
+      "emergency_saved": "Emergency switch saved."
+    }
+  },
+  "procedure": {
+    "billed_locked": "This service is on invoice {{number}}, which has been issued, so it cannot be changed or cancelled. Request a return instead: a credit note takes the line back.",
+    "credited_no_revive": "This service was taken back by a credit note on invoice {{number}}, so it cannot be restored. Enter the corrected work as a new service."
+  },
+  "cash_count": {
+    "not_found": "Cash count not found",
+    "voided": "This cash count was voided",
+    "not_reviewable": "Only a count with a shortage or a surplus can be reviewed",
+    "already_reviewed": "This difference was already reviewed",
+    "self_count": "The cashier cannot count their own cash",
+    "reviewer_conflict": "The cashier and the person who counted cannot review this count",
+    "not_latest": "Only the latest count of this cashier in this branch can be voided",
+    "handed_over_exceeds": "The handed-over amount cannot be more than the counted amount"
+  },
+  "visit_document": {
+    "not_found": "Document not found",
+    "visit_closed": "The visit is closed: a medical report can only be issued while the visit is in progress or on the day it was completed",
+    "license_required": "Enter your licence number in your profile before issuing a medical report",
+    "not_issued": "This document is not issued",
+    "not_correctable": "This report cannot be corrected: it is not a cancelled report of this visit, or it was already corrected",
+    "no_follow_up": "The visit has no follow-up date and the patient has no later booked appointment",
+    "template_not_found": "Wording not found",
+    "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes"
   }
 }

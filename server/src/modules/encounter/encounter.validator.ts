@@ -1,5 +1,5 @@
 import { body, query } from 'express-validator';
-import { clinicMoney, enumIn, msg, optionalBoolean, optionalString, pagination, uuidBody, uuidParam } from '../../shared/validation';
+import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalString, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
   PROCEDURE_STATUSES,
@@ -22,6 +22,8 @@ export const validateCreateEncounter = [
   uuidBody('patient_id', true),
   // 021 research R8: the type of a walk-in visit's appointment (ignored when the visit starts from an appointment).
   enumIn('appointment_type', APPOINTMENT_TYPES),
+  // 056 (MVP v1.56 §9): a doctor's walk-in visit may be a session of an open treatment plan.
+  uuidBody('treatment_plan_id', true),
   optionalString('chief_complaint', 2000),
   optionalString('clinical_notes', 4000),
   optionalString('examination_notes', 4000),
@@ -37,8 +39,12 @@ const followUpFields = [
   }).withMessage(msg('validation.future_date', 'follow_up_date')),
 ];
 
+/** Audit T2-4 (D21): `POST /encounters/:id/reopen` names why - 3 to 300 characters. */
+export const validateReopen = [uuidParam('id'), reasonText('reason', 3, 300)];
+
 export const validateUpdateEncounter = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   optionalString('chief_complaint', 2000),
   optionalString('clinical_notes', 4000),
   optionalString('examination_notes', 4000),
@@ -49,6 +55,7 @@ export const validateUpdateEncounter = [
 /** 021 research R11 (MVP v1.16 §9 rule 20): the follow-up fields only, at least one of them. */
 export const validateUpdateFollowUp = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   ...followUpFields,
   body()
     .custom((_value, { req }) => ENCOUNTER_FOLLOW_UP_FIELDS.some((field) => req.body?.[field] !== undefined))
@@ -77,6 +84,15 @@ export const validateDismissSuggestion = [
 ];
 
 /** 021 research R35 (MVP v1.16 §9 rule 24): `{ closed: boolean }` — set or clear *Treatment finished*. */
+/** 056: `PUT /encounters/:id/treatment-plan` - a plan id or null (unlink). */
+export const validateClassifyVisit = [
+  uuidParam('id'),
+  body('as').isIn(['treatment_session', 'consultation']).withMessage(msg('validation.invalid_value', 'as')),
+  body('treatment_plan_id').if(body('as').equals('treatment_session')).isUUID().withMessage(msg('validation.required', 'treatment_plan_id')),
+];
+
+export const validateSetTreatmentPlan = [uuidParam('id'), uuidBody('treatment_plan_id', true)];
+
 export const validateSetCase = [
   uuidParam('id'),
   body('closed')
@@ -108,6 +124,8 @@ export const validateListEncounters = [
   query('status').optional({ values: 'null' }).isIn(ENCOUNTER_STATUSES as string[]).withMessage(msg('validation.invalid_value', 'status')),
   optionalDateQuery('from'),
   optionalDateQuery('to'),
+  // v1.63.15 (MVP §9 rule 32): add the short summary to each row
+  query('summary').optional().isBoolean().withMessage(msg('validation.invalid_value', 'summary')).toBoolean(),
   ...pagination(),
 ];
 
@@ -159,6 +177,7 @@ export const validateDiagnosis = [
 
 export const validateDiagnosisUpdate = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   optionalString('name', 255),
   enumIn('type', DIAGNOSIS_TYPES),
   enumIn('certainty', CERTAINTIES),
@@ -198,11 +217,14 @@ export const validateProcedure = [
   uuidBody('planned_procedure_id', true),
   // 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats; null clears it (refused by the service when required).
   uuidBody('diagnosis_id', true),
+  // 058: the additional-cost request this work belongs to (pending; one procedure per request).
+  uuidBody('additional_cost_request_id', true),
   optionalString('notes', 2000),
 ];
 
 export const validateProcedureUpdate = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   ...validateProcedure,
   enumIn('status', PROCEDURE_STATUSES),
   uuidBody('provider_id', true),

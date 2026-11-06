@@ -1,0 +1,46 @@
+# D3 P3 (process roles): run the web tier and the background jobs as two services of the same image, on top of compose.yaml:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.split.yaml --env-file deploy/.env up -d
+#
+# `api` serves HTTP only (PROCESS_ROLE=api); `worker` runs the queue workers and schedulers only (PROCESS_ROLE=worker) and answers
+# GET /health on WORKER_HEALTH_PORT for platforms that probe a port. Run exactly ONE worker replica unless you know the jobs are
+# idempotent across replicas: every scheduler would otherwise fire once per replica. Scale `api` freely.
+services:
+  api:
+    environment:
+      PROCESS_ROLE: api
+
+  worker:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-api:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
+    logging:
+      driver: json-file
+      options:
+        max-size: ${LOG_MAX_SIZE:-50m}
+        max-file: '${LOG_MAX_FILE:-5}'
+    env_file: .env
+    environment:
+      PROCESS_ROLE: worker
+      WORKER_HEALTH_PORT: '5001'
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - uploads:/app/uploads
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:5001/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped

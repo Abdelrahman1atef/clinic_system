@@ -21,7 +21,7 @@ const requestMeta = (req: Request): service.RequestMeta => {
   return { ip_address: clientIp(req), user_agent: userAgent(req) };
 };
 
-const bodyOf = (req: Request) => pick(req.body as Record<string, unknown>, INTAKE_BODY_FIELDS) as Record<string, unknown>;
+const bodyOf = (req: Request) => pick(req.body as Record<string, unknown>, [...INTAKE_BODY_FIELDS, 'expected_updated_at']) as Record<string, unknown>;
 
 const saved = (res: Response, result: service.SaveResult) =>
   result.created ? createdResponse(res, result.intake, 'messages.intake_saved') : successResponse(res, result.intake, 'messages.intake_saved');

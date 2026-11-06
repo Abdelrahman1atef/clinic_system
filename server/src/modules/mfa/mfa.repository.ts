@@ -65,7 +65,7 @@ export const setRecoveryCodes = (identityId: string, recovery: Prisma.InputJsonV
 export const clear = (identityId: string) => identityRepository.clearFactor(identityId);
 
 /** 035 (§6 rule 31): how many clinics the person belongs to — a shared factor is not a single clinic's to reset. */
-export const membershipCount = (identityId: string) => identityRepository.countMemberships(identityId);
+export const otherLiveMemberships = (identityId: string, exceptUserId: string) => identityRepository.countOtherLiveMemberships(identityId, exceptUserId);
 
 // ---- the secret held between *set up* and *confirm* ----------------------------------------------------------------
 

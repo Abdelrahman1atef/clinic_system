@@ -1,7 +1,7 @@
 import type { NotificationType, Prisma } from '@prisma/client';
 import { notFound } from '../../shared/errors';
 import { invalidatePrefix, remember } from '../../shared/cache';
-import { formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
+import { currencyName, formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
 import { arabicIndicDigits } from '../../shared/arabic';
 import type { BillEvent } from '../../shared/billing-events';
 import * as auditService from '../audit/audit.service';
@@ -80,6 +80,9 @@ export interface NotificationParams {
   /** 060: a bill alert — what is to collect (text in the clinic's digits) and its currency code. */
   amount?: string;
   currency?: string;
+  /** v1.63.8: a return request notice - the service as typed on the visit and the invoice number it is on. */
+  service?: string;
+  number?: string;
 }
 
 export interface NotificationInput {
@@ -224,6 +227,9 @@ const valuesFor = (params: unknown, language: MessageLanguage): Record<string, u
     if (isNames(value)) values[key] = language === 'ar' && value.name_ar ? value.name_ar : value.name;
     else if (key === 'date' && typeof value === 'string') values[key] = digits(formatDate(value, language));
     else if (key === 'time' && typeof value === 'string') values[key] = digits(formatTime(value, language));
+    // An amount reads in the reader's digits and decimal mark and its currency by name ("٤٠٠٫٠٠ ريال"), not as Latin text inside an Arabic sentence.
+    else if (key === 'amount' && typeof value === 'string') values[key] = language === 'ar' ? digits(value).replace('.', '٫') : value;
+    else if (key === 'currency' && typeof value === 'string') values[key] = currencyName(value, language);
     else values[key] = value;
   }
   return values;

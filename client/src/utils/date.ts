@@ -11,6 +11,16 @@ export { dateLocale };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/**
+ * Audit F-014: a plain `YYYY-MM-DD` day written the way every other date on screen is (23/10/2026 in English, the Gregorian numerals in Arabic) - never the
+ * raw ISO text. The day is read as a calendar day, not an instant, so no time zone moves it.
+ */
+export const formatDay = (day: string, language: string): string => {
+  const parsed = new Date(`${day.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return day;
+  return parsed.toLocaleDateString(dateLocale(language), { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+
 /** Today's local calendar date (YYYY-MM-DD) on the device clock. */
 export const localToday = (now: Date = new Date()): string =>
   `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

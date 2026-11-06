@@ -1,16 +1,78 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.60 (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
+> **Document Version:** 1.63 (1.63 — 2026-11-03, feature 063 clinic e-invoicing (finish plan D2, D3, D18; planner decisions 2026-11-03): §12 rule 43 — the clinic's own invoices and
+> credit notes become ZATCA e-invoices (Phase 1 / Phase 2) in a clinic that has been onboarded and switched the feature on: one signed document per buyer, one gapless chain per
+> solution unit, Phase 2 QR, reporting within 24 hours, an issued invoice never cancelled (credit note only); §19 four new tenant tables and `einvoice_mode` on invoices and credit
+> notes; §20 the pair E-invoicing Read / Manage; §25 part 3 note that the clinic reuses the platform's `shared/einvoicing`. Spec: `specs/063-clinic-einvoicing/`.)
+> (1.61.5 — 2026-11-03, production readiness audit C3 (F-004 / D20, F-005 / D20, F-012, F-014, F-019, F-035): §10 X2 — the cohort
+> export carries the chart and the periodontal content (not only tokens), always anonymised, with one pseudonym per patient per file, the month of an event and
+> never its day, filtered by date range and, for the periodontal sets, exam type; §10 P14 — a new exam with no type given follows from the patient's earlier
+> exams; §10 P23 — a microbiology sample can be corrected and deleted in the app; the patient picker searches as you type, the appointment dialog writes its date
+> like every other date, the invoice list opens on `?status=`; no migration.)
+> (1.61.4 — 2026-11-03, production readiness audit C2b (CLN-05 / D12): §10 — perio bleeding is *not recorded* until it is entered
+> (`PerioSite.bleeding` nullable; the entry grid records it in three states and offers *No bleeding on the other sites*), and P19 suggests *health* and
+> *gingivitis* only when bleeding was recorded (yes or no) on every probed site, else nothing is suggested and *bleeding* is named as missing; migration
+> `…_perio_bleeding_not_recorded`.)
+> (1.61.3 — 2026-11-03, production readiness audit E1 (MSG-03, MSG-07, MSG-08, C6-09, C6-10, C6-12 to C6-15, C6-19; decisions D7, D8, D19): §13 — a queued message expires (6 hours for an automatic one, 24 for a manual or campaign one, counted from the later of its creation and the window opening it was last held for, `messages.deferred_until`) and the worker re-checks, at sending time, the appointment a reminder is about (cancelled, done, gone or under way → skipped) and the send window (automatic: the message window; campaign: the marketing window — outside it the job waits for the window to open, no attempt used); a WhatsApp or SMS provider that does not answer in time is not retried (outcome unknown, the sender is told); recording an accepted send is outside the provider call; the monthly allowance is checked and the row inserted under one lock; the platform e-mail sender carries the clinic's Reply-To and SMTP must start TLS (STARTTLS, or port 465); a reminder's dedup key carries the start of the patient's earliest appointment that day (a move to another time is reminded afresh); §14 rule 20 — the stop words are stop, unsubscribe, cancel, end, quit, opt out, إيقاف, ايقاف, توقف, الغاء, إلغاء, الغاء الاشتراك, matched after normalising case, punctuation, diacritics and Arabic letter forms, the opt-out is confirmed once per stop, and on the shared platform number a stop belongs to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in the last 30 days; the campaign runner needs the segmentation module; §25 P23 — an entry for a number nobody owns is skipped and noted, the call still answers 200)
+> (1.61.2 — 2026-11-02, production readiness audit C2 (CLN-13 / D9, T2-4 / D21, CLN-10 / D10, C4-15 / D11, CLN-08, CLN-09, CLN-06,
+> C4-24): §8 rule 16 — an appointment with no visit is completed only by an Owner or Admin, with a reason that is kept, audited and listed in *Visits to
+> invoice* (`state=no_visit`); §9 rule 9 / 30 — reopening a completed visit needs a reason shown with *Edited after completion*; §7 rule 3 — duplicate
+> detection also matches the national ID and the Arabic name with the date of birth, and the pickers show file number, age and ID; §10 X5 / §16 —
+> reports and exports name their tooth notation (visit report teeth, CSV `tooth_fdi` / `tooth_universal`); §11 — a procedure linked to a planned item on
+> another tooth warns; §27 DM6 — a recorded photo-consent refusal blocks photographs until a new consent is recorded; DM7 — the biopsy alert and follow-up
+> stay open until the patient is told, whatever the result; migrations `…_complete_without_visit`, `…_visit_reopen_reason`.)
+> (1.61.1 — 2026-11-02, production readiness audit C1 (CLN-04, C4-27, C4-25): §9 rule 29 and §21 Encounter 12–14 —
+> clinical writes at the version the writer saw: a write may carry `expected_updated_at` (the record's `updated_at` as the client read it); a
+> record changed since answers 409 `errors.stale_write` and is never overwritten (the patient file with its allergy lists, the visit's notes and
+> follow-up, findings, procedures, tooth records, treatment plans, the visit intake); visit status moves are decided once; a plan transition
+> re-reads the plan's status inside its lock; no migration.)
+> (1.61 — 2026-10-31, feature 061 (VAT checked at issue, owner decision 2026-10-31 "VAT option b"): §12 rule 42 — at
+> *Issue* the tax terms (the clinic's VAT rate, the citizen exemption, each service line's `vat_exempt`) are read again; a draft whose terms
+> changed is refused (409 `invoice.vat_changed`) until *Refresh*; Refresh re-reads them on every draft kind; an issued invoice, its
+> credit notes and its audit entry keep the checked terms; a service line's tax follows its service; no migration.)
+> (1.60 — 2026-10-31, feature 060 (desk bill alerts, owner decisions 2026-10-30): §12 rule 40 — the desk
 > is alerted to bills: a home card *Bills to collect*, a pop-up with a chime (user preference `bill_alert_sound`, §6 rule 9), a
 > bell notification (§13 rule 23 (d)) and a badge on the Invoices menu, for the branch's Payments Create holders, on three
 > events — a doctor sends the bill, a visit is closed with an amount due, a patient who owes from before arrives;
 > `GET /billing/to-collect`; no migration.)
 > (1.59 — 2026-10-31, feature 059 (owner decision 2026-10-30, "Always"): §9 rules 9 / 25 — a doctor with Encounters Update (own scope) reopens their own completed visit at any time (`POST /encounters/:id/reopen`; another doctor's visit 404); Owner/Admin unchanged; the visit page and the doctor's *Closed visits* rows offer *Reopen visit*; §20 note, §21 Encounter 2.)
+> (1.58 — 2026-10-31, feature 058 (additional cost approval; owner decisions 2026-10-30 #4, #5, #8, #9, see
+> `specs/058-additional-cost-approval/spec.md`): §11 entity `AdditionalCostRequest` and rules 23–26 (a request on an accepted or in-progress plan,
+> the patient's consent recorded by staff, the financial approval, withdrawal and expiry — three separate events); §12 rule 41 (nothing
+> is billed from an unapproved request; the approval adds a planned procedure or agreement version n+1); §19 table and indexes; §20 new
+> resource `Additional Costs` (Request, Record consent, Approve, Read); `Procedure` / `PlannedProcedure.additional_cost_request_id`; migration
+> `…_additional_cost_approval`.)
+> (1.57 — 2026-10-31, feature 057 (pricing agreement; owner decisions 2026-10-30 #3, #11, #12, see
+> `specs/057-pricing-agreement/spec.md`): §11 `TreatmentPlan.pricing_mode` (per session — every plan before v1.57 and the default — or fixed
+> plan), entity `PlanAgreement` (version 1 at acceptance for both modes; the live agreement = the latest version not superseded) and rules
+> 20–23 (the pricing choice at acceptance, the agreed total and Full / By phase schedule, enforcement of the agreed total, old plans
+> untouched); §12 `LineKind.plan_agreement`, `InvoiceItem.plan_agreement_id` / `treatment_phase_id` and the fixed-plan billing rule (cash
+> only, VAT as a service line, never above the agreement, credit notes and cancelled invoices free the amount, visits leave a fixed plan's
+> planned work to the agreement); §19 table and indexes; §20 note (no new permission pair); migrations
+> `20261031200000_pricing_agreement_enum` and `20261031200100_pricing_agreement`.)
+> (1.56 — 2026-10-31, feature 056 (treatment sessions; owner decisions 2026-10-30 #4, #7, #10, #11, see
+> `specs/056-treatment-sessions/spec.md`): §11 `TreatmentPlan.expected_session_count` and rules 17–19 (the doctor's estimate of the
+> plan's visits — a medical reason when raising it after acceptance, every change audited; sessions are *computed* from linked
+> visits and appointments, numbered Session k of N, nothing for the doctor to fill in); §8 `Appointment.treatment_plan_id`; §9
+> `Encounter.treatment_plan_id`, rule 23 — `visit_category` += `treatment_session` (an arrival booked or linked as a session of an
+> Accepted / In-progress plan: no consultation fee, never anchors or uses a follow-up); §12 rule 14 and rule 27 (system no-charge
+> reason `treatment_session`); §19; §20 note (no new permission pair); migrations `20261031100000_treatment_sessions_enum` and
+> `20261031100100_treatment_sessions`.)
 > (1.55 — 2026-10-30, feature 055 (dev clock, owner request 2026-10-30): development-only
 > tooling — `DEV_TIME_TRAVEL=true` together with an explicit `NODE_ENV=development` mounts `/api/v1/dev/clock` and shows a
 > *Dev clock* control in the clinic app header that moves the API process clock and the browser clock together (Redis
 > `dev:clock:offset_ms`, survives a restart until *Reset*); database defaults such as `created_at` stay real; nothing exists
 > in production, test or any other build. No entity, permission or business rule changes — Appendix B only.)
+> (1.54 — 2026-10-30, feature 054 (follow-up policy; the tester's scenario *a patient opened three
+> times in six days without the system refusing* and the owner's decisions D1–D6 of the same day, see
+> `specs/054-follow-up-policy/spec.md`): §9 rule 23 rewritten — the visit category is decided at the **arrival** (check-in,
+> walk-in, early check-in), not at a completed visit: the paid new-consultation arrival anchors the follow-up window
+> whether or not the doctor opened the visit; the category is fixed on the appointment with the clinic's policy of that day
+> (window, allowance — a later change never moves it) and two arrivals at once cannot take the last free follow-up; a treatment
+> session (a visit with a completed service) never uses the allowance; the answer and the Today card say why
+> (`follow_up_basis`); §5 `Organization.follow_up_policy_confirmed_at` and the *Finish setup* item `follow_up_policy`
+> (replaces `free_follow_ups`); §8 `Appointment.visit_category`; entities `FollowUpEntitlement` (one per new-consultation arrival: patient, provider, anchor appointment, window days, allowed count — empty = no limit —, fee snapshot, starts_on / ends_on, closed state) and `FollowUpRedemption` (one per follow-up arrival that uses it, with its slot number; unique per appointment and per slot — owner review 2026-10-31); §19 tables, column and index; §21
+> Clinic Workspace; migration `20261030200000_follow_up_policy`.)
 > (1.53 — 2026-10-30, clinic feedback 2026-10-30 and the owner's decisions of the same day:
 > §5 `Organization.services_need_diagnosis` — clinics are created with it on and the existing ones were switched on once
 > (migration `20261030100000_services_need_diagnosis_on`); §12 rule 37 — *My collections* over a period `from`–`to` (at
@@ -530,10 +592,14 @@ depends on a specific provider.
   device without one reads as Light). Reached from the account menu in two clicks, applied at once in every open tab
   of that app, saved to the account so it follows the person to any browser. During a support session (§6 rule 24) the
   operator may switch their own view but nothing is saved to the staff member.
-- **T4 — Light islands.** The tooth chart (both styles, legend and selection drawing), periodontal graph, heat map,
-  comparison and 3D view, report and research charts keep their light colours on a light panel in Dark, visibly
-  separated from the dark page. Printing, PDF documents and exported images (chart images, glTF, QR codes, report
-  documents) are identical in both themes.
+- **T4 — Light islands.** The periodontal graph, heat map, comparison and 3D view, the microbiology radar, research plots
+  and QR codes keep their light colours on a light panel in Dark, visibly separated from the dark page. *Amended
+  2026-10-31 (owner):* the **tooth chart** (both styles, legend, selection, planned layer and the tooth pickers in
+  dialogs) is no longer an island — it follows the theme; the four dark material inks (amalgam, metal, metal-ceramic,
+  metal-framework) have lighter dark values so every chart ink reaches 3:1 on the dark surface; it has no inner
+  scrollbar at normal zoom (scrolling only while pinch-zoomed, §10 *Touch*). Printing, PDF documents and exported
+  images (chart images, glTF, QR codes, report documents) are identical in both themes (always the light values).
+  *Same day:* the 12 / 24-hour switch is in the user menu only, no longer in the header.
 - **T5 — Images.** Photos, radiographs, scans and avatars are shown exactly as stored; only their frame follows the
   theme.
 - **T6 — First paint.** Each browser keeps the last applied choice (the word only, no personal data) and applies it
@@ -743,7 +809,9 @@ erDiagram
 | billing_confirmed_at | Timestamp | Optional           | *v1.47* — the first save of the billing settings (§12 rule 12; §5 SR3) — no invoice is issued before it |
 | voice_dictation_enabled | Boolean | Default: false    | *v1.16* — allows browser voice dictation in periodontal exams (§10 rule P17); changed by the Owner only (Organization Write) |
 | services_need_diagnosis | Boolean | Default: false   | *v1.49* — a new service (§9 Procedure) must be linked to a diagnosis of the patient (§9 rule 26); changed by the Owner only (Organization Write). *v1.53* (owner 2026-10-30): a clinic is **created with it on** (console, sign-up, bootstrap and demo CLIs, dev seed); the clinics that existed were switched on once by migration; the Owner may turn it off |
+| services_need_record | Boolean | Default: false | *v1.63.10* (owner 2026-11-05, the clinic tester's notes) - **no service before the consultation is recorded**: a new service (§9 Procedure) is refused until the visit has a chief complaint, a sign or symptom and a diagnosis (§9 rule 31). **Off by default and for every clinic that exists** - it is a sibling of `services_need_diagnosis`, not an extension of it, because that one is on in every clinic (v1.53) and the owner asked for this rule to be off unless chosen; changed by the Owner only (Organization Write) |
 | follow_up_window_days | SmallInt | Default: 14, 1–365 | *v1.16* — the follow-up window of §9 rule 23 (Organization Write) |
+| follow_up_policy_confirmed_at | Timestamp | Optional | *v1.54* — the first save of the *Follow-up policy* card (window, follow-ups, follow-up fee — Administration → Billing settings, Owner); the *Finish setup* item `follow_up_policy` is done once it is set (it replaces `free_follow_ups`); the migration stamps the clinics that had chosen an allowance |
 | free_follow_ups    | SmallInt  | Optional, 1–20       | *v1.50* — follow-ups without a service allowed in the window of §9 rule 23 before the next visit is a new consultation; empty = no limit. New clinics are created with 1 (by the application — console provisioning, self-service sign-up, `bootstrap`, the demo clinic, the seed; no database default); clinics created before v1.50 keep it empty (the rule as before) and are offered the recommended *Finish setup* step `free_follow_ups` (SR1) (Organization Write) |
 | prescription_paper_size | Enum | a5 / a4, Default: a5 | *v1.51* — the paper of the prescription print (§28 RX15) (Organization Write) |
 | created_at         | Timestamp | Auto                 | Creation timestamp                 |
@@ -913,7 +981,7 @@ doctor who is also its Owner and Admin, and one receptionist.
 ```
 # v1.22: POST /api/v1/organizations is removed — organisations are created from the platform (§25)
 GET    /api/v1/organizations/:id                  # Get organization
-PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis; v1.50: + free_follow_ups, null clears)
+PUT    /api/v1/organizations/:id                  # Update organization (v1.16: + voice_dictation_enabled, follow_up_window_days; v1.49: + services_need_diagnosis; v1.50: + free_follow_ups, null clears; v1.63.10: + services_need_record)
 POST   /api/v1/organizations/:id/logo             # v1.16 — upload the logo (JPEG/PNG ≤ 2 MB; Organization Write)
 GET    /api/v1/organizations/:id/logo             # v1.16 — the logo image (any signed-in member)
 
@@ -1215,6 +1283,14 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     membership (`invited`, holding a seat); it becomes active when the person accepts through the link by signing in with
     their existing password (and factor). `GET /api/public/invitations/:token` tells the page which form to show (rate
     limited). Creating a staff member directly with such an e-mail is refused (409 `errors.identity_exists`).
+    *B2 (finish plan D13, SEC-04, audit C1-10 / C2-07):* nothing tells a clinic that an e-mail has an account elsewhere — a staff
+    create (`POST /users`) with such an e-mail becomes the same invitation (a pending membership, 201), changing a staff e-mail to
+    an address held elsewhere answers like one taken here (409 `errors.email_taken`), and an unknown e-mail locks after the same
+    number of wrong passwords as a known one (rule 8; the counter is keyed by the e-mail's hash). A membership still `invited`
+    does not make an account shared (rules 31, 33: factor reset, e-mail and password edits keep working for the person's real
+    clinic), and an administrator cannot activate one by hand (409 `errors.invitation_accept_required`) — only the person accepting
+    with their own password opens it. The earlier sentence "creating a staff member directly with such an e-mail is refused (409
+    `errors.identity_exists`)" no longer holds.
 33. *v1.31* — **Sign-in e-mail.** The person changes their own sign-in e-mail (`PUT /users/me/sign-in-email`, current
     password required; every membership's copy follows; the old address is told). A clinic may change a staff member's
     e-mail only while the identity has no other membership (409 `errors.email_shared`). When an organisation is deleted
@@ -1247,6 +1323,19 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
       summary and timeline, the patient's appointments, visits, documents, invoices, payments and messages, and any
       single record read by id — every branch.
     Notices sent "to a branch" (the daily failure summary) go to the members of that branch.
+36. *B2 (finish plan, 2026-11-01)* — **Session limits and token claims** (audit SEC-05, C2-13, C2-10; decision D1). A clinic session
+    ends after **1 hour without a real request** and after **12 hours in any case** (NIST SP 800-63B-4 AAL2). The access token
+    carries the session id (`ses`), the audience `clinic` and the issuer `clinic-api`; `authenticate` refuses a token without
+    them. Each sign-in arms an idle marker (Redis, 1 hour); a request renews it only when the app marks it `X-User-Active: 1` —
+    **activity = a request made within 60 seconds of the person's own input** (pointer, key, wheel, touch, the tab becoming
+    visible); the app's polls, the bell and retries carry no mark, so a tab left open on the Today board still goes idle, and a
+    request without the mark finds an expired marker refused all the same. A refresh does not renew it — a refresh
+    of an idle session is refused (401 `errors.session_idle`) and so is a request after the idle hour; the 12 hours count from
+    the sign-in and are carried over every rotation (401 `errors.session_expired`). The app warns two minutes before the idle
+    limit with *Stay signed in* (one status read). The 20-second grace of rule 15 never answers a session revoked after the rotation
+    (401 `errors.session_revoked`), and a refresh checks the address, the account and the limits **before** it spends the cookie.
+    Clearing a person's second factor ends that membership's sessions. A current-password check (change password, sign-in
+    e-mail) counts its attempt before it checks, like the sign-in (rule 8).
 
 ### Authentication Flow
 
@@ -1428,7 +1517,10 @@ Patient Hub
 
 1. `patient_number` is auto-generated per organization with configurable prefix (default: "P-").
 2. Phone number is required and should be validated (format).
-3. Duplicate detection on (phone + first_name + last_name) — warn, don't block. *v1.5*: phone numbers are compared — for duplicate detection and for search — in one canonical international form (E.164); a number typed without a country code takes the dialling code of the branch's `country` (SA → +966), a number typed with one keeps it. The number as typed is what is stored and shown.
+3. Duplicate detection on (phone + first_name + last_name) — warn, don't block. *v1.61.2* (audit CLN-09): a file with the **same national ID**, or the same Arabic
+   name and date of birth, is offered too (`matched_on`: `phone_name` / `national_id` / `name_ar_dob`); still a warning, never a block, and there is no merge. The
+   patient pickers (booking, waitlist, walk-in, data requests, invoices) show file number, age and national ID beside the name and keep only the newest search's answer
+   (audit CLN-08). *v1.5*: phone numbers are compared — for duplicate detection and for search — in one canonical international form (E.164); a number typed without a country code takes the dialling code of the branch's `country` (SA → +966), a number typed with one keeps it. The number as typed is what is stored and shown.
 4. Deleting a patient is always a soft-delete (status → inactive). Patients with encounters can never be hard-deleted.
    *v1.21*: the one exception is undoing an import (rule 18), which removes imported patients nobody has touched.
 5. `last_visit_date` is automatically updated when an encounter is completed.
@@ -1665,6 +1757,9 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 | unpaid_admission_reason | Text | Optional            | *v1.35* — why the desk let the patient in without payment (rule 22) |
 | source             | Enum      | walk_in/phone/online/referral | How was it booked        |
 | rebooked_from      | UUID      | FK → Appointment (opt.) | *v1.16* — the past no-show or cancelled appointment this booking replaces (rule 17) |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the Accepted / In-progress plan of the same patient this booking is a session of (any doctor); changed only before the appointment arrives |
+| visit_category     | Enum      | Optional new_consultation/follow_up/treatment_session/pending_classification | *v1.54* — fixed in the arrival's own write (§9 rule 23); NULL until the appointment arrived; cleared when a cancelled or no-show appointment is re-booked |
+| *(v1.54)* follow_up_entitlements, follow_up_redemptions | tables | | on a new-consultation arrival the system records a `FollowUpEntitlement` with the clinic's window and allowance of that day (empty allowance = no limit) and the consultation fee of that day; each follow-up arrival that uses it records a `FollowUpRedemption` (slot 1, 2, … unique per entitlement and per appointment); the window of that anchor reads them, never today's settings; a later arrival that finds one ended marks it closed |
 | early_from_date    | Date      | Optional             | *v1.44* — the date it was booked for when it was checked in on another day (rule 28) |
 | created_by         | UUID      | FK → User            |                                     |
 | created_at         | Timestamp | Auto                 |                                     |
@@ -1779,7 +1874,11 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     update whose description names the encounter. A Completed appointment is never changed by this rule.
 16. *v1.16* — **Open visit**: `POST /appointments/:id/complete` is refused (409, with the encounter's id) while the
     appointment's encounter is In-progress; completing the encounter completes the appointment (§9 rule 4). An
-    In-progress appointment without an encounter stays completable.
+    *v1.61.2* (audit CLN-13, decision D9) — an In-progress appointment **without** an encounter is no longer completable by staff (409
+    `appointment.complete_needs_visit`: a closed appointment has a record - the doctor opens a visit and closes it). An Owner or Admin may
+    complete it with `{ reason }` (3-300 characters): the reason and the user are kept on the appointment
+    (`completed_without_visit_reason` / `_by`), the change is audited, and the appointment is listed in *Visits to invoice* under
+    *Closed without a visit* (`GET /billing/visits-to-invoice?state=no_visit`).
 17. *v1.16* — **Rebooking a past appointment**: a booking may name `rebooked_from` — a No-show or Cancelled appointment
     of the same patient and branch. It is an ordinary booking (all of rule 1 applies) that records the link; the old
     appointment is unchanged. Re-booking a future Cancelled or No-show appointment at its own time
@@ -2074,7 +2173,8 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | follow_up_needed   | Boolean   | Default: false       |                                    |
 | follow_up_date     | Date      | Optional             | Suggested follow-up date           |
 | follow_up_notes    | Text      | Optional             |                                    |
-| visit_category     | Enum      | new_consultation/follow_up | *v1.16* — fixed when the encounter is created (rule 23) |
+| visit_category     | Enum      | new_consultation/follow_up/treatment_session/pending_classification | *v1.16* — fixed when the encounter is created (rule 23); *v1.56*: `treatment_session` for a session of an open treatment plan; `pending_classification` until the doctor classifies the visit (owner review 2026-10-31) |
+| treatment_plan_id  | UUID      | FK → TreatmentPlan (opt.) | *v1.56* — the open plan this visit is a session of: copied from its appointment, set by its first procedure of a plan, or linked by hand (`PUT /encounters/:id/treatment-plan`, In-progress visit; an unlink is refused while the visit has procedures of that plan) |
 | case_closed        | Boolean   | Default false        | *v1.16* — *Treatment finished* (rule 24) |
 | case_closed_at / case_closed_by | Timestamp / UUID | Optional | *v1.16*                  |
 | reopened_at / reopened_by | Timestamp / UUID | Optional | *v1.44* — the latest reopen of a completed visit (rule 25) |
@@ -2230,6 +2330,9 @@ Appointment → Completed
     confirmed; confirmed by default). Every row recorded before v1.10 is a diagnosis.
 12. *v1.10*: a finding picked from the catalogue keeps a link and a snapshot of its code, English and Arabic names;
     later catalogue edits or deactivation never change recorded findings. Free-text findings (no link) remain allowed.
+    *v1.63.7* (audit C4-18): every finding and every tooth condition keeps **who recorded it** (`recorded_by`, set on every create path - a finding, a single or
+    bulk condition, a clinical import applied by that person; empty on records from before). The answers carry the recorder's name, and the visit's findings and the
+    tooth panel show it where the visit's provider used to stand in - an assistant's symptom is the assistant's, not the provider's.
 13. *v1.10*: saving a **chronic-condition** finding adds "English name / Arabic name" (or the one name there is) to
     the patient's `chronic_conditions` in the same transaction, unless an entry equal (case-insensitive, trimmed) to
     the English name, the Arabic name or that combined form is already there. The patient change is audited as a
@@ -2261,6 +2364,15 @@ Appointment → Completed
     read are left out. One section is shown at a time (kept in the address as `?panel=`; the former `complaint` and
     `findings` open *Diagnosis*); an open visit starts on *Diagnosis*, a finished one on *Summary*; switching keeps unsaved
     drafts. (The v1.33 fold of the earlier visits to two rows is gone since 2026-10-23: they are their own section.)
+    *v1.63.10* (feature 064, owner request 2026-11-02, clarified 2026-11-03) - **compact top and compact Diagnosis**: the patient card shows the patient's photo - or, without a readable one, the
+    figure of their gender (initials for other or unknown) - beside the name, file number, phone, age and gender, once; the visit card holds the date, provider, appointment, the consultation /
+    follow-up category (separate from the financial file type) and the visit's actions; the **financial file type** is the patient's recorded coverage (§7): *Cash*, *Discount* with its percentage (the
+    owner's "company discount agreement" is this existing type - no corporate payer, field or contract exists) or *Insurance* with its company and status, whose policy details (class, policy and member
+    number, expiry, copay, medicine copay) open read-only in one click and close in one (Patients Read only; a failed or forbidden read is never shown as Cash; a current coverage is not proof that the
+    visit was billed through insurance). Clinical alerts, active medication courses and the read-only notice stay. In *Diagnosis* the compact intake (rule 17: one reader and editor, the values with
+    their units and BMI, notes and recorder behind a disclosure) follows the cards; *Chief complaint*, *Signs and symptoms* and *Diagnosis* share one row on a wide screen and stack on a narrow one
+    (390 px, no horizontal overflow), and the clinical and examination notes follow below with the one *Save notes*. No business rule changes: unsaved drafts, the stale-write check (rule 29) and the
+    assistants' limits (rule 14) are as before.
     - **Visits**: every visit of the patient the reader may see (Encounters Read with its scope, §20 (a)) — this visit
       first, marked *This visit*, then the rest by date, 20 a page with *Show more*; each row opens its visit and, for
       Documents Upload holders on a visit that is not cancelled, offers *Add photo or X-ray* (file picker → the upload
@@ -2383,6 +2495,34 @@ Appointment → Completed
     recommended *Finish setup* step, §5 SR1), so no clinic that did not choose it suddenly charges a consultation.
     Exceptions are an invoice discount of 100 % (§12 rule 30) or *Mark no charge* (§12 rule 27). The visit-category
     answer (`GET /appointments/visit-category`) carries `free_follow_ups`.
+    *v1.54* (feature 054, owner decisions 2026-10-30 D1–D6) — **The arrival decides.** The category of an arrival is `follow_up`
+    when the patient's latest **new-consultation arrival** with the same provider (an appointment that reached Awaiting payment,
+    Checked-in, In-progress or Completed — a walk-in too; not cancelled, not a no-show; whether or not the doctor opened or closed
+    its visit) is no more than the window of **that arrival's snapshot** days before (inclusive, organisation time zone), the
+    provider has not closed the case since (rule 24), and the follow-up arrivals since it that use the allowance are fewer than
+    its snapshotted allowance (empty = no limit); otherwise `new_consultation`, which becomes the next anchor and stores the
+    clinic's window and allowance of its day (changing the policy later never moves an existing window). A follow-up arrival
+    uses the allowance unless its visit has a completed service (a treatment session). The category is written on the
+    appointment in the arrival's own write, under a lock on (organisation, patient, provider) so two simultaneous check-ins
+    cannot both take the last free follow-up, and is copied to the visit created from it; it is never recomputed. The Owner sets
+    the window (1–365 days), the follow-ups it holds (1–20 or no limit) and the follow-up fee in one *Follow-up policy* card
+    (Billing settings); new clinics keep 14 days and 1 follow-up. `GET /appointments/visit-category` and the Today card carry
+    `follow_up_basis` `{ reason: first_visit | in_window | allowance_used | window_passed | case_closed, anchor, window_ends_on,
+    used, allowed }`; booking, the walk-in dialog, the appointment dialog's check-in and the Today card show it. The desk cannot
+    override it — only the doctor's *Treatment finished* ends a window early.
+    *v1.56* — **Treatment session.** An arrival whose appointment is linked to an Accepted / In-progress treatment plan (§11 rule 19), and a
+    visit created with such a link, is category `treatment_session`: it has **no consultation fee** (§12 rule 14) and the check-in lets
+    the patient straight in; it never anchors a follow-up window and never uses a follow-up (rule 23 above), but a case the doctor
+    closes on it still ends the window (rule 24). Its procedures are billed as before. Linking a visit later does not change the
+    category fixed at its arrival.
+    *v1.56 (owner review 2026-10-31)* — **Pending classification.** When the arriving patient has an Accepted / In-progress plan and the
+    appointment is not linked to one (the desk did not choose it), the arrival is `pending_classification`: the system imposes no
+    consultation fee, exempts nothing automatically, issues no consultation invoice, and neither anchors nor uses a follow-up. The
+    doctor classifies the visit in the visit (`PUT /encounters/:id/classification`): a session of the plan (`treatment_session`, the plan
+    is linked), or a consultation — then the rules of this rule decide new consultation or follow-up under the same lock, dated by the
+    arrival day, and any fee goes on the visit bill (§12 rule 38). The visit cannot be completed while it is pending (409). Any other
+    arrival follows this rule unchanged. A session is labelled automatically *Session 2 of 3 planned* (*Session 2* without an estimate);
+    changing the estimate never renumbers the sessions already held.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -2426,13 +2566,48 @@ Appointment → Completed
     Sending never changes the encounter's or the appointment's status (the appointment stays In-progress until *Close
     visit*); a cancelled visit cannot be sent; a closed one is billed by the desk (*Create invoice*, §12 rule 13). Work
     added after the visit's invoice was issued — also after a reopen — goes on a supplementary invoice (§12 rule 39).
+30. *v1.61.2* (audit T2-4, decision D21) — **Reopening needs a reason.** `POST /encounters/:id/reopen` takes `{ reason }` (3-300 characters; refused 422
+    without it). The reason is kept on the visit (`reopen_reason`), audited with the reopen and shown with *Edited after completion* on the visit, in the visit lists
+    and in the patient timeline. Grants are unchanged (§9 rule 9, §20). Visits reopened earlier have no reason.
+29. *v1.61.1* (audit CLN-04, C4-27, C4-25) — **Writes at the version the writer saw.** A clinical write may carry `expected_updated_at`, the
+    `updated_at` of the record as the client read it. When the record has been changed since, the write is refused with 409
+    `errors.stale_write` and nothing is saved (the client reloads); the check is made in the update itself, so two writers holding one version
+    cannot both win. It covers `PUT /patients/:id` (the allergy and chronic lists included), `PUT /encounters/:id` and its follow-up,
+    `PUT /diagnoses/:id`, `PUT /procedures/:id`, `PUT /teeth/:id`, `PUT /treatment-plans/:id` and the visit and appointment intake saves. A write
+    without the field (an older client, a script) is accepted as before. A visit's status moves (complete, reopen, cancel) happen only from
+    the status the writer read: of two simultaneous moves one wins and the other answers 409. A treatment plan's transitions (present, accept,
+    amend, cancel) check the status again inside the plan's lock, so an accept and a cancel at once cannot both succeed.
+
+31. *v1.63.10* (feature 064, owner decision 2026-11-05, the clinic tester's notes) - **No service before the consultation is recorded.** With `Organization.services_need_record` (§5) on, a **new**
+    procedure on a visit - one service, or one per tooth (rule 27), through `POST /encounters/:id/procedures`, which also carries the work done for a plan item - is refused (400
+    validation error, one field failure per missing part - fields `chief_complaint`, `signs_symptoms`, `diagnosis`, keys `errors.record_missing_complaint` / `_signs_symptoms` / `_diagnosis`) until the visit has all three: (a) a **chief complaint** that is not blank; (b) at
+    least one **sign or symptom** finding (§9 rule 14: kinds `symptom` and `sign`, not removed) - a routine visit with nothing to find records the seeded catalogue sign **No signs or symptoms**
+    (لا توجد علامات أو أعراض; `seed_key` `local:none-found`, bilingual, inserted once into every clinic's catalogue by the existing insert-only seeders, existing clinics included), chosen deliberately like any
+    sign, which then counts and shows in the record - there is no separate "none" field; (c) at least one **diagnosis** finding (kind `diagnosis`, not removed - a chronic condition is history and
+    does not count, as in rule 26). It is read as the visit stands when the service is saved, so a reopened visit is held to it too. It gates only the creation: an edit, a cancel, a revive and a
+    removal of a sign or symptom after the service exist are not refused by it, and services recorded before the setting was turned on stay. No other write is gated (the consultation fee, a check-in
+    invoice, prescriptions, documents, the plan's own items). There is **no override** for one visit: an emergency is the Owner turning the setting off. It is a separate setting from
+    `services_need_diagnosis` (rule 26): the two stack - with both on, a service needs the record **and** its link to a diagnosis. `GET /encounters/:id` carries `services_need_record` and
+    `missing_for_services` (the same three names, computed by the same function the write uses; empty when the setting is off or the visit is complete), so the *Services* section
+    shows *Add service* disabled with the missing parts listed and a one-click way to *Diagnosis*; the server stays the authority. Assistants record signs and symptoms only (rule 14) and add no
+    services. The setting is the Owner's, in *Clinic settings* beside *Services need a diagnosis* (Organization Write); a change is audited with the organisation's update. No grant, route or
+    permission is new, and nothing is migrated beyond one additive column.
+32. *v1.63.15* (owner request 2026-11-05, the clinic tester's notes: *a summary and the notes beside each visit*; audit finding of 2026-11-06) - **The visit list shows a short summary and carries no raw notes.**
+    `GET /encounters` rows no longer return `clinical_notes` or `examination_notes`, for any role (they were returned to everyone who could read the visit, a widened assistant on an open branch visit
+    included, which the detail endpoint's rules (14, 20) never intended for a list; `GET /encounters/:id` is unchanged and still carries both). With the opt-in flag `summary=true` each row adds
+    `summary: { excerpt, diagnoses }` - `diagnoses` = the names of the visit's live diagnosis findings (kind `diagnosis`, not removed) in the **reader's language** (from the bilingual catalogue snapshot; the
+    name as entered when the finding has none), and `excerpt` = the clinical notes, else the examination notes, else null, **cut on the server** to 200 characters (whitespace folded, an ellipsis when cut).
+    The excerpt is returned **only** to the Owner, the Admin and the visit's own provider (`provider_id` = the reader); for every other reader - an assistant, an accountant, a receptionist, another doctor
+    on a visit their grant lets them list, a support session (its read-only token reads no notes) - `excerpt` is null and the names alone come back. Without the flag the row is the list as before minus the
+    two note fields. The patient file's visit lists (*Visits* in the hub and in the visit page's history) send the flag and show one line under each visit: the diagnosis names, then the excerpt.
+    No grant, route or column is new.
 
 ### API Endpoints
 
 ```
 POST   /api/v1/encounters                          # Create encounter
-GET    /api/v1/encounters                           # List encounters
-GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26)
+GET    /api/v1/encounters                           # List encounters (v1.63.15: rows carry no clinical_notes / examination_notes; `summary=true` adds `summary` - rule 32)
+GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26; v1.63.10: + services_need_record, missing_for_services — rule 31)
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter (v1.49: *Close visit*, on the page or the doctor's row)
 POST   /api/v1/encounters/:id/reopen                 # Completed → In-progress (rule 9, full scope or *v1.59* own scope on one's own visit; v1.44: appointment untouched — rule 25)
@@ -2836,7 +3011,7 @@ condition is created from an exam.
 | site               | Enum      | mb/b/db/ml/l/dl; unique per tooth reading | Mesio-buccal … disto-lingual (lingual = palatal on upper teeth) |
 | probing_depth      | SmallInt  | Optional, 0–15 mm    |                                    |
 | gingival_margin    | SmallInt  | Optional, −5 to +10 mm | Positive = recession (margin apical to the CEJ) |
-| bleeding           | Boolean   | Default false        | Bleeding on probing                |
+| bleeding           | Boolean   | Nullable, no default | Bleeding on probing; *v1.61.4* null = not recorded yet, false = recorded none |
 | suppuration        | Boolean   | Default false        |                                    |
 | plaque             | Boolean   | Optional (null = not assessed) | *v1.16* — O'Leary plaque  |
 | plaque_index       | SmallInt  | Optional, 0–3        | *v1.16* — Silness–Löe              |
@@ -2894,6 +3069,9 @@ condition is created from an exam.
   greater. It needs the three sites of that side.
 - **P13 — Implants**: `implant_status`, `mpi` and `mbi` are accepted on implant readings only.
 - **P14 — Exam type**: initial, re-evaluation, maintenance or custom with a label; shown wherever the exam is listed.
+  *v1.61.5* (audit F-019): a new exam started with no type given is *Initial* for a patient with no completed exam, a
+  *Re-evaluation* after a completed Initial, and *Maintenance* after any other (judged by the latest completed exam by date;
+  drafts and deleted exams do not count); a type that is given always wins and can be changed on the exam (planner decision 2026-11-03; the owner may revisit it in the clinical review).
 - **P15 — Probing order**: per user (§6 rule 9). `standard` is rule P5. `bern` is upper buccal right → left, upper
   palatal left → right, lower buccal left → right, lower lingual right → left (the patient's sides; research
   confirms it against the reference). `right_to_left` takes every segment from the patient's right to left. `custom`
@@ -2928,7 +3106,11 @@ condition is created from an exam.
     HbA1c < 7.0 % at least B; smoking ≥ 10 a day or HbA1c ≥ 7.0 % C. Without bone loss or age the grade stays B
     (raised by risk factors) and the reason says which input was missing.
   - *Health and gingivitis* (Chapple et al. 2018): health when bleeding < 10 % and no site > 3 mm; gingivitis when
-    bleeding ≥ 10 % and no site > 3 mm (localised 10–30 %, generalised > 30 %).
+    bleeding ≥ 10 % and no site > 3 mm (localised 10–30 %, generalised > 30 %). *v1.61.4* (audit CLN-05, decision D12):
+    both need bleeding **recorded** (yes or no) on every probed site - an unrecorded bleeding is not "no bleeding". Otherwise
+    nothing is suggested and the missing input *bleeding* is named. The entry grid records bleeding in three states (click:
+    bleeding, again: none, again: bleeding; clearing a cell = not recorded) and *No bleeding on the other N probed sites*
+    records none on every probed site with nothing entered. Migration: exams with no bleeding mark anywhere read as not recorded.
   - A diagnosis or stage whose inputs are missing (too few measured teeth) is not suggested; the missing input is
     named.
   - The clinician records the risk factors (they live on the assessment, pre-filled from the patient's previous
@@ -2966,7 +3148,9 @@ condition is created from an exam.
   *Aggregatibacter actinomycetemcomitans*, *Porphyromonas gingivalis*, *Tannerella forsythia*, *Treponema
   denticola*, *Prevotella intermedia*, *Parvimonas micra*, *Fusobacterium nucleatum*, *Campylobacter rectus*,
   *Eubacterium nodatum*, *Eikenella corrodens*, *Capnocytophaga* spp. and total bacterial load — each 0 or an
-  exponent 1–9 (×10ⁿ). Two samples can be compared. Samples are soft-deleted.
+  exponent 1–9 (×10ⁿ). Two samples can be compared. Samples are soft-deleted. *v1.61.5* (audit F-005, decision D20): the
+  card in the Periodontal tab *Corrects* the selected sample (the same form, filled in) and *Deletes* it after a
+  confirmation, for anyone holding Microbiology Write; both are audited.
 - **P24 — Research figures** (Perio Chart *Analyze*):
   - *Surface areas* of a completed exam: total attachment surface from published average root surface areas per tooth
     type, the lost surface (attachment level ÷ average root length per site share) and the inflamed surface (bleeding
@@ -3052,9 +3236,21 @@ GET    /api/v1/perio-analytics/change                 # v1.16 — ?exam_a=&exam_
   32910-2, recession 32911-0, attachment level 32912-8, bleeding 85272-3, furcation 34015-8, mobility 34005-9)), a single exam as JSON, and lists as CSV
   or Excel. Exports with identifiers need Clinical Data *Export*; anonymised exports need Clinical Data *Export
   anonymised* (own patients for doctors). **Anonymising** removes names, patient number, national ID, phone numbers,
-  email, address, emergency contact and every free-text note, and reduces the birth date to the year.
+  email, address, emergency contact and every free-text note, and reduces the birth date to the year. *v1.63.5* (audit C4-20,
+  finish plan 2026-10-31 phase 5): what remains - sex, birth year, the clinical content - is **pseudonymised, not anonymous**, and the
+  screens and files say so (*Export pseudonymised*, a note under the toggle, the FHIR Bundle's `meta.security` code `PSEUDED`);
+  the file number of the old system, tags and occupation are on the removed list, and **every date of one anonymised FHIR
+  export moves by the same random number of days (1-180, either way)**, so intervals survive and exact days do not.
 - **X2 — Cohort export** (several patients, Clinical Data *Export cohort*): always anonymised; filters by date range
-  and exam type.
+  and exam type. *v1.61.5* (audit F-004, decision D20): the file holds clinical content, one data set at a time -
+  *chart* (every tooth condition and procedure dated in the range: tooth in both notations, condition or kind, severity,
+  surfaces, status), *perio* (one row per probed site of every completed exam dated in the range: tooth in both
+  notations, mobility, site, probing depth, recession, bleeding; optional `exam_type`), *stability* (one row per completed
+  exam with the figures stored at completion; optional `exam_type`). Each row carries the pseudonym of its patient
+  (one per patient inside one file, new in the next file), the birth year and the sex; an event is dated by its month,
+  never its day; no name, number, phone, address or free text. The range is the clinic's own calendar days (first day from its start, last day to its end,
+  in the organisation's time zone; a perio exam date is a plain date, both days included). The audit entry records the kind, the format, the patient
+  count and the row count.
 - **X3 — QR code**: a periodontal exam's anonymised readings, encoded compactly so one code holds a full mouth.
 - **X4 — Import** (Clinical Data *Import*): a FHIR R4 file for one patient is read into a **preview**
   (`ClinicalImport`); a warning is shown when its patient identifiers do not match. Only the items the user accepts
@@ -3127,9 +3323,45 @@ POST   /api/v1/report-events                          # Audit a produced report 
 | completed_at       | Timestamp | Optional             | When all procedures done           |
 | cancelled_at       | Timestamp | Optional             | *v1.3* — when the plan was cancelled |
 | cancel_reason      | Text      | Optional             | *v1.3* — required when cancelling  |
+| pricing_mode       | Enum      | per_session/fixed_plan, default per_session | *v1.57* — how the plan is priced; chosen when the plan is accepted; every plan accepted before v1.57 stays per session (no re-pricing) |
+| expected_session_count | SmallInt | Optional, 1–50 | *v1.56* — the doctor's estimate of the visits the plan needs (empty = not estimated); never changes prices, status or completion |
+| session_count_reason, session_count_changed_at, session_count_changed_by | Text, Timestamp, UUID | Optional | *v1.56* — the latest change of the estimate: the medical reason, when and by whom |
 | amends_plan_id     | UUID      | FK → TreatmentPlan (opt.) | *v1.3* — the plan this one amends (§21 Treatment Plan edge case 2, rule 14) |
 | created_at         | Timestamp | Auto                 |                                    |
 | updated_at         | Timestamp | Auto                 |                                    |
+
+#### PlanAgreement (*v1.57*)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| id | UUID | PK | |
+| treatment_plan_id | UUID | FK → TreatmentPlan | |
+| version | SmallInt | ≥ 1, unique per plan | 1 at acceptance for both modes; later versions by amendment or an approved extra cost (058) |
+| pricing_mode | Enum | per_session / fixed_plan | per session records the plan total as a reference only |
+| agreed_total | Decimal(13,3) | ≥ 0, at the clinic currency's digits | net of VAT; may differ from the items' sum |
+| currency | String(3) | | snapshot |
+| billing_schedule | Enum | full / by_phase — set exactly when the mode is fixed_plan | |
+| phase_amounts | JSON | `[{ phase_id, amount }]` — set exactly when the schedule is by_phase; adds up to `agreed_total` | |
+| vat_snapshot | JSON | | the clinic's VAT settings of the day |
+| accepted_by, accepted_at, reason, superseded_at | | | reason for version ≥ 2; the live agreement has no `superseded_at` |
+
+#### AdditionalCostRequest (*v1.58*)
+
+| Field | Type | Constraints | Notes |
+|---|---|---|---|
+| id | UUID | PK | |
+| treatment_plan_id | UUID | FK → TreatmentPlan | plan accepted or in progress |
+| encounter_id | UUID | FK, optional | the visit it was raised in |
+| kind | Enum | extra_session / extra_procedure / other | |
+| service_id, tooth_number, description | | optional | |
+| clinical_reason | Text | 3–1000 chars | the medical reason |
+| proposed_amount | Decimal(13,3) | > 0, at the clinic currency's digits | net of VAT |
+| status | Enum | pending_patient_consent / pending_financial_approval / approved / rejected / withdrawn / expired | compare-and-set on every change |
+| requested_by, requested_at | | | |
+| consent_outcome, consent_given_by, consent_giver_name, consent_method, consent_document_id, consent_recorded_by, consent_recorded_at | | all set together | who consented (patient or guardian + name), how (in person / phone / signed document), the recorder and when — the recorder is never the consenter |
+| financial_decision, financial_note, decided_by, decided_at | | | |
+| expires_at | Timestamp | consent + 30 days | |
+| withdrawn_by, withdrawn_at, planned_procedure_id, plan_agreement_id | | | what the approval created |
 
 #### TreatmentPhase
 
@@ -3211,6 +3443,45 @@ POST   /api/v1/report-events                          # Audit a produced report 
 14. *v1.3* — amendment (§21 Treatment Plan edge case 2): a writer may amend a Presented, Accepted or In Progress plan. The amendment is a new Draft plan (`amends_plan_id` = original) copying the original's title, phases and open planned procedures without their `scheduled_date` (each copy records `source_planned_procedure_id`); completed and cancelled items are not copied. A plan has at most one pending (not Accepted, not Cancelled) amendment. The original stays fully usable until the amendment is accepted; then, if the original is still Presented, Accepted or In Progress, its open items are cancelled and it becomes Completed if it has at least one completed item, otherwise Cancelled (an original already Completed or Cancelled is left as it is). The amendment lists its copies whose originals were completed meanwhile (`superseded_items`).
 15. *v1.3* — correction: when a procedure linked to a planned procedure is cancelled, unlinked or re-linked, or its open encounter is cancelled, the planned procedure returns to Scheduled (if it has a `scheduled_date`) or Planned and loses `procedure_id` and `completed_date`; its phase is recomputed and a Completed plan returns to In Progress (clearing `completed_at`). **Exception**: in a Cancelled plan, or an original whose amendment has been accepted (rule 14 — at any time, whatever the amendment's status now), the planned procedure becomes Cancelled instead and the plan's status does not change. Reopening a completed encounter changes nothing, and procedures of a cancelled encounter never (re)complete a planned procedure.
 16. *v1.3*: the Receptionist's (b) *summary* read of Treatment Plans (§20) is a full read — no plan fields are hidden.
+17. *v1.56* — **Expected sessions** (owner decisions #4, #7): `PUT /treatment-plans/:id/sessions` `{ expected_session_count: 1–50 | null,
+    reason? }` (Treatment Plans Write). Raising an existing estimate on an Accepted / In-progress plan needs a `reason` (3–300
+    characters, 400 otherwise); setting it, lowering it or clearing it needs none; a Completed or Cancelled plan refuses a change.
+    The latest reason, time and user are stored on the plan and every change is audited with before and after. It never changes
+    the plan's prices, status or completion — cost changes are a separate step.
+18. *v1.56* — **Sessions are computed** (owner decision #10): a plan's sessions are its linked visits that are not cancelled (ordered
+    by date and start, numbered 1…n), then its linked appointments that have not arrived (booked, numbered after them), then —
+    greyed and unnumbered — its cancelled and no-show appointments. The label is *Session k of N* with N = the estimate raised to
+    the live count (no *of N* while the plan has no estimate). Nothing is stored and the doctor fills in no extra record;
+    `GET /treatment-plans/:id` returns `expected_session_count`, the reason fields and `sessions`; the Today card carries `plan_session`.
+19. *v1.56* — **Linking** (owner decision #11: older accepted plans and visits keep working as they were — nothing is re-priced):
+    an appointment is a session of a plan when `treatment_plan_id` names an Accepted / In-progress plan of the same patient
+    (any doctor; 400 `errors.plan_not_open_for_sessions` otherwise, 404 for another patient's plan), set at booking, on a walk-in or
+    by a change before arrival; the visit opened from it copies the link; a visit also becomes a session when it records a
+    procedure of a plan (the first plan wins) or by `PUT /encounters/:id/treatment-plan`.
+20. *v1.57* — **Pricing at acceptance** (owner decisions #3, #11): `POST /treatment-plans/:id/accept` takes `pricing_mode` (`per_session`, the
+    default, or `fixed_plan`), and for a fixed plan `agreed_total` (default the plan total; any amount ≥ 0 at the clinic currency's digits, it may
+    differ from the items), `billing_schedule` (`full` or `by_phase`) and, by phase, `phase_amounts` — one per live phase, adding up to the agreed
+    total (the interface defaults them in proportion to each phase's final prices). The agreement is recorded in the acceptance's own transaction:
+    an invalid one refuses the whole acceptance. Whoever may accept chooses (Treatment Plans Write). Plans accepted before v1.57 have no agreement
+    and read and bill as per session, unchanged.
+21. *v1.57* — **Enforcement** (§12 rule 41): the live agreement of a fixed plan can be billed only up to its agreed total (a phase up to its amount);
+    it changes after acceptance only through an amendment (rule 14) or an approved additional cost.
+22. *v1.57* — **Read**: `GET /treatment-plans/:id` returns `pricing_mode` and the live `agreement`; `GET /treatment-plans/:id/invoices` (Invoices
+    Read) returns, for a fixed plan, `agreement { agreed_total, billed_net, remaining_to_bill, phases[] }` — net of VAT.
+23. *v1.58* — **Additional cost** (owner decisions #5, #8, #9): on an accepted or in-progress plan a holder of `additional_costs:request` asks
+    for an extra cost (kind, medical reason, proposed amount) → *Pending patient consent*. A holder of `record_consent` (Doctor on their own
+    plans, Receptionist, Owner) records the patient's consent — who consented, how, optionally a signed document — or the patient's refusal
+    (→ *Rejected*). Consent → *Pending financial approval*; a holder of `approve` (Owner, Accountant; Admin only when a role grants it)
+    approves or rejects with a note. Medical request, patient consent and financial approval are three separate events: recording a
+    consent is never evidence that the recorder consented.
+24. *v1.58* — **Order and states**: consent before finance (finance on an unconsented request is 409). `approved`, `rejected`, `withdrawn`,
+    `expired` are final. The requester or an Owner withdraws a request not yet approved; a request not decided 30 days after its consent
+    expires (daily step). A changed amount means withdraw and ask again.
+25. *v1.58* — **Approval effect**, in the same transaction as the decision and once only: a per-session plan gains a planned procedure at the
+    approved amount (marked as an additional cost); a fixed-price plan gets agreement version n + 1 with `agreed_total` raised by the amount
+    (reason = the request; by phase, the last phase's amount rises with it).
+26. *v1.58* — **Emergency work**: a visit procedure may be linked to a request before the decision; it is left off the visit invoice until the
+    request is approved (then it is billed once, as the planned item) and never billed after a rejection, withdrawal or expiry.
 
 ### API Endpoints
 
@@ -3382,10 +3653,18 @@ DELETE /api/v1/invoice-items/:id                     # Remove item
 
 POST   /api/v1/invoices/:id/payments                 # Record payment
 GET    /api/v1/payments                              # List payments
+GET    /api/v1/payments/:id/ticket                   # v1.63.12 - the data of the 80 mm collection ticket of one payment (Payments Read, own scope as the payment) - rule 46
+GET    /api/v1/billing/cash-position                 # v1.63.13 - a cashier's expected cash since their last count (Cash Counts Read; (a) own) - rule 47
+POST   /api/v1/cash-counts                           # v1.63.13 - count a cashier's cash and record the hand-over (Cash Counts Record) - rule 47
+GET    /api/v1/cash-counts                           # v1.63.13 - the counts, `open=true` for unreviewed differences (Cash Counts Read; (a) own) - rule 47
+GET    /api/v1/cash-counts/:id                       # v1.63.13 - one count (Cash Counts Read) - rule 47
+POST   /api/v1/cash-counts/:id/review                # v1.63.13 - resolve a shortage or surplus: explained | accepted + note (Cash Counts Review) - rule 47
+POST   /api/v1/cash-counts/:id/void                  # v1.63.13 - void the latest count, reason mandatory (Cash Counts Void - Owner only) - rule 47
 POST   /api/v1/payments/:id/refund                   # Refund payment
 
 GET    /api/v1/patients/:id/balance                   # Patient financial summary
 GET    /api/v1/patients/:id/outstanding                # Outstanding invoices
+GET    /api/v1/patients/:id/statement                  # v1.63.11 - the account statement by doctor (Invoices Read; doctors: own tables, no payments) - rule 45
 ```
 
 ### Billing Amendment (*v1.17*, feature 022)
@@ -3401,6 +3680,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 | Organization | + `vat_rate` (Decimal 0–100, default 15), `vat_exempt_citizens` (Boolean, default true), `default_new_consultation_fee`, `default_follow_up_fee` (Decimal, optional — *v1.47*: NULL = not chosen, a new clinic starts with both NULL, §5 SR2; before v1.47 default 0), `payment_terms_days` (SmallInt 0–365, default 0 = due on issue) — the **billing settings** (rule 12) |
 | User | + `new_consultation_fee`, `follow_up_fee` (Decimal, optional; providers only) |
 | Invoice | + `issued_at`, `issued_by`, `cancelled_at`, `cancelled_by`, `cancellation_reason`; coverage snapshot `file_type`, `insurance_company_id`, `discount_pct`, `copay_pct`, `medication_copay_pct`, `coverage_expired` (Boolean); `vat_rate`, `vat_exempt_reason` (enum `none` / `citizen`); `patient_total`, `insurer_total`, `patient_paid`, `insurer_paid`, `credit_patient`, `credit_insurer`, `patient_balance`, `insurer_balance` (all computed and stored, rule 15); unique non-cancelled invoice per `encounter_id` (*v1.50*: replaced by **at most one draft** per `encounter_id` — an encounter may have several live invoices, rule 39); *v1.50* + `bill_as` (enum `coverage` / `cash`, NOT NULL, default `coverage`, rule 16) |
+| InvoiceItem | *v1.57*: `line_kind` += `plan_agreement`; + `plan_agreement_id` (FK, opt.), `treatment_phase_id` (FK, opt.) — the agreement version and the phase a `plan_agreement` line bills |
 | InvoiceItem | + `line_kind` (enum `consultation` / `procedure` / `medication` / `other`), `planned_procedure_id` (FK, opt.), `vat_exempt`, `patient_share`, `insurer_share`, `patient_tax`, `insurer_tax`; `quantity` ≥ 1; `discount` ≤ `unit_price × quantity` |
 | Payment | + `kind` (enum `payment` / `refund`, default `payment`), `refund_of_payment_id` (FK → Payment, refunds only); `amount` is always positive; `status` stays `completed` (refunds are their own rows, rule 18) |
 
@@ -3420,7 +3700,10 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     above and each provider's fees (`PUT /users/:id/fees`). Changes apply to drafts prepared afterwards, never to
     issued invoices, and are audited. *v1.47*: the first save sets `billing_confirmed_at` (§5 SR3); a default fee left
     empty stays *not set* and a chosen one is never cleared; the answer carries both (`null` = not set) and lists invited
-    providers with the active ones.
+    providers with the active ones. *v1.63.2* (audit FIN-07, C5-06, decision D16): a clinic created from the console or by sign-up
+    starts with its country's standard VAT rate - SA 15, AE 5, BH 10, OM 5, EG 14, JO 16, KW 0, QA 0 (`shared/operating-countries.ts`) -
+    and with the citizen exemption switched on only in SA, where the State bears the VAT of private healthcare for citizens; the
+    Owner's confirmation before the first issue (`billing_confirmed_at`) stays. Clinics that already exist are not changed.
 13. **Automatic draft**: completing an encounter (§9 rule 4) creates its draft invoice in the same request, right
     after the completion is saved and in a transaction of its own, unless a non-cancelled invoice exists for it; the
     completion response carries the draft's `invoice_id`; failure to prepare the draft never blocks completion (the error is
@@ -3440,6 +3723,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     `service_id` and `procedure_id`. Procedures already on another non-cancelled invoice, directly or through a
     plan invoice of their planned item, are left out. *v1.50*: the consultation line goes only on an encounter's first
     live invoice — never on a supplementary invoice (rule 39); rule 29 unchanged.
+    *v1.56* — a visit of category `treatment_session` (§9 rule 23) has **no consultation fee**: the fee is 0 — never *not set* — so no consultation line is made and the check-in gate lets the patient in; a session visit with nothing billable gets the system no-charge reason `treatment_session` (rule 27) instead of staying *Not invoiced*.
 15. **Shares and tax**, per line, amounts rounded to 2 decimals: net = `unit_price × quantity − discount`; coverage
     (snapshot taken when the draft is prepared, rule 16): `cash` → patient 100 %; `discount` → net × (1 −
     `discount_pct`), patient 100 %; `insurance` → patient = net × `copay_pct` (`medication_copay_pct` for medication
@@ -3471,8 +3755,9 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     refunds. Status after any payment, refund or credit: `patient_balance` = 0 and `insurer_balance` = 0 → `paid`
     (or `refunded` when every payment was refunded and the balance was cleared by credit notes); some patient money
     paid → `partially_paid`; none → `issued`; past `due_date` with a patient balance → `overdue` (rule 23).
-19. **Cancel**: drafts, and issued invoices without payments, can be cancelled with a reason (Invoices Update); an
-    invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
+19. **Cancel**: drafts can be cancelled with a reason (Invoices Update). *Audit FIN-14, owner decision D2 (2026-10-31)*: an **issued
+    invoice is never cancelled** — it is corrected with a credit note (an e-invoice may not be modified or cancelled after issue); invoices
+    cancelled before this change stay as they are. An invoice with payments, insurer allocations or credit notes cannot (refund first). Cancelling a reopened encounter
     cancels its draft (reason `visit cancelled`); refresh and issue refuse a cancelled encounter's draft. Cancelled
     invoices keep their number. *v1.50*: an **encounter** whose live invoice is issued, partially paid, paid, overdue or
     refunded and not fully credited (`credit_patient` + `credit_insurer` below its `total`) cannot be cancelled — 409
@@ -3480,10 +3765,11 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     (rule 20). It is checked inside the cancel's transaction with the encounter's invoices locked — an *Issue* racing it
     either wins and the cancel is refused, or waits and is refused with `invoice.encounter_cancelled`. A draft is still
     cancelled with the encounter.
-20. **Credit notes** (Invoices Update): against an issued, partially paid, paid or overdue invoice, for a cancelled
-    procedure (its line's shares and tax) or a stated amount; never above what remains of each share; reduces the
-    balances; `CN-YYYY-00001`. Cancelling a procedure that is on an issued invoice prompts for a credit note
-    (§21 Billing #5). *2026-10-08*: crediting a share already paid leaves its balance below zero — a **credit due** back
+20. **Credit notes** (Invoices Update): against an issued, partially paid, paid or overdue invoice, for one billed
+    procedure's line (its shares and tax; *v1.63.8*: the procedure need not be cancelled - cancelling it is refused until the line is credited, rule 44) or a stated
+    amount; never above what remains of each share (and, for a line, of the line - rule 44); reduces the
+    balances; `CN-YYYY-00001`. Cancelling a procedure that is on an issued invoice is refused until a credit note covers its line - a return request is the way
+    (rule 44; §21 Billing #5, #32-#33). *2026-10-08*: crediting a share already paid leaves its balance below zero — a **credit due** back
     to the patient or insurer, shown as a positive amount labelled *Credit due*; the invoice is `paid` once both balances
     are ≤ 0 (rule 18) and never `overdue` (rule 23); it appears in the patient balance (rule 24) and receivables (rule 22).
 21. **Plan invoices**: from an accepted, in-progress or completed plan (Invoices Create) — whole plan, one phase or
@@ -3511,7 +3797,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     issue date and collected by payment date, by day and by service, for encounters of that provider.
     *v1.20*: and for plan invoices of that provider's treatment plans (attribution, §15 *Reporting Amendment* rule 16).
 26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
-    pipeline (audited as `print`).
+    pipeline (audited as `print`); *v1.63.11*: the statement's content is rule 45; *v1.63.12*: the collection ticket's is rule 46; *v1.63.13*: the cash count's is rule 47.
 27. **No-charge visits** (*revised 2026-10-08, owner decision* — invoice numbers are taken only on issue and an issued
     e-invoice cannot be cancelled, so the system never prepares an invoice that has nothing to charge):
     - **Nothing billable**: the consultation fee (rule 14) is 0 and, after leaving out work already billed (rule 14:
@@ -3775,10 +4061,213 @@ rule 23).
     per desk member (§13 rule 23 (d)), once per event and invoice or arrival. The client reads the list every 30 s while the
     tab is visible: the home card, the badge on the Invoices menu and a pop-up with *Take payment* (and the chime, unless
     `bill_alert_sound` is off) for a bill it has not shown before; the first answer after opening the app is silent.
+41. *v1.57* — **Billing a fixed-price plan** (owner decisions #3, #12): `POST /treatment-plans/:id/invoices` on a `fixed_plan` plan bills by the
+    agreement — schedule `full`: scope `plan`, one `plan_agreement` line for the agreed total minus what is already billed; schedule
+    `by_phase`: scope `phase`, one line for that phase's amount minus what is billed for it (any other scope: 400 `plan.scope_not_allowed`). The
+    invoice is **cash only** — no insurer share whatever the patient's coverage — and VAT is as for a service line. *Billed* = the net of the live
+    (not cancelled) `plan_agreement` lines minus the net of their credit notes, so a credit note or a cancelled invoice frees the amount again;
+    a request that finds nothing left, or would exceed the agreement, is refused `409 plan.agreement_exceeded { agreed_total, billed, remaining }`,
+    checked under a row lock on the plan (two desks at once give one invoice). A visit's procedures linked to planned items of a fixed plan are
+    never billed on the visit (they count as covered by the agreement, rule 27 `covered_by_plan`); work outside the plan is billed as usual.
+    *VAT basis (owner review 2026-10-31).* The **agreed price is before VAT** (every service price is, and VAT depends on the patient — the
+    citizen exemption — so it cannot be fixed in advance), and the cap applies to the net amount: **Remaining = Agreed price (before VAT) −
+    Net billed (before VAT)**, where Net billed = Σ net of the live `plan_agreement` lines − Σ net of their credit notes (a credit note's net is
+    its gross amount minus its tax, so a partial credit note on an invoice with VAT frees exactly its net amount and VAT is never deducted
+    twice). VAT of each invoice follows the patient's eligibility and the clinic's rules on that invoice's own day (an earlier invoice never
+    changes). The plan's Agreement card and `GET /treatment-plans/:id/invoices` show, each labelled: Agreed price (before VAT), Billed so far
+    (before VAT), VAT billed so far, Total billed (including VAT), Remaining to bill (before VAT), and — for this patient now — the VAT of the
+    agreed price and the agreed price including VAT.
+42. *v1.61* — **VAT checked at issue** (owner decision 2026-10-31: «الضريبة تحسب وفق أهلية المريض والقواعد المعتمدة وقت إصدار الفاتورة»).
+    Under the invoice lock, *Issue* (also *Issue and save payment*) reads the tax terms again — the clinic's `vat_rate`; `vat_exempt_citizens`
+    with the patient's nationality and the branch country (`vat_exempt_reason`); each service-linked line's `vat_exempt` against its
+    service — and compares them with the draft. Any difference → **409 `invoice.vat_changed`** with `details { code, before, after }`;
+    nothing is issued, no number taken, nothing edited. *Refresh* (rule 16) re-reads the terms on **every** draft kind — visit, manual,
+    plan, check-in, `plan_agreement` — and re-snapshots each service line's flag even where it does not rebuild lines (a
+    `plan_agreement` line has no service: header only, never repriced); the totals follow, then the issue succeeds. A **service
+    line's tax follows its service**: the API takes `vat_exempt` from the service and ignores what is sent; a line without a service
+    keeps its own flag. An issued invoice keeps the checked terms for good: a later change of nationality, rate or service never changes
+    it, its credit notes (their tax is the invoice's own) or its PDF data; the issue is audited once, with `vat_terms` (rate, reason,
+    exempt lines). Cancelling a draft or issued invoice and credit notes are not checked.
+
+41. *v1.58* — **Additional costs are billed only when approved**: `encounterLines` leaves out a procedure linked to a request that is not
+    `approved`; the plan invoice bills the planned procedure the approval created (per session) or the raised agreement total (fixed
+    price). The approval's write and the state change are one transaction; repeating an approval changes nothing (409).
+
+43. *v1.63* — **Clinic e-invoicing (ZATCA)** (finish plan D2 / D3 / D18; `specs/063-clinic-einvoicing/`). A clinic is *onboarded* when its Owner has completed ZATCA's
+    onboarding in the app (tax details → one-time code → compliance certificate → compliance checks → production certificate) for an environment (*sandbox* — our own
+    test provider —, *simulation* or *production*); the clinic keeps one **solution unit** per environment (the signing identity and the chain position; the key is stored
+    sealed and never leaves the server). The feature is a per-clinic switch, **off until onboarded**; a clinic that has not entered its e-invoicing settings sees no change.
+    When it is on, **issuing an invoice or a credit note creates its e-invoice document in the same transaction**: a UBL 2.1 XML (simplified tax invoice 388 / credit note
+    381, subtype 02; standard 01 only if the insurer-share mode needs it) signed with the unit's certificate, the unit's next counter value (ICV) and the previous document's
+    hash (PIH), a UUID, the invoice hash and the Phase 2 QR (nine TLV fields). The unit's row is locked in the **last** block of the issue transaction so the chain has no gap
+    and no fork; `admitIfPaid`, notifications and every call to ZATCA run after commit. Tax: a taxable line is category S at the clinic's rate; a line under the clinic's
+    citizen exemption is category Z with exemption reason `VATEX-SA-HEA` and the patient's national ID and name on the document; an invoice with a service line exempt for
+    any other reason is **not issued** as an e-invoice (message names the service). The document's totals equal the invoice's to the halala, else the issue is refused. The
+    desk is warned **before** issue (Today card, check-in, payment dialog) of anything that would stop it; a refused issue points to *Admit unpaid* / fix the patient.
+    **Reporting**: simplified documents are reported in the background within 24 hours of generation, retried with growing pauses, warned at 20 and 24 hours, and never block
+    the desk; a rejected document keeps ZATCA's reason and is corrected by a credit note (*Credit and reissue*). **An issued invoice is never cancelled** (drafts only,
+    rule 19). Before onboarding or with the switch off, an invoice is issued as before: with a Phase 1 QR (basic fields) if the clinic
+    has entered its VAT number, never reported. Certificate: a renewal keeps the old certificate valid; after expiry or revocation the clinic's certificate rule applies (default:
+    issuing is blocked; the Owner's audited emergency switch lets Phase 1 invoices out with a warning, and only while the certificate is expired or revoked - with a valid certificate the switch changes nothing and invoices keep being signed). Printed invoices and credit notes show the fields ZATCA's Annex 2 requires, Arabic
+    always present. Endpoints: `GET /einvoicing/status`, `PUT /einvoicing/settings`, `POST /einvoicing/onboarding/{start,compliance-csid,compliance-checks,production-csid}`,
+    `POST /einvoicing/certificate/{renew,revoke}`, `PUT /einvoicing/{switch,emergency}`, `GET /einvoicing/documents[/:id[/xml]]`, `POST /einvoicing/documents/:id/retry`,
+    `POST /invoices/:id/credit-and-reissue`. Permissions (§20): **E-invoicing Read** — Owner, Admin, Accountant; **E-invoicing Manage** — Owner only; the XML download needs Read
+    and is limited to Owner and Accountant. Open owner decisions: the insurer's share (one document per buyer, per visit or per period) and the certificate rule. *v1.63.1* (063 hardening, planner review): **what an invoice prints is what was signed, fixed at issue.** Each document keeps its `print` (lines, tax subtotals by rate, totals and, for a citizen, the buyer name and national ID - exactly as the XML carries them) and its `seller`; a Phase 1 invoice or credit note (switch off, emergency, before onboarding) keeps the seller and the basic QR (tags 1-5) it was issued with. **Dates are Saudi time**: IssueDate, IssueTime and the QR timestamp come from one function in Asia/Riyadh with no suffix. The reporting run walks each unit in chain order, answers only HTTP 400 with *rejected* (401/403 stop the unit and tell the Owner, anything else is retried), still reports for a suspended or cancelled clinic, and extends its lock; a credit note follows its invoice (a note on a signed invoice is a signed document whatever the switch says; any other is Phase 1 and never blocked); the clinic name is limited to what fits the QR (150 UTF-8 bytes); the application role cannot delete a signed document; master-key rotation covers the unit's sealed key and secrets; support sessions cannot write to e-invoicing or read the signed XML; the status panel lists the drafts that would refuse an issue (an exempt service line, a citizen without a citizen ID).
+44. *v1.63.8* — **A billed service is locked** (the clinic tester's notes of 2026-11-05; owner go the same day; `docs/agents/claude-queue.md`, *Paid services locked*).
+    **Billed.** A procedure is *billed* while it is on a line of an issued invoice - `issued`, `partially_paid`, `overdue`, `paid` or `refunded` - through the line's
+    `procedure_id`, or through the `planned_procedure_id` it performed on a plan invoice (rule 21), **unless** that line is fully credited (below) or its invoice is
+    (`credit_patient` + `credit_insurer` at or above `total`, the way rule 19 reads *fully credited*). Paid or not: an issued invoice has its number and, in a clinic that
+    signs (rule 43), a signed document, so it is never edited (rule 19). **Locked.** While a procedure is billed, a change to its **service and its name** (the
+    invoice line's description), **tooth or surfaces, quantity, unit price, discount, its plan link and its additional-cost link** (they decide which line is its own and what is
+    billable), and **any change of status** - a cancellation or removal, or a cancelled procedure revived - are refused - 409 `procedure.billed_locked`, naming the invoice number and the way out (*request a
+    return*); its notes, material and shade, which are not on the invoice, stay editable. **Not locked:** a procedure on no invoice or only on a draft (edited as before;
+    *removing* one is the existing cancel - a soft delete: the row, its audit entries and its history stay, and the draft's refresh drops its line); a procedure under a
+    **fixed-price plan** (§11 rules 20-22), whose money is on the `plan_agreement` line, not on the procedure; and a procedure whose invoice or line is fully credited, which
+    is how *credit and reissue* (rule 43) frees the old procedures. *Unpaid* therefore means *not on an issued invoice*; an issued invoice nobody has paid yet is locked like a
+    paid one. Replaces the v1.17 behaviour where cancelling a billed procedure went through with the warning `billing.credit_note_suggested`.
+    **A line's remainder.** A credit note is tied to a line by `procedure_id` (the whole-line note) or by the new nullable `credit_notes.invoice_item_id` (every note made
+    for a line, a part note included; the whole-line note sets both from now on). A line's *remainder* per share is the line's gross for that share (its share plus its
+    tax, as rule 20 takes it) minus the notes tied to it. The whole-line note credits the **remainder** and is allowed once (`billing.credit_already_issued` now speaks of a
+    second whole-line note only); a part note is bounded by the line's remainder **and** by what remains of the invoice's share; a line is fully credited when both of
+    its remainders are zero. Notes made by stated amount alone (no line) lower the invoice's balances and never a line's remainder.
+    **The return** is the only way out and reuses credit notes (rule 20); the only new thing is the request.
+    (a) *Request* - **Invoices Request return** (§20: Owner, Admin, Accountant, Receptionist - all; Doctor - the visits they provide): names the procedure, a reason
+    (3-500 characters) and either *the whole line* or stated `patient_amount` / `insurer_amount` (a part - a price correction). One open request per procedure; states
+    `requested -> approved | declined | withdrawn`; the requester or an Owner withdraws. It needs an issued invoice with a line of that procedure whose remainder is not
+    zero (else 409). The same person may request and approve; both names are recorded.
+    (b) *Approval* - **Invoices Update**, the grant that already issues credit notes (Owner, Admin, Accountant; rule 20), no new approver grant. **One transaction** under
+    the invoice's lock: the certificate gate (d), the credit note, the request set to `approved` with its `credit_note_id`, and - for the whole line - the procedure's
+    status set to `cancelled`. The cancel goes through the same save path as any cancel: the procedure's `beforeProcedureSave` checks and derivations (dental chart, plan
+    link) run first, before the transaction opens; its `onProcedureSaved` reactions (the tooth's chart state, a plan item returning to open) run right after the commit - they
+    cannot run inside a transaction, for any cancel - and a failed reaction is logged and handled as for any cancel (the chart is corrected by saving it again), never undoing
+    the note or the cancel. So the note and the cancelled procedure are never apart. A part request issues a part note tied to the line and the procedure **stays billed and
+    locked**; further part requests are allowed until the line is fully credited, and then it unlocks. The approver may approve less than was asked (a part of a whole-line
+    request), never more, and may decline with a reason. Approval is a compare-and-set on `requested`; a holder of Invoices Update may still credit directly
+    (`POST /invoices/:id/credit-notes`, rule 20 unchanged), and a note that leaves the line's remainder at zero unlocks the procedure and closes an open request on it as
+    approved by that note.
+    (c) A cancelled procedure that has a line on an issued invoice - credited in full by a return, or a historic cancel that was never credited - is **not revived** (409
+    `procedure.credited_no_revive` / `billed_locked`): the invoice has it, and corrected work is a new procedure. The plan's own writer is guarded the same way: completing a plan
+    item by linking a billed procedure of the visit is refused as a change of its plan link. After a whole-line return the corrected work is entered as a **new** procedure and billed by a new draft (the visit's supplementary draft, rule 39); a closed visit is
+    **reopened as usual** first (§9). Nothing on an issued invoice is ever changed.
+    (d) *With e-invoicing* (rule 43) the credit note is an ordinary one: when the invoice has a signed document the note gets its own signed document naming the invoice,
+    chained at the next place and reported within 24 hours; when the invoice is Phase 1 the note is Phase 1 with its own basic QR. The certificate gate applies to the
+    approval: with no valid certificate and no emergency switch, approving is refused with the certificate message (409), the request stays `requested` and nothing changes
+    (a return never writes outside the chain); with the Owner's emergency switch the note is Phase 1. Declining and withdrawing never touch the chain. A return on an issued
+    but **unpaid** invoice lowers its balance and nothing is refunded; a return of a **paid** line leaves a *credit due* (rule 20) and the money goes back only through a
+    refund (Payments Refund), as before.
+    (e) *Locking.* Every procedure save that changes a locked field or the status, and every approval, takes the visit's invoices (and the plan invoice of its planned item)
+    `FOR UPDATE`, by id, before it reads the billed state and writes; `issue` already locks its invoice row (rule 43's order - invoice, patient billing, unit - is kept). An
+    edit racing an issue therefore either lands first (the issue bills what was saved) or finds the invoice issued and is refused; there is no moment in which an issued line
+    and its procedure disagree.
+    (f) Every transition is self-audited with its actor (`procedure_return`: requested, approved, declined, withdrawn - the approval's entry names the credit note); a request
+    tells every holder of Invoices Update who works in the invoice's branch (assigned to it, or with access to every branch) by a bell notice, and a decision tells the requester. **Data**: table `procedure_return_requests` (§19; forced
+    row-level security; `invoice_id`, `invoice_item_id`, `procedure_id`, `requested_by`, `reason`, `kind` whole | part, the stated amounts, `status`, `decided_by` /
+    `decided_at`, `decision_reason`, `credit_note_id`) and the nullable `credit_notes.invoice_item_id`; one migration with the per-organisation grants step for Invoices
+    Request return (the system roles above and custom roles that hold Invoices Update or Create), its rollback file, the migration test and the RBAC matrix, as Invoices Send
+    had. **No procedure or invoice row changes**: procedures already on issued invoices are locked from the deploy.
+45. *v1.63.11* - **The account statement, by doctor** (the clinic tester's notes of 2026-11-05; owner decision the same day). `GET /patients/:id/statement` (Invoices Read; optional `from` and `to`,
+    `YYYY-MM-DD`, on the invoice date) reads the patient's **issued** invoices - `issued`, `partially_paid`, `overdue`, `paid`, `refunded`, never a draft or a cancelled one - and groups them into
+    **numbered tables, one per doctor**, then a last table *Not linked to a doctor* for hand-made invoices. A doctor is the invoice's attribution (§15: the visit's provider; a plan invoice's plan
+    provider; a check-in invoice's appointment provider). Tables are numbered by the date of their first row (Table 1 is the doctor seen first). The rows of a table are the invoices **by the date and
+    time of the visit they bill** - the encounter's date and time; a check-in invoice the appointment's start; a plan or hand-made invoice its issue time - oldest first, each **linked to the visit**
+    (its number, and in the app a link to it; an invoice with no visit shows its own number). A row carries the invoice number, the descriptions of its lines, the patient's share billed
+    (`patient_total`), **what the patient paid** on it (`patient_paid`: payments minus refunds), what was credited (`credit_patient`, the credit notes listed beneath), the balance (`patient_balance`;
+    a credit due reads as in rule 20) and, for information, the insurer's share (`insurer_total`, `insurer_balance`). A table totals its rows - **what the patient paid at that doctor**, billed,
+    credited, owing - and one grand total closes the statement. Every figure is the invoice's own stored figure, never recalculated, so the statement is net of credit notes and refunds exactly as
+    each invoice shows it.
+    - **Returns** (rule 44): an approved return is its credit note (a credit row beneath the invoice with the note's number and date); a **requested** return shows as *Return requested* beside the service
+      until it is decided - no amount moves, and neither the reason nor the requester is shown; declined and withdrawn requests are not shown.
+    - **Who reads what**: with Invoices Read `all` (Owner, Admin, Receptionist, Accountant) the whole statement - every doctor's table, each payment (date, time, method, amount, who took it) and each credit
+      note, as the invoice detail already shows them. A **doctor** (Invoices Read `summary`) gets **only their own tables** - the invoices attributed to them, as everywhere in billing - with the
+      totals the summary scope has always shown, the share billed and the balance: **never** a payment, what was paid, a credit note, or another doctor's table (not even its name). An Assistant has no access.
+      The statement is no wider than the invoice detail: nothing in it is a figure a user could not already open invoice by invoice.
+    - **Branches** (§6 rule 35): the statement follows the **patient-file rule** - every branch, even for a reader limited to some branches - because it is about the patient, as `GET /invoices?patient_id=`
+      already is. Reading an invoice or a visit of another branch by its id is clinic-wide as well (only writes there answer 404), so the visit links work from every branch. This is deliberate and no wider
+      than what the reader can already open: the statement shows figures only, never more than the invoice detail lists.
+    - **Credit due** (rule 20): an invoice whose credit notes exceed what the patient owes has a negative `patient_balance`. A row shows it as **Credit due**, positive, in its own column, and its *Owing* is 0.
+      A table and the grand total keep two separate lines - *Owing* (the sum of the positive balances) and *Credit due* (the sum of the credits owed back) - and **never net one against the other**.
+    - **Size**: at most the latest 500 invoices; beyond that the answer carries `truncated`, the totals cover **only the rows shown**, and the print says so **beside the totals** ("The totals cover only the latest 500
+      invoices") as well as asking for a period, so a partial sum is never read as the whole account.
+    - **Where**: *Print statement* on the patient's Billing tab (it replaces the page of totals and open invoices) and a new **Patient statement** button in the visit's billing area, for anyone with Invoices
+      Read, on a visit that is not cancelled - nobody has to open the patient file. The visit's button prints the same statement for the visit's patient with this visit's row marked. Both are a bilingual PDF
+      through the report pipeline (rule 26), audited as `print` of the patient (the audit names the patient, never an amount).
+    - A read only: no schema, migration, grant or write.
+46. *v1.63.12* - **The collection ticket** (the clinic tester's notes of 2026-11-05, item 4; owner decision the same day: *small printed ticket after the fee*). A small roll-paper ticket for **one payment**, printed
+    the moment the money is taken, so the patient leaves the desk with proof of what was paid, to whom, for which visit and what is still owed. It is **added to** the A4 receipt of rule 26, not a replacement.
+    `GET /payments/:id/ticket` (Payments Read - the same scope rule as the payment itself, rule 37: a reader limited to their own collections gets the tickets of the payments they took, another's is 404)
+    returns everything the ticket prints in one answer; the print is a bilingual PDF through the report pipeline (rule 26), 80 mm wide (the height follows the content), audited as `print` of the payment.
+    - **It is a payment receipt, never a tax invoice** (planner decision 2026-11-06): the ticket carries the clinic's VAT number and may carry the invoice's QR, so a reader could take it for the tax document. It is therefore **titled
+      *Payment receipt* (إيصال دفع)** and carries the line ***This is not a tax invoice* (هذا ليس فاتورة ضريبية)**, in Arabic and English, **in every case** - with or without a QR, a test document, a refund (*Refund receipt*) or a copy.
+      The invoice stays the tax document; the QR printed on the ticket is the invoice's, as the invoice's own print shows it.
+    - **What it carries, in this order** (a fixed list in this feature; the clinic's choice of fields is the second step, below):
+      1. **Letterhead**: the clinic's logo, name (Arabic and English), **clinic licence number** (`Organization.license_number`, §5) and **VAT number** (`Organization.tax_id`); a line missing on the clinic is left out, never printed empty.
+      2. **The visit**: the day's **ticket number** and the **room** of the appointment (rule 24 of §8; the check-in appointment of the invoice, else the visit's appointment - a payment with neither prints no ticket-number or room line),
+         the **doctor** (the invoice's attribution, §15) with their **licence number** when they have one, and the **patient** (name and file number; never the national ID, phone or date of birth).
+      3. **The collection**: date and **time of collection** in the clinic's time zone (the payment's `created_at`, not the back-dated payment date; when the two differ the payment date is printed as well), the **invoice
+         number** (or *Check-in fee* wording when the invoice is the check-in invoice), the ticket's own payment number, and **who took the money** (name; employee number when set).
+      4. **The payment, by type**: method (cash, card, transfer, ...) and **the amount paid**, the reference number for a card or transfer; a **refund** prints the same ticket headed *Refund* with the amount shown as money returned.
+      5. **How the amount came about**, from the invoice's own stored figures (never recalculated): the invoice total, the **discount** (`discount_amount`, with its percentage when `discount_type` is percentage), the **company / file discount**
+         (`discount_pct` of a coverage of kind *discount*, shown with the percentage and the company's name when it has one), the **insurer's share** (`insurer_total`, with the insurer's name and the co-pay percentage) and **the patient's
+         share**; a line whose figure is 0 is left out.
+      6. **Where the account stands after this payment**: *Paid so far* (the patient's net payments up to and including this one) and *Remaining* (the patient's share less credit notes dated before it and less that net payment,
+         never below 0; a credit due is not shown on a ticket). Because both are computed from the rows up to this payment, **a reprint a month later shows exactly the first print**.
+      7. **QR**: the invoice's **e-invoice QR** (rule 43) when the invoice has one - the Phase 2 QR of a signed document or the Phase 1 QR stored on the invoice - drawn as a vector path (as `EInvoiceQr`); with none, **no QR is printed and none is
+         invented**. Under the *Test document* wording of rule 43 the ticket carries the same statement.
+    - **Where**: a **Print ticket** button in the payment dialog's success step (the desk takes the payment and prints with one click; this is the only extra click), on every payment row of the invoice page (and of the patient's Billing tab where
+      its payment rows already carry a print control). The Today card's *Receipt* and *My collections* open the invoice, whose payment rows carry the button, so neither needs one of its own. A reprint is marked **Copy** on the ticket (the first print, made from the dialog, is not), and the audit counts it.
+    - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
+    - **Who can print**: whoever can read the payment (Payments Read); a doctor and an assistant have no Payments Read and so no ticket (the doctor's own payments are not theirs to print). A cancelled invoice's payment cannot exist (rule 19).
+    - **The second step (not built here)**: the clinic choosing which of the lines 1-7 to print (a setting under Billing settings) and a narrower roll; the fixed list above is kept as one list in one place so that setting only filters it.
+    - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
+      made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.
+    - A read only: no schema, migration or grant; the only data it needs (ticket number, room, licence, tax number, discount and coverage figures, QR) is already stored.
+47. *v1.63.13* - **The cash count (custody check)** (owner's requirement of 2026-10-24: *every money detail is recorded under the user who collected it, so the accountant can count each person's custody and find any shortage*;
+    owner's go of 2026-11-05: schedule it after the ticket). Rules 25 and 37 already say **who collected** each payment and refund (`received_by`) and how much cash each person should hand over; what was missing is the
+    comparison with **the cash actually counted**. The total collected alone proves no shortage - only *expected cash* against *counted cash* does. A read of figures that already exist plus one new record; **no payment, refund, invoice or
+    credit note is created or changed by a count**.
+    - **Custody of a cashier in a branch** (`cashier` = any user who recorded payments: reception, doctor, assistant, accountant). Between two counts it is *Opening* (the float left by the previous live count of that cashier in that branch)
+      **+ cash received − cash refunded** by that cashier on invoices of that branch, taking the rows by the instant they were **recorded** (`created_at`, as rule 37 - never the back-dated `payment_date`) after the previous
+      count and up to this one. **Card, bank transfer, insurance and other methods are never custody**: they are shown for information and never enter the expected amount. A refund belongs to the user who recorded it (rule 37), so a cash
+      refund of another person's payment lowers the refunder's custody and never re-attributes the original payment; the expected amount may therefore be negative and is shown as it is.
+    - **The first count of a cashier in a branch is a baseline, not a comparison.** Before it nobody has said what the drawer held, so expecting "every cash payment ever collected" would report a false shortage on a clinic that has run for
+      months. A baseline **fixes the float and starts the chain**: it records the counted amount, the amount handed over and the float left, **no expected amount and no difference** (they are empty, never 0), it is shown as *Baseline* and
+      is never open, reviewed or counted as balanced. Only counts after it compare. Voiding the baseline (it is the latest) makes the next count a baseline again.
+    - **Insurer payments are never custody**: the system records an insurer payment only by bank transfer, cheque or other (§12 rule 22) - there is no cash method - so it never enters the expected cash. Cash that an insurer hands over at the
+      desk is outside this count until the owner decides to add a cash method for insurer payments (then it would count in the custody of the user who recorded it, like a cash patient payment).
+    - **A payment is never reversed or deleted** (rule 19): what undoes cash is a **refund row**, which belongs to the period in which it is **recorded** (`created_at`). A period that has been counted is **never recalculated** - its figures
+      are fixed at the count - so a refund of a payment from an earlier, counted period lowers the custody of the period it is recorded in.
+    - **`GET /billing/cash-position?cashier_id=&branch_id=`** (Cash Counts Read; defaults: the reader, the active branch; a branch outside the reader's set 404; under the (a) scope only the reader's own position, another person 403): opening, cash received, cash
+      refunded, **expected cash** (for a cashier with no previous live count: `baseline: true` and no expected amount), the non-cash totals by method for information, the previous count and the time the period began. Read-only, not audited.
+    - **Counting** - `POST /cash-counts` `{ cashier_id, branch_id, counted_amount, handed_over_amount, note? }` (Cash Counts Record): the counter counts the cash in the drawer and, in the same step, records how much of it is taken away (handed over
+      to the accountant or the safe; `0 <= handed_over_amount <= counted_amount`). The server fixes everything at that instant, in one transaction: whether it is a baseline (no previous live count: nothing is compared), the period (from the previous live count's time, `counted_at` = the server clock, never typed), the
+      opening, received and refunded cash, the **expected** amount, the **difference = counted − expected** (negative = *shortage*, positive = *surplus*, zero = *balanced*) and the **float = counted − handed over**, which is the **next count's
+      opening**. A payment of that cashier and a count are serialised (one lock per organisation, cashier and branch), so a row recorded while the count runs falls in this period or the next, never in neither or both. Amounts are validated in the
+      currency's digits (rule 36); `counted_amount` may be 0. **Nobody counts their own cash** (403 `cash_count.self_count`) - the person holding the cash is not the only one checking it - **except the Owner** (a clinic with an Owner and no Accountant would otherwise never be counted); the same one-function rule as the reviewer's (`mayCount` beside `mayReview`). The *Count cash* button is not offered on the reader's own row unless they are the Owner.
+    - **A count is never edited.** A baseline and a balanced count are final. A count with a difference is **open** until reviewed. A **voided** count can be neither reviewed nor voided again (409 `cash_count.voided`).
+    - **Review** - `POST /cash-counts/:id/review` `{ resolution: explained | accepted, note }` (Cash Counts Review; note 3-300 characters, mandatory): the reviewer states what became of a shortage or a surplus (*explained* - a cause was found,
+      for example a mistaken entry or a recount; *accepted* - the clinic accepts the difference). **The review records the decision, not money**: no ledger, payment or invoice row is created, a recovery from the cashier or a write-off happens outside
+      the system and is named in the note. A reviewer is **never the cashier or the counter** (403 `cash_count.reviewer_conflict`) - **except the Owner, who may review any count** (a small clinic with an Owner and a receptionist and no Admin would otherwise never be able to close a
+      difference; an Owner who collects cash or counts is covered the same way; the owner's decision of 2026-11-06). A baseline or balanced count cannot be reviewed (409).
+    - **Void** - `POST /cash-counts/:id/void` `{ reason }` (Cash Counts Void - Owner only; reason 3-300): only the **latest live count** of that cashier in that branch (an older one 409 `cash_count.not_latest`); it stays visible, marked voided, and the
+      period reopens (the count before it is the boundary again, so the next count covers both periods). It is how a miscounted entry is corrected: void, then count again.
+    - **Reads** - `GET /cash-counts` (Cash Counts Read; `cashier_id`, `branch_id`, `from`, `to`, `open=true` for the unreviewed ones; branches in scope, rule 35; under (a) only the reader's own) and `GET /cash-counts/:id`: every figure above, who counted, who
+      reviewed, the resolution and note, voided state. A cashier **sees their own counts and their result** - a shortage is never kept from the person it is recorded against.
+    - **Record** - one table `cash_counts` (forced row-level security, §19; added to the tenant export; no soft delete - a count is voided, never deleted): `organization_id`, `branch_id`, `cashier_id`, `counted_by`, `counted_at` (server clock),
+      `period_from` (the previous live count's `counted_at`, null for the baseline), `is_baseline`, `opening_amount`, `cash_received`, `cash_refunded`, `expected_amount`, `counted_amount`, `handed_over_amount`, `float_amount`, `difference`, `note`,
+      `resolution` (`explained` | `accepted`, null until reviewed), `resolved_by`, `resolved_at`, `resolution_note`, `voided_at`, `voided_by`, `void_reason`; money `numeric(13,3)` (rule 36). Checks: `handed_over_amount` between 0 and `counted_amount`;
+      `float_amount = counted_amount - handed_over_amount`; a baseline has no `opening_amount`, `cash_received`, `cash_refunded`, `expected_amount` or `difference` (all null) and every other count has all of them, with
+      `difference = counted_amount - expected_amount`; a resolution needs its reviewer, time and note and never exists on a baseline or a balanced count; a void needs its actor, time and reason.
+    - **Hand-over slip**: the existing slip of rule 37 prints from a count too, with *Counted*, *Expected*, *Difference*, *Handed over* and *Float left* and the signature blocks *Handed over by* / *Received by*.
+    - **Audit**: every count, review and void is recorded by its own service (rule 8 of §17) with the actor, the cashier, the branch and the amounts.
+    - **Where**: the cash summary's *By receiver* card (rule 25) gets **Count cash** on each person's row for Cash Counts Record holders (one click opens the position and the two amounts - no navigation); a *Cash counts* page under *Billing*
+      (`/billing/cash-counts`) lists counts with *Open differences* and holds the review dialog; *My collections* shows the reader's own latest counts.
+    - **Not built (limits of this feature)**: reconciling card, transfer or insurance money against the bank or the card terminal; counting by banknote denomination; several drawers for one cashier; **cash paid out of the drawer for clinic expenses** - until an
+      expense record exists, such a payment is recorded as **handed over** with the reason in the note; automatic reminders for an open difference; blocking the front desk when a count is missing (a count never blocks a payment).
 
 ---
 
 ## 13. Module 9 — Communication Center
+
 
 ### Entities
 
@@ -3978,7 +4467,11 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     rule 4, §21 #3); a permanent failure (invalid recipient, content refused) is not retried; the last error is kept.
     A message is sent at most once: its state is checked before every attempt and its id is passed to providers that
     accept an idempotency key. *Resend* (Messages Send) of a failed or skipped message creates a new queued message
-    with the same text to the patient's current recipient, `resend_of_id` set.
+    with the same text to the patient's current recipient, `resend_of_id` set. *v1.61.3* (audit MSG-03): a queued message
+    that waited too long is skipped, not sent — 6 hours for an automatic message, 24 for a manual or campaign one. The time
+    counts from the later of its creation and the send-window opening the worker last held it for (`deferred_until`), so a
+    night outside the window does not use it up, while an outage or a backlog does. At sending time the worker also
+    re-checks the appointment a reminder is about and the send window.
 19. **Rate limits** (Redis): a user may send at most 30 manual messages per minute; at most 10 manual messages per
     patient per day. Body length: SMS ≤ 1 000 characters, WhatsApp ≤ 4 096, e-mail ≤ 10 000; subject ≤ 200.
 20. **Read scope**: Messages Read (b) for doctors = the history of their own patients (an appointment or an
@@ -4001,8 +4494,8 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     the message with the provider's reason. An unsigned or wrongly signed report is refused. SMS and e-mail stay at
     `sent`. *v1.22*: the signature is checked over the raw body with the secret of the Meta app the number is connected
     through (the platform's app for Embedded Signup, the stored app secret for a manually connected number); each entry
-    of a call is routed to the organisation owning its account id and phone number id **before** any
-    `provider_message_id` is matched; an unknown number is refused and logged (§25 rule P23). *v1.42*: the shared
+    of a call is routed to the organisation owning its phone number id **before** any
+    `provider_message_id` is matched; an entry for a number nobody owns is skipped and noted, and the call still answers 200 (§25 rule P23). *v1.42*: the shared
     route `POST /webhooks/whatsapp` is on whenever `META_APP_SECRET` is set (Embedded Signup numbers), not only with
     `WHATSAPP_PROVIDER=meta`; its handshake accepts `META_WEBHOOK_VERIFY_TOKEN` (or the platform's
     `WHATSAPP_VERIFY_TOKEN`). A manually connected number posts to its own route `/webhooks/whatsapp/<token>`, whose
@@ -4264,10 +4757,14 @@ rule 3). Rules 1–6 above stand; a *campaign* is one bulk send of a saved segme
     default `in_person`); every marketing change stores `marketing_changed_at` and `marketing_changed_by` (rule 13 of
     §13 still stores `consent_date` and `updated_by` for every change). Registration records the choices when they
     differ from the defaults.
-20. **Patient reply**: a signed WhatsApp incoming message (§13 rule 22) whose text, folded (case, spaces, Arabic letter
-    forms), is exactly `STOP`, `إيقاف` or `ايقاف`, or whose quick-reply button payload is the template's stop button,
-    sets `marketing_opt_in = false` with `marketing_method = patient_reply` for every patient whose WhatsApp number
-    (else phone) is that number in canonical form; no reply is sent. Other incoming messages are ignored.
+20. **Patient reply**: a signed WhatsApp incoming message (§13 rule 22) whose text, normalised (case, spaces, punctuation and
+    emoji dropped, Arabic letter forms and diacritics folded), is exactly one of `stop`, `unsubscribe`, `cancel`, `end`, `quit`,
+    `opt out`, `إيقاف`, `ايقاف`, `توقف`, `الغاء`, `إلغاء`, `الغاء الاشتراك` (*v1.61.3*; before: `STOP`, `إيقاف`, `ايقاف` exactly), or
+    whose quick-reply button payload is the template's stop button, sets `marketing_opt_in = false` with
+    `marketing_method = patient_reply` for every patient whose WhatsApp number (else phone) is that number in canonical form.
+    *v1.61.3*: the sender gets ONE WhatsApp text confirming it, in the language of the first patient it switched off - one per stop, however many clinics or patients it reached; it says that promotional messages stopped, that appointment and care messages continue and that the clinic is the place to change or cancel an appointment (STOP, CANCEL and END often mean the latter), and names the clinic when exactly one was reached; on the platform's shared number the
+    stop applies to the clinic whose message the patient replied to (`context.id`), else to every clinic that messaged them from it in
+    the last 30 days. Other incoming messages are ignored.
 21. **Window**: `marketing_window_start` < `marketing_window_end`, both HH:mm, set with Message Templates Write on the
     communication settings; the default sits inside Saudi promotional hours (09:00–22:00; the clinic adjusts it for
     Ramadan).
@@ -4802,6 +5299,7 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | appointments    | (branch_id, date, status)                      | B-Tree     |
 | appointments    | (provider_id, date)                            | B-Tree     |
 | appointments    | (patient_id)                                   | B-Tree     |
+| appointments    | (patient_id, provider_id, visit_category, date) | B-Tree (*v1.54*) |
 | encounters      | (patient_id, encounter_date)                   | B-Tree     |
 | invoices        | (patient_id, status)                           | B-Tree     |
 | invoices        | (branch_id, invoice_date)                      | B-Tree     |
@@ -4810,6 +5308,11 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | audit_logs      | (user_id, created_at)                          | B-Tree     |
 | messages        | (patient_id, created_at)                       | B-Tree     |
 | tooth_records   | (dental_chart_id, tooth_number)                | Unique     |
+| plan_agreements | (treatment_plan_id, version)                   | Unique B-Tree (*v1.57*) |
+| additional_cost_requests | (treatment_plan_id, status), (organization_id, status, expires_at) | B-Tree (*v1.58*) |
+| procedure_return_requests | (organization_id, status, created_at), (procedure_id) unique WHERE status = 'requested' | B-Tree + partial unique (*v1.63.8*) |
+| credit_notes    | (invoice_item_id)                              | B-Tree (*v1.63.8*) |
+| invoice_items   | (plan_agreement_id), (treatment_phase_id)      | B-Tree (*v1.57*) |
 | treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
 | treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
 | planned_procedures | (treatment_phase_id, sort_order)            | B-Tree (*v1.3*) |
@@ -4852,8 +5355,16 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | payments        | (patient_id, payment_date)                     | B-Tree (*v1.17*) |
 | payments        | (organization_id, payment_date)                | B-Tree (*v1.20* — revenue reports, §15) |
 | payments        | (organization_id, received_by, created_at)     | B-Tree (*v1.48* — own collections, §12 rule 37) |
+| cash_counts     | (organization_id, cashier_id, branch_id, counted_at) WHERE voided_at IS NULL | B-Tree (*v1.63.13* - the latest live count, the next opening, §12 rule 47) |
+| cash_counts     | (organization_id, branch_id, counted_at)       | B-Tree (*v1.63.13* - the list) |
+| cash_counts     | (organization_id) WHERE resolution IS NULL AND difference <> 0 AND voided_at IS NULL | B-Tree (*v1.63.13* - open differences) |
 | invoices        | (organization_id, issued_at)                   | B-Tree (*v1.20* — billed by issue day, §15) |
 | credit_notes    | (organization_id, created_at)                  | B-Tree (*v1.20*) |
+| einvoice_settings | (organization_id)                            | Unique (*v1.63*) |
+| einvoice_units  | (organization_id, environment, branch)         | Unique, branch empty = the clinic (*v1.63*) |
+| einvoice_documents | (unit_id, icv)                              | Unique — the chain (*v1.63*) |
+| einvoice_documents | (organization_id, status, first_pending_at) | B-Tree — the 24-hour clock (*v1.63*) |
+| einvoice_documents | (invoice_id, buyer_kind), (credit_note_id, buyer_kind) | Unique where set (*v1.63*) |
 | patients        | (branch_id, registration_date)                 | B-Tree (*v1.20* — registrations, §15) |
 | patients        | (organization_id, lower(previous_file_number)) | B-Tree (*v1.21* — search, §7 rule 14) |
 | patients        | (import_id)                                    | B-Tree (*v1.21* — undo, reports, §7 rules 17–18) |
@@ -5029,17 +5540,28 @@ migrations/
 | Dental Chart      | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
 | Treatment Plans   | Read   | ✅     | ✅     | ✅      | ✅         | ✅ (b)        | ✅          |
 | Treatment Plans   | Write  | ✅     | ✅     | ✅      | ❌         | ❌            | ❌          |
+| Additional Costs *(v1.58)* | Request | ✅ | ✅ | ✅ (a) | ❌ | ❌ | ❌ |
+| Additional Costs *(v1.58)* | Record consent | ✅ | ❌ | ✅ (a) | ❌ | ✅ | ❌ |
+| Additional Costs *(v1.58)* | Approve | ✅ | ❌ (grantable) | ❌ | ❌ | ❌ | ✅ |
+| Additional Costs *(v1.58)* | Read | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Services          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
 | Services          | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Invoices          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ✅          |
 | Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
+| Invoices          | Request return | ✅ | ✅ | ✅ (own) | ❌ | ✅ | ✅ |
 | Invoices          | Send   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
+| E-invoicing *(v1.63)* | Read   | ✅ | ✅     | ❌      | ❌         | ❌            | ✅          |
+| E-invoicing *(v1.63)* | Manage | ✅ | ❌     | ❌      | ❌         | ❌            | ❌          |
 | Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅ (a)        | ✅          |
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Income *(v1.48)*  | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ✅          |
+| Cash counts *(v1.63.13)* | Read   | ✅ | ✅ | ✅ (a) | ✅ (a) | ✅ (a) | ✅ |
+| Cash counts *(v1.63.13)* | Record | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Cash counts *(v1.63.13)* | Review | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Cash counts *(v1.63.13)* | Void   | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Documents         | Read   | ✅     | ✅     | ✅      | ✅         | ❌            | ❌          |
 | Documents         | Upload | ✅     | ✅     | ✅      | ✅         | ✅            | ❌          |
 | Messages          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ❌          |
@@ -5289,6 +5811,16 @@ migrations/
 | 9 | *v1.49* — A linked diagnosis's visit cancelled later | The link stays; that diagnosis is not offered or accepted for new links |
 | 10 | *v1.49* — One service on several teeth | One procedure per tooth, quantity 1 each; spanning work keeps its quantity (§9 rule 27) |
 | 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Open* |
+| 12 | *v1.61.1* — Two tabs (or two users) edit the same visit's notes, a finding, a procedure, a tooth, a plan or the intake | The second save, made on the older read, is refused (409) and keeps the first; the writer reloads (§9 rule 29) |
+| 13 | *v1.61.1* — Two staff add different allergies to one patient file at once | The second is refused (409); the first allergy is kept; the second writer reloads and adds theirs |
+| 14 | *v1.61.1* — Close and cancel a visit (or accept and cancel a plan) at the same moment | One wins; the other answers 409 and the record ends consistent with the winner |
+| 15 | *v1.63.10* — *Services need the consultation record* on; a service is added to a visit with no complaint, no sign or symptom or no diagnosis | 400 validation error naming each missing part (`chief_complaint`, `signs_symptoms`, `diagnosis`); nothing is saved (§9 rule 31) |
+| 16 | *v1.63.10* — The visit has a chronic-condition finding but no diagnosis | Not enough: a chronic condition is history; the service is refused for the missing diagnosis |
+| 17 | *v1.63.10* — A service on several teeth while the record is incomplete | All or nothing: refused, no procedure is saved |
+| 18 | *v1.63.10* — The last sign or symptom is removed after services were recorded | Allowed; the setting gates only a new service |
+| 19 | *v1.63.10* — The setting is turned on with older services on visits that have no complaint | They stay; only a new service is refused |
+| 20 | *v1.63.10* — Both *Services need a diagnosis* and *Services need the consultation record* are on | The record is checked first, then the service form asks for its diagnosis link (rule 26) |
+| 21 | *v1.63.10* — A routine visit with nothing to find | The doctor chooses the catalogue sign *No signs or symptoms*; it counts as the sign or symptom and shows in the record (§9 rule 31) |
 
 ### Dental Chart (*v1.9*)
 
@@ -5444,7 +5976,7 @@ migrations/
 | 2 | Refund exceeds paid amount | Block |
 | 3 | Invoice with zero total | Allowed (free consultation / follow-up) |
 | 4 | Discount > item price | Block (discount cannot exceed item total) |
-| 5 | Invoice issued, then procedure cancelled | Create credit note or adjust invoice (if draft) |
+| 5 | Invoice issued, then procedure cancelled | *v1.63.8*: refused (`procedure.billed_locked`) until a credit note covers the line - request a return (§12 rule 44); on a draft the line goes at the next refresh |
 | 6 | Multiple invoices for same treatment plan | Allowed (e.g., per-phase invoicing) |
 | 7 | *v1.17*: Same encounter invoiced twice (concurrent) | One invoice; the second request gets the existing one |
 | 8 | *v1.17*: Expired insurance card on the visit day | Billed as cash with a warning |
@@ -5471,6 +6003,52 @@ migrations/
 | 29 | *v1.50*: Cancel a visit whose invoice is issued | Refused (`encounter.has_issued_invoice`) until that invoice is cancelled or fully credited; a draft is cancelled with the visit |
 | 30 | *v1.50*: *Send* after the consultation was paid at check-in | Procedures only; the consultation stays on the check-in invoice (§12 rule 29) |
 | 31 | *v1.50*: Desk switches cash ↔ insurance on the draft | Re-snapshotted and re-priced, audited; an issued invoice is never switched |
+| 32 | *v1.63.8*: Edit the service, its name, the tooth, quantity, price, discount, or the plan or additional-cost link of a procedure on an issued invoice | 409 `procedure.billed_locked` naming the invoice; notes, material and shade still save (§12 rule 44) |
+| 33 | *v1.63.8*: Cancel (remove) a procedure on an issued invoice - paid or not | Refused the same way; the way out is a return request (§12 rule 44); an unbilled or draft-only procedure is cancelled as before |
+| 34 | *v1.63.8*: Reception or the doctor requests a return; an Invoices Update holder approves it in full | One transaction: the credit note (rule 20) and the procedure `cancelled` through the normal save path; the chart and plan-item reactions run right after the commit; the corrected work is a new procedure on a supplementary draft |
+| 35 | *v1.63.8*: Approval for a part of the line (a price correction) | A part note tied to the line; the procedure stays billed and locked; never above the line's remainder or the invoice's share; further parts allowed until the line is fully credited, then it unlocks |
+| 36 | *v1.63.8*: Approving a return when the e-invoicing certificate is not valid and the emergency switch is off | 409 with the certificate message; the request stays `requested`, nothing is written |
+| 37 | *v1.63.8*: Two requests for one procedure, or a request for a line whose remainder is zero | 409; one open request per procedure |
+| 38 | *v1.63.8*: A request is open and an Invoices Update holder credits the line directly | The request closes as approved by that credit note when it leaves the remainder at zero; no second note |
+| 39 | *v1.63.8*: A part note on a line, then the whole-line note | The whole-line note credits only the remainder; part + whole never exceed the line |
+| 40 | *v1.63.8*: *Credit and reissue* on an invoice, then editing or cancelling its old procedures | Allowed - the invoice is fully credited, so its procedures are no longer billed (rule 44) |
+| 41 | *v1.63.8*: A procedure under a fixed-price plan | Not locked - its money is on the `plan_agreement` line (§11 rules 20-22) |
+| 42 | *v1.63.8*: An edit of a procedure races the issue of its invoice | Both take the invoice lock: the edit lands before the issue, or finds the invoice issued and is refused |
+| 43 | *v1.63.8*: The corrected work after a whole-line return, on a closed visit | The visit is reopened as usual, the new procedure is entered and billed by a supplementary draft |
+| 44 | *v1.63.8*: Revive a cancelled procedure that has a line on an issued invoice (credited by a return, or never credited) | 409 `procedure.credited_no_revive` / `procedure.billed_locked`; the corrected work is entered as a new procedure |
+| 45 | *v1.63.8*: Unlink a billed procedure from its plan item, or complete a plan item by linking a billed procedure | Refused: the plan link is a locked field, and the plan's own writer runs the same guard |
+| 46 | *v1.63.8*: A return is requested while the approvers work in another branch | The bell goes to the approvers of the invoice's branch and those with access to every branch only |
+| 47 | *v1.63.11*: A patient was seen by two doctors and paid at both | Two numbered tables, each with its own paid, billed, credited and owing; one grand total (§12 rule 45) |
+| 48 | *v1.63.11*: A doctor opens the statement of a patient other doctors also saw | Only their own table(s), with the share billed and the balance; no payment rows, no paid, no credit notes, no other doctor's name |
+| 49 | *v1.63.11*: An invoice with no visit (a plan invoice, a hand-made one) | Listed under its doctor by its issue time (a plan invoice) or under *Not linked to a doctor*; it shows its own number, not a visit |
+| 50 | *v1.63.11*: A payment was partly refunded, or a credit note was issued | The invoice's own figures: paid is net of the refund, credited shows the note beneath the row; nothing is recomputed |
+| 51 | *v1.63.11*: A return is requested on a service of a listed invoice | *Return requested* beside the service until decided; no amount, no reason, no requester; once approved it is the credit note (§12 rule 44) |
+| 52 | *v1.63.11*: A patient with no issued invoice | An empty statement saying nothing has been billed; a draft or cancelled invoice is never listed |
+| 53 | *v1.63.11*: More than 500 issued invoices | The latest 500, `truncated`; the print asks for a period |
+| 54 | *v1.63.11*: The statement is printed from a visit | The same statement as from the Billing tab, with that visit's row marked; a cancelled visit has no button |
+| 55 | *v1.63.11*: A reader limited to one branch opens the statement of a patient seen in two | Every branch's tables, as the patient file shows them; the visit links work (reads are clinic-wide), writes in the other branch still answer 404 |
+| 56 | *v1.63.11*: A paid invoice was credited afterwards | A *Credit due* amount, positive, beside an *Owing* of 0; the table and grand total list *Owing* and *Credit due* separately and never net them |
+| 57 | *v1.63.11*: The statement is truncated | The totals say, beside them, that they cover only the latest 500 invoices |
+| 58 | *v1.63.12*: The desk takes a payment | One click on *Print ticket* in the success step prints the 80 mm *Payment receipt* (always with *This is not a tax invoice*, Arabic and English): letterhead with licence and VAT number, ticket number and room, doctor, patient, time of collection, invoice number, method and amount, discounts and insurer share, paid so far and remaining (§12 rule 46) |
+| 59 | *v1.63.12*: The ticket of a payment is printed again a month later | The same figures as the first print, marked *Copy*; later payments and credit notes do not change it |
+| 60 | *v1.63.12*: A payment of an invoice with a file discount and an insurer share | The invoice discount, the company discount with its percentage and name, the insurer's share and the patient's share each on their own line; a zero line is left out |
+| 61 | *v1.63.12*: An invoice with no e-invoice QR (or no appointment, doctor licence or clinic licence) | No QR is printed and none invented; the missing lines are left out, never printed empty |
+| 62 | *v1.63.12*: A receptionist limited to her own collections asks for another cashier's ticket | 404 (rule 37); a doctor or assistant has no ticket at all |
+| 63 | *v1.63.12*: A refund is recorded | The same ticket headed *Refund* with the amount as money returned |
+| 64 | *v1.63.13*: The accountant counts a cashier's drawer for the first time, on a clinic that has collected cash for months | A **baseline**: the counted amount, the hand-over and the float are recorded and the chain starts; no expected amount and no difference, shown as *Baseline*, never open; it is not compared with every cash payment ever collected (§12 rule 47) |
+| 65 | *v1.63.13*: The cashier took card and transfer payments too | They are shown for information and never enter the expected cash |
+| 66 | *v1.63.13*: A payment is recorded while the count is saved | It falls in this period or the next, never both and never neither (one lock per organisation, cashier and branch) |
+| 67 | *v1.63.13*: A cash payment is back-dated | It counts in the period it was recorded in (`created_at`), as in *My collections* |
+| 68 | *v1.63.13*: A cashier refunded cash from another person's payment | The refund lowers the refunder's custody; the original payment stays with its collector; the expected cash may read negative |
+| 69 | *v1.63.13*: The count differs from the expected cash | A shortage or surplus is open until a reviewer other than the cashier and the counter records *explained* or *accepted* with a note; no money row is created |
+| 70 | *v1.63.13*: The cashier reviews their own shortage, or the counter does | 403 `cash_count.reviewer_conflict` - except the Owner, who may review any count (a clinic with an Owner and a receptionist and no Admin can still close a difference) |
+| 71 | *v1.63.13*: A balanced count is reviewed | 409; it is final |
+| 72 | *v1.63.13*: A count was miscounted | The Owner voids the latest count with a reason and counts again; an older one 409 `cash_count.not_latest`; the voided one stays visible |
+| 73 | *v1.63.13*: A reader limited to their own collections opens the counts | Only their own counts and results; another person's position 403, another's count 404 |
+| 74 | *v1.63.13*: A voided count is reviewed or voided again | 409 `cash_count.voided` |
+| 75 | *v1.63.13*: An insurer payment is recorded by a user whose cash is counted | It never enters the expected cash (the system has no cash method for insurer payments); the count is unchanged |
+| 76 | *v1.63.13*: A cash refund is recorded for a payment taken in a period that was already counted | The refund lowers the custody of the period it is recorded in; the counted period is never recalculated |
+| 77 | *v1.63.13*: The baseline is voided | The next count is a baseline again; a count after a non-baseline void compares with the count before it |
 
 ### Reporting (*v1.20*)
 
@@ -6059,8 +6637,8 @@ unique per organisation and date.
   default*; otherwise the message fails with `errors.channel_not_connected`. A token or credential that stops working
   sets the channel to `error` (shown to the Owner with *Reconnect*, and on the health page); nothing falls back.
 - **P23** — Incoming WhatsApp calls are verified over the raw body with the secret of the Meta app the number is
-  connected through, then each entry is routed by account id and phone number id to its organisation before any message
-  is matched; unknown numbers are refused and logged. *v1.42*: a call on a manual number's own route is routed to that
+  connected through, then each entry is routed by phone number id to its organisation before any message
+  is matched; an entry for a number nobody owns is skipped and noted, and the call still answers 200 (*v1.61.3*: the earlier wording said "refused"). *v1.42*: a call on a manual number's own route is routed to that
   organisation only (another organisation's or the platform's number in it is refused as unknown); a wrongly signed
   call on it is recorded with the reason `invalid_signature` in the console's webhook errors.
 - **P24** — **Envelope encryption.** Each secret (channel credentials, business tokens, TOTP secrets) gets a random data
@@ -6361,7 +6939,8 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   organisation's rows; a cross-organisation insert or update is refused; no setting gives no rows and no error; one
   pooled connection reused across two organisations leaks nothing; the role cannot bypass the rules; the 026
   performance budgets still hold.
-- **P61** — *v1.39* (owner request 2026-10-24) **First-time Owner password.** *Create clinic* offers, beside the e-mailed
+- **P61** — *withdrawn by the finish plan, decision D14 (audit C2-15, 2026-11-01).* The console no longer offers a first-time Owner password: `POST /platform/tenants` answers 400 on `owner.temporary_password` and the Owner always gets the e-mailed set-password link (`owner.first_sign_in` is `set_password_link`, or `own_password` for a sign-up). The text below is kept as history; §6 rule 34 still governs a person already marked `must_change_password`.
+  ~~P61~~ — *v1.39* (owner request 2026-10-24) **First-time Owner password.** *Create clinic* offers, beside the e-mailed
   set-password link (the default), a **first-time password** the operator hands over (`owner.temporary_password` on
   `POST /platform/tenants`): §6 rule 7 strength and not a well-known password (400 on the field otherwise); the console
   fills a generated one (three groups of four unambiguous letters and digits) that may be replaced, and shows it once
@@ -6511,7 +7090,9 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
 - **B9** — When `BILLING_GRACE_DAYS` (14) pass unpaid the subscription becomes *unpaid* and the clinic suspended
   (read-only, records readable and exportable, nothing deleted); the Owners are told the day before and on the day.
 - **B10** — Paying the open invoice (Owner by card, or finance marking a bank transfer paid) makes a past-due or unpaid
-  subscription active; the period dates do not move. A new card on a past-due subscription is charged at once.
+  subscription active. *v1.63.3* (audit FIN-11, decision D17): a past-due subscription keeps its period dates (its failed renewal already opened
+  the new period); an **unpaid** (suspended) one starts a **fresh period on the payment date** - the clinic owes the invoice it paid and nothing for the
+  months it was suspended, and the hourly run never catches those months up. A new card on a past-due subscription is charged at once.
 - **B11** — Owners are reminded 30 and 7 days before the saved card expires.
 - **B12** — Bank-transfer subscriptions issue each period's invoice at its start with a due date of
   `BANK_TRANSFER_DUE_DAYS` (14); an unpaid invoice past its due date makes the clinic past due (B8–B9, no retries).
@@ -6542,7 +7123,7 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   issued it (`einvoice_provider`); production refuses the sandbox provider unless `ALLOW_SANDBOX_EINVOICING=true` (a
   pilot that knows its documents are not tax invoices).
 - **B17** — A shared (cleared or reported) invoice is never voided or changed: a refund or correction is a credit note
-  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason).
+  linked to it. Only a draft, or an issued invoice not yet shared, may be voided (with a reason). *v1.63.4* (audit FIN-15, decision D18): the same holds for every **issued** invoice, whatever its report says - it has a number and a place in the ZATCA chain (its hash is the next document's previous hash), so it is never voided, only credited; only a draft can be voided.
 - **B18** — The Owner downloads a bilingual PDF of each invoice (seller, buyer, lines, VAT, totals, QR); a standard
   invoice becomes downloadable once cleared (409 `errors.einvoice_not_cleared` before). *v1.42*: a document issued
   through the sandbox provider is titled *Test document — not a tax invoice* (and says so under the title) in both
@@ -6637,7 +7218,11 @@ GET    /api/v1/platform/revenue ; GET /api/v1/platform/revenue/export
 - **L11** — **Data-subject requests.** Owners and Admins record requests (Data Requests *Read / Write*), each due 30
   days after receipt, extendable once by 30 days with a reason; refusing needs a reason; erasure requests state that
   medical records are kept for the retention period; open requests remind Owners and Admins 7 days before the due date
-  and are flagged when overdue. Recording a request erases nothing.
+  and are flagged when overdue. Recording a request erases nothing. *v1.63.6* (audit CLN-11): an **access** request that names a patient produces the patient's
+  whole record - `GET /data-requests/:id/record` (Data Requests *Write*; not for a refused request; audited as an `export` of the request; never during a support
+  session): a `.tar.gz` with one JSON file per table holding that patient's rows (visits, notes, findings, charts, periodontal exams, intake, documents, billing,
+  messages, prescriptions, skin records - found from the schema, so a new clinical table joins by itself), the files the record holds, a manifest and a README;
+  passwords, secrets, tokens and channel credentials are never in it.
 - **L12** — **Address names.** The slug is the clinic's address name; the Owner changes it (Domains *Write*): lower-case
   letters, digits and hyphens, 3–40 characters, not starting or ending with a hyphen, not reserved, not used now or
   before, at most once per 24 hours. Former slugs are kept, never reused, and redirect to the current one.
@@ -6979,11 +7564,15 @@ No core table gains a dermatology column: a specialty keeps its data in its own 
   visit when taken in one) and linked to the lesion; reading one is a sensitive read (§17). Adding a photograph needs a
   current consent with `clinical_record` yes, or the uploader confirms verbal consent, which records a consent
   (`verbal`, clinical record only) by that user. A withdrawn consent blocks new photographs; existing ones stay in the
-  record.
+  record. *v1.61.2* (audit C4-15, decision D11): a **recorded refusal** (the latest consent says clinical record no) also blocks new photographs - the
+  verbal tick of an upload cannot override it (409 `errors.photo_consent_refused`); only a new consent (written or verbal, with who and when) lets photographs in
+  again. A patient with no consent on file can still be photographed on the verbal tick.
 - **DM7** — Biopsy loop: a biopsy `awaiting_result`, or `resulted` with no `patient_informed_on`, is a follow-up row
   (source `biopsy`). One awaiting its result more than 14 days after `taken_on` is an alert (`biopsy_overdue`, warning)
   for its recorder and for Owners / Admins. A result clears the lesion's `warning_abcde`; `excisional` with `clear`
-  margins marks the lesion `excised`. Cancelling needs a reason.
+  margins marks the lesion `excised`. Cancelling needs a reason. *v1.61.2* (audit CLN-10, decision D10): the follow-up row **and the alert stay open
+  until `patient_informed_on` is recorded, whatever the result** - a recorded result not yet told is an alert too (`biopsy_overdue` with the wording *result
+  recorded, patient not told*) once the result is 2 days old, at once when the biopsy was already overdue.
 - **DM8** — Procedures and courses: dermatology services are ordinary services (§12); a visit procedure may carry
   `DermProcedureSettings` (laser / light: device, wavelength nm, fluence J/cm², spot mm, pulses, area; cryotherapy:
   cycles, freeze seconds; injection: product, dose or units, sites) and treated lesions. Courses are treatment plans
@@ -7232,6 +7821,108 @@ three; a cancelled one has its reason and time; `position` 1–10, `dose` > 0, `
 | `prescriptions:write` (draft, issue, cancel, correct, repeat, personal sets) | ✓ | ✓ | ✓ own | — | — | — |
 | `prescriptions:print` (issued only: print, save, send) | ✓ | ✓ | ✓ | ✓ | ✓ (§20 note (g)) *(1b, built)* | — |
 | `drug_catalog:write` (catalogue, clinic-wide sets) | ✓ | ✓ | — | — | — | — |
+
+## 29. Visit Documents
+
+*v1.63.14* - the clinic tester's notes of 2026-11-05 (item 5: *sick leave, review notice, medical report, and a detailed doctor's report with procedures and attachments*) and the owner's go of the same day. The visit already prints a
+summary (§9, report kind `visit`, FR-084); this section adds **three documents a patient takes away**: a **medical report** (*issued*: numbered, signed by the doctor, immutable - like a prescription, §28), a **review notice** and a **detailed doctor's
+report** (both *printed from the visit's live data*: nothing is recorded but the print). **The sick leave is not built and waits for counsel** (owner's decision of 2026-11-06, VD8): off for clinics in Saudi Arabia, and elsewhere only if a lawyer agrees.
+**The wording of the medical report is a legal text the clinic's counsel has not yet reviewed**: it lives in editable templates and every print carries a "sample" mark until the Owner confirms it (VD7).
+
+### 29.1 Module, entities and cited facts
+
+- **VD1** - Resource `visit_documents` (read, write, print, wording, confirm) in the **essential** module `core.encounters` (every plan carries it; no feature switch). Support sessions may read but never issue, cancel or correct (§25 deny list, as prescriptions).
+
+| Entity | Key fields |
+|---|---|
+| `VisitDocument` | branch, patient, visit (required), `kind` (`medical_report`; the enum is not widened for the sick leave until it is built), `status` (`issued` / `cancelled`), `number` (`MR-YYYY-NNNNN`, yearly per organisation, the year of `issued_at` in the organisation's time zone), `issued_at`, issuer user + snapshots (name, specialty, licence), `wording_confirmed` (snapshot of the template state at issue), `body_ar` / `body_en` (the text as printed, fixed at issue), `patient_id_number` (snapshot), cancel fields (`cancelled_at`, `cancelled_by`, `cancel_reason`), `supersedes_id`, `created_at`. **No rest-days, no rest-from, no leave field of any kind.** |
+| `VisitDocumentTemplate` | per organisation and `kind` (`medical_report` / `review_notice`): `body_ar`, `body_en` (placeholders `{{patient_name}}`, `{{patient_id}}`, `{{doctor_name}}`, `{{clinic_name}}`, `{{date}}`, `{{follow_up_date}}` and, in the medical report's template only, `{{statement}}` - where the doctor's own text goes, mandatory in that template; **no leave or rest placeholder exists**), `is_seed`, `confirmed_at`, `confirmed_by`, `updated_by`, `updated_at` |
+
+Database CHECKs: an issued or cancelled document has its number and `issued_at`; a cancelled one has its reason, actor and time; the number prefix is `MR-`.
+
+- **Cited facts (to be verified with counsel and the ministries before go-live; not legal advice)**: the Ministry of Health runs an **official electronic sick-leave service** - [moh.gov.sa Sick Leaves](https://moh.gov.sa/en/eServices/Pages/Sick-Leaves.aspx) and
+  [electronic sick leaves](https://moh.gov.sa/en/eServices/cards/Pages/electronic-sick-leaves.aspx) - which a health facility joins by registering on the *Seha* platform or by linking its own system, and the ministry has warned against fake sick leaves
+  (jail and a fine of SAR 100,000: [Saudi Gazette](https://saudigazette.com.sa/article/649981/SAUDI-ARABIA/Health-Ministry-warns-of-SR100000-fine-for-fake-sick-leave), secondary). Commercial HR sites say an employer accepts a private facility's
+  certificate only when it carries a verification code from the platform ([Qoyod](https://www.qoyod.com/en/templates/sick-leave-request/), secondary, not found in an official source).
+  **The ministry's statement of 9 March 2025** ([MoH: *Warns Against Forgery Sick Leaves and Confirms Legal Penalties*](https://www.moh.gov.sa/en/Ministry/MediaCenter/News/Pages/News2025-03-09-001.aspx), primary, read 2026-11-06) says the regular way to obtain a sick leave is the
+  *Sehhaty* platform, that the ministry periodically checks sick leaves against each beneficiary's medical record, and that issuing a forged medical report is a crime (up to one year in prison and a fine up to SAR 100,000). It does **not** say in so many words that a
+  certificate printed by a clinic is invalid (a stricter reading is possible, and counsel decides which applies). Either way, **a clinic-printed "sick leave certificate" carries legal risk in Saudi Arabia**, which is why it is not built (VD8).
+- **No verification code and no QR on any visit document (decision of 2026-11-06)**: a code or QR that nobody can check, on a medical document, can be read as official verification. The document **number** is the only identifier printed.
+
+### 29.2 Rules
+
+- **VD2** - **When**: a medical report is drafted and issued only in a visit that is In-progress, or Completed on the same day in the organisation's time zone (a reopened visit, §9 rule 25, counts as In-progress); otherwise 409
+  `visit_document.visit_closed`. Writes follow §6 rule 35 (the member's branches; another branch 404). A review notice and a detailed report may be printed at any time the visit is readable.
+- **VD3** - **Who issues**: the visit's **Doctor** (scope own) on visits they provide; Owner and Admin on any visit; **issuing needs a provider (`is_provider`) with a `license_number`** - else 403 `errors.providers_only` / `visit_document.license_required`;
+  the issuer becomes the signer. Assistants and the Receptionist never issue. *Printing* an issued document (a copy for the patient) needs Visit Documents Print: the Receptionist reaches only **issued** documents of today's visits (as RX16).
+- **VD4** - **Sick leave: not built, waits for counsel** (see VD8). Nothing in this section issues, prints or stores a sick leave: no `sick_leave` kind, no rest-days or rest-from field, no sick-leave template, no setting and no menu item. When counsel allows it for a country, it is a
+  separate amendment with its own spec note.
+- **VD5** - **Medical report** (`POST /encounters/:encounterId/visit-documents` `{ kind: 'medical_report', body }`): a free-text `body` the doctor writes (Arabic, English or both; at least one; 20-4000 characters) **prefilled from the visit** (complaint, diagnoses, procedures)
+  as editable text - the doctor edits, then issues. It is the doctor's statement of what was found and done; the template only supplies the opening and closing lines around it (the statement goes in its `{{statement}}` slot; the text is rendered once at issue and fixed, in both languages - a statement written in one language stands in both framings). The patient's **national ID number** is printed when the patient has one (employers and insurers ask for it) and the
+  line is left out when not; the diagnosis is part of the doctor's text, so the doctor decides what to disclose. **A medical report can never serve as a sick leave**: it has no rest-days or leave field, the seeded wording grants no leave, and every print carries a fixed line in both languages
+  (not editable, not part of the template) - *This is a medical report. It is not a sick leave and does not grant leave from work* / *هذا تقرير طبي وليس إجازة مرضية ولا يمنح إجازة من العمل*. A body that tries to carry a rest period is the doctor's own text and the fixed line still prints.
+- **VD6** - **Review notice** (*no record*): `GET /encounters/:encounterId/visit-documents/review-notice` returns what the print needs - the follow-up date and reason of the visit (§9 rule 20; else the earliest booked appointment of the patient after the
+  visit; else none and the print is refused with 409 `visit_document.no_follow_up`), the doctor, the clinic - and the page prints the template wording. Nothing is numbered or stored; each print is audited.
+- **VD7** - **Wording and counsel**: the two templates are seeded per organisation (insert-only) with **neutral, factual wording** and `confirmed_at` empty. Owner and Admin edit them (Administration > *Document wording*, both languages, a live preview with sample data);
+  **only the Owner confirms** ("I confirm this wording has been reviewed"), which stamps `confirmed_at` / `confirmed_by`; **editing a confirmed template clears the confirmation**. Until the medical report's template is confirmed, every medical report **issued and
+  printed from it carries the watermark *Sample - wording not confirmed*** (the §28 report watermark) and `wording_confirmed = false` is kept on the document, so a document issued before the confirmation keeps its mark on reprint while later ones do not. Issuing stays
+  allowed meanwhile (a clinic can test the flow); the unconfirmed state is shown on the issue dialog and on the wording page. The review notice is a courtesy note and carries no mark.
+- **VD8** - **The sick leave is not built** (owner's decision of 2026-11-06, on the planner's recommendation): **off for clinics in Saudi Arabia, and elsewhere only if a lawyer agrees**. The Ministry of Health's regular channel is the official *Sehhaty* platform (cited facts);
+  this system does not call Seha or Sehhaty or any external service, and the Documents menu does not offer a sick leave. Whether to link to the official platform, or to issue a certificate in another country, is a separate later decision; **the counsel question is in `docs/todo-later.md`**.
+- **VD9** - **Print** (§16 report documents, light): A4, headings in **both languages** whatever the interface language (a medical document is shown to employers and insurers), letterhead (logo, clinic names, clinic licence, branch address and phone), the document title
+  and number, patient (name, file number, ID number where VD5 allows, age, gender), the wording, the signer's name, specialty and licence with signature and stamp boxes - **no verification code and no QR** (see the cited facts; there is no public verification page either: a page showing a patient's data
+  without sign-in is a separate decision, as for the ticket). A cancelled document reprints under the mark *CANCELLED*; "visit cancelled" is added when the visit was cancelled. Report kinds `medical_report`, `review_notice`, `detailed_report` (Visit Documents Print; `detailed_report`
+  needs Encounters Read); each print is audited (the audit names the patient and the number, never the wording).
+- **VD10** - **Detailed doctor's report** (*no record*; extends the visit report, FR-084): everything the visit summary holds plus **the procedures with tooth numbers, surfaces and dental kind**, the diagnoses with codes and certainty, the issued prescriptions, the plan items linked
+  to the visit, the intake and the follow-up - **and the visit's attachments the doctor ticks** in the print dialog: **images** (JPEG, PNG) are embedded at the page width under their title, date and teeth, at most 10 and each under 5 MB; **PDF, TIFF and DICOM files are
+  listed by name and date, never embedded**; a **private** document appears only when the printer can see it (§16 rule 5), and an archived one never. Money is never in this report. Only sections the printer may read are included (FR-085).
+- **VD11** - **Immutable once issued; cancel and correct** (as RX8): no edit (409 `visit_document.issued`); *Cancel* needs a reason (3-300), records who and when, the number is never reused and a reprint carries *CANCELLED*; *Correct* (only inside
+  VD2) cancels it and opens a new issue form prefilled from it, linked by `supersedes_id`, in one step. A cancelled visit (§9) leaves its issued documents in place, marked.
+- **VD12** - **Where** (minimum clicks, §6a): one **Documents** button in the visit page's header and in each visit row of the patient hub opens a small menu - *Review notice*, *Medical report*, *Detailed report* - each opening its own dialog, with *Print* and *Save to documents*
+  (report category `report`, §16) after issuing; the visit summary lists the issued documents; the patient timeline gets type `visit_document` (issued and cancelled); Administration gets *Document wording* (VD7). Sending a document to the patient by message is not built.
+- **VD13** - **Lifecycle**: the tables are exported with the clinic and deleted with it (§25 L-rules, class DELETE); the FHIR export does not include them. Audit: issue, cancel and print are recorded by their own service (§17 rule 8).
+
+### 29.3 Endpoints (all under `authenticate`, validated, audited)
+
+| Method & path | Permission |
+|---|---|
+| `GET /encounters/:encounterId/visit-documents` (issued and cancelled of the visit; answers `window_open`, `issuer`, `letterhead`, `wording_confirmed` per kind) | `visit_documents:read` |
+| `POST /encounters/:encounterId/visit-documents` (`kind: 'medical_report'`, `body`) - issues in one step | `visit_documents:write` |
+| `GET /visit-documents/:id` | `visit_documents:read`, or `visit_documents:print` within VD3 |
+| `POST /visit-documents/:id/cancel` `{ reason }` · `POST /visit-documents/:id/correct` | `visit_documents:write` |
+| `GET /patients/:patientId/visit-documents` (issued and cancelled) | `visit_documents:read` |
+| `GET /encounters/:encounterId/visit-documents/review-notice` | `visit_documents:print` |
+| `GET /encounters/:encounterId/detailed-report` (sections the caller may read; attachments by id) | `encounters:read` |
+| `GET /visit-document-templates` · `PUT /visit-document-templates/:kind` (clears the confirmation) | `visit_documents:wording` (Owner, Admin) |
+| `POST /visit-document-templates/:kind/confirm` | `visit_documents:confirm` (**Owner only**) |
+
+### 29.4 Permissions (§20 rows)
+
+| Resource | Action | Owner | Admin | Doctor | Assistant | Receptionist | Accountant |
+|---|---|---|---|---|---|---|---|
+| Visit documents | Read | ✅ | ✅ | ✅ (a) | ✅ | ❌ | ❌ |
+| Visit documents | Write (issue, cancel, correct) | ✅ | ✅ | ✅ (a) | ❌ | ❌ | ❌ |
+| Visit documents | Wording (edit the templates) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Visit documents | Print (issued only) | ✅ | ✅ | ✅ (a) | ✅ | ✅ (g) | ❌ |
+| Visit documents | Confirm wording | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+The wording templates and their page are Owner and Admin only (`wording`); a Doctor's Write is for issuing; confirming is its own Owner-only pair. The resource therefore has five actions (`read`, `write`, `print`, `wording`, `confirm`).
+
+### 29.5 Edge cases (§21 *Visit Documents*)
+
+| # | Case | Expected |
+|---|---|---|
+| 1 | A doctor without a licence number issues a medical report | 403 `visit_document.license_required`; the form says to enter the licence in the profile |
+| 2 | The patient has no ID number | The ID line is left out; the report still issues |
+| 3 | A medical report is issued before the Owner confirmed the wording | It prints with *Sample - wording not confirmed*; after the confirmation new ones do not; the earlier one keeps its mark on reprint |
+| 4 | The Owner edits a confirmed wording | The confirmation is cleared; the next issue is marked again |
+| 5 | The visit has no follow-up date and no later booked appointment | The review notice is refused, 409 `visit_document.no_follow_up`, with *Book follow-up* offered |
+| 6 | A medical report was issued by mistake | Cancel with a reason (it reprints *CANCELLED*) or *Correct*; the number is never reused |
+| 7 | Issuing on a visit completed yesterday | 409 `visit_document.visit_closed`; the issued documents stay readable and printable |
+| 8 | The detailed report has a private document and the printer cannot see it | The document is not offered and not printed; a PDF attachment is listed by name only |
+| 9 | The Receptionist prints a medical report of yesterday's visit | 404 (VD3: today's issued documents only) |
+| 10 | Someone wants a sick leave | Not built (VD4, VD8): no kind, no field, no menu item; the medical report carries no rest days and prints *This is a medical report. It is not a sick leave and does not grant leave from work* |
+| 11 | A request names `kind: 'sick_leave'` or sends `rest_days` | 422 on the field `kind` (only `medical_report` is accepted); `rest_days` is not a known field and is ignored |
 
 ---
 

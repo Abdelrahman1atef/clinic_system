@@ -32,6 +32,8 @@ import { assertNotProduction } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, parseDate } from '../shared/time';
 import { closeAudit } from '../modules/audit/audit.queue';
+// 063 (review item h): a CLI that issues invoices registers the e-invoice seam like the API does (the routes import it too).
+import '../modules/clinic-einvoice/clinic-einvoice.hooks';
 import * as organizationService from '../modules/organization/organization.service';
 import { withBypass } from '../shared/bypass';
 import { runAsOrganization } from '../shared/request-context';
@@ -126,6 +128,8 @@ const resetDemoContent = async (organizationId: string, branchId: string): Promi
     await tx.invoice.deleteMany({ where: org }); // cascades invoice_items
     await tx.plannedProcedure.deleteMany({ where: { treatment_phase: { treatment_plan: org } } });
     await tx.treatmentPhase.deleteMany({ where: { treatment_plan: org } });
+    // 057: the agreement history pins its plan (the invoices that billed it are already gone).
+    await tx.planAgreement.deleteMany({ where: org });
     await tx.treatmentPlan.deleteMany({ where: org });
     await tx.toothProcedure.deleteMany({ where: { tooth_record: { dental_chart: { patient: org } } } });
     await tx.toothCondition.deleteMany({ where: { tooth_record: { dental_chart: { patient: org } } } });

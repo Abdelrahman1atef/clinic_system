@@ -37,6 +37,8 @@ export interface CohortExportBody {
   from: string;
   to: string;
   format: CohortFormat;
+  /** Audit F-004: perio data sets only - one exam type; absent = every type. */
+  exam_type?: string;
 }
 
 /** Audit 2026-10-19 (A6-02): a cohort export answers JSON rows or a CSV file — the API refuses `fhir` (contracts: csv|json). */

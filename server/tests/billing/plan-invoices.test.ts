@@ -189,6 +189,7 @@ describe('billing: plan invoices', () => {
       const visit = await startVisit(app, owner(), { patient_id: plan.patientId, chief_complaint: 'Pain' });
       const procedure = await post(owner(), `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '150.00', planned_procedure_id: itemId });
       expect(procedure.status).toBe(201);
+      expect((await request(app).put(`/api/v1/encounters/${visit.id}/classification`).set(bearer(owner())).send({ as: 'consultation' })).status).toBe(200);
       const done = await post(owner(), `encounters/${visit.id}/complete`);
       const invoiceId = done.body.data.invoice_id as string | undefined;
       if (invoiceId) {
@@ -203,6 +204,7 @@ describe('billing: plan invoices', () => {
       const visit = await startVisit(app, owner(), { patient_id: plan.patientId, chief_complaint: 'Pain' });
       const procedure = await post(owner(), `encounters/${visit.id}/procedures`, { name: 'Filling', unit_price: '150.00', planned_procedure_id: itemId });
       expect(procedure.status).toBe(201);
+      expect((await request(app).put(`/api/v1/encounters/${visit.id}/classification`).set(bearer(owner())).send({ as: 'consultation' })).status).toBe(200);
       const done = await post(owner(), `encounters/${visit.id}/complete`);
       expect(done.body.data.invoice_id).toEqual(expect.any(String));
 
@@ -234,7 +236,7 @@ describe('billing: plan invoices', () => {
       const plan = await buildPlan([[100]]);
       const a = await invoicePlan(ctx.accountant.token, plan.planId, { scope: 'plan' });
       await post(ctx.accountant.token, `invoices/${a.body.data.id}/issue`);
-      await post(ctx.accountant.token, `invoices/${a.body.data.id}/cancel`, { reason: 'Wrong plan' });
+      await prisma.invoice.update({ where: { id: a.body.data.id }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Wrong plan' } }); // FIN-14: set directly
       expect(await figures(ctx.accountant.token, plan.planId)).toMatchObject({ billed: '0.00', remaining: '0.00' });
 
       const doctor = await get(ctx.doctor.token, `treatment-plans/${plan.planId}/invoices`);

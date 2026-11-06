@@ -11,7 +11,7 @@
 # `dockerfile: deploy/backup/Dockerfile`) — unlike the api/web images, it needs both `server/` and this folder.
 
 ### ---- build the server (same two stages as server/Dockerfile) ------------------------------------------------
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 RUN apk add --no-cache openssl
 COPY server/package.json server/package-lock.json ./
@@ -23,7 +23,7 @@ COPY server/src ./src
 RUN npm run build
 
 ### ---- runtime: postgres client + age + rclone + curl + the compiled server -----------------------------------
-FROM node:24-alpine
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85
 RUN apk add --no-cache openssl postgresql16-client age rclone curl bash
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
@@ -33,7 +33,17 @@ COPY --from=build /app/dist ./dist
 
 COPY deploy/backup/backup.sh /backup.sh
 COPY deploy/backup/restore.sh /restore.sh
-COPY deploy/backup/crontab /etc/crontabs/root
-RUN chmod +x /backup.sh /restore.sh
+# D3 P7: runs as the image's non-root `node` user (uid 1000, the same as the API, so it reads the documents volume the API wrote).
+# BusyBox crond reads the crontab named after the user it runs as; the directories below are where a fresh named volume takes its owner
+# from (restore --files /restored, a local backup remote /backups, the private key folder a restore reads /keys).
+COPY deploy/backup/crontab /etc/crontabs/node
+RUN chmod +x /backup.sh /restore.sh && mkdir -p /uploads /restored /backups /keys && chown node:node /uploads /restored /backups /keys
+USER node
 
-CMD ["crond", "-f", "-l", "2"]
+# D3 P6: named and labelled like the api and web images.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-backup
+
+# The same image is a long-lived crond service (compose) or a one-off job: `docker run <image> /backup.sh [--daily]`.
+CMD ["crond", "-f", "-l", "2", "-c", "/etc/crontabs"]

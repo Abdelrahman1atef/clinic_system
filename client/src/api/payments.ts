@@ -79,8 +79,8 @@ const clean = (q: PaymentQuery) => Object.fromEntries(Object.entries(q).filter((
 export const list = async (query: PaymentQuery = {}): Promise<PaymentPage> => (await api.get<PaymentPage>('/payments', { params: clean(query) })).data;
 
 /** Payments Create: takes a payment on an issued invoice (at most its patient balance). */
-export const create = async (invoiceId: string, input: PaymentInput): Promise<RecordedPayment> =>
-  (await api.post<RecordedPayment>(`/invoices/${invoiceId}/payments`, input)).data;
+export const create = async (invoiceId: string, input: PaymentInput, idempotencyKey?: string): Promise<RecordedPayment> =>
+  (await api.post<RecordedPayment>(`/invoices/${invoiceId}/payments`, input, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)).data;
 
 export interface RefundInput {
   amount: string | number;
@@ -90,6 +90,58 @@ export interface RefundInput {
 /** Payments Refund (022 US7): a refund row against one payment, at most what was not refunded of it yet. */
 export const refund = async (paymentId: string, input: RefundInput): Promise<RecordedPayment> =>
   (await api.post<RecordedPayment>(`/payments/${paymentId}/refund`, input)).data;
+
+/** v1.63.12 (MVP §12 rule 46): an insurance company on the ticket. */
+export interface TicketCompany {
+  name: string;
+  name_ar: string | null;
+}
+
+/**
+ * v1.63.12 (MVP §12 rule 46): what `GET /payments/:id/ticket` answers - the data of the 80 mm *Payment receipt* of one payment or
+ * refund (mirror of `buildTicket` in `payment.ticket.ts`). Money arrives as decimal strings in the clinic currency's own digits; every
+ * figure is the invoice's stored one; the breakdown carries only the lines that exist (a null block is not printed).
+ */
+export interface PaymentTicket {
+  kind: 'payment' | 'refund';
+  organization: { name: string; name_ar: string | null; tax_id: string | null; license_number: string | null };
+  currency: string;
+  visit: { ticket_number: number | null; room: string | null };
+  /** The visit's (or plan's, or appointment's) doctor, with the licence number when there is one; null when the invoice has none. */
+  doctor: (PaymentPerson & { license_number: string | null }) | null;
+  patient: PaymentPerson & { patient_number: string };
+  payment: {
+    id: string;
+    payment_number: string;
+    method: string;
+    amount: string;
+    reference_number: string | null;
+    /** `YYYY-MM-DD` the payment is dated. */
+    payment_date: string;
+    /** `YYYY-MM-DD` / `HH:mm` in the clinic's zone: when the row was actually made. */
+    collected_date: string;
+    collected_time: string;
+    /** The payment date differs from the day it was collected. */
+    back_dated: boolean;
+  };
+  received_by: PaymentPerson & { employee_number: string | null };
+  /** `check_in`: the check-in invoice (no visit yet) - printed as *Check-in fee* when it has no number. */
+  invoice: { id: string; invoice_number: string | null; check_in: boolean };
+  breakdown: {
+    total: string;
+    discount: { type: 'fixed' | 'percentage'; value: string } | null;
+    /** A percentage as a two-decimal string ("10.00"). */
+    file_discount: { pct: string; company: TicketCompany | null } | null;
+    insurer: { amount: string; copay_pct: string | null; company: TicketCompany | null } | null;
+    patient_share: string;
+  };
+  standing: { paid_so_far: string; remaining: string };
+  /** The invoice's own QR (the signed document's, else the basic one); `test` marks a sandbox document. Null: no QR is drawn. */
+  qr: { text: string; test: boolean } | null;
+}
+
+/** Payments Read: the data of the collection ticket of one payment or refund. */
+export const ticket = async (paymentId: string): Promise<PaymentTicket> => (await api.get<PaymentTicket>(`/payments/${paymentId}/ticket`)).data;
 
 /**
  * What can still be refunded of a payment: its amount less what the server says was refunded of it (the refund rows may not

@@ -29,6 +29,12 @@ export const findRecord = (id: string, organization_id: string) => prisma.patien
 
 export const update = (id: string, data: Prisma.PatientUncheckedUpdateInput) => prisma.patient.update({ where: { id }, data });
 
+/** Audit C4-27: the update only when the file is still at the version the writer read - `null` when someone changed it first. */
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.PatientUncheckedUpdateInput) => {
+  const claimed = await prisma.patient.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.PatientUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.patient.findUniqueOrThrow({ where: { id } }) : null;
+};
+
 export const softDelete = (id: string) => prisma.patient.update({ where: { id }, data: { status: 'inactive' } });
 
 const BIRTH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -124,13 +130,27 @@ export interface AdvancedFilters {
   last_visit_to?: Date;
 }
 
-const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
+/**
+ * Clinic tester note 2026-11-05: a patient tagged `Vip` was not found by `VIP` - `tags: { hasSome }` is an exact match. The stored spellings of the tags asked
+ * for, compared as the segments compare them (`lower(btrim(tag))`, segment.repository hasTag): the distinct tags of the clinic's patients that match, under
+ * the application client so row-level security keeps it to the clinic. The list then filters on those exact spellings, as before (tags stay as typed).
+ */
+const storedSpellingsOf = async (asked: string[]): Promise<string[]> => {
+  const lowered = asked.map((tag) => tag.trim().toLowerCase()).filter((tag) => tag !== '');
+  if (lowered.length === 0) return [];
+  const rows = await prisma.$queryRaw<{ tag: string }[]>`
+    SELECT DISTINCT t.tag FROM patients p, unnest(p.tags) AS t(tag) WHERE lower(btrim(t.tag)) = ANY(${lowered}::text[])`;
+  return rows.map((row) => row.tag);
+};
+
+/** `spellings`: the stored spellings that match the tags asked for (`undefined` when no tag filter was asked). */
+const advancedWhere = (f: AdvancedFilters, spellings?: string[]): Prisma.PatientWhereInput => ({
   ...inBranch(f.branch_id, f.organization_id),
   ...(f.status === 'all' ? {} : { status: f.status ?? 'active' }),
   ...(f.gender ? { gender: f.gender } : {}),
   ...(f.city ? { city: { equals: f.city, mode: 'insensitive' } } : {}),
   ...(f.referral_source ? { referral_source: f.referral_source } : {}),
-  ...(f.tags && f.tags.length ? { tags: { hasSome: f.tags } } : {}),
+  ...(spellings ? { tags: { hasSome: spellings } } : {}),
   ...(f.born_after || f.born_before
     ? { date_of_birth: { ...(f.born_after ? { gte: f.born_after } : {}), ...(f.born_before ? { lte: f.born_before } : {}) } }
     : {}),
@@ -153,7 +173,10 @@ const advancedWhere = (f: AdvancedFilters): Prisma.PatientWhereInput => ({
 });
 
 export const advancedSearch = async (f: AdvancedFilters, skip: number, take: number) => {
-  const where = advancedWhere(f);
+  const spellings = f.tags && f.tags.length ? await storedSpellingsOf(f.tags) : undefined;
+  // No patient carries any of the tags asked for: nothing matches, and the list is not run.
+  if (spellings && spellings.length === 0) return { items: [], total: 0 };
+  const where = advancedWhere(f, spellings);
   const [items, total] = await Promise.all([
     prisma.patient.findMany({ where, skip, take, orderBy: [{ last_name: 'asc' }, { first_name: 'asc' }] }),
     prisma.patient.count({ where }),
@@ -163,16 +186,40 @@ export const advancedSearch = async (f: AdvancedFilters, skip: number, take: num
 
 /** Spec §7 rule 3 (v1.5): same phone (canonical form, or the raw value for rows without one) + first + last
  * name anywhere in the organisation (inactive included). */
-export const findDuplicates = (organization_id: string, canonical: string | null, phones: string[], first_name: string, last_name: string, excludeId?: string) =>
+export interface DuplicateQuery {
+  canonical: string | null;
+  phones: string[];
+  first_name: string;
+  last_name: string;
+  /** Audit CLN-09 / C4-10: the same national ID (any spelling of the name, any phone) is the same person until a person says otherwise. */
+  national_id?: string | null;
+  /** The Arabic name with the date of birth is a second way to the same person. */
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
+  date_of_birth?: Date | null;
+}
+
+export const findDuplicates = (organization_id: string, q: DuplicateQuery, excludeId?: string) =>
   prisma.patient.findMany({
     where: {
       branch: { organization_id },
-      OR: [...(canonical ? [{ phone_normalized: canonical }] : []), { phone: { in: phones } }],
-      first_name: { equals: first_name, mode: 'insensitive' },
-      last_name: { equals: last_name, mode: 'insensitive' },
+      OR: [
+        {
+          OR: [...(q.canonical ? [{ phone_normalized: q.canonical }] : []), { phone: { in: q.phones } }],
+          first_name: { equals: q.first_name, mode: 'insensitive' },
+          last_name: { equals: q.last_name, mode: 'insensitive' },
+        },
+        ...(q.national_id ? [{ national_id: { equals: q.national_id, mode: 'insensitive' as const } }] : []),
+        ...(q.first_name_ar && q.last_name_ar && q.date_of_birth
+          ? [{ first_name_ar: { equals: q.first_name_ar, mode: 'insensitive' as const }, last_name_ar: { equals: q.last_name_ar, mode: 'insensitive' as const }, date_of_birth: q.date_of_birth }]
+          : []),
+      ],
       ...(excludeId ? { id: { not: excludeId } } : {}),
     },
-    select: { id: true, patient_number: true, first_name: true, last_name: true, phone: true, status: true, branch_id: true, date_of_birth: true },
+    select: {
+      id: true, patient_number: true, first_name: true, last_name: true, phone: true, phone_normalized: true, status: true, branch_id: true, date_of_birth: true,
+      national_id: true, first_name_ar: true, last_name_ar: true,
+    },
     take: 10,
   });
 

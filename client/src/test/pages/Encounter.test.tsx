@@ -20,6 +20,9 @@ import { intakeApi } from '../../api/intake';
 import { intake as intakeFixture, partialIntake } from '../components/intake/fixtures';
 
 vi.mock('../../api/dental');
+// 064: the visit's cards read the patient (photo) and the coverage with Patients Read - answered here so no test reaches the network.
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) }));
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
   return { ...actual, create: vi.fn(), list: vi.fn() };
@@ -309,8 +312,11 @@ describe('<Encounter>', () => {
     renderEncounter(adminUser);
     const reopenBtn = await screen.findByText('Reopen visit');
     await user.click(reopenBtn);
+    // Audit T2-4 (D21): Confirm stays disabled until a reason of 3-300 characters is typed.
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+    await user.type(screen.getByLabelText(/Why is it being reopened/), 'Forgot the second filling');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
-    await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e1'));
+    await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e1', 'Forgot the second filling'));
   });
 
   it('renders in Arabic', async () => {
@@ -669,6 +675,43 @@ describe('<Encounter>', () => {
     expect(await screen.findByText('visits page')).toBeInTheDocument();
   });
 
+  // Clinic tester note 2026-11-05: the server trims what it stores, so a note typed with a trailing space or line break (or a suggestion inserted on a new
+  // line) never equalled the saved text - the "Unsaved notes" prompt came up after a successful save.
+  it('does not ask about unsaved notes after a save whose text the server trimmed (tester note 2026-11-05)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockImplementation(async (_id, input) => detail({ clinical_notes: String(input.clinical_notes ?? '').trim() || null }));
+    renderWithRoutes();
+    const box = await screen.findByLabelText(/Clinical notes/);
+    fireEvent.change(box, { target: { value: 'Needs a crown \n' } });
+    await user.click(screen.getByRole('button', { name: 'Save notes' }));
+    await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(1));
+    expect(box).toHaveValue('Needs a crown \n'); // what the person typed stays in the box
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByText('visits page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Unsaved notes' })).toBeNull();
+  });
+
+  it('still asks when the typed text differs from the saved text beyond its edges, and not for edge whitespace alone', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ clinical_notes: 'Saved note' }));
+    renderWithRoutes();
+    const box = await screen.findByLabelText(/Clinical notes/);
+    fireEvent.change(box, { target: { value: 'Saved note\n\n  ' } }); // only trailing whitespace added: nothing would change on the server
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByText('visits page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Unsaved notes' })).toBeNull();
+  });
+
+  it('asks again when real text is added after the trailing whitespace', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ clinical_notes: 'Saved note' }));
+    renderWithRoutes();
+    const box = await screen.findByLabelText(/Clinical notes/);
+    fireEvent.change(box, { target: { value: 'Saved note \n more' } });
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByRole('dialog', { name: 'Unsaved notes' })).toBeInTheDocument();
+  });
+
   it('keeps unsaved notes when the language changes (B009-1)', async () => {
     const user = userEvent.setup();
     renderEncounter();
@@ -984,6 +1027,36 @@ describe('<Encounter>', () => {
       await user.type(within(procDialog).getByLabelText(/^Unit price/), '100');
       await user.click(within(procDialog).getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(done('procedures')).toBe(true));
+    });
+
+    // Audit CLN-04 (MVP v1.61.1 §9 rule 29): a save refused as stale says so, keeps the typed text and offers a reload that shows the other save.
+    it('a notes save refused as stale keeps the typed text; Reload the visit shows what the other person saved and the next save names the new version', async () => {
+      const user = userEvent.setup();
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:00:00.000Z', chief_complaint: null }));
+      vi.mocked(encountersApi.update)
+        .mockRejectedValueOnce(makeApiError(409, 'This record was changed by someone else', {}, { code: 'stale_write' }))
+        .mockResolvedValueOnce(detail({ updated_at: '2026-10-04T09:10:00.000Z', chief_complaint: 'My complaint', clinical_notes: 'Their note' }));
+      renderEncounter();
+      await screen.findByText('Visit ENC-00001');
+
+      const field = document.querySelector('textarea[name="chief_complaint"]') as HTMLTextAreaElement;
+      await user.type(field, 'My complaint');
+      await user.click(screen.getByRole('button', { name: 'Save notes' }));
+      expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ expected_updated_at: '2026-10-04T09:00:00.000Z' }));
+      const notice = await screen.findByTestId('stale-visit-notice');
+      expect(notice).toHaveTextContent('This visit was changed by someone else');
+      expect(field).toHaveValue('My complaint');
+
+      vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: '2026-10-04T09:05:00.000Z', chief_complaint: null, clinical_notes: 'Their note' }));
+      await user.click(within(notice).getByRole('button', { name: 'Reload the visit' }));
+      const latest = await screen.findByTestId('stale-visit-latest');
+      expect(latest).toHaveTextContent('Their note');
+      expect(document.querySelector('textarea[name="chief_complaint"]')).toHaveValue('My complaint');
+
+      await user.click(screen.getByRole('button', { name: 'Save notes' }));
+      await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(2));
+      expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ expected_updated_at: '2026-10-04T09:05:00.000Z', chief_complaint: 'My complaint' }));
+      await waitFor(() => expect(screen.queryByTestId('stale-visit-latest')).toBeNull());
     });
 
     it('clears the Diagnosis tick when the last diagnosis is removed', async () => {

@@ -3,6 +3,7 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { bearer } from '../setup/auth';
+import { toothInBothNotations } from '../../src/shared/teeth';
 import { saveTooth, seedPerioContext, startExam, type PerioContext } from './fixtures';
 
 /** 019 US1 (FR-003, FR-004, FR-006, P3, P4, R4): saving one tooth and its sites. */
@@ -41,7 +42,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
       probing_depth: 4, gingival_margin: 1, bleeding: true, suppuration: false, attachment_level: 5,
       plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: 1,
     });
-    expect(tooth.sites.b).toMatchObject({ probing_depth: 3, gingival_margin: null, bleeding: false, attachment_level: null });
+    expect(tooth.sites.b).toMatchObject({ probing_depth: 3, gingival_margin: null, bleeding: null, attachment_level: null }) // CLN-05 (D12): not entered = not recorded;
     expect(tooth.sites.db).toBeUndefined();
 
     const second = await saveTooth(app, ctx.doctorToken, examId, 3, {
@@ -90,7 +91,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
     it('refuses furcation.l on an upper molar', async () => {
       const res = await saveTooth(app, ctx.doctorToken, examId, 3, { furcation: { l: 1 } });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Tooth 3 has no l furcation entrance');
+      expect(res.body.message).toBe(`Tooth ${toothInBothNotations(3)} has no l furcation entrance`);
     });
 
     it('refuses furcation.m on a lower molar and any furcation on tooth 8', async () => {
@@ -108,7 +109,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
       await prisma.perioToothReading.updateMany({ where: { perio_exam_id: examId, tooth_number: 30 }, data: { implant: true } });
       const res = await saveTooth(app, ctx.doctorToken, examId, 30, { furcation: { b: 1 } });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Tooth 30 has no b furcation entrance');
+      expect(res.body.message).toBe(`Tooth ${toothInBothNotations(30)} has no b furcation entrance`);
       expect((await saveTooth(app, ctx.doctorToken, examId, 30, { sites: { mb: { probing_depth: 3 } } })).status).toBe(200);
     });
   });
@@ -150,7 +151,7 @@ describe('PUT /perio-exams/:id/teeth/:toothNumber', () => {
     expect(first.changes).toEqual({
       mobility: { before: null, after: 1 },
       'sites.mb.probing_depth': { before: null, after: 4 },
-      'sites.mb.bleeding': { before: false, after: true },
+      'sites.mb.bleeding': { before: null, after: true },
     });
 
     await saveTooth(app, ctx.doctorToken, examId, 3, { sites: { mb: { probing_depth: 6 } } });

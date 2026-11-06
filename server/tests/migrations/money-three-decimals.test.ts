@@ -23,6 +23,8 @@ const NOT_CLINIC_MONEY: Record<string, string> = {
   'plans.price_monthly': '12,2', 'plans.price_yearly': '12,2',
   'platform_credit_notes.subtotal': '12,2', 'platform_credit_notes.total': '12,2', 'platform_credit_notes.vat_amount': '12,2',
   'platform_invoice_lines.amount': '12,2', 'platform_invoice_lines.quantity': '10,4', 'platform_invoice_lines.unit_amount': '12,2',
+  // 063: a clinic e-invoice document is in SAR only (ZATCA documents are), two decimals like the signed XML's amounts.
+  'einvoice_documents.total': '13,2', 'einvoice_documents.vat_total': '13,2',
   'platform_invoices.amount_paid': '12,2', 'platform_invoices.subtotal': '12,2', 'platform_invoices.total': '12,2',
   'platform_invoices.vat_amount': '12,2', 'platform_invoices.vat_rate': '5,2',
   'platform_payments.amount': '12,2', 'platform_payments.refunded_amount': '12,2',
@@ -43,9 +45,12 @@ describe('migration money_three_decimals: clinic money columns carry three decim
   });
   afterAll(disconnectDb);
 
-  it('widens the 42 clinic money columns to numeric(13,3)', () => {
+  it('widens the 45 clinic money columns to numeric(13,3)', () => {
     const widened = columns.filter((c) => c.size === '13,3').map((c) => c.name);
-    expect(widened).toHaveLength(42);
+    // 054 (owner review 2026-10-31): follow_up_entitlements.fee_snapshot is the 43rd clinic money column - the consultation fee of the arrival's day.
+    // 057 (MVP v1.57): plan_agreements.agreed_total is the 44th - the agreed price of a fixed plan.
+    // 058 (MVP v1.58): additional_cost_requests.proposed_amount is the 45th.
+    expect(widened).toHaveLength(45);
     expect(widened).toEqual(expect.arrayContaining([
       'organizations.default_new_consultation_fee', 'users.new_consultation_fee', 'services.default_price', 'procedures.total_price',
       'treatment_plans.total_final', 'planned_procedures.final_price', 'invoices.patient_balance', 'invoice_items.patient_tax',

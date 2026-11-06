@@ -4,6 +4,7 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import * as dentalApi from '../../api/dental';
 import * as treatmentPlansApi from '../../api/treatment-plans';
+import * as costsApi from '../../api/additional-costs';
 import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -24,10 +25,8 @@ import { useEntitlements } from '../../hooks/useEntitlements';
 import DermSettingsSection from '../derm/DermSettingsSection';
 import { useCurrency } from '../../hooks/useCurrency';
 import { plainAmount } from '../../utils/currencyUnits';
+import { formatMoney } from '../../utils/money';
 import { DiagnosisPicker, autoPickDiagnosis } from './DiagnosisPicker';
-
-/** The server's warning key when the cancelled procedure sits on an issued invoice (022 R8). */
-const CREDIT_NOTE_SUGGESTED = 'billing.credit_note_suggested';
 
 const isSpanning = (kind: string) => (COVERED_TEETH_KINDS as readonly string[]).includes(kind);
 const takesPin = (kind: string) => (PARAPULPAL_PIN_KINDS as readonly string[]).includes(kind);
@@ -47,8 +46,6 @@ export interface ProcedureDialogProps {
   initialPlannedItem?: treatmentPlansApi.PlannedProcedureView | null;
   /** 015 R13 (S010-3): a new procedure started with *Treat* on a condition — tooth, surfaces, kind and resolved conditions filled in. */
   initialTooth?: InitialTooth | null;
-  /** 022 US7 (§21 Billing 5): the cancelled procedure is on an issued invoice — the user chose *Create credit note*. */
-  onCreateCreditNote?: (procedureId: string) => void;
   /** 051 (MVP v1.49 §9 rule 26): this visit's findings — its diagnoses are offered for *For diagnosis* first. */
   diagnoses?: encountersApi.Diagnosis[];
   /** 051: the patient's diagnoses of other visits the reader may link (the visit detail's `earlier_diagnoses`). */
@@ -66,10 +63,10 @@ const NO_EARLIER: encountersApi.EarlierDiagnosis[] = [];
 
 /** Spec §9 rule 6: pick a service to snapshot name/price (overridable) or go fully custom. */
 export function ProcedureDialog({
-  open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth, onCreateCreditNote,
+  open, encounterId, patientId, patientDateOfBirth, procedure, onClose, onSaved, initialPlannedItem, initialTooth,
   diagnoses = NO_DIAGNOSES, earlierDiagnoses = NO_EARLIER, diagnosisRequired = false, onDiagnosisAdded, onOpenDiagnosis,
 }: ProcedureDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const units = useCurrency();
   const { can } = usePermissions();
   const { hasModule } = useEntitlements();
@@ -102,6 +99,9 @@ export function ProcedureDialog({
   // 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — pre-picked until the user chooses one themselves.
   const [diagnosisId, setDiagnosisId] = useState('');
   const [diagnosisTouched, setDiagnosisTouched] = useState(false);
+  // 058 (MVP v1.58 US4): emergency work recorded before its additional cost is approved - the patient's requests still pending.
+  const [costRequestId, setCostRequestId] = useState('');
+  const [pendingCosts, setPendingCosts] = useState<costsApi.AdditionalCost[]>([]);
   const visitDiagnoses = useMemo(() => diagnoses.filter((d) => d.kind === 'diagnosis'), [diagnoses]);
   // FR-038: free-text material recorded before 021 on another kind — shown as recorded and kept.
   const legacyMaterial = procedure?.dental && procedure.dental.kind !== 'other' ? (procedure.dental.material ?? '') : '';
@@ -170,8 +170,28 @@ export function ProcedureDialog({
     setPlannedProcedureId(procedure?.planned_procedure_id ?? (initialPlannedItem?.id ?? ''));
     setDiagnosisId(procedure?.diagnosis_id ?? '');
     setDiagnosisTouched(!!procedure);
+    setCostRequestId(procedure?.additional_cost_request_id ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [procedure, open, resetKey]);
+
+  // 058: a new procedure may name a pending additional cost of this patient (the doctor who asked, an Owner); nothing is shown without one.
+  useEffect(() => {
+    if (!open || procedure || !can('additional_costs', 'request')) {
+      setPendingCosts([]);
+      return;
+    }
+    let live = true;
+    void Promise.all([
+      costsApi.queue({ patient_id: patientId, status: 'pending_patient_consent', take: 50 }),
+      costsApi.queue({ patient_id: patientId, status: 'pending_financial_approval', take: 50 }),
+    ])
+      .then(([consent, finance]) => live && setPendingCosts([...consent.items, ...finance.items]))
+      .catch(() => live && setPendingCosts([]));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, patientId, procedure?.id]);
 
   const plannedItemOptions = useMemo(() => {
     const opts = [{ value: '', label: t('encounter.procedure.from_plan_none') }];
@@ -371,6 +391,8 @@ export function ProcedureDialog({
         ...(first && canLinkPlan && plannedProcedureId !== initialPlannedProcedureId
           ? { planned_procedure_id: plannedProcedureId || null }
           : {}),
+        // 058: the work of an additional cost is one unit; it names the request on the first procedure only (the server allows one).
+        ...(first && !procedure && costRequestId ? { additional_cost_request_id: costRequestId } : {}),
         ...(hasDental
           ? {
               dental: {
@@ -394,7 +416,9 @@ export function ProcedureDialog({
     try {
       for (const tooth of targets) {
         const input = inputFor(tooth, done === 0);
-        const saved = procedure ? await encountersApi.updateProcedure(procedure.id, input) : await encountersApi.addProcedure(encounterId, input);
+        const saved = procedure
+          ? await encountersApi.updateProcedure(procedure.id, { ...input, ...(procedure.updated_at ? { expected_updated_at: procedure.updated_at } : {}) })
+          : await encountersApi.addProcedure(encounterId, input);
         for (const key of saved.warnings ?? []) if (!warnings.includes(key)) warnings.push(key);
         done += 1;
         last = saved;
@@ -437,7 +461,7 @@ export function ProcedureDialog({
     form.reset();
     try {
       // Status only: the server keeps the stored dental fields and reverts linked plan/chart work (§10 rule 5, §11 rule 15).
-      const saved = await encountersApi.updateProcedure(procedure.id, { status: 'cancelled' });
+      const saved = await encountersApi.updateProcedure(procedure.id, { status: 'cancelled', ...(procedure.updated_at ? { expected_updated_at: procedure.updated_at } : {}) });
       if (saved.warnings && saved.warnings.length > 0) {
         setConfirmingCancel(false);
         setSavedWithWarnings({ saved, again: false });
@@ -454,9 +478,6 @@ export function ProcedureDialog({
 
   const canCancel = !!procedure && procedure.status !== 'cancelled';
   const warnedKeys = savedWithWarnings?.saved.warnings ?? [];
-  // 022 US7: the cancelled procedure is billed on an issued invoice; only Invoices Update may credit it.
-  const creditSuggested = warnedKeys.includes(CREDIT_NOTE_SUGGESTED);
-  const mayCredit = can('invoices', 'update') && !!onCreateCreditNote;
 
   return (
     <Modal
@@ -467,18 +488,6 @@ export function ProcedureDialog({
       footer={
         picking ? undefined : savedWithWarnings ? (
           <>
-            {creditSuggested && mayCredit && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  const id = savedWithWarnings.saved.id;
-                  finishWarnedSave();
-                  onCreateCreditNote?.(id);
-                }}
-              >
-                {t('creditNote.create_prompt')}
-              </Button>
-            )}
             <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
           </>
         ) : confirmingCancel ? (
@@ -533,7 +542,6 @@ export function ProcedureDialog({
         {savedWithWarnings && (
           <div data-testid="procedure-warnings">
             <Alert variant="warning">{warnedKeys.map((key) => t(key.startsWith('billing.') ? warningKey(key) : key)).join(' ')}</Alert>
-            {creditSuggested && !mayCredit && <Alert variant="info" className="mt-ds-2">{t('creditNote.ask_accounts')}</Alert>}
           </div>
         )}
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
@@ -583,6 +591,19 @@ export function ProcedureDialog({
           onAdded={(diagnosis) => onDiagnosisAdded?.(diagnosis)}
           onOpenDiagnosis={onOpenDiagnosis}
         />
+        {pendingCosts.length > 0 && (
+          <Select
+            name="additional_cost_request_id"
+            label={t('additionalCosts.link_label')}
+            value={costRequestId}
+            error={form.fieldErrors.additional_cost_request_id}
+            onChange={(e) => {
+              setCostRequestId(e.target.value);
+              form.clearField('additional_cost_request_id');
+            }}
+            options={[{ value: '', label: t('additionalCosts.link_none') }, ...pendingCosts.map((c) => ({ value: c.id, label: `${c.description || t(`additionalCosts.kind.${c.kind}`)} - ${formatMoney(c.proposed_amount, c.currency, i18n.language)}` }))]}
+          />
+        )}
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />

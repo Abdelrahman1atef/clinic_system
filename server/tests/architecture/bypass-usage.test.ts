@@ -1,55 +1,20 @@
 import fs from 'fs';
-import path from 'path';
+import { isAllowed, relative, sourceFiles, specifiersOf, srcDir } from './bypass-allowlist';
 
 /**
  * 028 US1 (research R1, constitution 1.4.0): the bypass client (`config/db-bypass`, `shared/bypass`) skips row-level
  * security, so only an allow-list of callers may import it — platform realm, usage, provisioning and sign-in look-ups,
  * webhook routing, job fan-out, the queues' owner look-ups, and scripts / CLIs. A new importer fails here and must be
  * reviewed. A second rule forbids the array form of `$transaction` (its statements could not carry the organisation).
+ * C1-09: the first rule also catches a dynamic `import()` or a `require()` of the client; who reaches it THROUGH an
+ * allow-listed file is `bypass-transitive.test.ts`. The allow-list itself is `bypass-allowlist.ts`.
  */
-const srcDir = path.resolve(__dirname, '../../src');
-
-const ALLOWED: RegExp[] = [
-  /^modules\/platform-[^/]+\//,
-  /^modules\/usage\//,
-  /^modules\/lead\//,
-  /^modules\/specialty\//,
-  /^modules\/plan\//,
-  /^modules\/announcement\//,
-  /^modules\/feature-flag\//,
-  /^modules\/entitlement\//,
-  /^modules\/trial\//,
-  /^modules\/support-session\//,
-  /^modules\/limit\//,
-  /^modules\/auth\/auth\.repository\.ts$/,
-  // 035 (research R3/R13): a person's sign-in spans clinics and is read before any clinic is known.
-  /^modules\/identity\/identity\.repository\.ts$/,
-  // The development-only quick sign-in looks accounts up before any clinic is known, as the typed sign-in does.
-  /^modules\/dev\/dev\.repository\.ts$/,
-  /^modules\/channel\/channel\.repository\.ts$/,
-  // 032: a gateway callback finds its payment's clinic before it can act as that clinic.
-  /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
-  /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
-  /^shared\/(jobs|bypass)\.ts$/,
-  /^config\//,
-  /^cli\//,
-  /^server\.ts$/,
-];
-
-const sourceFiles = (dir: string): string[] =>
-  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name);
-    return entry.isDirectory() ? sourceFiles(full) : entry.name.endsWith('.ts') ? [full] : [];
-  });
-
-const relative = (file: string): string => path.relative(srcDir, file).split(path.sep).join('/');
-
 describe('bypass client usage (constitution 1.4.0)', () => {
-  it('is imported only from the allow-list', () => {
+  it('is imported only from the allow-list (static import, dynamic import() and require)', () => {
     const offenders = sourceFiles(srcDir)
-      .filter((file) => /from\s+['"][^'"]*(config\/db-bypass|shared\/bypass)['"]/.test(fs.readFileSync(file, 'utf8')))
+      .filter((file) => specifiersOf(fs.readFileSync(file, 'utf8')).some(({ specifier }) => /(^|\/)(config\/db-bypass|shared\/bypass)$/.test(specifier)))
       .map(relative)
-      .filter((file) => !ALLOWED.some((rule) => rule.test(file)));
+      .filter((file) => !isAllowed(file));
     expect(offenders).toEqual([]);
   });
 

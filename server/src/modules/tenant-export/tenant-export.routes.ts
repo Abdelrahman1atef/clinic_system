@@ -12,7 +12,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
  * the clinic is suspended or cancelled (config/tenant-status.ts); writes are recorded by the export service.
  */
 const router = Router({ caseSensitive: true });
-router.get('/download/:token', validateToken, validateRequest, controller.download);
+router.get('/download', validateToken, validateRequest, controller.download);
 router.use(authenticate);
 router.get('/', requirePermission('tenant_data', 'export'), controller.list);
 router.post('/', requirePermission('tenant_data', 'export'), controller.request);

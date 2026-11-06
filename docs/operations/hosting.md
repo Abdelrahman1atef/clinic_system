@@ -60,6 +60,46 @@ sub-processors — list them in the DPA (owner items L-1, P-4).
 
 ## 3. Providers and prices
 
+### 3.0 Re-check 2026-11-01 (supersedes the older figures in 3.1 where they differ)
+
+USD per month, 730 h, on demand. *(est.)* = worked out from unit prices. Re-check in the calculator before buying.
+
+| Provider · Saudi region | VM 2 vCPU / 4 GB | VM 4 vCPU / 8 GB | Managed PostgreSQL | Managed Redis | Object storage | Egress | Notes |
+|---|---|---|---|---|---|---|---|
+| **Oracle** · Jeddah `me-jeddah-1` (GA 2020) + Riyadh `me-riyadh-1` (GA July 2024, center3) | E5.Flex 1 OCPU / 4 GB **$27.74** + 100 GB disk $4.25 [R1] | E5.Flex 2 OCPU / 8 GB **$55.48** + 160 GB disk $6.80 [R1] | OCI PostgreSQL: $0.098 per OCPU-hour on top of compute, plus $0.072/GB storage; minimum 1 OCPU / 16 GB ≈ $120 *(est.)*; Jeddah confirmed, Riyadh not [R1][R2] | OCI Cache $0.0194 per GB-hour, ≈ $28 for 2 GB *(est.)* [R1] | $0.0255/GB, S3-compatible [R1] | first 10 TB free, then $0.05/GB [R1] | Still the cheapest, and the only provider with two Saudi regions |
+| **Google** · Dammam `me-central2` | e2-medium **$39.13** + pd-balanced $0.16/GB [R3] | e2-custom-4-8192 ≈ $129 *(est.)*; e2-standard-4 (4/16) $156.54 [R3] | Cloud SQL Enterprise 1 vCPU $79, 2 vCPU $158, compute only; HA ≈ 2× [R4] | Memorystore for Valkey listed; price not confirmed [R5] | $0.03/GB | not confirmed | Saudi buyers purchase through CNTXT [R6] |
+| **Alibaba / sccc by stc** · Riyadh `me-central-1` | ecs.c6.large $76.21; burstable $40.30 [R7] | ecs.c6.xlarge $152.42 [R7] | RDS PostgreSQL listed; price not confirmed | listed | OSS listed | not confirmed | SAR billing; no public price list; SAR 1,000–5,000 sign-up credit [R8] |
+| **Huawei** · Riyadh `me-east-1` (2023, 3 zones) | ≈ 52.77/month, currency not shown [R9] | ≈ 105.54/month, currency not shown [R9] | RDS PostgreSQL; the docs say the admin can set `bypassrls` [R10] | not confirmed | not confirmed | not confirmed | Ask for a quote |
+| **AWS** Saudi Arabia | not open; target December 2026 [R11] | | | | | | |
+| **Azure** Saudi Arabia East | not open on 1 Nov; target November 2026 [R12] | | | | | | |
+
+**Managed PostgreSQL and our bypass role.** On PostgreSQL 15 only a superuser may create a `BYPASSRLS` role [R13]; on 16+ only a
+superuser or a role that already holds `BYPASSRLS` [R14].
+- AWS RDS: the master user lacks `BYPASSRLS` [R15].
+- Google Cloud SQL: the admin is never a superuser [R16].
+- Oracle: undocumented. Huawei: documents that it works. Azure: works only on 16+.
+- **Package D3 P1** (`docs/audits/2026-10-25-production-readiness/18-d3-portable-deployment.md`) replaces the attribute with a
+  permissive `rls_bypass` policy for a group role, which removes this blocker on every provider.
+- Until then, the pilot runs PostgreSQL in compose (a real superuser), as in §1.
+
+Sources for 3.0:
+- [R1] Oracle price list API, updated 8 Oct 2026: https://apexapps.oracle.com/pls/apex/cetools/api/v1/products/?currencyCode=USD
+- [R2] https://docs.oracle.com/en-us/iaas/Content/postgresql/supported-shapes.htm
+- [R3] https://gcloud-compute.com/me-central2.html
+- [R4] https://www.bytebase.com/dbcost/cloudsql/instance/db-standard-2/
+- [R5] https://docs.cloud.google.com/memorystore/docs/valkey/locations
+- [R6] https://docs.cloud.google.com/docs/dammam-region-access
+- [R7] https://sparecores.com/server_prices?vendor=alicloud&regions=me-central-1&allocation=ondemand
+- [R8] https://sccc.sa
+- [R9] Huawei price calculator, `me-east-1`
+- [R10] https://support.huaweicloud.com/intl/en-us/usermanual-rds-pg/rds_09_0068.html
+- [R11] https://www.aboutamazon.com/news/aws/aws-cloud-region-saudi-arabia
+- [R12] https://news.microsoft.com/source/emea/2026/02/microsoft-confirms-saudi-arabia-datacenter-region-available-for-customers-to-run-cloud-workloads-from-q4-2026/
+- [R13] https://www.postgresql.org/docs/15/sql-createrole.html
+- [R14] https://www.postgresql.org/docs/16/sql-createrole.html
+- [R15] https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Appendix.PostgreSQL.CommonDBATasks.Roles.rds_superuser.html
+- [R16] https://docs.cloud.google.com/sql/docs/postgres/users
+
 ### 3.1 Unit prices (USD, on demand)
 
 | Provider · region | Status 2026-10-28 | VM, about 4 vCPU / 16 GB | Managed PostgreSQL | Storage | Notes |
@@ -194,12 +234,11 @@ Budget one to two working days, plus counsel and DNS time.
 
 One afternoon on a trial instance. Move only when every item passes.
 
-1. **The bypass role**: `psql "$DATABASE_MIGRATION_URL" -v app_password="'…'" -v bypass_password="'…'" -f
-   server/prisma/roles.sql` (as in `deployment.md` §4b) must create `clinic_bypass` with `BYPASSRLS`. PostgreSQL lets only a superuser — or, from version 16, a role that
-   holds `BYPASSRLS` itself — do this [35], and managed services give no superuser. Azure documents it working on 16+
-   and not on 15 or earlier [34]; the RDS and Cloud SQL pages we read do not say [35]. If it fails: another provider,
-   self-managed Postgres on a VM, or a migration letting `clinic_bypass` through the policies by name (**code change**
-   and a security review).
+1. **The bypass role** *(built, D3 P1 - no `BYPASSRLS` needed)*: the owner needs only `CREATEROLE` and `CREATEDB`.
+   `node dist/cli/db-roles.js` (or `roles.sql`) creates the NOLOGIN group role `clinic_rls_bypass`, makes `clinic_bypass` and
+   the owner members, and the migration gives every row-level-security table one permissive `rls_bypass` policy for the
+   group; `clinic_app` is never a member. A non-superuser owner never names `SUPERUSER` / `BYPASSRLS` (PostgreSQL
+   refuses it), so the same script runs on RDS, Cloud SQL, Azure and a self-managed server. Check: `rls-check` exits 0.
 2. **Version**: the app runs on PostgreSQL 15. The backup image ships `postgresql16-client` (fine for 15 and 16); a 17+
    server needs that client bumped in `deploy/backup/Dockerfile` (**small change**).
 3. **Migrations and isolation**: the `migrate` job (`db-roles` → `prisma migrate deploy` → `db-roles`) succeeds as the
@@ -207,15 +246,95 @@ One afternoon on a trial instance. Move only when every item passes.
 4. **Backup and restore**: `backup.sh` dumps (it uses `pg_dump --snapshot`); `restore.sh` into a fresh instance ends
    with `verify-restore: OK`.
 5. **TLS**: add `sslmode=require` to the three database URLs (the backup scripts keep it).
-6. **Redis**: `maxmemory-policy noeviction` and persistence on — BullMQ needs both [36]. The app has **no Redis TLS or
-   user-name option** (`server/src/config/redis.ts`, `server/src/shared/queue.ts`): keep Redis on the private
-   network with a password, or add those options (**code change**) for a provider that forces them.
+6. **Redis** *(built, D3 P2)*: `REDIS_URL=rediss://user:password@host:6379/0` (or `REDIS_HOST` / `PORT` / `PASSWORD` /
+   `REDIS_USERNAME` / `REDIS_TLS=true`, and `REDIS_TLS_CA_FILE` for a private CA). Set `maxmemory-policy noeviction` and
+   persistence on — BullMQ needs both [36]; the API logs a warning at start-up when the policy evicts.
 7. **Object storage**: one upload, one download and `storage-copy --dry-run`. The AWS SDK in the lockfile (3.1148)
    sends checksums some S3-compatible services refuse; if uploads fail, set `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED`
    and `AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED` in `deploy/.env` [37] (no code change). Leave
-   `S3_SERVER_SIDE_ENCRYPTION` empty if the header is refused and rely on the bucket's own encryption at rest.
+   `S3_SERVER_SIDE_ENCRYPTION` empty if the header is refused and rely on the bucket's own encryption at rest: `AES256` for a managed
+   S3 store (AWS, OCI), empty for the bundled `local-s3` MinIO (no KMS key - "Server side encryption specified but KMS is not configured")
+   with the VM's disk encryption in its place. `/health/ready` writes and deletes a tiny probe object with the setting, so a refusal shows
+   at the first deploy (the API stays not ready) instead of in every upload. With
+   `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` both empty the SDK's default credential chain applies (an instance, task
+   or workload identity) — *built, D3 P8*.
+
+### 5.5 Three recipes (D3 P9)
+
+Every recipe uses the same three images — `<IMAGE_REGISTRY>/clinic-api`, `clinic-web`, `clinic-backup`, tag = the release
+revision — and the same configuration file (`deploy/env.production.example`: runtime, compose-only and build-only
+sections). Build and publish them once, from any machine with Docker, to any registry:
+
+```sh
+set -a; . deploy/.env; set +a            # PUBLIC_* build settings, IMAGE_REGISTRY
+deploy/scripts/build-images.sh <tag> --push   # api, web, backup; `docker login` first
+```
+
+(CI publishes the same three to GHCR on every green `master`.) A deploy needs no git checkout: only `deploy/` (compose
+files, scripts, `.env`) and registry access.
+
+#### A. One VPS, everything in Compose (the pilot)
+
+1. Docker + the compose plugin; DNS `A` records for the app, console and public hosts (`APP_ADDRESS`, `ADMIN_ADDRESS`,
+   `PUBLIC_SITE_ADDRESS`) to the VPS; ports 80, 443 and 8443 open.
+2. `cp deploy/env.production.example deploy/.env`; fill the runtime section, `IMAGE_REGISTRY`, the hosts; leave
+   `EDGE_MODE=caddy` (Caddy gets its own certificates; set `TLS_ASK_TOKEN`).
+3. `COMPOSE_PROFILES=local-services deploy/scripts/deploy.sh <tag> --first-deploy` — bundled Postgres and Redis (it starts them
+   first); `--first-deploy` is a flag of this one run (never a setting): an empty database has nothing to back up, the script refuses the flag
+   when the database already has migrations, and every later deploy omits it. It pulls the images, takes a backup, applies the migrations, starts the API and waits for `/health/ready`, and starts the previous release again when
+   it does not become healthy.
+4. First clinic: `docs/operations/first-day-setup.md`. Backups: the `backup` service (crond in the image, hourly and 02:00
+   `--daily`) to `BACKUP_REMOTE`.
+
+#### B. A VPS plus managed PostgreSQL, Redis and object storage
+
+1. Same VPS and DNS; no `local-services` profile. Point the runtime section at the managed services:
+   - `DATABASE_URL`, `DATABASE_BYPASS_URL`, `DATABASE_MIGRATION_URL` with `?sslmode=require` (owner role: `CREATEROLE`,
+     `CREATEDB`; no superuser needed);
+   - `REDIS_URL=rediss://…` (+ `REDIS_TLS_CA_FILE` for a private CA), `maxmemory-policy noeviction`;
+   - `STORAGE_DRIVER=s3` with the endpoint, region and bucket — keys, or none on a provider with workload identity;
+     `AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED` if the store refuses the SDK's checksums.
+2. `deploy/scripts/deploy.sh <tag> --first-deploy` for the first release (an empty managed database has nothing to back up; refused when
+   it already has migrations), then `deploy/scripts/deploy.sh <tag>` for every later one; afterwards `docker compose … run --rm api node dist/cli/rls-check.js` must exit 0.
+3. Backups: `backup.sh` dumps through the bypass role (`pg_dump --enable-row-security`); a restore runs `db-roles` first
+   (`docs/operations/backup-restore.md`).
+
+#### C. A generic container platform (ECS, Cloud Run, Nomad, Kubernetes, …)
+
+| Piece | How |
+|---|---|
+| `migrate` | A pre-deploy / release job from the `clinic-api` image: `sh -c "node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js"`, env = runtime section. The release stops when it fails. |
+| `api` | Service from `clinic-api`, `PROCESS_ROLE=api`, port 5000. Liveness `GET /health`, readiness `GET /health/ready`, stop grace ≥ 30 s. Any number of replicas. |
+| `worker` | Service from the same image, `PROCESS_ROLE=worker`, `WORKER_HEALTH_PORT=5001` (probe `GET /health`). Run the workers in ONE place — dedicated `worker` processes, never alongside `PROCESS_ROLE=all`; replicas of the worker are safe (the schedulers are idempotent). |
+| `web` | `clinic-web` with `EDGE_MODE=proxy`: plain HTTP on 80 behind the platform's load balancer or ingress, which ends TLS. Set `TRUSTED_PROXY_CIDRS` to the balancer's address range and `TRUST_PROXY` to the number of proxies in front of the API (balancer + this Caddy = 2), so rate limits, audit rows and `PLATFORM_ALLOWED_IPS` see the real client. Or skip `web` and serve the static builds from the platform's own static hosting and route `/api` to `api`. |
+| `backup` | Two scheduled jobs from `clinic-backup`: `0 * * * *` `/backup.sh` and `0 2 * * *` `/backup.sh --daily`; env = `DATABASE_BYPASS_URL`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, the rclone remote's settings, `BACKUP_HEARTBEAT_URL`. |
+| Logs | Stdout JSON (`docs/operations/logging.md`); the platform's collector reads them. |
+
+**Clinic custom domains behind a balancer (`EDGE_MODE=proxy`).** There is no on-demand certificate in this mode — Caddy never sees
+TLS. A clinic's own domain is certified where TLS ends: a provider-managed certificate for that host (ACM, Google-managed
+certificates, …) or Cloudflare for SaaS custom hostnames pointing at the app host; the request then reaches Caddy as an
+ordinary `Host` header, and the API's domain check (`/api/v1/domains`, the `_clinic-verify` TXT record) still decides which
+clinic it belongs to. `<slug>.<APP_BASE_DOMAIN>` addresses need one wildcard certificate on the balancer.
+
+Kubernetes manifests are written only when the owner picks a provider that needs them.
 
 ### 5.4 Code changes, in one list
+
+*2026-11-02:* P1–P8 of that package are built (the bypass policy, Redis URL / TLS / user name, `PROCESS_ROLE`, `EDGE_MODE`, one web
+image, `IMAGE_REGISTRY` and `build-images.sh`, backups as a job, the configuration sections and probes); §5.5 holds the recipes.
+
+*2026-11-01:* the owner approved building the portability changes now, as package D3
+(`docs/audits/2026-10-25-production-readiness/18-d3-portable-deployment.md`). It covers:
+- the bypass policy;
+- Redis URL, TLS and user name;
+- the worker split (`PROCESS_ROLE`);
+- an edge mode for load balancers and Cloudflare;
+- one web image for every environment;
+- any image registry;
+- backups as a job;
+- three tested recipes.
+
+The list below is kept for its reasons.
 
 Needed only when the step in §5.2 arrives: the worker split; a read-replica connection for reports; Redis TLS and
 user name (if the provider forces them); a different bypass mechanism (only if no provider allows `BYPASSRLS`);

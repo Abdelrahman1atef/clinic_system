@@ -5,12 +5,14 @@ import { HandCoins, Inbox, Printer } from 'lucide-react';
 import * as billingApi from '../api/billing';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
 import { formatMoney } from '../utils/money';
 import { useFormatTime } from '../utils/time';
 import { clockTime } from '../components/reports/format';
 import { loadOrganizationHeader, printPdf } from '../components/billing/reportHeaders';
 import { invoicePath, personName } from '../components/billing/status';
+import { LatestCashCounts } from '../components/billing/LatestCashCounts';
 import {
   Alert, Badge, Button, Card, FilterBar, FilterBarItem, Input, PageHeader, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
@@ -38,6 +40,7 @@ const validId = (value: string | null): string | null =>
 export default function MyCollections() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
+  const { can } = usePermissions();
   const formatTime = useFormatTime();
   const [params] = useSearchParams();
   const receivedBy = validId(params.get('received_by'));
@@ -153,6 +156,9 @@ export default function MyCollections() {
               <StatCard label={t('collections.net')} value={money(data.net)} />
               <StatCard label={t('collections.cash_to_hand_over')} value={money(data.cash_to_hand_over)} iconVariant="green" icon={<HandCoins />} />
             </StatsGrid>
+
+            {/* v1.63.13 (§12 rule 47): the person's latest cash counts - a shortage is never hidden from them. */}
+            {can('cash_counts', 'read') && <LatestCashCounts cashierId={data.cashier.id} currency={currency} />}
 
             <Card title={t('collections.by_method')} className="mb-ds-4">
               <Table>

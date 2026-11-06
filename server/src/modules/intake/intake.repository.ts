@@ -51,6 +51,12 @@ export const create = async (data: Prisma.VisitIntakeUncheckedCreateInput): Prom
 export const update = (id: string, data: Prisma.VisitIntakeUncheckedUpdateInput) =>
   prisma.visitIntake.update({ where: { id }, data, include: INTAKE_INCLUDE });
 
+/** Audit CLN-04: the replace only when the row is still at the version the writer read; `null` when someone saved first. */
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.VisitIntakeUncheckedUpdateInput) => {
+  const claimed = await prisma.visitIntake.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.VisitIntakeUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.visitIntake.findUniqueOrThrow({ where: { id }, include: INTAKE_INCLUDE }) : null;
+};
+
 // ---- lookups the save rules need ----------------------------------------------------------------------------
 
 export const findPatientStatus = (id: string) => prisma.patient.findUnique({ where: { id }, select: { status: true } });

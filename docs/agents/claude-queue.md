@@ -22,26 +22,9 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Open
 
-### [ ] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy)
-- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
-  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
-- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
-  other session for implementation to save quota").
-- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
-- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
-
-### [ ] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54)
-- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
-- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
-- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
-- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
-- **Where it stopped:** no code.
-- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
-  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
-  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
-- **Commands it could not run:** none yet.
-
-### [ ] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order
+### [x] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order — done: 056 be6bf790, 057 6088698d, 058 a8e94685
+- **Progress 2026-11-01:** 056 merged in be6bf790, 057 merged in 6088698d. **058 is still open** (phase 2 of the finish plan,
+  after package A). Tick this entry when 058 merges.
 - **Asked by the owner (verbatim):** "All recommended — with one clarification on #8" + the decisions table #1–#12 (quoted in
   each spec) and «لن أبدأ كتابة الأكواد أو تغيير النظام قبل اكتمال المواصفات ومراجعتها».
 - **Lane / why blocked:** Lane 3 (H1, H4, H6) — **approved by the owner 2026-10-30: "all three specs approved"** (each spec's
@@ -55,7 +38,7 @@ spec and the code disagree; the agent ran out of time or context.
   report, wait for "merge".
 - **Commands it could not run:** none.
 
-### [ ] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test)
+### [x] 2026-10-31 — `appointments/early-check-in` fails in the clinic's last hour (time-of-day dependent test) — done in 12913b93
 - **Asked by the owner (verbatim):** none — found by session `clinic-system-98` in the 054 gate.
 - **Lane / why blocked:** Lane 1 (test only); not in 054's scope, the cause is on master (046 `todaysSlot`).
 - **What was done:** "confirmed, moves the appointment to today…" books 45 minutes and expects `duration` 45; run in the
@@ -99,7 +82,7 @@ spec and the code disagree; the agent ran out of time or context.
     fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
 - **Commands it could not run:** none yet.
 
-### [ ] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu
+### [x] 2026-10-31 — Tooth chart: no inner scroll and follows the theme; 12/24-hour switch only in the user menu — done, fix a5a55242
 - **Asked by the owner (verbatim):** "make this element in this place or any other places to be not scrollable and also confort
   with the system them" (the pasted element: `DentalChartSection` `data-testid="chart-touch"` around `ToothChart`
   `data-testid="tooth-chart-island"`), and "move the control of time system to setting any one control on his setting" (the
@@ -118,7 +101,158 @@ spec and the code disagree; the agent ran out of time or context.
   user menu (already saved per user). Browser check in both themes and both languages, gate, merge (owner instruction 2026-10-31).
 - **Commands it could not run:** none yet.
 
+### [ ] 2026-10-31 — Implement feature 062 export quality (after the finish plan, phase 7)
+- **Asked by the owner (verbatim):** "i want stande alone spec for any feature of export the file to pdf or excle any source out but is
+  file i check it some time but i found some bugs and missing data make this spec for todo of u to make after this all, also from the
+  thinge u need for check the rtl and ltr".
+- **Lane / why blocked:** Lane 2 (display and export only; no billing rule changes). Not blocked. It starts after phases 0–6 of
+  `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`. Merge when done and green (owner rule 2026-10-31).
+- **What was done:** spec on branch `062-export-quality` (3b19ee38). It covers 34 inventoried exports plus three missing ones
+  (treatment-plan PDF, clinic audit-log export, per-patient record) and a Playwright Arabic/English export harness.
+- **Where it stopped:** spec only.
+- **Next steps for Claude:** `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → implement US1–US6. Verify the overlaps
+  built earlier rather than rebuilding them (FIN-05, CLN-06, C3-11, F-004, CLN-11, C4-20, the clinic ZATCA QR). Whichever
+  implementer is free first takes it.
+- **Commands it could not run:** none yet.
+
+### [x] 2026-11-02 — Compact diagnosis workspace with patient avatar and coverage details — done in b19380bf
+
+- **Progress 2026-11-03 (supersedes the original blockers/next steps below):** owner answered, verbatim,
+  «اتفاق خصم للشركة». Company subscription means an existing `discount` coverage, not a new payer or fourth file type.
+  No additional financial decision is pending. Show the recorded discount and percentage; the existing model has no
+  company-agreement identifier, so do not label every discount as a company agreement or fabricate a company name.
+  The original overlapping `bugfix/audit-c2-clinical` is merged. Prepared feature branch `064-compact-diagnosis` from
+  `origin/master` `29b1a413`, pushed commit `58f84d60`: spec, plan with Constitution Check, research, data model,
+  UI contract, tasks, quickstart, and four preliminary regression cases in `Encounter.051.test.tsx`. No application code
+  changed. `git diff --check` passed; runtime tests have **not** run and no red/green is claimed. Do not merge the feature.
+- **Current lane / stop:** the presentation amendment to MVP §9 rule 16 remains a Lane 3 item; the owner supplied the
+  requested meaning and the scope contains no billing behavior change. Resolve the remaining §2 overlaps before
+  applying the amendment or editing shared docs/locales: unmerged `063-clinic-einvoicing` edits MVP, `phases.md`,
+  `CLAUDE.md`, status report and both locales; `bugfix/audit-f2-e2e` edits both locales. At 09:10 UTC (11:10 Cairo)
+  on 2026-11-03, AGENTS.md §3's test window was closed. No Vitest, typecheck, build, browser walk or dev server was
+  started. It opens at 18:00 Cairo / 19:00 Riyadh. Application implementation waits for the required observed red run.
+- **Current next steps:** use `specs/064-compact-diagnosis/tasks.md` and `quickstart.md` on the pushed feature branch.
+  Recheck conflicts, apply the proposed MVP presentation amendment and unchecked roadmap/index entry once the overlaps
+  are resolved, then run `cd client; npx vitest run src/test/pages/Encounter.051.test.tsx --maxWorkers=1 -t '064 compact diagnosis'`
+  when permitted and record actual failures. Keep existing 051 expectations until the presentation amendment, then
+  update the superseded layout expectations without removing functional assertions. Add remaining photo/coverage/
+  permission/draft cases, observe red, implement, run the full client gate and browser scenarios, complete docs and
+  planner review, then merge. Current gate not run: client typecheck/lint, four Vitest shards and build:check;
+  browser not checked. No production, secrets, or money command required. No further permission question was sent.
+
+- **Asked by the owner (verbatim):**
+
+  > اريد اجراء بعض التعديلات علي صفحة التشخيص في الزيارة
+  > لابراز العرض افضل مع عدم تكرار المعلومات الغير ضرورية
+  > بحيث نبدء من فوق بظهور كرت بيانات المريض  وابراز صورة ايقونية بجنس المريض لسهولة التعرف البصري اذا لم نضف صورة للمريض في ملف المريض  ,
+  > وبجانبه كرت فيه نوع الزيارة (نقدي او نقدي مع خصم او تامين او اشتراك شركات) وبيانات الزيارة وزر لابراز بيانات بوليسة التامين اذا كان المريض مؤمن عليه وله تغطية تامينية
+  > وبعدها ابراز القياسات الحوية تحت كروت البيانات السابقة لكن بشكل اصغر وواضح
+  > القسم التالي ايظهر فيها الشكوي الرئيسية للمريض وبجانبها الاعراض والعلامات  والتشخيص
+  > لاختصار العرض
+  > وتحتهم الملاحظات وتفاصيل الزيارة
+
+- **Lane / why blocked:** Lane 3 H1 for the requested company-subscription type: `FileType` currently permits only
+  `cash`, `discount`, `insurance` (MVP §7 rule 13). No company-subscription meaning, stored value, or billing rule was
+  found; do not invent one or reinterpret an insurance company as a subscription. Changing the visit card's spec-defined
+  `file type = visit category` wording also needs a §9 rule 16 clarification. AGENTS.md §0 requires the owner's "go"
+  before a spec amendment. Independently, §2's conflict check found the unmerged `origin/bugfix/audit-c2-clinical`
+  changing `client/src/pages/Encounter.tsx`, `client/src/components/patients/PatientStrip.tsx`, both translation files,
+  and the patient/encounter API types. Wait for that branch or finish it through its existing owner before editing
+  those files; do not merge its unfinished clinical/security work into this task.
+- **What was done:** inspected the supplied screenshot and MVP §§7, 9, 12; constitution; rules; `Encounter.tsx`,
+  `PatientStrip`, `ImageAvatar`, `EncounterIntakeCard`, `IntakeValues`, findings cards, existing page tests and
+  `api/coverage.ts`. Fetched origin and checked every unmerged remote branch's diff. No application code or tests changed.
+  `EncounterPatient` has gender but no photo URL; `ImageAvatar` already supports the gender-based figure. The visit card
+  currently mislabels the consultation/follow-up category as file type. Patient/photo and coverage reads must retain
+  Patients Read, with no permission widening. A failed coverage read must never silently display Cash.
+- **Concrete layout proposal (pending approval):**
+  1. Top row: patient card with photo (existing male/female figure fallback; initials for other/unknown), linked name,
+     file number, age, gender and phone; adjacent visit card with date, provider, appointment, consultation/follow-up
+     category separately from the recorded coverage type, and the existing visit actions. Consolidate the duplicate
+     identity/appointment/intake strip while preserving clinical alerts, running medication courses and read-only notice.
+  2. Insurance only: one button opens a kit Modal showing recorded insurer, class, policy name/number, member number,
+     expiry/status and copay values. Preserve expired-coverage warnings and distinguish recorded coverage from an
+     invoice explicitly sent as cash; do not change billing calculations or infer a financing type from a discount amount.
+  3. Compact vitals directly below the two cards: recorded values and units, BMI and the existing record/edit action;
+     retain notes and recorder information through accessible details. Keep one intake loader/editor and preserve drafts.
+  4. Next row on wide screens: Chief complaint, Signs and symptoms, Diagnosis in three columns; Notes below, with
+     clinical/examination fields side by side when space permits. Single-column reading order on mobile, no lost actions,
+     no duplicate values, and no hidden clinical warnings. Retain the section bar and existing visit-detail actions.
+  5. Arabic/English, RTL/LTR, both themes; verify at 390 px and 1366 px using existing kit components and tokens.
+- **Where it stopped:** documentation branch `codex/diagnosis-layout-review`, based on `origin/master` `e1391363`;
+  only this queue entry changed. Initial sandboxed `git fetch origin` failed with `error: cannot open '.git/FETCH_HEAD':
+  Permission denied`; elevated retry succeeded. This is not an outstanding network/sandbox blocker.
+- **Next steps for Claude:** obtain the owner's "go" and clarify whether company subscription means an existing discount
+  agreement or a new corporate payer/contract (no billing design approved). Resolve the overlapping clinical branch,
+  then re-size the complete task, amend the spec if approved, and create the next free numbered feature with spec,
+  Constitution Check, plan and tasks. Update page/layout tests first and observe red; cover real photo and all avatar
+  fallbacks, each approved coverage state, missing permissions, failed coverage reads, policy modal, clinical warnings,
+  drafts surviving panel/language changes, and the new card order. Implement, run the client gate, update feature docs,
+  and merge only after the required gate and Lane 3 planner check. Any newly required server change needs its own scope
+  and the appropriate server gate.
+- **Commands it could not run:** implementation not started, so red/green and client gate not run:
+  `npm run typecheck --workspace client`, `npm run lint --workspace client`,
+  `npx vitest run --maxWorkers=1 --shard=k/4` from `client/` for k=1..4, and
+  `npm run build:check --workspace client`. Browser layout not checked. No production, money, or secret command required.
+
+### [ ] 2026-11-05 — Prepare the bilingual dental service and category catalogue
+
+- **Asked by the owner (verbatim):**
+
+  > بنائا علي هذا التقرير هل تستطيع تعديل و اضافة هذه التصنيفات والخدمات في قوائمة المشروع مع الالتزام بعدم التكرار وربط التصنيفات بخدمات طب الاسنان حتي يكون جاهز للطبيب بدون اضافتها بواسطة كل عميل يدوي ؟
+
+- **Source material:** the 13-category table in the owner’s message, the pasted 85-row `DENT-1`–`DENT-85` report with approximate SAR ranges, and screenshots `Screenshot 2026-11-05 141542.png` and `Screenshot 2026-11-05 145920.png`. The report has additional pediatric and cosmetic entries and a few different category assignments. The screenshots show an existing `Preventive` category and uncategorized services. Use the original attachments in the owner’s chat to reconcile the catalogues.
+- **Owner approval (2026-11-05):** “i take confirm from the project manger make it this time and he will review it after finish make pull request to master for reivew and merge”. Pricing decision (verbatim) “أسعار افتراضية من التقرير قابلة للتعديل”. Work on `ali/dental-service-catalogue` and open a PR to `master` after the implementation and gate, for the project manager to review and merge.
+- **Lane / why blocked:** Lane 3 H1 for automatic dental-specific catalogue setup and H5 for assigning categories to existing service rows, approved above. AGENTS.md §2 requires overlapping branches to finish first. `git fetch origin`, `git branch -r --no-merged origin/master`, path-limited `git diff --stat`, and `git cherry` confirmed independent, unmerged changes in `docs/mvp-specification-v1.md` on `bugfix/063-hardening`, `bugfix/audit-c4-18-recorded-by`, `bugfix/audit-c4-20-pseudonymised`, `bugfix/audit-cln11-patient-record`, `bugfix/audit-fin07-vat-defaults`, `bugfix/audit-fin11-recovery-period`, and `bugfix/audit-fin15-issued-never-void`. The spec amendment must precede application changes. The 063 hardening and C4-18 branches also touch `server/prisma/schema.prisma`. `bugfix/audit-g12-dates` touches the branch service and repository, and `bugfix/audit-fin07-vat-defaults` touches tenant provisioning.
+- **What was done:** reviewed MVP §§12 and 27.1 DM3, the screenshots and report, `server/src/modules/service/service.seed.ts`, `service.service.ts`, and `server/src/shared/specialty-seeders.ts`. The existing branch seed has 23 entries and inserts only by exact English name. Service categories are organization-wide, services are branch-specific, and service codes are unique per organization. Alias matching is needed for items such as `Periapical X-ray` / `Periapical Radiograph`, `Fissure sealant` / `Pit and Fissure Sealant`, and `Tooth extraction (simple)` / `Simple Extraction`.
+- **Where it stopped:** `ali/dental-service-catalogue` at `deca38b9` before this queue update, based on `origin/master` at `f591c523`. Spec Kit and the relevant code paths were reviewed. The conflict check succeeded and identified the overlapping open work above. Application code, schema and data untouched. The first `git fetch origin` in the earlier review failed with `error: cannot open '.git/FETCH_HEAD': Permission denied`; later authorized fetches succeeded.
+- **Next steps for Claude:** once the overlapping work is resolved, update the review branch from `origin/master`, amend MVP §12, and use the next free feature number (064 is reserved on a remote branch). Specify installation for new and existing dental clinics using the specialty seeder path in §27 and handle new branches. Reconcile the two inputs before coding. Reuse existing categories and services when the match is unambiguous, add missing entries once per relevant organization or branch, and fill only empty category links for matching existing services. Preserve existing service IDs, prices, statuses, and clinic-selected category links. Use editable defaults derived from the report where it supplies a SAR price. Document the chosen range-to-price rule and treatment of unpriced services and non-SAR clinics. Keep ambiguous matches for review. Resolve `DENT-*` code usage against organization-wide uniqueness, and consider stable internal keys so a rename does not recreate a starter row. Test old and new clinics, multiple branches, repeated and concurrent runs, bilingual matching, and non-dental isolation. Complete the Spec Kit flow and local gate, then open the requested PR.
+- **Commands it could not run:** application work did not start, so server `npm run typecheck`, `npm run lint`, and `node --max-old-space-size=3072 node_modules/jest/bin/jest.js --maxWorkers=1 --forceExit` for affected suites are pending. Browser checks and the implementation PR are pending. The owner’s Cairo test window applies to all heavy verification.
+
+### [ ] 2026-11-05 — Clinic tester's notes from WhatsApp (FDH General, 17 messages, 12:17–15:51)
+- **Asked by the owner (verbatim):** "i want to collect all note from broser to fix from community FDH General the notes of today", then, after seeing the list with a recommendation on each, "scaudale this to fix". Taken as the owner's go on the recommendations below; the spec amendments still come to the planner before code.
+- **Lane / why blocked:** bugs Lane 1–2. Items 1–5 Lane 3 (H1; item 1 also H4). Build in the order below. Names and the tester's photos stay out of the repo.
+- **What was done:** read every message and photo, and traced the causes in code. None of the bugs is reproduced yet, so each fix starts from a failing test.
+- **Where it stopped:** nothing committed for these notes except this entry. The three bugs are with the security/ops/UI lane.
+- **Bugs (security/ops/UI lane, done: 5880bb51, c4252c4d, f438ea17):**
+  - Tag filter misses on case (`Vip` vs `VIP`): `patient.repository.ts` `hasSome` is exact.
+  - "Unsaved notes" prompt after a save: `Encounter.tsx` `notesDirty`; the server trims and the client never resets `notes`.
+  - The current visit's row in *Visits* stays stale: `PatientVisitHistory.tsx` fetches on `patientId` only.
+- **Next steps for Claude, billing/money/clinical lane, after its eight branches merge:**
+  1. **[Done in 07a0e9d0] Paid services locked (first, before the Phase 6 retest).** Today cancelling a billed service only warns (`billing.credit_note_suggested`, `invoice.hooks.ts`) and nothing stops an edit. Recommended: from the moment the invoice is issued, refuse changes to its service, teeth, quantity and price, and refuse a cancel, until a credit note covers the line. Reception or the doctor requests the return; a holder of the permission approves it, in full or in part, so income and cash custody stay right. Unpaid or cancelled services can be removed from the visit, as a soft delete with the audit kept. Reuse credit notes; the requested step is the only new state. Amends §12 and §21 Billing.
+  2. **[Done in b19380bf] 064 compact diagnosis, with the required-entries rule (a separate setting, `services_need_record`, since `services_need_diagnosis` is on in every clinic).** No service until complaint, signs and symptoms, and diagnosis are entered. Extend the `services_need_diagnosis` setting, per clinic, off by default.
+  3. **[Done in e649c91f] Patient account statement.** Extend `StatementReport`: numbered tables per provider, by date and time, linked to the visit, with a button on the visit too.
+  4. **[Done in c5fd36f6] Small printed ticket after the fee.** Logo, licences, VAT number, ticket and room numbers, doctor, patient, date and time of collection, invoice number, payment details by type (cash, insurance, discount, company discount), QR. The clinic's choice of fields is a second step.
+  4a. **[Done in 05849340] Cash count (owner's go 2026-11-05, "yes schedule the cash count after the ticket"; the requirement is the 2026-10-24 clarification in the Done entry on the waiting-room table).** Each payment already names who collected it, and My collections and the slip exist. Not built: comparing counted cash with expected cash. Lane 3 H1 and H4, so the spec amendment comes to the planner before code. It must settle: the period or shift being counted, the opening balance, cash received and cash refunded (card and transfer are never custody), handovers, who records the count and who reviews it, and how a shortage or surplus is recorded and closed. Attribution is the collecting user, kept apart from whoever checked the patient in.
+  - **Owner decisions 2026-11-06 (verbatim: "all recommended"), cash count:** the Owner and the Accountant count; the Owner may close any difference and an Admin others, never one they counted or one against themselves; closing records a decision and a required note, with no money moved and no balance owed by staff; each count covers the period since that person's last count, the first being a baseline. Sick leave: not offered for Saudi clinics, pointing to the official Sehhaty service; elsewhere only if a lawyer agrees, so it is not built until then.
+  5. **[Done in 3e4e69af, without the sick leave] Visit documents.** Sick leave, review notice, medical report, and a detailed doctor's report with procedures and attachments. Extend `VisitReport`. Counsel reviews the sick-leave wording before go-live.
+  6. Then the dental catalogue (waits for its report and screenshots in the repo), then 062 export quality so it covers these new documents.
+- **Security/ops/UI lane, done:** summary and notes beside each visit 6daaada3, clearer alerts 9d08bf17.
+- **Waiting on the tester:** "Add item" on an invoice seen under a doctor's name. A default Doctor has no `invoices:create`, so the owner asks which role that account has. No change until then.
+- **Commands it could not run:** none; this entry is docs only. All verification follows the owner's test window.
+
 ## Done
+
+### [x] 2026-10-30 — Farida's three visits → built as feature 054 (follow-up policy) — done in f088e4e0
+- **Done:** built as 054 and merged 2026-11-01 (054 merge f088e4e0; 056 be6bf790; 057 6088698d), on test evidence (057 server batch 154 files / 1827 tests green on d1937588, client shards green) under the owner rule "merge when green"; the fresh browser walk runs on merged master.
+- **Asked by the owner (verbatim):** "فتحت كشف لفريدة ٣ مرات ٢٤-١٠ ٢٧-١٠ ٢٩-١٠ بدون ما السيستم يرفض" — the tester's scenario and
+  the owner's decisions D1–D4 of 2026-10-30 are quoted in `specs/054-follow-up-policy/spec.md`.
+- **Lane / why blocked:** none now — Lane 3 with the owner's go; handed to an implementer session (owner, 2026-10-30: "use
+  other session for implementation to save quota").
+- **Where it stopped:** branch `054-follow-up-policy` (spec, plan, tasks — no code).
+- **Next steps for Claude:** see the 054 entry below. Tick this entry with 054's merge commit.
+
+### [x] 2026-10-30 — Implement feature 054 follow-up policy (MVP v1.54) — done in f088e4e0
+- **Done:** implemented by clinic-system-98 (head abf9002c), merged 2026-11-01 by the planner session after the green gate.
+- **Assigned (2026-10-30):** session `clinic-system-98`; then 056 → 057 → 058.
+- **Asked by the owner (verbatim):** see `specs/054-follow-up-policy/spec.md` *Owner decisions*.
+- **Lane / why blocked:** Lane 3 with the owner's go; handed to the implementer session.
+- **What was done:** spec, plan and tasks on branch `054-follow-up-policy`.
+- **Where it stopped:** no code.
+- **Next steps for Claude:** follow `specs/054-follow-up-policy/tasks.md` T001–T024 (merge `bugfix/clinic-feedback-2026-10-30`
+  first or stack on it — v1.54 follows v1.53). Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment sessions
+  never use a follow-up (D5); policy snapshot + single use (D6) — source `docs/feedback/2026-10-30-treatment-sessions-followup-billing.md`.
+- **Commands it could not run:** none yet.
 
 ### [x] 2026-10-30 — Several teeth for one service — waiting for the scenario — done in 015/051 (already built)
 - **Done:** the owner confirmed on 2026-10-31 that it is already implemented ("several teeth for one sevice this implemented already"); what is left is the chart polish entry of 2026-10-31.
@@ -206,7 +340,13 @@ spec and the code disagree; the agent ran out of time or context.
   > اريد عمل جدول في قائمة الانتظار كشكل اكثر تنظيما يحتوي علي
   > ترتيب المرضي( برقم التذكرة - والخانة الثانية يتم فيها اضافة ازرار بايقونات توضح العمليات مثل زر استدعاء المريض المرغوب دخوله غرفة الكشف وزر اختيار لفتح الزيارة  واذا كان هناك ازرار اخري مفيدة اقترح عليا لتنفيزها  - رقم الملف - اسم المريض - كود اليوزر الذي ادخل المريض او من قام بتسجيل وتحصيل مبلغ الكشف سواء كان ال ريسبشن او طبيب او مساعد حتي يتم معرفة من قام بتحصيل القيمة المالية للكشف - تاريخ التسجيل -وقت التسجيل - حالة الدفع -كشف جديد او متابعة- وغيرها من البيانات المهمة المقترحة اذا كانت ضرورية )
 
-- **Lane / why blocked:** Lane 3: H1 لتحديد قواعد رقم التذكرة والاستدعاء؛ يلزم اعتماد التصميم وتحديث المواصفة قبل تنفيذ السلوك الجديد. بيانات القائمة الحالية لا تتضمن مسجّل الحضور أو تفاصيل مسجّل التحصيل، ولذلك يلزم توسيع عقد API ومراجعة صلاحيات عرض بيانات التحصيل. لم تُعتمد الاقتراحات التالية أو تُنفّذ بعد.
+- **Owner clarification (verbatim, 2026-10-24):**
+
+  > اي تفاصيل مالية يتم تسجيلها بكود صاحب اليوزر الذي قام بتحصيل المبالغ حتي يتم عمل حصر من قبل المحاسب لمعرفة قيمة العهدة واكتشاف اي عجز مالي ان وجد
+
+- **Confirmed financial requirement:** إسناد التحصيل إلى كود صاحب حساب المستخدم الذي قام بتحصيل المبلغ، سواء كان استقبالًا أو طبيبًا أو مساعدًا، وتمكين المحاسب من حصر حركة كل مستخدم ومعرفة عهدته واكتشاف العجز إن وجد. هذا متطلب يتجاوز عمود اسم الموظف في جدول الانتظار؛ يلزم تتبع كل دفعة على حدة، بما فيها الدفعات الجزئية، مع المبلغ وطريقة الدفع والتاريخ والوقت ومرجع الإيصال والزيارة/الفاتورة. يظل منشئ الحجز ومسجّل الحضور ومنشئ الفاتورة ومسؤول التحصيل مفاهيم منفصلة؛ لا يُستنتج مسؤول التحصيل من أحدهم افتراضيًا.
+- **Reconciliation proposal (details not yet approved):** كشف للمحاسب حسب المستخدم والفرع والفترة، يفصل النقد عن البطاقة والتحويل؛ إجمالي غير النقدي لا يدخل في العهدة النقدية. حصر العهدة المتوقعة يستلزم تحديد الرصيد الافتتاحي والمقبوضات النقدية والمرتجعات النقدية والتسليمات/التحويلات المعتمدة للعهدة. مقارنة النقد الفعلي المعدود بالعهدة المتوقعة هي التي تظهر العجز أو الزيادة؛ إجمالي التحصيل وحده لا يثبت وجود عجز. تُحسم آلية الجرد والتسليم والمراجعة وصلاحياتها في المواصفة قبل التنفيذ. تحديد إسناد المرتجعات والتصحيحات ومن نفّذها دون محو إسناد الدفعة الأصلية أو إعادة نسبتها إلى مستخدم آخر. الحساب يحدد المسؤولية المسجلة، ويتطلب ذلك استخدام كل محصّل لحسابه الشخصي؛ لا تثبت السجلات وحدها من تسلّم النقد فعليًا خارج النظام.
+- **Lane / why blocked:** Lane 3: H1 لتحديد قواعد رقم التذكرة والاستدعاء والحصر، وH4 للعهدة والتسوية المالية. يلزم اعتماد التصميم وتحديث المواصفة قبل تنفيذ السلوك الجديد. بيانات القائمة الحالية لا تتضمن مسجّل الحضور أو تفاصيل مسجّل التحصيل، ولذلك يلزم توسيع عقد API ومراجعة صلاحيات عرض بيانات التحصيل. متطلب إسناد التحصيل والحصر موضح أعلاه بطلب المالك؛ تفاصيل الاقتراحات غير المحسومة لم تُعتمد أو تُنفّذ بعد.
 - **What was done:** قُرئت `client/src/components/dashboard/WaitingList.tsx` و`TodayCard` في `client/src/api/appointments.ts` و`client/src/api/payments.ts` والمواصفة §8 قواعد 18–22 و§12. القائمة الحالية تعرض `TodayBoard`؛ البيانات تتضمن رقم الموعد ورقم الملف ووقت الحضور والطبيب والغرفة ونوع الزيارة وحالتها وملخص فاتورة الحضور، دون رقم تذكرة مستقل أو بيانات الموظفين المطلوبة. سجل الدفع يتضمن `received_by`، وقائمة المدفوعات تعرض `received_by_user`. هذا يحدد الحساب الذي سجّل الدفعة، ولا يثبت وحده من استلم النقد فعليًا. لم يُغيّر كود التطبيق ولم تُنشأ بيانات مرضى أو دفعات.
 - **Where it stopped:** فرع توثيق `codex/waiting-room-table-task` من `origin/master` عند `af29e306`. لا تنفيذ للميزة ولا اختبارات مكتوبة لها؛ لم يفشل أمر تنفيذ. طلب المالك لاحقًا حفظ المهمة ورفعها إلى GitHub: «احفظ المهمة وارسلها الي github».
 - **Proposed layout (not yet approved):** صف لكل زيارة، والأعمدة بالترتيب: التذكرة؛ الإجراءات؛ رقم الملف؛ اسم المريض والتنبيهات الموجودة؛ الطبيب/الغرفة؛ كشف جديد أو متابعة؛ تاريخ ووقت الحضور لهذه الزيارة؛ مدة الانتظار؛ حالة الزيارة؛ حالة الدفع؛ اسم ومعرّف مسجّل الحضور؛ اسم ومعرّف مسجّل التحصيل. رقم التذكرة مستقل عن رقم الملف ورقم الموعد. تفاصيل الدفعات المتعددة في نافذة تفاصيل مع إسناد كل دفعة إلى مسجّلها، لا اختزالها في موظف واحد. أعمدة أساسية ظاهرة على الشاشات الصغيرة مع إمكانية فتح بقية التفاصيل.
@@ -216,7 +356,7 @@ spec and the code disagree; the agent ran out of time or context.
   2. حسم نطاق تسلسل التذاكر (للفرع أم للطبيب، وهل يبدأ من جديد يوميًا)، وثبات الرقم، وترتيب الحضور مقابل أولوية يدوية أو استثناءات.
   3. حسم معنى الاستدعاء: علامة داخل الجدول، أم شاشة انتظار، أم صوت؛ وتحديد من يستدعي المريض وكيف تظهر إعادة الاستدعاء والغائب عن النداء. لا تفترض إضافة شاشات أو صوت دون موافقة.
   4. حسم معنى تاريخ/وقت التسجيل: إنشاء ملف المريض أم حجز الموعد أم الحضور لهذه الزيارة؛ المقترح هو وقت الحضور مع فصل بقية التواريخ عند الحاجة.
-  5. فصل مسجّل الحضور عن مسجّل الدفع؛ تحديد المقصود بكود المستخدم (المعرّف الموجود أم كود وظيفي جديد)؛ مراجعة البيانات التاريخية، والدفعات الجزئية والمتعددة والمستردة، ومن يحق له رؤية بيانات التحصيل. لا تنسب التحصيل إلى منشئ الحجز أو الطبيب افتراضيًا ولا تغيّر السجلات المالية لتعبئة العرض.
+  5. تنفيذ قرار المالك بإسناد التحصيل إلى كود المستخدم المحصّل وفصله عن مسجّل الحضور؛ تحديد المقصود بالكود (المعرّف الموجود أم كود وظيفي جديد). تصميم كشف المحاسب وحصر العهدة مع حسم فترة/وردية الجرد والرصيد الافتتاحي والتسليمات والمعدود الفعلي ومعالجة العجز والزيادة وصلاحيات التسجيل والمراجعة. مراجعة البيانات التاريخية والدفعات الجزئية والمتعددة والمستردة وإسناد كل حركة، وفصل النقد عن غير النقد. لا تنسب التحصيل إلى منشئ الحجز أو الطبيب افتراضيًا ولا تغيّر السجلات المالية لتعبئة العرض.
   6. اعتماد الأعمدة والأزرار، ثم تحديث المواصفة والخطة قبل التنفيذ. الحفاظ على قواعد الدفع قبل الانتظار، والصلاحيات ونطاق الطبيب، والعربية والإنجليزية، والقراءة فقط للأيام السابقة.
   7. تنفيذ الجدول باستخدام مكونات النظام الموجودة، وتوسيع البيانات اللازمة في طبقتها الصحيحة، مع اختبارات الترتيب والتذاكر والاستدعاء والصلاحيات وإسناد الدفعات والعرض العربي والشاشات الصغيرة. أي تغييرات قاعدة بيانات تستلزم الترحيلات وضوابطها المعتمدة.
 - **Commands it could not run:** لا توجد أوامر فشلت أو مُنعت؛ لم تُشغّل اختبارات أو ترحيلات للميزة لأنها لم تُنفّذ. التغيير الحالي توثيق فقط.

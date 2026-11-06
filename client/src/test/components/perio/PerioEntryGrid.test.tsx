@@ -276,3 +276,42 @@ describe('<PerioEntryGrid>', () => {
     expect(onSaveTooth).not.toHaveBeenCalled();
   });
 });
+
+/** Audit CLN-05 (D12): bleeding is not recorded until it is entered - a mark records it, the next click records "none", and one button records "none" on the rest. */
+describe('<PerioEntryGrid> - bleeding is not recorded until entered (D12)', () => {
+  it('sends bleeding true on the first B, false on the second, true again on the third', async () => {
+    const { onSaveTooth } = setup();
+    focusCell('1:pd:db');
+    digit(4);
+    press({ code: 'KeyB', key: 'b' });
+    expect(cell('1:marks:db')).toHaveAttribute('data-bleeding', 'true');
+    press({ code: 'KeyB', key: 'b' });
+    expect(cell('1:marks:db')).not.toHaveAttribute('data-bleeding');
+    digit(3);
+    digit(2); // the third depth leaves tooth 1, which saves it
+    await waitFor(() => expect(onSaveTooth).toHaveBeenCalledTimes(1));
+    expect((onSaveTooth.mock.calls as unknown as [number, Record<string, unknown>][])[0][1]).toMatchObject({ sites: { db: { probing_depth: 4, bleeding: false } } });
+  });
+
+  it('records no bleeding on every probed site that has none entered, in one click', async () => {
+    const { onSaveTooth } = setup();
+    focusCell('1:pd:db');
+    digit(4);
+    digit(3);
+    press({ code: 'KeyB', key: 'b' });
+    expect(screen.getByRole('button', { name: 'No bleeding on the other probed site' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'No bleeding on the other probed site' }));
+    expect(screen.queryByRole('button', { name: /No bleeding on the other/ })).toBeNull();
+    // The button saves the touched tooth at once (the click took the focus off the grid; no further key is needed).
+    await waitFor(() => expect(onSaveTooth).toHaveBeenCalled());
+    const bodies = (onSaveTooth.mock.calls as unknown as [number, { sites: Record<string, { bleeding?: boolean }> }][]).map((call) => call[1].sites);
+    const sites = Object.assign({}, ...bodies) as Record<string, { bleeding?: boolean }>;
+    expect(sites.db.bleeding).toBe(false);
+    expect(sites.b.bleeding).toBe(true);
+  });
+
+  it('offers no such button in a read-only exam', () => {
+    setup({ exam: makeExam({ 1: { sites: { mb: { probing_depth: 2, gingival_margin: null, bleeding: null, suppuration: false, attachment_level: null, plaque: null, plaque_index: null, gingival_index: null, mpi: null, mbi: null, recession: null } } } }, 'completed'), readOnly: true });
+    expect(screen.queryByRole('button', { name: /No bleeding on the other/ })).toBeNull();
+  });
+});

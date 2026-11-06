@@ -13,7 +13,7 @@ import { ImageAvatar } from '../../ImageAvatar';
 import { SecondName } from '../../SecondName';
 import { personNames } from '../../../utils/names';
 import { countryName } from '../../../utils/countries';
-import { STATUS_CHIP, expiryNote, fileTypeLabel } from '../coverage';
+import { STATUS_TONE, expiryNote, fileTypeLabel } from '../coverage';
 import { BalanceChip } from '../../billing/BalanceChip';
 import { useAuth } from '../../../context/AuthContext';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -63,8 +63,14 @@ export interface PatientHubHeaderProps {
 /** What the condensed line keeps of the details line: who the patient is at a glance. */
 const CONDENSED_META = new Set(['number', 'age', 'gender', 'phone']);
 
-/** A clinical alert as a chip that lists its items (or says what it means) when pressed (ui §2). */
-function AlertChip({ label, items, icon, detail }: { label: string; items: string[]; icon: ReactNode; detail?: string }) {
+/** How an alert looks by what it means: an allergy is the one that can hurt the patient today (red, the kit's `danger` tone); chronic conditions, medicines, notes and repeated no-shows are what to keep in mind (amber, `warning`). The icon and the label say it too - colour is never the only signal. */
+type AlertTone = 'danger' | 'warning';
+
+/**
+ * A clinical alert as a chip that lists its items (or says what it means) when pressed (ui §2). `wrap`: in the full header the chip shows every item on as many
+ * lines as it needs - an allergy cut to "Penicill…" is no alert; in the one-line header it is cut to fit, and the press shows the rest.
+ */
+function AlertChip({ label, items, icon, detail, tone = 'danger', wrap = false }: { label: string; items: string[]; icon: ReactNode; detail?: string; tone?: AlertTone; wrap?: boolean }) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return (
@@ -73,13 +79,15 @@ function AlertChip({ label, items, icon, detail }: { label: string; items: strin
         ref={anchor}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="max-w-[min(280px,100%)] border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text"
+        data-tone={tone}
+        tone={tone}
+        className={wrap ? 'h-auto max-w-full whitespace-normal py-ds-1 text-start' : 'max-w-[min(280px,100%)]'}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="inline-flex shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">
           {icon}
         </span>
-        <span className="truncate">
+        <span className={wrap ? 'min-w-0 break-words' : 'truncate'}>
           <span className="font-semibold">{label}</span>
           {items.length > 0 && <>: {items.join(', ')}</>}
         </span>
@@ -182,13 +190,13 @@ export function PatientHubHeader({
   const dayFmt = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`).toLocaleDateString(locale);
   const personName = (p: patientsApi.SummaryPerson) => (arabic && p.name_ar ? p.name_ar : p.name);
 
-  const alerts: { key: string; label: string; items: string[]; icon: ReactNode }[] = [];
-  if (patient.allergies?.length) alerts.push({ key: 'allergies', label: t('patient_profile.alert_allergies'), items: patient.allergies, icon: <AlertTriangle /> });
-  if (patient.chronic_conditions?.length) alerts.push({ key: 'chronic', label: t('patient_profile.alert_chronic'), items: patient.chronic_conditions, icon: <ShieldAlert /> });
-  if (patient.current_medications?.length) alerts.push({ key: 'medications', label: t('patient_profile.alert_medications'), items: patient.current_medications, icon: <Pill /> });
+  const alerts: { key: string; label: string; items: string[]; icon: ReactNode; tone: AlertTone }[] = [];
+  if (patient.allergies?.length) alerts.push({ key: 'allergies', label: t('patient_profile.alert_allergies'), items: patient.allergies, icon: <AlertTriangle />, tone: 'danger' });
+  if (patient.chronic_conditions?.length) alerts.push({ key: 'chronic', label: t('patient_profile.alert_chronic'), items: patient.chronic_conditions, icon: <ShieldAlert />, tone: 'warning' });
+  if (patient.current_medications?.length) alerts.push({ key: 'medications', label: t('patient_profile.alert_medications'), items: patient.current_medications, icon: <Pill />, tone: 'warning' });
   // MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01): medical notes (e.g. imported "on warfarin") — the chip opens the full text.
   const medicalNotes = patient.medical_notes?.trim();
-  if (medicalNotes) alerts.push({ key: 'medical_notes', label: t('patient_profile.alert_medical_notes'), items: [medicalNotes], icon: <StickyNote /> });
+  if (medicalNotes) alerts.push({ key: 'medical_notes', label: t('patient_profile.alert_medical_notes'), items: [medicalNotes], icon: <StickyNote />, tone: 'warning' });
 
   const next = summary.next_appointment;
   const perio = summary.perio;
@@ -248,12 +256,13 @@ export function PatientHubHeader({
   const noKnownAllergies = patient.allergy_status === 'none_known' && !patient.allergies?.length;
   const pregnancy = patient.pregnancy_status ?? null;
   const onCourse = summary.prescriptions?.on_course ?? [];
-  const alertChips = (
+  const hasAlerts = alerts.length > 0 || !!patient.no_show_flag || noKnownAllergies || !!pregnancy || onCourse.length > 0;
+  const alertChipsFor = (wrap: boolean) => (
     <>
       {alerts.map((alert) => (
-        <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} />
+        <AlertChip key={alert.key} label={alert.label} items={alert.items} icon={alert.icon} tone={alert.tone} wrap={wrap} />
       ))}
-      {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} />}
+      {patient.no_show_flag && <AlertChip label={t('hub.header.no_show')} items={[]} detail={t('patient_profile.no_show_warning')} icon={<UserX />} tone="warning" wrap={wrap} />}
       {noKnownAllergies && (
         <Badge variant="success" className="inline-flex items-center gap-ds-1" data-testid="no-known-allergies">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -308,7 +317,11 @@ export function PatientHubHeader({
           {incompleteBadge}
           {completeDetailsLink}
           {metaLine(meta.filter((item) => CONDENSED_META.has(item.key)))}
-          {alertChips}
+          {hasAlerts && (
+            <span className="contents" role="group" aria-label={t('hub.header.alerts')}>
+              {alertChipsFor(false)}
+            </span>
+          )}
           {detailsToggle}
           <div className="ms-auto flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('hub.actions.label')}>
             {todays && (
@@ -341,13 +354,19 @@ export function PatientHubHeader({
             <SecondName names={names} />
           </div>
           {metaLine(meta)}
+          {/* the clinical alerts have a row of their own, above the file type and the balance - a patient's allergy is never lost among the chips */}
+          {hasAlerts && (
+            <div className="flex flex-wrap items-center gap-ds-2" role="group" aria-label={t('hub.header.alerts')} data-testid="patient-alerts">
+              {alertChipsFor(true)}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-ds-2">
-            {alertChips}
             {coverage !== undefined && (
               <Chip
                 aria-label={[t('coverage.chip.label', { value: fileType }), cardNote].filter(Boolean).join(' — ')}
                 data-status={coverage?.status ?? 'valid'}
-                className={cn('max-w-[min(320px,100%)]', coverage && STATUS_CHIP[coverage.status])}
+                tone={coverage ? STATUS_TONE[coverage.status] : undefined}
+                className="max-w-[min(320px,100%)]"
                 onClick={onOpenCoverage}
               >
                 <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

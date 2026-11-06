@@ -15,7 +15,12 @@ const actorOf = (req: Request): paymentService.Actor => {
 const requestMeta = (req: Request): paymentService.RequestMeta => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
 
 export const createPayment = async (req: Request, res: Response) =>
-  createdResponse(res, await paymentService.createPayment(req.params.id as string, req.body, actorOf(req), requestMeta(req)), 'messages.payment_recorded');
+  createdResponse(
+    res,
+    // Audit FIN-13 (D6): the `Idempotency-Key` header (validated, optional) makes a re-submitted request replay the first payment.
+    await paymentService.createPayment(req.params.id as string, req.body, actorOf(req), requestMeta(req), (req.get('Idempotency-Key') ?? '').trim() || undefined, resolvedPermission(req)?.scope === 'all'),
+    'messages.payment_recorded'
+  );
 
 /** 050 (MVP v1.48 §20 note, FR-004): only a full Payments Read lists everyone's payments — a narrower grant lists the reader's own. */
 const scopeOf = (req: Request): paymentService.ListScope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'self');
@@ -25,3 +30,6 @@ export const listPayments = async (req: Request, res: Response) =>
 
 export const refundPayment = async (req: Request, res: Response) =>
   createdResponse(res, await paymentService.refundPayment(req.params.id as string, req.body, actorOf(req)), 'messages.refund_recorded');
+
+/** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read; a narrower grant gets the reader's own collections' tickets only). */
+export const getTicket = async (req: Request, res: Response) => successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), scopeOf(req)));

@@ -60,7 +60,7 @@ describe('<TodayCard> — 022 Record payment', () => {
     const card = await cardOf('Patient a1');
     await user.click(card.getByRole('button', { name: 'Record payment' }));
     await user.click(await screen.findByRole('button', { name: 'Save payment' }));
-    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' })));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String)));
     const callsBefore = vi.mocked(appointmentsApi.today).mock.calls.length;
     await user.click((await screen.findAllByRole('button', { name: 'Close' })).at(-1) as HTMLElement);
     await waitFor(() => expect(vi.mocked(appointmentsApi.today).mock.calls.length).toBeGreaterThan(callsBefore));
@@ -91,7 +91,7 @@ describe('<TodayCard> — 022 Record payment', () => {
     expect(card.queryByRole('button', { name: 'Record payment' })).toBeNull();
     await user.click(card.getByRole('button', { name: 'Take payment' }));
     await user.click(await screen.findByRole('button', { name: 'Issue and save payment' }));
-    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv2', expect.objectContaining({ amount: '50.00' })));
+    await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith('inv2', expect.objectContaining({ amount: '50.00' }), expect.any(String)));
     expect(invoicesApi.issue).toHaveBeenCalledWith('inv2');
   });
 

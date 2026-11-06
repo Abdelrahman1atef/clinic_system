@@ -5,7 +5,7 @@
 # workspaces (client/, packages/ui/) share one root lockfile; the root `.dockerignore` keeps server/ and e2e/ out.
 
 ### ---- build ---------------------------------------------------------------------------------------------------
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
@@ -35,6 +35,8 @@ ARG PUBLIC_SUPPORT_EMAIL=
 ARG PUBLIC_BRAND_NAME="Clinic System"
 ARG PUBLIC_BRAND_NAME_AR="نظام العيادة"
 ENV PUBLIC_BRAND_NAME=$PUBLIC_BRAND_NAME PUBLIC_BRAND_NAME_AR=$PUBLIC_BRAND_NAME_AR
+# D3 P5: the public site calls its own origin for /api/public (the Caddyfile proxies it) - no API address in the page, CSP connect-src 'self'.
+ENV PUBLIC_API_SAME_ORIGIN=true
 ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL PUBLIC_APP_URL=$PUBLIC_APP_URL PUBLIC_API_URL=$PUBLIC_API_URL PUBLIC_SIGNUP_ENABLED=$PUBLIC_SIGNUP_ENABLED \
     PUBLIC_SUPPORT_PHONE=$PUBLIC_SUPPORT_PHONE PUBLIC_SUPPORT_WHATSAPP=$PUBLIC_SUPPORT_WHATSAPP PUBLIC_SUPPORT_EMAIL=$PUBLIC_SUPPORT_EMAIL \
     VITE_PUBLIC_SITE_URL=$PUBLIC_SITE_URL
@@ -45,16 +47,33 @@ RUN npm run build -w landing
 ### ---- runtime --------------------------------------------------------------------------------------------------
 # 029 (R14 version rule): an exact Caddy release at least two weeks old (2.11.7, released 2026-10-03) — never a
 # floating `2-alpine`.
-FROM caddy:2.11.7-alpine AS runtime
+FROM caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5 AS runtime
 COPY --from=build /app/client/dist /srv/app
 # 027: the operator console, served on its own host by deploy/Caddyfile.
 COPY --from=build /app/admin/dist /srv/admin
 # 031: the public site (Astro static build), served on its own host by deploy/Caddyfile.
 COPY --from=build /app/landing/dist /srv/landing
+# D3 P5: the proxy configuration travels WITH the image - a deploy by tag needs no checkout on the host (a mounted file stays possible as an
+# override). The mode files select what differs between a Caddy that ends TLS itself and one behind a balancer (deploy/modes).
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY deploy/modes /etc/caddy/modes
+COPY deploy/maintenance /srv/maintenance
+# D3 P5: a template, rendered per request by Caddy from the container's environment (the public site's /site-config.js).
+COPY deploy/site-config.js /srv/site-config/site-config.js
+COPY deploy/web-entrypoint.sh /usr/local/bin/web-entrypoint.sh
+# D3 P10 (audit SEC-10): Caddy runs as an unprivileged user. The binary carries the file capability to bind ports 80 and 443 (checked on this Caddy
+# release, also under no-new-privileges); the entrypoint starts as root only long enough to hand an older, root-owned /data volume (certificates)
+# to that user, then drops to it with su-exec - a platform that starts the container as a non-root user skips that step.
+RUN apk add --no-cache su-exec  && addgroup -S -g 1000 caddy && adduser -S -u 1000 -G caddy -h /home/caddy caddy  && mkdir -p /home/caddy && chown -R caddy:caddy /home/caddy /data /config /etc/caddy /srv  && chmod +x /usr/local/bin/web-entrypoint.sh
 # 029 (R14): optional sites are dropped in here (deploy/observability/logs.caddy); empty by default, imported by a glob.
 RUN mkdir -p /etc/caddy/conf.d
 # 029 (FR-003, R2): the release this image was built from — `version` on every proxy access line (deploy/Caddyfile).
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
+# D3 P6: deploy.sh reads the release from the image itself - no checkout on the host.
+LABEL org.opencontainers.image.revision=$APP_VERSION org.opencontainers.image.title=clinic-web
 
 EXPOSE 80 443
+# D3 P4: picks EDGE_MODE (caddy | proxy) and starts Caddy.
+ENTRYPOINT ["/usr/local/bin/web-entrypoint.sh"]
+CMD []

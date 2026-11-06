@@ -20,7 +20,6 @@ vi.mock('@react-pdf/renderer', () => {
 import { ReportDocument } from '../../reports/ReportDocument';
 import { buildOrganizationHeader } from '../../reports/builders';
 import { receiptLines } from '../../reports/ReceiptReport';
-import { statementLines } from '../../reports/StatementReport';
 import { InvoiceReport, invoiceTotalLines } from '../../reports/InvoiceReport';
 import { creditNoteLines } from '../../reports/CreditNoteReport';
 import { switchLanguage, t as translate } from '../setup';
@@ -80,23 +79,27 @@ describe('billing reports', () => {
     expect(lines[2].value).toBe('invoice.draft');
   });
 
-  it('the statement lists billed, paid, credits, outstanding, and the insurer share only when pending', () => {
-    const base = { billed: '345.00', paid: '15.00', credits: '0.00', outstanding: '330.00', credit_due: '0.00', insurer_pending: '0.00', currency: 'SAR' };
-    expect(statementLines(base, 'SAR', 'en', t).map((l) => l.label)).toEqual(['billing.billed', 'billing.paid', 'billing.credits', 'billing.outstanding']);
-    expect(statementLines({ ...base, insurer_pending: '40.00' }, 'SAR', 'en', t).at(-1)).toMatchObject({ label: 'billing.insurer_pending' });
-  });
-
-  it('the statement adds what is due back to the patient only when there is a credit due (MVP §12 rule 20)', () => {
-    const base = { billed: '345.00', paid: '115.00', credits: '115.00', outstanding: '230.00', credit_due: '115.00', insurer_pending: '0.00', currency: 'SAR' };
-    const lines = statementLines(base, 'SAR', 'en', t);
-    expect(lines.map((l) => l.label)).toEqual(['billing.billed', 'billing.paid', 'billing.credits', 'billing.outstanding', 'billing.credit_due_patient']);
-    expect(lines.at(-1)?.value).toMatch(/115\.00/);
-  });
+  // v1.63.11 (MVP §12 rule 45): the statement's rows, totals and credit-due figure moved to statement-report.test.tsx.
 
   it('the invoice totals add the insurer lines only for an insured invoice', () => {
     const inv = { currency: 'SAR', subtotal: '100.00', tax_amount: '15.00', total: '115.00', patient_total: '115.00', patient_paid: '0.00', patient_balance: '115.00', insurer_total: '0.00', insurer_balance: '0.00' } as Invoice;
     expect(invoiceTotalLines(inv, 'en', t)).toHaveLength(6);
     expect(invoiceTotalLines({ ...inv, insurer_total: '92.00', insurer_balance: '92.00' }, 'en', t)).toHaveLength(8);
+  });
+
+  it('audit FIN-05: a discounted invoice prints its invoice discount and its line discounts', async () => {
+    await switchLanguage('en');
+    const inv = {
+      id: 'inv2', invoice_number: 'INV-2026-00003', invoice_date: '2026-10-04', due_date: null, status: 'issued', currency: 'SAR', subtotal: '90.00', discount_amount: '9.00', tax_amount: '12.15',
+      total: '93.15', patient_total: '93.15', patient_paid: '0.00', patient_balance: '93.15', insurer_total: '0.00', insurer_balance: '0.00', encounter: null,
+      items: [{ id: 'l1', line_kind: 'procedure', service_id: null, description: 'Filling', quantity: 1, unit_price: '100.00', discount: '10.00', total: '90.00', vat_exempt: false, patient_tax: '13.50', insurer_tax: '0.00' }],
+    } as unknown as Invoice;
+    const totals = invoiceTotalLines(inv, 'en', t);
+    expect(totals.map((l) => l.label)).toEqual(['invoice.subtotal', 'invoice.discount', 'reports.invoice.tax', 'invoice.total', 'invoice.patient_total', 'reports.invoice.paid', 'invoice.patient_balance']);
+    expect(totals[1].value).toMatch(/-.*9\.00/);
+    const doc = JSON.stringify(InvoiceReport({ invoice: inv, patient, organization: null, rtl: false, language: 'en', t: translate }));
+    expect(doc).toContain('10.00');
+    expect(doc).toContain('Discount');
   });
 
   it('the credit note names its VAT line with the invoice rate', async () => {

@@ -58,6 +58,7 @@ export const LOG_EVENTS = {
   'support_session.ended': { level: 'info', fields: ['session_id', 'ended_by'], description: 'Support session ended' },
   'platform.action': { level: 'info', fields: ['action', 'target_type'], description: 'Platform operator action' },
   'message.dispatch.failed': { level: 'warn', fields: ['message_id', 'channel', 'will_retry'], errors: true, description: 'Patient message send attempt failed', alert: 'obs-dependency-failing' },
+  'message.sent_unrecorded': { level: 'error', fields: ['message_id', 'provider_message_id'], description: 'A provider accepted a patient message but its row could not be updated (not sent again)' },
   'mail.not_configured': { level: 'warn', fields: ['kind', 'length'], description: 'SMTP not configured, e-mail not sent' },
   'client.error': { level: 'warn', fields: ['route', 'error_class', 'client_version'], description: 'Client error reported' },
   // 049 (MVP v1.47 §5 SR4): an action that waits for a setup step (a consultation fee, the billing settings) — the step and
@@ -73,6 +74,7 @@ export const LOG_EVENTS = {
   'billing.unapplied_payment': { level: 'error', fields: ['organization_id', 'payment_id'], errors: true, description: 'Payment that paid nothing could not be refunded' },
   'billing.refund_unrecorded': { level: 'error', fields: ['organization_id', 'payment_id', 'amount'], errors: true, description: 'Gateway refund made but not recorded' },
   // 044 (audit FIN-01, FIN-02): a payment applied late, a charge without an answer, an upgrade paid after its period.
+  'billing.gateway_amount_mismatch': { level: 'warn', fields: ['organization_id', 'payment_id', 'expected', 'got', 'currency'], errors: true, description: 'Gateway success for another amount or currency - payment left pending' },
   'billing.payment_reconciled': { level: 'info', fields: ['organization_id', 'payment_id'], description: 'Confirmed payment applied by the billing run' },
   'billing.payment_outcome_unknown': { level: 'warn', fields: ['organization_id', 'payment_id'], errors: true, description: 'Card charge got no answer — resumed under the same key' },
   'billing.upgrade_not_applied': { level: 'error', fields: ['organization_id', 'invoice_id', 'reason'], description: 'Upgrade paid but not applied (period ended, or the plan changed since) — finance decides' },

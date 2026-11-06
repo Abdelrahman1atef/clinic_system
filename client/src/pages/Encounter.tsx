@@ -18,20 +18,23 @@ import * as invoicesApi from '../api/invoices';
 import type { Tooth } from '../api/dental';
 import type { DocumentDto } from '../api/documents';
 import type { Intake } from '../api/intake';
-import { isApiError } from '../api/client';
+import { isApiError, isStaleWrite } from '../api/client';
+import { useToothLabelMode } from '../hooks/useToothLabelMode';
+import { StaleVisitNotice } from '../components/encounters/StaleVisitNotice';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useEntitlements } from '../hooks/useEntitlements';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { EncounterFindingsCard } from '../components/encounters/findings/EncounterFindingsCard';
 import { ProcedureDialog } from '../components/encounters/ProcedureDialog';
-import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import { FollowUpCard } from '../components/encounters/FollowUpCard';
 import { VisitSummaryCard } from '../components/encounters/VisitSummaryCard';
 import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
 import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../components/encounters/justCompleted';
 import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
 import { VisitCategoryBadge } from '../components/encounters/VisitCategoryBadge';
+import { missingForServices } from '../components/encounters/visitRecord';
+import { VisitContextCards } from '../components/encounters/VisitContextCards';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
@@ -39,6 +42,7 @@ import { backLink } from '../components/patients/backLink';
 import { INVOICE_STATUS_VARIANT, invoicePath, warningKey } from '../components/billing/status';
 import { noChargeLabel, visitBillingState } from '../components/billing/visitBilling';
 import { NoChargeDialog } from '../components/billing/NoChargeDialog';
+import { VisitStatementButton } from '../components/billing/VisitStatementButton';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { visitSteps, type StepId } from '../components/encounters/visitSteps';
@@ -46,11 +50,13 @@ import DentalChartSection from '../components/dental/DentalChartSection';
 import type { InitialTooth } from '../components/dental/work';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
+import { VisitSessionControl } from '../components/treatment-plans/VisitSessionControl';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
-import { VisitServicesCard } from '../components/encounters/VisitServicesCard';
-import { ageParts, localToday, dateLocale } from '../utils/date';
+import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
+import { printLabelMode, toothLabelOf } from '../components/dental/teeth';
+import { dateLocale } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
@@ -61,6 +67,10 @@ import {
   Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 import { EditedMark } from '../components/encounters/EditedMark';
+import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
+import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
+import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
+import type { DocumentKind } from '../components/visit-documents/visitDocuments';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 
@@ -105,14 +115,6 @@ const DIAGNOSIS_KINDS: readonly encountersApi.FindingKind[] = ['diagnosis', 'chr
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Reception notes N5: one label and its value on a single line, in the visit's compact patient and visit cards. */
-const Fact = ({ label, value }: { label: string; value: ReactNode }) => (
-  <div className="flex min-w-0 items-baseline gap-ds-1">
-    <dt className="text-text-secondary">{label}</dt>
-    <dd className="min-w-0 truncate text-text">{value}</dd>
-  </div>
-);
-
 const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
 export default function Encounter() {
@@ -143,8 +145,15 @@ export default function Encounter() {
   const [prescribeFor, setPrescribeFor] = useState<{ diagnosisId: string; nonce: number } | null>(null);
   // 053 phase 1b (RX17): the issued prescription *Send to patient* (Next steps) is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
+  // v1.63.14 (MVP §29 VD12): the *Documents* menu's dialog, and the visit's medical reports for the summary row (one read behind Visit Documents Read).
+  const [documentDialog, setDocumentDialog] = useState<DocumentKind | null>(null);
+  const [visitDocuments, setVisitDocuments] = useState<VisitDocument[] | null>(null);
+  const [visitDocumentsVersion, setVisitDocumentsVersion] = useState(0);
+  const canReadVisitDocuments = can('visit_documents', 'read');
   const toast = useToast();
   const form = useFieldErrors();
+  // Audit CLN-06: the tooth notation the user reads in; the visit report prints it (Palmer as FDI).
+  const [labelMode] = useToothLabelMode();
 
   const [encounter, setEncounter] = useState<encountersApi.EncounterDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,11 +161,12 @@ export default function Encounter() {
   const [notes, setNotes] = useState({ chief_complaint: '', clinical_notes: '', examination_notes: '' });
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
   const [busy, setBusy] = useState(false);
+  // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
+  const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
+  const [latest, setLatest] = useState<encountersApi.EncounterDetail | null>(null);
   // 021 US20: *Treatment finished* is saved on its own (no other draft is touched).
   const [caseBusy, setCaseBusy] = useState(false);
 
-  // 022 US7: *Create credit note* after a procedure of an issued invoice was cancelled — the invoice and the procedure are pre-chosen.
-  const [creditFor, setCreditFor] = useState<{ invoice: invoicesApi.Invoice; procedureId: string } | null>(null);
   const [procedureDialog, setProcedureDialog] = useState<{ open: boolean; item: encountersApi.Procedure | null; planned?: treatmentPlansApi.PlannedProcedureView }>({ open: false, item: null });
   // 018 R4: the chart is inline — `chartVersion` reloads its teeth in place after a save that changes it.
   const [chartVersion, setChartVersion] = useState(0);
@@ -167,9 +177,8 @@ export default function Encounter() {
   const [historyCount, setHistoryCount] = useState(0);
   const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
-  // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary (and, 021, in the strip).
+  // 020: the visit's intake, loaded by the card in *Diagnosis* and repeated in the summary (064: no longer in the strip).
   const [intake, setIntake] = useState<Intake | null>(null);
-  const [intakeLoaded, setIntakeLoaded] = useState(false);
   // 021 FR-027/FR-028: the periodontal exams linked to this visit, reported by the Chart step's perio card.
   const [linkedExams, setLinkedExams] = useState<perioApi.PerioExamRow[]>([]);
   // 021 FR-026: the appointment opened from the strip.
@@ -194,6 +203,8 @@ export default function Encounter() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [confirmAction, setConfirmAction] = useState<'complete' | 'reopen' | null>(null);
+  // Audit T2-4 (D21): why a completed visit is reopened (3-300 characters).
+  const [reopenReason, setReopenReason] = useState('');
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
@@ -204,6 +215,8 @@ export default function Encounter() {
   // 051 (MVP v1.49 §9 rule 26): whether the clinic requires a diagnosis on every new service, and the earlier diagnoses a service
   // may name — read with the visit.
   const [diagnosisLinks, setDiagnosisLinks] = useState<{ required: boolean; earlier: encountersApi.EarlierDiagnosis[] }>({ required: false, earlier: [] });
+  // v1.63.10 (MVP §9 rule 31): the clinic requires the consultation record before a new service.
+  const [recordRequired, setRecordRequired] = useState(false);
 
   // 013 B009-1 / B009-3: the one full load. Later saves patch the page in place, so they can neither wipe
   // unsaved notes nor swap the page for a skeleton. Not keyed on `t` — a language switch keeps the drafts.
@@ -218,6 +231,7 @@ export default function Encounter() {
         setEncounter(data);
         // 051: only the visit's own read carries these — later write answers (notes, follow-up) leave them out.
         setDiagnosisLinks({ required: !!data.services_need_diagnosis, earlier: data.earlier_diagnoses ?? [] });
+        setRecordRequired(!!data.services_need_record);
         setNotes(notesOf(data));
         setFollowUp(followUpOf(data));
         setError(null);
@@ -264,7 +278,6 @@ export default function Encounter() {
     setTeeth([]);
     setDocuments([]);
     setIntake(null);
-    setIntakeLoaded(false);
     setLinkedExams([]);
     setCompletionInvoiceId(null);
     setAnsweredBilling(null);
@@ -338,7 +351,7 @@ export default function Encounter() {
     return () => {
       live = false;
     };
-  }, [id, canReadInvoices, encounter?.status, noChargeNow, visitInvoiceId, completionInvoiceId]);
+  }, [id, canReadInvoices, encounter?.status, encounter?.visit_category, encounter?.treatment_plan_id, noChargeNow, visitInvoiceId, completionInvoiceId]);
 
   // 052 (MVP v1.50 §12 rules 35, 38): the visit's services with the invoices that bill them — *Send insurance bill* only with a
   // coverage in force, the sent bill's chips, *Send again* and *Collected by* — read again after a send and whenever services change.
@@ -387,6 +400,21 @@ export default function Encounter() {
     };
   }, [id, canReadPrescriptions, encounter?.status, intakeWeightKey]);
 
+  useEffect(() => {
+    if (!id || !canReadVisitDocuments) {
+      setVisitDocuments(null);
+      return;
+    }
+    let live = true;
+    visitDocumentsApi
+      .forEncounter(id)
+      .then((data) => live && setVisitDocuments(data.documents))
+      .catch(() => live && setVisitDocuments(null));
+    return () => {
+      live = false;
+    };
+  }, [id, canReadVisitDocuments, visitDocumentsVersion]);
+
   if (loading) {
     return (
       <div className="space-y-ds-4">
@@ -428,14 +456,22 @@ export default function Encounter() {
   const editable = isOpen && canUpdate;
   const savedNotes = notesOf(encounter);
   const savedFollowUp = followUpOf(encounter);
-  const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => notes[k] !== savedNotes[k]);
+  // Tester note 2026-11-05: the server trims every text it stores, so the saved text never has the trailing space or line break the doctor (or a suggestion
+  // inserted on a new line) left behind - compared as typed, such a note stayed "unsaved" for good and the leave prompt appeared after a successful save.
+  // What would be stored is the trimmed text, so that is what is compared; what the person typed is left in the box untouched.
+  const sameText = (typed: string, saved: string) => typed.trim() === saved.trim();
+  const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => !sameText(notes[k], savedNotes[k]));
   const followUpDirty =
     followUpEditable &&
     (followUp.follow_up_needed !== savedFollowUp.follow_up_needed ||
       followUp.follow_up_date !== savedFollowUp.follow_up_date ||
-      followUp.follow_up_notes !== savedFollowUp.follow_up_notes);
+      !sameText(followUp.follow_up_notes, savedFollowUp.follow_up_notes));
+
+  // Audit CLN-04: every visit write names the version of the visit as this page last read it.
+  const version = (): { expected_updated_at?: string } => (encounter.updated_at ? { expected_updated_at: encounter.updated_at } : {});
 
   const followUpInput = (): encountersApi.UpdateInput => ({
+    ...version(),
     follow_up_needed: followUp.follow_up_needed,
     follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
     follow_up_notes: followUp.follow_up_notes || undefined,
@@ -446,6 +482,7 @@ export default function Encounter() {
     isOpen
       ? encountersApi.update(encounter.id, followUpInput())
       : encountersApi.updateFollowUp(encounter.id, {
+          ...version(),
           follow_up_needed: followUp.follow_up_needed,
           follow_up_date: followUp.follow_up_needed ? followUp.follow_up_date || null : null,
           follow_up_notes: followUp.follow_up_notes || null,
@@ -455,20 +492,37 @@ export default function Encounter() {
   const flushPending = async () => {
     if (!notesDirty && !followUpDirty) return;
     const updated = notesDirty
-      ? await encountersApi.update(encounter.id, { ...notes, ...(followUpDirty ? followUpInput() : {}) })
+      ? await encountersApi.update(encounter.id, { ...notes, ...version(), ...(followUpDirty ? followUpInput() : {}) })
       : await saveFollowUpRequest();
     setEncounter(updated);
+  };
+
+  /** Audit CLN-04: takes the visit as it stands now (the next save is made on that version) and keeps what the person typed in the fields. */
+  const reloadVisit = async () => {
+    setBusy(true);
+    try {
+      const fresh = await encountersApi.get(encounter.id);
+      setEncounter(fresh);
+      setLatest(fresh);
+      setStale('reloaded');
+    } catch (err) {
+      form.setFromError(err);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveNotes = async () => {
     setBusy(true);
     form.reset();
     try {
-      const updated = await encountersApi.update(encounter.id, { ...notes });
+      const updated = await encountersApi.update(encounter.id, { ...notes, ...version() });
       setEncounter(updated);
+      setStale(null);
       toast.show({ variant: 'success', message: t('encounter.notes_saved') });
     } catch (err) {
-      form.setFromError(err);
+      if (isStaleWrite(err)) setStale('stale');
+      else form.setFromError(err);
     } finally {
       setBusy(false);
     }
@@ -538,14 +592,18 @@ export default function Encounter() {
   const reopen = async () => {
     setBusy(true);
     try {
-      const updated = await encountersApi.reopen(encounter.id);
+      const updated = await encountersApi.reopen(encounter.id, reopenReason.trim());
       setEncounter(updated);
+      setReopenReason('');
       setCompletionInvoiceId(null);
       setAnsweredBilling(null);
       // 051: an open visit offers the earlier diagnoses — read them for the reopened visit.
       encountersApi
         .get(encounter.id)
-        .then((fresh) => setDiagnosisLinks({ required: !!fresh.services_need_diagnosis, earlier: fresh.earlier_diagnoses ?? [] }))
+        .then((fresh) => {
+          setDiagnosisLinks({ required: !!fresh.services_need_diagnosis, earlier: fresh.earlier_diagnoses ?? [] });
+          setRecordRequired(!!fresh.services_need_record);
+        })
         .catch(() => undefined);
       toast.show({ variant: 'success', message: t('encounter.reopened') });
     } catch (err) {
@@ -666,6 +724,9 @@ export default function Encounter() {
   // 051 (MVP v1.49 §9 rule 26): does this visit have a diagnosis yet, and does the clinic require one on every new service?
   const hasDiagnosis = encounter.diagnoses.some((d) => d.kind === 'diagnosis');
   const needsDiagnosis = diagnosisLinks.required;
+  // v1.63.10 (rule 31): what the visit still lacks before a service, as recorded so far; the server decides on the write.
+  const missingRecord = recordRequired ? missingForServices(encounter) : [];
+  const recordBlocked = isOpen && canUpdate && missingRecord.length > 0;
 
   // 052 (MVP v1.50 §12 rules 38–39, §9 rule 28): *Send insurance bill* / *Send cash bill* (one *Send bill* without a coverage in
   // force) hands the open visit's bill to the desk — the visit stays open; then the sent bill's state, *Open invoice* and, when
@@ -767,8 +828,16 @@ export default function Encounter() {
     patient: encounter.patient,
     complaint: encounter.chief_complaint ?? undefined,
     intake: intake ? [{ label: t('reports.visit.intake'), value: intakeSummaryLine(intake, t) }] : [],
-    findings: encounter.diagnoses.map((d) => ({ label: d.name, value: t(`encounter.findings.kind.${d.kind}`) })),
-    procedures: activeProcedures.map((p) => ({ label: p.name, value: `${p.total_price}` })),
+    // Audit CLN-06 / C4-08: a record that leaves the app says which tooth - in the print notation (Palmer prints as FDI), named under the patient line.
+    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
+    findings: encounter.diagnoses.map((d) => ({
+      label: d.tooth_numbers.length > 0 ? `${d.name} (${d.tooth_numbers.map((n) => toothLabelOf(n, printLabelMode(labelMode))).join(', ')})` : d.name,
+      value: t(`encounter.findings.kind.${d.kind}`),
+    })),
+    procedures: activeProcedures.map((p) => {
+      const teeth = procedureTeethOf(p, printLabelMode(labelMode));
+      return { label: teeth ? `${p.name} (${teeth})` : p.name, value: `${p.total_price}` };
+    }),
     plan: plans.map((p) => ({ label: p.title, value: t(`treatment_plan.status.${p.status}`) })),
     followUp: followUp.follow_up_needed
       ? [{ label: t('reports.visit.follow_up'), value: followUp.follow_up_date || t('encounter.summary.none') }]
@@ -842,7 +911,18 @@ export default function Encounter() {
   }).map((id) => ({ id, label: t(`encounter.panels.${id}`), icon: PANEL_ICONS[id], done: stepDone.get(id), count: panelCounts[id] }));
 
   // 021 US20 (FR-124): the category fixed when the visit started, next to the patient's name in the strip.
-  const categoryBadge = encounter.visit_category ? <VisitCategoryBadge category={encounter.visit_category} /> : undefined;
+  // Owner walk 2026-10-31 (D3): a session of a plan reads with its number beside the category.
+  const sessionOf = consultation?.session;
+  const categoryBadge = encounter.visit_category ? (
+    <>
+      <VisitCategoryBadge category={encounter.visit_category} />
+      {sessionOf && sessionOf.number !== null && (
+        <span className="ms-ds-2 text-sm text-text-secondary">
+          {sessionOf.of === null ? t('treatmentSessions.chip_plain', { number: sessionOf.number }) : t('treatmentSessions.chip', { number: sessionOf.number, total: sessionOf.of })} · {sessionOf.plan_number}
+        </span>
+      )}
+    </>
+  ) : undefined;
 
   const canTreat = isOpen && canUpdate && can('dental_chart', 'write');
   const documentsCard =
@@ -878,7 +958,7 @@ export default function Encounter() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
-            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} />
+            <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} reason={encounter.reopen_reason} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
             {isOpen && isProvider && (
               <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
@@ -925,6 +1005,8 @@ export default function Encounter() {
                 {t('encounter.attach_document')}
               </FileTrigger>
             )}
+            {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
+            <DocumentsMenu onChoose={setDocumentDialog} />
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}
@@ -932,17 +1014,13 @@ export default function Encounter() {
           </div>
         }
       />
-      {/* 021 FR-026 (MVP v1.16 §9 rule 16): the patient stays in view — alerts, intake, appointment, read-only notice. */}
+      {/* 021 FR-026 (MVP v1.16 §9 rule 16): the clinical context stays in view — alerts, courses, read-only notice. 064: who the patient is, the appointment and the category are in the cards below, not repeated here. */}
       <PatientStrip
         className="mt-ds-1 border-t border-border"
         patient={encounter.patient}
         hubTab="visits"
-        intake={intakeLoaded ? intake : undefined}
-        onRecordIntake={canRecordInVisit(can, encounter) ? () => goToStep('diagnosis') : undefined}
-        appointment={encounter.appointment}
-        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
+        contextOnly
         notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
-        badges={categoryBadge}
         onCourse={rx?.on_course}
       />
       </div>
@@ -969,53 +1047,25 @@ export default function Encounter() {
           <PrescriptionSendDialog open prescription={sendingRx} onClose={() => setSendingRx(null)} />
         </Suspense>
       )}
+      <VisitDocumentDialogs
+        target={documentDialog ? { kind: documentDialog, encounterId: encounter.id, patientId: encounter.patient.id, providerId: encounter.provider?.id } : null}
+        onClose={() => setDocumentDialog(null)}
+        onChanged={() => setVisitDocumentsVersion((v) => v + 1)}
+        onBookFollowUp={canBookFollowUp ? bookFollowUp : undefined}
+      />
 
       {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
       {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
           visit's actions in a row — so the section buttons come up without scrolling. */}
-      <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-        <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 p-ds-4">
-          <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.patient')}</h2>
-          <p className="truncate text-md font-semibold text-text">{patientName}</p>
-          <dl className="mt-ds-1 flex flex-wrap gap-x-ds-4 gap-y-ds-1 text-sm">
-            <Fact label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{encounter.patient.patient_number}</span>} />
-            <Fact label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
-            {encounter.patient.date_of_birth && (
-              <Fact
-                label={t('encounter.age')}
-                value={t('patient_profile.age_years', { count: ageParts(encounter.patient.date_of_birth.slice(0, 10), localToday())?.years ?? 0 })}
-              />
-            )}
-          </dl>
-        </Card>
-
-        <Card aria-label={t('encounter.visit_card')} padding="none" className="min-w-0 p-ds-4">
-          <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.visit_card')}</h2>
-          <dl className="flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-sm">
-            <Fact label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
-            <Fact label={t('encounter.file_type')} value={categoryBadge ?? '—'} />
-            <Fact label={t('encounter.provider')} value={providerName(encounter.provider, i18n.language)} />
-            <Fact
-              label={t('encounter.appointment')}
-              value={
-                !encounter.appointment ? (
-                  t('encounter.no_appointment')
-                ) : canReadAppointments ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-auto px-ds-1 py-0"
-                    aria-label={t('visit.strip.open_appointment', { number: encounter.appointment.appointment_number })}
-                    onClick={() => openAppointment(encounter.appointment!.id)}
-                  >
-                    <span className="tabular-nums" dir="ltr">{encounter.appointment.appointment_number}</span>
-                  </Button>
-                ) : (
-                  encounter.appointment.appointment_number
-                )
-              }
-            />
-          </dl>
+      {/* 064 (MVP v1.63.10 §9 rule 16): the patient card (photo or gender figure, identity once) and the visit card (date, provider,
+          appointment, category, the recorded financial file type with its policy details) live in VisitContextCards; the visit's
+          actions below are passed in as they were. */}
+      <VisitContextCards
+        encounter={encounter}
+        category={categoryBadge}
+        dateText={dateFmt(encounter.encounter_date)}
+        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
+      >
           {canUpdate && (
             <div className="mt-ds-3 flex flex-wrap items-center gap-ds-3 border-t border-border pt-ds-3" data-testid="visit-actions">
               {isOpen && (
@@ -1046,17 +1096,28 @@ export default function Encounter() {
               )}
             </div>
           )}
-        </Card>
-      </div>
+      </VisitContextCards>
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
+      {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
 
       <VisitPanelBar className="my-ds-5" panels={panels} active={activePanel} onSelect={(panel) => goToStep(panel as PanelId)} />
 
       <div className="space-y-ds-5">
           {showHistory && (
             <section {...sectionProps('history')}>
-              <PatientVisitHistory patientId={encounter.patient.id} currentId={encounter.id} patientDateOfBirth={encounter.patient.date_of_birth} onCount={setHistoryCount} />
+              <PatientVisitHistory
+                patientId={encounter.patient.id}
+                currentId={encounter.id}
+                live={{
+                  chief_complaint: encounter.chief_complaint,
+                  status: encounter.status,
+                  diagnoses: encounter.diagnoses.length,
+                  procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
+                }}
+                patientDateOfBirth={encounter.patient.date_of_birth}
+                onCount={setHistoryCount}
+              />
             </section>
           )}
 
@@ -1065,24 +1126,20 @@ export default function Encounter() {
               with the chart's suggestions. Assistants record signs and symptoms only (§9 rule 14). */}
           <section {...sectionProps('diagnosis')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
-            <EncounterIntakeCard
-              encounter={encounter}
-              intake={intake}
-              onChange={(value) => {
-                setIntake(value);
-                setIntakeLoaded(true);
-              }}
-            />
+            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
 
-            {/* Clinic feedback 2026-10-30: on a wide screen the four cards sit two by two in the same order — the complaint beside
-                signs and symptoms, the notes (two lines each) beside the diagnoses — so recording needs little scrolling. */}
-            <div data-layout="diagnosis-grid" className="grid gap-ds-4 lg:grid-cols-2">
+            {/* 064 (MVP v1.63.10 §9 rule 16): on a wide screen the chief complaint, signs and symptoms and the diagnoses share one
+                row (stacked, in this order, on a narrow one); the clinical and examination notes follow in their own row. */}
+            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
+              <div className="min-w-0">
               <Card title={t('encounter.chief_complaint')}>
                 {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
                 <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
               </Card>
+              </div>
 
               {/* 017: symptoms and signs — catalogue search, teeth. */}
+              <div className="min-w-0">
               <EncounterFindingsCard
                 encounter={encounter}
                 kinds={SIGN_KINDS}
@@ -1094,18 +1151,10 @@ export default function Encounter() {
                 onChartChanged={() => setChartVersion((v) => v + 1)}
                 chartKey={teeth}
               />
-
-              <Card title={t('encounter.notes_title')}>
-                <div className="space-y-ds-3">
-                  <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
-                  <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
-                  {isOpen && canUpdate && (
-                    <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
-                  )}
-                </div>
-              </Card>
+              </div>
 
               {/* 017: diagnoses and chronic conditions — one-click role/certainty, teeth, *Add to chart*, the chart's suggestions. */}
+              <div className="min-w-0">
               <EncounterFindingsCard
                 encounter={encounter}
                 kinds={DIAGNOSIS_KINDS}
@@ -1118,7 +1167,26 @@ export default function Encounter() {
                 chartKey={teeth}
                 onPrescribe={showPrescriptions && canWritePrescriptions && (rx?.window_open ?? isOpen) ? (finding) => prescribe(finding.id) : undefined}
               />
+              </div>
             </div>
+
+            {/* The clinical and examination notes, side by side when space permits, with the one *Save notes* (it saves the
+                complaint above too). */}
+            <Card title={t('encounter.notes_title')} data-layout="notes-row">
+              <div className="space-y-ds-3">
+                <div data-layout="notes-fields" className="grid grid-cols-1 gap-ds-3 lg:grid-cols-2">
+                  <div className="min-w-0">
+                    <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
+                  </div>
+                  <div className="min-w-0">
+                    <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
+                  </div>
+                </div>
+                {isOpen && canUpdate && (
+                  <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
+                )}
+              </div>
+            </Card>
           </section>
 
           {/* 053 (MVP v1.51 §9 rule 16, §28): the visit's prescriptions — drafted, issued and printed here (3 clicks, SC-001). */}
@@ -1156,7 +1224,7 @@ export default function Encounter() {
                 onTeethChange={setTeeth}
                 onPlanChange={() => setPlansVersion((v) => v + 1)}
                 onTreat={
-                  canTreat
+                  canTreat && !recordBlocked
                     ? (initial) => {
                         setTreatTooth(initial);
                         setProcedureDialog({ open: true, item: null });
@@ -1210,6 +1278,20 @@ export default function Encounter() {
                 </Alert>
               </div>
             )}
+            {/* v1.63.10 (MVP §9 rule 31): the clinic requires the consultation record first - what is missing, and the way to Diagnosis. */}
+            {recordBlocked && (
+              <div data-testid="services-record-reminder">
+                <Alert variant="warning">
+                  <span className="flex flex-wrap items-center gap-ds-2">
+                    <span>{t('encounter.services.record_required', { parts: missingRecord.map((part) => t(`encounter.services.record_part_${part}`)).join(t('encounter.services.record_join')) })}</span>
+                    <Button size="sm" variant="secondary" onClick={() => goToStep('diagnosis')}>
+                      <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                      {t('encounter.services.open_diagnosis')}
+                    </Button>
+                  </span>
+                </Alert>
+              </div>
+            )}
             {/* Reception notes N6/N7: select, select all, cancel the selected services; where the invoice comes from. */}
             <VisitServicesCard
               procedures={encounter.procedures}
@@ -1217,6 +1299,7 @@ export default function Encounter() {
               showPlanBadges={canReadPlans}
               editable={isOpen && canUpdate}
               onAdd={() => setProcedureDialog({ open: true, item: null })}
+              addDisabled={recordBlocked}
               onEdit={(p) => setProcedureDialog({ open: true, item: p })}
               onCancelled={(saved) => {
                 setEncounter((e) => e && { ...e, procedures: saved.reduce((rows, row) => upsertById(rows, row), e.procedures) });
@@ -1228,15 +1311,30 @@ export default function Encounter() {
               completed={isCompleted}
               onOpenInvoice={(invoiceId) => navigate(invoicePath(invoiceId))}
               collection={encounter.status === 'cancelled' ? null : billingInfo}
+              onReturnRequested={() => setBillingVersion((v) => v + 1)}
             />
+            <VisitStatementButton patient={encounter.patient} encounterId={encounter.id} cancelled={encounter.status === 'cancelled'} />
           </section>
 
           {canReadPlans && (
             <section {...sectionProps('plan')}>
+              {/* 056 (MVP v1.56 §9): *Session 2 of 3 — TP-…*, or one click to make this visit a session of an open plan. */}
+              <VisitSessionControl
+                encounterId={encounter.id}
+                patientId={encounter.patient.id}
+                planId={encounter.treatment_plan_id}
+                canChange={isOpen && canUpdate}
+                plans={plans}
+                onChanged={(updated) => {
+                  setEncounter(updated);
+                  setBillingVersion((v) => v + 1); // D9: the services card reads the new classification at once
+                }}
+                pending={encounter.visit_category === 'pending_classification'}
+              />
               <EncounterPlansCard
                 plans={plans}
                 patientId={encounter.patient.id}
-                canRecord={isOpen && canUpdate && can('treatment_plans', 'write')}
+                canRecord={isOpen && canUpdate && can('treatment_plans', 'write') && !recordBlocked}
                 onRecord={(planned) => setProcedureDialog({ open: true, item: null, planned })}
                 version={plansVersion}
               />
@@ -1258,6 +1356,8 @@ export default function Encounter() {
               documents={documents}
               perioExams={canReadPerio ? linkedExams : undefined}
               prescriptions={showPrescriptions ? (rx?.prescriptions ?? []) : undefined}
+              visitDocuments={canReadVisitDocuments ? (visitDocuments?.filter((d) => d.status === 'issued') ?? null) : undefined}
+              onOpenVisitDocuments={() => setDocumentDialog('medical_report')}
               intake={intake}
               notesDirty={notesDirty}
               followUp={followUp}
@@ -1281,17 +1381,6 @@ export default function Encounter() {
             />
           </section>
       </div>
-
-      <CreditNoteDialog
-        open={!!creditFor}
-        invoice={creditFor?.invoice ?? null}
-        procedureId={creditFor?.procedureId}
-        onClose={() => setCreditFor(null)}
-        onSaved={(note) => {
-          setCreditFor(null);
-          toast.show({ variant: 'success', message: t('creditNote.created', { number: note.credit_number }) });
-        }}
-      />
 
       {canWaive && (
         <NoChargeDialog
@@ -1325,15 +1414,6 @@ export default function Encounter() {
           setProcedureDialog({ open: false, item: null });
           setTreatTooth(null);
           goToStep('diagnosis');
-        }}
-        onCreateCreditNote={(procedureId) => {
-          void invoicesApi
-            .list({ encounter_id: encounter.id })
-            .then(async (page) => {
-              const live = page.items.find((i) => i.status !== 'cancelled' && i.status !== 'draft');
-              if (live) setCreditFor({ invoice: await invoicesApi.get(live.id), procedureId });
-            })
-            .catch(() => undefined);
         }}
         onClose={() => {
           setProcedureDialog({ open: false, item: null });
@@ -1383,11 +1463,24 @@ export default function Encounter() {
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirmAction(null)}>{t('common.cancel')}</Button>
-            <Button isLoading={busy} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
+            <Button isLoading={busy} disabled={confirmAction === 'reopen' && (reopenReason.trim().length < 3 || reopenReason.trim().length > 300)} onClick={confirmAction === 'complete' ? complete : reopen}>{t('common.confirm')}</Button>
           </>
         }
       >
         <p className="text-md text-text">{confirmAction === 'complete' ? t('encounter.complete_confirm') : t('encounter.reopen_confirm')}</p>
+        {confirmAction === 'reopen' && (
+          <SuggestedTextarea
+            suggestions="cancellation_reason"
+            name="reopen_reason"
+            required
+            label={t('encounter.reopen_reason')}
+            hint={t('encounter.reopen_reason_hint')}
+            maxLength={300}
+            value={reopenReason}
+            onValueChange={setReopenReason}
+            rows={2}
+          />
+        )}
       </Modal>
 
       <AppointmentDialog appointment={openedAppointment} onClose={() => setOpenedAppointment(null)} onChanged={setOpenedAppointment} />

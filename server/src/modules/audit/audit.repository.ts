@@ -2,10 +2,10 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { runAsOrganization } from '../../shared/request-context';
 import type { AuditedResource } from './audit.registry';
+import { findNamesByIds as findPlatformAdminNames } from '../platform-admin/platform-admin.repository';
 
 const ACTOR_SELECT = { id: true, first_name: true, last_name: true, email: true } as const;
 /** 027: a platform administrator acting as support, shown beside the entry (never an e-mail or a role detail). */
-const IMPERSONATOR_SELECT = { id: true, name: true } as const;
 
 export interface AuditFilters {
   organization_id: string;
@@ -50,14 +50,18 @@ export const create = ({ changes, ...data }: NewAuditLog) =>
     prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } })
   );
 
-export const findMany = (filters: AuditFilters, skip: number, take: number) =>
-  prisma.auditLog.findMany({
+export const findMany = async (filters: AuditFilters, skip: number, take: number) => {
+  const rows = await prisma.auditLog.findMany({
     where: whereOf(filters),
-    include: { user: { select: ACTOR_SELECT }, impersonator: { select: IMPERSONATOR_SELECT } },
+    include: { user: { select: ACTOR_SELECT } },
     orderBy: { created_at: 'desc' },
     skip,
     take,
   });
+  // B4 (SEC-07): the platform administrators' names come from the bypass client, not from a join the application role cannot make.
+  const names = await findPlatformAdminNames([...new Set(rows.map((r) => r.impersonator_id).filter((id): id is string => !!id))]);
+  return rows.map((row) => ({ ...row, impersonator: row.impersonator_id ? names.get(row.impersonator_id) ?? null : null }));
+};
 
 export const count = (filters: AuditFilters) => prisma.auditLog.count({ where: whereOf(filters) });
 

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Info, Wallet } from 'lucide-react';
 import type { Balance } from '../../api/patients';
 import { formatMoney } from '../../utils/money';
-import { Chip, Popover, cn } from '../ui';
+import { Chip, Popover } from '../ui';
 
 export interface BalanceChipProps {
   balance: Balance;
@@ -38,7 +38,7 @@ export function BalanceChip({ balance, currency, language, onOpen }: BalanceChip
         aria-label={label}
         data-testid="balance-chip"
         data-owes={owes ? 'true' : 'false'}
-        className={cn(owes && 'border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text')}
+        tone={owes ? 'danger' : undefined}
         onClick={onOpen}
       >
         <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -48,7 +48,7 @@ export function BalanceChip({ balance, currency, language, onOpen }: BalanceChip
         <Chip
           aria-label={creditLabel}
           data-testid="credit-due-chip"
-          className="border-info-bg bg-info-bg text-info-text hover:bg-info-bg hover:text-info-text"
+          tone="info"
           onClick={onOpen}
         >
           <span className="font-semibold">{creditLabel}</span>

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { bearer, createUserWithRoles } from '../setup/auth';
+import { bearer, createUserWithRoles, staffOf } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import * as invoiceRepo from '../../src/modules/invoice/invoice.repository';
@@ -215,14 +215,14 @@ describe('billing: invoice from a visit', () => {
       const id = v.done?.body.data.invoice_id as string;
       expect((await invoiceOf(id)).items).toHaveLength(1);
 
-      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`)).status).toBe(200);
+      expect((await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
       await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Extra', unit_price: '25' });
       const again = await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`);
       expect(again.body.data.invoice_id).toBe(id);
       expect((await invoiceOf(id)).items.map((i) => i.description)).toEqual(['Filling', 'Extra']);
 
       expect((await post(ctx.accountant.token, `invoices/${id}/issue`)).status).toBe(200);
-      await post(ctx.ownerToken, `encounters/${v.id}/reopen`);
+      await post(ctx.ownerToken, `encounters/${v.id}/reopen`, { reason: 'Reopened for the test' });
       await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Late', unit_price: '5' });
       const late = await post(ctx.otherDoctor.token, `encounters/${v.id}/complete`);
       expect((await invoiceOf(id)).items.map((i) => i.description)).toEqual(['Filling', 'Extra']);
@@ -307,7 +307,7 @@ describe('billing: invoice from a visit', () => {
   describe('issue and cancel', () => {
     const draftWith = async (amount: number, notes?: string) => {
       const patient = await newPatient();
-      return (await post(ctx.accountant.token, 'invoices', { patient_id: patient.id, notes, items: amount > 0 ? [{ description: 'Service', unit_price: amount }] : [] })).body.data.id as string;
+      return (await post(ctx.accountant.token, 'invoices', { patient_id: patient.id, notes, items: [amount > 0 ? { description: 'Service', unit_price: amount } : { description: 'Service', unit_price: 50, discount: 50 }] })).body.data.id as string; // a 0 total is a line worth nothing: an empty draft is not issued (C5-21)
     };
 
     it('numbers invoices INV-YYYY-00001 in turn and sets the due date from the payment terms', async () => {
@@ -344,7 +344,10 @@ describe('billing: invoice from a visit', () => {
 
       const issued = await draftWith(50);
       await post(ctx.accountant.token, `invoices/${issued}/issue`);
-      expect((await post(ctx.accountant.token, `invoices/${issued}/cancel`, { reason: 'Mistake' })).body.data.status).toBe('cancelled');
+      // Audit FIN-14 (D2): an issued invoice is not cancelled - it is corrected with a credit note.
+      const refused = await post(ctx.accountant.token, `invoices/${issued}/cancel`, { reason: 'Mistake' });
+      expect(refused.status).toBe(409);
+      expect(refused.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
 
     it('refuses to cancel an invoice that has payments (409)', async () => {
@@ -356,7 +359,8 @@ describe('billing: invoice from a visit', () => {
       });
       const res = await post(ctx.accountant.token, `invoices/${id}/cancel`, { reason: 'Too late' });
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg('invoice.has_payments'));
+      // Audit FIN-14 (D2): an issued invoice is never cancelled, with payments or without.
+      expect(res.body.message).toBe(msg('invoice.issued_not_cancellable'));
     });
 
     it('records issue and cancel as updates of the invoice', async () => {
@@ -462,7 +466,7 @@ describe('billing: invoice from a visit', () => {
       const other = await prisma.organization.create({ data: { name: 'Other Clinic', email: 'o@test.clinic', phone: '+966500000079' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTX' } });
       const patient = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'P-OTHER-1', first_name: 'O', last_name: 'P', phone: '+966500000080' } });
-      const foreign = await prisma.invoice.create({ data: { organization_id: other.id, branch_id: branch.id, patient_id: patient.id, invoice_date: new Date(), created_by: ctx.userId } });
+      const foreign = await prisma.invoice.create({ data: { organization_id: other.id, branch_id: branch.id, patient_id: patient.id, invoice_date: new Date(), created_by: await staffOf(other.id, branch.id) } });
       expect((await get(ctx.ownerToken, foreign.id)).status).toBe(404);
     });
   });

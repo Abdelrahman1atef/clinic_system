@@ -227,7 +227,9 @@
     "paper": {
       "a5": "A5",
       "a4": "A4"
-    }
+    },
+    "services_need_record": "الخدمات تحتاج إلى تسجيل الكشف",
+    "services_need_record_hint": "لا يمكن حفظ خدمة جديدة في الزيارة قبل تسجيل الشكوى الرئيسية وعلامة أو عرض وتشخيص. للزيارة الروتينية التي لا يوجد فيها شيء، اختر «لا توجد علامات أو أعراض». غير مفعّل افتراضيًا."
   },
   "login": {
     "title": "تسجيل الدخول إلى عيادتك",
@@ -500,6 +502,15 @@
     "open_profile": "فتح الملف",
     "checked_in_patient": "تم تسجيل حضور {{name}}",
     "awaiting_payment_patient": "تم تسجيل حضور {{name}} — بانتظار الدفع",
+    "complete_without_visit": {
+      "action": "إكمال بلا زيارة",
+      "title": "إكمال الموعد بلا زيارة",
+      "confirm": "إكمال",
+      "hint": "لا توجد زيارة للمريض {{name}}. الموعد المغلق له سجل عادة؛ إكماله بدونها يُحفظ مع سببك ويظهر في «زيارات للفوترة».",
+      "reason": "السبب",
+      "reason_hint": "مطلوب، من {{min}} إلى {{max}} حرفًا.",
+      "staff_hint": "لا توجد زيارة لهذا الموعد، لذا لا يمكن إكماله من هنا. يفتح الطبيب زيارة ويغلقها، أو يكمله المالك أو المدير بذكر السبب."
+    },
     "admit_unpaid": {
       "action": "إدخال دون دفع",
       "title": "إدخال دون دفع",
@@ -683,6 +694,7 @@
     "other": "أخرى",
     "submit": "تسجيل المريض",
     "duplicate_warning": "تم العثور على مرضى محتملين مكررين:",
+    "same_national_id": "نفس رقم الهوية",
     "emergency_contact": "جهة اتصال الطوارئ",
     "emergency_contact_name": "اسم جهة الاتصال",
     "emergency_contact_phone": "هاتف جهة الاتصال",
@@ -710,6 +722,7 @@
     "text_suggestions": "النصوص المقترحة",
     "drug_catalog": "قائمة الأدوية",
     "prescription_sets": "مجموعات الوصفات",
+    "document_wording": "صياغة المستندات",
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
     "clinical_export": "تصدير البيانات السريرية",
@@ -718,7 +731,10 @@
     "payments": "المدفوعات",
     "receivables": "مستحقات التأمين",
     "cash_summary": "ملخص الصندوق",
+    "cash_counts": "جرد النقدية",
     "provider_income": "دخل الأطباء",
+    "pending_approvals": "طلبات بانتظار الاعتماد",
+    "return_requests": "طلبات الإرجاع",
     "my_collections": "تحصيلاتي",
     "services": "الخدمات",
     "billing_settings": "إعدادات الفوترة",
@@ -733,7 +749,8 @@
     "subscription": "الاشتراك",
     "clinic_data": "بيانات العيادة",
     "data_requests": "طلبات البيانات",
-    "address_domains": "العنوان والنطاقات"
+    "address_domains": "العنوان والنطاقات",
+    "einvoicing": "الفوترة الإلكترونية"
   },
   "gallery": {
     "title": "معرض المكونات",
@@ -775,6 +792,7 @@
     "free_text": "نص حر",
     "custom_text": "نصّك",
     "custom_text_hint": "يُدرج في موضع {{placeholder}} من القالب",
+    "care_only_hint": "لرسائل الرعاية فقط (المواعيد والتعليمات والنتائج). العروض والترويج تُرسل كحملات بموافقة المريض التسويقية.",
     "subject": "الموضوع",
     "body": "نص الرسالة",
     "preview": "معاينة",
@@ -850,7 +868,10 @@
       "channel_not_connected": "لم تربط هذه العيادة هذه القناة",
       "marketing_opted_out": "لم يعد المريض يوافق على الرسائل التسويقية",
       "campaign_cancelled": "أُلغيت الحملة قبل إرسال هذه الرسالة",
-      "plan_limit": "استُهلكت حصة الرسائل الشهرية في الخطة"
+      "plan_limit": "استُهلكت حصة الرسائل الشهرية في الخطة",
+      "expired": "انتظرت الرسالة طويلاً فلم تُرسل",
+      "appointment_changed": "أُلغي الموعد أو انتهى أو بدأ بالفعل",
+      "outcome_unknown": "لم يردّ المزوّد في الوقت المحدد، فقد تكون الرسالة وصلت وقد لا تكون - تحقق مع المريض قبل إعادة إرسالها"
     },
     "placeholders": {
       "patient_name": "اسم المريض",
@@ -893,6 +914,7 @@
     "invoices": "الفواتير",
     "payments": "المدفوعات",
     "income": "الدخل والمستحقات",
+    "cash_counts": "جرد النقدية",
     "documents": "المستندات",
     "messages": "الرسائل",
     "segmentation": "التقسيم",
@@ -908,13 +930,16 @@
     "clinical_data": "البيانات السريرية",
     "support_access": "وصول الدعم",
     "subscription": "الاشتراك",
+    "einvoicing": "الفوترة الإلكترونية",
     "plan": "الخطة والاستخدام",
     "tenant_data": "بيانات العيادة",
     "data_requests": "طلبات البيانات",
     "domains": "العنوان والنطاقات",
     "derm_chart": "مخطط الجلدية",
     "prescriptions": "الوصفات الطبية",
-    "drug_catalog": "قائمة الأدوية"
+    "drug_catalog": "قائمة الأدوية",
+    "additional_costs": "التكاليف الإضافية",
+    "visit_documents": "مستندات الزيارة"
   },
   "actions": {
     "read": "قراءة",
@@ -931,14 +956,23 @@
     "analyze": "التحليل",
     "import": "استيراد",
     "export": "تصدير",
-    "export_anonymised": "تصدير مجهول الهوية",
+    "export_anonymised": "تصدير بمعرّف مستعار",
     "export_cohort": "تصدير مجموعة",
     "manage": "إدارة",
     "delete_confirm": "تأكيد الحذف",
     "discount": "الخصم",
     "observe": "الملاحظة والتصوير",
     "access_all": "العمل في كل الفروع",
-    "print": "طباعة"
+    "print": "طباعة",
+    "request": "طلب",
+    "record_consent": "تسجيل الموافقة",
+    "approve": "اعتماد",
+    "request_return": "طلب إرجاع",
+    "record": "جرد النقدية",
+    "review": "مراجعة الفروق",
+    "void": "إلغاء جرد",
+    "wording": "تعديل صياغة المستندات",
+    "confirm": "اعتماد صياغة المستندات"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -1044,6 +1078,8 @@
     "reset_signed_in": "تم تسجيل دخولك بكلمة المرور الجديدة",
     "invalid_link": "رابط إعادة التعيين غير صالح. اطلب رابطًا جديدًا من صفحة تسجيل الدخول.",
     "session_expired": "انتهت جلستك، يرجى تسجيل الدخول مجددًا.",
+    "signed_out_idle": "تم تسجيل خروجك بعد ساعة بلا نشاط. يرجى تسجيل الدخول مجددًا.",
+    "signed_out_hours": "تم تسجيل خروجك بعد 12 ساعة، كما في كل يوم عمل. يرجى تسجيل الدخول مجددًا.",
     "request_new_link": "اطلب رابطًا جديدًا",
     "change_password": "تغيير كلمة المرور",
     "change_password_hint": "٨ أحرف على الأقل تتضمن حرفًا كبيرًا وحرفًا صغيرًا ورقمًا. سيتم تسجيل خروج الأجهزة الأخرى.",
@@ -1267,6 +1303,16 @@
     "examination_notes": "ملاحظات الفحص",
     "save_notes": "حفظ الملاحظات",
     "notes_saved": "تم حفظ الملاحظات",
+    "stale": {
+      "title": "تم تعديل هذه الزيارة من قبل شخص آخر",
+      "body": "حفظ شخص آخر هذه الزيارة أثناء كتابتك، لذلك لم تُحفظ ملاحظاتك. نصّك أدناه محفوظ كما كتبته تمامًا. أعد تحميل الزيارة لترى ما حُفظ، ثم أضف نصّك إليه واحفظ من جديد.",
+      "reload": "إعادة تحميل الزيارة",
+      "reloaded_title": "آخر نسخة محفوظة من هذه الزيارة",
+      "reloaded_body": "نصّك ما زال في الحقول أعلاه. هذه هي الحقول كما حفظها شخص آخر - أضف إلى نصّك ما تحتاجه منها ثم احفظ.",
+      "same": "الملاحظات المحفوظة مطابقة لما كتبته - يمكنك الحفظ.",
+      "empty": "(فارغ)",
+      "dismiss": "إخفاء"
+    },
     "notes_title": "الملاحظات",
     "follow_up": "المتابعة",
     "follow_up_needed": "تحتاج متابعة",
@@ -1436,7 +1482,8 @@
         "bilateral": "الجانبان",
         "unspecified": "الجانب غير محدد"
       },
-      "with_side": "{{name}} ({{side}})"
+      "with_side": "{{name}} ({{side}})",
+      "recorded_by": "سجّله {{name}}"
     },
     "steps": {
       "label": "خطوات الزيارة",
@@ -1474,6 +1521,10 @@
     "file_number": "رقم الملف",
     "file_type": "نوع الزيارة",
     "age": "العمر",
+    "context": {
+      "file_type_unavailable": "تعذّر تحميل نوع الملف",
+      "retry": "إعادة المحاولة"
+    },
     "panels": {
       "label": "أقسام الزيارة",
       "diagnosis": "التشخيص",
@@ -1496,6 +1547,9 @@
       "counts": "{{findings}} تشخيص · {{services}} خدمة",
       "show_more": "عرض المزيد ({{count}})",
       "this_visit": "هذه الزيارة",
+      "list_separator": "، ",
+      "diagnoses_label": "التشخيصات",
+      "notes_label": "الملاحظات",
       "add_file": "إضافة صورة أو أشعة إلى {{number}}"
     },
     "services": {
@@ -1506,12 +1560,20 @@
       "cancel_selected_confirm": "ستُلغى الخدمات التالية: لن تُحتسب ضمن الزيارة ولا فاتورتها، وسيُعاد أي بند في الخطة أو عمل على المخطط أكملته.",
       "cancelled_selected": "أُلغيت الخدمات المحددة ({{count}})",
       "keep": "إبقاؤها",
-      "credit_note_hint": "بعض هذه الخدمات على فاتورة صادرة — أنشئ إشعارًا دائنًا من الفاتورة.",
+      "billed_on": "مُفوترة على الفاتورة {{number}}",
+      "request_return": "طلب إرجاع",
+      "return_requested": "تم طلب الإرجاع",
+      "return_asked_by": "طلبه {{name}}",
       "invoice_on_complete": "تُجهَّز فاتورة الزيارة للاستقبال عند إغلاق الزيارة، ثم يحصّل الاستقبال الدفعة من قائمة الانتظار.",
       "invoice_send_or_close": "أرسل الفاتورة إلى الاستقبال والزيارة ما زالت مفتوحة — يحصّلها الاستقبال من قائمة الانتظار. أغلق الزيارة عند الانتهاء؛ والخدمات المضافة لاحقًا تدخل الفاتورة عند الإرسال مجددًا.",
       "diagnosis_reminder": "لا يوجد تشخيص في هذه الزيارة بعد — اربط كل خدمة بالتشخيص الذي تعالجه.",
       "diagnosis_reminder_required": "سجّل تشخيصًا أولًا — لا تحفظ هذه العيادة خدمة إلا مع التشخيص الذي تعالجه.",
-      "open_diagnosis": "فتح التشخيص"
+      "open_diagnosis": "فتح التشخيص",
+      "record_required": "قبل إضافة خدمة، سجّل: {{parts}}.",
+      "record_part_complaint": "الشكوى الرئيسية",
+      "record_part_signs_symptoms": "علامة أو عرضًا (أو «لا توجد علامات أو أعراض»)",
+      "record_part_diagnosis": "تشخيصًا",
+      "record_join": "، "
     },
     "bill": {
       "send": "إرسال الفاتورة",
@@ -1531,6 +1593,7 @@
     "collected": {
       "column": "حصّلها",
       "not_billed": "لم تُفوتر بعد",
+      "covered_by_agreement": "مشمول بالسعر المتفق عليه للخطة",
       "state": {
         "draft": "مسودة",
         "to_pay": "للدفع",
@@ -1557,6 +1620,9 @@
     },
     "edited_after_completion": "عُدّلت بعد الإكمال",
     "edited_by": "أعاد فتحها {{name}} في {{date}}",
+    "reopen_reason": "لماذا تُعاد فتحها؟",
+    "reopen_reason_hint": "مطلوب، من 3 إلى 300 حرف - يظهر مع الزيارة في سجلها.",
+    "edited_reason": "السبب: {{reason}}",
     "edited_on": "أُعيد فتحها في {{date}}"
   },
   "dental": {
@@ -1673,7 +1739,8 @@
       "no_procedures": "لا توجد إجراءات مسجلة",
       "conditions_added": "تمت إضافة الحالة إلى الأسنان المحددة ({{count}})",
       "status_saved": "السن {{tooth}}: {{status}}",
-      "save_notes": "حفظ الملاحظات"
+      "save_notes": "حفظ الملاحظات",
+      "recorded_by": "سجّله"
     },
     "procedure_columns": {
       "date": "التاريخ",
@@ -2215,7 +2282,152 @@
     "derm_biopsy_resulted": "نتيجة خزعة الآفة رقم {{number}}: {{diagnosis_ar}}",
     "derm_biopsy_cancelled": "إلغاء خزعة الآفة رقم {{number}}",
     "prescription_issued": "إصدار الوصفة {{number}}: {{drugs}}",
-    "prescription_cancelled": "إلغاء الوصفة {{number}} ({{drugs}})"
+    "prescription_cancelled": "إلغاء الوصفة {{number}} ({{drugs}})",
+    "visit_document_issued": "إصدار التقرير الطبي {{number}}",
+    "visit_document_cancelled": "إلغاء التقرير الطبي {{number}}"
+  },
+  "visitDocuments": {
+    "menu": {
+      "label": "المستندات",
+      "review_notice": "إشعار مراجعة",
+      "medical_report": "تقرير طبي",
+      "detailed_report": "تقرير تفصيلي",
+      "for_visit": "مستندات الزيارة {{number}}"
+    },
+    "statuses": {
+      "issued": "صادر",
+      "cancelled": "ملغى"
+    },
+    "summary": {
+      "row": "التقارير الطبية",
+      "open": "فتح"
+    },
+    "report": {
+      "title": "تقرير طبي",
+      "not_sick_leave": "التقرير الطبي ليس إجازة مرضية: فهو لا يمنح إجازة من العمل ولا يتضمن أيام راحة.",
+      "unconfirmed": "تحمل التقارير علامة «نموذج» إلى أن يعتمد المالك الصياغة (الإدارة ← صياغة المستندات). يمكنك الإصدار في هذه الأثناء لتجربة الخطوات.",
+      "sample": "نموذج - الصياغة غير معتمدة",
+      "visit_cancelled": "الزيارة ملغاة",
+      "cancelled_because": "سبب الإلغاء: {{reason}}",
+      "corrected_by": "صُحّح بالتقرير {{number}}",
+      "print": "طباعة",
+      "print_named": "طباعة {{number}}",
+      "correct": "تصحيح",
+      "correct_named": "تصحيح {{number}}",
+      "cancel": "إلغاء التقرير",
+      "cancel_named": "إلغاء التقرير {{number}}",
+      "text_en": "نص التقرير بالإنجليزية",
+      "text_ar": "نص التقرير بالعربية",
+      "counter": "{{current}} / {{max}} حرفًا",
+      "too_short": "اكتب {{min}} حرفًا على الأقل، أو اترك هذه اللغة فارغة.",
+      "too_long": "الحد الأقصى {{max}} حرف.",
+      "one_language": "اكتب التقرير بالإنجليزية أو بالعربية أو بهما، وبما لا يقل عن {{min}} حرفًا. النص المكتوب بلغة واحدة يُطبع باللغتين.",
+      "issue": "إصدار",
+      "issue_correction": "إصدار التصحيح",
+      "issued": "تم إصدار التقرير الطبي {{number}}.",
+      "save": "حفظ في المستندات",
+      "window_closed": "الزيارة مغلقة - لا يُصدر التقرير الطبي إلا أثناء الزيارة أو في يوم إكمالها. تبقى التقارير الصادرة سابقًا قابلة للقراءة والطباعة.",
+      "not_provider": "يصدر التقرير الطبي مقدم الخدمة (الطبيب) فقط.",
+      "license_hint": "يتطلب الإصدار رقم ترخيصك - أدخله في ملفك الشخصي (الإدارة ← المستخدمون ← بيانات الموظف) ثم أعد فتح هذه النافذة.",
+      "reason": "السبب",
+      "reason_length": "يتراوح طول السبب بين {{min}} و{{max}} حرف.",
+      "cancel_title": "إلغاء {{number}}؟",
+      "correct_title": "تصحيح {{number}}؟",
+      "cancel_hint": "يُلغى التقرير مع ذكر سببك ولا يُعاد استخدام رقمه. وتحمل أي إعادة طباعة علامة «ملغى».",
+      "correct_hint": "يُلغى التقرير مع ذكر سببك ويُفتح تقرير جديد بنصه، جاهز للتعديل والإصدار.",
+      "cancel_confirm": "إلغاء التقرير",
+      "correct_confirm": "إلغاء وتصحيح",
+      "corrected_toast": "أُلغي {{number}} - عدّل النص وأصدر التصحيح",
+      "cancelled_toast": "أُلغي {{number}}",
+      "correcting": "تصحيح التقرير {{number}}",
+      "new": "تقرير طبي جديد",
+      "empty": "لم يصدر أي تقرير طبي لهذه الزيارة."
+    },
+    "notice": {
+      "title": "إشعار مراجعة",
+      "print": "طباعة",
+      "book": "حجز موعد متابعة",
+      "date_line": "المراجعة بتاريخ {{date}}",
+      "source_visit": "التاريخ هو موعد المتابعة المحدد في هذه الزيارة.",
+      "source_appointment": "التاريخ هو موعد المريض القادم المحجوز.",
+      "english": "الإنجليزية",
+      "arabic": "العربية",
+      "no_record": "لا يُسجَّل لإشعار المراجعة شيء سوى أنه طُبع."
+    },
+    "detailed": {
+      "title": "تقرير تفصيلي",
+      "print": "طباعة",
+      "sections": "الأقسام التي ستُطبع",
+      "section": {
+        "visit": "الزيارة",
+        "notes": "الشكوى والملاحظات",
+        "diagnoses": "التشخيصات",
+        "procedures": "الإجراءات",
+        "prescriptions": "الوصفات",
+        "intake": "القياسات الأولية",
+        "follow_up": "المتابعة"
+      },
+      "section_count": "{{name}} ({{n}})",
+      "no_money": "لا تدخل الرسوم والمدفوعات في هذا التقرير أبدًا.",
+      "attachments": "المرفقات",
+      "no_attachments": "لا مرفقات لهذه الزيارة.",
+      "images_hint": "حدّد الصور التي تُطبع في التقرير - حتى {{max}} صور (JPEG أو PNG بحجم أقل من 5 ميغابايت). تُسرد الملفات الأخرى بأسمائها فقط.",
+      "limit_reached": "حتى {{max}} صور",
+      "by_name_only": "تُسرد بالاسم فقط",
+      "private": "خاص",
+      "ticked": "تم تحديد {{current}} من {{max}} صور"
+    },
+    "wording": {
+      "title": "صياغة المستندات",
+      "subtitle": "صياغة التقرير الطبي وإشعار المراجعة بالإنجليزية والعربية",
+      "counsel_notice": "صياغة التقرير الطبي نص قانوني. إلى أن يعتمدها المالك يحمل كل تقرير طبي علامة «نموذج - الصياغة غير معتمدة». اعرضها على مستشارك القانوني قبل الاعتماد.",
+      "no_sick_leave": "لا تتوفر الإجازة المرضية: فهي بانتظار الاستشارة القانونية وبلد العيادة. التقرير الطبي لا يتضمن أيام راحة ويُطبع عليه دائمًا أنه ليس إجازة مرضية.",
+      "kind": {
+        "medical_report": "التقرير الطبي",
+        "review_notice": "إشعار المراجعة"
+      },
+      "about": {
+        "medical_report": "سطرا الافتتاح والختام حول نص الطبيب. يجب أن يحتفظ النص بمتغير البيان، وهو موضع نص الطبيب.",
+        "review_notice": "رسالة مجاملة تتضمن موعد الزيارة القادمة. لا تحمل أي علامة."
+      },
+      "confirmed": "معتمدة",
+      "confirmed_on": "اعتُمدت بتاريخ {{date}}",
+      "not_confirmed_report": "غير معتمدة - تحمل التقارير علامة «نموذج»",
+      "not_confirmed": "غير معتمدة",
+      "starter": "صياغة مبدئية",
+      "placeholders": "المتغيرات - اضغط على أحدها لإدراجه عند المؤشر",
+      "placeholder": {
+        "patient_name": "اسم المريض",
+        "patient_id": "رقم الهوية الوطنية للمريض (يُحذف إن لم يوجد)",
+        "doctor_name": "اسم الطبيب",
+        "clinic_name": "اسم العيادة",
+        "date": "تاريخ الزيارة",
+        "follow_up_date": "تاريخ المتابعة",
+        "statement": "نص الطبيب نفسه (للتقرير الطبي فقط)"
+      },
+      "statement_note": "متغير البيان مطلوب في التقرير الطبي: يرفض الخادم أي نص لا يتضمنه.",
+      "text_en": "الصياغة بالإنجليزية",
+      "text_ar": "الصياغة بالعربية",
+      "preview": "معاينة ببيانات تجريبية",
+      "preview_en": "المعاينة (الإنجليزية)",
+      "preview_ar": "المعاينة (العربية)",
+      "save": "حفظ",
+      "save_clears": "الحفظ يلغي الاعتماد: يعتمد المالك الصياغة من جديد.",
+      "saved": "حُفظت الصياغة - تحتاج إلى اعتماد المالك من جديد",
+      "save_first": "احفظ تعديلاتك قبل الاعتماد.",
+      "attest": "أؤكد أنه جرت مراجعة هذه الصياغة",
+      "confirm": "اعتماد هذه الصياغة",
+      "confirmed_toast": "تم اعتماد الصياغة",
+      "sample": {
+        "patient_name": "سارة أحمد القحطاني",
+        "patient_id": "1098765432",
+        "doctor_name": "د. خالد الحربي",
+        "clinic_name": "عيادة الابتسامة",
+        "date": "2026-11-05",
+        "follow_up_date": "2026-11-19",
+        "statement": "أظهر الفحص تسوسًا في السن 36 وتمت معالجته بالحشو."
+      }
+    }
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -2238,6 +2450,7 @@
     "empty": "لا توجد خطط علاج بعد."
   },
   "treatment_plan": {
+    "tooth_differs": "هذا الإجراء على سنّ مختلف عن سنّ البند المخطط الذي يُكمله - تأكد من أن السنّ الصحيح هو الذي أُنجز.",
     "acceptance_form_title": "نموذج قبول موقّع {{number}}",
     "signed_form": "النموذج الموقّع",
     "signed_file": "ملف النموذج الموقّع (اختياري)",
@@ -2592,6 +2805,9 @@
       "has_perio": "لديه فحص لثة",
       "has_microbiology": "لديه عينة ميكروبيولوجية",
       "has_clinical_import": "لديه سجل سريري مستورد",
+      "has_derm": "لديه سجلات جلدية",
+      "has_prescriptions": "لديه وصفات طبية",
+      "has_follow_up_entitlement": "لديه استحقاق زيارة متابعة",
       "has_campaign": "كان ضمن حملة",
       "edited": "تم تعديله"
     }
@@ -2782,6 +2998,12 @@
       "row_header_label": "{{row}} — Space للتعبئة، Shift+Space للمسح",
       "row_filled": "تم تعبئة {{row}}",
       "row_cleared": "تم مسح {{row}}",
+      "no_bleeding_elsewhere_zero": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_one": "لا نزف في الموقع المسبور الآخر",
+      "no_bleeding_elsewhere_two": "لا نزف في الموقعين المسبورين الآخرين",
+      "no_bleeding_elsewhere_few": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_many": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
+      "no_bleeding_elsewhere_other": "لا نزف في المواقع المسبورة الأخرى ({{count}})",
       "highlights": {
         "label": "تمييز",
         "plaque": "اللويحة",
@@ -3089,6 +3311,12 @@
       "sample": "العينة",
       "compare_with": "مقارنة مع",
       "no_comparison": "بدون مقارنة",
+      "edit": "تصحيح عينة الأحياء الدقيقة",
+      "edit_action": "تصحيح",
+      "delete_action": "حذف",
+      "delete_title": "حذف هذه العينة؟",
+      "delete_text": "تُزال عينة {{date}} من المخطط والمقارنة، ويبقى ذلك مسجلاً في سجل المراجعة.",
+      "delete_confirm": "حذف العينة",
       "radar": "مخطط العنكبوت لرموز الميكروبيولوجيا",
       "sample_date": "تاريخ العينة",
       "sites": "المواضع المأخوذة",
@@ -3177,6 +3405,7 @@
       "born": "تاريخ الميلاد {{date}}",
       "national_id": "الهوية {{value}}",
       "previous_file_number": "الملف السابق {{value}}",
+      "alerts": "تنبيهات المريض",
       "no_show": "تكرار عدم الحضور",
       "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
       "perio": "دواعم السن {{date}} · النزف {{bop}}",
@@ -3248,6 +3477,7 @@
       "all_providers": "كل مقدمي الخدمة",
       "open_list": "فتح في قائمة الزيارات",
       "complaint": "الشكوى",
+      "summary": "التشخيص والملاحظات",
       "findings": "الموجودات",
       "empty": "لا توجد زيارات لهذا المريض"
     },
@@ -3277,7 +3507,8 @@
         "treatment_plan": "الخطط",
         "perio_exam": "فحوصات دواعم السن",
         "document": "المستندات",
-        "prescription": "الوصفات"
+        "prescription": "الوصفات",
+        "visit_document": "التقارير الطبية"
       }
     }
   },
@@ -3352,6 +3583,11 @@
       "part_paid": "مدفوع جزئيًا",
       "to_pay": "للدفع",
       "draft": "مسودة"
+    },
+    "follow_up_chip": {
+      "follow_up": "متابعة {{used}}/{{allowed}}",
+      "follow_up_unlimited": "متابعة",
+      "new": "كشف جديد"
     }
   },
   "toothHistory": {
@@ -3533,8 +3769,58 @@
       "amount": "المبلغ المستلم",
       "balance_after": "رصيد الفاتورة"
     },
+    "ticket": {
+      "title": "Payment receipt · إيصال دفع",
+      "refund_title": "Refund receipt · إيصال استرداد",
+      "not_tax_invoice": "This is not a tax invoice · هذا ليس فاتورة ضريبية",
+      "copy": "Copy · نسخة",
+      "license": "رقم الترخيص",
+      "ticket_number": "رقم التذكرة",
+      "room": "الغرفة",
+      "doctor": "الطبيب",
+      "doctor_license": "رقم ترخيص الطبيب",
+      "patient": "المريض",
+      "file_number": "رقم الملف",
+      "collected": "وقت التحصيل",
+      "payment_date": "تاريخ الدفعة",
+      "invoice": "الفاتورة",
+      "check_in_fee": "رسوم الاستقبال",
+      "payment_number": "رقم الدفعة",
+      "received_by": "استلمها",
+      "employee_number": "الرقم الوظيفي",
+      "method": "طريقة الدفع",
+      "amount": "المبلغ المدفوع",
+      "amount_refunded": "المبلغ المسترد",
+      "reference": "المرجع",
+      "total": "إجمالي الفاتورة",
+      "discount": "الخصم",
+      "file_discount": "خصم الملف",
+      "file_discount_company": "خصم الملف - {{company}}",
+      "insurer": "حصة التأمين",
+      "insurer_company": "حصة التأمين - {{company}}",
+      "copay": "مشاركة المريض",
+      "patient_share": "حصة المريض",
+      "paid_so_far": "المدفوع حتى الآن",
+      "remaining": "المتبقي"
+    },
     "statement": {
-      "title": "كشف حساب"
+      "title": "كشف حساب",
+      "totals": "الإجماليات",
+      "col_number": "الرقم",
+      "col_when": "التاريخ والوقت",
+      "col_visit": "الزيارة",
+      "col_invoice": "الفاتورة والخدمات",
+      "table_heading": "الجدول {{n}} — د. {{name}}",
+      "table_heading_none": "الجدول {{n}} — غير مرتبط بطبيب",
+      "table_total": "إجمالي الجدول {{n}}",
+      "period_between": "الفترة: من {{from}} إلى {{to}}",
+      "period_from": "الفترة: من {{from}}",
+      "period_to": "الفترة: حتى {{to}}",
+      "refund": "استرداد",
+      "payment_refunded": "مستردة",
+      "return_requested": "طلب إرجاع: {{service}}",
+      "truncated": "تشمل الإجماليات أحدث {{limit}} فاتورة فقط — اختر فترة",
+      "empty": "لا توجد مبالغ مفوترة بعد."
     },
     "credit_note": {
       "title": "إشعار دائن",
@@ -3817,6 +4103,30 @@
       "total": "الإجمالي (شامل الضريبة)",
       "paid": "المدفوع",
       "qr": "رمز الاستجابة السريعة للفاتورة الإلكترونية"
+    },
+    "einvoice": {
+      "invoice_title": "Simplified Tax Invoice | فاتورة ضريبية مبسطة",
+      "credit_title": "Credit Note | إشعار دائن",
+      "includes_vat": "Amounts include VAT | المبالغ شاملة ضريبة القيمة المضافة",
+      "scan": "Scan to verify the e-invoice | امسح الرمز للتحقق من الفاتورة",
+      "test_document": "TEST DOCUMENT - NOT FOR ZATCA | مستند اختبار - غير مرسل للهيئة",
+      "seller": "Seller | البائع",
+      "seller_name": "Seller name | اسم البائع",
+      "seller_vat": "VAT number | الرقم الضريبي",
+      "seller_address": "Address | العنوان",
+      "seller_cr": "Commercial registration | السجل التجاري",
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار",
+      "buyer_name": "Buyer name | اسم المشتري",
+      "buyer_id": "National ID | رقم الهوية الوطنية",
+      "vat_by_rate": "VAT by rate | الضريبة حسب النسبة",
+      "rate_row": "VAT {{rate}} % | ضريبة {{rate}} %",
+      "taxable_amount": "Taxable amount | المبلغ الخاضع للضريبة",
+      "vat_amount": "VAT | الضريبة",
+      "col_taxable": "Taxable | الخاضع",
+      "col_rate": "VAT % | الضريبة %",
+      "col_vat": "VAT | الضريبة",
+      "col_total": "Total | الإجمالي",
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
     }
   },
   "exchange": {
@@ -3827,7 +4137,8 @@
       "format_csv": "CSV",
       "format_fhir": "FHIR",
       "format_xlsx": "إكسل (.xlsx)",
-      "anonymise": "إخفاء الهوية",
+      "anonymise": "استخدام معرّف مستعار",
+      "pseudonymised_note": "تُحذف الأسماء والأرقام وبيانات الاتصال وتُزاح كل التواريخ بعدد الأيام نفسه. يبقى الجنس وسنة الميلاد والمحتوى السريري، لذلك فهذه بيانات بمعرّف مستعار وليست مجهولة تمامًا.",
       "download": "تنزيل"
     },
     "qr": {
@@ -3843,10 +4154,13 @@
     },
     "cohort": {
       "title": "تصدير البيانات السريرية",
-      "subtitle": "تصدير بيانات سريرية مجهولة الهوية لمجموعة من المرضى",
+      "subtitle": "تصدير بيانات سريرية بمعرّف مستعار لمجموعة من المرضى",
       "kind": "مجموعة البيانات",
       "kind_chart": "المخطط",
       "kind_perio": "اللثة",
+      "kind_stability": "تقرير الاستقرار",
+      "exam_type": "نوع الفحص",
+      "exam_type_any": "كل الأنواع",
       "from": "من",
       "to": "إلى",
       "format": "الصيغة",
@@ -3927,7 +4241,8 @@
     "recall_due": "موعد المتابعة اللثوية لـ {{name}} في {{date}}",
     "announcement": "إعلان",
     "dismiss_named": "إخفاء: {{title}}",
-    "biopsy_overdue": "لم تصل بعد نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}})"
+    "biopsy_overdue": "لم تصل بعد نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}})",
+    "biopsy_result_untold": "نتيجة خزعة {{name}} (الآفة رقم {{number}}، أُخذت في {{date}}) مسجلة ولم يُبلَّغ بها المريض"
   },
   "previsit": {
     "title": "قبل الزيارة",
@@ -4035,10 +4350,89 @@
     "saved": "تم حفظ شركة التأمين",
     "hint": "تُختار الشركات في تغطية المريض. الشركة الموقوفة لا تُعرض للتغطيات الجديدة، ويحتفظ بها المرضى المسجّلون عليها."
   },
+  "treatmentSessions": {
+    "title": "الجلسات",
+    "edit": "الجلسات المتوقعة",
+    "edit_title": "الجلسات المتوقعة",
+    "book": "حجز جلسة",
+    "not_estimated": "لم يُقدَّر عدد الجلسات بعد.",
+    "none": "لا توجد جلسة محجوزة أو منفّذة بعد.",
+    "summary": "الجلسات: أُنجزت {{done}} من {{total}} · محجوزة {{booked}}",
+    "last_reason": "آخر تعديل: {{reason}}",
+    "label": "الجلسة {{number}} من {{total}} مخططة",
+    "label_plain": "الجلسة {{number}}",
+    "visit_plain": "جلسة من الخطة",
+    "expected": "الجلسات المتوقعة",
+    "expected_hint": "تقدير الطبيب (1–50)؛ يمكن تعديله لاحقًا ولا يغيّر أسعار الخطة.",
+    "count_invalid": "أدخل عددًا صحيحًا من 1 إلى 50، أو اتركه فارغًا",
+    "reason": "السبب الطبي",
+    "reason_hint": "مطلوب عند زيادة العدد بعد قبول الخطة.",
+    "reason_required": "اذكر السبب الطبي لزيادة عدد الجلسات",
+    "states": {
+      "booked": "محجوزة",
+      "in_progress": "قيد التنفيذ",
+      "completed": "مكتملة",
+      "cancelled": "ملغاة",
+      "no_show": "لم يحضر"
+    },
+    "chip": "الجلسة {{number}} من {{total}} مخططة",
+    "chip_plain": "الجلسة {{number}}",
+    "session_of": "جلسة من خطة علاج",
+    "session_of_hint": "جلسة من خطة مفتوحة لا رسوم كشف عليها.",
+    "type_hint": "جلسة علاج · {{plan}} — بلا رسوم كشف.",
+    "not_a_session": "ليست جلسة",
+    "link_to": "جلسة من {{plan}}",
+    "unlink": "ليست جلسة"
+  },
+  "planAgreement": {
+    "title": "الاتفاق",
+    "vat_note": "تُحسب الضريبة في كل فاتورة بحسب أهلية المريض يوم إصدارها؛ ويبقى الحد على المبلغ قبل الضريبة.",
+    "total_now": "السعر المتفق عليه شاملًا الضريبة، لهذا المريض الآن",
+    "vat_now_exempt": "ضريبة السعر المتفق عليه لهذا المريض الآن: معفى (مواطن)",
+    "vat_now": "ضريبة السعر المتفق عليه لهذا المريض الآن ({{rate}}٪)",
+    "remaining_net": "المتبقي للفوترة (قبل الضريبة)",
+    "total_billed": "إجمالي المفوتر (شامل الضريبة)",
+    "vat_billed": "الضريبة المفوترة حتى الآن",
+    "billed_net": "المفوتر حتى الآن (قبل الضريبة)",
+    "agreed_price": "السعر المتفق عليه (قبل الضريبة)",
+    "pricing": "التسعير",
+    "mode": {
+      "per_session": "لكل جلسة",
+      "fixed_plan": "سعر ثابت"
+    },
+    "per_session_hint": "يُفوتر كل بند بسعره عند إنجاز العمل أو فوترته.",
+    "fixed_hint": "سعر واحد متفق عليه للخطة كلها، يُدفع كاملًا أو مرحلة بمرحلة. السعر قبل الضريبة: تُضاف الضريبة على كل فاتورة كما في أي خدمة، ويُطبَّق الحد على المبلغ قبل الضريبة.",
+    "agreed_total_label": "السعر المتفق عليه، قبل الضريبة ({{currency}})",
+    "schedule": "الفوترة",
+    "schedule_full": "المبلغ كاملًا",
+    "schedule_by_phase": "حسب المرحلة",
+    "running_sum": "مجموع مبالغ المراحل {{sum}} من {{total}}",
+    "sum_mismatch": "يجب أن يساوي مجموع مبالغ المراحل الإجمالي المتفق عليه.",
+    "agreed_total": "السعر المتفق عليه (قبل الضريبة): {{amount}}",
+    "reference_total": "إجمالي الخطة (للمرجعية): {{amount}}",
+    "figures": "المفوتر {{billed}} قبل الضريبة · المتبقي للفوترة {{remaining}} قبل الضريبة",
+    "phases": "المراحل",
+    "phase_figures": "المتفق {{amount}} · المفوتر {{billed}} · المتبقي {{remaining}} (قبل الضريبة)",
+    "bill_full": "فوترة المبلغ كاملًا",
+    "bill_phase": "فوترة {{name}}",
+    "invoice_full": "لهذه الخطة سعر واحد متفق عليه: تُفوتر الفاتورة المبلغ المتبقي للفوترة نقدًا.",
+    "invoice_by_phase": "تُفوتر هذه الخطة مرحلة بمرحلة: اختر المرحلة؛ تُفوتر الفاتورة مبلغها المتفق عليه المتبقي نقدًا."
+  },
+  "pendingClassification": {
+    "chip": "بانتظار التصنيف",
+    "hint": "لا رسوم كشف ولا إعفاء بعد - يصنّف الطبيب الزيارة.",
+    "title": "هذه الزيارة بانتظار تصنيفها",
+    "text": "لدى المريض خطة علاج مفتوحة ولم تُربط الزيارة بها. حدّد نوع الزيارة قبل إكمالها.",
+    "as_session": "جلسة من {{plan}}",
+    "as_consultation": "كشف جديد أو متابعة",
+    "done": "تم تصنيف الزيارة"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "استشارة جديدة",
       "follow_up": "متابعة",
+      "treatment_session": "جلسة علاج",
+      "pending_classification": "بانتظار التصنيف",
       "emergency": "طارئة"
     },
     "nth_ordinal_one": "{{count}}",
@@ -4084,6 +4478,82 @@
     "none": "لا توجد دولة مطابقة",
     "clear": "إزالة {{name}}"
   },
+  "visitDocumentReports": {
+    "title_medical": "تقرير طبي",
+    "title_review": "إشعار مراجعة",
+    "title_detailed": "التقرير الطبي المفصل",
+    "fixed_line": "هذا تقرير طبي وليس إجازة مرضية ولا يمنح إجازة من العمل.",
+    "sample_mark": "نموذج - الصياغة غير مؤكدة",
+    "cancelled_mark": "ملغى",
+    "cancelled_on": "تاريخ الإلغاء",
+    "cancelled_by": "ألغاه",
+    "cancel_reason": "سبب الإلغاء",
+    "visit_cancelled": "الزيارة ملغاة",
+    "clinic_license": "رقم ترخيص المنشأة",
+    "phone": "الهاتف",
+    "details": "بيانات التقرير",
+    "number": "رقم التقرير",
+    "issued_on": "تاريخ الإصدار",
+    "visit": "الزيارة",
+    "patient": "المريض",
+    "patient_name": "الاسم",
+    "file_number": "رقم الملف",
+    "id_number": "رقم الهوية",
+    "age": "العمر",
+    "age_years": "{{count}} سنة",
+    "age_months": "{{count}} شهرًا",
+    "gender": "الجنس",
+    "genders": {
+      "male": "ذكر",
+      "female": "أنثى"
+    },
+    "signer": "أصدره",
+    "signer_name": "الاسم",
+    "specialty": "التخصص",
+    "license": "رقم الترخيص",
+    "signature": "التوقيع",
+    "stamp": "الختم",
+    "doctor": "الطبيب",
+    "follow_up": "المتابعة",
+    "follow_up_date": "موعد المراجعة",
+    "follow_up_time": "الوقت",
+    "follow_up_reason": "سبب المراجعة",
+    "follow_up_notes": "ملاحظات",
+    "visit_header": "الزيارة",
+    "visit_number": "رقم الزيارة",
+    "visit_date": "التاريخ",
+    "visit_time": "الوقت",
+    "complaint": "الشكوى الرئيسية",
+    "clinical_notes": "الملاحظات السريرية",
+    "examination_notes": "ملاحظات الفحص",
+    "diagnoses": "التشخيصات",
+    "procedures": "الإجراءات",
+    "col_code": "الرمز",
+    "col_name": "الاسم",
+    "col_certainty": "درجة اليقين",
+    "col_teeth": "الأسنان",
+    "col_procedure": "الإجراء",
+    "col_tooth": "السن",
+    "col_surfaces": "الأسطح",
+    "col_kind": "النوع",
+    "col_status": "الحالة",
+    "col_plan": "من الخطة",
+    "certainty": {
+      "suspected": "مشتبه به",
+      "provisional": "مبدئي",
+      "confirmed": "مؤكد"
+    },
+    "status": {
+      "completed": "منجز",
+      "cancelled": "ملغى"
+    },
+    "yes": "نعم",
+    "prescriptions": "الوصفات الطبية الصادرة",
+    "prescription_number": "رقم الوصفة",
+    "intake": "العلامات الحيوية والقياسات",
+    "attachments": "المرفقات",
+    "attachments_not_embedded": "مرفقات غير مضمّنة"
+  },
   "intake": {
     "title": "القياسات الأولية",
     "record": "تسجيل القياسات الأولية",
@@ -4094,6 +4564,8 @@
     "patient_file": "ملف المريض (الحساسية، الأمراض المزمنة، الأدوية)",
     "recorded_by": "سجّلها {{name}}، {{time}}",
     "updated_by": "عدّلها {{name}}، {{time}}",
+    "details_show": "إظهار الملاحظات والتفاصيل",
+    "details_hide": "إخفاء الملاحظات والتفاصيل",
     "bmi": "مؤشر كتلة الجسم",
     "bmi_missing": "البيانات غير كافية",
     "range_hint": "{{min}}–{{max}} {{unit}}",
@@ -4184,7 +4656,6 @@
     "warnings": {
       "card_expired": "بطاقة التأمين منتهية؛ تُحتسب الزيارة نقدًا.",
       "no_nationality": "لا توجد جنسية مسجلة للمريض، لذلك تُحتسب ضريبة القيمة المضافة.",
-      "credit_note_suggested": "هذا الإجراء ضمن فاتورة صادرة؛ يلزم إشعار دائن.",
       "route_frozen": "الفاتورة صادرة بالفعل وتبقى طريقة فوترتها كما هي؛ يصحّح الاستقبال الفاتورة الصادرة بإشعار دائن."
     },
     "chip": "عليه {{amount}}",
@@ -4193,6 +4664,7 @@
     "insurer_pending_detail": "لا تزال شركات التأمين مدينة بمبلغ {{amount}} على فواتير هذا المريض.",
     "create_invoice": "إنشاء فاتورة",
     "statement": "كشف الحساب",
+    "patient_statement": "كشف حساب المريض",
     "credits_hint": "إشعارات دائنة {{amount}}",
     "no_invoices": "لا توجد فواتير بعد",
     "open_invoices": "الفواتير المفتوحة",
@@ -4208,12 +4680,14 @@
       "reasons": {
         "free_follow_up": "متابعة مجانية",
         "covered_by_plan": "مشمولة بخطة العلاج",
-        "waived": "إعفاء"
+        "waived": "إعفاء",
+        "treatment_session": "جلسة علاج"
       },
       "reason_names": {
         "free_follow_up": "متابعة مجانية",
         "covered_by_plan": "مشمولة بخطة العلاج",
-        "waived": "إعفاء"
+        "waived": "إعفاء",
+        "treatment_session": "جلسة علاج"
       },
       "hint": "هل أجريت إجراءً؟ أضفه قبل المغادرة.",
       "mark": "تسجيل بدون رسوم",
@@ -4242,7 +4716,8 @@
       "consultation": "استشارة",
       "procedure": "إجراء",
       "medication": "دواء",
-      "other": "أخرى"
+      "other": "أخرى",
+      "plan_agreement": "اتفاق الخطة"
     },
     "status_label": "الحالة",
     "all_statuses": "كل الحالات",
@@ -4307,7 +4782,9 @@
     "no_lines": "لا توجد بنود بعد",
     "consultation_line": {
       "new_consultation": "استشارة جديدة",
-      "follow_up": "استشارة متابعة"
+      "follow_up": "استشارة متابعة",
+      "treatment_session": "جلسة علاج",
+      "pending_classification": "بانتظار التصنيف"
     },
     "plan": "خطة العلاج",
     "open_plan": "فتح الخطة",
@@ -4329,6 +4806,12 @@
     "from_price_list": "من قائمة الأسعار",
     "custom_line": "بند مخصص",
     "vat_exempt_line": "بند معفى من الضريبة",
+    "vat_follows_service": "الضريبة تتبع الخدمة",
+    "vat_changed_refresh": "تحديث المسودة",
+    "vat_changed_rate": "نسبة الضريبة: {{before}}٪ ← {{after}}٪",
+    "vat_changed_exempt_on": "أصبح إعفاء المواطنين ينطبق على هذا المريض",
+    "vat_changed_exempt_off": "لم يعد إعفاء المواطنين ينطبق على هذا المريض",
+    "vat_changed_lines": "تغيّرت الحالة الضريبية لخدمة في هذه الفاتورة",
     "payments": "المدفوعات",
     "credit_notes": "إشعارات الدائن",
     "method": "الطريقة",
@@ -4370,6 +4853,7 @@
     "recorded": "تم تسجيل الدفعة {{number}}: {{amount}}",
     "balance_now": "المتبقي على الفاتورة: {{balance}}",
     "print_receipt": "الإيصال",
+    "print_ticket": "طباعة التذكرة",
     "receipt": "الإيصال",
     "all_methods": "كل الطرق",
     "invoice": "الفاتورة",
@@ -4399,8 +4883,6 @@
     "action": "إشعار دائن",
     "create_title": "إنشاء إشعار دائن",
     "save": "حفظ الإشعار الدائن",
-    "create_prompt": "إنشاء إشعار دائن",
-    "ask_accounts": "هذه الفاتورة صادرة بالفعل؛ اطلب من قسم الحسابات إنشاء إشعار دائن.",
     "default_reason": "تم إلغاء الإجراء",
     "created": "تم إنشاء الإشعار الدائن {{number}}",
     "print": "الإشعار الدائن",
@@ -4413,6 +4895,147 @@
     "line_amount": "يتم احتساب بند الإجراء بمبلغ {{amount}}.",
     "patient_amount": "حصة المريض",
     "insurer_amount": "حصة شركة التأمين"
+  },
+  "procedureReturns": {
+    "title": "طلبات الإرجاع",
+    "subtitle": "خدمات تُسترجع بعد إصدار فاتورتها - وافق لإصدار الإشعار الدائن",
+    "empty": "لا توجد طلبات إرجاع هنا",
+    "status_filter": "الحالة",
+    "status": {
+      "requested": "بانتظار القرار",
+      "approved": "تمت الموافقة",
+      "declined": "مرفوض",
+      "withdrawn": "مسحوب"
+    },
+    "col": {
+      "patient": "المريض",
+      "invoice": "الفاتورة",
+      "service": "الخدمة",
+      "asked": "المطلوب",
+      "reason": "السبب",
+      "requested_by": "طلبه",
+      "date": "التاريخ",
+      "outcome": "النتيجة"
+    },
+    "kind": {
+      "whole": "البند كاملًا",
+      "part": "جزء منه"
+    },
+    "asked_patient": "المريض {{amount}}",
+    "asked_insurer": "شركة التأمين {{amount}}",
+    "request_title": "طلب إرجاع",
+    "request_intro": "الخدمة {{service}} ضمن الفاتورة {{number}} الصادرة، لذلك لا يمكن تعديلها أو إلغاؤها. اطلب إرجاعها: يعيد الإشعار الدائن المبلغ.",
+    "what_to_return": "ما المطلوب إرجاعه",
+    "line_amount": "قيمة البند {{amount}} شاملة الضريبة.",
+    "whole_hint": "عند الموافقة يُخصم البند كاملًا بإشعار دائن وتُلغى الخدمة.",
+    "patient_amount": "مبلغ المريض",
+    "insurer_amount": "مبلغ شركة التأمين",
+    "reason": "السبب",
+    "reason_required": "اكتب سببًا لا يقل عن 3 أحرف",
+    "amount_required": "أدخل المبلغ المطلوب إرجاعه",
+    "send_request": "إرسال الطلب",
+    "requested": "تم طلب الإرجاع - سيقرر قسم الحسابات",
+    "approve": "موافقة",
+    "approve_named": "الموافقة على إرجاع {{service}}",
+    "decline": "رفض",
+    "decline_named": "رفض إرجاع {{service}}",
+    "approve_title": "الموافقة على الإرجاع",
+    "approve_intro": "إرجاع الخدمة {{service}} من الفاتورة {{number}}.",
+    "asked_line": "المطلوب: {{asked}}",
+    "approve_amount": "المبلغ المراد خصمه",
+    "as_asked": "كما طُلب",
+    "approve_less": "الموافقة على أقل",
+    "note": "ملاحظة (اختيارية)",
+    "approved": "تمت الموافقة على الإرجاع - صدر الإشعار الدائن {{number}}",
+    "decline_title": "رفض الإرجاع",
+    "decline_intro": "رفض إرجاع الخدمة {{service}} من الفاتورة {{number}}. يقرأ مقدّم الطلب السبب.",
+    "decline_reason": "سبب الرفض",
+    "declined": "تم رفض الإرجاع"
+  },
+  "additionalCosts": {
+    "title": "التكاليف الإضافية",
+    "empty": "لا توجد تكاليف إضافية على هذه الخطة",
+    "request_action": "طلب تكلفة إضافية",
+    "request_title": "طلب تكلفة إضافية",
+    "request_save": "إرسال الطلب",
+    "request_hint": "عمل إضافي لم تتضمنه الخطة. يوافق المريض أولًا ثم يعتمد القسم المالي؛ ولا يُحاسَب شيء قبل الاثنين.",
+    "requested": "تم إرسال الطلب - بانتظار موافقة المريض",
+    "kind_label": "ماذا",
+    "kind": {
+      "extra_session": "جلسة إضافية",
+      "extra_procedure": "إجراء إضافي",
+      "other": "أخرى"
+    },
+    "service": "الخدمة (اختياري)",
+    "no_service": "بدون خدمة",
+    "tooth": "السن (اختياري)",
+    "description": "الوصف",
+    "reason": "السبب الطبي",
+    "reason_hint": "لماذا تحتاجه الخطة - من 3 إلى 1000 حرف.",
+    "amount": "المبلغ المقترح (قبل الضريبة)",
+    "status": {
+      "pending_patient_consent": "بانتظار المريض",
+      "pending_financial_approval": "بانتظار الاعتماد",
+      "approved": "معتمد",
+      "rejected": "مرفوض",
+      "withdrawn": "مسحوب",
+      "expired": "منتهي"
+    },
+    "asked_by": "طلبه {{name}} {{when}}",
+    "outcome_line": {
+      "agreed": "{{who}} وافق ({{method}})",
+      "declined": "{{who}} رفض ({{method}})"
+    },
+    "guardian_named": "الوصي {{name}}",
+    "given_by_label": "من أعطى الموافقة",
+    "given_by": {
+      "patient": "المريض",
+      "guardian": "وصي المريض"
+    },
+    "outcome_label": "الإجابة",
+    "outcome": {
+      "agreed": "وافق",
+      "declined": "رفض"
+    },
+    "giver_name": "اسم الوصي",
+    "method_label": "كيف",
+    "method": {
+      "in_person": "حضوريًا",
+      "phone": "هاتفيًا",
+      "signed_document": "ورقة موقعة"
+    },
+    "signed_file": "المستند الموقع (اختياري)",
+    "consent_action": "تسجيل الموافقة",
+    "consent_title": "تسجيل موافقة المريض",
+    "consent_save": "تسجيل",
+    "consent_of": "{{patient}} - تكلفة إضافية {{amount}}",
+    "consent_form_title": "موافقة على تكلفة إضافية - {{number}}",
+    "recorder_note": "يُسجَّل اسمك كمن سجّل الموافقة، ويُسجَّل المريض أو وصيّه كمن أعطاها.",
+    "consent_recorded": "تم تسجيل الموافقة",
+    "recorded_by": "سجّلها {{name}} {{when}}",
+    "open_document": "فتح المستند الموقع",
+    "decision_line": {
+      "approved": "اعتمدها {{name}} {{when}}",
+      "rejected": "رفضها {{name}} {{when}}"
+    },
+    "approve": "اعتماد",
+    "reject": "رفض",
+    "approve_title": "اعتماد التكلفة الإضافية",
+    "reject_title": "رفض التكلفة الإضافية",
+    "decision_of": "{{patient}} - تكلفة إضافية {{amount}}. بعد الاعتماد يمكن محاسبتها.",
+    "note": "ملاحظة (اختياري)",
+    "note_required": "سبب الرفض",
+    "decision_recorded": "تم تسجيل القرار",
+    "withdraw": "سحب",
+    "withdrawn_by": "سحبها {{name}}",
+    "expires": "يمكن للقسم المالي البت حتى {{date}}",
+    "approvals_title": "طلبات بانتظار الاعتماد",
+    "approvals_subtitle": "تكاليف إضافية وافق عليها المريض وتنتظر الاعتماد المالي",
+    "approvals_empty": "لا شيء بانتظار الاعتماد",
+    "pending_note": "بانتظار الاعتماد - لم تُحاسَب بعد",
+    "rejected_note": "التكلفة غير معتمدة - لن تُحاسَب",
+    "link_label": "تكلفة إضافية (اختياري)",
+    "link_none": "ليست تكلفة إضافية"
   },
   "receivables": {
     "title": "مستحقات شركات التأمين",
@@ -4440,6 +5063,15 @@
     "age": "العمر",
     "empty": "لا توجد مستحقات على هذه الشركة",
     "recorded": "تم تسجيل دفعة شركة التأمين {{number}}",
+    "payments_title": "الدفعات المستلمة",
+    "payment_number": "الدفعة",
+    "method_label": "الطريقة",
+    "reverse": "عكس",
+    "reversed": "تم العكس",
+    "reverse_title": "عكس دفعة شركة التأمين",
+    "reverse_of": "الدفعة {{number}} بمبلغ {{amount}} تعود إلى فواتيرها: يرتفع ما تدين به شركة التأمين من جديد. تبقى الدفعة مسجلة مع سببك.",
+    "reverse_save": "عكس الدفعة",
+    "reversed_done": "تم عكس دفعة شركة التأمين {{number}}",
     "method": {
       "bank_transfer": "تحويل بنكي",
       "cheque": "شيك",
@@ -4520,6 +5152,89 @@
       "name": "الاسم",
       "signature": "التوقيع",
       "time": "الوقت"
+    }
+  },
+  "cashCounts": {
+    "title": "جرد النقدية",
+    "subtitle": "النقد الذي عُدّ في درج كل محصِّل مقابل ما يُفترض أن يحمله",
+    "count_cash": "جرد النقدية",
+    "count_cash_named": "جرد نقدية {{name}}",
+    "dialog": { "title": "جرد النقدية — {{name}}" },
+    "save": "حفظ الجرد",
+    "saved": "تم حفظ الجرد.",
+    "print_slip": "طباعة إيصال التسليم",
+    "baseline_note": "جرد أول (خط أساس) — لا يوجد ما يُقارَن به بعد، وهذا الجرد يثبّت الرصيد المتبقي في الدرج.",
+    "opening": "الرصيد الافتتاحي (المتبقي من الجرد السابق)",
+    "cash_received": "النقد المستلَم",
+    "cash_refunded": "النقد المسترَد",
+    "expected": "النقد المتوقَّع",
+    "counted": "النقد المعدود",
+    "handed_over": "المسلَّم",
+    "handed_over_hint": "المبلغ الذي يُرفع من الدرج الآن (للمحاسب أو الخزنة)، ويكون 0 إن لم يُرفع شيء.",
+    "float_left": "الرصيد المتبقي في الدرج",
+    "difference": "الفرق",
+    "note": "ملاحظة",
+    "other_methods": "طرق الدفع الأخرى (للاطلاع فقط، وليست نقدًا في الدرج)",
+    "errors": {
+      "counted_invalid": "أدخل النقد المعدود",
+      "handed_over_invalid": "أدخل المبلغ المسلَّم (0 إن لم يُسلَّم شيء)",
+      "handed_over_exceeds": "لا يمكن أن يزيد المبلغ المسلَّم على النقد المعدود"
+    },
+    "result": {
+      "baseline": "جرد أول (خط أساس)",
+      "balanced": "متوازن",
+      "shortage": "عجز",
+      "surplus": "زيادة"
+    },
+    "state": {
+      "baseline": "جرد أول",
+      "balanced": "متوازن",
+      "open": "مفتوح",
+      "reviewed": "تمت مراجعته",
+      "voided": "مُلغى"
+    },
+    "resolution": {
+      "explained": "مبرَّر",
+      "accepted": "مقبول"
+    },
+    "cashier": "المحصِّل",
+    "branch": "الفرع",
+    "counted_at": "وقت الجرد",
+    "counted_by": "أجراه",
+    "period_from": "الفترة منذ",
+    "all_cashiers": "كل المحصِّلين",
+    "all_branches": "كل الفروع",
+    "from": "من",
+    "to": "إلى",
+    "open_differences": "الفروق المفتوحة",
+    "empty": "لا توجد عمليات جرد بعد",
+    "empty_open": "لا توجد فروق مفتوحة",
+    "open": "التفاصيل",
+    "open_named": "فتح جرد {{name}}",
+    "detail": { "title": "جرد النقدية" },
+    "review": {
+      "action": "مراجعة",
+      "save": "تسجيل المراجعة",
+      "conflict": "الجرد المسجَّل لك أو الذي أجريتَه يراجعه شخص آخر.",
+      "resolution": "القرار",
+      "reviewed_by": "راجعه",
+      "note": "ما انتهى إليه الفرق",
+      "note_hint": "من 3 إلى 300 حرف. التحصيل من المحصِّل أو الشطب يتمّان خارج النظام، فاذكرهما هنا.",
+      "hint": "مبرَّر: عُرف السبب. مقبول: تقبل العيادة الفرق. لا يُسجَّل هنا أي مبلغ، بل القرار فقط."
+    },
+    "void": {
+      "action": "إلغاء",
+      "save": "إلغاء الجرد",
+      "voided_by": "ألغاه",
+      "reason": "السبب",
+      "hint": "لا يُلغى إلا آخر جرد لهذا المحصِّل في هذا الفرع، وبعدها يغطي الجرد التالي الفترتين معًا."
+    },
+    "latest": { "title": "آخر عمليات الجرد" },
+    "slip": {
+      "counted_at": "وقت الجرد",
+      "counted_by": "أجراه",
+      "result": "النتيجة",
+      "figures": "جرد النقدية"
     }
   },
   "income": {
@@ -4645,8 +5360,10 @@
     "phase": "المرحلة",
     "items": "البنود",
     "billed": "المفوتر",
+    "billed_gross": "المفوتر شاملًا الضريبة",
     "paid": "المدفوع",
     "remaining": "المتبقي",
+    "remaining_owed": "المستحق على المريض شاملًا الضريبة",
     "already_invoiced": "صدرت لها فاتورة",
     "skipped": {
       "already_invoiced": "لم تُدرج لأنها مفوترة مسبقًا: {{names}}",
@@ -4661,11 +5378,14 @@
     "states": {
       "not_invoiced": "غير مفوترة",
       "no_charge": "بدون رسوم",
-      "stale_draft": "مسودات لم تصدر"
+      "stale_draft": "مسودات لم تصدر",
+      "no_visit": "أُغلقت بلا زيارة"
     },
     "reason": "السبب",
     "all_reasons": "كل الأسباب",
     "visit": "الزيارة",
+    "appointment": "الموعد",
+    "no_visit_reason": "سبب الإغلاق بلا زيارة",
     "date": "التاريخ",
     "patient": "المريض",
     "provider": "الطبيب",
@@ -4676,7 +5396,8 @@
     "empty": {
       "not_invoiced": "كل الزيارات المكتملة مفوترة أو مسجلة بدون رسوم.",
       "no_charge": "لا توجد زيارة مسجلة بدون رسوم.",
-      "stale_draft": "لا توجد مسودة انتظرت أكثر من يومين."
+      "stale_draft": "لا توجد مسودة انتظرت أكثر من يومين.",
+      "no_visit": "لكل موعد زيارة - لم يُغلق موعد بدونها."
     },
     "create_named": "إنشاء فاتورة للزيارة {{visit}}",
     "mark_named": "تسجيل الزيارة {{visit}} بدون رسوم",
@@ -5497,8 +6218,8 @@
     "wrong_email": "بريد خاطئ؟ ابدأ من جديد",
     "verifying": "جارٍ إنشاء عيادتك…",
     "welcome": "أهلًا بك! عيادتك جاهزة.",
-    "ready_title": "عيادتك جاهزة",
-    "ready_body": "استُخدم هذا الرابط من قبل — عيادتك موجودة. سجّل الدخول للمتابعة.",
+    "used_title": "استُخدم هذا الرابط من قبل",
+    "used_body": "أُنشئت عيادتك عند فتح الرابط أول مرة، أو أن هذا البريد لديه حساب بالفعل. سجّل الدخول بالبريد وكلمة المرور اللذين اخترتهما.",
     "invalid_title": "هذا الرابط لم يعد صالحًا",
     "invalid_body": "استُخدم الرابط أو استُبدل برابط أحدث أو مضى عليه أكثر من 24 ساعة. أدخل بريدك ليصلك رابط جديد.",
     "start_again": "ابدأ التسجيل من جديد",
@@ -5548,7 +6269,7 @@
       "hours": "ساعات العمل في كل فرع",
       "branch_providers": "طبيب يعمل في كل فرع",
       "profile": "ملف العيادة — الشعار أو الرقم الضريبي",
-      "free_follow_ups": "حدّد عدد المتابعات المجانية التي يشملها الكشف",
+      "follow_up_policy": "حدّد سياسة المتابعة — المدة وعدد المتابعات والرسوم",
       "rooms": "الغرف أو الكراسي",
       "services": "الخدمات والأسعار",
       "staff": "ادعُ فريقك",
@@ -5556,6 +6277,10 @@
       "first_patient": "سجّل أول مريض",
       "first_appointment": "احجز أول موعد"
     }
+  },
+  "session_watch": {
+    "warning": "سيتم تسجيل خروجك خلال حوالي {{minutes}} د بسبب عدم النشاط.",
+    "stay": "ابقَ مسجّلاً"
   },
   "setup": {
     "banner_zero": "عيادتك ليست جاهزة — بعض الإجراءات مرفوضة حتى تُنجز خطوات الإعداد.",
@@ -5721,7 +6446,7 @@
     },
     "deletion_title": "حذف العيادة",
     "deletion_scheduled": "جدولت المنصة حذف بيانات هذه العيادة في {{date}}. لا يتم الحذف إلا بعد تأكيد المالك.",
-    "deletion_help": "الحذف يزيل كل المرضى والسجلات والملفات نهائيًا، ويبقى سجل التدقيق. تأكد من وجود نسخة لديك أولًا.",
+    "deletion_help": "الحذف يزيل كل المرضى والسجلات والملفات نهائيًا، ويبقى سجل التدقيق. تأكد من وجود نسخة لديك أولًا. على العيادة بصفتها المكلّفة بالضريبة الاحتفاظ بمستندات الفوترة الإلكترونية الموقعة للمدة النظامية: يتضمنها التصدير كاملة (مجلد einvoice).",
     "type_slug": "اكتب اسم عنوان العيادة ({{slug}}) للتأكيد",
     "copy_downloaded": "لقد نزّلت تصديرًا لبيانات العيادة.",
     "kept_elsewhere": "العيادة تحتفظ بسجلاتها في مكان آخر",
@@ -5850,7 +6575,9 @@
       "note": "عُدّلت الملاحظات"
     },
     "complete_confirm": "تحديد هذا الطلب كمكتمل؟ يُغلق الطلب المكتمل نهائيًا — لا يمكن إعادة فتحه أو تغييره أو تمديده.",
-    "complete_yes": "نعم، تحديد كمكتمل"
+    "complete_yes": "نعم، تحديد كمكتمل",
+    "download_record": "تنزيل سجل المريض",
+    "download_record_hint": "كل زيارة وتشخيص ومخطط ومستند وفاتورة ورسالة للمريض في أرشيف واحد (.tar.gz). يُسجَّل التنزيل في سجل التدقيق."
   },
   "prescriptions": {
     "prescribe": "وصف علاج",
@@ -6419,6 +7146,7 @@
       "verbal_consent": "وافق المريض شفهيًا على التصوير لملفه الطبي (تُسجّل باسمي)",
       "consent_required": "أكّد موافقة المريض أولًا، أو سجّلها في بطاقة موافقة التصوير.",
       "consent_withdrawn": "سحب المريض موافقته على التصوير. سجّل موافقة جديدة قبل إضافة الصور.",
+      "consent_refused": "رفض المريض الموافقة على التصوير. سجّل موافقة جديدة أولًا - العلامة هنا لا تلغي الرفض.",
       "alt": "صورة الآفة",
       "unlink": "إزالة",
       "unlinked": "أزيلت الصورة من الآفة (تبقى في المستندات المؤرشفة)",
@@ -6485,6 +7213,7 @@
       "allows": "التصوير مسموح",
       "withdrawn": "سُحبت الموافقة",
       "none": "لا توجد موافقة مسجّلة",
+      "refused": "مرفوضة",
       "none_hint": "سجّل موافقة المريض قبل التقاط الصور السريرية.",
       "yes": "نعم",
       "no": "لا",
@@ -6632,5 +7361,188 @@
     "no_link_hint": "في تطبيق العيادة: الإدارة ← إعدادات الفرع ← طريقة النداء ← شاشات الصالة ← إضافة شاشة، ثم افتح الرابط على هذه الشاشة.",
     "revoked": "تم حذف رابط هذه الشاشة.",
     "revoked_hint": "اطلب رابطًا جديدًا من مالك العيادة أو مدير (إعدادات الفرع ← طريقة النداء ← شاشات الصالة)."
+  },
+  "followUpPolicy": {
+    "title": "سياسة المتابعة",
+    "intro": "حدّد كيف يُعامَل المريض العائد: كم يومًا بعد كشف مدفوع تُعدّ الزيارة متابعة، وكم متابعة تتسع لها هذه المدة، وكم تكلّف كل منها. القرار عند وصول المريض إلى الاستقبال سواء فتح الطبيب الزيارة أم لا.",
+    "window_hint": "عدد الأيام بعد الكشف (1–365) التي تكون فيها الزيارة مع الطبيب نفسه متابعة.",
+    "count": "المتابعات خلال المدة",
+    "count_hint": "زيارات المراجعة التي تستهلك المدة (1–20). بعد هذا العدد يكون الوصول التالي كشفًا جديدًا وتبدأ مدة جديدة. لا تستهلك جلسات العلاج أيًّا منها.",
+    "fee_hint": "0 = مجانًا. يمكن لكل طبيب الاحتفاظ برسوم متابعة خاصة به في الجدول أدناه.",
+    "save": "حفظ سياسة المتابعة",
+    "saved": "تم حفظ سياسة المتابعة"
+  },
+  "followUpBasis": {
+    "in_window": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، استُخدمت {{used}} من {{allowed}}، حتى {{until}}",
+    "in_window_unlimited": "متابعة — كشف بتاريخ {{date}} مع {{doctor}}، حتى {{until}}",
+    "allowance_used": "كشف جديد — استُهلكت المتابعات الـ{{allowed}} للكشف بتاريخ {{date}}",
+    "allowance_used_one": "كشف جديد — استُهلكت المتابعة المسموحة للكشف بتاريخ {{date}}",
+    "window_passed": "كشف جديد — انتهت مدة الكشف بتاريخ {{date}} في {{until}}",
+    "case_closed": "كشف جديد — حدّد {{doctor}} انتهاء العلاج بعد الكشف بتاريخ {{date}}",
+    "doctor_fallback": "الطبيب نفسه"
+  },
+  "einvoicing": {
+    "subtitle": "اربط العيادة بمنصة الفوترة الإلكترونية لهيئة الزكاة، وتابع مستنداتها، وحافظ على صلاحية الشهادة.",
+    "all": "الكل",
+    "certificate_expired": "انتهت صلاحية شهادة الفوترة الإلكترونية. لا يمكن إصدار الفواتير حتى تُجدَّد (أو يستخدم المالك مفتاح الطوارئ).",
+    "certificate_expiring": "تنتهي شهادة الفوترة الإلكترونية خلال {{days}} يوم. جددها قبل أن يتوقف توقيع الفواتير.",
+    "emergency_on": "مفتاح الطوارئ مفعّل: تُصدر الفواتير بدون فاتورة إلكترونية موقعة (رمز QR أساسي فقط). جدد الشهادة ثم أوقف المفتاح.",
+    "sandbox_notice": "بيئة تجريبية: المستندات هنا مستندات اختبار ولا تُرسل إلى هيئة الزكاة.",
+    "pending_notice": "{{count}} فاتورة إلكترونية بانتظار الإرسال إلى هيئة الزكاة (أقدمها منذ {{since}}). يجب أن تصل خلال 24 ساعة.",
+    "rejected_notice": "رفضت هيئة الزكاة {{count}} فاتورة إلكترونية. افتح الفاتورة واستخدم «إشعار دائن وإعادة إصدار».",
+    "tax_title": "البيانات الضريبية",
+    "tax_help": "تظهر هذه البيانات في كل فاتورة إلكترونية ويجب أن تطابق تسجيل العيادة لدى هيئة الزكاة.",
+    "setup_title": "الإعداد مع هيئة الزكاة",
+    "control_title": "الشهادة والتشغيل",
+    "documents_title": "مستندات الفوترة الإلكترونية",
+    "documents_none": "لا توجد مستندات فوترة إلكترونية بعد.",
+    "fields": {
+      "vat_number": "الرقم الضريبي",
+      "legal_name": "الاسم النظامي (عربي)",
+      "legal_name_en": "الاسم النظامي (إنجليزي)",
+      "address_building": "رقم المبنى",
+      "address_street": "الشارع",
+      "address_district": "الحي",
+      "address_city": "المدينة",
+      "address_postal": "الرمز البريدي",
+      "cr_number": "رقم السجل التجاري",
+      "environment": "البيئة"
+    },
+    "hints": {
+      "vat_number": "15 رقماً يبدأ وينتهي بالرقم 3.",
+      "building": "4 أرقام من العنوان الوطني.",
+      "postal": "5 أرقام.",
+      "environment": "ابدأ بالبيئة التجريبية؛ الإنتاج للفواتير الحقيقية.",
+      "environment_locked": "لا يمكن التغيير بينما يوجد إعداد للبيئة الحالية."
+    },
+    "environments": {
+      "sandbox": "تجريبية (Sandbox)",
+      "simulation": "محاكاة هيئة الزكاة",
+      "production": "إنتاج"
+    },
+    "steps": {
+      "tax_details": "البيانات الضريبية",
+      "unit": "إنشاء وحدة الفوترة الإلكترونية",
+      "compliance_csid": "الربط برمز التحقق",
+      "compliance_checks": "فحوصات الامتثال",
+      "production_csid": "شهادة الإنتاج"
+    },
+    "step_states": {
+      "done": "تم",
+      "current": "التالي",
+      "todo": "لاحقاً"
+    },
+    "steps_help": {
+      "tax_details": "املأ البيانات الضريبية أعلاه.",
+      "unit": "ينشئ مفتاح توقيع العيادة داخل النظام. لا يغادر المفتاح النظام أبداً.",
+      "compliance_csid": "في بوابة فاتورة، سجّل جهازاً وأنشئ رمز تحقق لمرة واحدة ثم اكتبه هنا.",
+      "compliance_checks": "يرسل مستندات الاختبار التي تطلبها الهيئة. لا تُحفظ كفواتير أبداً.",
+      "production_csid": "تصدر الهيئة شهادة الإنتاج للعيادة. بعدها يمكنك تشغيل الفوترة الإلكترونية."
+    },
+    "steps_action": {
+      "unit": "إنشاء الوحدة",
+      "compliance_csid": "ربط",
+      "compliance_checks": "تشغيل الفحوصات",
+      "production_csid": "الحصول على شهادة الإنتاج"
+    },
+    "otp_label": "رمز التحقق",
+    "otp_hint": "6 أرقام من بوابة فاتورة.",
+    "missing": "ناقص أو غير صحيح: {{fields}}",
+    "check_names": {
+      "simplified_invoice": "فاتورة مبسطة",
+      "simplified_credit_note": "إشعار دائن مبسط",
+      "simplified_debit_note": "إشعار مدين مبسط",
+      "standard_invoice": "فاتورة ضريبية",
+      "standard_credit_note": "إشعار دائن ضريبي",
+      "standard_debit_note": "إشعار مدين ضريبي"
+    },
+    "check_passed": "نجح",
+    "check_failed": "لم يُقبل",
+    "checks_pending": "لم تكتمل بعض الفحوصات. عالج السبب الظاهر وأعد تشغيل الفحوصات.",
+    "col": {
+      "place": "الرقم",
+      "kind": "النوع",
+      "issued": "تاريخ الإصدار",
+      "total": "الإجمالي",
+      "status": "الحالة",
+      "message": "رسالة الهيئة"
+    },
+    "kinds": {
+      "invoice": "فاتورة",
+      "credit_note": "إشعار دائن"
+    },
+    "test_document": "اختبار",
+    "statuses": {
+      "pending": "بالانتظار",
+      "reported": "تم الإبلاغ",
+      "cleared": "تم الاعتماد",
+      "rejected": "مرفوض"
+    },
+    "retry": "أعد المحاولة الآن",
+    "retry_queued": "سيُرسل المستند في التشغيل القادم.",
+    "xml": "XML",
+    "saved": "تم الحفظ.",
+    "unit_created": "تم إنشاء الوحدة.",
+    "csid_done": "تم الربط.",
+    "checks_done": "انتهت الفحوصات.",
+    "production_done": "تم إصدار شهادة الإنتاج.",
+    "switch_label": "الفوترة الإلكترونية مفعّلة للفواتير الجديدة",
+    "switch_saved": "تم الحفظ.",
+    "switch_help": "عند التفعيل تحصل كل فاتورة وإشعار دائن على مستند فوترة إلكترونية موقّع ورمز QR للمرحلة الثانية. الفواتير السابقة تبقى كما هي.",
+    "decisions": {
+      "off": "متوقف",
+      "allow": "يتم توقيع الفواتير",
+      "allow_phase1": "طوارئ: رمز QR أساسي فقط",
+      "block": "محظور: الشهادة غير صالحة"
+    },
+    "expires": "تنتهي الشهادة في {{when}} (متبقي {{days}} يوم).",
+    "renew": "تجديد الشهادة",
+    "renewed": "تم تجديد الشهادة.",
+    "revoke": "إلغاء الشهادة",
+    "revoked": "تم إلغاء الشهادة.",
+    "revoke_title": "إلغاء الشهادة",
+    "revoke_help": "بعد ذلك لا يمكن توقيع أي فاتورة حتى يُعاد الإعداد. اذكر السبب.",
+    "reason": "السبب",
+    "emergency_start": "مفتاح الطوارئ…",
+    "emergency_end": "إنهاء الطوارئ",
+    "emergency_title": "مفتاح الطوارئ",
+    "emergency_help": "أثناء تفعيله تُصدر الفواتير بدون فاتورة إلكترونية موقعة (رمز QR أساسي فقط) ليستمر العمل في الاستقبال. استخدمه فقط حتى تجديد الشهادة. يُسجَّل ذلك.",
+    "emergency_saved": "تم الحفظ.",
+    "invoice_chip": {
+      "pending": "الفاتورة الإلكترونية: بانتظار الإرسال",
+      "reported": "الفاتورة الإلكترونية: تم الإبلاغ",
+      "cleared": "الفاتورة الإلكترونية: تم الاعتماد",
+      "rejected": "الفاتورة الإلكترونية: مرفوضة",
+      "phase1": "صدرت بدون فاتورة إلكترونية موقعة"
+    },
+    "banner": {
+      "rejected": "رفضت هيئة الزكاة الفاتورة الإلكترونية لهذه الفاتورة.",
+      "reissue": "إشعار دائن وإعادة إصدار",
+      "reissue_help": "يُصدر إشعاراً دائناً بكل ما تبقى من هذه الفاتورة وينشئ مسودة جديدة بالبنود نفسها لإصدار فاتورة مصححة. لا تُلغى الفاتورة الصادرة أبداً.",
+      "pending": "الفاتورة الإلكترونية بانتظار الإرسال إلى هيئة الزكاة. تُرسل تلقائياً ويمكنك متابعة العمل.",
+      "reissued": "تم إصدار إشعار دائن وإنشاء مسودة جديدة."
+    },
+    "filter_label": "حالة الفاتورة الإلكترونية",
+    "filter_all": "كل حالات الفاتورة الإلكترونية",
+    "filter_states": {
+      "none": "بدون فاتورة إلكترونية",
+      "pending": "بانتظار الإرسال",
+      "reported": "تم الإبلاغ",
+      "cleared": "تم الاعتماد",
+      "rejected": "مرفوضة"
+    },
+    "blockers": {
+      "buyer_id_chip": "مطلوب رقم هوية للفاتورة الإلكترونية",
+      "buyer_id_missing": "هذا المريض مواطن والعيادة تُصدر فواتير إلكترونية للمواطنين: أضف رقم الهوية الوطنية إلى الملف قبل الدفع، أو اسمح بالدخول دون دفع.",
+      "fix_patient": "تصحيح ملف المريض",
+      "open_einvoicing": "فتح الفوترة الإلكترونية"
+    },
+    "attention": {
+      "title": "مسودات لا يستطيع الاستقبال إصدارها كفواتير إلكترونية",
+      "exempt_line": "لا يمكن إصدار فاتورة إلكترونية لخدمة معفاة من الضريبة بعد: {{services}}.",
+      "open_invoice": "فتح الفاتورة",
+      "buyer_id": "{{name}} ({{number}}) مواطن وليس في ملفه رقم هوية وطنية.",
+      "fix_patient": "تصحيح ملف المريض"
+    }
   }
 }

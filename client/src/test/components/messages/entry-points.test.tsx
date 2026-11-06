@@ -131,7 +131,7 @@ describe('the appointment dialog', () => {
     renderAppointment('scheduled');
     await user.click(await screen.findByRole('button', { name: 'Send reminder' }));
     const dialog = await findDialog();
-    expect(dialog.getByText(/^About appointment APT-00001 on 2099-03-01 at/)).toBeInTheDocument();
+    expect(dialog.getByText(/^About appointment APT-00001 on 01\/03\/2099 at/)).toBeInTheDocument();
     await waitFor(() => expect(dialog.getByLabelText('Template')).toHaveValue('rem-wa-en'));
     await waitFor(() => expect(sendIn(dialog)).toBeEnabled());
     await user.click(sendIn(dialog));

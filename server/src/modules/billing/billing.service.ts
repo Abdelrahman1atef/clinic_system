@@ -399,6 +399,28 @@ export const visitsToInvoice = async (q: VisitsQuery, actor: Actor, scope: Scope
   if (filters.from && filters.to && filters.from > filters.to) throw fieldError('to', 'validation.invalid_value');
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
+  if (state === 'no_visit') {
+    const [rows, total] = await Promise.all([repo.findNoVisit(filters, skip, take), repo.countNoVisit(filters)]);
+    const who = new Map((await repo.findUserNames([...new Set(rows.map((r) => r.completed_without_visit_by).filter((id): id is string => !!id))])).map((u) => [u.id, personRef(u)]));
+    return {
+      state,
+      items: rows.map((r) => ({
+        state,
+        encounter_id: null,
+        appointment_id: r.id,
+        appointment_number: r.appointment_number,
+        appointment_date: isoDate(r.date),
+        completed_at: r.check_out_time,
+        patient: { ...personRef(r.patient), patient_number: r.patient.patient_number, status: r.patient.status },
+        provider: personRef(r.provider),
+        reason: r.completed_without_visit_reason,
+        completed_by: r.completed_without_visit_by ? (who.get(r.completed_without_visit_by) ?? null) : null,
+      })),
+      total,
+      skip,
+      take,
+    };
+  }
   const [rows, total] = await Promise.all([repo.findVisits(filters, skip, take), repo.countVisits(filters)]);
   return { state, items: rows.map(presentVisit(state)), total, skip, take };
 };

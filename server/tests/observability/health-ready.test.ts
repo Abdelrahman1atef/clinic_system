@@ -5,7 +5,7 @@ import { prisma } from '../setup/db';
 import * as db from '../../src/config/db';
 import redis from '../../src/config/redis';
 import { setStorage, type FileStorage } from '../../src/shared/storage';
-import { setHealthCheckTimeout } from '../../src/shared/health';
+import { setHealthCheckTimeout, setReadinessCacheMs } from '../../src/shared/health';
 import { captureLogs } from '../setup/log-capture';
 
 /**
@@ -18,6 +18,7 @@ describe('GET /health/ready (FR-017)', () => {
     jest.restoreAllMocks();
     setStorage(null);
     setHealthCheckTimeout(2000);
+    setReadinessCacheMs(0);
   });
 
   afterAll(disconnectDb);
@@ -26,6 +27,15 @@ describe('GET /health/ready (FR-017)', () => {
     const res = await request(app).get('/health/ready');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'success', data: { status: 'ready' } });
+  });
+
+  // Finish plan B3 (audit C3-04): a public endpoint that pings three dependencies is answered from a short cache.
+  it('C3-04: answers a repeat probe within the cache window without pinging the database again', async () => {
+    setReadinessCacheMs(3000);
+    const ping = jest.spyOn(db, 'pingDatabase');
+    expect((await request(app).get('/health/ready')).status).toBe(200);
+    expect((await request(app).get('/health/ready')).status).toBe(200);
+    expect(ping).toHaveBeenCalledTimes(1);
   });
 
   it('is public — no Authorization header needed', async () => {

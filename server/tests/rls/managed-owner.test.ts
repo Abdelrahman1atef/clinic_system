@@ -1,0 +1,115 @@
+import { execSync } from 'child_process';
+import path from 'path';
+import { PrismaClient } from '@prisma/client';
+import { ensureRoles } from '../../src/cli/db-roles';
+import { BYPASS_GROUP } from '../../src/cli/db-roles';
+import { TEST_DATABASE_URL, TEST_DB_ROLE_PASSWORD } from '../setup/env';
+
+/**
+ * D3 P1: a managed PostgreSQL service gives the migration owner CREATEROLE and CREATEDB - no SUPERUSER, no BYPASSRLS. This builds such a
+ * database next to the test one (a non-superuser owner, a fresh database), runs the roles and every recorded migration as that owner and
+ * checks that the application works the way it does on a superuser-owned one: the migrations' data steps ran, the owner and clinic_bypass
+ * reach every organisation through the `rls_bypass` policies, and clinic_app is still held to one organisation.
+ */
+const OWNER = 'p1_managed_owner';
+const OWNER_PASSWORD = 'p1managed';
+const DATABASE = 'p1_managed_test';
+
+const urlFor = (user: string, password: string, database: string): string => {
+  const url = new URL(TEST_DATABASE_URL);
+  url.username = user;
+  url.password = password;
+  url.pathname = `/${database}`;
+  return url.toString();
+};
+
+const admin = new PrismaClient({ datasources: { db: { url: urlFor(new URL(TEST_DATABASE_URL).username, decodeURIComponent(new URL(TEST_DATABASE_URL).password), 'postgres') } } });
+const ownerUrl = urlFor(OWNER, OWNER_PASSWORD, DATABASE);
+const owner = new PrismaClient({ datasources: { db: { url: ownerUrl } } });
+const bypass = new PrismaClient({ datasources: { db: { url: urlFor('clinic_bypass', TEST_DB_ROLE_PASSWORD, DATABASE) } } });
+const app = new PrismaClient({ datasources: { db: { url: urlFor('clinic_app', TEST_DB_ROLE_PASSWORD, DATABASE) } } });
+
+const teardown = async () => {
+  await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`);
+  if ((await admin.$queryRawUnsafe<unknown[]>(`SELECT 1 FROM pg_roles WHERE rolname = '${OWNER}'`)).length > 0) {
+    await admin.$executeRawUnsafe(`DROP OWNED BY ${OWNER}`);
+    await admin.$executeRawUnsafe(`DROP ROLE ${OWNER}`);
+  }
+};
+
+jest.setTimeout(600_000);
+
+beforeAll(async () => {
+  await teardown();
+  await admin.$executeRawUnsafe(`CREATE ROLE ${OWNER} LOGIN CREATEROLE CREATEDB NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`);
+  await admin.$executeRawUnsafe(`CREATE DATABASE ${DATABASE} OWNER ${OWNER}`);
+  const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD };
+  await ensureRoles(ownerUrl, passwords);
+  execSync('npx prisma migrate deploy', {
+    cwd: path.resolve(__dirname, '../..'),
+    stdio: 'pipe',
+    env: { ...process.env, DATABASE_URL: ownerUrl, DATABASE_MIGRATION_URL: ownerUrl },
+  });
+  await ensureRoles(ownerUrl, passwords);
+});
+
+afterAll(async () => {
+  await owner.$disconnect();
+  await bypass.$disconnect();
+  await app.$disconnect();
+  await teardown().catch(() => undefined);
+  await admin.$disconnect();
+});
+
+describe('a database owned by a non-superuser (managed PostgreSQL)', () => {
+  it('the owner is neither a superuser nor BYPASSRLS, and every migration was applied', async () => {
+    const [role] = await owner.$queryRaw<{ rolsuper: boolean; rolbypassrls: boolean }[]>`SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+    expect(role).toEqual({ rolsuper: false, rolbypassrls: false });
+    const [ledger] = await owner.$queryRaw<{ unfinished: number; applied: number }[]>`
+      SELECT count(*) FILTER (WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL)::int AS unfinished, count(*)::int AS applied FROM _prisma_migrations`;
+    expect(ledger.unfinished).toBe(0);
+    expect(ledger.applied).toBeGreaterThan(70);
+  });
+
+  it('the roles exist without the BYPASSRLS attribute; the owner and clinic_bypass belong to the group, clinic_app does not', async () => {
+    const rows = await owner.$queryRawUnsafe<{ rolname: string; rolbypassrls: boolean; rolsuper: boolean }[]>(
+      `SELECT rolname, rolbypassrls, rolsuper FROM pg_roles WHERE rolname IN ('clinic_app', 'clinic_bypass', '${BYPASS_GROUP}') ORDER BY rolname`
+    );
+    expect(rows.map((r) => r.rolname)).toEqual(['clinic_app', 'clinic_bypass', BYPASS_GROUP]);
+    expect(rows.filter((r) => r.rolsuper)).toEqual([]);
+    expect(rows.find((r) => r.rolname === 'clinic_app')?.rolbypassrls).toBe(false);
+    const [member] = await owner.$queryRawUnsafe<{ owner: boolean; bypass: boolean; app: boolean }[]>(
+      `SELECT pg_has_role('${OWNER}', '${BYPASS_GROUP}', 'MEMBER') AS owner, pg_has_role('clinic_bypass', '${BYPASS_GROUP}', 'MEMBER') AS bypass, pg_has_role('clinic_app', '${BYPASS_GROUP}', 'MEMBER') AS app`
+    );
+    expect(member).toEqual({ owner: true, bypass: true, app: false });
+  });
+
+  it('every table under row-level security carries the bypass policy', async () => {
+    const [row] = await owner.$queryRaw<{ without: number; total: number }[]>`
+      SELECT count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))::int AS without,
+             count(*)::int AS total
+      FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity`;
+    expect(row.total).toBeGreaterThan(90);
+    expect(row.without).toBe(0);
+  });
+
+  it('the owner (data steps), clinic_bypass and clinic_app each see what they should', async () => {
+    const orgs = [await owner.organization.create({ data: { name: 'Managed A', slug: 'managed-a' } }), await owner.organization.create({ data: { name: 'Managed B', slug: 'managed-b' } })];
+    const branches = [];
+    for (const [i, org] of orgs.entries()) {
+      branches.push(await owner.branch.create({ data: { organization_id: org.id, name: `Main ${i}`, code: `M-${i}`, is_main: true } }));
+    }
+    for (const [i, branch] of branches.entries()) {
+      await owner.patient.create({ data: { branch_id: branch.id, patient_number: `MP-${i}`, first_name: 'M', last_name: 'Test', phone: `+96650000010${i}` } });
+    }
+    // The owner's own writes and reads cover both organisations (FORCE ROW LEVEL SECURITY applies to it too - the policy lets it through).
+    expect(await owner.patient.count()).toBe(2);
+    expect(await bypass.patient.count()).toBe(2);
+    const scoped = await app.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.organization_id', ${orgs[0].id}, true)`;
+      return tx.patient.findMany();
+    });
+    expect(scoped.map((p) => p.patient_number)).toEqual(['MP-0']);
+    expect(await app.patient.count()).toBe(0); // no organisation set: nothing
+  });
+});

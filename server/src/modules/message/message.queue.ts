@@ -1,4 +1,4 @@
-import { Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
+import { DelayedError, Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runAsOrganization } from '../../shared/request-context';
@@ -16,9 +16,11 @@ import * as consentService from '../consent/consent.service';
 import * as messageRepository from './message.repository';
 import { canRunJobs, statusOf } from '../../shared/tenant-status';
 import { isUsableRecipient } from './message.recipient';
+import { isoDate, startOfDayInZone, toMinutes } from '../../shared/time';
 import {
-  BACKOFF_DELAY_MS, FAIL, MAX_ATTEMPTS, RECOVERY_AGE_MS, SKIP, WORKER_CONCURRENCY, WORKER_LIMITER,
+  BACKOFF_DELAY_MS, EXPIRY_MS, FAIL, MAX_ATTEMPTS, RECOVERY_AGE_MS, SKIP, UPCOMING_APPOINTMENT_STATUSES, WORKER_CONCURRENCY, WORKER_LIMITER,
 } from './message.constants';
+import { nextOpening, windowOf } from './message.window';
 
 /**
  * 023 research R4 (MVP v1.18 §13 rule 18, §21 #2–#3, #7): the send queue. One job per message (`jobId` = the message id,
@@ -26,8 +28,11 @@ import {
  * calls a second. The worker is started by `server.ts` only — under Jest nothing consumes the queue; tests call
  * `processMessage` directly with the memory driver.
  *
- * `processMessage` re-reads the row before every attempt, so a message is sent at most once and the state at sending time
- * wins: a message no longer queued is left alone; an inactive patient or a channel the patient has opted out of since
+ * `processMessage` re-reads the row before every attempt, so the state at sending time wins (a message is normally sent once, but it is
+ * not an at-most-once guarantee: a provider can accept a message and answer late or not at all - E1, audit C6-12 - which is why a
+ * WhatsApp / SMS timeout is recorded as an unknown outcome instead of being retried): a message no longer queued is left alone; one that
+ * waited longer than it stays worth sending (E1, MSG-03: 6 h automatic, 24 h manual or campaign), or whose appointment is gone, is
+ * `skipped`; outside its send window the job waits for the window to open; an inactive patient or a channel the patient has opted out of since
  * → `skipped` (the consent applies at sending time, §21 #7); an unusable recipient → `failed` at once, one attempt
  * (§21 #2); a temporary provider error → `attempts` + 1 and rethrown (BullMQ retries); a permanent one, or the 4th
  * attempt → `failed` with the reason, and the sender of a manual message is told (`shared/message-events.ts`).
@@ -35,6 +40,17 @@ import {
 
 export const MESSAGES_QUEUE = queueName('messages');
 export const SEND_JOB = 'message:send';
+
+/**
+ * D2: `message.dispatch.failed` used to log `channel: 'unknown'` - the failed-job event has no row. The worker remembers each message's
+ * channel while it works on it, and the event reads it back (bounded: the oldest entries go first).
+ */
+const channelByMessage = new Map<string, string>();
+export const rememberChannel = (id: string, channel: string): void => {
+  channelByMessage.set(id, channel);
+  if (channelByMessage.size > 1000) channelByMessage.delete(channelByMessage.keys().next().value as string);
+};
+export const channelOfMessage = (id: string): string => channelByMessage.get(id) ?? 'unknown';
 
 export interface SendJobData {
   id: string;
@@ -88,7 +104,12 @@ export const enqueueQuietly = async (ids: readonly string[], organization_id?: s
   }
 };
 
-export type ProcessOutcome = 'sent' | 'skipped' | 'failed' | 'noop';
+/** `deferred` (E1, MSG-03): outside its send window - the job waits until `retryAt` and the message stays queued, no attempt used. */
+export type ProcessOutcome = 'sent' | 'skipped' | 'failed' | 'noop' | 'deferred';
+export interface ProcessResult {
+  outcome: ProcessOutcome;
+  retryAt?: Date;
+}
 
 /** The stored text of a provider failure: a reason key the client translates, then the provider's own words. */
 const failureText = (err: unknown): string => {
@@ -146,46 +167,80 @@ const approvedTemplateName = (row: messageRepository.SendingRow): string | null 
  * failure that will be retried, and with an `UnrecoverableError` after a permanent failure or the last attempt (so
  * BullMQ does not retry it).
  */
-export const processMessage = async (id: string, now: Date = new Date()): Promise<ProcessOutcome> => {
+export const processMessage = async (id: string, now: Date = new Date()): Promise<ProcessOutcome> => (await processMessageResult(id, now)).outcome;
+
+/** Like `processMessage`, and says when a deferred message may be tried again (the worker moves its job to that time). */
+export const processMessageResult = async (id: string, now: Date = new Date()): Promise<ProcessResult> => {
   // 028: the job knows only the message id — its owner is read through the bypass client, then the send runs as that organisation.
   const owner = await withBypass('message-owner', (client) => client.message.findUnique({ where: { id }, select: { organization_id: true } }), { job: false });
-  if (!owner) return 'noop';
+  if (!owner) return { outcome: 'noop' };
   return runAsOrganization(owner.organization_id, () => processOwnMessage(id, now));
 };
 
-const processOwnMessage = async (id: string, now: Date): Promise<ProcessOutcome> => {
+/** E1 (MSG-03): the appointment start as an instant in the clinic's time zone. */
+const appointmentStart = (appointment: { date: Date; start_time: string }, timeZone: string): Date =>
+  new Date(startOfDayInZone(isoDate(appointment.date), timeZone).getTime() + toMinutes(appointment.start_time) * 60_000);
+
+const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> => {
   const row = await messageRepository.findForSending(id);
-  if (!row || row.status !== 'queued') return 'noop';
+  if (row) rememberChannel(id, row.channel);
+  if (!row || row.status !== 'queued') return { outcome: 'noop' };
+  const skipped = async (reason: string): Promise<ProcessResult> => ({ outcome: (await messageRepository.markSkipped(id, reason)) ? 'skipped' : 'noop' });
 
   // 027 (MVP v1.22 §25 P11): a suspended or cancelled clinic sends nothing — what was queued before is marked skipped.
   if (!canRunJobs(await statusOf(row.branch.organization_id))) {
-    return (await messageRepository.markSkipped(id, SKIP.organization_suspended)) ? 'skipped' : 'noop';
+    return skipped(SKIP.organization_suspended);
   }
   if (row.patient.status !== 'active') {
-    return (await messageRepository.markSkipped(id, SKIP.patient_inactive)) ? 'skipped' : 'noop';
+    return skipped(SKIP.patient_inactive);
   }
+  // E1 (audit MSG-03): what waited too long is not sent - an outage or a backlog must not turn into stale reminders.
+  // Its age counts from the later of its creation and the moment the worker last put it off to a window's opening: the night between two windows is not
+  // time it could have been sent in (a reminder made at 20:55 and deferred to 08:00 is as fresh at 08:00 as one made then); an outage is.
+  const expiry = row.campaign_id !== null ? EXPIRY_MS.campaign : row.trigger !== null ? EXPIRY_MS.automatic : EXPIRY_MS.manual;
+  const sendableSince = Math.max(row.created_at.getTime(), row.deferred_until?.getTime() ?? 0);
+  if (now.getTime() - sendableSince > expiry) return skipped(SKIP.expired);
+  // ... nor a reminder about an appointment that is cancelled, done, deleted or already under way.
+  if (row.trigger?.startsWith('appointment_') && row.related_entity_type === 'appointment' && row.related_entity_id) {
+    const appointment = await messageRepository.findAppointmentState(row.related_entity_id);
+    const upcoming = appointment !== null
+      && (UPCOMING_APPOINTMENT_STATUSES as readonly string[]).includes(appointment.status)
+      && appointmentStart(appointment, row.organization.timezone).getTime() > now.getTime();
+    if (!upcoming) return skipped(SKIP.appointment_changed);
+  }
+
   // 024 (MVP v1.19 §14 rules 17–18, research R12): a campaign message waits on its campaign and on marketing consent.
   const campaignMessage = row.campaign_id !== null;
   if (campaignMessage && row.campaign?.status === 'cancelled') {
-    return (await messageRepository.markSkipped(id, SKIP.campaign_cancelled)) ? 'skipped' : 'noop';
+    return skipped(SKIP.campaign_cancelled);
   }
   const consent = await consentService.forPatient(row.patient_id);
   if (campaignMessage && !consent.marketing_opt_in) {
-    return (await messageRepository.markSkipped(id, SKIP.marketing_opted_out)) ? 'skipped' : 'noop';
+    return skipped(SKIP.marketing_opted_out);
   }
   if (!consentService.allowsChannel(consent, row.channel)) {
-    return (await messageRepository.markSkipped(id, SKIP.opted_out)) ? 'skipped' : 'noop';
+    return skipped(SKIP.opted_out);
   }
   if (!isUsableRecipient(row.channel, row.recipient)) {
-    return (await fail(row, now, FAIL.invalid_recipient, true)) ? 'failed' : 'noop';
+    return { outcome: (await fail(row, now, FAIL.invalid_recipient, true)) ? 'failed' : 'noop' };
+  }
+
+  // E1 (MSG-03): the send window is asked again at sending time - an automatic message goes out inside the message window, a campaign message
+  // inside the marketing window; outside it the job waits for the window to open (no attempt is used, the message stays queued).
+  const window = windowOf(row, row.organization);
+  const retryAt = window ? nextOpening(now, row.organization.timezone, window) : null;
+  if (retryAt) {
+    await messageRepository.markDeferred(id, retryAt);
+    return { outcome: 'deferred', retryAt };
   }
 
   const attempts = await messageRepository.claimAttempt(id);
-  if (attempts === null) return 'noop';
+  if (attempts === null) return { outcome: 'noop' };
 
+  let result: { provider_message_id?: string | null };
   try {
     const template = approvedTemplateName(row);
-    const result = await (await driverForOrganization(row.branch.organization_id, row.channel)).send({
+    result = await (await driverForOrganization(row.branch.organization_id, row.channel)).send({
       id: row.id,
       channel: row.channel,
       recipient: row.recipient,
@@ -195,15 +250,36 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessOutcome>
       whatsapp_template: row.channel === 'whatsapp' && template ? { name: template, parameters: [...row.template_params] } : null,
       ...(campaignMessage ? { marketing: true } : {}),
     });
-    return (await messageRepository.markSent(id, now, result.provider_message_id ?? null)) ? 'sent' : 'noop';
   } catch (err) {
-    const text = failureText(err);
-    if (isTemporary(err) && attempts < MAX_ATTEMPTS) {
+    // E1 (audit C6-12): a WhatsApp / SMS provider that did not answer in time may still have accepted the message, and neither has an
+    // idempotency key - a retry could deliver it twice. The outcome is recorded as unknown and the message is not sent again by itself.
+    const outcomeUnknown = (row.channel === 'whatsapp' || row.channel === 'sms') && (err as { code?: unknown } | null)?.code === 'timeout';
+    const text = outcomeUnknown ? FAIL.outcome_unknown : failureText(err);
+    if (!outcomeUnknown && isTemporary(err) && attempts < MAX_ATTEMPTS) {
       await messageRepository.recordError(id, text);
       throw err;
     }
     await fail(row, now, text);
     throw new UnrecoverableError(text);
+  }
+  // E1 (audit C6-12): the provider accepted the message. Writing that down is outside the provider `try` - a database error here must never be
+  // classed as a temporary provider failure (the retry would send it again). It is retried briefly; if the row cannot be written the message stays
+  // queued with its attempt counted and the job ends without another send (the id is logged for the operator).
+  return { outcome: (await recordSent(id, now, result.provider_message_id ?? null)) ? 'sent' : 'noop' };
+};
+
+const RECORD_ATTEMPTS = 3;
+const recordSent = async (id: string, now: Date, providerId: string | null): Promise<boolean> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await messageRepository.markSent(id, now, providerId);
+    } catch (err) {
+      if (attempt >= RECORD_ATTEMPTS) {
+        logEvent('message.sent_unrecorded', { message_id: id, provider_message_id: providerId });
+        throw new UnrecoverableError(`message ${id} was accepted by the provider but could not be recorded: ${(err as Error).message}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+    }
   }
 };
 
@@ -219,7 +295,15 @@ export const recoverQueued = async (now: Date = new Date()): Promise<number> => 
   return recovered;
 };
 
-const run = (job: Job<SendJobData>) => processMessage(job.data.id);
+const run = async (job: Job<SendJobData>, token?: string) => {
+  const result = await processMessageResult(job.data.id);
+  if (result.outcome === 'deferred' && result.retryAt) {
+    // E1 (MSG-03): outside its send window - the job sleeps until the window opens; BullMQ does not count it as an attempt.
+    await job.moveToDelayed(result.retryAt.getTime(), token);
+    throw new DelayedError();
+  }
+  return result.outcome;
+};
 
 /** Starts the in-process send worker (server.ts) and re-enqueues what a crash left queued. */
 export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
@@ -235,7 +319,7 @@ export const startMessageWorker = async (): Promise<Worker<SendJobData>> => {
       // Only the final attempt (no retries left) is forwarded — every earlier retry is expected noise.
       const maxAttempts = job?.opts?.attempts ?? 1;
       const willRetry = (job?.attemptsMade ?? 0) < maxAttempts && !(err instanceof UnrecoverableError);
-      if (job) logEvent('message.dispatch.failed', { message_id: job.data.id, channel: 'unknown', will_retry: willRetry });
+      if (job) logEvent('message.dispatch.failed', { message_id: job.data.id, channel: channelOfMessage(job.data.id), will_retry: willRetry });
       if (!willRetry) {
         if (job?.data.org) void fairness.release(job.data.org);
         void reportError(err, { extra: { queue: 'message', jobId: job?.id } });

@@ -11,6 +11,11 @@ import {
 } from '../../ui';
 import { dateLocale } from '../../../utils/date';
 import { EditedMark } from '../../encounters/EditedMark';
+import { VisitSummaryLine } from '../../encounters/VisitSummaryLine';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { DocumentsMenu } from '../../visit-documents/DocumentsMenu';
+import { VisitDocumentDialogs, type VisitDocumentTarget } from '../../visit-documents/VisitDocumentDialogs';
+import { canUseDocumentsMenu } from '../../visit-documents/visitDocuments';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 const TAKE = 20;
@@ -31,6 +36,11 @@ export function VisitsTab({ patientId }: { patientId: string }) {
   const [providers, setProviders] = useState<providersApi.Provider[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // v1.63.14 (MVP §29 VD12): a row's *Documents* menu opens that visit's document dialog.
+  const { can } = usePermissions();
+  const showDocuments = canUseDocumentsMenu(can);
+  const [documentTarget, setDocumentTarget] = useState<VisitDocumentTarget | null>(null);
+  const columns = showDocuments ? 9 : 8;
 
   useEffect(() => {
     providersApi
@@ -48,6 +58,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
         ...(providerId ? { provider_id: providerId } : {}),
         skip: (page - 1) * TAKE,
         take: TAKE,
+        summary: true,
       });
       setItems(res.items);
       setTotal(res.total);
@@ -115,14 +126,16 @@ export function VisitsTab({ patientId }: { patientId: string }) {
               <TableHeaderCell>{t('encounters.provider')}</TableHeaderCell>
               <TableHeaderCell>{t('encounters.status')}</TableHeaderCell>
               <TableHeaderCell>{t('hub.visits.complaint')}</TableHeaderCell>
+              <TableHeaderCell>{t('hub.visits.summary')}</TableHeaderCell>
               <TableHeaderCell>{t('hub.visits.findings')}</TableHeaderCell>
               <TableHeaderCell>{t('encounters.procedures')}</TableHeaderCell>
+              {showDocuments && <TableHeaderCell>{t('visitDocuments.menu.label')}</TableHeaderCell>}
             </TableRow>
           </TableHead>
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={7}>
+                <TableCell colSpan={columns}>
                   <span className="sr-only">{t('common.loading')}</span>
                   <div className="flex flex-col gap-ds-2 py-ds-2" aria-hidden="true">
                     <Skeleton />
@@ -131,7 +144,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                 </TableCell>
               </TableRow>
             ) : items.length === 0 ? (
-              <TableEmpty message={t('hub.visits.empty')} colSpan={7} icon={<Stethoscope />} />
+              <TableEmpty message={t('hub.visits.empty')} colSpan={columns} icon={<Stethoscope />} />
             ) : (
               items.map((e) => (
                 <TableRow key={e.id} className="cursor-pointer" onClick={() => navigate(`/encounters/${e.id}?from=visits`)}>
@@ -145,12 +158,26 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                   <TableCell>
                     <span className="flex flex-wrap items-center gap-ds-1">
                       <Badge variant={STATUS_VARIANT[e.status]}>{t(`encounters.statuses.${e.status}`)}</Badge>
-                      <EditedMark at={e.reopened_at} by={e.reopened_by_user ? providersApi.providerName(e.reopened_by_user, i18n.language) : null} />
+                      <EditedMark at={e.reopened_at} by={e.reopened_by_user ? providersApi.providerName(e.reopened_by_user, i18n.language) : null} reason={(e as { reopen_reason?: string | null }).reopen_reason} />
                     </span>
                   </TableCell>
                   <TableCell className="max-w-[260px] truncate">{e.chief_complaint ?? <span className="text-text-faint">—</span>}</TableCell>
+                  <TableCell className="max-w-[320px]">
+                    <VisitSummaryLine summary={e.summary} empty />
+                  </TableCell>
                   <TableCell className="tabular-nums">{e.counts.diagnoses}</TableCell>
                   <TableCell className="tabular-nums">{e.counts.procedures}</TableCell>
+                  {showDocuments && (
+                    // The row opens the visit on a click: the menu (and its portal) must not reach it.
+                    <TableCell onClick={(event) => event.stopPropagation()}>
+                      <DocumentsMenu
+                        iconOnly
+                        variant="ghost"
+                        ariaLabel={t('visitDocuments.menu.for_visit', { number: e.encounter_number })}
+                        onChoose={(kind) => setDocumentTarget({ kind, encounterId: e.id, patientId, providerId: e.provider.id })}
+                      />
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}
@@ -158,6 +185,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
         </Table>
         <Pagination page={page} pageCount={pageCount} onChange={setPage} />
       </TableCard>
+      <VisitDocumentDialogs target={documentTarget} onClose={() => setDocumentTarget(null)} />
     </div>
   );
 }

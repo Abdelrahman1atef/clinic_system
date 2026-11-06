@@ -1,3 +1,4 @@
-# 026 (R20, FR-024): hourly backup, every hour on the hour. backup.sh itself decides (by UTC hour) whether this
-# run also counts as the day's `daily/` copy — see the `HOUR = 02` check inside it.
-0 * * * * /backup.sh >>/proc/1/fd/1 2>>/proc/1/fd/2
+# 026 (R20, FR-024) / D3 P7: hourly backup on the hour, except 02:00 UTC, where the day's copy is taken with --daily (one dump, not two).
+# Output goes to the container's own stdout/stderr (PID 1), so `docker logs` and a log collector see every line.
+0 0-1,3-23 * * * /backup.sh >>/proc/1/fd/1 2>>/proc/1/fd/2
+0 2 * * * /backup.sh --daily >>/proc/1/fd/1 2>>/proc/1/fd/2

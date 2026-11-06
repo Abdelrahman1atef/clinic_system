@@ -1,6 +1,6 @@
 import { body, param, query } from 'express-validator';
 import {
-  enumIn, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
+  enumIn, expectedUpdatedAt, msg, optionalEmail, optionalString, optionalStringArray, pagination, phone, requiredString, uuidBody, uuidParam,
 } from '../../shared/validation';
 import {
   ALLERGY_STATUSES, BLOOD_TYPE_LITERALS, GENDERS, NATIONAL_ID_TYPES, PATIENT_STATUS_FILTERS, PREFERRED_LANGUAGES, PREGNANCY_STATUSES, REFERRAL_SOURCES,
@@ -96,6 +96,7 @@ export const validateCreatePatient = [
 
 export const validateUpdatePatient = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   // 013 B008-2: absent = unchanged; a sent value (even null/'') must be valid — these columns are required.
   body('first_name').optional().trim().notEmpty().withMessage(msg('validation.required', 'first_name')).bail()
     .isLength({ max: 100 }).withMessage(msg('validation.max_length', 'first_name', { max: 100 })),
@@ -117,6 +118,11 @@ export const validateDuplicates = [
   query('phone').trim().notEmpty().withMessage(msg('validation.required', 'phone')),
   query('first_name').trim().notEmpty().withMessage(msg('validation.required', 'first_name')),
   query('last_name').trim().notEmpty().withMessage(msg('validation.required', 'last_name')),
+  // Audit CLN-09: the same national ID, or the same Arabic name and date of birth, also offers a file.
+  query('national_id').optional({ values: 'falsy' }).trim().isLength({ max: 30 }).withMessage(msg('validation.max_length', 'national_id', { max: 30 })),
+  query('first_name_ar').optional({ values: 'falsy' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'first_name_ar', { max: 100 })),
+  query('last_name_ar').optional({ values: 'falsy' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'last_name_ar', { max: 100 })),
+  query('date_of_birth').optional({ values: 'falsy' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'date_of_birth')),
 ];
 
 /** MVP v1.16 §7 rule 11 (021 research R5): `limit` 1–100 (`take` its alias), `before` a cursor this API gave. */

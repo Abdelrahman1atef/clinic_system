@@ -26,9 +26,13 @@ const billAsBody = (optional: boolean) => {
 /** `POST /encounters/:encounterId/bill` (052, MVP v1.50 §12 rule 38): *Send insurance bill* / *Send cash bill* — the route is required. */
 export const validateSendBill = [uuidParam('encounterId'), billAsBody(false)];
 
+/** 063: `POST /invoices/:id/credit-and-reissue` - the reason is the credit note's. */
+export const validateCreditAndReissue = [uuidParam('id'), reasonText('reason')];
+
 export const validateListInvoices = [
   query('status').optional({ values: 'null' }).isIn(INVOICE_STATUSES as unknown as string[]).withMessage(msg('validation.invalid_value', 'status')),
   query('overdue').optional().isBoolean().withMessage(msg('validation.invalid_value', 'overdue')).toBoolean(true),
+  query('einvoice_status').optional().isIn(['none', 'pending', 'reported', 'cleared', 'rejected']).withMessage(msg('validation.invalid_value', 'einvoice_status')),
   optionalUuidQuery('patient_id'),
   optionalUuidQuery('provider_id'),
   optionalUuidQuery('insurance_company_id'),
@@ -99,4 +103,45 @@ export const validateCreateCreditNote = [
   body('procedure_id').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'procedure_id')),
   clinicMoney('patient_amount'),
   clinicMoney('insurer_amount'),
+];
+
+// ---- v1.63.8 (spec §12 rule 44): the return request ---------------------------------------------------------------------------
+
+/** `POST /procedures/:procedureId/return-requests`: a reason (3-500), the kind, and for a part the stated amounts of a share. */
+export const validateRequestReturn = [
+  uuidParam('procedureId'),
+  reasonText('reason'),
+  body('kind').exists({ values: 'null' }).withMessage(msg('validation.required', 'kind')).bail().isIn(['whole', 'part']).withMessage(msg('validation.invalid_value', 'kind', { values: 'whole, part' })),
+  clinicMoney('patient_amount'),
+  clinicMoney('insurer_amount'),
+];
+
+/** `GET /return-requests`. */
+export const validateListReturns = [
+  query('status').optional({ values: 'null' }).isIn(['requested', 'approved', 'declined', 'withdrawn']).withMessage(msg('validation.invalid_value', 'status')),
+  optionalUuidQuery('procedure_id'),
+  query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
+  query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+];
+
+/** `POST /return-requests/:id/approve`: optional stated amounts (a part of a whole-line request, or less of a part request) and a note. */
+export const validateApproveReturn = [
+  uuidParam('id'),
+  clinicMoney('patient_amount'),
+  clinicMoney('insurer_amount'),
+  body('note').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'note')).bail().trim().isLength({ max: 500 }).withMessage(msg('validation.max_length', 'note', { max: 500 })),
+];
+
+/** `POST /return-requests/:id/decline`: a reason. */
+export const validateDeclineReturn = [uuidParam('id'), reasonText('reason')];
+
+/** `POST /return-requests/:id/withdraw`. */
+export const validateWithdrawReturn = [uuidParam('id')];
+
+/** `GET /patients/:id/statement` (v1.63.11, MVP §12 rule 45): an optional period on the invoice date. */
+export const validateStatement = [
+  uuidParam('id'),
+  optionalDateQuery('from'),
+  optionalDateQuery('to'),
+  query('to').custom((to, { req }) => !to || !req.query?.from || String(to) >= String(req.query.from)).withMessage(msg('validation.invalid_value', 'to')),
 ];

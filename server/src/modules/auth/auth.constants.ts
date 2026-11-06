@@ -18,6 +18,12 @@ export const REVOKED_BEFORE_KEY = (userId: string) => `auth:revoked-before:${use
 export const LOGIN_FAIL_KEY = (userId: string) => `login:fail:${userId}`;
 export const LOGIN_LOCK_KEY = (userId: string) => `login:lock:${userId}`;
 export const RESET_KEY = (hash: string) => `reset:${hash}`;
+/** SEC-05 (finish plan D1): the marker of a live clinic session — it expires after an hour without a real request. */
+export const IDLE_KEY = (sid: string) => `auth:idle:${sid}`;
+
+/** C2-13: every clinic token (the 15-minute access token and the support token) names its audience and issuer; `authenticate` checks both. */
+export const CLINIC_AUDIENCE = 'clinic';
+export const CLINIC_ISSUER = 'clinic-api';
 
 const UNITS: Record<string, number> = { s: 1, m: 60, h: 3600, d: 86400 };
 
@@ -39,6 +45,10 @@ export const OPAQUE_TOKEN_BYTES = 48;
 /** 026 R3: the 20-second window a concurrently-refreshing tab is answered without being treated as a thief. */
 export const REFRESH_GRACE_SECONDS = 20;
 
+/** SEC-05 (D1; NIST SP 800-63B-4 AAL2): a session ends after 1 h without a real request, and after 12 h whatever it does. */
+export const SESSION_IDLE_SECONDS = 60 * 60;
+export const SESSION_ABSOLUTE_SECONDS = 12 * 60 * 60;
+
 export interface RefreshSession {
   user_id: string;
   organization_id: string;
@@ -47,9 +57,17 @@ export interface RefreshSession {
   issued_at: string;
   /** 035 (§6 rule 30, research R6): this sign-in proved the person's second factor — a switch need not ask it again. */
   factor?: boolean;
+  /** SEC-05: the session's id (carried over every rotation) and when the sign-in began (epoch ms — the absolute cap counts from it). */
+  sid?: string;
+  started_ms?: number;
 }
 
 /** The value stored at `REFRESH_GRACE_KEY` — enough to answer a grace-window refresh with a full session. */
 export interface GraceRecord {
   user_id: string;
+  /** SEC-05: the rotated session's id and sign-in time, so an answer from the grace window keeps the same limits. */
+  sid?: string;
+  started_ms?: number;
+  /** C2-10: when the rotation happened (epoch ms) - a revocation at or after it refuses the grace answer. */
+  at?: number;
 }

@@ -5,15 +5,20 @@
  * (`invoice.hooks.ts`, loaded with the invoice routes); with nothing registered (a command-line tool that loads no billing)
  * nothing is due and a check-in goes straight to the waiting room.
  */
+import type { Prisma } from '@prisma/client';
 
 /** What billing needs of the appointment being checked in. */
 export interface CheckInPaymentQuery {
+  /** Audit AUD-14 / TEN-04: the check-in's own transaction - every read the gate makes goes through it, never a second pooled connection. */
+  tx?: Prisma.TransactionClient;
   appointment_id: string;
   organization_id: string;
   /** The person checking the patient in (the visit category is read as them, with the full scope). */
   actor: { id: string; organization_id: string; branch_id: string };
   /** 046 (MVP v1.44 §8 rule 28): an arrival on another day pays first whatever the clinic's setting. */
   force?: boolean;
+  /** 054 (MVP v1.54 §9 rule 23): the category the arrival being decided fixes — the fee is read for it (nothing is stamped yet). */
+  category?: 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
 }
 
 /** True while the consultation is due: the clinic requires it, the fee is above 0 and the check-in invoice does not satisfy the rule. */

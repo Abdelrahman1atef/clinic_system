@@ -12,7 +12,7 @@ import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.se
 import * as communicationService from '../communication/communication.service';
 import * as textSuggestionService from '../text-suggestion/text-suggestion.service';
 import * as specialtyService from '../specialty/specialty.service';
-import { assertCurrencyChangeable } from '../billing-settings/billing-settings.service';
+import { writeWithCurrencyLock } from '../billing-settings/billing-settings.service';
 import { currencyChanged } from '../../shared/currency-context';
 
 /**
@@ -69,10 +69,14 @@ export const getOrganization = async (id: string, callerOrganizationId?: string)
 export const updateOrganization = async (id: string, body: Record<string, unknown>, callerOrganizationId?: string) => {
   const current = await findOwn(id, callerOrganizationId);
   refuseFreeTextLogo(body);
-  // MVP v1.37 §12 rule 34: the same currency lock as Billing settings.
-  await assertCurrencyChangeable(current.id, current.currency, body.currency);
   const data = pick(body, ORGANIZATION_UPDATABLE_FIELDS) as Prisma.OrganizationUpdateInput;
-  const updated = await organizationRepository.update(id, data);
+  // 054 (MVP v1.54 §5, FR-006): saving the Follow-up policy card (window and allowance) is the owner's choice — the first save
+  // clears the Finish setup item; a later save keeps the first stamp.
+  if (('follow_up_window_days' in data || 'free_follow_ups' in data) && !current.follow_up_policy_confirmed_at) {
+    data.follow_up_policy_confirmed_at = new Date();
+  }
+  // MVP v1.37 §12 rule 34: the same currency lock as Billing settings (checked and written under the clinic's currency lock - audit C5-20).
+  const updated = await writeWithCurrencyLock(current.id, current.currency, body.currency, (tx) => organizationRepository.update(id, data, tx));
   // 045 (§12 rule 36): the cached currency digits follow the change at once.
   if (updated.currency !== current.currency) await currencyChanged(id, updated.currency);
   return serialize(updated);
@@ -104,7 +108,7 @@ export const uploadLogo = async (id: string, file: { buffer: Buffer }, callerOrg
 /** The logo for the top bar — any signed-in member of the organisation; 404 while there is none (the bar shows the name). */
 export const openLogo = async (id: string, callerOrganizationId?: string) => {
   const organization = await findOwn(id, callerOrganizationId);
-  const image = await readImage(organization.logo);
+  const image = await readImage(organization.logo, organization.id);
   if (!image) throw notFound('organization.logo_missing');
   return image;
 };

@@ -111,6 +111,11 @@ fetch "$MANIFEST_REF" "$WORK/manifest.json.age"
 age -d -i "$KEY_FILE" -o "$WORK/backup.dump" "$WORK/backup.dump.age"
 age -d -i "$KEY_FILE" -o "$WORK/manifest.json" "$WORK/manifest.json.age"
 
+# D3 P1: a dump holds no roles, and its policies are `TO clinic_rls_bypass` - the group role (and the other application roles) must exist in the
+# target before pg_restore, as well as after it (below) for the grants on the restored tables. The data loads before the policies are created.
+echo "restore: application roles (db-roles), before the data"
+node /app/dist/cli/db-roles.js --url "$TARGET_URL"
+
 echo "restore: pg_restore into $SAFE_TARGET as $ROLE"
 pg_restore --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL" "$WORK/backup.dump"
 
@@ -126,7 +131,10 @@ DATABASE_URL="$APP_URL" node /app/dist/cli/rls-check.js || STATUS=1
 
 echo "restore: verifying against the manifest (documents in $FILES_DIR)"
 # verify-restore counts through the bypass client — both URLs point at the restored database, never the live one.
-DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || STATUS=1
+# D3 P10 (SEC-08): the backup container holds a minimal environment, not the API's - so this CLI runs with the development defaults of
+# config/env (no production refusals) and a placeholder JWT_SECRET it never uses; the storage settings (STORAGE_DRIVER, S3_*) come from the
+# environment of the restore run when documents are verified (docs/operations/backup-restore.md).
+env -u NODE_ENV -u APP_ENV JWT_SECRET="${JWT_SECRET:-restore-tooling-unused-placeholder}" LOG_LEVEL=warn   DATABASE_URL="$APP_URL" DATABASE_BYPASS_URL="$BYPASS_URL" UPLOAD_DIR="$FILES_DIR" node /app/dist/cli/verify-restore.js "$WORK/manifest.json" || STATUS=1
 
 END="$(date +%s)"
 echo "restore: done in $((END - START))s"

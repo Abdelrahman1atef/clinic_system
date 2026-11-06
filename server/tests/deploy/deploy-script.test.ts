@@ -1,0 +1,189 @@
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+/**
+ * Finish plan D1 (audit REL-02, C7-11, C7-13, C7-14): deploy.sh is run against a fake `docker` that records every call and fails on
+ * demand - a failed pull stops the deploy, a backup is taken before the migration, and an API that does not become healthy sends the
+ * previous release back up and ends the script with a failure.
+ */
+const SCRIPT = path.resolve(__dirname, '../../../deploy/scripts/deploy.sh');
+const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
+
+let tmp: string;
+let log: string;
+let envFile: string;
+let deployDir: string;
+
+const fakeDocker = `#!/usr/bin/env bash
+echo "$*" >> "$FAKE_LOG"
+if [ -n "\${FAIL_MATCH:-}" ] && echo "$*" | grep -qE "$FAIL_MATCH"; then exit 1; fi
+case " $* " in
+  *" ps "*) echo backup ;;
+  *" config --services "*) [ -n "\${FAKE_SERVICES:-}" ] && printf '%s\\n' $FAKE_SERVICES ;;
+  *" migrate node -e "*) [ -n "\${FAKE_MIGRATIONS:-}" ] && echo "migrations:$FAKE_MIGRATIONS" ;;
+esac
+exit 0
+`;
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-sh-'));
+  deployDir = path.join(tmp, 'deploy');
+  fs.mkdirSync(path.join(deployDir, 'scripts'), { recursive: true });
+  fs.copyFileSync(SCRIPT, path.join(deployDir, 'scripts', 'deploy.sh'));
+  fs.writeFileSync(path.join(deployDir, 'compose.yaml'), 'services: {}\n');
+  envFile = path.join(deployDir, '.env');
+  fs.writeFileSync(envFile, 'IMAGE_TAG=v1\nOBSERVABILITY=false\n');
+  const bin = path.join(tmp, 'bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'docker'), fakeDocker, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  log = path.join(tmp, 'docker.log');
+  fs.writeFileSync(log, '');
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const run = (extraEnv: Record<string, string> = {}, args = '') => {
+  const bin = posix(path.join(tmp, 'bin'));
+  const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" v2 ${args}`], {
+    env: { ...process.env, FAKE_LOG: posix(log), ...extraEnv },
+    encoding: 'utf8',
+  });
+  const calls = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  return { status: result.status, stderr: result.stderr, calls, tag: /^IMAGE_TAG=(.*)$/m.exec(fs.readFileSync(envFile, 'utf8'))?.[1] };
+};
+const index = (calls: string[], needle: string | RegExp) => calls.findIndex((c) => (typeof needle === 'string' ? c.includes(needle) : needle.test(c)));
+
+describe('deploy.sh (REL-02)', () => {
+  it('pulls (the backup image too), starts the backup, takes a backup, migrates, and only then brings the API up and waits for it', () => {
+    const r = run();
+    expect(r.status).toBe(0);
+    // D3 P6: the backup image is pulled with the others - nothing is built on the host.
+    expect(r.calls.some((c) => / pull migrate api web backup$/.test(c))).toBe(true);
+    expect(index(r.calls, ' build backup')).toBe(-1); // (`up -d --no-build backup` is not a build)
+    const order = ['pull', 'up -d --no-build backup', 'exec -T backup /backup.sh', 'run --rm --no-deps migrate', '--wait'].map((n) => index(r.calls, n));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 api$/.test(c))).toBe(true);
+    expect(r.tag).toBe('v2');
+    expect(fs.readFileSync(path.join(deployDir, '.release-previous'), 'utf8')).toBe('v1');
+  });
+
+  it('a failed image pull stops the deploy before anything changes, and puts the old tag back', () => {
+    const r = run({ FAIL_MATCH: ' pull ' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/image pull failed/);
+    expect(index(r.calls, 'run --rm --no-deps migrate')).toBe(-1);
+    expect(r.tag).toBe('v1');
+  });
+
+  it('ALLOW_LOCAL_IMAGES=true lets a local-only tag go on, and lets Compose build', () => {
+    const r = run({ FAIL_MATCH: ' pull ', ALLOW_LOCAL_IMAGES: 'true' });
+    expect(r.status).toBe(0);
+    expect(r.calls.some((c) => /up -d .*api$/.test(c) && !c.includes('--no-build'))).toBe(true);
+    // D3 P6: a local-only tag builds the backup image on this host.
+    expect(index(r.calls, ' build backup')).toBeGreaterThanOrEqual(0);
+  });
+
+  it('D3 P6: an empty tag and latest are refused before anything runs', () => {
+    for (const tag of ['', 'latest']) {
+      const bin = posix(path.join(tmp, 'bin'));
+      const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" "${tag}"`], {
+        env: { ...process.env, FAKE_LOG: posix(log) },
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(1);
+      expect(fs.readFileSync(log, 'utf8')).toBe('');
+      expect(/^IMAGE_TAG=(.*)$/m.exec(fs.readFileSync(envFile, 'utf8'))?.[1]).toBe('v1');
+    }
+  });
+
+  it('D3 P6: the release revision is read from the pulled image label, and a deploy needs no git checkout', () => {
+    const r = run();
+    expect(r.calls.some((c) => c.startsWith('image inspect') && c.includes('org.opencontainers.image.revision') && c.includes('ghcr.io/clinic/clinic-api:v2'))).toBe(true);
+    expect(run({ IMAGE_REGISTRY: 'registry.example.com/team' }).calls.some((c) => c.startsWith('image inspect') && c.includes('registry.example.com/team/clinic-api:v2'))).toBe(true);
+  });
+
+  it('a failed backup before the migration stops the deploy: no migration, the old tag back', () => {
+    const r = run({ FAIL_MATCH: 'exec -T backup /backup.sh' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/pre-deploy backup failed/);
+    expect(index(r.calls, 'run --rm --no-deps migrate')).toBe(-1);
+    expect(r.tag).toBe('v1');
+  });
+
+  it('an API that does not become healthy starts the previous release again and fails the script (C7-11)', () => {
+    const r = run({ FAIL_MATCH: 'wait-timeout 120 api$' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/did not become healthy/);
+    expect(r.stderr).toMatch(/starting the previous release \(v1\) again/);
+    // D3 live check: the backup service moved to the new tag first, so it comes back with the API and the proxy.
+    expect(r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 backup api web$/.test(c))).toBe(true);
+    expect(r.tag).toBe('v1');
+  });
+
+  // D3 live check: on a fresh host with the bundled database nothing started Postgres before the backup ("could not translate host name").
+  it('starts the bundled Postgres and Redis before the backup when the project has them, and not with a managed database', () => {
+    const bundled = run({ FAKE_SERVICES: 'postgres redis api web backup migrate' });
+    expect(bundled.status).toBe(0);
+    const up = index(bundled.calls, /up -d --wait postgres redis$/);
+    expect(up).toBeGreaterThan(-1);
+    expect(up).toBeLessThan(index(bundled.calls, 'exec -T backup /backup.sh'));
+    fs.writeFileSync(log, ''); // the fake docker's log is shared by every run of a test
+    expect(index(run().calls, /up -d --wait postgres redis$/)).toBe(-1);
+  });
+
+  // D3 live check: the very first deploy has no database to dump and no backup role yet (the migration creates it). The skip is a flag of
+  // that one run, refused on a database that already holds migrations, and impossible to leave switched on.
+  describe('--first-deploy', () => {
+    it('on an empty database skips the backup with a WARNING on stderr, and still migrates', () => {
+      const r = run({ FAKE_MIGRATIONS: 'absent' }, '--first-deploy');
+      expect(r.status).toBe(0);
+      expect(r.stderr).toMatch(/WARNING: --first-deploy - NO backup/);
+      expect(index(r.calls, 'exec -T backup /backup.sh')).toBe(-1);
+      expect(index(r.calls, /run --rm --no-deps -T migrate node -e .*_prisma_migrations/)).toBeGreaterThan(-1);
+      expect(index(r.calls, /^.*run --rm --no-deps migrate$/)).toBeGreaterThan(-1);
+    });
+
+    it('on a database that already has migrations aborts: no backup skipped, no migration, the old tag back', () => {
+      const r = run({ FAKE_MIGRATIONS: 'present' }, '--first-deploy');
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/--first-deploy refused: the database already holds migrations/);
+      expect(index(r.calls, /^.*run --rm --no-deps migrate$/)).toBe(-1);
+      expect(r.tag).toBe('v1');
+    });
+
+    it('aborts when it cannot tell whether the database is empty - the backup is never skipped on a guess', () => {
+      const r = run({}, '--first-deploy');
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/could not check whether the database is empty/);
+      expect(index(r.calls, /^.*run --rm --no-deps migrate$/)).toBe(-1);
+    });
+
+    it('without the flag the backup stays mandatory, and no database check is made', () => {
+      const ok = run({ FAKE_MIGRATIONS: 'absent' });
+      expect(ok.status).toBe(0);
+      expect(index(ok.calls, 'exec -T backup /backup.sh')).toBeGreaterThan(-1);
+      expect(index(ok.calls, '_prisma_migrations')).toBe(-1);
+      fs.writeFileSync(log, '');
+      const failed = run({ FAIL_MATCH: 'exec -T backup /backup.sh' });
+      expect(failed.status).toBe(1);
+      expect(failed.stderr).toMatch(/--first-deploy/);
+      expect(index(failed.calls, /^.*run --rm --no-deps migrate$/)).toBe(-1);
+    });
+
+    it('FIRST_DEPLOY in the env file or the environment is ignored: the backup is still taken', () => {
+      fs.appendFileSync(envFile, 'FIRST_DEPLOY=true\n');
+      const r = run({ FIRST_DEPLOY: 'true', FAKE_MIGRATIONS: 'absent' });
+      expect(r.status).toBe(0);
+      expect(index(r.calls, 'exec -T backup /backup.sh')).toBeGreaterThan(-1);
+      expect(r.stderr).not.toMatch(/WARNING: --first-deploy/);
+    });
+
+    it('an unknown flag or a second tag prints the usage', () => {
+      expect(run({}, '--first-deploy --force').status).toBe(1);
+      expect(run({}, 'v3').status).toBe(1);
+    });
+  });
+});

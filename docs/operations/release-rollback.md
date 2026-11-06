@@ -36,7 +36,11 @@ From this feature on, a migration must keep working with the **previous** releas
 the previous images against the **same**, already-migrated database) needs no database restore — **except** a release
 that ships a rollback script (below):
 
-- **Add** a column/table/enum value in the release that starts using it; **never drop or rename** a column a
+- **Add** a column/table in the release that starts using it. An **enum value** is different (audit REL-03): the previous release's
+  Prisma client cannot read a row that holds a value it does not know, so a value added by one release may be **written only by
+  the next one** — until then nothing may store it, and the migration says so in a `-- rollback-safe:` note (the safety check
+  refuses `ALTER TYPE ... ADD VALUE` without one, and `node scripts/check-migration-safety.mjs --all` checks the whole history against
+  the reviewed baseline). **Never drop or rename** a column a
   previous release still reads in the same migration that adds its replacement — do that in a later release, once
   nothing still running needs the old shape.
 - `scripts/check-migration-safety.mjs` (CI's `migrations` job) fails a new migration that contains destructive SQL
@@ -54,19 +58,21 @@ What it does, in order:
 
 1. Records the **currently running** tag in `deploy/.release-previous` (only if it differs from `<tag>`).
 2. Sets `IMAGE_TAG=<tag>` in `deploy/.env`.
-3. Pulls the `migrate`/`api`/`web` images for that tag (skipped quietly if the tag is local-only, e.g. a smoke
-   test — the already-tagged local images are used instead).
+3. Pulls the `migrate`/`api`/`web` images for that tag. *D1*: a **failed pull stops the deploy** (it reverts `IMAGE_TAG` and exits 1) —
+   Compose would otherwise build the "release" from this server's checkout. A local-only tag (a smoke test) sets
+   `ALLOW_LOCAL_IMAGES=true` in the environment or `deploy/.env`; then the already-tagged images are used and Compose may build.
 4. *043*: builds the `backup` image from this checkout — a build failure reverts `IMAGE_TAG` and exits 1 before anything
    changes (until 043 it was only a warning, and the backup image could not be built at all — audit BKP-01).
-5. Runs the migration **as its own step** (`docker compose run --rm --no-deps migrate`) — checked *before* `api`
+5. *D1*: takes a backup (`backup.sh` in the running `backup` service) **before** the migration — a failed one stops here.
+6. Runs the migration **as its own step** (`docker compose run --rm --no-deps migrate`) — checked *before* `api`
    is ever named. If it fails, the script reverts `IMAGE_TAG` back to the previous value and exits 1; the
-   previous release's `api`/`web` containers are **never recreated** by this script, so they keep running
-   unaffected (`docker compose up -d` would otherwise recreate a named service's container up front, before
-   honouring any `depends_on` condition — this is why the migration is its own explicit gate rather than relying
-   on Compose's dependency ordering).
-6. *043*: starts `backup` and checks it is running — otherwise reverts `IMAGE_TAG` and exits 1, before the API.
-7. Starts the new `api`, then `web`. The script does **not** wait for the new API to become ready: an API that starts
-   and then crash-loops is not detected (audit DOC-OPS-06) — check readiness after every deploy (*After either one*).
+   previous release's `api`/`web` containers are **never recreated** up to this point (`docker compose up -d` would otherwise
+   recreate a named service's container up front, before honouring any `depends_on` condition — this is why the migration is its
+   own explicit gate rather than relying on Compose's dependency ordering).
+7. *D1*: starts the new `api` and **waits for it to become healthy** (`up --wait`, up to 120 s — its own `/health/ready` check), then
+   `web`. When the API does not become healthy the script **starts the previous release again** (`IMAGE_TAG` back, `api` and `web` up
+   with `--no-build`) and exits 1. The migration has already run by then, so the previous release must work against the new schema —
+   which is what the expand/contract rule below is for.
 
 While `api` restarts, Caddy's active health check against `/health/ready` notices within a few seconds and shows
 the bilingual maintenance page to a browser navigating to the site, and the JSON 503 envelope to the running
@@ -113,3 +119,12 @@ docker compose -f deploy/compose.yaml ps
 Confirm `api`/`web` are healthy and the version behaving as expected (walk one or two screens). Keep
 `deploy/.release-previous` and `deploy/.env`'s `IMAGE_TAG` as the source of truth for "what is running now" — do
 not hand-edit `IMAGE_TAG` outside these two scripts, or the next rollback will record the wrong previous tag.
+
+## Moving a pinned image (D3 P10)
+
+Every third-party image (the Dockerfiles' base images and the Compose services: Postgres, Redis, MinIO, Loki, Alloy, Grafana, the
+Docker socket proxy, Caddy) is pinned by digest - `image: name:tag@sha256:...`. To move one on purpose: pull the new tag, read its
+index digest with `docker buildx imagetools inspect <name>:<tag>`, replace the digest everywhere it appears
+(`tests/architecture/image-pins.test.ts` lists the files), rebuild, run the gate, and release as usual. CI scans every image with a
+digest-pinned Trivy (a fixable CRITICAL finding fails the build) and keeps a CycloneDX SBOM per image as the `sbom` artifact; the
+published images carry SBOM and provenance attestations (`docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`).

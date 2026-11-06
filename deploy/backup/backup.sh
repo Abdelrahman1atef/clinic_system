@@ -1,15 +1,32 @@
 #!/bin/sh
 # 026 (R20, FR-024–FR-026, contracts/operations.md): one consistent `pg_dump` snapshot + a row-count/migration
 # manifest, both encrypted with the owner's public `age` key (the server never holds the private key) and
-# uploaded to `$BACKUP_REMOTE`. Hourly always; also to `daily/` at 02:00 UTC. Local-disk documents are mirrored to
+# uploaded to `$BACKUP_REMOTE`. Hourly always; also to `daily/` with `--daily` (the 02:00 UTC schedule entry) and, when no daily copy
+# of the UTC day exists yet, on the next run that works. Local-disk documents are mirrored to
 # `$BACKUP_REMOTE/files/` (never deleted there). Retention only removes backups past the window, and only after
 # this run's own upload succeeded. A successful run pings `$BACKUP_HEARTBEAT_URL`; a failed run logs an alert line
 # and exits non-zero without touching retention or the heartbeat — so a missing heartbeat is itself the alert.
+#
+# D3 P7 (backup as a job): the same script runs three ways - hourly and at 02:00 from crond inside the image (deploy/backup/crontab), as a
+# one-off `docker run <backup image> /backup.sh [--daily]` / `docker compose exec backup /backup.sh`, or as a platform's scheduled job
+# (a Kubernetes CronJob: schedule `0 * * * *`, plus `0 2 * * *` with `--daily`). Its log lines go to stdout/stderr - the only place a
+# job runner reads them - and the crontab entries copy them to the container's own log; nothing here depends on the clock for the daily copy.
+#
+#   backup.sh [--daily]
 set -eu
+
+DAILY=false
+case "${1:-}" in
+  "") ;;
+  --daily) DAILY=true ;;
+  *) echo "usage: backup.sh [--daily]" >&2; exit 2 ;;
+esac
 
 # Audit 2026-10-19 (AUD-07): the dump and the row counts run as the audited bypass role (clinic_bypass, BYPASSRLS + SELECT on
 # every table). DATABASE_URL is the API's clinic_app role, which row-level security confines to one organisation: pg_dump
 # refuses to dump a table it cannot bypass, and its counts would read 0 — so it is never used here.
+# D3 P1: clinic_bypass bypasses the policies by membership of clinic_rls_bypass (a permissive policy per table), not by the BYPASSRLS attribute, so
+# pg_dump must run with --enable-row-security (its default, row_security=off, refuses a table the role does not own or BYPASS).
 : "${DATABASE_BYPASS_URL:?DATABASE_BYPASS_URL is required (the clinic_bypass role) — the API role cannot dump row-level secured tables}"
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 : "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
@@ -34,6 +51,13 @@ libpq_url() {
 }
 DUMP_URL="$(libpq_url "$DATABASE_BYPASS_URL")" || fail "database-url"
 
+# D3 P1: with --enable-row-security a role that does NOT bypass the tenant policies dumps only the rows the policies show it - here none (no organisation
+# is set) - and the manifest below, counted in the same snapshot by the same role, would agree with that empty dump: a green, useless backup.
+# So before anything is dumped the role must really bypass: a superuser or BYPASSRLS, or a member of clinic_rls_bypass while every table under
+# row-level security carries its rls_bypass policy. Otherwise the run fails loudly (no upload, no heartbeat).
+BYPASS_OK="$(psql "$DUMP_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT CASE WHEN r.rolsuper OR r.rolbypassrls THEN true ELSE (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') AND NOT EXISTS (SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND p.policyname = 'rls_bypass'))) END FROM pg_roles r WHERE r.rolname = current_user")" || fail "rls-bypass-check"
+[ "$BYPASS_OK" = "t" ] || fail "rls-bypass-missing"
+
 echo "backup: starting $TS"
 
 # 043 (audit 2026-10-25 BKP-04): the dump and the manifest read ONE snapshot. A psql session opens a repeatable-read
@@ -48,7 +72,7 @@ psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/manifest.json" <<'SQL'
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
-\! pg_dump -Fc --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
+\! pg_dump -Fc --enable-row-security --snapshot="$BACKUP_SNAPSHOT" --dbname "$DUMP_URL" -f "$WORK/backup.dump" && touch "$WORK/dump.ok"
 SELECT json_build_object(
   'tables', (
     SELECT coalesce(json_object_agg(t.table_name, t.cnt), '{}'::json)
@@ -69,14 +93,19 @@ COMMIT;
 SQL
 [ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
+# D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
+pg_restore --list "$WORK/backup.dump" >/dev/null || fail "dump-integrity"
+
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"
 
 rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fail "upload-dump-hourly"
 rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/hourly/$TS.manifest.json.age" || fail "upload-manifest-hourly"
 
-HOUR="$(date -u +%H)"
-if [ "$HOUR" = "02" ]; then
+# D2 (audit C7-31): the daily copy is made by `--daily` (the 02:00 entry) - and when no copy of the UTC day exists yet, by the next run that
+# works, so one failure no longer leaves a day without a daily backup. D3 P7: no test of the clock hour any more.
+TODAY="$(date -u +%Y%m%d)"
+if [ "$DAILY" = "true" ] || ! rclone lsf "$BACKUP_REMOTE/daily/" 2>/dev/null | grep -q "^$TODAY"; then
   rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/daily/$TS.dump.age" || fail "upload-dump-daily"
   rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/daily/$TS.manifest.json.age" || fail "upload-manifest-daily"
 fi

@@ -4,11 +4,13 @@
  */
 
 export const REPORT_KINDS = [
-  'chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'credit_note', 'statement', 'business_report',
+  'chart', 'perio_exam', 'visit', 'stability', 'chart_image', 'perio_image', 'invoice', 'receipt', 'ticket', 'credit_note', 'statement', 'business_report',
   // 038 (MVP v1.34 §27.3 DM10): the dermatology lesion summary and the photo consent form.
   'skin_summary', 'photo_consent',
   // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
   'prescription',
+  // v1.63.14 (MVP §29 VD9, VD10): the medical report, the review notice and the detailed doctor's report.
+  'medical_report', 'review_notice', 'detailed_report',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
@@ -42,6 +44,9 @@ export type ExportPart = (typeof EXPORT_PARTS)[number];
 export const COHORT_KINDS = ['chart', 'perio', 'stability'] as const;
 export type CohortKind = (typeof COHORT_KINDS)[number];
 
+/** Audit F-004: the cohort optional perio exam type filter (spec X2: filters by date range and exam type). */
+export const COHORT_EXAM_TYPES = ['initial', 're_evaluation', 'maintenance', 'custom'] as const;
+
 export const COHORT_FORMATS = ['json', 'csv'] as const;
 export type CohortFormat = (typeof COHORT_FORMATS)[number];
 
@@ -62,6 +67,8 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   credit_note: { resource: 'invoices', action: 'read' },
   statement: { resource: 'invoices', action: 'read' },
   receipt: { resource: 'payments', action: 'read' },
+  // v1.63.12 (§12 rule 46): the 80 mm collection ticket (*Payment receipt*) of a payment needs Payments Read, like the A4 receipt.
+  ticket: { resource: 'payments', action: 'read' },
   // 025 rule 15: a printed *Reports* tab needs Reports Read (and the tab rule of its scope).
   business_report: { resource: 'reports', action: 'read' },
   // 038: both dermatology prints need Dermatology Read.
@@ -69,4 +76,8 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   photo_consent: { resource: 'derm_chart', action: 'read' },
   // 053: printing, saving or re-printing a prescription needs Prescriptions Print.
   prescription: { resource: 'prescriptions', action: 'print' },
+  // v1.63.14 (§29): the medical report and the review notice need Visit Documents Print; the detailed report (the visit's own data) needs Encounters Read.
+  medical_report: { resource: 'visit_documents', action: 'print' },
+  review_notice: { resource: 'visit_documents', action: 'print' },
+  detailed_report: { resource: 'encounters', action: 'read' },
 };

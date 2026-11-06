@@ -71,6 +71,19 @@ describe('monthly message allowance', () => {
   afterAll(disconnectDb);
 
   describe('manual messages', () => {
+    // E1 (audit C6-14, §25 P36): the allowance was counted and the row inserted afterwards - concurrent sends at the cap all passed the count.
+    it('admits exactly one of several concurrent sends at limit - 1 (the check and the insert share one lock)', async () => {
+      await useLimits(ctx.organizationId, { messages_per_month: 3 });
+      await prisma.message.deleteMany({});
+      const now = new Date();
+      await insert({ created_at: now });
+      await insert({ created_at: now });
+      const results = await Promise.all([1, 2, 3, 4].map(() => sendManual()));
+      expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+      expect(results.filter((r) => r.status === 403).map((r) => r.body.error?.[0]?.key ?? r.body.message)).toHaveLength(3);
+      expect(await prisma.message.count()).toBe(3);
+    });
+
     it('refuses a send and a resend at 100 % with the limit details, creating nothing', async () => {
       await useLimits(ctx.organizationId, { messages_per_month: 2 });
       await prisma.message.deleteMany({});

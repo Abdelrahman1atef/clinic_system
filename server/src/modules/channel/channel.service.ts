@@ -3,7 +3,8 @@ import type { MessageChannel, Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError, conflict, notFound } from '../../shared/errors';
-import { assertPublicHttpsUrl, UnsafeRequestError } from '../../shared/http-guard';
+import { assertPublicHttpsUrl, resolveVettedAddress, UnsafeRequestError } from '../../shared/http-guard';
+import { smtpSecurity } from '../../shared/mailer';
 import { isSecretBox, open, seal, type SecretBox } from '../../shared/secret-box';
 import * as channelRepository from './channel.repository';
 import type { SettingRow } from './channel.repository';
@@ -233,8 +234,16 @@ const parseCredentials = async (channel: MessageChannel, input: CredentialsInput
   }
   const port = Number(c.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw invalid('credentials.port');
+  const host = text(c.host, 'host', 255);
+  // C3-06: an operator-set SMTP server is held to the same rule as an SMS gateway address - a public host, never an internal one.
+  try {
+    await resolveVettedAddress(host);
+  } catch (err) {
+    if (err instanceof UnsafeRequestError) throw new AppError(422, 'errors.channel_url_not_allowed', [{ field: 'credentials.host', key: 'errors.channel_url_not_allowed' }]);
+    throw err;
+  }
   return {
-    host: text(c.host, 'host', 255),
+    host,
     port,
     ...(typeof c.user === 'string' && c.user ? { user: c.user } : {}),
     ...(typeof c.password === 'string' && c.password ? { password: c.password } : {}),
@@ -272,7 +281,7 @@ export const saveCredentials = async (organization_id: string, channel: MessageC
     if (await channelRepository.phoneNumberIdTakenBy(phoneNumberId, organization_id)) throw conflict('errors.phone_number_id_taken');
   }
   const existing = await channelRepository.findSetting(organization_id, channel);
-  const row = await channelRepository.saveSetting(organization_id, channel, {
+  const row = await savingNumber(organization_id, channel, {
     provider: input.provider,
     connection: 'manual',
     status: 'not_connected',
@@ -289,6 +298,19 @@ export const saveCredentials = async (organization_id: string, channel: MessageC
     updated_by: adminId,
   });
   return { ...presentSetting(row), webhook: webhookOf(row) };
+};
+
+/**
+ * E1 (audit C6-15): `phoneNumberIdTakenBy` and the save are two steps, so two clinics connecting the same number at once both pass the check and the
+ * unique index refuses the second - which was a 500. It is the same answer as the check gives: 409 `errors.phone_number_id_taken`.
+ */
+const savingNumber = async (organization_id: string, channel: MessageChannel, data: Parameters<typeof channelRepository.saveSetting>[2]) => {
+  try {
+    return await channelRepository.saveSetting(organization_id, channel, data);
+  } catch (err) {
+    if (channelRepository.isDuplicateKey(err)) throw conflict('errors.phone_number_id_taken');
+    throw err;
+  }
 };
 
 /** The transports a verification uses — replaceable in tests. */
@@ -308,10 +330,12 @@ export const verifiers = {
   /** SMTP: the server must accept the login. */
   smtp: async (credentials: SmtpCredentials): Promise<void> => {
     const nodemailer = (await import('nodemailer')).default;
+    const address = await resolveVettedAddress(credentials.host); // C3-06: connect to the vetted address, keep the name for TLS
     const transport = nodemailer.createTransport({
-      host: credentials.host,
+      host: address,
       port: credentials.port,
-      secure: credentials.port === 465,
+      tls: { servername: credentials.host },
+      ...smtpSecurity(credentials.port),
       auth: credentials.user ? { user: credentials.user, pass: credentials.password } : undefined,
     });
     await transport.verify();
@@ -406,7 +430,7 @@ export const connectWhatsApp = async (organization_id: string, input: { code: st
     const details = await graph('GET', `/${input.phone_number_id}`, { token, query: { fields: 'display_phone_number,verified_name' } });
     if (!details.ok) return fail(new Error(graphErrorText(details)));
     const credentials: MetaCredentials = { access_token: token, pin };
-    const row = await channelRepository.saveSetting(organization_id, 'whatsapp', {
+    const row = await savingNumber(organization_id, 'whatsapp', {
       provider: 'meta',
       connection: 'embedded_signup',
       status: 'connected',

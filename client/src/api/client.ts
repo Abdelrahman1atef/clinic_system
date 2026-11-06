@@ -105,12 +105,34 @@ export const isSetupRefusal = (err: unknown): err is ApiError & { details: Setup
   typeof err.details === 'object' &&
   (err.details as { code?: unknown }).code === 'setup_required';
 
+/** 061 (MVP v1.61 §12 rule 17): an issue refused because the tax terms changed since the draft — the caller offers *Refresh*. */
+export const isVatChanged = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.status === 409 && !!err.details && typeof err.details === 'object' && (err.details as { code?: unknown }).code === 'vat_changed';
+
+/** Audit CLN-04 (MVP v1.61.1 §9 rule 29): a save refused because the record changed since it was read - the caller keeps the typed text and offers a reload. */
+export const isStaleWrite = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.status === 409 && !!err.details && typeof err.details === 'object' && (err.details as { code?: unknown }).code === 'stale_write';
+
 /** Saves the user did not ask for: a refusal of these must not pop a toast on top of whatever they are doing. */
 const BACKGROUND_CALLS = [/\/users\/me\/preferences/, /\/notifications\/[^/]+\/read/, /\/notifications\/read-all/, /\/client-errors/];
 const isBackgroundCall = (url?: string, method?: string): boolean => (method ?? 'get').toLowerCase() !== 'get' && BACKGROUND_CALLS.some((re) => re.test(url ?? ''));
 
 /** Dispatched on window when a refresh was refused (401/403) and the session was cleared (AuthContext listens). */
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
+
+/**
+ * Finish plan B3 (B2 polish): why the session ended - the API's 401 carries `session_idle` (an hour without activity) or
+ * `session_expired` (12 hours). The sign-in page names the reason instead of the generic expiry text.
+ */
+export type ExpiryReason = 'idle' | 'hours';
+let sessionEndReason: ExpiryReason | null = null;
+export const expiryReason = (): ExpiryReason | null => sessionEndReason;
+export const noteExpiryReason = (error: unknown): void => {
+  const body = (error as { response?: { data?: { error?: unknown } } } | null)?.response?.data?.error;
+  const code = body && typeof body === 'object' && !Array.isArray(body) ? (body as { code?: unknown }).code : undefined;
+  if (code === 'session_idle') sessionEndReason = 'idle';
+  else if (code === 'session_expired') sessionEndReason = 'hours';
+};
 /** 028 (P48): the API said the support session this tab runs in has ended (AuthContext shows the "session ended" screen). */
 export const SUPPORT_SESSION_ENDED_EVENT = 'support-session:ended';
 
@@ -201,6 +223,7 @@ if (typeof document !== 'undefined') {
 
 /** Stores the new access token (login, refresh, reset-password, change-password, dev quick login — 026 R1/R4). */
 export const applySession = (token: string, expiresInSeconds: number, options: { broadcast?: boolean } = {}) => {
+  sessionEndReason = null;
   accessToken = token;
   expiresAtMonotonic = performance.now() + expiresInSeconds * 1000;
   scheduleProactiveRefresh();
@@ -253,7 +276,57 @@ export const setActiveBranchHeader = (branchId: string | null) => {
   activeBranch = branchId;
 };
 
+/**
+ * SEC-05 (finish plan D1): the server ends a session after an hour without the person's own input. The client records the last
+ * real input (pointer, key, wheel, touch, the tab becoming visible - never a poll) and marks a request `X-User-Active: 1` only
+ * when that input was within the last minute; the server renews the idle marker for those requests alone.
+ */
+const ACTIVE_WINDOW_MS = 60 * 1000;
+let lastInput = Date.now();
+export const lastInputAt = (): number => lastInput;
+/** The last input is shared between tabs - a second tab nobody looks at must not warn while the person works in the first. */
+const inputChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('clinic-last-input');
+let lastShared = 0;
+if (inputChannel) {
+  inputChannel.onmessage = (event: MessageEvent<number>) => {
+    if (typeof event.data === 'number' && event.data > lastInput) lastInput = event.data;
+  };
+}
+export const noteInput = (): void => {
+  lastInput = Date.now();
+  if (inputChannel && lastInput - lastShared > 5000) {
+    lastShared = lastInput;
+    inputChannel.postMessage(lastInput);
+  }
+};
+if (typeof window !== 'undefined') {
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const) window.addEventListener(type, noteInput, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') noteInput();
+  });
+}
+
+/**
+ * C3-05 (finish plan B3): a route parameter that decoded to `../something` must never reach the API as a path - the browser would
+ * resolve `/patients/../users/<id>` to another resource. A request URL with a `.` or `..` segment (or its %2e form) is refused.
+ */
+export const hasDotSegment = (url: string | undefined): boolean => {
+  const path = (url ?? '').split(/[?#]/)[0];
+  return path.split('/').some((segment) => {
+    let decoded = segment;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return true; // an undecodable segment is not a path anyone meant
+    }
+    return decoded === '.' || decoded === '..' || /(^|[\\/])\.\.?([\\/]|$)/.test(decoded);
+  });
+};
+
 api.interceptors.request.use((config) => {
+  if (hasDotSegment(config.url)) return Promise.reject(new ApiError(400, i18n.t('errors.unexpected')));
+  if (Date.now() - lastInput <= ACTIVE_WINDOW_MS) config.headers.set('X-User-Active', '1');
+  else config.headers.delete('X-User-Active');
   config.headers.set('Accept-Language', i18n.language || 'en');
   if (activeBranch) config.headers.set('X-Branch-Id', activeBranch);
   else config.headers.delete('X-Branch-Id');
@@ -339,6 +412,7 @@ export const refreshAccessToken = (): Promise<string> => {
       .catch((err: unknown) => {
         // Audit 2026-10-19 (A1-2): sign out (every tab) only when the API refused the session; a restart only shows the banner.
         if (refreshRefused(err)) {
+          noteExpiryReason(err);
           clearSession();
           window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
         } else if (axios.isAxiosError(err) && isServiceRestarting(err)) {
@@ -367,6 +441,9 @@ api.interceptors.response.use(
   },
   async (error: AxiosError<ErrorEnvelope>) => {
     const config = error.config as RetriableConfig | undefined;
+    // A request the client itself refused (a dot segment in the path - C3-05) is already an ApiError: no network was involved.
+    if (error instanceof ApiError) throw error;
+    if (error.response?.status === 401) noteExpiryReason(error);
     // 028 (P48): in a support tab a 401 is the end of the session - nothing to refresh, nobody else to tell.
     if (supportMode && error.response?.status === 401) {
       const body = error.response.data as ErrorEnvelope | undefined;

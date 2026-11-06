@@ -15,7 +15,7 @@ logging {
 
 // Every container of this compose project (COMPOSE_PROJECT is passed in by compose.observability.yaml).
 discovery.docker "containers" {
-  host             = "unix:///var/run/docker.sock"
+  host             = "tcp://docker-proxy:2375"
   refresh_interval = "15s"
 
   filter {
@@ -41,7 +41,7 @@ discovery.relabel "containers" {
 }
 
 loki.source.docker "containers" {
-  host             = "unix:///var/run/docker.sock"
+  host             = "tcp://docker-proxy:2375"
   targets          = discovery.relabel.containers.output
   refresh_interval = "15s"
   forward_to       = [loki.process.lines.receiver]

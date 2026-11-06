@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Region, Snapshot, Specialty } from '../data/site';
+import { baseOf } from './base';
 
 /**
  * 033 (MVP v1.28 G27): the journey starts from the build snapshot (instant first render, no layout shift) and then
@@ -22,7 +23,7 @@ const isRegistry = (value: unknown): value is Snapshot['specialties'] => {
 
 export const fetchRegistry = async (apiBase: string, signal?: AbortSignal): Promise<Snapshot['specialties'] | null> => {
   try {
-    const res = await fetch(`${apiBase.replace(/\/$/, '')}/api/public/specialties`, { signal, headers: { Accept: 'application/json' } });
+    const res = await fetch(`${baseOf(apiBase)}/api/public/specialties`, { signal, headers: { Accept: 'application/json' } });
     if (!res.ok) return null;
     const body = (await res.json()) as { data?: unknown };
     return isRegistry(body?.data) ? body.data : null;

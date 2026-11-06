@@ -204,8 +204,13 @@ describe('useTodayActions — Open visit and Close visit (051)', () => {
       const dialog = await screen.findByRole('dialog', { name: "Reopen Patient a4's visit?" });
       expect(dialog).toHaveTextContent('supplementary invoice');
       expect(encountersApi.reopen).not.toHaveBeenCalled();
+      // Audit T2-4 (D21): the reason is required (3-300 characters) before the visit reopens.
+      expect(within(dialog).getByRole('button', { name: 'Reopen visit' })).toBeDisabled();
+      await user.type(within(dialog).getByLabelText(/Why is it being reopened/), 'ab');
+      expect(within(dialog).getByRole('button', { name: 'Reopen visit' })).toBeDisabled();
+      await user.type(within(dialog).getByLabelText(/Why is it being reopened/), 'c missed filling');
       await user.click(within(dialog).getByRole('button', { name: 'Reopen visit' }));
-      await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e-a4'));
+      await waitFor(() => expect(encountersApi.reopen).toHaveBeenCalledWith('e-a4', 'abc missed filling'));
       expect(onChanged).toHaveBeenCalled();
     });
 

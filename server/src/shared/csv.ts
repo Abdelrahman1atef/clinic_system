@@ -23,9 +23,12 @@ const FORMULA_START = /^[=+\-@\t\r]/;
 const escapeCell = (value: unknown, guardFormulas: boolean): string => {
   if (value == null) return '';
   const isText = typeof value === 'string' || Array.isArray(value);
-  let str = Array.isArray(value) ? value.join(';') : String(value);
-  if (guardFormulas && isText && FORMULA_START.test(str)) str = `'${str}`;
-  if (/[",\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+  // C3-11: an array cell is joined with `;`, which is Excel's list separator in many locales - so each piece is guarded on its own,
+  // and a cell holding `;` or a tab is quoted so the separator cannot split it into a formula.
+  const guard = (piece: string) => (guardFormulas && isText && FORMULA_START.test(piece) ? `'${piece}` : piece);
+  const pieces = Array.isArray(value) ? value.map(String) : String(value).split(';');
+  const str = pieces.map(guard).join(';');
+  if (/[",;\t\r\n]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
   return str;
 };
 

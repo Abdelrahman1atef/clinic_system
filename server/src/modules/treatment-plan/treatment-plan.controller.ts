@@ -3,6 +3,7 @@ import { matchedData } from 'express-validator';
 import { currentUser } from '../../middleware/auth.middleware';
 import { successResponse, createdResponse } from '../../utils/response';
 import * as service from './treatment-plan.service';
+import * as sessions from './treatment-plan.sessions';
 
 export interface Actor {
   id: string;
@@ -31,6 +32,10 @@ export const listPlans = async (req: Request, res: Response) =>
 
 export const getPlan = async (req: Request, res: Response) =>
   successResponse(res, await service.getPlan(req.params.id as string, actorOf(req)));
+
+/** 056: sets or clears the estimate of a plan's sessions (Treatment Plans Write). */
+export const setSessionCount = async (req: Request, res: Response) =>
+  successResponse(res, await sessions.setExpectedSessions(req.params.id as string, req.body, actorOf(req)), 'messages.treatment_plan_updated');
 
 export const updatePlan = async (req: Request, res: Response) => {
   const plan = await service.updatePlan(req.params.id as string, req.body, actorOf(req));

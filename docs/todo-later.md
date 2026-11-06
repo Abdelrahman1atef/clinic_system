@@ -16,7 +16,10 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 - [ ] **Hosting provider and region**, including where the backup copy is kept (L-2), with counsel. Options and prices:
       `docs/operations/hosting.md`.
 - [ ] **Payment provider (D7)** for charging clinics, and the subscription **prices (D4)**.
-- [ ] **Automatic tests on GitHub (CI):** turn them back on? They use the Actions minutes on your account.
+- [x] **Automatic tests on GitHub (CI):** decided 2026-11-01 — the repository **stays private** and CI stays off for now. Testing
+      continues on this computer. To speed up later, either allow paid Actions minutes (about $50–100 for the month that
+      finishes the plan, with a spending limit) and say "enable CI", or rent a server that runs the tests (it can also be
+      the staging server).
 - [ ] **Prescriptions phase 2 (sending to pharmacies)** stays on hold until you have the pharmacy data: full drug information and
       prices (your words: "keep the preseciptions phase 2 not now until get the data of pharmacy").
 
@@ -439,6 +442,51 @@ in a clinic with two branches:
       appointments from both branches.
 - [ ] **Owner / Admin / Accountant** — see every branch in the switcher and every report. Say if the Accountant should not.
 
+## 058 additional cost approval (owner — your decisions of 2026-10-30 #4 / #5 / #8 / #9)
+
+Built on `058-additional-cost-approval` (MVP v1.58), stacked on 057; the planner merges after checking (Lane 3). **Clinic billing (H4) — walk it before it goes live.**
+
+- [ ] **Walk it**: the doctor requests an extra crown (400) on an accepted plan → the receptionist records the consent (a guardian, in person, a signed paper) →
+  the doctor and the receptionist cannot approve → the accountant approves in *Billing → Pending approvals* → a per-session plan gains a planned item of 400,
+  a fixed plan an agreement version n+1; approve twice quickly and see one item. Emergency: record a procedure in a visit choosing the request, close the
+  visit — it is not on the invoice; approve — it is billed once at 400; reject another — never billed.
+- [ ] **Two small differences from the spec text**: an emergency procedure can name a request only while it is still pending (an approved request is carried out
+  through its planned item), and the work is one unit (quantity 1) priced at the approved amount; and the Receptionist may read the requests of a plan (Additional Costs Read).
+
+## 057 pricing agreement (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `057-pricing-agreement` (MVP v1.57), stacked on 056; merge on your word. **Clinic billing (H4) — walk it before the merge.**
+
+- [ ] **Confirm one difference from the spec text** (the spec's *Decided by the planner* list is already approved): the billed / remaining figures of a fixed
+  plan are in `GET /treatment-plans/:id/invoices` (Invoices Read), not in the plan read, and they are net of VAT.
+- [ ] **Walk it**: accept a plan as *Fixed price* 3,000 by phase (1,000 / 2,000) → *Bill 1. …* → try again (refused) → issue it and credit 400 → *Bill* again
+  bills 400 → phase 2 → a third time is refused; open a visit of that plan with a planned crown and an unplanned filling — only the filling is on the visit.
+
+## 056 treatment sessions (owner — your analysis document and decisions of 2026-10-30)
+
+Built on `056-treatment-sessions` (MVP v1.56), stacked on 054; merge on your word.
+
+- [ ] **Confirm the four planner decisions** (spec *Decided by the planner*): a session visit has no consultation fee even outside the
+  follow-up window; any doctor may hold a session of another doctor's plan; *Expected sessions* is optional; the reason is asked only when
+  raising the number after acceptance. Also added while building: the system no-charge reason `treatment_session`, the Today stat
+  `treatment_sessions`.
+- [ ] **Walk it**: set *Expected sessions* on an accepted plan → *Book session* → check in (no fee, chip *Session 1/3*) → *Open visit* →
+  record a procedure of the plan → raise 3 → 4 with a reason; cancel one booked session and see the numbers close up.
+- [ ] **Known gap**: the calendar grid and the appointment lists do not show the *Session k of N* label yet (the Today board, the plan page
+  and the visit do); say if you want it there too.
+
+## 054 follow-up policy (owner — the tester's scenario and your decisions of 2026-10-30)
+
+Built on `054-follow-up-policy` (MVP v1.54); merge on your word.
+
+- [ ] **Choose your policy**: Administration → Billing settings → *Follow-up policy* — window (days), follow-ups it holds or *No limit*,
+  follow-up fee; the *Finish setup* item clears on the first save. Decided 2026-10-30: new clinics keep 14 days / 1 follow-up; treatment
+  sessions never use a follow-up (D5); each consultation keeps the policy of its day (D6).
+- [ ] **Walk the tester's scenario**: register a patient, check in as a new consultation and pay, never open the visit; three days
+  later check in again — the alert says *Follow-up — consultation on …*, no second consultation fee.
+- [ ] **Decision left for you**: the owner document's separate entitlement / redemption tables (§5.4) were replaced by two columns on the
+  appointment (same rules FU-003 / FU-005 / FU-008); say so if you want the tables.
+
 ## 046 reception and visit decisions (owner — audit Wave 2, your answers of 2026-10-27)
 
 Built on `046-reception-visit-decisions` (MVP v1.44 §8 rules 28–31, §9 rule 25); merges on your go. To check after the merge:
@@ -504,6 +552,9 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
       for options and prices.
 - [ ] **L-4** Retention schedule: data after cancellation (`TENANT_RETENTION_DAYS`, placeholder 90 days), clinical records,
       invoices, audit logs (immutable, hold clinical values), backups of deleted clinics.
+      **063 addition:** the clinic's signed e-invoice documents (ZATCA) — the clinic as taxpayer must keep them for the statutory
+      period (verify the VAT Implementing Regulations article number); built so the clinic's export carries every XML. Open question
+      for counsel: must the *platform* keep copies for the clinic after deletion or cancellation (today: no, nothing is kept).
 - [ ] **L-8** Breach-notification duty and a named contact (regulator, clinics, patients).
 
 ### Keys, backups and monitoring
@@ -699,6 +750,37 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   `specs/030-dark-mode/quickstart.md`), especially the throttled reload (no white flash) and the light islands.
 - [ ] The light theme changed slightly for contrast (WCAG AA): faint text, warning/success colours and form-control
   borders are darker than before — confirm you are happy with the look.
+
+## Audit C2 follow-ups (2026-11-02)
+
+- [ ] **D12 / CLN-05 - perio *Health* only with bleeding recorded** is not built (C2b): `PerioSite.bleeding` must become nullable (unrecorded vs no), the shared `perio-assessment.ts`, its client mirror, fixtures and the entry grid follow.
+- [ ] Owner walk of C2: complete an appointment without a visit as Owner (reason) and as reception (refused); reopen a visit with a reason; photograph a patient whose consent was refused; check an Arabic and an English visit print for the tooth notation line.
+
+## Operator console - not built (audit T2-1, 2026-11-05)
+
+- [ ] **Edit a clinic's profile from the console** (name, type, country, plan label): the spec described `PATCH /platform/tenants/:id` with the `tenants:update` key, but no route
+  or screen uses it. DOC-02 amends the spec and drops the unused grant from the platform matrix; build it only if the operators ask - it needs a step-up, a platform audit entry and a
+  clinic notice when the country or currency changes (the clinic's money digits are cached by currency).
+
+## Messaging providers - waiting on the owner's choice (audit C6-16, 2026-11-05)
+
+- [ ] **C6-16 - SMS and e-mail delivery receipts, bounces and the inbound SMS opt-out: BLOCKED on the owner's SMS and e-mail provider choice.** Only WhatsApp has
+  delivery reports today (`webhook.routes.ts`); SMS and e-mail messages stay `sent` for good, a hard bounce is never fed back to the patient file, and the SMS
+  opt-out is "call the branch" (`shared/marketing.ts`). Each provider has its own receipt and inbound-message format (payload, signature, status words), so nothing is
+  built against a guessed one. When the providers are chosen: (a) a signed receipt webhook per channel that moves a message `sent -> delivered | failed` through the
+  existing status machine (`message-status.ts`) and records the provider's reason; (b) a hard e-mail bounce marks the patient's address unusable (a visible flag in the
+  patient file, the next automatic message to it is `failed` / `invalid_recipient` as in T2-5); (c) an inbound SMS `STOP` / `إيقاف` withdraws consent through the same
+  path as the WhatsApp reply (`consent.optOutByWhatsApp` generalised to the channel, `marketing_method`), with the clinic's sender ID registered for it; (d) a real-number
+  end-to-end test of each (see the C6-18 go-live items: sender-ID registration, SPF/DKIM/DMARC). Evidence: `docs/audits/2026-10-25-production-readiness/evidence/C6-messaging.md` C6-16.
+
+## Visit documents - the sick leave waits for counsel (MVP §29 VD4 / VD8, owner's decision 2026-11-06)
+
+- [ ] **Counsel question: may a clinic print its own sick leave certificate?** Not built: no `sick_leave` kind, no rest-days field, no menu item. The decision is *off for clinics in Saudi Arabia, and elsewhere only if a lawyer agrees*.
+  What is known: the Ministry of Health's statement of 9 March 2025 ([MoH news](https://www.moh.gov.sa/en/Ministry/MediaCenter/News/Pages/News2025-03-09-001.aspx), read 2026-11-06) calls the *Sehhaty* platform "the regular method" of obtaining a sick leave, says sick leaves are
+  checked against the beneficiary's medical record and that forging a medical report is a crime (up to one year in prison, fine up to SAR 100,000); it does not say in so many words that a clinic-printed certificate is invalid. Ask counsel: (1) does a private clinic's own
+  certificate have any standing with employers or insurers in the Kingdom, or must every sick leave go through Seha / Sehhaty; (2) if the clinic must use the official platform, is linking its own system an integration the product should build (registration on Seha, the
+  ministry's technical conditions); (3) for the other countries the product supports (UAE, Kuwait, Qatar, Bahrain, Oman, Egypt, Jordan), which of them accept a clinic certificate and with what content. Until answered, a doctor who needs to give a sick leave uses the official service outside this
+  system. The medical report that *is* built carries no leave and prints a fixed line saying so.
 
 ## Housekeeping
 

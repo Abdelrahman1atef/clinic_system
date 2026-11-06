@@ -26,18 +26,18 @@ const scoped = (organization_id: string): Prisma.PerioExamWhereInput => ({
 export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true, status: true } });
 
-export const findEncounter = (id: string, organization_id: string) =>
-  prisma.encounter.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, patient_id: true, status: true } });
+export const findEncounter = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.encounter.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, patient_id: true, status: true } });
 
-export const findUser = (id: string, organization_id: string) =>
-  prisma.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true } });
+export const findUser = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.user.findFirst({ where: { id, organization_id }, select: { id: true, is_provider: true, status: true } });
 
 export const findOrganizationTimezone = (id: string) =>
   prisma.organization.findUnique({ where: { id }, select: { timezone: true } });
 
 /** 021 US11 (FR-071): the patient's date of birth, for the grade's bone-loss/age ratio. */
-export const findPatientDob = (id: string, organization_id: string) =>
-  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { date_of_birth: true } });
+export const findPatientDob = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
+  tx.patient.findFirst({ where: { id, branch: { organization_id } }, select: { date_of_birth: true } });
 
 export const findById = (id: string, organization_id: string, tx: Tx | typeof prisma = prisma) =>
   tx.perioExam.findFirst({ where: { id, ...scoped(organization_id) }, include: EXAM_INCLUDE });
@@ -65,6 +65,16 @@ export const findLatestCompleted = (patient_id: string, organization_id: string,
     orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
     take,
   });
+
+/** Audit F-019: the type of the patient last completed exam (by exam date), or null when there is none - the next exam default type follows from it. */
+export const findLatestCompletedType = async (patient_id: string, organization_id: string) =>
+  (
+    await prisma.perioExam.findFirst({
+      where: { patient_id, status: 'completed', deleted_at: null, ...scoped(organization_id) },
+      select: { exam_type: true },
+      orderBy: [{ exam_date: 'desc' }, { completed_at: 'desc' }],
+    })
+  )?.exam_type ?? null;
 
 /** 021 US7 (research R15): the last completed exam (by exam date) with the mobility it graded per tooth (skipped teeth left out). */
 export const findLastCompletedMobility = (patient_id: string, organization_id: string) =>
@@ -170,7 +180,7 @@ export interface SiteUpsert {
   site: SiteCode;
   probing_depth: number | null;
   gingival_margin: number | null;
-  bleeding: boolean;
+  bleeding: boolean | null;
   suppuration: boolean;
   plaque: boolean | null;
   plaque_index: number | null;
@@ -228,7 +238,7 @@ export const copyIntoReading = async (
         site: s.site,
         probing_depth: s.values.probing_depth ?? null,
         gingival_margin: s.values.gingival_margin ?? null,
-        bleeding: s.values.bleeding ?? false,
+        bleeding: s.values.bleeding ?? null,
         suppuration: s.values.suppuration ?? false,
         plaque: s.values.plaque ?? null,
         plaque_index: s.values.plaque_index ?? null,

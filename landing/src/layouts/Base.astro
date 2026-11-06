@@ -8,6 +8,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { dict, fill, localePath } from '../i18n';
 import { siteUrl } from '../data/config';
+import { jsonLd } from '../lib/jsonld';
 import type { Lang } from '../data/site';
 
 interface Props {
@@ -49,9 +50,10 @@ const pageDescription = fill(description, lang);
     <meta property="og:locale" content={lang === 'ar' ? 'ar_SA' : 'en_US'} />
     <meta property="og:image" content={`${site}/og/${lang}.png`} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    {import.meta.env.PROD && <script is:inline src="/site-config.js"></script>}
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cairo/Cairo-Regular.woff2" />
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cairo/Cairo-Bold.woff2" />
-    {structuredData.map((data) => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
+    {structuredData.map((data) => <script type="application/ld+json" set:html={jsonLd(data)} />)}
   </head>
   <body class="min-h-dvh bg-bg text-text">
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:start-ds-3 focus:top-ds-3 focus:z-50 focus:rounded-sm focus:bg-surface focus:p-ds-3">
@@ -65,8 +67,11 @@ const pageDescription = fill(description, lang);
     <script>
       // 031 (G20): static CTAs and page views marked with data-track / data-track-view (bundled as a module file — CSP self).
       import { trackMarkedElements } from '../islands/track';
-      import { apiUrl } from '../data/config';
-      trackMarkedElements(apiUrl());
+      import { apiBase, appUrl } from '../data/config';
+      import { rebaseAppLinks } from '../islands/base';
+      trackMarkedElements(apiBase());
+      // D3 P5: the clinic app's address may come from the environment at run time (/site-config.js) - links follow it.
+      rebaseAppLinks(appUrl());
     </script>
   </body>
 </html>

@@ -1,0 +1,27 @@
+# D3 P4 - EDGE_MODE=caddy (the default, today's behaviour): Caddy ends TLS itself - automatic certificates for the site hosts, and on-demand
+# certificates for clinic addresses (<slug>.<APP_BASE_DOMAIN> and verified custom domains) that the API approves.
+
+(edge_global) {
+	# 034 (section 25 L18, research R10): certificates for clinic addresses are issued on demand, only for a host the API approves -
+	# GET /internal/tls-ask answers 200 for an active custom domain or a current <slug>.<APP_BASE_DOMAIN> of a clinic that is not deleted.
+	# TLS_ASK_TOKEN keeps anyone else on the network from asking.
+	on_demand_tls {
+		ask http://api:5000/internal/tls-ask?token={$TLS_ASK_TOKEN}
+	}
+}
+
+# ---- 034: clinic addresses ----------------------------------------------------------------------------------------
+# <slug>.<APP_BASE_DOMAIN> (TENANT_SUBDOMAINS=true) and verified custom domains serve the same clinic app. Their certificates are
+# obtained on the first visit (on-demand TLS), only for hosts the API approves - the global on_demand_tls ask above. The host only
+# brands the sign-in page: the account decides access (section 6 rule 27).
+(edge_sites) {
+	https:// {
+		tls {
+			on_demand
+		}
+		import clinic_app
+		# C3-13: a clinic's own domain is not ours - `includeSubDomains` here would force HTTPS on the clinic's unrelated subdomains
+		# for a year. Same header name set again: this value replaces the snippet's.
+		header Strict-Transport-Security "max-age=31536000"
+	}
+}

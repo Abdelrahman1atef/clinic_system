@@ -17,6 +17,11 @@
 # X-Request-Id is removed before proxying (`request_header -X-Request-Id`) so a client can never choose the
 # reference. Optional sites (the log screen, deploy/observability/logs.caddy) are imported from /etc/caddy/conf.d.
 
+# D3 P4 (edge modes): EDGE_MODE=caddy (default) or proxy picks what differs - the global TLS options and the on-demand catch-all site
+# (deploy/modes/<mode>.caddy define the snippets `edge_global` and `edge_sites`); the web entrypoint sets EDGE_SCHEME (`http://` in proxy
+# mode) which prefixes every site address below. The import comes first: a snippet must exist before the block that uses it.
+import /etc/caddy/modes/{$EDGE_MODE:caddy}.caddy
+
 # Runtime (non-access) lines in the same shape as the access lines.
 {
 	log {
@@ -26,12 +31,7 @@
 			message_key message
 		}
 	}
-	# 034 (§25 L18, research R10): certificates for clinic addresses are issued on demand, only for a host the API
-	# approves — GET /internal/tls-ask answers 200 for an active custom domain or a current <slug>.<APP_BASE_DOMAIN>
-	# of a clinic that is not deleted. TLS_ASK_TOKEN keeps anyone else on the network from asking.
-	on_demand_tls {
-		ask http://api:5000/internal/tls-ask?token={$TLS_ASK_TOKEN}
-	}
+	import edge_global
 }
 
 # One access-log definition for every site (imported below and by deploy/observability/logs.caddy).
@@ -76,8 +76,14 @@ header {
 	Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	X-Content-Type-Options "nosniff"
 	Referrer-Policy "no-referrer"
+	# C3-13: the browser features the app never uses stay off. COOP is `same-origin-allow-popups`, not `same-origin`: Meta's
+	# Embedded Signup opens a login popup that talks back through `window.opener`, which `same-origin` would cut.
+	Permissions-Policy "camera=(), microphone=(self), geolocation=()"
+	Cross-Origin-Opener-Policy "same-origin-allow-popups"
 	# 027: Meta's Embedded Signup (WhatsApp) loads its script and frames its login — the clinic app host ONLY; the console never does.
-	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	# Owner approval 2026-11-04: the PDF library (@react-pdf, its yoga-layout layout engine ships only as base64 WebAssembly) needs 'wasm-unsafe-eval' (WebAssembly only;
+	# JavaScript eval stays refused) and data: in connect-src (it reads its own embedded bytes; no network). Clinic app host ONLY; the console makes no such PDFs.
+	Content-Security-Policy "default-src 'self'; script-src 'self' https://connect.facebook.net 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.facebook.com https://graph.facebook.com data:; worker-src 'self' blob:; frame-src 'self' blob: https://www.facebook.com https://web.facebook.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
 # Hashed filenames (Vite's content hash in the name) never change contents under the same URL.
@@ -88,8 +94,9 @@ header @assets Cache-Control "public, max-age=31536000, immutable"
 header @themeInit Cache-Control "no-cache"
 
 # /api/* and /health* -> the API container (the hosting monitor polls GET /health/ready through the public
-# address, same as any other API call). Active health checks against the same GET /health/ready the compose
-# healthcheck uses, so Caddy notices an unreachable/restarting API as fast as Docker does.
+# address, same as any other API call). Active health checks use the LIVENESS endpoint GET /health (finish plan D1, audit
+# OPS-05): a slow S3 or Redis answer in /health/ready must never take every route - sign-in and webhooks included - offline.
+# Readiness stays for monitors and for the compose healthcheck, which gates the deploy.
 # Audit 2026-10-19 (AUD-06): the platform paths are excluded here — `handle` blocks with named matchers keep their file
 # order, so a plain `/api/*` matched the console's API first and the 404 below never ran (seen with `caddy adapt`).
 @api {
@@ -99,7 +106,7 @@ header @themeInit Cache-Control "no-cache"
 handle @api {
 	request_header -X-Request-Id
 	reverse_proxy api:5000 {
-		health_uri /health/ready
+		health_uri /health
 		health_interval 5s
 		health_timeout 2s
 	}
@@ -138,26 +145,18 @@ handle_errors 502 503 504 {
 }
 }
 
-{$SITE_ADDRESS} {
+{$EDGE_SCHEME}{$SITE_ADDRESS} {
 	import clinic_app
 }
 
-# ---- 034: clinic addresses ----------------------------------------------------------------------------------------
-# <slug>.<APP_BASE_DOMAIN> (TENANT_SUBDOMAINS=true) and verified custom domains serve the same clinic app. Their
-# certificates are obtained on the first visit (on-demand TLS), only for hosts the API approves — the global
-# on_demand_tls ask above. The host only brands the sign-in page: the account decides access (§6 rule 27).
-https:// {
-	tls {
-		on_demand
-	}
-	import clinic_app
-}
+# ---- 034: clinic addresses (EDGE_MODE=caddy only - deploy/modes/caddy.caddy; none in proxy mode) ----------------------
+import edge_sites
 
 # ---- 027: the operator console ------------------------------------------------------------------------------------
 # admin.<domain>: reachable only from the allowed addresses (anything else gets a plain 404 — the console's
 # existence is not revealed; the API checks the same list again), serving the console SPA and proxying only the
 # platform API and readiness. Its CSP has no third-party source at all (the Meta SDK is loaded by the clinic app only).
-{$ADMIN_ADDRESS:admin.localhost} {
+{$EDGE_SCHEME}{$ADMIN_ADDRESS:admin.localhost} {
 	encode zstd gzip
 	import access_log
 
@@ -170,6 +169,8 @@ https:// {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
@@ -182,7 +183,7 @@ https:// {
 	handle @platformApi {
 		request_header -X-Request-Id
 		reverse_proxy api:5000 {
-			health_uri /health/ready
+			health_uri /health
 			health_interval 5s
 			health_timeout 2s
 		}
@@ -214,7 +215,7 @@ https:// {
 # page with the hashes of its own inline island loaders (landing/astro.config.mjs `security.csp`); a header CSP here
 # would be intersected with it and block those loaders, so this site sends none — only what a <meta> cannot carry
 # (framing is refused with X-Frame-Options). Hashed /_astro/* files are cached for a year; unknown paths get the 404 page.
-{$PUBLIC_SITE_ADDRESS:localhost:8443} {
+{$EDGE_SCHEME}{$PUBLIC_SITE_ADDRESS:localhost:8443} {
 	encode zstd gzip
 	import access_log
 
@@ -232,6 +233,36 @@ https:// {
 	header @themeInit Cache-Control "no-cache"
 	@pages path / /en /en/ *.html */
 	header @pages Cache-Control "public, max-age=300"
+
+	# 034: the certificate question and every other private route stay unanswered on a public host.
+	@internal path /internal /internal/*
+	handle @internal {
+		respond 404
+	}
+
+	# D3 P5: the site's own host proxies the public API (and only it) - the page calls its own origin, so the CSP stays
+	# `connect-src 'self'` and no API address is baked into the build. The API's per-address limits read the client from
+	# X-Forwarded-For, which Caddy sets here (TRUST_PROXY counts this hop, like on the app host).
+	@publicApi path /api/public /api/public/*
+	handle @publicApi {
+		request_header -X-Request-Id
+		reverse_proxy api:5000 {
+			health_uri /health
+			health_interval 5s
+			health_timeout 2s
+		}
+	}
+
+	# D3 P5: the clinic app's address, rendered from the environment at run time (the image carries one build for every environment).
+	handle /site-config.js {
+		root * /srv/site-config
+		header Cache-Control "no-cache"
+		header Content-Type "text/javascript; charset=utf-8"
+		templates {
+			mime text/javascript
+		}
+		file_server
+	}
 
 	handle {
 		root * /srv/landing

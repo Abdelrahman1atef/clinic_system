@@ -102,6 +102,12 @@ export const updateTooth = (id: string, data: Prisma.ToothRecordUncheckedUpdateI
 export const updateToothWithRecorder = (id: string, data: Prisma.ToothRecordUncheckedUpdateInput) =>
   prisma.toothRecord.update({ where: { id }, data, include: { mobility_recorder: { select: PERSON_SELECT } } });
 
+/** Audit CLN-04: the tooth update only when the record is still at the version the writer read; `null` when someone changed it first. */
+export const updateToothIfCurrent = async (id: string, expected: Date, data: Prisma.ToothRecordUncheckedUpdateInput) => {
+  const claimed = await prisma.toothRecord.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ToothRecordUncheckedUpdateManyInput });
+  return claimed.count === 1 ? prisma.toothRecord.findUniqueOrThrow({ where: { id }, include: { mobility_recorder: { select: PERSON_SELECT } } }) : null;
+};
+
 /** 015 R12: one transaction; only rows whose status differs are written (the caller filters). 021: a status change
  * clears the missing-tooth detail (MVP v1.16 §10, `missing_detail` only while missing); US7: a tooth set missing loses
  * its chart mobility. */
@@ -130,7 +136,8 @@ export const findPlannedKind = (id: string) => prisma.plannedProcedure.findUniqu
 const TEETH_LIST_INCLUDE = {
   conditions: {
     orderBy: { diagnosed_at: 'desc' as const },
-    include: { encounter: { select: { id: true, encounter_number: true } } },
+    // Audit C4-18: who recorded the condition.
+    include: { encounter: { select: { id: true, encounter_number: true } }, recorder: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
   },
   // FR-036: the tooth's existing work — non-cancelled entries still linked to it, oldest first. 021 US6: with the
   // material (structured and free text), the pin and the teeth spanning work covers.
@@ -153,7 +160,10 @@ export const findConditionScoped = (id: string, organization_id: string) =>
   });
 
 export const createCondition = ({ surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedCreateInput>) =>
-  prisma.toothCondition.create({ data: { ...data, surface_details: surfaceDetailsJson(surface_details) } });
+  prisma.toothCondition.create({
+    data: { ...data, surface_details: surfaceDetailsJson(surface_details) },
+    include: { recorder: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
+  });
 
 export const updateCondition = (id: string, { surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedUpdateInput>) =>
   prisma.toothCondition.update({ where: { id }, data: { ...data, surface_details: surfaceDetailsJson(surface_details) } });

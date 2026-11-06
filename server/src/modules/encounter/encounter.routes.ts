@@ -7,8 +7,8 @@ import './encounter.visit-category';
 import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate, validateDismissSuggestion,
-  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateSetCase, validateUpdateEncounter, validateUpdateFollowUp,
-  validateVisitCategory,
+  validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateClassifyVisit, validateSetCase, validateSetTreatmentPlan, validateUpdateEncounter, validateUpdateFollowUp,
+  validateVisitCategory, validateReopen
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -26,6 +26,8 @@ encounters.put('/:id', requirePermission('encounters', 'update'), validateUpdate
 // 021 research R11 (MVP v1.16 §9 rule 20): the follow-up stays editable after completion.
 encounters.put('/:id/follow-up', requirePermission('encounters', 'update'), validateUpdateFollowUp, validateRequest, c.updateFollowUp);
 // 021 research R35 (MVP v1.16 §9 rule 24): Treatment finished — Encounters Update with its scope.
+encounters.put('/:id/classification', requirePermission('encounters', 'update'), validateClassifyVisit, validateRequest, c.classifyVisit);
+encounters.put('/:id/treatment-plan', requirePermission('encounters', 'update'), validateSetTreatmentPlan, validateRequest, c.setTreatmentPlan);
 encounters.put('/:id/case', requirePermission('encounters', 'update'), validateSetCase, validateRequest, c.setCase);
 // 021 research R12 (MVP v1.16 §9 rule 22, §20 v1.16 note): chart-derived suggestions — reading needs Encounters Read and
 // Dental Chart Read; dismissing needs the grant that writes the suggested finding's kind (checked per kind in the service).
@@ -39,7 +41,7 @@ encounters.post(
 );
 encounters.post('/:id/complete',requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.completeEncounter);
 encounters.post('/:id/cancel', requirePermission('encounters', 'update'), validateCancelEncounter, validateRequest, c.cancelEncounter);
-encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateRequest, c.reopenEncounter);
+encounters.post('/:id/reopen', requirePermission('encounters', 'update'), validateEncounterId, validateReopen, validateRequest, c.reopenEncounter);
 
 encounters.post('/:id/diagnoses', requireAnyPermission(['encounters', 'update'], ['encounters', 'record_findings']), [...validateEncounterId, ...validateDiagnosis], validateRequest, c.addDiagnosis);
 encounters.get('/:id/diagnoses', requirePermission('encounters', 'read'), validateEncounterId, validateRequest, c.listDiagnoses);

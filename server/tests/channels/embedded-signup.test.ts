@@ -28,7 +28,7 @@ const script = (overrides: Record<string, ReturnType<typeof reply>> = {}) =>
     if (o.url.includes('/register')) return reply(200, { success: true });
     return reply(200, { display_phone_number: '+966 50 123 4567', verified_name: 'Al Noor' });
   });
-const connect = (body: Record<string, unknown> = { code: 'one-time-code', waba_id: 'waba-9', phone_number_id: 'pn-9' }) =>
+const connect = (body: Record<string, unknown> = { code: 'one-time-code', waba_id: '9000009', phone_number_id: '9100009' }) =>
   request(app).post('/api/v1/communication/channels/whatsapp/connect').set(bearer(token)).send(body);
 
 beforeAll(async () => {
@@ -56,10 +56,10 @@ describe('Embedded Signup', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ status: 'connected', connection: 'embedded_signup', sender: '+966 50 123 4567', credentials_hint: '…4d4d' });
     expect(calls.map((c) => `${c.method} ${new URL(c.url).pathname.replace(/^\/v[\d.]+/, '')}`)).toEqual([
-      'GET /oauth/access_token', 'POST /waba-9/subscribed_apps', 'POST /pn-9/register', 'GET /pn-9',
+      'GET /oauth/access_token', 'POST /9000009/subscribed_apps', 'POST /9100009/register', 'GET /9100009',
     ]);
     const stored = await prisma.tenantChannelSetting.findUniqueOrThrow({ where: { organization_id_channel: { organization_id: ctx.organizationId, channel: 'whatsapp' } } });
-    expect(stored).toMatchObject({ whatsapp_phone_number_id: 'pn-9', whatsapp_business_account_id: 'waba-9', endpoint_token: null });
+    expect(stored).toMatchObject({ whatsapp_phone_number_id: '9100009', whatsapp_business_account_id: '9000009', endpoint_token: null });
     const credentials = channelService.credentialsOf(stored) as { access_token: string; pin: string };
     expect(credentials.access_token).toBe('EAAG-exchanged-token-4d4d');
     expect(credentials.pin).toMatch(/^\d{6}$/);
@@ -77,7 +77,7 @@ describe('Embedded Signup', () => {
 
   it('refuses a number another clinic already owns, before calling Meta', async () => {
     const other = await prisma.organization.create({ data: { name: 'Other' } });
-    await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: 'pn-9' } });
+    await prisma.tenantChannelSetting.create({ data: { organization_id: other.id, channel: 'whatsapp', provider: 'meta', whatsapp_phone_number_id: '9100009' } });
     const res = await connect();
     expect(res.status).toBe(409);
     expect(calls).toHaveLength(0);
@@ -94,4 +94,10 @@ describe('Embedded Signup', () => {
   it('validates the three values the browser hands over', async () => {
     expect((await connect({ code: 'c' })).status).toBe(422);
   });
+  // C3-08: the ids go into Graph paths - digits only.
+  it.each([['123/', '456'], ['123', '../456'], ['12 3', '456'], ['', '456'], ['1'.repeat(31), '456']])('C3-08: refuses waba_id %p / phone_number_id %p', async (waba, phone) => {
+    const res = await connect({ code: 'one-time-code', waba_id: waba, phone_number_id: phone });
+    expect(res.status).toBe(422);
+  });
+
 });

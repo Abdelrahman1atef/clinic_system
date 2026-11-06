@@ -174,7 +174,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
-  const payment = chips.feeMissing ?? chips.checkIn ?? chips.invoice ?? chips.billing;
+  const payment = chips.feeMissing ?? chips.einvoiceBlocker ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
   // The primary actions as icons and the rest under *More*. v1.52 (clinic feedback 2026-10-30): a past day keeps the card's
   // past-day actions (`useTodayActions` with `readOnly`) — *Open visit*, *Close visit*, *Patient file* — instead of none.
@@ -258,7 +258,21 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
           {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
         </div>
       </TableCell>
-      <TableCell>{payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : '—'}</TableCell>
+      <TableCell>
+        <span className="flex flex-wrap items-center gap-ds-1">
+          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : chips.followUp || chips.session ? null : '—'}
+          {chips.session && (
+            <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
+              {chips.session.label}
+            </Badge>
+          )}
+          {chips.followUp && (
+            <Badge variant={chips.followUp.variant} title={chips.followUp.title}>
+              {chips.followUp.label}
+            </Badge>
+          )}
+        </span>
+      </TableCell>
       <TableCell className="whitespace-nowrap">{staffLabel(card.checked_in_by, i18n.language) ?? '—'}</TableCell>
       {showFee && (
         <TableCell className="whitespace-nowrap">

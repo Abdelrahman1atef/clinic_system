@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { enumIn, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
+import { enumIn, expectedUpdatedAt, msg, optionalString, uuidArray, uuidBody, uuidParam } from '../../shared/validation';
 import { TOOTH_SURFACES } from '../../shared/teeth';
 import {
   CONDITION_DETAILS, DENTAL_MATERIALS, LESION_TYPES, MISSING_DETAILS, ORTHO_APPLIANCES, ORTHO_DRIFTS, ORTHO_VERTICALS,
@@ -51,6 +51,7 @@ export const validateUpdateChart = [
 
 export const validateUpdateTooth = [
   uuidParam('id'),
+  expectedUpdatedAt(),
   enumIn('status', TOOTH_STATUSES),
   optionalString('notes', 2000),
   // 021 US6: a socket or closed gap; whether the tooth is missing is a rule the service refuses with a 422.

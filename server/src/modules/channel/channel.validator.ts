@@ -15,8 +15,9 @@ export const validateSaveChannel = [
   body('credentials').isObject().withMessage(msg('validation.invalid_value', 'credentials')),
   body('sender').optional({ values: 'null' }).isString().isLength({ max: 255 }).withMessage(msg('validation.max_length', 'sender', { max: 255 })),
   body('reply_to').optional({ values: 'null' }).isEmail().withMessage(msg('validation.invalid_email', 'reply_to')),
-  body('whatsapp_business_account_id').optional({ values: 'null' }).isString().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'whatsapp_business_account_id', { max: 100 })),
-  body('whatsapp_phone_number_id').optional({ values: 'null' }).isString().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'whatsapp_phone_number_id', { max: 100 })),
+  // E1 (audit C6-15): Graph ids are digits and the columns hold 40 - a longer value was a 500, anything else would have gone into a Graph path.
+  body('whatsapp_business_account_id').optional({ values: 'null' }).isString().matches(/^\d{1,40}$/).withMessage(msg('validation.invalid_value', 'whatsapp_business_account_id')),
+  body('whatsapp_phone_number_id').optional({ values: 'null' }).isString().matches(/^\d{1,40}$/).withMessage(msg('validation.invalid_value', 'whatsapp_phone_number_id')),
 ];
 
 export const validateDisableChannel = [uuidParam('id'), channelParam, reasonText('reason', 1, 500)];
@@ -31,6 +32,7 @@ export const validatePlatformDefault = [
 /** `POST /communication/channels/whatsapp/connect`: what Meta's Embedded Signup hands the browser. */
 export const validateConnectWhatsApp = [
   body('code').isString().isLength({ min: 1, max: 2000 }).withMessage(msg('validation.invalid_value', 'code')),
-  body('waba_id').isString().isLength({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'waba_id')),
-  body('phone_number_id').isString().isLength({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'phone_number_id')),
+  // C3-08: Graph ids are digits - they go into Graph paths, so nothing else (`123/`, `../x`) may pass.
+  body('waba_id').isString().matches(/^\d{1,30}$/).withMessage(msg('validation.invalid_value', 'waba_id')),
+  body('phone_number_id').isString().matches(/^\d{1,30}$/).withMessage(msg('validation.invalid_value', 'phone_number_id')),
 ];

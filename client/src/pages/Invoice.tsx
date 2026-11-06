@@ -3,17 +3,22 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Ban, Banknote, BellRing, CheckCircle2, Pencil, Plus, Receipt, RefreshCw, Trash2 } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
-import { isApiError, isSetupRefusal } from '../api/client';
+import { isApiError, isSetupRefusal, isVatChanged } from '../api/client';
+import { vatChangeLines } from '../components/billing/vatChange';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { useFieldErrors } from '../hooks/useFieldErrors';
 import { formatMoney } from '../utils/money';
 import { InvoiceLineDialog } from '../components/billing/InvoiceLineDialog';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
+import EInvoiceBanner from '../components/einvoicing/EInvoiceBanner';
+import EInvoiceChip from '../components/einvoicing/EInvoiceChip';
+import * as einvoicingApi from '../api/einvoicing';
 import { RefundDialog } from '../components/billing/RefundDialog';
 import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from '../components/billing/reportHeaders';
+import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
 import { INVOICE_STATUS_VARIANT, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
@@ -77,15 +82,30 @@ export default function Invoice() {
     void load();
   }, [load]);
 
+  // 061 (MVP v1.61 §12 rule 17): the message of an issue refused because the tax terms changed — shown with a *Refresh* button.
+  const [vatChanged, setVatChanged] = useState<{ message: string; lines: string[] } | null>(null);
+
   const run = async (key: string, action: () => Promise<unknown>, success: string) => {
     setBusy(key);
+    setVatChanged(null);
     try {
       await action();
       toast.show({ variant: 'success', message: success });
       await load();
     } catch (err) {
+      if (isVatChanged(err)) setVatChanged({ message: err.message, lines: vatChangeLines(err.details, t) });
       // 049 (MVP v1.47 §5 SR4): an issue refused for setup has its own toast (with *Fix it*).
-      if (!isSetupRefusal(err)) toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      else if (!isSetupRefusal(err)) {
+        // 063 T061 (FR-032): an issue the e-invoicing refused names its way forward as the toast's button.
+        const fix = einvoicingApi.einvoiceRefusalFix(err);
+        const action =
+          fix?.includes('patient_national_id') && invoice
+            ? { label: t('einvoicing.blockers.fix_patient'), onClick: () => navigate(`/patients/${invoice.patient.id}/edit`) }
+            : fix?.includes('renew_certificate')
+              ? { label: t('einvoicing.blockers.open_einvoicing'), onClick: () => navigate('/admin/einvoicing') }
+              : undefined;
+        toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected'), action });
+      }
     } finally {
       setBusy(null);
     }
@@ -123,7 +143,17 @@ export default function Invoice() {
       import('../reports/InvoiceReport'),
       loadOrganizationHeader(user?.organization, t('reports.tax_number')),
     ]);
-    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t });
+    // 063: a signed document of this invoice draws its Phase 2 QR (a sandbox one is marked as a test document); no document, no change to the print.
+    const document = invoice.einvoice?.documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient');
+    // A Phase 1 invoice (switch off, emergency, before onboarding) draws the basic QR and seller it was issued with; no document, no phase1 snapshot: the old print.
+    const phase1 = invoice.einvoice?.phase1 ?? null;
+    const { qrPathOf } = await import('../reports/qr');
+    const einvoice = document
+      ? { qr: await qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at, print: document.print }
+      : phase1
+        ? { qr: await qrPathOf(phase1.qr), test: false, seller: phase1.seller, issuedAt: invoice.issued_at ?? undefined, print: null }
+        : null;
+    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice });
   };
   const buildReceiptPdf = (payment: invoicesApi.InvoicePayment) => async () => {
     const [{ buildReceiptReportBlob }, organization] = await Promise.all([
@@ -140,12 +170,24 @@ export default function Invoice() {
       t,
     });
   };
+  // v1.63.12 (MVP §12 rule 46): the 80 mm collection ticket of a payment or refund, a reprint marked as a copy.
+  const buildTicketPdf = (payment: invoicesApi.InvoicePayment) => () =>
+    buildPaymentTicketBlob({ paymentId: payment.id, copy: true, organization: user?.organization, rtl, language: i18n.language, t });
   const buildCreditNotePdf = (note: invoicesApi.InvoiceCreditNote) => async () => {
     const [{ buildCreditNoteReportBlob }, organization] = await Promise.all([
       import('../reports/CreditNoteReport'),
       loadOrganizationHeader(user?.organization, t('reports.tax_number')),
     ]);
+    const document = invoice.einvoice?.documents.find((d) => d.credit_note_id === note.id);
+    const phase1 = note.einvoice_phase1 ?? null;
+    const { qrPathOf } = await import('../reports/qr');
+    const einvoice = document
+      ? { qr: await qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at, print: document.print }
+      : phase1
+        ? { qr: await qrPathOf(phase1.qr), test: false, seller: phase1.seller, issuedAt: note.created_at, print: null }
+        : null;
     return buildCreditNoteReportBlob({
+      einvoice,
       note,
       invoice: { invoice_number: invoice.invoice_number, currency: invoice.currency, vat_rate: invoice.vat_rate },
       patient: patientHeaderOf(invoice.patient),
@@ -155,7 +197,8 @@ export default function Invoice() {
       t,
     });
   };
-  const canCancel = mayUpdate && (invoice.status === 'draft' || invoice.status === 'issued');
+  // Audit FIN-14 (owner decision D2): only a draft is cancelled; an issued invoice is corrected with a credit note.
+  const canCancel = mayUpdate && invoice.status === 'draft';
   const patientName = personName(invoice.patient, i18n.language);
   const hasInsurer = invoice.file_type === 'insurance' && !invoice.coverage_expired;
   // Kind, description, tooth, qty, unit, discount, net, patient share, VAT — plus the insurer share and the actions when shown.
@@ -230,6 +273,7 @@ export default function Invoice() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={INVOICE_STATUS_VARIANT[invoice.status]} size="lg">{t(`invoice.status.${invoice.status}`)}</Badge>
+            <EInvoiceChip einvoice={invoice.einvoice} />
             {canEdit && (
               <Button size="sm" isLoading={busy === 'issue'} onClick={() => void run('issue', () => invoicesApi.issue(invoice.id), t('invoice.issued'))}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -298,6 +342,42 @@ export default function Invoice() {
         }
       />
 
+      <EInvoiceBanner
+        einvoice={invoice.einvoice}
+        canReissue={mayUpdate && can('invoices', 'create')}
+        busy={busy === 'reissue'}
+        onReissue={(reason) =>
+          void (async () => {
+            setBusy('reissue');
+            try {
+              const result = await einvoicingApi.creditAndReissue(invoice.id, reason);
+              toast.show({ variant: 'success', message: t('einvoicing.banner.reissued') });
+              if (result.draft) navigate(`/billing/invoices/${result.draft.id}`);
+              else await load();
+            } catch (err) {
+              toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+            } finally {
+              setBusy(null);
+            }
+          })()
+        }
+      />
+      {vatChanged && (
+        <Alert variant="warning" className="mb-ds-4">
+          <p>{vatChanged.message}</p>
+          {vatChanged.lines.length > 0 && (
+            <ul className="mt-ds-2 list-disc ps-ds-5" data-testid="vat-change-lines">
+              {vatChanged.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          <Button className="mt-ds-2" size="sm" isLoading={busy === 'refresh'} onClick={() => void run('refresh', () => invoicesApi.refresh(invoice.id), t('invoice.refreshed'))}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            {t('invoice.vat_changed_refresh')}
+          </Button>
+        </Alert>
+      )}
       {invoice.warnings.map((w) => (
         <Alert key={w} variant="warning" className="mb-ds-4">{t(warningKey(w))}</Alert>
       ))}
@@ -311,7 +391,7 @@ export default function Invoice() {
           {invoice.vat_exempt_reason === 'citizen' && <span className="block">{t('invoice.coverage.citizen_exempt')}</span>}
         </Alert>
         {/* 052 (§12 rule 16, §21 Billing 31): the desk switches a draft between the patient's coverage and cash (Invoices Create). */}
-        {canEdit && (
+        {canEdit && !invoice.items.some((i) => i.line_kind === 'plan_agreement') && (
           <div className="mt-ds-3" data-testid="bill-as">
             <SegmentedControl
               name="bill-as"
@@ -437,7 +517,8 @@ export default function Invoice() {
                   {canEdit && (
                     <TableCell>
                       <TableActions>
-                        <Button size="sm" variant="ghost" onClick={() => setLineDialog({ open: true, item })}>{t('common.edit')}</Button>
+                        {/* 057 (owner walk D1): the plan's agreed-price line is fixed by the agreement - remove the draft to bill again. */}
+                        {item.line_kind !== 'plan_agreement' && <Button size="sm" variant="ghost" onClick={() => setLineDialog({ open: true, item })}>{t('common.edit')}</Button>}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -501,6 +582,18 @@ export default function Invoice() {
                           fileName={`${p.payment_number}.pdf`}
                           buildPdfBlob={buildReceiptPdf(p)}
                           onPrint={() => void printPdf(buildReceiptPdf(p)).catch(() => undefined)}
+                        />
+                      )}
+                      {can('payments', 'read') && (
+                        <ReportMenu
+                          label={t('payment.print_ticket')}
+                          kind="ticket"
+                          patientId={invoice.patient.id}
+                          subjectId={p.id}
+                          encounterId={invoice.encounter?.id ?? null}
+                          fileName={`${p.payment_number}-ticket.pdf`}
+                          buildPdfBlob={buildTicketPdf(p)}
+                          onPrint={() => void printPdf(buildTicketPdf(p)).catch(() => undefined)}
                         />
                       )}
                     </TableCell>

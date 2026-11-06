@@ -6,7 +6,7 @@ import * as documentsApi from '../../api/documents';
 import * as patientsApi from '../../api/patients';
 import { isApiError } from '../../api/client';
 import { usePermissions } from '../../hooks/usePermissions';
-import { Button, Card, EmptyState, FilterBar, SegmentedControl, Select, Skeleton, useToast } from '../ui';
+import { Button, Card, EmptyState, FilterBar, SegmentedControl, Select, Skeleton, cn, useToast } from '../ui';
 import ToothChart from './ToothChart';
 import ToothPanel from './ToothPanel';
 import ConditionDialog from './ConditionDialog';
@@ -351,7 +351,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       if (!quickTooth || quickStatus) return;
       setQuickStatus(true);
       try {
-        const saved = await dentalApi.updateTooth(quickTooth.id, { status });
+        const saved = await dentalApi.updateTooth(quickTooth.id, { status, ...(quickTooth.updated_at ? { expected_updated_at: quickTooth.updated_at } : {}) });
         show({ variant: 'success', message: t('dental.tooth_panel.status_saved', { tooth: toothLabelOf(quickTooth.tooth_number, labelMode), status: t(`dental.tooth_status.${status}`) }) });
         const warnings = saved.warnings ?? [];
         if (warnings.length > 0) show({ variant: 'warning', message: warnings.map((key) => t(key)).join(' ') });
@@ -559,7 +559,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           </Button>
         </div>
       )}
-      <div dir="ltr" ref={chartRef} className="touch-pan-x touch-pan-y overflow-auto" data-testid="chart-touch" {...touch.handlers}>
+      <div dir="ltr" ref={chartRef} className={cn('touch-pan-x touch-pan-y', touch.zoomed && 'overflow-auto')} data-testid="chart-touch" {...touch.handlers}>
         <div style={touch.zoomed ? { transform: `scale(${touch.scale})`, transformOrigin: touch.scale > 1 ? '0 0' : '50% 0' } : undefined}>
           <ToothChart
             teeth={visibleTeeth(teeth, { hideWisdom, selectedIds, arch })}

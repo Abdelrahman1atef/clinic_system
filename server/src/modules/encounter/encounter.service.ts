@@ -1,22 +1,29 @@
+import './encounter.arrival';
+import { assertSessionPlan } from '../../shared/session-plan';
 import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
+import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
 import { foldSearchText } from '../../shared/arabic';
 import { TEETH, isValidToothNumber } from '../../shared/teeth';
 import { FINDING_RULE_KEYS, findingRuleOf } from '../../shared/finding-rules';
 import { nowInZone, parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
-import { visitCategoryFor } from '../../shared/visit-category';
+import { arrivalCategoryFor } from '../../shared/visit-category';
+import * as arrivals from './encounter.arrival.repository';
+import { toEntry, decideByRule } from './encounter.arrival';
 import * as repo from './encounter.repository';
 import * as appointmentService from '../appointment/appointment.service';
-import { AUDIT_ENCOUNTER_CANCELLED } from '../appointment/appointment.constants';
+import { AUDIT_ENCOUNTER_CANCELLED, AUDIT_ENCOUNTER_COMPLETED, AUDIT_ENCOUNTER_STARTED } from '../appointment/appointment.constants';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as clinicalCatalogService from '../clinical-catalog/clinical-catalog.service';
 import { invalidatePatient } from '../patient/patient.service';
+import { assertLinkable } from '../additional-cost/additional-cost.link';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
+import { invalidateAvailability } from '../../shared/cache';
 import {
-  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
+  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runGuardProcedureChange, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
 } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
@@ -100,9 +107,44 @@ export const serializeDetail = (row: EncounterDetailRow) => ({
   procedures: row.procedures.map(serializeProcedure),
 });
 
-export const serializeListItem = (row: Awaited<ReturnType<typeof repo.findMany>>[number]) => {
-  const { _count, ...rest } = row as typeof row & { _count: { diagnoses: number; procedures: number } };
-  return { ...rest, counts: { diagnoses: _count.diagnoses, procedures: _count.procedures } };
+/** v1.63.15 (MVP §9 rule 32): the excerpt of the visit's notes shown beside it in a list, cut here and never longer than this. */
+export const SUMMARY_EXCERPT_LENGTH = 200;
+
+export const excerptOf = (clinical: string | null | undefined, examination: string | null | undefined): string | null => {
+  const text = (clinical?.trim() ? clinical : examination ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  const chars = Array.from(text);
+  return chars.length <= SUMMARY_EXCERPT_LENGTH ? text : `${chars.slice(0, SUMMARY_EXCERPT_LENGTH).join('').trimEnd()}…`;
+};
+
+/**
+ * A list row never carries the raw notes (rule 32). With a summary asked for it adds `summary: { excerpt, diagnoses }`: the diagnosis names in the
+ * reader's language, and the excerpt only when `excerptFor(row)` says this reader may read the notes of that visit.
+ */
+export interface ListSummary {
+  language: 'ar' | 'en';
+  excerptFor: (row: { provider_id: string }) => boolean;
+}
+
+export interface ListItemSummary {
+  excerpt: string | null;
+  diagnoses: string[];
+}
+
+export const serializeListItem = (row: Awaited<ReturnType<typeof repo.findMany>>[number], summary?: ListSummary) => {
+  const { _count, diagnoses, clinical_notes, examination_notes, ...rest } = row as typeof row & { _count: { diagnoses: number; procedures: number } };
+  const base: typeof rest & { counts: { diagnoses: number; procedures: number }; summary?: ListItemSummary } = {
+    ...rest,
+    counts: { diagnoses: _count.diagnoses, procedures: _count.procedures },
+  };
+  if (!summary) return base;
+  return {
+    ...base,
+    summary: {
+      excerpt: summary.excerptFor(row) ? excerptOf(clinical_notes, examination_notes) : null,
+      diagnoses: (diagnoses ?? []).map((d) => (summary.language === 'ar' && d.name_ar ? d.name_ar : d.name)),
+    },
+  };
 };
 
 // ---- guards ---------------------------------------------------------------------------------------
@@ -159,10 +201,11 @@ const appointmentScopeOf = async (actor: Actor): Promise<appointmentService.Scop
  * MVP v1.16 §5 defaults, for an organisation row that cannot be read (never expected); 051: services need no diagnosis; 052: no
  * limit on free follow-ups.
  */
-export const DEFAULT_CATEGORY_SETTINGS: { timezone: string; follow_up_window_days: number; services_need_diagnosis: boolean; free_follow_ups: number | null } = {
+export const DEFAULT_CATEGORY_SETTINGS: { timezone: string; follow_up_window_days: number; services_need_diagnosis: boolean; services_need_record: boolean; free_follow_ups: number | null } = {
   timezone: 'UTC',
   follow_up_window_days: 14,
   services_need_diagnosis: false,
+  services_need_record: false,
   free_follow_ups: null,
 };
 
@@ -181,12 +224,19 @@ const visitDay = async (organization_id: string) => parseDate(nowInZone((await c
  * organisation's today, from the patient's visits with the provider read in the creating transaction. 052 (v1.50): with the
  * clinic's free follow-up allowance.
  */
-const categoryOfNewVisit = async (organization_id: string, provider_id: string): Promise<repo.CategoryOf> => {
+const categoryOfNewVisit = async (organization_id: string, provider_id: string, patient_id: string, appointment_id: string | null): Promise<repo.CategoryOf> => {
   const settings = await categorySettings(organization_id);
   const day = nowInZone(settings.timezone).date;
-  return (history) =>
-    visitCategoryFor({
-      provider_id, day, timeZone: settings.timezone, windowDays: settings.follow_up_window_days, encounters: history, freeFollowUps: settings.free_follow_ups,
+  // 054 (MVP v1.54 §9 rule 23): only for a visit whose arrival fixed nothing (older data, a tool without the arrival seam) — the
+  // rule over the patient's arrivals up to now.
+  return async (tx) =>
+    arrivalCategoryFor({
+      provider_id,
+      day,
+      windowDays: settings.follow_up_window_days,
+      freeFollowUps: settings.free_follow_ups,
+      entries: (await arrivals.findArrivalHistory({ organization_id, patient_ids: [patient_id], provider_ids: [provider_id], until: day }, tx)).map(toEntry),
+      excludeId: appointment_id,
     }).category;
 };
 
@@ -210,6 +260,10 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   let patient_id: string;
   let provider_id: string;
   let chief_complaint = (data.chief_complaint as string | undefined) ?? null;
+  // 054 (MVP v1.54 FR-003): the category fixed at the appointment's arrival — the visit copies it (null = the legacy rule).
+  let fixedCategory: repo.FixedCategory = null;
+  // 056 (MVP v1.56 §9): the open treatment plan this visit is a session of - copied from its appointment, or named for a doctor's walk-in.
+  let treatmentPlanId: string | null = null;
 
   if (appointment_id) {
     const scope = await appointmentScopeOf(actor);
@@ -228,6 +282,8 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     patient_id = appointment.patient_id;
     provider_id = appointment.provider_id;
     chief_complaint = chief_complaint ?? appointment.chief_complaint ?? null;
+    fixedCategory = (appointment as { visit_category?: repo.FixedCategory }).visit_category ?? null;
+    treatmentPlanId = (appointment as { treatment_plan_id?: string | null }).treatment_plan_id ?? null;
   } else {
     patient_id = bodyPatientId as string;
     branch_id = actor.branch_id;
@@ -257,17 +313,19 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   };
 
   // 021 research R35 (MVP v1.16 §9 rule 23): the category is fixed on the visit as it is created, never recomputed.
-  const categoryOf = await categoryOfNewVisit(actor.organization_id, provider_id);
+  const categoryOf = await categoryOfNewVisit(actor.organization_id, provider_id, patient_id, appointment_id ?? null);
   let created: EncounterDetailRow;
   let warnings: string[] = [];
   if (appointment_id) {
-    created = await repo.create({ ...encounterData, appointment_id }, actor.organization_id, categoryOf);
-    await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
+    created = await repo.create({ ...encounterData, appointment_id, treatment_plan_id: treatmentPlanId }, actor.organization_id, categoryOf, fixedCategory);
+    const started = await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
+    await appointmentService.afterEncounterTransition(started, actor, `${AUDIT_ENCOUNTER_STARTED}:${created.encounter_number}`, meta);
   } else {
     // 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit gets its appointment in the same transaction.
     const type = body.appointment_type as appointmentService.WalkInInput['type'];
-    const { encounter, linked } = await repo.createWithAppointment(encounterData, actor.organization_id, categoryOf, (tx) =>
-      appointmentService.createWalkInForEncounter(tx, { branch_id, patient_id, provider_id, type }, actor)
+    const walkInPlan = typeof body.treatment_plan_id === 'string' ? (await assertSessionPlan(body.treatment_plan_id, patient_id, actor.organization_id)).id : null;
+    const { encounter, linked } = await repo.createWithAppointment({ ...encounterData, treatment_plan_id: walkInPlan }, actor.organization_id, categoryOf, (tx) =>
+      appointmentService.createWalkInForEncounter(tx, { branch_id, patient_id, provider_id, type, treatment_plan_id: walkInPlan }, actor)
     );
     created = encounter;
     warnings = linked.warnings;
@@ -294,9 +352,17 @@ export interface ListQuery {
   to?: string;
   skip?: number;
   take?: number;
+  /** v1.63.15 (rule 32): add the short summary to each row. */
+  summary?: boolean;
 }
 
-export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, widen = false) => {
+/** Who is asking, for the summary: the reader's language, and whether a support session (a read-only token reads no notes) is the one reading. */
+export interface ListReader {
+  language: 'ar' | 'en';
+  supportSession?: boolean;
+}
+
+export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, widen = false, reader: ListReader = { language: 'en' }) => {
   const filters = scoped(
     {
       // 047 (MVP v1.45 §6 rule 35): the active branch's visits; one patient's visits from every branch (the patient file).
@@ -314,8 +380,13 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, w
   );
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
-  const [items, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
-  return { items: items.map(serializeListItem), total, skip, take };
+  const withSummary = q.summary === true;
+  const [items, total] = await Promise.all([repo.findMany(filters, skip, take, withSummary), repo.count(filters)]);
+  // the notes' excerpt: the Owner and Admin (Encounters Read `all`) and a visit's own provider - never an assistant (own scope, widened), never a support session
+  const summary: ListSummary | undefined = withSummary
+    ? { language: reader.language, excerptFor: (row) => !reader.supportSession && (scope === 'all' || row.provider_id === actor.id) }
+    : undefined;
+  return { items: items.map((row) => serializeListItem(row, summary)), total, skip, take };
 };
 
 /**
@@ -336,6 +407,9 @@ export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope,
   return {
     ...serializeDetail(row),
     services_need_diagnosis: settings.services_need_diagnosis,
+    // v1.63.10 (rule 31): the setting and, while it is on, what the visit still lacks before a service may be added.
+    services_need_record: settings.services_need_record,
+    missing_for_services: settings.services_need_record ? missingForServices(row) : [],
     earlier_diagnoses: earlier.map(({ encounter, ...diagnosis }) => ({
       ...diagnosis,
       encounter_id: encounter.id,
@@ -350,6 +424,9 @@ export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope,
 export const updateEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   assertEditable(existing);
+  // Audit CLN-04: notes written on a visit another tab has since changed are refused (409), not silently overwritten.
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_UPDATE_FIELDS) as Record<string, unknown>;
 
   if (data.provider_id) {
@@ -367,7 +444,8 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
   };
 
-  const updated = await repo.update(id, update);
+  const updated = expected ? await repo.updateIfCurrent(id, expected, update) : await repo.update(id, update);
+  if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };
@@ -380,6 +458,8 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
 export const updateFollowUp = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   if (existing.status === 'cancelled') throw conflict('encounter.cancelled');
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_FOLLOW_UP_FIELDS) as Record<string, unknown>;
 
   const update: Prisma.EncounterUncheckedUpdateInput = {
@@ -388,7 +468,8 @@ export const updateFollowUp = async (id: string, body: Record<string, unknown>, 
     ...(data.follow_up_notes !== undefined ? { follow_up_notes: (data.follow_up_notes as string | null) || null } : {}),
   };
 
-  const updated = await repo.update(id, update);
+  const updated = expected ? await repo.updateIfCurrent(id, expected, update) : await repo.update(id, update);
+  if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };
@@ -412,22 +493,80 @@ export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, s
   return serializeDetail(updated);
 };
 
+/**
+ * 056 (MVP v1.56 §9, FR-002): `PUT /encounters/:id/treatment-plan` - link an In-progress visit to an open plan of its patient, or unlink it.
+ * Unlinking is refused while the visit has procedures of that plan. Encounters Update with its scope; audited as an update of the visit.
+ */
+export const setTreatmentPlan = async (id: string, planId: string | null, actor: Actor, scope: Scope) => {
+  const existing = await getEncounterForAction(id, actor, scope);
+  assertEditable(existing);
+  if (planId === existing.treatment_plan_id) return serializeDetail(existing);
+  if (planId === null) {
+    if (existing.treatment_plan_id && (await repo.countPlanProcedures(id, existing.treatment_plan_id)) > 0) throw conflict('encounter.plan_has_procedures');
+  } else {
+    await assertSessionPlan(planId, existing.patient_id, actor.organization_id);
+  }
+  const updated = await repo.update(id, { treatment_plan_id: planId });
+  await invalidatePatient(existing.patient_id, existing.branch_id);
+  return serializeDetail(updated);
+};
+
+/**
+ * Owner review 2026-10-31 (MVP v1.56 §9 rule 23): `PUT /encounters/:id/classification` - the doctor decides what a *pending
+ * classification* visit is: a session of an open plan of the patient (`as: treatment_session`, no consultation fee, never anchors
+ * or uses a follow-up) or a consultation (`as: consultation` - the 054 rules decide new consultation or follow-up under the
+ * arrivals lock, dated by the arrival day; a fee goes on the visit bill). Encounters Update with its scope; audited as an update
+ * of the visit (its category and plan). A visit that is no longer pending answers 409.
+ */
+export const classifyVisit = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
+  const existing = await getEncounterForAction(id, actor, scope);
+  assertEditable(existing);
+  if (existing.visit_category !== 'pending_classification') throw conflict('encounter.not_pending_classification');
+  const as = body.as as 'treatment_session' | 'consultation';
+  const planId = as === 'treatment_session' ? (await assertSessionPlan(body.treatment_plan_id as string, existing.patient_id, actor.organization_id)).id : null;
+  await arrivals.inTransaction(async (tx) => {
+    await arrivals.lockArrivals(tx, actor.organization_id, existing.patient_id, existing.provider_id);
+    // Re-read under the lock: two classifications at once decide once.
+    const fresh = await arrivals.findVisitForClassification(tx, id);
+    if (!fresh || fresh.visit_category !== 'pending_classification') throw conflict('encounter.not_pending_classification');
+    if (planId) {
+      await arrivals.clearRecordsOf(tx, fresh.appointment_id ?? '');
+      await arrivals.applyClassification(tx, id, fresh.appointment_id, { visit_category: 'treatment_session', treatment_plan_id: planId });
+      return;
+    }
+    const day = (fresh.appointment?.date ?? fresh.encounter_date).toISOString().slice(0, 10);
+    const decision = await decideByRule(tx, { organization_id: actor.organization_id, appointment: { id: fresh.appointment_id ?? fresh.id, patient_id: fresh.patient_id, provider_id: fresh.provider_id }, day });
+    await arrivals.applyClassification(tx, id, fresh.appointment_id, { visit_category: decision.stamp.visit_category });
+    if (fresh.appointment_id) await decision.record(tx, fresh.appointment_id);
+  });
+  await invalidatePatient(existing.patient_id, existing.branch_id);
+  // The appointment read carries the session label - a classification changes it.
+  await invalidateAvailability(actor.organization_id, existing.branch_id);
+  const updated = await repo.findById(id, actor.organization_id);
+  return serializeDetail(updated as EncounterDetailRow);
+};
+
 const isEmptyEncounter = (row: EncounterDetailRow) =>
   !row.chief_complaint?.trim() && !row.clinical_notes?.trim() && !row.examination_notes?.trim() && row.diagnoses.length === 0 && row.procedures.length === 0;
 
-export const completeEncounter = async (id: string, actor: Actor, scope: Scope) => {
+export const completeEncounter = async (id: string, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
   await assertProvider(actor);
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'completed');
+  // Owner review 2026-10-31: a visit still pending classification is not completed - the doctor decides first.
+  if (existing.visit_category === 'pending_classification') throw conflict('encounter.classification_pending');
   if (isEmptyEncounter(existing)) throw badRequest('errors.encounter_empty');
 
-  const updated = await repo.update(id, { status: 'completed', end_time: new Date() });
+  // Audit CLN-04: from the status read above only - a second tab completing, cancelling or reopening it at once loses (409).
+  const updated = await repo.updateFromStatus(id, existing.status, { status: 'completed', end_time: new Date() });
+  if (!updated) throw staleWrite();
   await repo.setPatientLastVisit(existing.patient_id, existing.encounter_date);
 
   let warnings: string[] | undefined;
   if (existing.appointment_id) {
     const result = await appointmentService.applyEncounterTransition(existing.appointment_id, 'completed', actor);
     if (!result.applied) warnings = ['appointment_not_updated'];
+    await appointmentService.afterEncounterTransition(result, actor, `${AUDIT_ENCOUNTER_COMPLETED}:${existing.encounter_number}`, meta);
   }
 
   // 022 research R4: billing (and any later module) reacts after the completion is saved; it never blocks it.
@@ -450,6 +589,7 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
   // 052 (MVP v1.50 §12 rule 19): billing may refuse first, in that transaction — a visit whose invoice is issued and not fully
   // credited is not cancelled (the refusal rolls the cancel back).
   const appointmentId = existing.appointment_id;
+  // Audit CLN-04: cancelled from the status read above only - a tab that completed or cancelled it first wins (this one answers 409).
   const { updated, alongside: moved } = await repo.updateAlongside(id, { status: 'cancelled', cancel_reason: reason }, async (tx) => {
     await runBeforeEncounterCancel({
       actor,
@@ -460,6 +600,8 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
     return appointmentId
       ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx, { fromCompleted: existing.reopened_at !== null })
       : null;
+  }, existing.status).catch((err: unknown) => {
+    throw err instanceof repo.StaleStatus ? staleWrite() : err;
   });
   if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
   await invalidatePatient(existing.patient_id, existing.branch_id);
@@ -478,11 +620,15 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
  * audit CLN-12): only the visit moves — its appointment stays Completed (§8: terminal) — and the latest reopen is recorded
  * (`reopened_at`, `reopened_by`): the visit is shown *Edited after completion*.
  */
-export const reopenEncounter = async (id: string, actor: Actor, scope: Scope) => {
+export const reopenEncounter = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getEncounterForAction(id, actor, scope);
   assertTransition(existing.status, 'in_progress');
+  // Audit T2-4 (D21, MVP v1.61.1 §9 rule 9): a completed visit is reopened for a stated reason (3-300 characters), kept with the visit and shown in the timeline.
+  const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
+  if (reason.length < 3 || reason.length > 300) throw validationError([{ field: 'reason', key: 'validation.required' }]);
 
-  const updated = await repo.update(id, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id });
+  const updated = await repo.updateFromStatus(id, existing.status, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id, reopen_reason: reason });
+  if (!updated) throw staleWrite();
 
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
@@ -556,6 +702,8 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
   const row: Prisma.DiagnosisUncheckedCreateInput = {
     encounter_id: encounterId,
     patient_id: encounter.patient_id,
+    // Audit C4-18: who recorded it (an assistant's symptoms and signs are not the visit provider's).
+    recorded_by: actor.id,
     kind,
     catalog_item_id,
     name: name as string,
@@ -630,7 +778,13 @@ export const updateDiagnosis = async (diagnosisId: string, body: Record<string, 
   if ('laterality' in data) data.laterality = laterality;
   assertLaterality(laterality, (data.tooth_numbers as number[] | undefined) ?? diagnosis.tooth_numbers, data.laterality != null ? 'laterality' : 'tooth_numbers');
 
-  const updated = await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
+  // Audit CLN-04: a finding edited from an older read is refused (409).
+  const expected = expectedVersion(body);
+  assertCurrent(diagnosis.updated_at, expected);
+  const updated = expected
+    ? await repo.updateDiagnosisIfCurrent(diagnosisId, expected, data as Prisma.DiagnosisUncheckedUpdateInput)
+    : await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
+  if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return updated;
 };
@@ -767,6 +921,25 @@ const assertDiagnosisLink = async (diagnosisId: string, encounter: ProcedureEnco
   if (!valid) throw validationError([{ field: 'diagnosis_id', key: 'errors.diagnosis_link_invalid' }]);
 };
 
+/**
+ * v1.63.10 (MVP §9 rule 31): what a visit still lacks before a service may be added when the clinic requires the consultation record - a chief complaint that is not blank, at
+ * least one live sign or symptom finding and at least one live diagnosis finding (a chronic condition is history and does not count). Empty = complete. The one function the
+ * write and the visit read both use.
+ */
+export const missingForServices = (visit: { chief_complaint: string | null; diagnoses: { kind: string }[] }): Array<'complaint' | 'signs_symptoms' | 'diagnosis'> => {
+  const missing: Array<'complaint' | 'signs_symptoms' | 'diagnosis'> = [];
+  if (!(visit.chief_complaint ?? '').trim()) missing.push('complaint');
+  if (!visit.diagnoses.some((d) => d.kind === 'symptom' || d.kind === 'sign')) missing.push('signs_symptoms');
+  if (!visit.diagnoses.some((d) => d.kind === 'diagnosis')) missing.push('diagnosis');
+  return missing;
+};
+
+const RECORD_FIELDS = { complaint: 'chief_complaint', signs_symptoms: 'signs_symptoms', diagnosis: 'diagnosis' } as const;
+
+/** One field failure per missing part, each with its own words (`errors.record_missing_*`); nothing is saved. */
+const procedureRecordIncomplete = (missing: ReturnType<typeof missingForServices>) =>
+  validationError(missing.map((part) => ({ field: RECORD_FIELDS[part], key: `errors.record_missing_${part}` })));
+
 const procedureDiagnosisRequired = () => validationError([{ field: 'diagnosis_id', key: 'errors.procedure_diagnosis_required' }]);
 
 /** Work spanning several teeth (§10 rule 15 `covered_teeth` kinds) keeps a free quantity. */
@@ -805,10 +978,18 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
   if (tooth_number !== null && quantity > 1 && !isSpanningKind(dental?.kind as string | undefined)) throw quantityPerToothError();
   const total_price = computeTotal(unit_price, quantity, discount);
 
+  // v1.63.10 (MVP §9 rule 31): with the clinic's setting on, no service before the consultation is recorded - read as the visit stands now, before the diagnosis link is asked for.
+  if ((await categorySettings(actor.organization_id)).services_need_record) {
+    const missing = missingForServices(encounter);
+    if (missing.length > 0) throw procedureRecordIncomplete(missing);
+  }
   // 051 (rule 26): the diagnosis the service treats — checked when sent, required when the clinic says so.
   const diagnosis_id = (data.diagnosis_id as string | null | undefined) ?? null;
   if (diagnosis_id) await assertDiagnosisLink(diagnosis_id, encounter, actor, scope);
   else if ((await categorySettings(actor.organization_id)).services_need_diagnosis) throw procedureDiagnosisRequired();
+  // 058 (US4): the additional cost this work belongs to must still be pending, be this patient's and be one unit of work.
+  const additional_cost_request_id = (data.additional_cost_request_id as string | null | undefined) ?? null;
+  if (additional_cost_request_id) await assertLinkable(additional_cost_request_id, { patient_id: encounter.patient_id, quantity });
   const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
   const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
 
@@ -825,6 +1006,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     treatment_plan_id: derived.treatment_plan_id ?? null,
     planned_procedure_id,
     diagnosis_id,
+    additional_cost_request_id,
     name,
     description: (data.description as string | undefined) ?? null,
     tooth_number,
@@ -869,6 +1051,43 @@ export const listProcedures = async (encounterId: string, actor: Actor, scope: S
   return (await repo.findProceduresByEncounter(encounter.id)).map(serializeProcedure);
 };
 
+/**
+ * v1.63.8 (spec §12 rule 44): which of the locked fields a procedure edit changes - the service and its name (the invoice line's description), tooth, surfaces, quantity,
+ * price, discount, the plan link and the additional-cost link (they decide which line is the procedure's and what is billable) - and any change of status (a cancel, or a
+ * cancelled procedure revived).
+ */
+const lockedChanges = (
+  existing: {
+    name: string;
+    service_id: string | null;
+    tooth_number: number | null;
+    tooth_surface: string[];
+    quantity: { toString(): string };
+    unit_price: { toString(): string };
+    discount: { toString(): string };
+    status: string;
+    planned_procedure_id: string | null;
+    additional_cost_request_id: string | null;
+  },
+  data: Record<string, unknown>,
+  after: { quantity: number; unit_price: number; discount: number },
+  resultingStatus: string
+): string[] => {
+  const out: string[] = [];
+  const sameSurfaces = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  if (data.service_id !== undefined && data.service_id !== existing.service_id) out.push('service');
+  if (data.name !== undefined && data.name !== existing.name) out.push('name');
+  if (data.tooth_number !== undefined && data.tooth_number !== (existing.tooth_number ?? null)) out.push('tooth');
+  if (data.tooth_surface !== undefined && !sameSurfaces(data.tooth_surface as string[], existing.tooth_surface)) out.push('surfaces');
+  if (data.quantity !== undefined && after.quantity !== Number(existing.quantity)) out.push('quantity');
+  if (data.unit_price !== undefined && after.unit_price !== Number(existing.unit_price)) out.push('price');
+  if (data.discount !== undefined && after.discount !== Number(existing.discount)) out.push('discount');
+  if (data.planned_procedure_id !== undefined && data.planned_procedure_id !== existing.planned_procedure_id) out.push('plan_link');
+  if (data.additional_cost_request_id !== undefined && data.additional_cost_request_id !== existing.additional_cost_request_id) out.push('additional_cost');
+  if (resultingStatus !== existing.status) out.push(resultingStatus === 'cancelled' ? 'cancel' : 'revive');
+  return out;
+};
+
 export const updateProcedure = async (procedureId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await repo.findProcedureById(procedureId);
   if (!existing) throw notFound('errors.procedure_not_found');
@@ -876,7 +1095,8 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
 
   const data = pick(body, PROCEDURE_UPDATE_FIELDS) as Record<string, unknown>;
   const isStatusOnly = Object.keys(data).length === 1 && data.status !== undefined;
-  if (!isStatusOnly) assertEditable(encounter);
+  // Audit C4-14: a status change is an edit too - a completed or cancelled visit is reopened first (spec §9 rule 9, §21 Encounter 2).
+  assertEditable(encounter);
 
   if (data.provider_id) {
     const target = await repo.findProvider(data.provider_id as string, actor.organization_id);
@@ -899,6 +1119,13 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   }
   const total_price = computeTotal(unit_price, quantity, discount);
 
+  // 058: a new link to an additional-cost request is checked (a link kept as it is is not checked again - the request may have been decided since).
+  if (!isStatusOnly && data.additional_cost_request_id !== undefined && data.additional_cost_request_id !== existing.additional_cost_request_id) {
+    if (data.additional_cost_request_id) await assertLinkable(data.additional_cost_request_id as string, { patient_id: encounter.patient_id, procedure_id: existing.id, quantity });
+  } else if (!isStatusOnly && existing.additional_cost_request_id && data.quantity !== undefined && quantity !== 1) {
+    await assertLinkable(existing.additional_cost_request_id, { patient_id: encounter.patient_id, procedure_id: existing.id, quantity });
+  }
+
   // 051 (rule 26): a new link is checked; with the clinic's setting on an edit may change the link but not clear it. A
   // status-only cancel is free, and a link kept as it is is not checked again (its visit may since have been cancelled).
   if (!isStatusOnly && data.diagnosis_id !== undefined && data.diagnosis_id !== existing.diagnosis_id) {
@@ -916,6 +1143,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     ...(data.status !== undefined ? { status: data.status as never } : {}),
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
     ...(data.diagnosis_id !== undefined ? { diagnosis_id: data.diagnosis_id as string | null } : {}),
+    ...(data.additional_cost_request_id !== undefined ? { additional_cost_request_id: data.additional_cost_request_id as string | null } : {}),
     quantity,
     unit_price,
     discount,
@@ -955,7 +1183,19 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   update.treatment_plan_id = derived.treatment_plan_id ?? null;
   update.planned_procedure_id = planned_procedure_id;
 
-  const updated = await repo.updateProcedure(procedureId, update);
+  const expected = expectedVersion(body);
+  assertCurrent(existing.updated_at, expected);
+  // v1.63.8 (spec §12 rule 44): a change to a locked field, or a cancel, is written in one transaction with billing's guard, which locks the procedure's invoices first and
+  // refuses the change while the procedure is billed. A save that touches none of them is written as before.
+  const changes = lockedChanges(existing, data, { quantity, unit_price, discount }, resultingStatus);
+  const updated = changes.length
+    ? await repo.updateProcedureGuarded(procedureId, expected ?? null, update, (tx) =>
+        runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })
+      )
+    : expected
+      ? await repo.updateProcedureIfCurrent(procedureId, expected, update)
+      : await repo.updateProcedure(procedureId, update);
+  if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
   await runProcedureSaved({
@@ -977,4 +1217,78 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   });
 
   return withWarnings(serializeProcedure(await refetchProcedure(updated.id)), derived);
+};
+
+/**
+ * v1.63.8 (spec §12 rule 44 (b)): the cancel half of a whole-line return, in the three steps the billing approval needs around its own transaction: `prepare` runs the
+ * procedure's `beforeProcedureSave` checks and derivations (dental chart, plan link) before the transaction opens, `cancelWithin` writes the status inside it, and `finish`
+ * runs the `onProcedureSaved` reactions right after the commit - the same checks and reactions as a cancel through `updateProcedure`, without its reopen-the-visit rule (a
+ * return is a billing correction and does not reopen a closed visit).
+ */
+export interface PreparedProcedureCancel {
+  procedureId: string;
+  patient_id: string;
+  branch_id: string;
+  actorCtx: { id: string; organization_id: string; branch_id: string };
+  encounterCtx: { id: string; patient_id: string; branch_id: string; status: string; encounter_date: Date };
+  previous: Parameters<typeof runProcedureSaved>[0]['previous'];
+  derived: Awaited<ReturnType<typeof runBeforeProcedureSave>>;
+  update: Prisma.ProcedureUncheckedUpdateInput;
+}
+
+export const prepareProcedureCancel = async (procedureId: string, actor: Actor): Promise<PreparedProcedureCancel> => {
+  const existing = await repo.findProcedureById(procedureId);
+  if (!existing) throw notFound('errors.procedure_not_found');
+  const encounter = await repo.findById(existing.encounter_id, actor.organization_id);
+  if (!encounter || !worksIn(encounter.branch_id)) throw notFound('errors.encounter_not_found');
+  const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
+  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
+  const previous = {
+    id: existing.id,
+    service_id: existing.service_id,
+    status: existing.status,
+    tooth_number: existing.tooth_number ?? null,
+    tooth_surface: existing.tooth_surface,
+    performed_at: existing.performed_at,
+    planned_procedure_id: existing.planned_procedure_id,
+    treatment_plan_id: existing.treatment_plan_id,
+  };
+  const derived = await runBeforeProcedureSave({
+    actor: actorCtx,
+    encounter: encounterCtx,
+    dental: null,
+    tooth_number: existing.tooth_number ?? null,
+    tooth_surface: existing.tooth_surface,
+    existingProcedure: previous,
+    service_id: existing.service_id,
+    planned_procedure_id: existing.planned_procedure_id,
+    status: 'cancelled',
+  });
+  const update: Prisma.ProcedureUncheckedUpdateInput = { status: 'cancelled', treatment_plan_id: derived.treatment_plan_id ?? null, planned_procedure_id: existing.planned_procedure_id };
+  return { procedureId, patient_id: encounter.patient_id, branch_id: encounter.branch_id, actorCtx, encounterCtx, previous, derived, update };
+};
+
+/** Step 2: the status write, inside the caller's transaction. */
+export const cancelPreparedWithin = (tx: Prisma.TransactionClient, prepared: PreparedProcedureCancel) => repo.cancelProcedureWithin(tx, prepared.procedureId, prepared.update);
+
+/** Step 3: after the commit - the chart and plan-item reactions (best-effort, logged on failure and corrected by the next save, as for any cancel). */
+export const finishPreparedCancel = async (prepared: PreparedProcedureCancel, updated: NonNullable<Awaited<ReturnType<typeof cancelPreparedWithin>>>): Promise<void> => {
+  await invalidatePatient(prepared.patient_id, prepared.branch_id);
+  await runProcedureSaved({
+    actor: prepared.actorCtx,
+    encounter: prepared.encounterCtx,
+    procedure: {
+      id: updated.id,
+      service_id: updated.service_id,
+      status: updated.status,
+      tooth_number: updated.tooth_number,
+      tooth_surface: updated.tooth_surface,
+      performed_at: updated.performed_at,
+      planned_procedure_id: updated.planned_procedure_id,
+      treatment_plan_id: updated.treatment_plan_id,
+    },
+    previous: prepared.previous,
+    derived: prepared.derived,
+    dental: null,
+  });
 };

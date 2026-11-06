@@ -6,7 +6,7 @@ import { accessLog } from './middleware/access-log.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { requestContext } from './middleware/request-context.middleware';
 import { rateLimit } from './middleware/rate-limit.middleware';
-import { securityHeaders, corsPolicy } from './middleware/security.middleware';
+import { securityHeaders, corsPolicy, allowedOrigins } from './middleware/security.middleware';
 import { clientIp } from './shared/request-meta';
 import { successResponse, errorResponse } from './utils/response';
 import { checkReadiness } from './shared/health';
@@ -35,11 +35,14 @@ import serviceRoutes from './modules/service/service.routes';
 import serviceCategoryRoutes from './modules/service-category/service-category.routes';
 import invoiceRoutes, {
   invoiceItemRoutes, appointmentInvoiceRoutes, encounterBillingRoutes, encounterBillRoutes, encounterConsultationRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes,
-  planInvoiceRoutes,
+  planInvoiceRoutes, procedureReturnRoutes, returnRequestRoutes,
 } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
+import cashCountRoutes, { cashPositionRoutes } from './modules/cash-count/cash-count.routes';
+import { encounterDetailedReportRoutes, encounterVisitDocumentRoutes, patientVisitDocumentRoutes, visitDocumentRoutes, visitDocumentTemplateRoutes } from './modules/visit-document/visit-document.routes';
 import reportRoutes from './modules/report/report.routes';
+import additionalCostRoutes, { planAdditionalCostRoutes } from './modules/additional-cost/additional-cost.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
 import billingSettingsRoutes, { providerFeeRoutes } from './modules/billing-settings/billing-settings.routes';
 import onboardingRoutes from './modules/onboarding/onboarding.routes';
@@ -78,6 +81,7 @@ import tenantExportRoutes from './modules/tenant-export/tenant-export.routes';
 import tenantDeletionRoutes from './modules/tenant-deletion/tenant-deletion.routes';
 import dataRequestRoutes from './modules/data-request/data-request.routes';
 import tenantAddressRoutes from './modules/tenant-address/tenant-address.routes';
+import clinicEInvoiceRoutes from './modules/clinic-einvoice/clinic-einvoice.routes';
 import tenantDomainRoutes from './modules/tenant-domain/tenant-domain.routes';
 import internalRouter from './internal.router';
 import clientErrorRoutes from './modules/client-error/client-error.routes';
@@ -104,6 +108,15 @@ app.use(requestContext);
 app.use(securityHeaders);
 // 031 (MVP v1.26 §26 G25, research R6): the public site's API — its own CORS (site + app origins, no credentials),
 // parser, limits and bot check — mounted before the app's credentialed CORS policy and the /api/v1 ceiling.
+// C3-03: a request that names an origin we do not know costs a Redis miss and a directory query - so those are counted per address
+// BEFORE either CORS policy (the known main origins cost nothing and are not counted); a flood of made-up origins is answered 429
+// without a lookup. Same ceiling as the general API one.
+const originLookupLimit = rateLimit({ bucket: 'origin-lookup', limit: env.RATE_LIMIT_API, windowSeconds: 60, key: (req) => clientIp(req) ?? 'unknown', failOpen: true });
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (!origin || allowedOrigins().includes(origin)) return next();
+  return originLookupLimit(req, res, next);
+});
 app.use('/api/public', publicRouter);
 // 026 (R12, FR-010): the CORS allowlist — ahead of everything else so even a rejected/erroring request downstream
 // never carries a wider Access-Control-Allow-Origin than this.
@@ -123,8 +136,10 @@ app.use('/api/v1', rateLimit({ bucket: 'api', limit: env.RATE_LIMIT_API, windowS
 // 026 (R12, FR-045): the patient-import module's own 8 MB JSON parser, ahead of the 1 MB default — its preview
 // route sends the whole checked sheet (up to 10 000 rows) as JSON. Parser only (the router is mounted below, with
 // every other module, so it still passes through the access log and the audit middleware).
-app.use('/api/v1/patient-imports', express.json({ limit: '8mb' }));
-app.use(express.json({ limit: env.MAX_JSON_BODY }));
+// C3-10: the 8 MB import parser lives inside that router, after authenticate and the permission check - an anonymous request
+// never gets more than the ordinary body limit. The ordinary parser skips the import routes so it cannot refuse the larger body first.
+const ordinaryJson = express.json({ limit: env.MAX_JSON_BODY });
+app.use((req, res, next) => (req.path.startsWith('/api/v1/patient-imports') ? next() : ordinaryJson(req, res, next)));
 app.use(express.urlencoded({ extended: true, limit: env.MAX_JSON_BODY }));
 app.use(accessLog);
 app.use(auditLog);
@@ -193,6 +208,8 @@ app.use('/api/v1/patients/:patientId/lesions', patientLesionRoutes);
 app.use('/api/v1/patients/:patientId/photo-consents', patientPhotoConsentRoutes);
 // 053 (MVP v1.51 §28.3): the patient's issued and cancelled prescriptions — before `/patients`.
 app.use('/api/v1/patients/:patientId/prescriptions', patientPrescriptionRoutes);
+// v1.63.14 (MVP §29.3): the patient's medical reports - before `/patients`.
+app.use('/api/v1/patients/:patientId/visit-documents', patientVisitDocumentRoutes);
 // 023 (MVP v1.18 §13 rules 13 and 20): the patient's communication preferences and message history.
 app.use('/api/v1/patients/:id/consent', patientConsentRoutes);
 app.use('/api/v1/patients/:id/messages', patientMessageRoutes);
@@ -207,10 +224,16 @@ app.use('/api/v1/encounters/:encounterId/bill', encounterBillRoutes);
 app.use('/api/v1/encounters/:encounterId/billing', encounterBillingRoutes);
 // 053 (MVP v1.51 §28.3): the visit's prescriptions (list, new draft) — before `/encounters`.
 app.use('/api/v1/encounters/:encounterId/prescriptions', encounterPrescriptionRoutes);
+// v1.63.14 (MVP §29.3): the visit's medical reports, review notice and detailed report - before `/encounters`.
+app.use('/api/v1/encounters/:encounterId/visit-documents', encounterVisitDocumentRoutes);
+app.use('/api/v1/encounters/:encounterId/detailed-report', encounterDetailedReportRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
 // 038: a procedure's dermatology settings — before `/procedures`.
 app.use('/api/v1/procedures/:procedureId/derm-settings', procedureDermRoutes);
+// v1.63.8 (MVP §12 rule 44): asking for a billed service to be taken back - billing owns it, before the procedure router.
+app.use('/api/v1/procedures/:procedureId/return-requests', procedureReturnRoutes);
+app.use('/api/v1/return-requests', returnRequestRoutes);
 app.use('/api/v1/procedures', procedureRoutes);
 app.use('/api/v1/derm-lesions', dermLesionRoutes);
 app.use('/api/v1/derm-biopsies', dermBiopsyRoutes);
@@ -228,6 +251,8 @@ app.use('/api/v1/dental-charts', dentalChartRoutes);
 app.use('/api/v1/teeth', teethRoutes);
 app.use('/api/v1/tooth-conditions', toothConditionRoutes);
 app.use('/api/v1/treatment-plans/:id/invoices', planInvoiceRoutes);
+app.use('/api/v1/treatment-plans/:id/additional-costs', planAdditionalCostRoutes);
+app.use('/api/v1/additional-costs', additionalCostRoutes);
 app.use('/api/v1/treatment-plans', planRoutes);
 app.use('/api/v1/treatment-phases', phaseRoutes);
 app.use('/api/v1/planned-procedures', plannedProcedureRoutes);
@@ -242,6 +267,9 @@ app.use('/api/v1/clinical-imports/:id', clinicalImportActionRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 // 053 (MVP v1.51 §28.3): prescriptions (read, edit a draft, issue, cancel, correct) and the clinic's drug list.
 app.use('/api/v1/prescriptions', prescriptionRoutes);
+// v1.63.14 (MVP §29.3): medical reports (read, cancel, correct) and the clinic's wording of them and of the review notice.
+app.use('/api/v1/visit-documents', visitDocumentRoutes);
+app.use('/api/v1/visit-document-templates', visitDocumentTemplateRoutes);
 app.use('/api/v1/drug-catalog', drugCatalogRoutes);
 // 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets (personal and clinic-wide).
 app.use('/api/v1/prescription-sets', prescriptionSetRoutes);
@@ -251,6 +279,9 @@ app.use('/api/v1/follow-ups', followUpRoutes);
 app.use('/api/v1/insurance-companies/:id/receivables', companyReceivableRoutes);
 app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
 app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
+// v1.63.13 (MVP §12 rule 47): the cash count; its position read sits under /billing, before the billing router.
+app.use('/api/v1/billing/cash-position', cashPositionRoutes);
+app.use('/api/v1/cash-counts', cashCountRoutes);
 app.use('/api/v1/billing', billingRoutes);
 // 025 (MVP v1.20 §15 *Reporting Amendment*): the dashboard figures and the reports (Reports Read, narrowed by scope).
 app.use('/api/v1/reports', reportRoutes);
@@ -273,6 +304,8 @@ app.use('/api/v1/tenant-exports', tenantExportRoutes);
 app.use('/api/v1/tenant-deletion', tenantDeletionRoutes);
 app.use('/api/v1/data-requests', dataRequestRoutes);
 app.use('/api/v1/organization/address', tenantAddressRoutes);
+// 063 (MVP v1.63 §12 rule 43): the clinic's own ZATCA e-invoicing.
+app.use('/api/v1/einvoicing', clinicEInvoiceRoutes);
 app.use('/api/v1/domains', tenantDomainRoutes);
 app.use('/api/v1/communication/channels', channelRoutes);
 // 023 (MVP v1.18 §13 rules 11–19): preview and manual send.

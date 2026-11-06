@@ -4,16 +4,17 @@ import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './clinical-exchange.repository';
 import { notFound, forbidden, conflict, AppError } from '../../shared/errors';
+import { addDays, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import {
   BUSINESS_REPORT, PRINTABLE_TABS_BY_SCOPE, REPORT_KIND_PERMISSION,
   type CohortFormat, type CohortKind, type ExportFormat, type ExportPart, type PrintableTab, type ReportFormat, type ReportKind,
 } from './clinical-exchange.constants';
-import { anonymise } from './anonymise';
+import { anonymise, randomDateShiftDays, shiftDateText } from './anonymise';
 import { toFhirBundle } from './fhir';
 import { toCsv } from './csv';
+import { TEETH, toothInBothNotations } from '../../shared/teeth';
 import * as dentalService from '../dental/dental.service';
 import * as dentalRepo from '../dental/dental.repository';
-import { TEETH } from '../../shared/teeth';
 
 export interface ReportEventInput {
   kind: ReportKind;
@@ -118,22 +119,31 @@ const resolveExportAccess = async (user: AuthUser, patientId: string, wantsIdent
   return { mustAnonymise: true };
 };
 
-const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findConditionsForPatient>>) =>
+/**
+ * Audit CLN-06 / C4-08: a tooth in a file is written in both notations, each in its own labelled column - the stored number mixes Universal 1-32 with
+ * FDI 51-85 for baby teeth, so a bare `tooth` column could be read the wrong way (wrong-tooth risk). Universal is the letter for a baby tooth.
+ */
+const teethColumns = (stored: number) => ({ tooth_fdi: TEETH.get(stored)?.fdi ?? stored, tooth_universal: TEETH.get(stored)?.universal_label ?? String(stored) });
+
+/** Audit C4-20: an anonymised file moves every date by the one number of days chosen for the export (0 = an identified file, dates as they are). */
+const shifted = (value: string | null, days: number): string | null => (value && days !== 0 ? shiftDateText(value, days) : value);
+
+const rowsFromConditions = (conditions: Awaited<ReturnType<typeof repo.findConditionsForPatient>>, days: number) =>
   conditions.map((c) => ({
-    tooth: c.tooth_record.tooth_number,
+    ...teethColumns(c.tooth_record.tooth_number),
     condition: c.condition,
     severity: c.severity,
     surfaces: c.surfaces,
     status: c.status,
-    diagnosed_at: toIso(c.diagnosed_at),
+    diagnosed_at: shifted(toIso(c.diagnosed_at), days),
   }));
 
-const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProceduresForPatient>>) =>
+const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProceduresForPatient>>, days: number) =>
   procedures.map((p) => ({
-    tooth: p.tooth_record.tooth_number,
+    ...teethColumns(p.tooth_record.tooth_number),
     kind: p.kind,
     surfaces: p.surfaces,
-    performed_at: toIso(p.performed_at),
+    performed_at: shifted(toIso(p.performed_at), days),
   }));
 
 export const exportPatient = async (user: AuthUser, patientId: string, query: ExportQuery) => {
@@ -147,6 +157,8 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
   const conditions = query.parts.includes('chart') ? await repo.findConditionsForPatient(patientId) : [];
   const procedures = query.parts.includes('chart') ? await repo.findProceduresForPatient(patientId) : [];
   const perioExams = query.parts.includes('perio') ? await repo.findPerioExamsForPatient(patientId) : [];
+  // C4-20: one shift for the whole file, whatever its format, so intervals survive and exact days do not.
+  const dateShiftDays = shouldAnonymise ? randomDateShiftDays() : 0;
 
   let payload: unknown;
   if (query.format === 'fhir') {
@@ -180,10 +192,13 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
         })),
       })),
       anonymise: shouldAnonymise,
+      dateShiftDays,
     });
   } else {
-    const rows = [...rowsFromConditions(conditions), ...rowsFromProcedures(procedures)];
-    payload = shouldAnonymise ? rows : rows; // rows carry no direct identifier either way
+    const plain = [...rowsFromConditions(conditions, dateShiftDays), ...rowsFromProcedures(procedures, dateShiftDays)];
+    // Audit CLN-06 / C4-08: an identified file names its patient (the file number, no name) so a saved copy can be tied back; an anonymised one stays without.
+    const rows = shouldAnonymise ? plain : plain.map((row) => ({ patient_number: patient.patient_number, ...row }));
+    payload = rows;
     // Audit 2026-10-19 (2026-10 review F1): the formula guard every other CSV export already uses.
     if (query.format === 'csv') payload = toCsv(rows, { guardFormulas: true });
   }
@@ -199,7 +214,7 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
     changes: { format: query.format, parts: query.parts, anonymised: shouldAnonymise } as never,
   });
 
-  return { format: query.format, payload };
+  return { format: query.format, payload, anonymised: shouldAnonymise };
 };
 
 export const exportPerioQr = async (user: AuthUser, perioExamId: string) => {
@@ -240,14 +255,103 @@ export interface CohortExportInput {
   from: string;
   to: string;
   format: CohortFormat;
+  /** Perio kinds only: one exam type. */
+  exam_type?: string;
 }
 
+/** The month a clinical event happened in ("2026-10") - an anonymised file never carries the exact day (a birth date is already reduced to the year). */
+const monthOf = (d: Date | string | null | undefined) => toIso(d)?.slice(0, 7) ?? null;
+
+/** The clinic's month of an instant (a condition or procedure): 00:30 Riyadh on 1 March is 28 February in UTC, but it belongs to March, as the range counts it. */
+const monthInZone = (d: Date, timeZone: string) => zonedDateTime(d, timeZone).date.slice(0, 7);
+
+type CohortPatient = { id: string; date_of_birth: Date | null; gender: string | null };
+
+/** One pseudonym per patient inside one file, so the rows of one patient can be followed without naming them; a new file gets new tokens. */
+const cohortPseudonyms = () => {
+  const known = new Map<string, { patient_token: string; birth_year: number | null; gender: string | null }>();
+  return (patient: CohortPatient) => {
+    let entry = known.get(patient.id);
+    if (!entry) {
+      const anon = anonymise({ date_of_birth: patient.date_of_birth, gender: patient.gender });
+      entry = { patient_token: anon.patient_token, birth_year: anon.birth_year, gender: patient.gender };
+      known.set(patient.id, entry);
+    }
+    return entry;
+  };
+};
+
+/** Audit F-004 (D20, MVP v1.61.5 section 10 X2): the cohort file holds the chart and periodontal content, always anonymised. */
+const cohortRows = async (user: AuthUser, input: CohortExportInput): Promise<Record<string, unknown>[]> => {
+  // The range is the clinic's own calendar days (from the start of the first to the end of the last): a condition or procedure is an instant, so the
+  // bounds are the start of the first day and the start of the day after the last, in the organisation's time zone; a perio exam date is a plain date.
+  const timezone = (await repo.findOrganizationTimezone(user.organization_id))?.timezone ?? 'Asia/Riyadh';
+  const firstDay = input.from.slice(0, 10);
+  const lastDay = input.to.slice(0, 10);
+  const from = startOfDayInZone(firstDay, timezone);
+  const to = startOfDayInZone(addDays(lastDay, 1), timezone);
+  const who = cohortPseudonyms();
+
+  if (input.kind === 'chart') {
+    const [conditions, procedures] = await Promise.all([
+      repo.findCohortConditions(user.organization_id, from, to),
+      repo.findCohortProcedures(user.organization_id, from, to),
+    ]);
+    return [
+      ...conditions.map((c) => ({
+        ...who(c.tooth_record.dental_chart.patient),
+        entry: 'condition',
+        ...teethColumns(c.tooth_record.tooth_number),
+        name: c.condition,
+        severity: c.severity,
+        surfaces: c.surfaces,
+        status: c.status,
+        month: monthInZone(c.diagnosed_at, timezone),
+      })),
+      ...procedures.map((p) => ({
+        ...who(p.tooth_record.dental_chart.patient),
+        entry: 'procedure',
+        ...teethColumns(p.tooth_record.tooth_number),
+        name: p.kind,
+        severity: null,
+        surfaces: p.surfaces,
+        status: null,
+        month: monthInZone(p.performed_at, timezone),
+      })),
+    ];
+  }
+
+  const exams = await repo.findCohortPerioExams(user.organization_id, parseDate(firstDay), parseDate(lastDay), input.exam_type);
+  if (input.kind === 'perio') {
+    return exams.flatMap((exam) =>
+      exam.teeth.flatMap((tooth) =>
+        tooth.sites.map((site) => ({
+          ...who(exam.patient),
+          exam_type: exam.exam_type,
+          month: monthOf(exam.exam_date),
+          ...teethColumns(tooth.tooth_number),
+          mobility: tooth.mobility,
+          site: site.site,
+          probing_depth: site.probing_depth,
+          recession: site.gingival_margin,
+          bleeding: site.bleeding,
+        }))
+      )
+    );
+  }
+  // stability: one row per exam, the figures stored at completion.
+  return exams.map((exam) => ({
+    ...who(exam.patient),
+    exam_type: exam.exam_type,
+    month: monthOf(exam.exam_date),
+    ...Object.fromEntries(
+      Object.entries((exam.summary ?? {}) as Record<string, unknown>).filter(([, v]) => v === null || ['number', 'string', 'boolean'].includes(typeof v))
+    ),
+  }));
+};
+
 export const exportCohort = async (user: AuthUser, input: CohortExportInput) => {
-  const patients = await repo.findPatientsForCohort(user.organization_id, new Date(input.from), new Date(input.to));
-  const rows = patients.map((p) => {
-    const anon = anonymise(p as unknown as Record<string, unknown>);
-    return { patient_token: anon.patient_token, birth_year: anon.birth_year, gender: anon.gender };
-  });
+  const rows = await cohortRows(user, input);
 
   await auditService.record({
     organization_id: user.organization_id,
@@ -257,7 +361,14 @@ export const exportCohort = async (user: AuthUser, input: CohortExportInput) => 
     entity_type: 'cohort',
     entity_id: user.branch_id,
     description: `export cohort ${input.kind} (${input.format})`,
-    changes: { kind: input.kind, format: input.format, anonymised: true, patient_count: rows.length } as never,
+    changes: {
+      kind: input.kind,
+      format: input.format,
+      anonymised: true,
+      patient_count: new Set(rows.map((r) => r.patient_token)).size,
+      row_count: rows.length,
+      ...(input.exam_type ? { exam_type: input.exam_type } : {}),
+    } as never,
   });
 
   const payload = input.format === 'csv' ? toCsv(rows, { guardFormulas: true }) : rows;
@@ -318,7 +429,7 @@ const mapConditionResource = (resource: Record<string, unknown>): ImportItem => 
     return {
       id,
       kind: 'condition',
-      summary: `Condition ${icd ?? 'unknown code'} on tooth ${toothNumber ?? '?'}`,
+      summary: `Condition ${icd ?? 'unknown code'} on tooth ${toothNumber == null ? '?' : toothInBothNotations(toothNumber)}`,
       mappable: false,
       reason: !conditionType ? 'Unrecognised code system' : 'Unrecognised tooth coding',
       resource,
@@ -328,7 +439,7 @@ const mapConditionResource = (resource: Record<string, unknown>): ImportItem => 
   return {
     id,
     kind: 'condition',
-    summary: `${conditionType} on tooth ${toothNumber}`,
+    summary: `${conditionType} on tooth ${toothInBothNotations(toothNumber)}`,
     mappable: true,
     resource,
     toothNumber,
@@ -375,7 +486,7 @@ export const previewImport = async (user: AuthUser, patientId: string, file: { b
       items.push({
         id: (resource.id as string) ?? randomUUID(),
         kind: 'procedure',
-        summary: `Procedure on tooth ${toothNumber ?? '?'}`,
+        summary: `Procedure on tooth ${toothNumber == null ? '?' : toothInBothNotations(toothNumber)}`,
         mappable: false,
         reason: 'Unsupported procedure mapping',
         resource,
@@ -440,6 +551,8 @@ export const applyImport = async (
         secondary: false,
         under_crown: false,
         clinical_import_id: row.id,
+        // Audit C4-18: the person who applied the import recorded these conditions.
+        recorded_by: user.id,
       } as never);
       item.result_id = created.id;
       item.accepted = true;

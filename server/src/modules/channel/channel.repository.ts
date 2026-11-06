@@ -75,6 +75,9 @@ export interface SettingWrite {
 }
 
 /** Creates the row if it is missing, otherwise changes only the fields given. */
+/** `P2002`: a unique index refused the write (the WhatsApp number is connected to another clinic - E1, audit C6-15). */
+export const isDuplicateKey = (err: unknown): boolean => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+
 export const saveSetting = (organization_id: string, channel: MessageChannel, data: SettingWrite) =>
   runAsOrganization(organization_id, () =>
     prisma.tenantChannelSetting.upsert({
@@ -99,6 +102,17 @@ export const phoneNumberIdTakenBy = async (phone_number_id: string, except_organ
 /** The clinic's display name — the "from" name on e-mail sent through the platform's own sender. */
 export const organizationName = async (organization_id: string): Promise<string | null> =>
   (await runAsOrganization(organization_id, () => prisma.organization.findUnique({ where: { id: organization_id }, select: { name: true } })))?.name ?? null;
+
+/**
+ * E1 (audit C6-09): where a patient's reply to an e-mail sent through the platform's own sender should go - the clinic's e-mail: its main
+ * branch's, else the first branch that has one. Null when no branch has an e-mail.
+ */
+export const organizationReplyTo = async (organization_id: string): Promise<string | null> => {
+  const branches = await runAsOrganization(organization_id, () =>
+    prisma.branch.findMany({ where: { organization_id, email: { not: null }, status: 'active' }, orderBy: [{ is_main: 'desc' }, { created_at: 'asc' }], select: { email: true }, take: 1 })
+  );
+  return branches[0]?.email?.trim() || null;
+};
 
 /** Every stored credential box (key rotation and the start-up key check only). */
 export const findAllSealed = () => bypassDb.tenantChannelSetting.findMany({ where: { credentials: { not: Prisma.DbNull } }, select: { id: true, credentials: true } });

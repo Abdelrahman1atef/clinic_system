@@ -1,4 +1,5 @@
 import { Queue, type ConnectionOptions } from 'bullmq';
+import { redisConnectionOptions } from './redis-options';
 import { env } from '../config/env';
 
 /**
@@ -6,10 +7,7 @@ import { env } from '../config/env';
  * from these options; BullMQ requires maxRetriesPerRequest = null on worker connections.
  */
 export const queueConnection = (): ConnectionOptions => ({
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
-  password: env.REDIS_PASSWORD,
-  db: env.REDIS_DB,
+  ...redisConnectionOptions(),
   maxRetriesPerRequest: null,
   enableOfflineQueue: false,
 });
@@ -17,8 +15,8 @@ export const queueConnection = (): ConnectionOptions => ({
 /** Queue names are suffixed by environment so a test run never touches development jobs. */
 export const queueName = (base: string) => `${base}-${env.NODE_ENV}`;
 
-/** Every queue the application runs (the base name each module passes to `queueName`). */
-export const REGISTERED_QUEUES = ['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage', 'tenant-lifecycle'] as const;
+/** Every queue the application runs (the base name each module passes to `queueName`). D2 (audit C7-30): `trials` and `subscription-billing` were missing, so their failed jobs never showed in the console or the heartbeat. */
+export const REGISTERED_QUEUES = ['audit', 'billing', 'campaigns', 'communication', 'messages', 'patient-imports', 'usage', 'tenant-lifecycle', 'trials', 'subscription-billing', 'einvoice'] as const;
 
 export interface QueueCounts {
   waiting: number;

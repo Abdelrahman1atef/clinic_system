@@ -15,7 +15,7 @@ import {
 } from '../ui';
 
 const PAGE_SIZE = 20;
-const STATES: billingApi.VisitListState[] = ['not_invoiced', 'no_charge', 'stale_draft'];
+const STATES: billingApi.VisitListState[] = ['not_invoiced', 'no_charge', 'stale_draft', 'no_visit'];
 const REASONS: invoicesApi.NoChargeReason[] = ['free_follow_up', 'covered_by_plan', 'waived'];
 
 export interface VisitsToInvoicePanelProps {
@@ -39,6 +39,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
   const [providerId, setProviderId] = useState('');
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<billingApi.VisitToInvoice[]>([]);
+  const [noVisit, setNoVisit] = useState<billingApi.NoVisitRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +58,13 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
       });
-      setItems(result.items);
+      if (listState === 'no_visit') {
+        setNoVisit(result.items as billingApi.NoVisitRow[]);
+        setItems([]);
+      } else {
+        setItems(result.items as billingApi.VisitToInvoice[]);
+        setNoVisit([]);
+      }
       setTotal(result.total);
       setError(null);
     } catch (err) {
@@ -133,6 +140,44 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
       </FilterBar>
       <p className="mb-ds-3 text-sm text-text-secondary">{t('visitsToInvoice.subtitle', { count: total })}</p>
 
+      {listState === 'no_visit' ? (
+        <TableCard>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('visitsToInvoice.appointment')}</TableHeaderCell>
+                <TableHeaderCell>{t('visitsToInvoice.date')}</TableHeaderCell>
+                <TableHeaderCell>{t('visitsToInvoice.patient')}</TableHeaderCell>
+                <TableHeaderCell>{t('visitsToInvoice.provider')}</TableHeaderCell>
+                <TableHeaderCell>{t('visitsToInvoice.no_visit_reason')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {loading && noVisit.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5}><Skeleton /></TableCell>
+                </TableRow>
+              ) : noVisit.length === 0 ? (
+                <TableEmpty message={t('visitsToInvoice.empty.no_visit')} colSpan={5} icon={<Inbox />} />
+              ) : (
+                noVisit.map((row) => (
+                  <TableRow key={row.appointment_id}>
+                    <TableCell><span dir="ltr" className="tabular-nums">{row.appointment_number}</span></TableCell>
+                    <TableCell><span dir="ltr">{row.appointment_date}</span></TableCell>
+                    <TableCell>{personName(row.patient, i18n.language)}</TableCell>
+                    <TableCell>{personName(row.provider, i18n.language)}</TableCell>
+                    <TableCell>
+                      {row.reason ?? '—'}
+                      {row.completed_by && <span className="ms-ds-1 text-text-secondary">{t('visitsToInvoice.waived_by', { name: personName(row.completed_by, i18n.language) })}</span>}
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+          <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onChange={setPage} />
+        </TableCard>
+      ) : (
       <TableCard>
         <Table>
           <TableHead>
@@ -206,6 +251,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
         </Table>
         <Pagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onChange={setPage} />
       </TableCard>
+      )}
 
       <NoChargeDialog
         open={!!waiving}

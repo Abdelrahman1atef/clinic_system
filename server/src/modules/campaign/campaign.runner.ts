@@ -10,6 +10,7 @@ import * as limitService from '../limit/limit.service';
 import { enqueueQuietly } from '../message/message.queue';
 import * as notificationService from '../notification/notification.service';
 import * as segmentService from '../segment/segment.service';
+import * as entitlementService from '../entitlement/entitlement.service';
 import { asOrganization } from '../../shared/jobs';
 import * as campaignRepository from './campaign.repository';
 import { CAMPAIGN_LIMITS, EXCLUSION_ORDER, RUNNER_LOCK_TTL_MS, runnerLockKey } from './campaign.constants';
@@ -148,7 +149,10 @@ const complete = async (org: Organization, now: Date, result: CampaignTickResult
 };
 
 const runOrganization = async (org: Organization, now: Date, rate: number, result: CampaignTickResult) => {
-  if (insideMarketingWindow(org, now)) {
+  // E1 (audit C6-13, MVP §25 P33): a clinic whose plan no longer includes segmentation (a tool module) starts and releases nothing - its campaigns
+  // wait, untouched, until the module is back; what was already released still completes.
+  const entitled = await entitlementService.hasModule(org.id, 'core.segmentation');
+  if (entitled && insideMarketingWindow(org, now)) {
     for (const campaign of await campaignRepository.findDue(org.id, now)) {
       const outcome = await startCampaign(campaign, org, now);
       if (outcome === 'started') result.started += 1;

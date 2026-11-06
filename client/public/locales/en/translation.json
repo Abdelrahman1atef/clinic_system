@@ -219,7 +219,9 @@
     "paper": {
       "a5": "A5",
       "a4": "A4"
-    }
+    },
+    "services_need_record": "Services need the consultation record",
+    "services_need_record_hint": "A new service on a visit cannot be saved until the visit has its chief complaint, a sign or symptom and a diagnosis. For a routine visit with nothing to find, choose “No signs or symptoms”. Off by default."
   },
   "login": {
     "title": "Sign in to your clinic",
@@ -488,6 +490,15 @@
     "open_profile": "Open profile",
     "checked_in_patient": "{{name}} is checked in",
     "awaiting_payment_patient": "{{name}} is checked in — awaiting payment",
+    "complete_without_visit": {
+      "action": "Complete without a visit",
+      "title": "Complete without a visit",
+      "confirm": "Complete",
+      "hint": "{{name}} has no visit. A closed appointment normally has a record; completing it without one is kept with your reason and listed in Visits to invoice.",
+      "reason": "Reason",
+      "reason_hint": "Required, {{min}}-{{max}} characters.",
+      "staff_hint": "This appointment has no visit, so it cannot be completed here. The doctor opens a visit and closes it; an Owner or Admin can complete it with a reason."
+    },
     "admit_unpaid": {
       "action": "Let in without payment",
       "title": "Let in without payment",
@@ -671,6 +682,7 @@
     "other": "Other",
     "submit": "Register Patient",
     "duplicate_warning": "Possible duplicate patients found:",
+    "same_national_id": "Same national ID",
     "emergency_contact": "Emergency contact",
     "emergency_contact_name": "Contact name",
     "emergency_contact_phone": "Contact phone",
@@ -698,6 +710,7 @@
     "text_suggestions": "Text suggestions",
     "drug_catalog": "Drug list",
     "prescription_sets": "Prescription sets",
+    "document_wording": "Document wording",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "clinical_export": "Clinical data export",
@@ -706,7 +719,10 @@
     "payments": "Payments",
     "receivables": "Receivables",
     "cash_summary": "Cash summary",
+    "cash_counts": "Cash counts",
     "provider_income": "Provider income",
+    "pending_approvals": "Pending approvals",
+    "return_requests": "Return requests",
     "my_collections": "My collections",
     "services": "Services",
     "billing_settings": "Billing settings",
@@ -721,7 +737,8 @@
     "subscription": "Subscription",
     "clinic_data": "Clinic data",
     "data_requests": "Data requests",
-    "address_domains": "Address and domains"
+    "address_domains": "Address and domains",
+    "einvoicing": "E-invoicing"
   },
   "gallery": {
     "title": "Component gallery",
@@ -763,6 +780,7 @@
     "free_text": "Free text",
     "custom_text": "Your text",
     "custom_text_hint": "Inserted where the template says {{placeholder}}",
+    "care_only_hint": "For care messages only (appointments, instructions, results). Offers and promotions go out as campaigns, with the patient's marketing consent.",
     "subject": "Subject",
     "body": "Message",
     "preview": "Preview",
@@ -834,7 +852,10 @@
       "channel_not_connected": "This clinic has not connected this channel",
       "marketing_opted_out": "The patient no longer agrees to marketing messages",
       "campaign_cancelled": "The campaign was cancelled before this message was sent",
-      "plan_limit": "The monthly message allowance of the plan is used up"
+      "plan_limit": "The monthly message allowance of the plan is used up",
+      "expired": "The message waited too long and was not sent",
+      "appointment_changed": "The appointment was cancelled, completed or had already started",
+      "outcome_unknown": "The provider did not answer in time, so the message may or may not have been delivered - check with the patient before sending it again"
     },
     "placeholders": {
       "patient_name": "Patient name",
@@ -865,6 +886,7 @@
   },
   "resources": {
     "organization": "Organization",
+    "einvoicing": "E-invoicing",
     "branches": "Branches",
     "users": "Users",
     "roles": "Roles",
@@ -877,6 +899,7 @@
     "invoices": "Invoices",
     "payments": "Payments",
     "income": "Income and receivables",
+    "cash_counts": "Cash counts",
     "documents": "Documents",
     "messages": "Messages",
     "segmentation": "Segmentation",
@@ -898,7 +921,9 @@
     "domains": "Address and domains",
     "derm_chart": "Dermatology chart",
     "prescriptions": "Prescriptions",
-    "drug_catalog": "Drug list"
+    "drug_catalog": "Drug list",
+    "additional_costs": "Additional costs",
+    "visit_documents": "Visit documents"
   },
   "actions": {
     "read": "Read",
@@ -915,14 +940,23 @@
     "analyze": "Analyze",
     "import": "Import",
     "export": "Export",
-    "export_anonymised": "Export anonymised",
+    "export_anonymised": "Export pseudonymised",
     "export_cohort": "Export cohort",
     "manage": "Manage",
     "delete_confirm": "Confirm deletion",
     "discount": "Discount",
     "observe": "Observe and photograph",
     "access_all": "Work in every branch",
-    "print": "Print"
+    "print": "Print",
+    "request": "Request",
+    "record_consent": "Record consent",
+    "approve": "Approve",
+    "request_return": "Request return",
+    "record": "Count cash",
+    "review": "Review differences",
+    "void": "Void a count",
+    "wording": "Edit document wording",
+    "confirm": "Confirm document wording"
   },
   "audit": {
     "title": "Audit log",
@@ -1028,6 +1062,8 @@
     "reset_signed_in": "You are signed in with your new password",
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again.",
+    "signed_out_idle": "You were signed out after an hour without activity. Please sign in again.",
+    "signed_out_hours": "You were signed out after 12 hours, as every working day does. Please sign in again.",
     "request_new_link": "Request a new link",
     "change_password": "Change password",
     "change_password_hint": "At least 8 characters with upper and lower case letters and a number. Other devices will be signed out.",
@@ -1251,6 +1287,16 @@
     "examination_notes": "Examination notes",
     "save_notes": "Save notes",
     "notes_saved": "Notes saved",
+    "stale": {
+      "title": "This visit was changed by someone else",
+      "body": "Someone saved this visit while you were typing, so your notes were not saved. Your text below is kept exactly as you typed it. Reload the visit to see what they saved, then add your text to it and save again.",
+      "reload": "Reload the visit",
+      "reloaded_title": "The latest saved version of this visit",
+      "reloaded_body": "Your text is still in the fields above. These are the fields as someone else saved them - add what you need from them to yours, then save.",
+      "same": "The saved notes are the same as yours - you can save.",
+      "empty": "(empty)",
+      "dismiss": "Hide"
+    },
     "notes_title": "Notes",
     "follow_up": "Follow-up",
     "follow_up_needed": "Follow-up needed",
@@ -1420,7 +1466,8 @@
         "bilateral": "Both sides",
         "unspecified": "Side not specified"
       },
-      "with_side": "{{name}} ({{side}})"
+      "with_side": "{{name}} ({{side}})",
+      "recorded_by": "Recorded by {{name}}"
     },
     "steps": {
       "label": "Visit steps",
@@ -1458,6 +1505,10 @@
     "file_number": "File number",
     "file_type": "Visit type",
     "age": "Age",
+    "context": {
+      "file_type_unavailable": "File type could not be loaded",
+      "retry": "Retry"
+    },
     "panels": {
       "label": "Visit sections",
       "diagnosis": "Diagnosis",
@@ -1480,6 +1531,9 @@
       "counts": "{{findings}} findings · {{services}} services",
       "show_more": "Show more ({{count}})",
       "this_visit": "This visit",
+      "list_separator": ", ",
+      "diagnoses_label": "Diagnoses",
+      "notes_label": "Notes",
       "add_file": "Add photo or X-ray to {{number}}"
     },
     "services": {
@@ -1490,12 +1544,20 @@
       "cancel_selected_confirm": "The services below will be cancelled: they no longer count toward the visit or its invoice, and any plan item or chart work they completed is reverted.",
       "cancelled_selected": "Selected services cancelled ({{count}})",
       "keep": "Keep them",
-      "credit_note_hint": "Some of these services are on an issued invoice — create a credit note from the invoice.",
+      "billed_on": "Billed on invoice {{number}}",
+      "request_return": "Request return",
+      "return_requested": "Return requested",
+      "return_asked_by": "Asked by {{name}}",
       "invoice_on_complete": "The visit's invoice is prepared for reception when the visit is closed; reception then takes the payment from the waiting room.",
       "invoice_send_or_close": "Send the bill to reception while the visit stays open — reception collects it from the waiting room. Close visit when you are done; services added later go on the bill when you send again.",
       "diagnosis_reminder": "This visit has no diagnosis yet — link each service to the diagnosis it treats.",
       "diagnosis_reminder_required": "Record a diagnosis first — this clinic saves a service only with the diagnosis it treats.",
-      "open_diagnosis": "Open Diagnosis"
+      "open_diagnosis": "Open Diagnosis",
+      "record_required": "Before adding a service, record: {{parts}}.",
+      "record_part_complaint": "the chief complaint",
+      "record_part_signs_symptoms": "a sign or symptom (or “No signs or symptoms”)",
+      "record_part_diagnosis": "a diagnosis",
+      "record_join": ", "
     },
     "bill": {
       "send": "Send bill",
@@ -1515,6 +1577,7 @@
     "collected": {
       "column": "Collected by",
       "not_billed": "Not billed yet",
+      "covered_by_agreement": "Covered by the plan's agreed price",
       "state": {
         "draft": "Draft",
         "to_pay": "To pay",
@@ -1541,6 +1604,9 @@
     },
     "edited_after_completion": "Edited after completion",
     "edited_by": "Reopened by {{name}} on {{date}}",
+    "reopen_reason": "Why is it being reopened?",
+    "reopen_reason_hint": "Required, 3-300 characters - shown with the visit in its history.",
+    "edited_reason": "Reason: {{reason}}",
     "edited_on": "Reopened on {{date}}"
   },
   "dental": {
@@ -1657,7 +1723,8 @@
       "no_procedures": "No procedures recorded",
       "conditions_added": "Condition added to {{count}} teeth",
       "status_saved": "Tooth {{tooth}}: {{status}}",
-      "save_notes": "Save notes"
+      "save_notes": "Save notes",
+      "recorded_by": "Recorded by"
     },
     "procedure_columns": {
       "date": "Date",
@@ -2199,7 +2266,152 @@
     "derm_biopsy_resulted": "Biopsy result for lesion #{{number}}: {{diagnosis}}",
     "derm_biopsy_cancelled": "Biopsy of lesion #{{number}} cancelled",
     "prescription_issued": "Prescription {{number}} issued: {{drugs}}",
-    "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})"
+    "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})",
+    "visit_document_issued": "Medical report {{number}} issued",
+    "visit_document_cancelled": "Medical report {{number}} cancelled"
+  },
+  "visitDocuments": {
+    "menu": {
+      "label": "Documents",
+      "review_notice": "Review notice",
+      "medical_report": "Medical report",
+      "detailed_report": "Detailed report",
+      "for_visit": "Documents of visit {{number}}"
+    },
+    "statuses": {
+      "issued": "Issued",
+      "cancelled": "Cancelled"
+    },
+    "summary": {
+      "row": "Medical reports",
+      "open": "Open"
+    },
+    "report": {
+      "title": "Medical report",
+      "not_sick_leave": "A medical report is not a sick leave: it does not grant leave from work and carries no rest days.",
+      "unconfirmed": "Reports carry a Sample mark until the owner confirms the wording (Administration, Document wording). You can issue meanwhile to try the flow.",
+      "sample": "Sample - wording not confirmed",
+      "visit_cancelled": "Visit cancelled",
+      "cancelled_because": "Cancelled: {{reason}}",
+      "corrected_by": "Corrected by {{number}}",
+      "print": "Print",
+      "print_named": "Print {{number}}",
+      "correct": "Correct",
+      "correct_named": "Correct {{number}}",
+      "cancel": "Cancel report",
+      "cancel_named": "Cancel report {{number}}",
+      "text_en": "Report text in English",
+      "text_ar": "Report text in Arabic",
+      "counter": "{{current}} / {{max}} characters",
+      "too_short": "Write at least {{min}} characters, or leave this language empty.",
+      "too_long": "At most {{max}} characters.",
+      "one_language": "Write the report in English, Arabic or both, at least {{min}} characters. A text written in one language is printed in both.",
+      "issue": "Issue",
+      "issue_correction": "Issue the correction",
+      "issued": "Medical report {{number}} issued.",
+      "save": "Save to documents",
+      "window_closed": "The visit is closed - a medical report can only be issued while the visit is in progress or on the day it was completed. The reports already issued stay readable and printable.",
+      "not_provider": "Only a provider (doctor) issues a medical report.",
+      "license_hint": "Issuing needs your licence number - enter it in your profile (Administration, Users, staff details), then reopen this window.",
+      "reason": "Reason",
+      "reason_length": "The reason needs {{min}} to {{max}} characters.",
+      "cancel_title": "Cancel {{number}}?",
+      "correct_title": "Correct {{number}}?",
+      "cancel_hint": "The report is cancelled with your reason and its number is never reused. A reprint carries the mark CANCELLED.",
+      "correct_hint": "The report is cancelled with your reason and a new one opens with its text, ready to edit and issue.",
+      "cancel_confirm": "Cancel the report",
+      "correct_confirm": "Cancel and correct",
+      "corrected_toast": "{{number}} cancelled - edit the text and issue the correction",
+      "cancelled_toast": "{{number}} cancelled",
+      "correcting": "Correction of {{number}}",
+      "new": "New medical report",
+      "empty": "No medical report was issued for this visit."
+    },
+    "notice": {
+      "title": "Review notice",
+      "print": "Print",
+      "book": "Book follow-up",
+      "date_line": "Review on {{date}}",
+      "source_visit": "The date is the follow-up date of this visit.",
+      "source_appointment": "The date is the patient's next booked appointment.",
+      "english": "English",
+      "arabic": "Arabic",
+      "no_record": "Nothing is recorded for a review notice except that it was printed."
+    },
+    "detailed": {
+      "title": "Detailed report",
+      "print": "Print",
+      "sections": "Sections that will print",
+      "section": {
+        "visit": "Visit",
+        "notes": "Complaint and notes",
+        "diagnoses": "Diagnoses",
+        "procedures": "Procedures",
+        "prescriptions": "Prescriptions",
+        "intake": "Intake",
+        "follow_up": "Follow-up"
+      },
+      "section_count": "{{name}} ({{n}})",
+      "no_money": "Fees and payments are never part of this report.",
+      "attachments": "Attachments",
+      "no_attachments": "This visit has no attachments.",
+      "images_hint": "Tick the images to print in the report - up to {{max}} images (JPEG or PNG under 5 MB). Other files are listed by name only.",
+      "limit_reached": "Up to {{max}} images",
+      "by_name_only": "Listed by name only",
+      "private": "Private",
+      "ticked": "{{current}} of {{max}} images ticked"
+    },
+    "wording": {
+      "title": "Document wording",
+      "subtitle": "The wording of the medical report and the review notice, in English and Arabic",
+      "counsel_notice": "The medical report wording is a legal text. Until the owner confirms it, every medical report carries the mark Sample - wording not confirmed. Have your counsel review it before you confirm.",
+      "no_sick_leave": "A sick leave is not offered: it waits for legal advice and the clinic's country. A medical report carries no rest days and always prints that it is not a sick leave.",
+      "kind": {
+        "medical_report": "Medical report",
+        "review_notice": "Review notice"
+      },
+      "about": {
+        "medical_report": "The opening and closing lines around the doctor's own text. The text must keep the statement placeholder, where the doctor's text goes.",
+        "review_notice": "A courtesy note with the date of the next visit. It carries no mark."
+      },
+      "confirmed": "Confirmed",
+      "confirmed_on": "Confirmed on {{date}}",
+      "not_confirmed_report": "Not confirmed - reports carry a Sample mark",
+      "not_confirmed": "Not confirmed",
+      "starter": "Starter wording",
+      "placeholders": "Placeholders - tap one to insert it where the cursor is",
+      "placeholder": {
+        "patient_name": "The patient's name",
+        "patient_id": "The patient's national ID number (left out when there is none)",
+        "doctor_name": "The doctor's name",
+        "clinic_name": "The clinic's name",
+        "date": "The date of the visit",
+        "follow_up_date": "The follow-up date",
+        "statement": "The doctor's own text (medical report only)"
+      },
+      "statement_note": "The statement placeholder is required in the medical report: the server refuses a text without it.",
+      "text_en": "English wording",
+      "text_ar": "Arabic wording",
+      "preview": "Preview with sample data",
+      "preview_en": "Preview (English)",
+      "preview_ar": "Preview (Arabic)",
+      "save": "Save",
+      "save_clears": "Saving clears the confirmation: the owner confirms again.",
+      "saved": "Wording saved - it needs the owner's confirmation again",
+      "save_first": "Save your changes before confirming.",
+      "attest": "I confirm this wording has been reviewed",
+      "confirm": "Confirm this wording",
+      "confirmed_toast": "Wording confirmed",
+      "sample": {
+        "patient_name": "Sara Ahmed Al-Qahtani",
+        "patient_id": "1098765432",
+        "doctor_name": "Dr. Khalid Al-Harbi",
+        "clinic_name": "Smile Dental Clinic",
+        "date": "2026-11-05",
+        "follow_up_date": "2026-11-19",
+        "statement": "Examination found a cavity in tooth 36; it was filled."
+      }
+    }
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -2222,6 +2434,7 @@
     "empty": "No treatment plans yet."
   },
   "treatment_plan": {
+    "tooth_differs": "This procedure is on a different tooth than the planned item it completes - check that the right tooth is marked done.",
     "acceptance_form_title": "Signed acceptance form {{number}}",
     "signed_form": "Signed form",
     "signed_file": "Signed form file (optional)",
@@ -2572,6 +2785,9 @@
       "has_perio": "has a periodontal exam",
       "has_microbiology": "has a microbiology sample",
       "has_clinical_import": "has an imported clinical record",
+      "has_derm": "has dermatology records",
+      "has_prescriptions": "has prescriptions",
+      "has_follow_up_entitlement": "has a follow-up entitlement",
       "has_campaign": "was in a campaign",
       "edited": "was edited"
     }
@@ -2762,6 +2978,8 @@
       "row_header_label": "{{row}} — Space to fill, Shift+Space to clear",
       "row_filled": "{{row}} filled",
       "row_cleared": "{{row}} cleared",
+      "no_bleeding_elsewhere_one": "No bleeding on the other probed site",
+      "no_bleeding_elsewhere_other": "No bleeding on the other {{count}} probed sites",
       "highlights": {
         "label": "Highlight",
         "plaque": "Plaque",
@@ -3069,6 +3287,12 @@
       "sample": "Sample",
       "compare_with": "Compare with",
       "no_comparison": "No comparison",
+      "edit": "Correct microbiology sample",
+      "edit_action": "Correct",
+      "delete_action": "Delete",
+      "delete_title": "Delete this sample?",
+      "delete_text": "The sample of {{date}} is removed from the chart and the comparison. This is kept in the audit log.",
+      "delete_confirm": "Delete sample",
       "radar": "Microbiology panel radar chart",
       "sample_date": "Sample date",
       "sites": "Sites sampled",
@@ -3157,6 +3381,7 @@
       "born": "born {{date}}",
       "national_id": "ID {{value}}",
       "previous_file_number": "Previous file {{value}}",
+      "alerts": "Patient alerts",
       "no_show": "Repeated no-shows",
       "next_appointment": "Next: {{date}} {{time}} · {{provider}}",
       "perio": "Perio {{date}} · BOP {{bop}}",
@@ -3220,6 +3445,7 @@
       "all_providers": "All providers",
       "open_list": "Open in the visits list",
       "complaint": "Complaint",
+      "summary": "Diagnosis and notes",
       "findings": "Findings",
       "empty": "No visits for this patient"
     },
@@ -3249,7 +3475,8 @@
         "treatment_plan": "Plans",
         "perio_exam": "Periodontal exams",
         "document": "Documents",
-        "prescription": "Prescriptions"
+        "prescription": "Prescriptions",
+        "visit_document": "Medical reports"
       }
     }
   },
@@ -3308,6 +3535,11 @@
       "part_paid": "Part paid",
       "to_pay": "To pay",
       "draft": "Draft"
+    },
+    "follow_up_chip": {
+      "follow_up": "Follow-up {{used}}/{{allowed}}",
+      "follow_up_unlimited": "Follow-up",
+      "new": "New consultation"
     }
   },
   "toothHistory": {
@@ -3489,8 +3721,58 @@
       "amount": "Amount received",
       "balance_after": "Balance on the invoice"
     },
+    "ticket": {
+      "title": "Payment receipt · إيصال دفع",
+      "refund_title": "Refund receipt · إيصال استرداد",
+      "not_tax_invoice": "This is not a tax invoice · هذا ليس فاتورة ضريبية",
+      "copy": "Copy · نسخة",
+      "license": "Licence no.",
+      "ticket_number": "Ticket no.",
+      "room": "Room",
+      "doctor": "Doctor",
+      "doctor_license": "Doctor licence no.",
+      "patient": "Patient",
+      "file_number": "File no.",
+      "collected": "Collected",
+      "payment_date": "Payment date",
+      "invoice": "Invoice",
+      "check_in_fee": "Check-in fee",
+      "payment_number": "Payment no.",
+      "received_by": "Received by",
+      "employee_number": "Employee no.",
+      "method": "Payment method",
+      "amount": "Amount paid",
+      "amount_refunded": "Amount refunded",
+      "reference": "Reference",
+      "total": "Invoice total",
+      "discount": "Discount",
+      "file_discount": "File discount",
+      "file_discount_company": "File discount - {{company}}",
+      "insurer": "Insurer share",
+      "insurer_company": "Insurer share - {{company}}",
+      "copay": "Patient co-pay",
+      "patient_share": "Patient share",
+      "paid_so_far": "Paid so far",
+      "remaining": "Remaining"
+    },
     "statement": {
-      "title": "Account statement"
+      "title": "Account statement",
+      "totals": "Totals",
+      "col_number": "No.",
+      "col_when": "Date and time",
+      "col_visit": "Visit",
+      "col_invoice": "Invoice and services",
+      "table_heading": "Table {{n}} — Dr {{name}}",
+      "table_heading_none": "Table {{n}} — Not linked to a doctor",
+      "table_total": "Total of table {{n}}",
+      "period_between": "Period: {{from}} to {{to}}",
+      "period_from": "Period: from {{from}}",
+      "period_to": "Period: up to {{to}}",
+      "refund": "Refund",
+      "payment_refunded": "refunded",
+      "return_requested": "Return requested: {{service}}",
+      "truncated": "The totals cover only the latest {{limit}} invoices — choose a period",
+      "empty": "Nothing has been billed."
     },
     "credit_note": {
       "title": "Credit note",
@@ -3749,6 +4031,30 @@
       "total": "Total (including VAT)",
       "paid": "Paid",
       "qr": "E-invoice QR code"
+    },
+    "einvoice": {
+      "invoice_title": "Simplified Tax Invoice | فاتورة ضريبية مبسطة",
+      "credit_title": "Credit Note | إشعار دائن",
+      "includes_vat": "Amounts include VAT | المبالغ شاملة ضريبة القيمة المضافة",
+      "scan": "Scan to verify the e-invoice | امسح الرمز للتحقق من الفاتورة",
+      "test_document": "TEST DOCUMENT - NOT FOR ZATCA | مستند اختبار - غير مرسل للهيئة",
+      "seller": "Seller | البائع",
+      "seller_name": "Seller name | اسم البائع",
+      "seller_vat": "VAT number | الرقم الضريبي",
+      "seller_address": "Address | العنوان",
+      "seller_cr": "Commercial registration | السجل التجاري",
+      "issued_at": "Date and time of issue | تاريخ ووقت الإصدار",
+      "buyer_name": "Buyer name | اسم المشتري",
+      "buyer_id": "National ID | رقم الهوية الوطنية",
+      "vat_by_rate": "VAT by rate | الضريبة حسب النسبة",
+      "rate_row": "VAT {{rate}} % | ضريبة {{rate}} %",
+      "taxable_amount": "Taxable amount | المبلغ الخاضع للضريبة",
+      "vat_amount": "VAT | الضريبة",
+      "col_taxable": "Taxable | الخاضع",
+      "col_rate": "VAT % | الضريبة %",
+      "col_vat": "VAT | الضريبة",
+      "col_total": "Total | الإجمالي",
+      "total_taxable": "Total taxable amount | إجمالي المبلغ الخاضع للضريبة"
     }
   },
   "exchange": {
@@ -3759,7 +4065,8 @@
       "format_csv": "CSV",
       "format_fhir": "FHIR",
       "format_xlsx": "Excel (.xlsx)",
-      "anonymise": "Anonymise",
+      "anonymise": "Pseudonymise",
+      "pseudonymised_note": "Names, numbers and contact details are removed and every date is moved by the same number of days. Gender, birth year and the clinical content remain, so this is pseudonymised data, not anonymous data.",
       "download": "Download"
     },
     "qr": {
@@ -3775,10 +4082,13 @@
     },
     "cohort": {
       "title": "Export clinical data",
-      "subtitle": "Export anonymised clinical data for a cohort of patients",
+      "subtitle": "Export pseudonymised clinical data for a cohort of patients",
       "kind": "Data set",
       "kind_chart": "Chart",
       "kind_perio": "Perio",
+      "kind_stability": "Stability report",
+      "exam_type": "Exam type",
+      "exam_type_any": "Every type",
       "from": "From",
       "to": "To",
       "format": "Format",
@@ -3851,7 +4161,8 @@
     "recall_due": "{{name}}'s periodontal recall is due on {{date}}",
     "announcement": "Announcement",
     "dismiss_named": "Dismiss: {{title}}",
-    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet"
+    "biopsy_overdue": "{{name}}'s biopsy (lesion #{{number}}, taken {{date}}) has no result yet",
+    "biopsy_result_untold": "{{name}}'s biopsy result (lesion #{{number}}, taken {{date}}) is recorded but the patient has not been told"
   },
   "previsit": {
     "title": "Before the visit",
@@ -3959,10 +4270,89 @@
     "saved": "Insurance company saved",
     "hint": "Companies are chosen on a patient's coverage. A deactivated company is no longer offered for new coverages; the patients who have it keep it."
   },
+  "treatmentSessions": {
+    "title": "Sessions",
+    "edit": "Expected sessions",
+    "edit_title": "Expected sessions",
+    "book": "Book session",
+    "not_estimated": "The number of sessions was not estimated yet.",
+    "none": "No session is booked or held yet.",
+    "summary": "Sessions {{done}} of {{total}} done · {{booked}} booked",
+    "last_reason": "Last change: {{reason}}",
+    "label": "Session {{number}} of {{total}} planned",
+    "label_plain": "Session {{number}}",
+    "visit_plain": "Session of the plan",
+    "expected": "Expected sessions",
+    "expected_hint": "The doctor's estimate (1–50); it can be changed later and never changes the plan's prices.",
+    "count_invalid": "Enter a whole number from 1 to 50, or leave it empty",
+    "reason": "Medical reason",
+    "reason_hint": "Required when raising the number after acceptance.",
+    "reason_required": "Give the medical reason for raising the number of sessions",
+    "states": {
+      "booked": "Booked",
+      "in_progress": "In progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "no_show": "No-show"
+    },
+    "chip": "Session {{number}} of {{total}} planned",
+    "chip_plain": "Session {{number}}",
+    "session_of": "Session of a treatment plan",
+    "session_of_hint": "A session of an open plan has no consultation fee.",
+    "type_hint": "Treatment session · {{plan}} — no consultation fee.",
+    "not_a_session": "Not a session",
+    "link_to": "Session of {{plan}}",
+    "unlink": "Not a session"
+  },
+  "planAgreement": {
+    "title": "Agreement",
+    "vat_note": "VAT is worked out on each invoice by the patient's eligibility on its issue day; the limit stays on the amount before VAT.",
+    "total_now": "Agreed price including VAT, for this patient now",
+    "vat_now_exempt": "VAT on the agreed price for this patient now: exempt (citizen)",
+    "vat_now": "VAT on the agreed price for this patient now ({{rate}}%)",
+    "remaining_net": "Remaining to bill (before VAT)",
+    "total_billed": "Total billed (including VAT)",
+    "vat_billed": "VAT billed so far",
+    "billed_net": "Billed so far (before VAT)",
+    "agreed_price": "Agreed price (before VAT)",
+    "pricing": "Pricing",
+    "mode": {
+      "per_session": "Per session",
+      "fixed_plan": "Fixed price"
+    },
+    "per_session_hint": "Each item is billed at its own price, as the work is done or invoiced.",
+    "fixed_hint": "One agreed price for the whole plan, paid in full or phase by phase. The price is before VAT: VAT is added on each invoice as for any service, and the limit applies to the amount before VAT.",
+    "agreed_total_label": "Agreed price, before VAT ({{currency}})",
+    "schedule": "Billing",
+    "schedule_full": "Full amount",
+    "schedule_by_phase": "By phase",
+    "running_sum": "Phase amounts add up to {{sum}} of {{total}}",
+    "sum_mismatch": "The phase amounts must add up to the agreed total.",
+    "agreed_total": "Agreed price (before VAT): {{amount}}",
+    "reference_total": "Plan total (reference): {{amount}}",
+    "figures": "Billed {{billed}} before VAT · left to bill {{remaining}} before VAT",
+    "phases": "Phases",
+    "phase_figures": "{{amount}} agreed · {{billed}} billed · {{remaining}} remaining (before VAT)",
+    "bill_full": "Bill full amount",
+    "bill_phase": "Bill {{name}}",
+    "invoice_full": "This plan has one agreed price: the invoice bills the amount still to bill, in cash.",
+    "invoice_by_phase": "This plan is billed phase by phase: choose the phase; the invoice bills its agreed amount still to bill, in cash."
+  },
+  "pendingClassification": {
+    "chip": "Pending classification",
+    "hint": "No consultation fee and no exemption yet - the doctor classifies the visit.",
+    "title": "This visit is waiting for its classification",
+    "text": "The patient has an open treatment plan and the visit was not linked to it. Choose what this visit is before completing it.",
+    "as_session": "Session of {{plan}}",
+    "as_consultation": "New consultation or follow-up",
+    "done": "Visit classified"
+  },
   "visitCategory": {
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification",
       "emergency": "Emergency"
     },
     "nth_ordinal_one": "{{count}}st",
@@ -4004,6 +4394,82 @@
     "none": "No country matches",
     "clear": "Remove {{name}}"
   },
+  "visitDocumentReports": {
+    "title_medical": "Medical report",
+    "title_review": "Review notice",
+    "title_detailed": "Detailed doctor's report",
+    "fixed_line": "This is a medical report. It is not a sick leave and does not grant leave from work.",
+    "sample_mark": "Sample - wording not confirmed",
+    "cancelled_mark": "CANCELLED",
+    "cancelled_on": "Cancelled on",
+    "cancelled_by": "Cancelled by",
+    "cancel_reason": "Reason for cancellation",
+    "visit_cancelled": "Visit cancelled",
+    "clinic_license": "Clinic licence no.",
+    "phone": "Phone",
+    "details": "Report details",
+    "number": "Report number",
+    "issued_on": "Date of issue",
+    "visit": "Visit",
+    "patient": "Patient",
+    "patient_name": "Name",
+    "file_number": "File number",
+    "id_number": "ID number",
+    "age": "Age",
+    "age_years": "{{count}} years",
+    "age_months": "{{count}} months",
+    "gender": "Gender",
+    "genders": {
+      "male": "Male",
+      "female": "Female"
+    },
+    "signer": "Issued by",
+    "signer_name": "Name",
+    "specialty": "Specialty",
+    "license": "Licence number",
+    "signature": "Signature",
+    "stamp": "Stamp",
+    "doctor": "Doctor",
+    "follow_up": "Follow-up",
+    "follow_up_date": "Review date",
+    "follow_up_time": "Time",
+    "follow_up_reason": "Reason",
+    "follow_up_notes": "Notes",
+    "visit_header": "Visit",
+    "visit_number": "Visit number",
+    "visit_date": "Date",
+    "visit_time": "Time",
+    "complaint": "Chief complaint",
+    "clinical_notes": "Clinical notes",
+    "examination_notes": "Examination notes",
+    "diagnoses": "Diagnoses",
+    "procedures": "Procedures",
+    "col_code": "Code",
+    "col_name": "Name",
+    "col_certainty": "Certainty",
+    "col_teeth": "Teeth",
+    "col_procedure": "Procedure",
+    "col_tooth": "Tooth",
+    "col_surfaces": "Surfaces",
+    "col_kind": "Kind",
+    "col_status": "Status",
+    "col_plan": "From plan",
+    "certainty": {
+      "suspected": "Suspected",
+      "provisional": "Provisional",
+      "confirmed": "Confirmed"
+    },
+    "status": {
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "yes": "Yes",
+    "prescriptions": "Issued prescriptions",
+    "prescription_number": "Prescription number",
+    "intake": "Vital signs and measurements",
+    "attachments": "Attachments",
+    "attachments_not_embedded": "Attachments not embedded"
+  },
   "intake": {
     "title": "Intake",
     "record": "Record intake",
@@ -4014,6 +4480,8 @@
     "patient_file": "Patient file (allergies, chronic conditions, medications)",
     "recorded_by": "Recorded by {{name}}, {{time}}",
     "updated_by": "Updated by {{name}}, {{time}}",
+    "details_show": "Show notes and details",
+    "details_hide": "Hide notes and details",
     "bmi": "Body-mass index",
     "bmi_missing": "Not enough data",
     "range_hint": "{{min}}–{{max}} {{unit}}",
@@ -4104,7 +4572,6 @@
     "warnings": {
       "card_expired": "The insurance card is expired; the visit is billed as cash.",
       "no_nationality": "The patient has no nationality recorded, so VAT is charged.",
-      "credit_note_suggested": "This procedure is on an issued invoice; a credit note is needed.",
       "route_frozen": "The bill is already issued and keeps how it is billed; reception corrects an issued invoice with a credit note."
     },
     "chip": "Owes {{amount}}",
@@ -4113,6 +4580,7 @@
     "insurer_pending_detail": "The insurers still owe {{amount}} on this patient's invoices.",
     "create_invoice": "Create invoice",
     "statement": "Statement",
+    "patient_statement": "Patient statement",
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
     "open_invoices": "Open invoices",
@@ -4128,12 +4596,14 @@
       "reasons": {
         "free_follow_up": "free follow-up",
         "covered_by_plan": "covered by plan",
-        "waived": "waived"
+        "waived": "waived",
+        "treatment_session": "treatment session"
       },
       "reason_names": {
         "free_follow_up": "Free follow-up",
         "covered_by_plan": "Covered by plan",
-        "waived": "Waived"
+        "waived": "Waived",
+        "treatment_session": "Treatment session"
       },
       "hint": "Did a procedure? Add it before leaving.",
       "mark": "Mark no charge",
@@ -4162,7 +4632,8 @@
       "consultation": "Consultation",
       "procedure": "Procedure",
       "medication": "Medication",
-      "other": "Other"
+      "other": "Other",
+      "plan_agreement": "Plan agreement"
     },
     "status_label": "Status",
     "all_statuses": "All statuses",
@@ -4227,7 +4698,9 @@
     "no_lines": "No lines yet",
     "consultation_line": {
       "new_consultation": "New consultation",
-      "follow_up": "Follow-up consultation"
+      "follow_up": "Follow-up consultation",
+      "treatment_session": "Treatment session",
+      "pending_classification": "Pending classification"
     },
     "plan": "Treatment plan",
     "open_plan": "Open the plan",
@@ -4249,6 +4722,12 @@
     "from_price_list": "From the price list",
     "custom_line": "Custom line",
     "vat_exempt_line": "VAT-exempt line",
+    "vat_follows_service": "Tax follows the service",
+    "vat_changed_refresh": "Refresh the draft",
+    "vat_changed_rate": "VAT rate: {{before}} % → {{after}} %",
+    "vat_changed_exempt_on": "The citizen exemption now applies to this patient",
+    "vat_changed_exempt_off": "The citizen exemption no longer applies to this patient",
+    "vat_changed_lines": "The tax status of a service on this invoice changed",
     "payments": "Payments",
     "credit_notes": "Credit notes",
     "method": "Method",
@@ -4286,6 +4765,7 @@
     "recorded": "Payment {{number}} recorded: {{amount}}",
     "balance_now": "Balance left on the invoice: {{balance}}",
     "print_receipt": "Receipt",
+    "print_ticket": "Print ticket",
     "receipt": "Receipt",
     "all_methods": "All methods",
     "invoice": "Invoice",
@@ -4311,8 +4791,6 @@
     "action": "Credit note",
     "create_title": "Create credit note",
     "save": "Save credit note",
-    "create_prompt": "Create credit note",
-    "ask_accounts": "This invoice is already issued; ask the accounts desk to create a credit note.",
     "default_reason": "Procedure cancelled",
     "created": "Credit note {{number}} created",
     "print": "Credit note",
@@ -4325,6 +4803,147 @@
     "line_amount": "The procedure line is credited at {{amount}}.",
     "patient_amount": "Patient share",
     "insurer_amount": "Insurer share"
+  },
+  "procedureReturns": {
+    "title": "Return requests",
+    "subtitle": "Services taken back after their invoice was issued - approve to issue the credit note",
+    "empty": "No return requests here",
+    "status_filter": "Status",
+    "status": {
+      "requested": "Waiting",
+      "approved": "Approved",
+      "declined": "Declined",
+      "withdrawn": "Withdrawn"
+    },
+    "col": {
+      "patient": "Patient",
+      "invoice": "Invoice",
+      "service": "Service",
+      "asked": "Asked for",
+      "reason": "Reason",
+      "requested_by": "Requested by",
+      "date": "Date",
+      "outcome": "Outcome"
+    },
+    "kind": {
+      "whole": "Whole line",
+      "part": "A part"
+    },
+    "asked_patient": "Patient {{amount}}",
+    "asked_insurer": "Insurer {{amount}}",
+    "request_title": "Request return",
+    "request_intro": "{{service}} is on invoice {{number}}, which has been issued, so it cannot be changed or cancelled. Ask for it to be taken back: a credit note returns the amount.",
+    "what_to_return": "What to return",
+    "line_amount": "The line is {{amount}} with VAT.",
+    "whole_hint": "Once approved, the whole line is credited and the service is cancelled.",
+    "patient_amount": "Patient amount",
+    "insurer_amount": "Insurer amount",
+    "reason": "Reason",
+    "reason_required": "Give a reason of at least 3 characters",
+    "amount_required": "Enter an amount to return",
+    "send_request": "Send request",
+    "requested": "Return requested - the accounts desk will decide",
+    "approve": "Approve",
+    "approve_named": "Approve the return of {{service}}",
+    "decline": "Decline",
+    "decline_named": "Decline the return of {{service}}",
+    "approve_title": "Approve return",
+    "approve_intro": "Take {{service}} back from invoice {{number}}.",
+    "asked_line": "Asked for: {{asked}}",
+    "approve_amount": "Amount to credit",
+    "as_asked": "As asked",
+    "approve_less": "Approve less",
+    "note": "Note (optional)",
+    "approved": "Return approved - credit note {{number}} issued",
+    "decline_title": "Decline return",
+    "decline_intro": "Decline taking {{service}} back from invoice {{number}}. The requester reads the reason.",
+    "decline_reason": "Reason for declining",
+    "declined": "Return declined"
+  },
+  "additionalCosts": {
+    "title": "Additional costs",
+    "empty": "No additional costs on this plan",
+    "request_action": "Request additional cost",
+    "request_title": "Request an additional cost",
+    "request_save": "Send request",
+    "request_hint": "Extra work the plan did not include. The patient agrees first, then finance approves; nothing is billed before both.",
+    "requested": "Request sent - waiting for the patient",
+    "kind_label": "What",
+    "kind": {
+      "extra_session": "Extra session",
+      "extra_procedure": "Extra procedure",
+      "other": "Other"
+    },
+    "service": "Service (optional)",
+    "no_service": "No service",
+    "tooth": "Tooth (optional)",
+    "description": "Description",
+    "reason": "Medical reason",
+    "reason_hint": "Why the plan needs it - 3 to 1000 characters.",
+    "amount": "Proposed amount (before VAT)",
+    "status": {
+      "pending_patient_consent": "Waiting for the patient",
+      "pending_financial_approval": "Waiting for approval",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired"
+    },
+    "asked_by": "Asked by {{name}} {{when}}",
+    "outcome_line": {
+      "agreed": "{{who}} agreed ({{method}})",
+      "declined": "{{who}} declined ({{method}})"
+    },
+    "guardian_named": "Guardian {{name}}",
+    "given_by_label": "Who gave the consent",
+    "given_by": {
+      "patient": "The patient",
+      "guardian": "A guardian"
+    },
+    "outcome_label": "Answer",
+    "outcome": {
+      "agreed": "Agreed",
+      "declined": "Declined"
+    },
+    "giver_name": "Guardian name",
+    "method_label": "How",
+    "method": {
+      "in_person": "In person",
+      "phone": "By phone",
+      "signed_document": "Signed paper"
+    },
+    "signed_file": "Signed document (optional)",
+    "consent_action": "Record consent",
+    "consent_title": "Record the patient's consent",
+    "consent_save": "Record",
+    "consent_of": "{{patient}} - an additional {{amount}}",
+    "consent_form_title": "Additional cost consent - {{number}}",
+    "recorder_note": "The record names you as the person who recorded it, and the patient or guardian as the person who consented.",
+    "consent_recorded": "Consent recorded",
+    "recorded_by": "recorded by {{name}} {{when}}",
+    "open_document": "Open the signed document",
+    "decision_line": {
+      "approved": "Approved by {{name}} {{when}}",
+      "rejected": "Rejected by {{name}} {{when}}"
+    },
+    "approve": "Approve",
+    "reject": "Reject",
+    "approve_title": "Approve the additional cost",
+    "reject_title": "Reject the additional cost",
+    "decision_of": "{{patient}} - an additional {{amount}}. Once approved it can be billed.",
+    "note": "Note (optional)",
+    "note_required": "Why it is rejected",
+    "decision_recorded": "Decision recorded",
+    "withdraw": "Withdraw",
+    "withdrawn_by": "Withdrawn by {{name}}",
+    "expires": "Finance can decide until {{date}}",
+    "approvals_title": "Pending approvals",
+    "approvals_subtitle": "Additional costs the patient agreed to, waiting for the financial approval",
+    "approvals_empty": "Nothing is waiting for approval",
+    "pending_note": "Pending approval - not billed yet",
+    "rejected_note": "Cost not approved - not billed",
+    "link_label": "Additional cost (optional)",
+    "link_none": "Not an additional cost"
   },
   "receivables": {
     "title": "Insurer receivables",
@@ -4352,6 +4971,15 @@
     "age": "Age",
     "empty": "This company owes nothing",
     "recorded": "Insurer payment {{number}} recorded",
+    "payments_title": "Payments received",
+    "payment_number": "Payment",
+    "method_label": "Method",
+    "reverse": "Reverse",
+    "reversed": "Reversed",
+    "reverse_title": "Reverse insurer payment",
+    "reverse_of": "Payment {{number}} of {{amount}} is given back to its invoices: what the insurer owes rises again. The payment stays on record with your reason.",
+    "reverse_save": "Reverse payment",
+    "reversed_done": "Insurer payment {{number}} reversed",
     "method": {
       "bank_transfer": "Bank transfer",
       "cheque": "Cheque",
@@ -4424,6 +5052,89 @@
       "name": "Name",
       "signature": "Signature",
       "time": "Time"
+    }
+  },
+  "cashCounts": {
+    "title": "Cash counts",
+    "subtitle": "The cash counted in each cashier's drawer against what they should hold",
+    "count_cash": "Count cash",
+    "count_cash_named": "Count cash of {{name}}",
+    "dialog": { "title": "Count cash — {{name}}" },
+    "save": "Save count",
+    "saved": "The count is saved.",
+    "print_slip": "Print hand-over slip",
+    "baseline_note": "Baseline — nothing to compare yet, this count fixes the float.",
+    "opening": "Opening (float of the last count)",
+    "cash_received": "Cash received",
+    "cash_refunded": "Cash refunded",
+    "expected": "Expected cash",
+    "counted": "Counted cash",
+    "handed_over": "Handed over",
+    "handed_over_hint": "Taken away from the drawer now (to the accountant or the safe); 0 when nothing is.",
+    "float_left": "Float left in the drawer",
+    "difference": "Difference",
+    "note": "Note",
+    "other_methods": "Other methods (for information, not cash in the drawer)",
+    "errors": {
+      "counted_invalid": "Enter the counted cash",
+      "handed_over_invalid": "Enter the amount handed over (0 if none)",
+      "handed_over_exceeds": "The amount handed over cannot be more than the counted cash"
+    },
+    "result": {
+      "baseline": "Baseline",
+      "balanced": "Balanced",
+      "shortage": "Shortage",
+      "surplus": "Surplus"
+    },
+    "state": {
+      "baseline": "Baseline",
+      "balanced": "Balanced",
+      "open": "Open",
+      "reviewed": "Reviewed",
+      "voided": "Voided"
+    },
+    "resolution": {
+      "explained": "Explained",
+      "accepted": "Accepted"
+    },
+    "cashier": "Cashier",
+    "branch": "Branch",
+    "counted_at": "Counted at",
+    "counted_by": "Counted by",
+    "period_from": "Period since",
+    "all_cashiers": "All cashiers",
+    "all_branches": "All branches",
+    "from": "From",
+    "to": "To",
+    "open_differences": "Open differences",
+    "empty": "No cash counts yet",
+    "empty_open": "No open differences",
+    "open": "Details",
+    "open_named": "Open the count of {{name}}",
+    "detail": { "title": "Cash count" },
+    "review": {
+      "action": "Review",
+      "save": "Record review",
+      "conflict": "A count recorded for you or by you is reviewed by someone else.",
+      "resolution": "Resolution",
+      "reviewed_by": "Reviewed by",
+      "note": "What became of the difference",
+      "note_hint": "3 to 300 characters. A recovery or a write-off happens outside the system: name it here.",
+      "hint": "Explained: a cause was found. Accepted: the clinic accepts the difference. No money is recorded here - only the decision."
+    },
+    "void": {
+      "action": "Void",
+      "save": "Void count",
+      "voided_by": "Voided by",
+      "reason": "Reason",
+      "hint": "Only the latest count of this cashier in this branch can be voided. The next count then covers both periods."
+    },
+    "latest": { "title": "Latest cash counts" },
+    "slip": {
+      "counted_at": "Counted at",
+      "counted_by": "Counted by",
+      "result": "Result",
+      "figures": "Cash count"
     }
   },
   "income": {
@@ -4545,8 +5256,10 @@
     "phase": "Phase",
     "items": "Items",
     "billed": "Billed",
+    "billed_gross": "Invoiced, including VAT",
     "paid": "Paid",
     "remaining": "Remaining",
+    "remaining_owed": "Owed by the patient, including VAT",
     "already_invoiced": "already invoiced",
     "skipped": {
       "already_invoiced": "Left out, already invoiced: {{names}}",
@@ -4561,11 +5274,14 @@
     "states": {
       "not_invoiced": "Not invoiced",
       "no_charge": "No charge",
-      "stale_draft": "Drafts not issued"
+      "stale_draft": "Drafts not issued",
+      "no_visit": "Closed without a visit"
     },
     "reason": "Reason",
     "all_reasons": "All reasons",
     "visit": "Visit",
+    "appointment": "Appointment",
+    "no_visit_reason": "Why it was closed without a visit",
     "date": "Date",
     "patient": "Patient",
     "provider": "Doctor",
@@ -4576,7 +5292,8 @@
     "empty": {
       "not_invoiced": "Every completed visit is invoiced or marked no charge.",
       "no_charge": "No visit is marked no charge.",
-      "stale_draft": "No draft has waited more than two days."
+      "stale_draft": "No draft has waited more than two days.",
+      "no_visit": "Every appointment has a visit - none was closed without one."
     },
     "create_named": "Create invoice for visit {{visit}}",
     "mark_named": "Mark visit {{visit}} as no charge",
@@ -5345,8 +6062,8 @@
     "wrong_email": "Wrong e-mail? Start again",
     "verifying": "Creating your clinic…",
     "welcome": "Welcome! Your clinic is ready.",
-    "ready_title": "Your clinic is ready",
-    "ready_body": "This link was already used — your clinic exists. Sign in to continue.",
+    "used_title": "This link was already used",
+    "used_body": "Your clinic was created the first time the link was opened, or this e-mail address already has an account. Sign in with the e-mail address and password you chose.",
     "invalid_title": "This link no longer works",
     "invalid_body": "The link was used, replaced by a newer one, or is more than 24 hours old. Enter your e-mail for a new one.",
     "start_again": "Start the sign-up again",
@@ -5396,7 +6113,7 @@
       "hours": "Working hours in every branch",
       "branch_providers": "A doctor working in every branch",
       "profile": "Clinic profile — logo or VAT number",
-      "free_follow_ups": "Choose how many free follow-ups a consultation includes",
+      "follow_up_policy": "Set the follow-up policy — window, follow-ups and fee",
       "rooms": "Rooms or chairs",
       "services": "Services and prices",
       "staff": "Invite your staff",
@@ -5404,6 +6121,10 @@
       "first_patient": "Register your first patient",
       "first_appointment": "Book your first appointment"
     }
+  },
+  "session_watch": {
+    "warning": "You will be signed out in about {{minutes}} min because of no activity.",
+    "stay": "Stay signed in"
   },
   "setup": {
     "banner_one": "Your clinic is not ready — {{count}} required step is left, and some actions are refused until it is done.",
@@ -5561,7 +6282,7 @@
     },
     "deletion_title": "Deletion of the clinic",
     "deletion_scheduled": "The platform has scheduled the deletion of this clinic's data on {{date}}. It runs only after an Owner confirms it.",
-    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first.",
+    "deletion_help": "Deleting removes every patient, record and file for good. Audit history is kept. Make sure you have a copy first. The clinic, as the taxpayer, must keep its signed e-invoice documents for the statutory period: the export contains every one (einvoice/ folder).",
     "type_slug": "Type the clinic's address name ({{slug}}) to confirm",
     "copy_downloaded": "You have downloaded an export of the clinic's data.",
     "kept_elsewhere": "The clinic keeps its records elsewhere",
@@ -5682,7 +6403,9 @@
       "note": "Notes changed"
     },
     "complete_confirm": "Mark this request as completed? A completed request is closed for good — it cannot be reopened, changed or extended.",
-    "complete_yes": "Yes, mark as completed"
+    "complete_yes": "Yes, mark as completed",
+    "download_record": "Download the patient record",
+    "download_record_hint": "Every visit, finding, chart, document, invoice and message of this patient, as one archive (.tar.gz). The download is recorded in the audit log."
   },
   "prescriptions": {
     "prescribe": "Prescribe",
@@ -6219,6 +6942,7 @@
       "verbal_consent": "The patient agreed verbally to photographs for their medical record (recorded with my name)",
       "consent_required": "Confirm the patient's consent first, or record it in the photo consent card.",
       "consent_withdrawn": "The patient withdrew photo consent. Record a new consent before adding photographs.",
+      "consent_refused": "The patient refused photo consent. Record a new consent first - a tick here does not override a refusal.",
       "alt": "Lesion photograph",
       "unlink": "Remove",
       "unlinked": "Photograph removed from the lesion (it stays in the archived documents)",
@@ -6285,6 +7009,7 @@
       "allows": "Photographs allowed",
       "withdrawn": "Consent withdrawn",
       "none": "No consent recorded",
+      "refused": "Refused",
       "none_hint": "Record the patient's consent before taking clinical photographs.",
       "yes": "Yes",
       "no": "No",
@@ -6432,5 +7157,188 @@
     "no_link_hint": "In the clinic app: Administration → Branch settings → Call mode → Hall screens → Add screen, then open the link on this TV.",
     "revoked": "This screen's link was removed.",
     "revoked_hint": "Ask the clinic's Owner or an Admin for a new link (Branch settings → Call mode → Hall screens)."
+  },
+  "followUpPolicy": {
+    "title": "Follow-up policy",
+    "intro": "Set how a returning patient is treated: how many days after a paid consultation a visit is a follow-up, how many follow-ups that window holds and what each costs. The arrival at the desk decides it — whether or not the doctor opened the visit.",
+    "window_hint": "Days after the consultation (1–365) in which a visit with the same doctor is a follow-up.",
+    "count": "Follow-ups in the window",
+    "count_hint": "Review visits that use the window (1–20). After that many, the next arrival is a new consultation and starts a new window. Treatment sessions never use one.",
+    "fee_hint": "0 = free. Each doctor can keep their own follow-up fee in the table below.",
+    "save": "Save follow-up policy",
+    "saved": "Follow-up policy saved"
+  },
+  "followUpBasis": {
+    "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",
+    "in_window_unlimited": "Follow-up — consultation on {{date}} with {{doctor}}, until {{until}}",
+    "allowance_used": "New consultation — the {{allowed}} follow-ups of the consultation on {{date}} are used",
+    "allowance_used_one": "New consultation — the follow-up of the consultation on {{date}} is used",
+    "window_passed": "New consultation — the window of the consultation on {{date}} ended on {{until}}",
+    "case_closed": "New consultation — {{doctor}} marked treatment finished after the consultation on {{date}}",
+    "doctor_fallback": "the same doctor"
+  },
+  "einvoicing": {
+    "subtitle": "Connect the clinic to ZATCA's e-invoicing platform, watch its documents, and keep the certificate valid.",
+    "all": "All",
+    "certificate_expired": "The e-invoicing certificate has expired. Invoices cannot be issued until it is renewed (or the Owner uses the emergency switch).",
+    "certificate_expiring": "The e-invoicing certificate expires in {{days}} day(s). Renew it before it stops signing invoices.",
+    "emergency_on": "The emergency switch is on: invoices are issued WITHOUT a signed e-invoice (basic QR only). Renew the certificate and switch it off.",
+    "sandbox_notice": "Test environment: documents here are test documents and are never sent to ZATCA.",
+    "pending_notice": "{{count}} e-invoice(s) are waiting to be sent to ZATCA (the oldest since {{since}}). They must reach ZATCA within 24 hours.",
+    "rejected_notice": "{{count}} e-invoice(s) were refused by ZATCA. Open the invoice and use Credit and reissue.",
+    "tax_title": "Tax details",
+    "tax_help": "These appear on every e-invoice. They must match what is registered with ZATCA.",
+    "setup_title": "Setup with ZATCA",
+    "control_title": "Certificate and switch",
+    "documents_title": "E-invoice documents",
+    "documents_none": "No e-invoice documents yet.",
+    "fields": {
+      "vat_number": "VAT number",
+      "legal_name": "Legal name (Arabic)",
+      "legal_name_en": "Legal name (English)",
+      "address_building": "Building number",
+      "address_street": "Street",
+      "address_district": "District",
+      "address_city": "City",
+      "address_postal": "Postal code",
+      "cr_number": "Commercial registration number",
+      "environment": "Environment"
+    },
+    "hints": {
+      "vat_number": "15 digits, starting and ending with 3.",
+      "building": "4 digits, from the national address.",
+      "postal": "5 digits.",
+      "environment": "Start in the test environment; production is for real invoices.",
+      "environment_locked": "Cannot change while a setup exists for the current environment."
+    },
+    "environments": {
+      "sandbox": "Test (sandbox)",
+      "simulation": "ZATCA simulation",
+      "production": "Production"
+    },
+    "steps": {
+      "tax_details": "Tax details",
+      "unit": "Create the e-invoicing unit",
+      "compliance_csid": "Connect with the one-time code",
+      "compliance_checks": "Compliance checks",
+      "production_csid": "Production certificate"
+    },
+    "step_states": {
+      "done": "Done",
+      "current": "Next",
+      "todo": "Later"
+    },
+    "steps_help": {
+      "tax_details": "Fill in the tax details above.",
+      "unit": "Creates the clinic signing key inside the system. The key never leaves it.",
+      "compliance_csid": "In the Fatoora portal, onboard a device and generate a one-time code, then type it here.",
+      "compliance_checks": "Sends the test documents ZATCA asks for. They are never stored as invoices.",
+      "production_csid": "ZATCA issues the clinic production certificate. After this you can switch e-invoicing on."
+    },
+    "steps_action": {
+      "unit": "Create unit",
+      "compliance_csid": "Connect",
+      "compliance_checks": "Run checks",
+      "production_csid": "Get production certificate"
+    },
+    "otp_label": "One-time code",
+    "otp_hint": "6 digits from the Fatoora portal.",
+    "missing": "Missing or invalid: {{fields}}",
+    "check_names": {
+      "simplified_invoice": "Simplified invoice",
+      "simplified_credit_note": "Simplified credit note",
+      "simplified_debit_note": "Simplified debit note",
+      "standard_invoice": "Standard invoice",
+      "standard_credit_note": "Standard credit note",
+      "standard_debit_note": "Standard debit note"
+    },
+    "check_passed": "passed",
+    "check_failed": "not accepted",
+    "checks_pending": "Some checks are not done yet. Fix the reason shown and run the checks again.",
+    "col": {
+      "place": "No.",
+      "kind": "Type",
+      "issued": "Issued",
+      "total": "Total",
+      "status": "Status",
+      "message": "ZATCA message"
+    },
+    "kinds": {
+      "invoice": "Invoice",
+      "credit_note": "Credit note"
+    },
+    "test_document": "test",
+    "statuses": {
+      "pending": "Waiting",
+      "reported": "Reported",
+      "cleared": "Cleared",
+      "rejected": "Refused"
+    },
+    "retry": "Retry now",
+    "retry_queued": "The document will be sent on the next run.",
+    "xml": "XML",
+    "saved": "Saved.",
+    "unit_created": "The unit was created.",
+    "csid_done": "Connected.",
+    "checks_done": "Checks finished.",
+    "production_done": "The production certificate was issued.",
+    "switch_label": "E-invoicing is on for new invoices",
+    "switch_saved": "Saved.",
+    "switch_help": "When on, every invoice and credit note gets a signed e-invoice document and the Phase 2 QR. Invoices issued before stay as they are.",
+    "decisions": {
+      "off": "Off",
+      "allow": "Signing invoices",
+      "allow_phase1": "Emergency: basic QR only",
+      "block": "Blocked: certificate not valid"
+    },
+    "expires": "The certificate expires on {{when}} ({{days}} days left).",
+    "renew": "Renew certificate",
+    "renewed": "The certificate was renewed.",
+    "revoke": "Revoke certificate",
+    "revoked": "The certificate was revoked.",
+    "revoke_title": "Revoke the certificate",
+    "revoke_help": "After this no invoice can be signed until the setup is done again. Give the reason.",
+    "reason": "Reason",
+    "emergency_start": "Emergency switch…",
+    "emergency_end": "End the emergency",
+    "emergency_title": "Emergency switch",
+    "emergency_help": "While on, invoices are issued without a signed e-invoice (basic QR only) so the desk can keep working. Use it only until the certificate is renewed. This is recorded.",
+    "emergency_saved": "Saved.",
+    "invoice_chip": {
+      "pending": "E-invoice: waiting to send",
+      "reported": "E-invoice: reported",
+      "cleared": "E-invoice: cleared",
+      "rejected": "E-invoice: refused",
+      "phase1": "Issued without a signed e-invoice"
+    },
+    "banner": {
+      "rejected": "ZATCA refused this invoice's e-invoice.",
+      "reissue": "Credit and reissue",
+      "reissue_help": "Credits everything that remains of this invoice and makes a new draft with the same lines, so a corrected invoice can be issued. An issued invoice is never cancelled.",
+      "pending": "The e-invoice is waiting to be sent to ZATCA. It is sent automatically; you can keep working.",
+      "reissued": "A credit note was issued and a new draft was created."
+    },
+    "filter_label": "E-invoice state",
+    "filter_all": "All e-invoice states",
+    "filter_states": {
+      "none": "No e-invoice",
+      "pending": "Waiting to send",
+      "reported": "Reported",
+      "cleared": "Cleared",
+      "rejected": "Refused"
+    },
+    "blockers": {
+      "buyer_id_chip": "ID needed for e-invoice",
+      "buyer_id_missing": "This patient is a citizen and the clinic e-invoices citizens: add the national ID to the file before payment, or admit the patient without payment.",
+      "fix_patient": "Fix the patient file",
+      "open_einvoicing": "Open e-invoicing"
+    },
+    "attention": {
+      "title": "Drafts the desk could not issue as e-invoices",
+      "exempt_line": "A VAT-exempt service cannot be e-invoiced yet: {{services}}.",
+      "open_invoice": "Open the invoice",
+      "buyer_id": "{{name}} ({{number}}) is a citizen without a citizen national ID on file.",
+      "fix_patient": "Fix the patient file"
+    }
   }
 }

@@ -1,0 +1,90 @@
+import request from 'supertest';
+import app from '../../src/app';
+import { prisma, resetDb, disconnectDb } from '../setup/db';
+import { bearer, createUserWithRoles } from '../setup/auth';
+import { startAudit, waitForAudit } from '../setup/audit';
+import { msg } from '../setup/i18n';
+import { seedCycleContext, today, type CycleContext } from '../cycle/fixtures';
+
+interface InvoiceBody { id: string; status: string; insurer_balance: string; insurer_paid: string }
+
+/**
+ * Audit C5-17 (owner decision D15): an insurer payment is reversed, never deleted - a reason, its allocations returned to their
+ * invoices (the insurer balance rises again, the status is re-settled), audited, once only, and reversed money leaves the reports.
+ */
+describe('billing: reversing an insurer payment (C5-17)', () => {
+  let ctx: CycleContext;
+  let assistant: { token: string; userId: string };
+  let companyId: string;
+  let seq = 0;
+
+  const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
+  const get = (token: string, url: string) => request(app).get(`/api/v1/${url}`).set(bearer(token));
+  const invoiceOf = async (id: string) => (await get(ctx.accountant.token, `invoices/${id}`)).body.data as InvoiceBody;
+
+  /** An issued invoice for one 100.00 line: the patient owes 23.00, the insurer 92.00. */
+  const issued = async () => {
+    seq += 1;
+    const patient = await prisma.patient.create({
+      data: { branch_id: ctx.branchId, patient_number: `P-REV-${seq}`, first_name: 'Rev', last_name: `Patient${seq}`, national_id: `21002${String(seq).padStart(5, '0')}`, national_id_type: 'iqama', phone: `+9665000161${String(seq).padStart(2, '0')}` },
+    });
+    const set = await request(app).put(`/api/v1/patients/${patient.id}/coverage`).set(bearer(ctx.ownerToken)).send({ file_type: 'insurance', insurance_company_id: companyId, card_expiry: '2099-01-01', copay_pct: 20 });
+    expect(set.status).toBe(200);
+    const draft = await post(ctx.accountant.token, 'invoices', { patient_id: patient.id, items: [{ description: 'Crown', unit_price: 100 }] });
+    expect(draft.status).toBe(201);
+    expect((await post(ctx.accountant.token, `invoices/${draft.body.data.id}/issue`)).status).toBe(200);
+    return draft.body.data.id as string;
+  };
+  const insurerPay = (body: Record<string, unknown>) => post(ctx.accountant.token, 'insurer-payments', { insurance_company_id: companyId, payment_date: today(), method: 'bank_transfer', ...body });
+
+  beforeAll(async () => {
+    await resetDb();
+    await startAudit();
+    ctx = await seedCycleContext(app);
+    assistant = await createUserWithRoles(app, ctx, ['assistant']);
+    companyId = (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organizationId, name: 'Reversal Insurer' } })).id;
+  });
+  afterAll(disconnectDb);
+
+  it('gives the allocations back: the insurer balance rises again and the invoice is re-settled; the payment is kept, marked and audited', async () => {
+    const a = await issued();
+    const b = await issued();
+    const paid = await insurerPay({ amount: '150.00', allocations: [{ invoice_id: a, amount: '92.00' }, { invoice_id: b, amount: '58.00' }] });
+    expect(paid.status).toBe(201);
+    expect(await invoiceOf(a)).toMatchObject({ insurer_balance: '0.00', insurer_paid: '92.00' });
+    const res = await post(ctx.accountant.token, `insurer-payments/${paid.body.data.id}/reverse`, { reason: 'Bank returned the transfer' });
+    expect(res.status).toBe(200);
+    expect(res.body.message).toBe(msg('messages.insurer_payment_reversed'));
+    expect(res.body.data).toMatchObject({ id: paid.body.data.id, reversal_reason: 'Bank returned the transfer' });
+    expect(res.body.data.reversed_at).not.toBeNull();
+    expect(await invoiceOf(a)).toMatchObject({ insurer_balance: '92.00', insurer_paid: '0.00' });
+    expect(await invoiceOf(b)).toMatchObject({ insurer_balance: '92.00', insurer_paid: '0.00' });
+    const row = await prisma.insurerPayment.findUniqueOrThrow({ where: { id: paid.body.data.id }, include: { allocations: true } });
+    expect(row.reversed_by).toBe(ctx.accountant.id);
+    expect(row.allocations).toHaveLength(2);
+    const entry = await waitForAudit({ entity_type: 'insurer_payment', entity_id: paid.body.data.id, action: 'update' });
+    expect(entry.changes).toMatchObject({ reversal_reason: { after: 'Bank returned the transfer' } });
+  });
+
+  it('is refused the second time (409), without a reason (422) and for another role or an unknown payment', async () => {
+    const id = await issued();
+    const paid = await insurerPay({ amount: '40.00', allocations: [{ invoice_id: id, amount: '40.00' }] });
+    expect((await post(ctx.accountant.token, `insurer-payments/${paid.body.data.id}/reverse`, {})).status).toBe(422);
+    expect((await post(ctx.accountant.token, `insurer-payments/${paid.body.data.id}/reverse`, { reason: 'no' })).status).toBe(422);
+    expect((await post(assistant.token, `insurer-payments/${paid.body.data.id}/reverse`, { reason: 'Not allowed' })).status).toBe(403);
+    expect((await post(ctx.accountant.token, `insurer-payments/6f1d2c3b-0000-4000-8000-000000000000/reverse`, { reason: 'Unknown' })).status).toBe(404);
+    expect((await post(ctx.accountant.token, `insurer-payments/${paid.body.data.id}/reverse`, { reason: 'Returned' })).status).toBe(200);
+    const again = await post(ctx.accountant.token, `insurer-payments/${paid.body.data.id}/reverse`, { reason: 'Returned again' });
+    expect(again.status).toBe(409);
+    expect(again.body.message).toBe(msg('billing.insurer_payment_reversed'));
+    expect(await invoiceOf(id)).toMatchObject({ insurer_balance: '92.00' });
+  });
+
+  it('a payment on account (no allocations) is reversed too, and a reversed payment no longer counts as received', async () => {
+    const before = await prisma.insurerPayment.count({ where: { reversed_at: null } });
+    const paid = await insurerPay({ amount: '25.00' });
+    expect(paid.status).toBe(201);
+    expect((await post(ctx.accountant.token, `insurer-payments/${paid.body.data.id}/reverse`, { reason: 'Entered twice' })).status).toBe(200);
+    expect(await prisma.insurerPayment.count({ where: { reversed_at: null } })).toBe(before);
+  });
+});

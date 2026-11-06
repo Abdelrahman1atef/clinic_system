@@ -31,17 +31,17 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.patients', 'essential', 'core', ['patients']),
   mod('core.scheduling', 'essential', 'core', ['appointments']),
   // 040 (MVP v1.36 §3 S10): text suggestions are a writing aid of every screen — essential, never plan-gated.
-  mod('core.encounters', 'essential', 'core', ['encounters', 'clinical_catalog', 'text_suggestions']),
+  mod('core.encounters', 'essential', 'core', ['encounters', 'clinical_catalog', 'text_suggestions', 'visit_documents']),
   mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan', 'subscription', 'tenant_data', 'data_requests', 'domains']),
   mod('core.intake', 'records', 'core'),
   mod('core.followups', 'tool', 'core', ['follow_ups']),
   mod('core.documents', 'records', 'core', ['documents']),
-  mod('core.plans', 'records', 'core', ['treatment_plans']),
+  mod('core.plans', 'records', 'core', ['treatment_plans', 'additional_costs']),
   // 053 (MVP v1.51 §28 RX1, D8): prescriptions and the clinic's drug list — on every plan; when not entitled the prescriptions
   // stay readable and every other action is refused (P33).
   mod('core.prescriptions', 'records', 'core', ['prescriptions', 'drug_catalog']),
   // 050 (MVP v1.48 §20): Income Read — provider income, insurer receivables and the insurer-payment list.
-  mod('core.billing', 'records', 'core', ['services', 'invoices', 'payments', 'income']),
+  mod('core.billing', 'records', 'core', ['services', 'invoices', 'payments', 'income', 'einvoicing', 'cash_counts']),
   mod('core.billing.insurance', 'records', 'core', ['insurance_companies']),
   mod('core.communication.manual', 'records', 'core', ['messages', 'message_templates']),
   mod('core.communication.automations.basic', 'tool', 'core'),

@@ -1,9 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2 } from 'lucide-react';
 import * as invoicesApi from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
-import { isApiError } from '../../api/client';
+import { isApiError, isVatChanged } from '../../api/client';
+import { vatChangeLines } from './vatChange';
+import { einvoiceRefusalFix, type EInvoiceFix } from '../../api/einvoicing';
+import { RefusalActions } from '../einvoicing/RefusalActions';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -12,6 +15,7 @@ import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from './reportHeaders';
+import { buildPaymentTicketBlob } from './ticketPdf';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
 import { PERCENT_STEP } from '../../utils/currencyUnits';
@@ -49,6 +53,18 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [reference, setReference] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  // Audit FIN-13 (D6): one Idempotency-Key per payment request. A re-submit of the very same request (a lost answer) reuses it, so the
+  // server replays the first payment; a changed amount or method is another request and gets a new key.
+  const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const keyFor = (fingerprint: string) => {
+    if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: crypto.randomUUID() };
+    return attempt.current.key;
+  };
+  // 061 (MVP v1.61 §12 rule 17): the issue was refused because the tax terms changed — *Refresh the draft* reads them again.
+  const [vatStale, setVatStale] = useState(false);
+  // 063 T061: the ways forward of an issue the e-invoicing refused (the citizen's ID, the certificate).
+  const [einvoiceFix, setEinvoiceFix] = useState<EInvoiceFix[] | null>(null);
+  const [vatLines, setVatLines] = useState<string[]>([]);
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   // 037 (MVP v1.33 §12 rule 30, owner decision D2): a discount on the draft before it is issued — Invoices Discount holders only.
@@ -107,6 +123,8 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     if (saving || !invoice) return;
     setSaving(true);
     reset();
+    setVatStale(false);
+    setEinvoiceFix(null);
     try {
       let payAmount = amount;
       if (invoice.status === 'draft') {
@@ -117,14 +135,30 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
         if (amount === invoice.patient_balance) payAmount = now.patient_balance;
         setAmount(payAmount);
       }
-      const recorded = await paymentsApi.create(invoiceId, {
-        amount: payAmount,
-        payment_method: method,
-        reference_number: reference.trim() || null,
-        notes: notes.trim() || null,
-      });
+      const body = { amount: payAmount, payment_method: method, reference_number: reference.trim() || null, notes: notes.trim() || null };
+      const recorded = await paymentsApi.create(invoiceId, body, keyFor(JSON.stringify([invoiceId, body])));
       setSaved(recorded);
       onSaved?.(recorded);
+    } catch (err) {
+      setVatStale(isVatChanged(err));
+      setVatLines(isVatChanged(err) ? vatChangeLines(err.details, t) : []);
+      setEinvoiceFix(einvoiceRefusalFix(err));
+      setFromError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /** 061: reads the draft's tax terms again (the refresh the refusal asks for); the amount to take follows the new balance. */
+  const refreshDraft = async () => {
+    if (!invoice || saving) return;
+    setSaving(true);
+    try {
+      const updated = await invoicesApi.refresh(invoice.id);
+      setDiscounted(updated);
+      setAmount(updated.patient_balance);
+      setVatStale(false);
+      reset();
     } catch (err) {
       setFromError(err);
     } finally {
@@ -170,6 +204,10 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     });
   };
 
+  // v1.63.12 (MVP §12 rule 46): the 80 mm collection ticket of the payment just taken.
+  const buildTicket = () =>
+    buildPaymentTicketBlob({ paymentId: saved?.id ?? '', copy: false, organization: user?.organization, rtl: i18n.language === 'ar', language: i18n.language, t });
+
   const methods = paymentsApi.PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payment.method.${m}`) }));
 
   const footer = saved || issuedOnly ? (
@@ -202,7 +240,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
             </span>
           </Alert>
           <p className="text-md text-text">{t('payment.balance_now', { balance: money(saved.invoice.patient_balance) })}</p>
-          <div>
+          <div className="flex flex-wrap gap-ds-2">
             <ReportMenu
               label={t('payment.print_receipt')}
               kind="receipt"
@@ -213,12 +251,35 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
               buildPdfBlob={buildReceipt}
               onPrint={() => void printPdf(buildReceipt).catch(() => undefined)}
             />
+            <ReportMenu
+              label={t('payment.print_ticket')}
+              kind="ticket"
+              patientId={invoice.patient.id}
+              subjectId={saved.id}
+              encounterId={invoice.encounter?.id ?? null}
+              fileName={`${saved.payment_number}-ticket.pdf`}
+              buildPdfBlob={buildTicket}
+              onPrint={() => void printPdf(buildTicket).catch(() => undefined)}
+            />
           </div>
         </div>
       )}
       {invoice && !saved && !issuedOnly && (
         <form id="payment-form" onSubmit={submit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
+          {banner && einvoiceFix && <RefusalActions fix={einvoiceFix} patientId={invoice.patient.id} onLeave={onClose} />}
+          {vatStale && vatLines.length > 0 && (
+            <ul className="list-disc ps-ds-5 text-sm text-text-secondary" data-testid="vat-change-lines">
+              {vatLines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+          {vatStale && (
+            <Button type="button" variant="secondary" size="sm" isLoading={saving} onClick={() => void refreshDraft()}>
+              {t('invoice.vat_changed_refresh')}
+            </Button>
+          )}
           <p className="text-sm text-text-secondary">
             {t('payment.for_invoice', { number: invoiceLabel(invoice, t('invoice.draft')), patient: personName(invoice.patient, i18n.language) })}
             {invoice.provider && ` · ${t('payment.provider', { name: personName(invoice.provider, i18n.language) })}`}

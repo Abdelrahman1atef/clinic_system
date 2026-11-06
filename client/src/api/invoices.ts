@@ -1,4 +1,6 @@
 import api from './client';
+import type { InvoiceEInvoice } from './einvoicing';
+import type { ReturnRequest } from './returns';
 import type { FileTypeValue, InvoiceStatusValue, LineKindValue } from '../components/billing/math';
 
 /**
@@ -47,6 +49,8 @@ export interface InvoiceSummary {
   insurer_total: string;
   patient_balance: string;
   insurer_balance: string;
+  /** 063: the worst state of the invoice's e-invoice documents; `none` without any. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
 }
 
 export interface InvoiceItem {
@@ -99,10 +103,15 @@ export interface InvoiceCreditNote {
   insurer_amount: string;
   patient_tax: string;
   insurer_tax: string;
+  created_at?: string;
+  /** 063: a Phase 1 credit note carries its own seller and basic QR, fixed at issue. */
+  einvoice_phase1?: import('./einvoicing').EInvoicePhase1 | null;
 }
 
 export interface Invoice extends InvoiceSummary {
   currency: string;
+  /** 063: the e-invoice mode and documents (no content) - `null` for a doctor's summary view. */
+  einvoice?: InvoiceEInvoice | null;
   /** 052 (v1.50): absent on answers from before v1.50 (read as `coverage`). */
   bill_as?: BillAs;
   /** `visit_category` names the consultation line in the interface language (its stored description is English). */
@@ -141,6 +150,8 @@ export interface InvoiceQuery {
   insurance_company_id?: string;
   encounter_id?: string;
   overdue?: boolean;
+  /** 063: `none | pending | reported | cleared | rejected`. */
+  einvoice_status?: 'none' | 'pending' | 'reported' | 'cleared' | 'rejected';
   skip?: number;
   take?: number;
 }
@@ -194,7 +205,7 @@ export type ConsultationState = 'check_in_invoice' | 'visit_invoice' | 'not_on_i
 
 /** The consultation as one of the visit's services: its rule-14 fee, the amount it is (or will be) billed at and the invoice that bills it. */
 export interface VisitConsultation {
-  visit_category: 'new_consultation' | 'follow_up';
+  visit_category: 'new_consultation' | 'follow_up' | 'treatment_session' | 'pending_classification';
   /** 049: `null` = not set. */
   fee: string | null;
   amount: string;
@@ -202,6 +213,8 @@ export interface VisitConsultation {
   /** A draft has no number yet. */
   invoice: { id: string; invoice_number: string | null; status: InvoiceStatus } | null;
   no_charge_reason: NoChargeReason | null;
+  /** Owner review 2026-10-31: a treatment session reads with its plan and session number (`of` null = the plan was never estimated). */
+  session?: { plan_id: string; plan_number: string; number: number | null; of: number | null } | null;
 }
 
 export const visitConsultation = async (encounterId: string): Promise<VisitConsultation> =>
@@ -267,7 +280,20 @@ export interface VisitBilling {
   invoices: VisitBillingInvoice[];
   consultation: VisitConsultation;
   /** Each completed service → the invoice that bills it (`null` = not billed yet). */
-  rows: Record<string, { invoice_id: string | null; via_plan: boolean }>;
+  rows: Record<string, VisitBillingRow>;
+}
+
+/** One completed service of the visit and where it is billed. */
+export interface VisitBillingRow {
+  invoice_id: string | null;
+  via_plan: boolean;
+  /** Planned work of a fixed-price plan: covered by its agreement, not on the visit's bill. */
+  covered_by_agreement?: boolean;
+  /** v1.63.8 (§12 rule 44): the service is on a line of an issued invoice - billed and locked (answers 409 `procedure.billed_locked` to a change). */
+  locked?: boolean;
+  locked_invoice?: { id: string; invoice_number: string | null } | null;
+  /** The open return request on this service. */
+  return_request?: ReturnRequest | null;
 }
 
 /** Invoices Read (a doctor's own visits): the visit's services and their collection. */
@@ -277,7 +303,7 @@ export const visitBilling = async (encounterId: string): Promise<VisitBilling> =
  * MVP v1.17 §12 rule 27 (revised 2026-10-08): why a completed visit has no invoice — `free_follow_up` and `covered_by_plan` are the
  * system's, `waived` a person's (with a note).
  */
-export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived';
+export type NoChargeReason = 'free_follow_up' | 'covered_by_plan' | 'waived' | 'treatment_session';
 
 /** Rule 27: a completed visit's billing state — its live invoice, else its stored reason, else *Not invoiced*. */
 export interface VisitBillingState {
@@ -352,7 +378,23 @@ export interface PlanInvoiceResult extends Invoice {
 export const forPlan = async (planId: string, input: PlanInvoiceInput): Promise<PlanInvoiceResult> =>
   (await api.post<PlanInvoiceResult>(`/treatment-plans/${planId}/invoices`, input)).data;
 
+/** 057 (MVP v1.57 §12): what a fixed-price plan agreed, billed (net of VAT) and has left to bill, per phase too. */
+export interface PlanAgreementFigures {
+  version: number;
+  billing_schedule: 'full' | 'by_phase' | null;
+  agreed_total: string;
+  billed_net: string;
+  remaining_to_bill: string;
+  /** Owner review 2026-10-31: the VAT really billed so far, the total billed including it, and the VAT of the agreed price for this patient now. */
+  vat_billed?: string;
+  total_billed?: string;
+  vat_now?: { vat_rate: string; exempt: boolean; agreed_vat: string; agreed_total_incl_vat: string };
+  phases: { phase_id: string; amount: string; billed: string; remaining: string }[];
+}
+
 export interface PlanInvoices {
+  /** `null` for a per-session plan. */
+  agreement?: PlanAgreementFigures | null;
   invoices: InvoiceSummary[];
   billed: string;
   paid: string;
@@ -364,6 +406,80 @@ export interface PlanInvoices {
 
 /** Invoices Read (022 US6): the plan page's billed / paid / remaining (a doctor gets the figures without the list). */
 export const ofPlan = async (planId: string): Promise<PlanInvoices> => (await api.get<PlanInvoices>(`/treatment-plans/${planId}/invoices`)).data;
+
+/**
+ * v1.63.11 (MVP §12 rule 45): the account statement by doctor - the patient's issued invoices in numbered tables, one per doctor
+ * (`doctor: null` = the last table, *Not linked to a doctor*). A doctor's `summary` scope gets `paid` / `credited` as `null`, no payments,
+ * credit notes or return requests, and only their own table(s).
+ */
+export interface StatementTotals {
+  billed: string;
+  paid: string | null;
+  credited: string | null;
+  owing: string;
+  credit_due: string;
+}
+
+export interface StatementPayment {
+  payment_number: string;
+  kind: 'payment' | 'refund' | string;
+  amount: string;
+  payment_method: string;
+  date: string;
+  time: string;
+  received_by: { id?: string; name: string; name_ar: string | null };
+  status: string;
+}
+
+export interface StatementCreditNote {
+  id: string;
+  credit_number: string;
+  date: string;
+  amount: string;
+}
+
+export interface StatementRow {
+  invoice_id: string;
+  invoice_number: string | null;
+  status: string;
+  date: string;
+  time: string;
+  visit: { id: string; number: string } | null;
+  lines: string[];
+  billed: string;
+  paid: string | null;
+  credited: string | null;
+  owing: string;
+  credit_due: string;
+  insurer: { billed: string; balance: string };
+  payments: StatementPayment[];
+  credit_notes: StatementCreditNote[];
+  return_requested: string[];
+}
+
+export interface StatementTable {
+  number: number;
+  doctor: { id: string; name: string; name_ar: string | null } | null;
+  rows: StatementRow[];
+  totals: StatementTotals;
+}
+
+export interface Statement {
+  patient: { id: string; name: string; name_ar: string | null; patient_number: string };
+  currency: string;
+  period: { from: string | null; to: string | null };
+  scope: 'all' | 'summary';
+  /** More invoices than `limit`: the totals cover only the latest `limit` ones. */
+  truncated: boolean;
+  limit: number;
+  generated_at: string;
+  tables: StatementTable[];
+  totals: StatementTotals;
+}
+
+/** Invoices Read (a doctor's summary scope: their own tables, no payments): the patient's account statement, optionally for a period on the invoice date. */
+export const statement = async (patientId: string, params: { from?: string; to?: string } = {}): Promise<Statement> =>
+  (await api.get<Statement>(`/patients/${patientId}/statement`, { params: clean(params) })).data;
 
 /** One credit note of a patient, with the invoice it lowers (the hub's *Billing* tab). */
 export interface PatientCreditNote extends InvoiceCreditNote {

@@ -4,7 +4,7 @@ import { matchedData } from 'express-validator';
 import * as encounterService from './encounter.service';
 import { visitCategoryOf, type VisitCategoryQuery } from './encounter.visit-category';
 import { successResponse, createdResponse } from '../../utils/response';
-import { currentUser } from '../../middleware/auth.middleware';
+import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import * as permissionService from '../permission/permission.service';
 
@@ -46,7 +46,9 @@ export const createEncounter = async (req: Request, res: Response) => {
 
 export const listEncounters = async (req: Request, res: Response) => {
   const access = await findingAccessOf(req);
-  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen));
+  const i18n = req as AuthRequest & { language?: string };
+  const reader = { language: i18n.language?.toLowerCase().startsWith('ar') ? ('ar' as const) : ('en' as const), supportSession: Boolean(i18n.supportSession) };
+  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen, reader));
 };
 
 export const getEncounter = async (req: Request, res: Response) => {
@@ -72,12 +74,19 @@ export const setCase = async (req: Request, res: Response) => {
   return successResponse(res, encounter, closed ? 'encounter.case_closed' : 'encounter.case_reopened');
 };
 
+/** 056: link or unlink the visit's treatment plan (a session of it). */
+export const classifyVisit = async (req: Request, res: Response) =>
+  successResponse(res, await encounterService.classifyVisit(req.params.id as string, req.body as Record<string, unknown>, actorOf(req), scopeOf(req)));
+
+export const setTreatmentPlan = async (req: Request, res: Response) =>
+  successResponse(res, await encounterService.setTreatmentPlan(req.params.id as string, (req.body.treatment_plan_id as string | null | undefined) ?? null, actorOf(req), scopeOf(req)));
+
 /** 021 research R35 — GET /appointments/visit-category (Appointments Read with its scope, resolved by the gate). */
 export const visitCategory = async (req: Request, res: Response) =>
   successResponse(res, await visitCategoryOf(queryOf<VisitCategoryQuery>(req), actorOf(req), scopeOf(req)));
 
 export const completeEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req));
+  const encounter = await encounterService.completeEncounter(req.params.id as string, actorOf(req), scopeOf(req), requestMeta(req));
   return successResponse(res, encounter, 'messages.encounter_completed');
 };
 
@@ -87,7 +96,7 @@ export const cancelEncounter = async (req: Request, res: Response) => {
 };
 
 export const reopenEncounter = async (req: Request, res: Response) => {
-  const encounter = await encounterService.reopenEncounter(req.params.id as string, actorOf(req), scopeOf(req));
+  const encounter = await encounterService.reopenEncounter(req.params.id as string, req.body, actorOf(req), scopeOf(req));
   return successResponse(res, encounter, 'messages.encounter_reopened');
 };
 

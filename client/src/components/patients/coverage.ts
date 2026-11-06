@@ -19,11 +19,8 @@ export const formatDay = (date: string, arabic: boolean) => new Date(`${date.sli
 /** FR-121: an expired card is red everywhere; an expiring one is flagged (tokens only). */
 export const STATUS_TEXT: Record<CoverageStatus, string> = { expired: 'text-danger', expiring: 'text-warning-text', valid: 'text-text' };
 
-export const STATUS_CHIP: Record<CoverageStatus, string> = {
-  expired: 'border-danger-bg bg-danger-bg text-danger-text hover:bg-danger-bg hover:text-danger-text',
-  expiring: 'border-warning-bg bg-warning-bg text-warning-text hover:bg-warning-bg hover:text-warning-text',
-  valid: '',
-};
+/** The kit Chip's tone for a card's status (an expired card is red, an expiring one amber; a valid one is a plain chip) - the colours come from the tone, never from classes passed in. */
+export const STATUS_TONE: Record<CoverageStatus, 'danger' | 'warning' | undefined> = { expired: 'danger', expiring: 'warning', valid: undefined };
 
 interface Readable {
   file_type: FileType;

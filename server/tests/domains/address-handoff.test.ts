@@ -130,6 +130,9 @@ describe('the hand-over', () => {
     const refused = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: origin('bright'), Cookie: cookie });
     expect(refused.status).toBe(401);
     expect(refused.body.error).toMatchObject({ code: 'wrong_host' });
+    // C2-09: the refusal did not spend the cookie - the right address still refreshes with it.
+    const right = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: 'http://localhost:5173', Cookie: cookie });
+    expect(right.status).toBe(200);
   });
 
   it('lets a deleted clinic’s address hand nobody a session', async () => {

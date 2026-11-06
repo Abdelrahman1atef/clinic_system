@@ -61,7 +61,7 @@ describe('perio indices and records', () => {
         cairo_b: 'RT1', cairo_l: 'RT3',
       });
       expect(tooth.sites.mb).toEqual({
-        probing_depth: 1, gingival_margin: -1, bleeding: false, suppuration: false, attachment_level: 0,
+        probing_depth: 1, gingival_margin: -1, bleeding: null, suppuration: false, attachment_level: 0,
         plaque: true, plaque_index: 2, gingival_index: 3, mpi: null, mbi: null, recession: 0,
       });
       expect(tooth.sites.b).toMatchObject({ plaque: false, plaque_index: 0, gingival_index: 0, recession: 3 });
@@ -205,8 +205,12 @@ describe('perio indices and records', () => {
   });
 
   describe('exam type (P14)', () => {
-    it('starts an initial exam by default and takes a type on start', async () => {
-      const plain = await getExam(await newExam());
+    it('starts an initial exam by default for a patient with no completed exam and takes a type on start', async () => {
+      // Audit F-019: the default follows the patient's earlier completed exams, so this check uses a patient who has none.
+      const fresh = await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-PERIO-IDX-FRESH', first_name: 'Fresh', last_name: 'Patient', phone: '+966500007701' } });
+      const started = await startExam(app, ctx, fresh.id);
+      expect(started.status).toBe(201);
+      const plain = await getExam(started.body.data.id as string);
       expect(plain.body.data).toMatchObject({ exam_type: 'initial', exam_type_label: null, indices: [] });
       const typed = await getExam(await newExam({ exam_type: 're_evaluation' }));
       expect(typed.body.data).toMatchObject({ exam_type: 're_evaluation', exam_type_label: null });
@@ -252,7 +256,7 @@ describe('perio indices and records', () => {
     });
 
     it('records a type change in the exam audit entry', async () => {
-      const examId = await newExam();
+      const examId = await newExam({ exam_type: 'initial' });
       await putHeader(examId, { exam_type: 'custom', exam_type_label: 'Splint review' });
       const entry = await waitForAudit({ action: 'update', entity_type: 'perio_exam', entity_id: examId });
       expect(entry.changes).toMatchObject({

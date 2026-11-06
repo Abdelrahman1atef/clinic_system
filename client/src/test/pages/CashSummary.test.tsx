@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import CashSummary from '../../pages/CashSummary';
 import * as billingApi from '../../api/billing';
 import * as branchesApi from '../../api/branches';
+import * as cashApi from '../../api/cash-counts';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, receptionistUser } from '../mocks/api';
@@ -12,6 +13,10 @@ import { localToday } from '../../utils/date';
 
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), cashSummary: vi.fn() }));
 vi.mock('../../api/branches');
+vi.mock('../../api/cash-counts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/cash-counts')>()),
+  cashCountsApi: { position: vi.fn(), list: vi.fn(), get: vi.fn(), count: vi.fn(), review: vi.fn(), void: vi.fn() },
+}));
 
 const person = { id: 'u1', name: 'Aya Accounts', name_ar: null };
 const row = (id: string, kind: 'payment' | 'refund', amount: string, method: string): billingApi.CashRow => ({
@@ -105,6 +110,32 @@ describe('<CashSummary>', () => {
     const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/billing/cash-summary');
     expect(item).toMatchObject({ labelKey: 'nav.cash_summary', permissions: ['payments:read'], fullScope: true });
     expect(receptionistUser.permissions).not.toContain('payments:read');
+  });
+
+  // v1.63.13 (MVP §12 rule 47): *Count cash* on each person's row, for Cash Counts Record holders only - one click opens the position.
+  it('offers Count cash on each receiver row only with cash_counts:record, and opens the position of that cashier in the summary branch', async () => {
+    const u = userEvent.setup();
+    vi.mocked(cashApi.cashCountsApi.position).mockReset().mockResolvedValue({
+      branch: { id: 'br1', name: 'Main', name_ar: null }, cashier: { ...person, employee_number: null }, currency: 'SAR', previous_count_id: null, period_from: null, baseline: true,
+      opening_amount: null, cash_received: null, cash_refunded: null, expected_amount: null, non_cash: [],
+    });
+    const { unmount } = render();
+    await screen.findByText('PAY-00001');
+    expect(screen.queryByRole('button', { name: /Count cash/ })).toBeNull();
+    unmount();
+
+    render(accounts(['cash_counts:read', 'cash_counts:record']));
+    await screen.findByText('PAY-00001');
+    await u.click(screen.getByRole('button', { name: 'Count cash of Aya Accounts' }));
+    expect(await screen.findByText(/Baseline — nothing to compare yet/)).toBeInTheDocument();
+    expect(cashApi.cashCountsApi.position).toHaveBeenCalledWith({ cashier_id: 'u1', branch_id: 'br1' });
+  });
+
+  // v1.63.13 (rule 47): nobody counts their own cash - no button on the reader's own row, the Owner excepted.
+  it('does not offer Count cash on the own row of the reader unless they are the Owner', async () => {
+    render({ ...accounts(['cash_counts:read', 'cash_counts:record']), roles: ['accountant'] });
+    await screen.findByText('PAY-00001');
+    expect(screen.queryByRole('button', { name: /Count cash/ })).toBeNull();
   });
 
   // 050 (MVP v1.48 §12 rule 37, US5): each receiver opens their collections of the day and branch, where the slip prints.

@@ -7,21 +7,32 @@ import { foldSearchText } from './arabic';
 
 export type MarketingChannel = 'whatsapp' | 'sms' | 'email';
 
-/** Rule 20: the whole reply, folded (case, spaces, Arabic letter forms and diacritics), is one of these. */
-export const STOP_WORDS = ['stop', 'إيقاف', 'ايقاف'] as const;
+/**
+ * A reply as it is compared: case, spaces, Arabic letter forms and diacritics folded (`foldSearchText`), then every character that is not a
+ * letter, a digit or a space dropped (a hyphen or underscore counts as a space: `opt-out` = `opt out`) - `STOP.`, `Stop!`, `"stop"`, `stop 🛑` and `إيقاف.` all read as the bare word (E1, audit MSG-08).
+ */
+export const normaliseReply = (text: string): string => foldSearchText(text).replace(/[-_]+/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
 
-const FOLDED_STOP_WORDS = new Set(STOP_WORDS.map(foldSearchText));
+/**
+ * Rule 20 / E1 decision D7 (audit MSG-08): the whole normalised reply is one of these - the common English opt-out words and the Arabic ones
+ * (`إيقاف`, `ايقاف`, `توقف`, `الغاء`, `إلغاء`, `الغاء الاشتراك`). The whole text counts: `stop it` and `please cancel` do not stop.
+ */
+export const STOP_WORDS = [
+  'stop', 'unsubscribe', 'cancel', 'end', 'quit', 'opt out',
+  'إيقاف', 'ايقاف', 'توقف', 'الغاء', 'إلغاء', 'الغاء الاشتراك',
+] as const;
 
-/** `"STOP"`, `" stop "`, `"إيقاف"`, `"ايقاف"` stop; `"stop it"`, `"please stop"`, `"cancel"` do not (the whole text counts). */
-export const isStopReply = (text: unknown): boolean => typeof text === 'string' && FOLDED_STOP_WORDS.has(foldSearchText(text));
+const NORMALISED_STOP_WORDS = new Set(STOP_WORDS.map(normaliseReply));
 
-/** Rule 20: the quick-reply payloads of an approved MARKETING template's stop button (matched ignoring case). */
-export const STOP_BUTTON_PAYLOADS = ['STOP', 'Stop promotions'] as const;
+/** `"STOP"`, `" stop. "`, `"Unsubscribe!"`, `"إلغاء"`, `"الغاء الاشتراك"` stop; `"stop it"`, `"please stop"` do not (the whole text counts). */
+export const isStopReply = (text: unknown): boolean => typeof text === 'string' && NORMALISED_STOP_WORDS.has(normaliseReply(text));
 
-const FOLDED_STOP_PAYLOADS = new Set(STOP_BUTTON_PAYLOADS.map((p) => p.toLowerCase()));
+/** Rule 20: the quick-reply payloads / labels of an approved MARKETING template's stop button (matched normalised, so case and punctuation never matter). */
+export const STOP_BUTTON_PAYLOADS = ['STOP', 'Stop promotions', 'إيقاف العروض', 'إيقاف الرسائل الترويجية'] as const;
 
-export const isStopButton = (payload: unknown): boolean =>
-  typeof payload === 'string' && FOLDED_STOP_PAYLOADS.has(payload.trim().replace(/\s+/g, ' ').toLowerCase());
+const NORMALISED_STOP_PAYLOADS = new Set(STOP_BUTTON_PAYLOADS.map(normaliseReply));
+
+export const isStopButton = (payload: unknown): boolean => typeof payload === 'string' && NORMALISED_STOP_PAYLOADS.has(normaliseReply(payload));
 
 /**
  * Rule 16: the server locale key of the opt-out line for a channel. WhatsApp: *reply STOP* — it needs no phone number;

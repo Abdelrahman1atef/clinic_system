@@ -40,28 +40,33 @@ and the identity migration checks (`identity.md`).
 
 ## 2. Get the images
 
-**CI is switched off** (since 2026-10-18 — `docs/todo-later.md`; re-enable with `gh workflow enable CI`), so no image
-is published for later commits and `deploy.sh`'s `pull` finds nothing (audit 2026-10-25 DOC-OPS-04). Until CI is back,
-**build the images on the server** from the release commit, after `deploy/.env` is filled (§3 — the `web` image bakes
-the public site's `PUBLIC_*` addresses in at build time, so an image built elsewhere points at `localhost`, DOC-OPS-05):
+Three images make a release, named `<IMAGE_REGISTRY>/clinic-api`, `clinic-web` and `clinic-backup`, tagged with the release
+revision (D3 P6). There is no `latest`: `deploy.sh` and `build-images.sh` refuse an empty tag and `latest`, because a moving tag
+cannot be rolled back to.
+
+Build and publish them from **any machine with Docker and a checkout of the release commit** — not necessarily the server:
 
 ```sh
-git -C /path/to/clinic_system checkout <sha>           # the release commit — record it (release-rollback.md)
-cd deploy && APP_VERSION=$(git rev-parse --short=12 HEAD) \
-  docker compose -f compose.yaml --env-file .env build api migrate web backup
+git checkout <sha>                                      # the release commit - record it (release-rollback.md)
+set -a; . deploy/.env; set +a                           # IMAGE_REGISTRY and the public site's PUBLIC_* build settings
+deploy/scripts/build-images.sh <sha12> --push           # api, web, backup -> $IMAGE_REGISTRY (docker login first)
 ```
 
-Use the `<sha>` as the `<tag>` (`IMAGE_TAG`) every command below uses, and run the local gate (`AGENTS.md` §3) on that
-commit first. When CI publishes again, its `publish` job pushes `ghcr.io/<owner>/clinic-api:<sha>` and
-`clinic-web:<sha>` for every green `master` commit — but it passes no `PUBLIC_*` build arguments, so rebuild `web` on
-the server whenever the public site is exposed.
+The `web` image bakes the public site's `PUBLIC_*` build settings in (an image built without them points at `localhost`,
+DOC-OPS-05); only `PUBLIC_APP_URL` can also be changed at run time, from the web container's environment (`/site-config.js`).
+When CI is switched on (`gh workflow enable CI`), its `publish` job pushes `ghcr.io/<owner>/clinic-api|clinic-web|clinic-backup:<sha>`
+for every green `master` commit — without `PUBLIC_*` build arguments, so build `web` yourself whenever the public site is exposed.
+Local-only testing: `ALLOW_LOCAL_IMAGES=true` lets `deploy.sh` use (and build) images that are not in a registry.
 
 ## 3. Lay down the deployment files
 
-On the server (or wherever `docker compose` will run from), you need **a full clone of this repository** at the release
-commit: `deploy/` holds the compose files, Caddy and scripts, and the `backup` image (always part of the stack) is built
-from `server/` as well as `deploy/backup/` (audit 2026-10-25 DOC-OPS-02). The backup is not optional: since 043
-`deploy.sh` stops the release when the backup image does not build or the service is not running.
+On the server (or wherever `docker compose` will run from) you need only the **`deploy/` folder** — the compose files, the
+scripts and your `.env` — and access to the registry (D3 P6: a deploy pulls the three images by tag and needs no git
+checkout; the Caddyfile and the maintenance page are inside the web image). The backup is not optional: since 043
+`deploy.sh` stops the release when the backup service is not running. A host that bundles Postgres and Redis (`local-services`) has them started
+before the pre-deploy backup; the very first deploy of an empty database passes `--first-deploy` once (`deploy.sh <tag> --first-deploy`: nothing to back up, no backup
+role yet; a flag only - not read from the environment or `.env` - printed as a WARNING and refused when the database already holds
+migrations), and a release that does not become healthy brings the previous API, web proxy and backup service back (D3 live checks, 2026-11-03).
 
 Copy the example to the real env file (never commit it — it is already in `.gitignore`):
 
@@ -123,8 +128,8 @@ skip the policies:
 | Variable | Role | Used by |
 |---|---|---|
 | `DATABASE_URL` | `clinic_app` — no superuser, no `BYPASSRLS`, owns nothing | the API: every clinic query carries the organisation |
-| `DATABASE_BYPASS_URL` | `clinic_bypass` — `BYPASSRLS` | the audited cross-organisation client (console, jobs, sign-in look-ups) |
-| `DATABASE_MIGRATION_URL` | the database owner | `prisma migrate deploy` and the role script only |
+| `DATABASE_BYPASS_URL` | `clinic_bypass` — member of the group role `clinic_rls_bypass` (D3 P1: one permissive `rls_bypass` policy per table; no `BYPASSRLS` attribute needed, so a managed PostgreSQL works) | the audited cross-organisation client (console, jobs, sign-in look-ups) |
+| `DATABASE_MIGRATION_URL` | the database owner (`CREATEROLE`, `CREATEDB`; a superuser is not needed) — also a member of `clinic_rls_bypass`, so migration data steps see every clinic | `prisma migrate deploy` and the role script only |
 
 - **Bundled Postgres** (`local-services`): the `migrate` service creates/refreshes both roles before every deploy
   (`node dist/cli/db-roles.js`, from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD`), runs the migrations, then grants again.
@@ -133,7 +138,7 @@ skip the policies:
   idempotent — re-run it after a restore to a new instance.
 - **Verify** after the first deploy and after every restore: `docker compose … run --rm api node dist/cli/rls-check.js`
   prints the covered and the global tables and the application role's flags; it exits 1 when a clinic table has no
-  forced policy or the role can bypass. The API refuses to start in production when `DATABASE_URL` connects as a superuser
+  forced policy, a table lacks its `rls_bypass` policy, or the application role can bypass (superuser, `BYPASSRLS` or a member of `clinic_rls_bypass`). The API refuses to start in production when `DATABASE_URL` connects as a superuser
   or a `BYPASSRLS` role, or when `DATABASE_BYPASS_URL` is missing.
 - **Development**: `npm run db:roles` (needs `DATABASE_MIGRATION_URL`), then point `DATABASE_URL` at `clinic_app`
   (`server/.env.example`). A superuser `DATABASE_URL` still works but logs a warning and gives no isolation.
@@ -146,7 +151,7 @@ always streamed back through the authorised API endpoints, never a pre-signed li
 
 1. Set `STORAGE_DRIVER=s3` and fill `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
    `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` (`true` for most self-hosted/MinIO-compatible endpoints, `false`
-   for AWS S3 itself), `S3_SERVER_SIDE_ENCRYPTION` (`AES256` works without a KMS key on most providers).
+   for AWS S3 itself), `S3_SERVER_SIDE_ENCRYPTION` (`AES256` works without a KMS key on most managed providers; leave it empty for the bundled `local-s3` MinIO, which refuses it — the readiness check fails the deploy instead of every upload).
 2. If you already have files on the local disk from an earlier local-storage deploy, copy them in once:
    ```sh
    docker compose -f deploy/compose.yaml exec api node dist/cli/storage-copy.js --dry-run   # lists what would move
@@ -210,10 +215,13 @@ The console (`admin/`, the "super admin dashboard") is a separate app served on 
    `ADMIN_URL=https://admin.<domain>`) in `deploy/.env`. Caddy gets its certificate the same way as for the app host.
 2. **Allowed addresses (required)**: set `PLATFORM_ALLOWED_IPS` to a **space-separated** list of addresses / CIDR ranges
    (office, VPN) — a comma breaks Caddy's configuration and takes all three sites down. Any other address gets a plain 404 from Caddy *and* from the API — the console's existence is not revealed.
+   **A wide range stops the API at start-up (audit T2-6):** a *public* range must be `/16` or longer for IPv4 and `/48` or longer for IPv6 (the error names the entry);
+   a range entirely inside a private or loopback block (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `127.0.0.0/8`, `fc00::/7`, `::1/128`) may be as wide as that block. List a VPN or office by its real
+   range, not a whole provider's. An IPv6 range inside `::ffff:0:0/96` (IPv4-mapped, e.g. `::ffff:203.0.113.0/120`) is refused too, because it would match IPv4 clients: write the IPv4 form (`203.0.113.0/24`).
    *Locked yourself out?* From the server shell edit `PLATFORM_ALLOWED_IPS` in `deploy/.env` and run
    `docker compose up -d web api`; no data is touched.
 3. **Master key (required in production)**: create `deploy/secrets/platform-master-key.json` containing
-   `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` (for example `openssl rand -base64 32`), mode 600, never committed, and set
+   `{ "keys": { "k1": "<base64 of 32 random bytes>" } }` (for example `openssl rand -base64 32`), **readable by the API's user (uid 1000)**: `chown 1000:1000 deploy/secrets/platform-master-key.json && chmod 400` (a root-owned file with mode 600 is unreadable inside the container and the API refuses to start - audit C7-24), never committed, and set
    `PLATFORM_MASTER_KEY_FILE=/run/secrets/platform-master-key.json` and `PLATFORM_MASTER_KEY_ID=k1`. It seals clinic channel
    credentials and operators' authenticator secrets. The API refuses to start in production without it, or when a stored secret
    names a key the file lacks. **Back the file up separately from the database backups** — without it those secrets cannot be opened.

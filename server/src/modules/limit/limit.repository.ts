@@ -1,16 +1,23 @@
 // 028: counts and override rows of one organisation read by the audited bypass client — the guard must see every row of the
 // organisation whichever request context it runs in, and the operator's console writes overrides for any clinic.
-import type { LimitKey } from '@prisma/client';
+import type { LimitKey, Prisma } from '@prisma/client';
 import prisma from '../../config/db-bypass';
 
-export const findOrganization = (organization_id: string) =>
-  prisma.organization.findUnique({
+/**
+ * The reads the guard makes while it holds the clinic's lock take the lock transaction's client (`tx`): the lock transaction already holds one
+ * connection of the bypass pool, and a read on `prisma` inside it needed a second one - several clinics guarding at once (as many as the pool
+ * has connections) each held one and waited for another, so every guard stalled until the pool timeout. Without a `db` they use the pool.
+ */
+export type Reader = Prisma.TransactionClient;
+
+export const findOrganization = (organization_id: string, db: Reader = prisma) =>
+  db.organization.findUnique({
     where: { id: organization_id },
     select: { id: true, name: true, timezone: true, locale: true, logo_bytes: true, trial_ends_at: true, plan: { select: { id: true, code: true, name: true, name_ar: true, limits: true } } },
   });
 
-export const findOverrides = (organization_id: string, now: Date) =>
-  prisma.tenantLimitOverride.findMany({ where: { organization_id, ends_at: { gt: now } }, orderBy: { limit_key: 'asc' } });
+export const findOverrides = (organization_id: string, now: Date, db: Reader = prisma) =>
+  db.tenantLimitOverride.findMany({ where: { organization_id, ends_at: { gt: now } }, orderBy: { limit_key: 'asc' } });
 
 export const findOverride = (organization_id: string, limit_key: LimitKey) =>
   prisma.tenantLimitOverride.findUnique({ where: { organization_id_limit_key: { organization_id, limit_key } } });
@@ -56,21 +63,32 @@ export const countEndingSoon = async (from: Date, to: Date): Promise<number> => 
 // ---- counts ------------------------------------------------------------------------------------------------------------
 
 // 031 (§6 rule 25): an invited person holds a seat from the invitation on, so a link cannot overrun the plan when accepted.
-export const countActiveUsers = (organization_id: string) => prisma.user.count({ where: { organization_id, status: { in: ['active', 'invited'] } } });
-export const countActiveProviders = (organization_id: string) => prisma.user.count({ where: { organization_id, status: { in: ['active', 'invited'] }, is_provider: true } });
-export const countActiveBranches = (organization_id: string) => prisma.branch.count({ where: { organization_id, status: 'active' } });
+export const countActiveUsers = (organization_id: string, db: Reader = prisma) => db.user.count({ where: { organization_id, status: { in: ['active', 'invited'] } } });
+export const countActiveProviders = (organization_id: string, db: Reader = prisma) =>
+  db.user.count({ where: { organization_id, status: { in: ['active', 'invited'] }, is_provider: true } });
+export const countActiveBranches = (organization_id: string, db: Reader = prisma) => db.branch.count({ where: { organization_id, status: 'active' } });
 
-/** Messages created in [from, to) that were written (a skipped one never left the clinic and is not counted). */
-export const countMessages = (organization_id: string, from: Date, to: Date) =>
-  prisma.message.count({ where: { branch: { organization_id }, status: { not: 'skipped' }, created_at: { gte: from, lt: to } } });
+/**
+ * Messages created in [from, to) that were written. A skipped one never left the clinic and is not counted - nor is one that failed because the
+ * number or address on file is unusable (audit T2-5, `message.fail.invalid_recipient` = `FAIL.invalid_recipient`): no provider was ever called.
+ */
+export const countMessages = (organization_id: string, from: Date, to: Date, db: Reader = prisma) =>
+  db.message.count({
+    where: {
+      branch: { organization_id },
+      status: { not: 'skipped' },
+      NOT: { status: 'failed', error_message: 'message.fail.invalid_recipient' },
+      created_at: { gte: from, lt: to },
+    },
+  });
 
 /** Stored bytes: documents (archived ones too — the file is still stored) plus the images (logo, staff photos, patient photos). */
-export const sumStorageBytes = async (organization_id: string): Promise<number> => {
+export const sumStorageBytes = async (organization_id: string, db: Reader = prisma): Promise<number> => {
   const [documents, logo, avatars, photos] = await Promise.all([
-    prisma.document.aggregate({ where: { branch: { organization_id } }, _sum: { file_size: true } }),
-    prisma.organization.findUnique({ where: { id: organization_id }, select: { logo_bytes: true } }),
-    prisma.user.aggregate({ where: { organization_id }, _sum: { avatar_bytes: true } }),
-    prisma.patient.aggregate({ where: { branch: { organization_id } }, _sum: { photo_bytes: true } }),
+    db.document.aggregate({ where: { branch: { organization_id } }, _sum: { file_size: true } }),
+    db.organization.findUnique({ where: { id: organization_id }, select: { logo_bytes: true } }),
+    db.user.aggregate({ where: { organization_id }, _sum: { avatar_bytes: true } }),
+    db.patient.aggregate({ where: { branch: { organization_id } }, _sum: { photo_bytes: true } }),
   ]);
   return Number(documents._sum.file_size ?? 0) + (logo?.logo_bytes ?? 0) + Number(avatars._sum.avatar_bytes ?? 0) + Number(photos._sum.photo_bytes ?? 0);
 };
@@ -88,15 +106,16 @@ export const findOwners = (organization_id: string) =>
 /**
  * Runs `fn` while holding a transaction-scoped advisory lock per kind (sorted, so two guards never wait on each other in
  * opposite order). `fn` commits its own writes before the lock transaction ends, so the next guard — in this process or
- * another — recounts after them.
+ * another — recounts after them. `fn` gets the lock transaction's client for the guard's own reads (see `Reader`); the creating write it
+ * runs goes through its own client and connection, as before.
  */
-export const withLocks = <T>(organization_id: string, kinds: readonly string[], fn: () => Promise<T>): Promise<T> =>
+export const withLocks = <T>(organization_id: string, kinds: readonly string[], fn: (tx: Reader) => Promise<T>): Promise<T> =>
   prisma.$transaction(
     async (tx) => {
       for (const kind of [...kinds].sort()) {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${organization_id}:${kind}`}, 0))`;
       }
-      return fn();
+      return fn(tx);
     },
     { timeout: 30_000, maxWait: 30_000 }
   );

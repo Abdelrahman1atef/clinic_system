@@ -22,6 +22,9 @@
     "seed": "tsx scripts/seed.ts",
     "seed:report-demo": "tsx scripts/seed-report-demo.ts",
     "clear-data": "tsx scripts/clear-patient-records.ts",
+    "openapi": "tsx scripts/openapi.ts",
+    "openapi:check": "tsx scripts/openapi.ts --check",
+    "load-test": "tsx scripts/load-test.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {
@@ -37,6 +40,7 @@
     "@prisma/client": "^5.22.0",
     "@sentry/node": "^8.47.0",
     "@simplewebauthn/server": "14.0.3",
+    "@xmldom/xmldom": "0.9.12",
     "bcryptjs": "^3.0.3",
     "bullmq": "^6.3.8",
     "cors": "^2.8.6",
@@ -49,10 +53,12 @@
     "i18next-http-middleware": "^3.9.9",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
+    "jsrsasign": "11.1.5",
     "multer": "^2.5.0",
     "nodemailer": "^10.2.1",
     "prisma": "^5.22.0",
-    "winston": "^3.19.0"
+    "winston": "^3.19.0",
+    "xml-crypto": "6.4.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -60,6 +66,7 @@
     "@types/express": "^5.0.6",
     "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/jsrsasign": "^10.5.15",
     "@types/multer": "^2.2.0",
     "@types/node": "^26.6.2",
     "@types/nodemailer": "^8.0.2",

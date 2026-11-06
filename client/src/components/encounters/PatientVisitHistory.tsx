@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { History, ImagePlus } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
+import { VisitSummaryLine } from './VisitSummaryLine';
 import { usePermissions } from '../../hooks/usePermissions';
 import { hubPath } from '../patients/hub/hubTabs';
 import { DocumentUploadDialog } from '../documents/DocumentUploadDialog';
@@ -11,6 +12,8 @@ import { ACCEPT } from '../documents/documents';
 import { Badge, Button, Card, EmptyState, FileTrigger, Skeleton, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { EditedMark } from './EditedMark';
+import { DocumentsMenu } from '../visit-documents/DocumentsMenu';
+import { VisitDocumentDialogs, type VisitDocumentTarget } from '../visit-documents/VisitDocumentDialogs';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 /** Owner 2026-10-23: every visit, a page at a time (the 037 fold to two rows is gone — the list is its own section now). */
@@ -22,9 +25,23 @@ const currentFirst = (rows: encountersApi.EncounterListItem[], currentId: string
   ...rows.filter((row) => row.id !== currentId),
 ];
 
+/** The saved values of the visit on screen: its row follows them (the list is fetched once, so without this the row stays as it was when the page opened). */
+export interface LiveVisit {
+  chief_complaint: string | null;
+  status: encountersApi.EncounterStatus;
+  /** Live findings and services not cancelled - what the step bar counts. */
+  diagnoses: number;
+  procedures: number;
+}
+
 export interface PatientVisitHistoryProps {
   patientId: string;
   currentId: string;
+  /**
+   * Clinic tester note 2026-11-05: the visit's own row showed no complaint and 0 findings and services while the step bar showed 1 and 2 - the list is fetched
+   * when the patient changes only. The page passes the visit's saved values (already in its state: no extra request, none per keystroke) and the row uses them.
+   */
+  live?: LiveVisit;
   /** Presets the upload dialog's *Pick on chart* dentition. */
   patientDateOfBirth?: string | null;
   onCount?: (count: number) => void;
@@ -38,7 +55,7 @@ export interface PatientVisitHistoryProps {
  * "No earlier visits"); `onCount` reports every row the reader may see. A Documents Upload holder files a photo or an X-ray to
  * any visit that is not cancelled from its row (§16), without leaving the visit on screen.
  */
-export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
+export function PatientVisitHistory({ patientId, currentId, live, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { bump } = useDocumentsRefresh();
@@ -47,6 +64,8 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [upload, setUpload] = useState<{ encounterId: string; files: File[] } | null>(null);
+  // v1.63.14 (MVP §29 VD12): the *Documents* menu of a row opens that visit's document dialog.
+  const [documentTarget, setDocumentTarget] = useState<VisitDocumentTarget | null>(null);
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const canUpload = can('documents', 'upload');
 
@@ -55,7 +74,7 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
     setRows(null);
     setFailed(false);
     encountersApi
-      .list({ patient_id: patientId, take: PAGE })
+      .list({ patient_id: patientId, take: PAGE, summary: true })
       .then((res) => {
         if (cancelled) return;
         setRows(res.items);
@@ -77,7 +96,7 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
     if (!rows) return;
     setLoadingMore(true);
     try {
-      const res = await encountersApi.list({ patient_id: patientId, skip: rows.length, take: PAGE });
+      const res = await encountersApi.list({ patient_id: patientId, skip: rows.length, take: PAGE, summary: true });
       setRows([...rows, ...res.items.filter((item) => !rows.some((row) => row.id === item.id))]);
       setTotal(res.total);
     } catch {
@@ -87,7 +106,12 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
     }
   }, [rows, patientId]);
 
-  const items = rows ? currentFirst(rows, currentId) : null;
+  // This visit's row reads the page's saved values; every other row is as the server listed it.
+  const withLive = (row: encountersApi.EncounterListItem): encountersApi.EncounterListItem =>
+    live && row.id === currentId
+      ? { ...row, chief_complaint: live.chief_complaint, status: live.status, counts: { diagnoses: live.diagnoses, procedures: live.procedures } }
+      : row;
+  const items = rows ? currentFirst(rows, currentId).map(withLive) : null;
 
   return (
     <Card
@@ -115,11 +139,19 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
                   <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
                   {item.id === currentId && <Badge variant="info">{t('encounter.history.this_visit')}</Badge>}
                   <span className="font-medium">{`${item.provider.first_name} ${item.provider.last_name}`}</span>
-                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint ?? t('encounter.history.no_complaint')}</span>
+                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint?.trim() ? item.chief_complaint : t('encounter.history.no_complaint')}</span>
                   <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
                   <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
-                  <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} />
+                  <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} reason={(item as { reopen_reason?: string | null }).reopen_reason} />
+                  {/* this visit's own summary is the page itself (and its saved values change under it), so the line is for the other visits */}
+                  {item.id !== currentId && <VisitSummaryLine summary={item.summary} className="basis-full text-sm" />}
                 </Link>
+                <DocumentsMenu
+                  iconOnly
+                  variant="ghost"
+                  ariaLabel={t('visitDocuments.menu.for_visit', { number: item.encounter_number })}
+                  onChoose={(kind) => setDocumentTarget({ kind, encounterId: item.id, patientId, providerId: item.provider.id })}
+                />
                 {canUpload && item.status !== 'cancelled' && (
                   <FileTrigger
                     name={`visit-upload-${item.id}`}
@@ -142,6 +174,8 @@ export function PatientVisitHistory({ patientId, currentId, patientDateOfBirth, 
           )}
         </>
       )}
+
+      <VisitDocumentDialogs target={documentTarget} onClose={() => setDocumentTarget(null)} />
 
       {upload && (
         <DocumentUploadDialog

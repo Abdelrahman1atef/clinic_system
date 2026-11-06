@@ -49,7 +49,8 @@ describe('billing: patient balance', () => {
     await issue(p.id, 200); // 230.00
     await post(ctx.accountant.token, 'invoices', { patient_id: p.id, items: [{ description: 'Draft only', unit_price: 999 }] });
     const c = await issue(p.id, 50);
-    await post(ctx.accountant.token, `invoices/${c}/cancel`, { reason: 'Mistake' });
+    // Audit FIN-14 (D2): an issued invoice is no longer cancelled through the API - an older cancelled one is set directly.
+    await prisma.invoice.update({ where: { id: c }, data: { status: 'cancelled', cancelled_at: new Date(), cancellation_reason: 'Mistake' } });
     await post(ctx.accountant.token, `invoices/${a}/payments`, { amount: '15.00', payment_method: 'cash' });
 
     const balance = (await get(ctx.accountant.token, `patients/${p.id}/balance`)).body.data as Balance;

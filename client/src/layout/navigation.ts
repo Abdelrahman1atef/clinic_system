@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, FileText, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Scale, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -60,8 +60,14 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'] },
       // 022 US9: the day's cash — Payments Read at full scope (050).
       { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'], fullScope: true },
+      // v1.63.13 (§12 rule 47): the cash counts - Cash Counts Read at full scope (Owner, Admin, Accountant); a Doctor / Assistant / Receptionist reads their own on *My collections*.
+      { to: '/billing/cash-counts', labelKey: 'nav.cash_counts', icon: Scale, permissions: ['cash_counts:read'], fullScope: true },
       // 022 US10: provider income — 050: Income Read (a doctor reads their own, the accounts desk anyone's; never the Receptionist).
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
+      // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
+      { to: '/billing/approvals', labelKey: 'nav.pending_approvals', icon: ShieldCheck, permissions: ['additional_costs:approve'] },
+      // v1.63.8 (§12 rule 44): the return requests waiting for a credit note - Invoices Update (Owner, Admin, Accountant).
+      { to: '/billing/returns', labelKey: 'nav.return_requests', icon: Undo2, permissions: ['invoices:update'] },
     ],
   },
   {
@@ -93,6 +99,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/drugs', labelKey: 'nav.drug_catalog', icon: Pill, permissions: ['drug_catalog:write'] },
       // 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
       { to: '/admin/prescription-sets', labelKey: 'nav.prescription_sets', icon: Layers, permissions: ['drug_catalog:write'] },
+      // v1.63.14 (MVP §29 VD7): the wording of the medical report and the review notice - Visit Documents Wording (Owner, Admin).
+      { to: '/admin/document-wording', labelKey: 'nav.document_wording', icon: FileText, permissions: ['visit_documents:wording'] },
       // 028 (FR-022): the plan, its modules and limits — Plan Read (Owner, Admin).
       { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'] },
       // 032 (MVP v1.27 §25 part 3): the subscription — plan, payment, card and invoices — Subscription Read (Owner).
@@ -104,6 +112,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/clinic-data', labelKey: 'nav.clinic_data', icon: Archive, permissions: ['tenant_data:export'] },
       { to: '/admin/data-requests', labelKey: 'nav.data_requests', icon: FileLock2, permissions: ['data_requests:read'] },
       { to: '/admin/address', labelKey: 'nav.address_domains', icon: Globe, permissions: ['domains:read'] },
+      // 063 (MVP v1.63 §12 rule 43): the clinic's ZATCA e-invoicing - E-invoicing Read (Owner, Admin, Accountant).
+      { to: '/admin/einvoicing', labelKey: 'nav.einvoicing', icon: FileCheck2, permissions: ['einvoicing:read'] },
       { to: '/admin/audit-logs', labelKey: 'common.audit_log', icon: History, permissions: ['audit_logs:read'] },
       // 021 US14 (clinical_exchange): cohort export — Owner/Admin only.
       { to: '/admin/clinical-export', labelKey: 'nav.clinical_export', icon: Download, permissions: ['clinical_data:export_cohort'] },

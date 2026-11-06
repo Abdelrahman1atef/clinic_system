@@ -45,6 +45,9 @@ export interface EncounterPatient {
 }
 
 export interface Diagnosis {
+  updated_at?: string;
+  /** Audit C4-18: who recorded it (null on a record from before the author was kept). */
+  recorder?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   id: string;
   encounter_id: string;
   patient_id: string;
@@ -90,6 +93,7 @@ export interface EarlierDiagnosis {
 }
 
 export interface Procedure {
+  updated_at?: string;
   id: string;
   encounter_id: string;
   patient_id: string;
@@ -109,6 +113,9 @@ export interface Procedure {
   /** 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — absent on answers from before 051. */
   diagnosis_id?: string | null;
   diagnosis?: LinkedDiagnosis | null;
+  /** 058 (MVP v1.58): the additional cost this emergency work belongs to - not billable until it is approved. */
+  additional_cost_request_id?: string | null;
+  additional_cost_request?: { id: string; status: string } | null;
   notes: string | null;
   performed_at: string;
   dental: {
@@ -139,8 +146,12 @@ export interface EncounterListItem {
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
   appointment: { id: string; appointment_number: string } | null;
   counts: { diagnoses: number; procedures: number };
+  /** v1.63.15 (MVP §9 rule 32): with `summary: true` - the live diagnosis names in the reader's language and a short excerpt of the notes (null unless the reader may read this visit's notes). */
+  summary?: { excerpt: string | null; diagnoses: string[] };
   /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion*. */
   reopened_at?: string | null;
+  /** Audit T2-4 (D21): why the visit was reopened. */
+  reopen_reason?: string | null;
   reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   created_at: string;
   updated_at: string;
@@ -148,6 +159,8 @@ export interface EncounterListItem {
 
 export interface EncounterDetail {
   id: string;
+  /** Audit CLN-04: the visit's version - a write names it as `expected_updated_at`. */
+  updated_at?: string;
   encounter_number: string;
   encounter_date: string;
   start_time: string;
@@ -156,6 +169,8 @@ export interface EncounterDetail {
   chief_complaint: string | null;
   clinical_notes: string | null;
   examination_notes: string | null;
+  /** 056: the open treatment plan this visit is a session of. */
+  treatment_plan_id?: string | null;
   follow_up_needed: boolean;
   follow_up_date: string | null;
   follow_up_notes: string | null;
@@ -169,6 +184,7 @@ export interface EncounterDetail {
   /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion* (its appointment stays Completed). */
   reopened_at?: string | null;
   reopened_by?: string | null;
+  reopen_reason?: string | null;
   reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
@@ -191,6 +207,9 @@ export interface EncounterDetail {
   billing_state?: VisitBillingState;
   /** 051 (MVP v1.49 §9 rule 26): the clinic requires a diagnosis on every new service (on the detail answer). */
   services_need_diagnosis?: boolean;
+  /** v1.63.10 (MVP §9 rule 31): the clinic requires the consultation record before any new service, and what this visit still lacks (on the detail answer). */
+  services_need_record?: boolean;
+  missing_for_services?: Array<'complaint' | 'signs_symptoms' | 'diagnosis'>;
   /** 051 (rule 26): an open visit's earlier diagnoses within the reader's scope (empty otherwise; on the detail answer). */
   earlier_diagnoses?: EarlierDiagnosis[];
 }
@@ -210,6 +229,8 @@ export interface ListQuery {
   to?: string;
   skip?: number;
   take?: number;
+  /** v1.63.15: add `summary` to each row. */
+  summary?: boolean;
 }
 
 export interface CreateInput {
@@ -223,6 +244,8 @@ export interface CreateInput {
 }
 
 export interface UpdateInput {
+  /** Audit CLN-04: the `updated_at` of the visit as it was read - a visit changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   chief_complaint?: string;
   clinical_notes?: string;
   examination_notes?: string;
@@ -233,6 +256,8 @@ export interface UpdateInput {
 }
 
 export interface DiagnosisInput {
+  /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   /** Required unless `catalog_item_id` is given (the server then copies code and names). */
   name?: string;
   code?: string;
@@ -252,6 +277,8 @@ export interface DiagnosisInput {
 }
 
 export interface ProcedureInput {
+  /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   service_id?: string;
   name?: string;
   description?: string;
@@ -293,6 +320,8 @@ export const update = async (id: string, input: UpdateInput): Promise<EncounterD
 
 /** 021 (MVP v1.16 §9 rule 20): only the follow-up — allowed on an in-progress and a completed visit. */
 export interface FollowUpInput {
+  /** Audit CLN-04: the `updated_at` of the visit as it was read - a visit changed since answers 409 (reload it). */
+  expected_updated_at?: string;
   follow_up_needed?: boolean;
   follow_up_date?: string | null;
   follow_up_notes?: string | null;
@@ -302,13 +331,25 @@ export const updateFollowUp = async (id: string, input: FollowUpInput): Promise<
   (await api.put<EncounterDetail>(`/encounters/${id}/follow-up`, input)).data;
 
 /** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* on an in-progress or completed visit. */
+/** 056 (MVP v1.56 §9): link the open visit to an open treatment plan of its patient (a session of it), or unlink with `null`. */
+export const setTreatmentPlan = async (id: string, treatment_plan_id: string | null): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/treatment-plan`, { treatment_plan_id })).data;
+
+/**
+ * Owner review 2026-10-31 (MVP v1.56 §9 rule 23): the doctor decides what a *pending classification* visit is - a session of an open
+ * plan of the patient, or a consultation (the follow-up rules then decide new or follow-up).
+ */
+export const classify = async (id: string, body: { as: 'treatment_session'; treatment_plan_id: string } | { as: 'consultation' }): Promise<EncounterDetail> =>
+  (await api.put<EncounterDetail>(`/encounters/${id}/classification`, body)).data;
+
 export const setCase = async (id: string, closed: boolean): Promise<EncounterDetail> => (await api.put<EncounterDetail>(`/encounters/${id}/case`, { closed })).data;
 
 export const complete = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/complete`, {})).data;
 
 export const cancel = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/cancel`, { reason })).data;
 
-export const reopen = async (id: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/reopen`, {})).data;
+/** Audit T2-4 (D21): a completed visit is reopened for a stated reason (3-300 characters), shown with *Edited after completion*. */
+export const reopen = async (id: string, reason: string): Promise<EncounterDetail> => (await api.post<EncounterDetail>(`/encounters/${id}/reopen`, { reason })).data;
 
 export const addDiagnosis = async (encounterId: string, input: DiagnosisInput): Promise<Diagnosis> =>
   (await api.post<Diagnosis>(`/encounters/${encounterId}/diagnoses`, input)).data;

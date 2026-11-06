@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { authenticate, AuthRequest } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -18,6 +18,8 @@ const holders = requirePermission('patients', 'import');
 
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
+router.use(holders);
+router.use(express.json({ limit: '8mb' }));
 router.get('/', holders, validateListImports, validate422, c.list);
 router.post(
   '/',

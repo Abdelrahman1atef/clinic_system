@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
 import { loadOrganizationContext, setContextActor, setContextBranchAccess, setContextSupportSession } from '../shared/request-context';
-import { revokedBefore } from '../modules/auth/auth.repository';
+import { hasIdle, revokedBefore, touchIdle } from '../modules/auth/auth.repository';
+import { CLINIC_AUDIENCE, CLINIC_ISSUER } from '../modules/auth/auth.constants';
 import { tenantRefusal } from './tenant-status.middleware';
 import { supportRefusal } from './support-session.middleware';
 import * as supportSessionService from '../modules/support-session/support-session.service';
@@ -22,6 +23,8 @@ export interface AuthUser {
   sid?: string;
   imp?: string;
   ro?: boolean;
+  /** SEC-05: the clinic session's id - every real request counts as activity on its idle marker. */
+  ses?: string;
 }
 
 /** 028: the live support session a request runs in (set by `authenticate` for a support token). */
@@ -55,7 +58,8 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
   const token = header.slice('Bearer '.length).trim();
   let user: AuthUser;
   try {
-    user = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as AuthUser;
+    // C2-13: a clinic token names its audience and issuer (a token minted without them, or for another realm, is refused).
+    user = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'], audience: CLINIC_AUDIENCE, issuer: CLINIC_ISSUER }) as AuthUser;
   } catch {
     return errorResponse(res, 401, 'errors.unauthorized');
   }
@@ -67,6 +71,13 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     const revokedAt = user.sid ? null : await revokedBefore(user.id);
     if (revokedAt !== null && (user.iat_ms === undefined || user.iat_ms < revokedAt)) {
       return errorResponse(res, 401, 'errors.session_revoked');
+    }
+    // SEC-05 (finish plan D1): a session idle for more than an hour is over. Only a request made within a minute of the person's own
+    // input (`X-User-Active: 1`) keeps it alive - the app's polls, bell and retries carry no such header, so a tab left open on
+    // the Today board still goes idle. A refresh is no activity either.
+    if (user.ses) {
+      const alive = req.headers['x-user-active'] === '1' ? await touchIdle(user.ses) : await hasIdle(user.ses);
+      if (!alive) return errorResponse(res, 401, 'errors.session_idle', { code: 'session_idle' });
     }
   } catch {
     return errorResponse(res, 503, 'errors.service_unavailable');

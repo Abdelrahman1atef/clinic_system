@@ -26,9 +26,22 @@ const SET_ORGANIZATION = (organizationId: string) =>
  */
 const transactionScope = new AsyncLocalStorage<true>();
 const reportedNested = new Set<string>();
+
+/**
+ * F1 (audit TEN-04, C1-07): under the test runner such a call from application code (`src/`) throws instead of warning, so a new one
+ * cannot slip in - every transaction in the code base keeps its queries on `tx`. `DB_NESTED_QUERY_LOG=<file>` switches that off and
+ * collects the call sites instead (the audit's full-suite run); `DB_NESTED_QUERY_STRICT=true` throws whatever the caller (the
+ * detector's own test). A call with no `src/` frame (a test's own query) is reported only.
+ */
+export const nestedQueryIsFatal = (caller: string, env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.DB_NESTED_QUERY_STRICT === 'true' || (env.NODE_ENV === 'test' && !env.DB_NESTED_QUERY_LOG && caller !== 'unknown');
+
 const reportNested = (model: string | undefined, operation: string) => {
   const caller = (new Error().stack ?? '').split('\n').find((line) => /[\\/]src[\\/]/.test(line) && !/[\\/]config[\\/]db\./.test(line))?.trim() ?? 'unknown';
   const key = `${model ?? 'raw'}.${operation} ${caller}`;
+  if (nestedQueryIsFatal(caller)) {
+    throw new Error(`AUD-14: ${model ?? 'raw'}.${operation} ran on a second connection inside a transaction (${caller}) - use the transaction client`);
+  }
   if (reportedNested.has(key)) return;
   reportedNested.add(key);
   logger.warn('Query on a second connection inside a transaction', { model: model ?? null, operation, caller });
@@ -156,11 +169,16 @@ export default prisma;
 export const assertApplicationRoleIsSafe = async (
   report: { production: boolean; warn: (message: string) => void }
 ): Promise<void> => {
-  const rows = await basePrisma.$queryRaw<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }[]>`
-    SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
+  // D3 P1: the cross-organisation roles bypass the policies through membership of `clinic_rls_bypass` (a permissive policy per table), so
+  // the application role must be neither a superuser, nor BYPASSRLS, nor a member of that group - directly or inherited.
+  const rows = await basePrisma.$queryRaw<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean; bypass_member: boolean }[]>`
+    SELECT rolname, rolsuper, rolbypassrls,
+           (EXISTS (SELECT 1 FROM pg_roles g WHERE g.rolname = 'clinic_rls_bypass') AND pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER')) AS bypass_member
+    FROM pg_roles WHERE rolname = current_user`;
   const role = rows[0];
-  if (role && !role.rolsuper && !role.rolbypassrls) return;
-  const message = `The application database role "${role?.rolname ?? 'unknown'}" bypasses row-level security (superuser or BYPASSRLS) — connect as clinic_app (npm run db:roles)`;
+  if (role && !role.rolsuper && !role.rolbypassrls && !role.bypass_member) return;
+  const how = role?.rolsuper || role?.rolbypassrls ? 'bypasses row-level security (superuser or BYPASSRLS)' : 'is a member of clinic_rls_bypass';
+  const message = `The application database role "${role?.rolname ?? 'unknown'}" ${how} — connect as clinic_app (npm run db:roles)`;
   if (report.production) throw new Error(message);
   report.warn(message);
 };

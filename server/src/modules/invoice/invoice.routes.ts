@@ -2,14 +2,14 @@ import { Router } from 'express';
 import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
-  sendVisitBill, visitBilling, waiveVisit,
+  sendVisitBill, visitBilling, waiveVisit, creditAndReissue, requestReturn, getStatement, listReturns, listMyReturns, approveReturn, declineReturn, withdrawReturn,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
-  validateSendBill, validateWaiveVisit,
+  validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateStatement, validateListReturns, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission } from '../../middleware/role.middleware';
+import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 
 /** The contract names 422 for field errors. */
@@ -32,6 +32,8 @@ router.post('/:id/issue', requirePermission('invoices', 'create'), validateInvoi
 router.post('/:id/cancel', requirePermission('invoices', 'update'), validateCancelInvoice, validate422, cancelInvoice);
 router.get('/:id/credit-notes', requirePermission('invoices', 'read'), validateInvoiceId, validate422, listCreditNotes);
 router.post('/:id/credit-notes', requirePermission('invoices', 'update'), validateCreateCreditNote, validate422, createCreditNote);
+// 063: credit what remains and make a new draft with the same lines (the way out of a wrong or ZATCA-refused invoice).
+router.post('/:id/credit-and-reissue', requirePermissions(['invoices', 'update'], ['invoices', 'create']), validateCreditAndReissue, validate422, creditAndReissue);
 
 /** Mounted at /api/v1/invoice-items: a draft's lines (Invoices Create, as above). */
 export const invoiceItemRoutes = Router({ caseSensitive: true });
@@ -94,6 +96,8 @@ patientBillingRoutes.get('/balance', authenticate, requirePermission('invoices',
 patientBillingRoutes.get('/outstanding', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientOutstanding);
 // 022 review (contracts/ui.md *Hub tab billing*): the credit notes of the patient's invoices.
 patientBillingRoutes.get('/credit-notes', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientCreditNotes);
+// v1.63.11 (MVP §12 rule 45): the account statement by doctor - Invoices Read; a doctor's summary scope gets their own tables only.
+patientBillingRoutes.get('/statement', authenticate, requirePermission('invoices', 'read'), validateStatement, validate422, getStatement);
 
 /**
  * Mounted at /api/v1/treatment-plans/:id/invoices, before the treatment-plan router (as the intake routes are): invoicing a plan
@@ -103,5 +107,25 @@ export const planInvoiceRoutes = Router({ mergeParams: true, caseSensitive: true
 planInvoiceRoutes.use(authenticate);
 planInvoiceRoutes.get('/', requirePermission('invoices', 'read'), validatePlanInvoices, validate422, getPlanInvoices);
 planInvoiceRoutes.post('/', requirePermission('invoices', 'create'), validatePlanInvoice, validate422, createPlanInvoice);
+
+/**
+ * v1.63.8 (spec §12 rule 44): the return request. Mounted at /api/v1/procedures/:procedureId/return-requests before the procedure router: asking for a billed service to be
+ * taken back (Invoices Request return - `own` = the visits the user provides).
+ */
+export const procedureReturnRoutes = Router({ mergeParams: true, caseSensitive: true });
+procedureReturnRoutes.use(authenticate);
+procedureReturnRoutes.post('/', requirePermission('invoices', 'request_return'), validateRequestReturn, validate422, requestReturn);
+
+/**
+ * Mounted at /api/v1/return-requests: the approver's queue and decision (Invoices Update - the grant that already issues credit notes) and the requester's own list and
+ * withdrawal (Invoices Request return).
+ */
+export const returnRequestRoutes = Router({ caseSensitive: true });
+returnRequestRoutes.use(authenticate);
+returnRequestRoutes.get('/', requirePermission('invoices', 'update'), validateListReturns, validate422, listReturns);
+returnRequestRoutes.get('/mine', requirePermission('invoices', 'request_return'), validateListReturns, validate422, listMyReturns);
+returnRequestRoutes.post('/:id/approve', requirePermission('invoices', 'update'), validateApproveReturn, validate422, approveReturn);
+returnRequestRoutes.post('/:id/decline', requirePermission('invoices', 'update'), validateDeclineReturn, validate422, declineReturn);
+returnRequestRoutes.post('/:id/withdraw', requirePermission('invoices', 'request_return'), validateWithdrawReturn, validate422, withdrawReturn);
 
 export default router;

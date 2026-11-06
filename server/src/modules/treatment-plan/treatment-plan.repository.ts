@@ -102,6 +102,9 @@ export const findProcedureForLink = (id: string, organization_id: string) =>
 export const updateProcedureLink = (tx: Tx, id: string, data: { planned_procedure_id: string; treatment_plan_id: string }) =>
   tx.procedure.update({ where: { id }, data });
 
+/** v1.63.8 (spec §12 rule 44): the state billing's guard needs before a procedure is relinked to a plan item (the second writer of a procedure's plan link). */
+export const findProcedureForGuard = (tx: Tx, id: string) => tx.procedure.findUnique({ where: { id }, select: { id: true, planned_procedure_id: true, status: true } });
+
 /** 011 US4 (T046) — light projection for the patient timeline (no phases/items). */
 export const findPlansForTimeline = (patient_id: string, organization_id: string, page: TimelinePage) =>
   prisma.treatmentPlan.findMany({
@@ -303,6 +306,12 @@ export const withPlanLock = <T>(planId: string, fn: (tx: Tx) => Promise<T>): Pro
     await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${planId}::uuid FOR UPDATE`;
     return fn(tx);
   });
+
+/**
+ * Audit C4-25: the plan's status and version read again INSIDE the lock (`withPlanLock` holds the row), so a transition checked on a read made
+ * before the lock cannot pass on a status another request has moved since (accept against cancel, two clicks, two tabs).
+ */
+export const lockedPlanState = (tx: Tx, id: string) => tx.treatmentPlan.findUniqueOrThrow({ where: { id }, select: { status: true, updated_at: true } });
 
 /** 011 US6 (T059) — locks and loads the amended original for closure, inside the acceptance's transaction. */
 export const lockPlanForClose = async (tx: Tx, id: string) => {

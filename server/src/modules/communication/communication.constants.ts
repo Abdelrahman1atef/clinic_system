@@ -96,5 +96,5 @@ export const DEDUP_PREFIX: Readonly<Record<MessageTrigger, string>> = {
   follow_up_due: 'fu',
 };
 
-/** `conf:<appointment>`, `r24:<patient>:<appointment date>`, `inv:<patient>:<issue date>`, `od:<patient>:<today>`, … */
+/** `conf:<appointment>`, `r24:<patient>:<appointment date>:<earliest start that day>` (E1/D19: a move to another time gets its own reminder), `inv:<patient>:<issue date>`, `od:<patient>:<today>`, … */
 export const dedupKey = (trigger: MessageTrigger, ...parts: string[]) => [DEDUP_PREFIX[trigger], ...parts].join(':');

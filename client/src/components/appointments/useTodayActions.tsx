@@ -15,11 +15,12 @@ import { useAuth } from '../../context/AuthContext';
 import { holdBoard } from './boardHold';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
-import { Button, Modal, useToast, type BadgeVariant } from '../ui';
+import { Button, Modal, Textarea, useToast, type BadgeVariant } from '../ui';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
 import { INVOICE_STATUS_VARIANT, invoicePath } from '../billing/status';
 import { billingChip } from '../billing/visitBilling';
+import { followUpChipOf } from './FollowUpBasisNote';
 import { cardPatientName } from './todayGroups';
 import { checkedInMessageKey } from './checkIn';
 import { EarlyActionConfirm } from './EarlyActionConfirm';
@@ -50,6 +51,8 @@ export interface TodayAction {
 export interface TodayChip {
   label: string;
   variant: BadgeVariant;
+  /** 054: the reason behind it (a tooltip). */
+  title?: string;
 }
 
 export interface TodayActionsOptions {
@@ -99,6 +102,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [confirmClose, setConfirmClose] = useState(false);
   // 059 (MVP §9 rule 25): *Reopen visit* from a *Closed visits* row waits for the same confirmation as the visit page.
   const [confirmReopen, setConfirmReopen] = useState(false);
+  // Audit T2-4 (D21): the reason a completed visit is reopened (3-300 characters).
+  const [reopenReason, setReopenReason] = useState('');
   // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
 
@@ -286,7 +291,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const reopenVisit = () =>
     act('reopen_visit', async () => {
       if (!encounter) return;
-      await encountersApi.reopen(encounter.id);
+      await encountersApi.reopen(encounter.id, reopenReason.trim());
+      setReopenReason('');
       toast.show({ variant: 'success', message: t('today.visit_reopened', { name }) });
       onChanged();
     });
@@ -398,6 +404,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
               <Button variant="secondary" onClick={() => setConfirmReopen(false)}>{t('common.cancel')}</Button>
               <Button
                 isLoading={busy === 'reopen_visit'}
+                disabled={reopenReason.trim().length < 3 || reopenReason.trim().length > 300}
                 onClick={() => {
                   setConfirmReopen(false);
                   void reopenVisit();
@@ -408,7 +415,17 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
             </>
           }
         >
-          <p className="text-md text-text">{t('encounter.reopen_confirm')}</p>
+          <p className="mb-ds-3 text-md text-text">{t('encounter.reopen_confirm')}</p>
+          <Textarea
+            name="reopen_reason"
+            required
+            label={t('encounter.reopen_reason')}
+            hint={t('encounter.reopen_reason_hint')}
+            maxLength={300}
+            value={reopenReason}
+            onChange={(e) => setReopenReason(e.target.value)}
+            rows={2}
+          />
         </Modal>
       )}
       {/* 039: the board reloads when the dialog closes (not on save) — a paid patient's card moves to *Waiting*, which would unmount
@@ -473,6 +490,22 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       checkIn: checkInChip,
       // 049: why the card offers no *Check in* (for who cannot set the fee: ask an owner or admin).
       feeMissing: feeMissing ? ({ label: t('setup.fee_not_set_chip'), variant: 'warning' } satisfies TodayChip) : null,
+      // 063 (FR-032): the desk is told before the payment that the patient's file needs a national ID for the e-invoice.
+      einvoiceBlocker:
+        (card.einvoice_blockers ?? []).includes('buyer_id_missing') && !['completed', 'cancelled', 'no_show'].includes(status)
+          ? ({ label: t('einvoicing.blockers.buyer_id_chip'), variant: 'warning', title: t('einvoicing.blockers.buyer_id_missing') } satisfies TodayChip)
+          : null,
+      // 056 (MVP v1.56 FR-006): *Session 2/3* on a card that is a session of an open treatment plan (the plan number in its title).
+      session:
+        card.plan_session && card.plan_session.number !== null
+          ? ({
+              label: card.plan_session.of === null ? t('treatmentSessions.chip_plain', { number: card.plan_session.number }) : t('treatmentSessions.chip', { number: card.plan_session.number, total: card.plan_session.of }),
+              variant: 'info',
+              title: card.plan_session.plan_number,
+            } satisfies TodayChip)
+          : null,
+      // 054 (MVP v1.54 FR-011): *Follow-up 1/2* or *New consultation*, the reason in its title.
+      followUp: followUpChipOf(card.visit_category, card.follow_up_basis, t, i18n.language === 'ar'),
       // 053 phase 1b (RX16): *Prescription ready* (how many when several).
       prescription: showRxPrint ? ({ label: t('today.prescription_ready', { count: readyRx.length }), variant: 'success' } satisfies TodayChip) : null,
     },
