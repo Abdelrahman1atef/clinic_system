@@ -39,6 +39,7 @@ import invoiceRoutes, {
 } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
+import cashCountRoutes, { cashPositionRoutes } from './modules/cash-count/cash-count.routes';
 import reportRoutes from './modules/report/report.routes';
 import additionalCostRoutes, { planAdditionalCostRoutes } from './modules/additional-cost/additional-cost.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
@@ -269,6 +270,9 @@ app.use('/api/v1/follow-ups', followUpRoutes);
 app.use('/api/v1/insurance-companies/:id/receivables', companyReceivableRoutes);
 app.use('/api/v1/insurance-companies', insuranceCompanyRoutes);
 app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
+// v1.63.13 (MVP §12 rule 47): the cash count; its position read sits under /billing, before the billing router.
+app.use('/api/v1/billing/cash-position', cashPositionRoutes);
+app.use('/api/v1/cash-counts', cashCountRoutes);
 app.use('/api/v1/billing', billingRoutes);
 // 025 (MVP v1.20 §15 *Reporting Amendment*): the dashboard figures and the reports (Reports Read, narrowed by scope).
 app.use('/api/v1/reports', reportRoutes);

@@ -481,6 +481,9 @@
     "additional_cost_consent_recorded": "Patient consent recorded",
     "additional_cost_decided": "Decision recorded",
     "additional_cost_withdrawn": "Request withdrawn",
+    "cash_count_recorded": "Cash count recorded",
+    "cash_count_reviewed": "Review recorded",
+    "cash_count_voided": "Cash count voided",
     "bill_unchanged": "The bill is already issued and nothing new was added",
     "bill_withdrawn": "Nothing is left to bill: the sent bill was withdrawn",
     "message_template_saved": "Template saved",
@@ -1928,5 +1931,14 @@
   "procedure": {
     "billed_locked": "This service is on invoice {{number}}, which has been issued, so it cannot be changed or cancelled. Request a return instead: a credit note takes the line back.",
     "credited_no_revive": "This service was taken back by a credit note on invoice {{number}}, so it cannot be restored. Enter the corrected work as a new service."
+  },
+  "cash_count": {
+    "not_found": "Cash count not found",
+    "voided": "This cash count was voided",
+    "not_reviewable": "Only a count with a shortage or a surplus can be reviewed",
+    "already_reviewed": "This difference was already reviewed",
+    "reviewer_conflict": "The cashier and the person who counted cannot review this count",
+    "not_latest": "Only the latest count of this cashier in this branch can be voided",
+    "handed_over_exceeds": "The handed-over amount cannot be more than the counted amount"
   }
 }
