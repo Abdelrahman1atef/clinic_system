@@ -12,6 +12,7 @@ export const styles = StyleSheet.create({
   row: { flexDirection: 'row' as const },
   title: { fontSize: 16, fontWeight: 700, marginBottom: 4 },
   subtitle: { fontSize: 11, color: '#555555' },
+  patientNumber: { marginHorizontal: 6 },
   section: { marginTop: 10 },
   sectionTitle: { fontSize: 12, fontWeight: 600, marginBottom: 4 },
   line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
@@ -157,7 +158,9 @@ export const ReportDocument = ({ title, patient, rtl, organization, notation, si
         {patient && (
           <View style={rtl ? styles.rowReverse : styles.row}>
             <Text style={styles.subtitle}>{patientName(patient, rtl)}</Text>
-            <Text style={styles.subtitle}>  —  {patient.patient_number}</Text>
+            {/* the space before the dash is a margin: react-pdf trims leading spaces of a flex item, which printed "…Shammari— P-0042" */}
+            {/* in Arabic the number Text sits left of the name and its paragraph runs left to right (it starts with a Latin letter), so the dash goes after the number to stay between the two */}
+            <Text style={[styles.subtitle, styles.patientNumber]}>{rtl ? `${patient.patient_number} —` : `— ${patient.patient_number}`}</Text>
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}

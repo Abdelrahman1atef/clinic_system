@@ -18,6 +18,7 @@ import { RefundDialog } from '../components/billing/RefundDialog';
 import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from '../components/billing/reportHeaders';
+import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
 import { INVOICE_STATUS_VARIANT, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
@@ -169,6 +170,9 @@ export default function Invoice() {
       t,
     });
   };
+  // v1.63.12 (MVP §12 rule 46): the 80 mm collection ticket of a payment or refund, a reprint marked as a copy.
+  const buildTicketPdf = (payment: invoicesApi.InvoicePayment) => () =>
+    buildPaymentTicketBlob({ paymentId: payment.id, copy: true, organization: user?.organization, rtl, language: i18n.language, t });
   const buildCreditNotePdf = (note: invoicesApi.InvoiceCreditNote) => async () => {
     const [{ buildCreditNoteReportBlob }, organization] = await Promise.all([
       import('../reports/CreditNoteReport'),
@@ -578,6 +582,18 @@ export default function Invoice() {
                           fileName={`${p.payment_number}.pdf`}
                           buildPdfBlob={buildReceiptPdf(p)}
                           onPrint={() => void printPdf(buildReceiptPdf(p)).catch(() => undefined)}
+                        />
+                      )}
+                      {can('payments', 'read') && (
+                        <ReportMenu
+                          label={t('payment.print_ticket')}
+                          kind="ticket"
+                          patientId={invoice.patient.id}
+                          subjectId={p.id}
+                          encounterId={invoice.encounter?.id ?? null}
+                          fileName={`${p.payment_number}-ticket.pdf`}
+                          buildPdfBlob={buildTicketPdf(p)}
+                          onPrint={() => void printPdf(buildTicketPdf(p)).catch(() => undefined)}
                         />
                       )}
                     </TableCell>

@@ -260,9 +260,13 @@ const ROUTES: GuardedRoute[] = [
   // 022 US5: what a patient owes — Invoices Read (it was Patients Read)
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/balance`, permission: 'invoices:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/outstanding`, permission: 'invoices:read' },
+  // v1.63.11 (§12 rule 45): the account statement by doctor - Invoices Read; a doctor's summary scope gets their own tables only.
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/statement`, permission: 'invoices:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/credit-notes`, permission: 'invoices:read' },
   // 022 US3: payments — the probe invoice is a draft, so an allowed role is refused by state (409), never by grant (403)
   { method: 'get', path: () => '/api/v1/payments', permission: 'payments:read' },
+  // v1.63.12 (§12 rule 46): the data of the 80 mm collection ticket of one payment - Payments Read.
+  { method: 'get', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/ticket`, permission: 'payments:read' },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/payments`, permission: 'payments:create', body: () => ({ amount: '1.00', payment_method: 'cash' }) },
   // 022 US6-US8: plan invoices (a draft plan answers 409 to an allowed role), refunds, credit notes (draft invoice: 409), insurer receivables and payments
   { method: 'get', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:read' },
