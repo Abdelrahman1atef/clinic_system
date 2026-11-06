@@ -1,5 +1,7 @@
 # Feature Specification: Export quality — every PDF, Excel, CSV and file the system produces is complete, correct and right in Arabic and English
 
+**Amended 2026-11-06 (MVP v1.63.16): read Amendment A at the end first - it re-verifies every row against master `00ab5b07`, adds the exports built since, and replaces the harness sketch. Where it differs from the text below, the amendment wins.**
+
 **Feature Branch**: `062-export-quality`
 
 **Created**: 2026-10-31
@@ -350,3 +352,129 @@ Shared blocks to reuse:
 - [Excel needs the UTF-8 BOM to read Arabic CSV](https://knowledge.broadcom.com/external/article/268555/dlp-incident-data-export-to-csv-displays.html)
 - [CSV with BOM](https://learningbox.online/en/2021/06/18/blog_csv-bom-utf8)
 - [W3C bidi isolation (`<bdi>`, LRI/RLI/FSI…PDI) for numbers and phone numbers in RTL text](https://www.w3.org/International/wiki/Html-bidi-isolation)
+
+---
+
+## Amendment A (2026-11-06, MVP spec note v1.63.16) - re-verified against master `00ab5b07`, with everything built since
+
+*Read this first. Where it differs from the text above, the amendment wins.* Method: four read-only checks of the code (money documents, clinical documents, data exports, downloads and harness feasibility), each row of Appendix A opened in its component, builder and entry point. Evidence is `file:line` on master `00ab5b07`.
+
+### A1. What is already done (verify only, never rebuild)
+
+| Item | State on master | Where |
+|---|---|---|
+| Invoice discounts, VAT per line (FIN-05) | built | `reports/InvoiceReport.tsx:38-39, 84-85` (24f308c2) |
+| Clinic e-invoice QR, VAT-by-rate block, seller/buyer blocks, test-document mark (063) | built | `reports/EInvoiceQr.tsx`, `einvoiceLines.ts`, `InvoiceReport.tsx:105`, `CreditNoteReport.tsx` |
+| Platform invoice currency | built (the invoice's own) | `PlatformInvoiceReport.tsx:34` |
+| Teeth on visit findings and procedures (CLN-06) | built | `pages/Encounter.tsx:829, 836` |
+| Planned work per tooth on the chart report | built | `components/dental/DentalChartSection.tsx:75-81` |
+| CSV tooth columns `tooth_fdi` / `tooth_universal` | built | `clinical-exchange.service.ts:123-126` |
+| Cohort export honours `kind` (F-004) | built | `clinical-exchange.service.ts:254-335` |
+| Pseudonymised label, date shift, per-file token (C4-20) | built | `clinical-exchange/anonymise.ts`, `ExportMenu.tsx:73` |
+| CSV `;` guard (C3-11), BOM, CRLF, `csvNumber` in report CSVs | built | `server/src/shared/csv.ts`, `report.csv.ts:44` |
+| Per-patient full record (CLN-11) | built as a `.tar.gz` (JSON per table, files, manifest, bilingual README) | `data-request.record.ts`, `DataRequests.tsx:325` |
+| Tenant archive: plain decimals, signed e-invoice XML | built | `tenant-export.repository.ts:53-63`, `tenant-export.builder.ts` |
+| `fileResponse` sends `filename` and `filename*` | built | `server/src/utils/response.ts:149-185` |
+| Stability report errors toasted, report event recorded | built (still download-only) | `pages/PerioExam.tsx:460-471` |
+| Visit documents: errors toasted, events recorded, no raw keys (test `noRawKeys.test.tsx`) | built | `components/visit-documents/*` |
+
+### A2. Facts in the text above that are no longer true
+
+1. Appendix A row 1: no discount line and no ZATCA QR are fixed; **teeth on invoice lines, ISO dates and mixed digits remain**.
+2. Row 3: a plain credit note still has **no issue date**; the e-invoice print already shows it (in KSA time, `dd/mm/yyyy, hh:mm:ss`).
+3. Row 4: the statement has a period line and the truncation note, but no "as of" date and no stated scope.
+4. Row 11: teeth are fixed; diagnoses still use `name` not `name_ar`, the price is raw, and there is no visit date or doctor.
+5. Row 10: the stability report is still download-only with no date, but it now toasts errors and records its event.
+6. Rows 15, 22 (tooth), 23, 29 and FR-032 / C4-20: built, see A1. The archive's negative decimals are still text: **still true** for FR-042.
+7. FR-005: the money flows already print through `printPdf`; `window.print()` of the app remains only at `DentalChartSection.tsx:449`, `pages/PerioExam.tsx:435` and `pages/Encounter.tsx:855`. `print:hidden` exists once (`NextStepsPanel.tsx:46`), no global print stylesheet.
+8. FR-050: `saveBlob` now revokes on the next task (`setTimeout 0`), which is not a real delay; `svgImage.downloadBlob`, `documents.downloadDocument`, `Perio3DView` and six admin sites (four page copies, `RecoveryCodes`, plus `AdditionalCostItem.tsx:69`, which never revokes) still revoke at once.
+9. The QR export, report events (photo consent, GLB), CORS `exposedHeaders`, the clinic audit-log export (FR-031), the treatment-plan PDF (FR-030) and the footer (FR-001) are **all still open**.
+
+### A3. Exports added since the spec was written (join Appendix A as rows 35-44)
+
+| # | Export | Format | Entry point | Known gaps |
+|---|---|---|---|---|
+| 35 | 80 mm collection ticket (rule 46) | PDF 80 mm | payment dialog, payment rows | raw ISO date/time; own `<Document>`, no footer (a ticket has its own short footer rule, A4) |
+| 36 | Cash-count hand-over slip (rule 47) | PDF | cash count dialog and detail | print only, no save, no report event; ISO counted-at |
+| 37 | Medical report (§29) | PDF A4 | Documents menu | no footer; numeric `dd/mm/yyyy` not long dates; no plain *Save PDF* |
+| 38 | Review notice (§29) | PDF A4 | Documents menu | print only; as 37 |
+| 39 | Detailed doctor's report (§29) | PDF A4 | Documents menu | print only; as 37 |
+| 40 | Clinic e-invoice signed XML (063) | XML | e-invoicing page | file name `invoice-<icv>.xml` only |
+| 41 | Patient record (CLN-11) | tar.gz | data requests | no human-readable form; harness checks manifest and README |
+| 42 | Tenant archive additions | tar.gz | clinic data | `einvoice/` XML, per-table CSV and JSON: harness checks the manifest counts |
+| 43 | Statement (rule 45) | PDF | billing tab, visit | no "as of" date, raw ISO |
+| 44 | Cash summary / collections slip report events | none | cash summary, my collections | no report event (not patient-scoped): new kinds |
+
+### A4. New and changed requirements
+
+- **FR-001 (changed)** The footer ("page x of y", clinic name, printed-on date and time, printing user) is built **once** in a shared page footer used by `ReportDocument`, `VisitDocumentPage`, the statement, and the cash and collections slips. `TicketReport` (80 mm) keeps one short line (clinic name, printed-on) with no page count, since a ticket is one page.
+- **FR-004 (changed)** Long localised dates everywhere, including the three visit documents (`dateText` instants as numeric `dd/mm/yyyy` become long dates), the invoice, receipt, statement, slips and ticket.
+- **FR-003 (confirmed)** One digit system per document; the visit documents' bodies are the doctor's or the clinic's own text and keep what they hold; the identifiers (document numbers, file numbers, phones, national IDs, tooth codes) keep Western digits in isolates.
+- **FR-006 (changed)** RTL is applied by three mechanisms today (`pageRtl` direction, `row-reverse` styles, `ordered()` cell reversal), and the ticket and slips use a fourth workaround because react-pdf ignores space-between under `direction: rtl`. The requirement: **one documented mechanism** in a shared helper, the workaround kept where react-pdf needs it, and the harness proves the visible order for every table.
+- **FR-010a** Invoice lines print the tooth in the clinic's notation (`toothLabelOf`).
+- **FR-011 (confirmed)** The receipt **reprint** shows the balance right after that payment; the cashier is printed. (`pages/Invoice.tsx:158-170` still passes the live balance.)
+- **FR-012 (changed)** A plain credit note prints its own issue date (the e-invoice print already does).
+- **FR-013 (changed)** The statement prints an "as of" date and one line naming its scope (all providers / the reader's own, period).
+- **FR-014 (confirmed)** `name_ar` in the Arabic cash summary and slips; the platform invoice uses the English comma in English (`PlatformInvoiceReport.tsx:23`).
+- **FR-020, FR-021, FR-023, FR-024, FR-025 (confirmed, unchanged)** Chart picture and per-tooth table of conditions, existing and planned work; perio graph, full readings with units and the comparison; stability through the shared menu with its date; the ℞ sign verified or replaced by "Rx", the prescription's event recorded before printing and its print wrapped in error handling (`IssuedCard.tsx:58`); the skin summary in one request.
+- **FR-022 (changed)** Visit summary: `name_ar` diagnoses, formatted prices, the visit date and the doctor (teeth are done).
+- **FR-030 (kept, scoped)** Treatment-plan PDF: phases, items, teeth, fees, and the agreed price (net / VAT / gross, 057) read from the stored agreement. **Display only: no billing rule, no new calculation.**
+- **FR-031 (kept, scoped)** Clinic audit-log export for `audit_logs:read` holders: CSV and XLSX of the same fields the list shows, the list's filters, at most 10 000 rows, audited as an `export` of `audit_log`, no text of any change beyond what the screen shows.
+- **FR-032 (changed)** Built (CLN-11). This feature adds it to the matrix and the harness (manifest, table JSON parse, bilingual README); no new format.
+- **FR-040, FR-041, FR-042 (kept)** `parts` sent from the page; CSV served as `text/csv; charset=utf-8`; file names carry the file number, the part and the date (the client now ignores the server's name). XLSX: translated headers, union of keys, joined arrays, typed numbers and dates, **right-to-left sheets in Arabic**; `csvNumber` also in the segment, revenue, platform and tenant-archive CSVs. **XLSX is written through one `buildXlsx` over `write-excel-file` 4.1.1 (the upgrade is another session's, landing first); the right-to-left flag is set by post-processing the sheet XML when the package has no option for it, so the requirement does not depend on the package.**
+- **FR-044 (kept)** QR automatic versioning and numbered codes ("1 of 3"); the test uses a 32-tooth payload.
+- **FR-050 (changed)** One `saveBlob` that revokes after the download has had time to start (not `setTimeout 0`); `svgImage.downloadBlob`, `documents.downloadDocument`, `Perio3DView`, the admin copies and `AdditionalCostItem`'s `window.open` are replaced; an architecture test refuses a new `revokeObjectURL` outside the helper and its image-source cleanups.
+- **FR-051 (kept)** Every export button catches errors and toasts with the reference (refused rows `PreviewTable.tsx:48-51`, the prescription, skin summary, photo consent).
+- **FR-052 (changed)** Report events for the photo consent (kind exists, never recorded), the GLB (new kind), and the cash summary, collections slip and cash-count slip (new kinds, not patient-scoped like `business_report`, permission as the screen's).
+- **FR-053 (kept)** `exposedHeaders: ['Content-Disposition']` in `corsPolicy()`; file names meaningful in both languages.
+- **FR-005 (changed)** Remove `window.print()` at the three sites; a `@media print` stylesheet hides the app shell as the fallback; an architecture test refuses `window.print` outside it.
+
+### A5. The harness (FR-060 to FR-062, replaces the sketch above)
+
+**Two layers, one command each.**
+
+**Layer A - node-side, no stack, no docker (fast; runs every export x {ar, en}).** `e2e/exports/` bundles the client's report builders with esbuild (`--packages=external`, `import.meta.env` defined) and builds each PDF from typed fixture JSON under node (react-pdf's own shaper, so the real Arabic ligatures are exercised - the jsdom limit that skips `arabic-shaping.test.tsx` does not apply). `pdfjs-dist` (legacy build, a **new dev dependency of `e2e/` only**) extracts text with positions; page images are rendered with pdf.js to a canvas in Playwright's Chromium. XLSX is unzipped with `jszip` (already installed) and the sheet XML read directly; CSV is parsed back.
+
+**Layer B - UI-driven, on the capture-style stack (`demo-clinic --showcase` plus the data below; needs docker for Postgres and Redis).** A dozen entry points are driven in the real built app: the download event's file name, the `Content-Disposition` the browser can read, the report-event POST body, the error toast on a forced failure, and SC-004 (every money figure on the invoice, receipt, credit note and statement PDFs equals the value the API returned for the same fixture).
+
+**What each PDF is checked for, beyond the page count** (each failure names the export, the language and the check):
+
+1. **Required fields** by value from the fixture (names in both languages, numbers, totals, dates, doctor, licence, document number).
+2. **Footer** on every page: "x of y" correct, clinic name, printed-on date and time in the reader's format, the printing user; the 80 mm ticket's short line.
+3. **Letterhead and own date** present; no empty placeholder when the clinic has no logo.
+4. **Direction and alignment** from item coordinates: the first Arabic line starts at the right margin, the first English line at the left.
+5. **Table column order** from the x position of the header cells, reversed in Arabic, and every body cell under its header.
+6. **Digits** consistent inside one document: Arabic-Indic or Western per rule FR-003, never mixed within a quantity, an amount or a date; identifiers Western.
+7. **Bidi isolates**: every identifier inside Arabic text is wrapped (U+2066..U+2069) and, after extraction, keeps its own order (`INV-2026-00042` reads in that order); mixed Arabic / English names do not reorder a neighbouring number.
+8. **Arabic shaping**: the fonts embedded include Cairo, no `.notdef` glyph, joined letters intact (replaces the skipped test); the ℞ sign renders or "Rx" is used.
+9. **No raw key and no `undefined` / `null` / `[object Object]` text** (generalises `noRawKeys.test.tsx` to every export).
+10. **Dates are long localised, never raw ISO** (a regex on the extracted text outside identifiers).
+11. **Page layout**: no page that holds only a block of a few lines when the document is meant to be one page (the visit documents), no orphaned heading at the foot of a page, long tables repeat their header row on each page.
+12. **Marks**: sample, CANCELLED, draft and test-document watermarks present exactly when their state says so, and not otherwise; the visit documents never carry a QR or a verification code, and the medical report always carries the fixed not-a-sick-leave line.
+13. **Page-1 snapshot** at 1x per export x language against `e2e/exports/__snapshots__/` with a pixel tolerance; a change shows as a diff in the report and a reviewer approves it.
+
+**XLSX**: sheet direction flag matches the language; headers are translated (none an internal key); no cell holds an array or `[object Object]`; amounts and dates are typed cells and round-trip; every column of every row present. **CSV**: BOM, CRLF, header order, equal column count on every row, a formula-looking text is guarded and a number is not, parses back to the same values, served as `text/csv; charset=utf-8`. **Archives** (patient record, tenant archive): the manifest's counts equal the files inside, every JSON parses, the README is bilingual. **Files**: the name carries the file number or document number and a date, is safe in both languages, and is never a UUID.
+
+**Reports.** `e2e/exports/report/index.html` with page images per export x language and the failing checks beside each; a snapshot approval command.
+
+**Starting state.** The harness lands before the fixes with a **known-gap list** (the rows of A2/A4 still open); the build fails on any failure not on the list, and each tranche removes its rows from the list, so a regression cannot hide behind an old gap.
+
+**Fixture data to add** to `demo-clinic --showcase` (or the harness's own seed): a prescription (issued), a cash count (baseline and one with a shortage), a medical report, a review notice's follow-up, a detailed report's attachments (two images, a PDF, a private file), a skin lesion with a photo and a consent, a patient with an Arabic name and a name with Latin characters, a three-decimal-currency clinic variant, a credit note, a statement with a long list (several pages).
+
+### A6. Delivery order (each tranche merges when green; Lane 2 display only, except where noted)
+
+1. **Plumbing**: one `saveBlob`, CORS `exposedHeaders`, file names, report events and their new kinds, `window.print` removal with the print stylesheet, the three architecture guards. Smallest risk, fixes the silent failures first.
+2. **Harness layer A with the known-gap list** (before the PDF fixes, so they are measured).
+3. **PDF shell**: shared footer, letterhead, long dates, the single RTL mechanism; money documents (A2 items 1-4, FR-010a to FR-014); the visit documents' dates and footer; the 80 mm ticket's short line.
+4. **Clinical documents**: chart, perio, stability, visit summary, prescription, skin and consent (FR-020 to FR-025), QR export.
+5. **Data exports**: CSV numbers and phones, by-service subtotal, patients "imported" table, `parts` and file names, XLSX through the one builder with RTL, **after the `write-excel-file` 4.1.1 upgrade lands**.
+6. **Missing exports**: treatment-plan PDF (FR-030, Lane 3 for the agreement figures: reads stored values only), clinic audit-log export (FR-031).
+7. **Harness layer B** and the report; the known-gap list must be empty at the end (SC-001).
+
+### A7. Open points for the planner (nothing decided silently)
+
+1. `pdfjs-dist` as a dev dependency of `e2e/` only.
+2. FR-031's row limit (10 000) and that the export carries no change text beyond what the screen shows.
+3. The digit rule for the visit documents' bodies (keep what the text holds).
+4. FR-030 touches the agreement figures (Lane 3): display of stored values only; say if you want it split off.
+5. Whether the report events for the cash summary and the slips (new kinds) are wanted, or the slips stay unaudited as business reports are not.
