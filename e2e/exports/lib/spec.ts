@@ -51,8 +51,8 @@ export interface ExportSpec {
   /** The expected page count, when it is part of the promise (a short document fits one page). */
   pages?: number;
   marks?: Partial<Record<MarkName, boolean>>;
-  /** Text that must never be on the document. */
-  forbidden?: string[];
+  /** Text that must never be on the document: one list, or one per language (digits are compared as Western). */
+  forbidden?: string[] | Record<Lang, string[]>;
   /** Whether the digit rule (one system per document: Arabic-Indic in Arabic) applies. Default: yes when the direction follows the language. */
   digits?: 'language' | 'skip';
   /** Pages are allowed to end short (a long table); default false: a last page of a few lines is an orphan. */

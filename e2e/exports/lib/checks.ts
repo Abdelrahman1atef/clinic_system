@@ -134,14 +134,14 @@ export const checks: Record<string, Check> = {
     for (const table of spec.tables ?? []) {
       const headers = table.headers[lang];
       const xs: number[] = [];
-      for (const header of headers) {
-        const hit = pdf.pages.flatMap((p) => p.items).find((i) => findItem([i], header));
-        if (!hit) {
-          out.push(`${table.name}: header "${header}" not found`);
-          continue;
-        }
-        xs.push(hit.x + hit.w / 2);
-      }
+      // the header row: of the lines of a page, the one that holds most of the headers (a header word also appears in totals labels above the table)
+      const rows = pdf.pages.flatMap((p) => p.lines.map((l) => ({ line: l, hits: headers.map((h) => findItem(l.items, h)) })));
+      const best = rows.reduce<(typeof rows)[number] | undefined>((a, r) => (r.hits.filter(Boolean).length > (a?.hits.filter(Boolean).length ?? 0) ? r : a), undefined);
+      headers.forEach((header, index) => {
+        const hit = best?.hits[index] ?? pdf.pages.flatMap((p) => p.items).find((i) => findItem([i], header));
+        if (!hit) out.push(`${table.name}: header "${header}" not found`);
+        else xs.push(hit.x + hit.w / 2);
+      });
       if (xs.length !== headers.length) continue;
       for (let i = 1; i < xs.length; i += 1) {
         // a bilingual document is one left-to-right page whatever the interface language: its columns always run left to right
@@ -203,7 +203,7 @@ export const checks: Record<string, Check> = {
    * في and is not one of the few real ones is that glue.
    */
   spaces: (pdf) => {
-    const REAL = new Set(['إضافي', 'اضافي', 'كافي', 'ثقافي', 'وظيفي', 'عرفي', 'حرفي']);
+    const REAL = new Set(['إضافي', 'اضافي', 'كافي', 'ثقافي', 'وظيفي', 'الوظيفي', 'عرفي', 'حرفي', 'صافي', 'الصافي', 'الإضافي', 'الاضافي', 'الكافي', 'الثقافي', 'وصفي', 'الوصفي', 'تعريفي', 'التعريفي', 'تعريفية']);
     const glued = new Set<string>();
     for (const m of stripBidi(pdf.text).matchAll(/[ء-ْ]{3,}في(?![ء-ي])/g)) if (!REAL.has(m[0])) glued.add(m[0]);
     return [...glued].slice(0, 6).map((w) => `the space before "في" was dropped: "${w}" is one word on the page`);
@@ -231,9 +231,10 @@ export const checks: Record<string, Check> = {
   },
 
   /** Text that must never print. */
-  forbidden: (pdf, { spec }) => {
+  forbidden: (pdf, { spec, lang }) => {
     const text = flat(pdf).toLowerCase();
-    return (spec.forbidden ?? []).filter((f) => text.includes(f.toLowerCase())).map((f) => `forbidden text printed: "${f}"`);
+    const list = Array.isArray(spec.forbidden) ? spec.forbidden : (spec.forbidden?.[lang] ?? []);
+    return list.filter((f) => text.includes(westernDigits(stripBidi(f)).toLowerCase())).map((f) => `forbidden text printed: "${f}"`);
   },
 };
 

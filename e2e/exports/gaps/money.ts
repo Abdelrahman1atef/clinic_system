@@ -14,6 +14,8 @@ const both = (id: string, check: string, reason: string, tranche = 3): Gap[] => 
 const RAW_DATES = 'a date is printed as raw ISO text (2026-11-05) instead of a long localised date (FR-004)';
 const AR_HEADING = 'an Arabic section heading is set against the left margin: ReportSection titles have no right alignment under direction rtl (FR-006)';
 
+const SPACE_DROPPED = 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8';
+
 /** Gaps of the money documents. */
 export const gaps: Gap[] = [
   // Amendment A4 FR-001: no PDF has a footer yet. Listed per export (not `*`) so the group's own run, which does not load the other groups' lists, is green on its own.
@@ -64,7 +66,6 @@ export const gaps: Gap[] = [
   { id: 'cash-count-slip-baseline', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western counted-at / printed-at stamps next to Arabic-Indic amounts (FR-003)' },
 
   // ---- ticket
-  { id: 'ticket', lang: 'ar', check: 'fields', tranche: 3, reason: 'the hah of حصة المريض (Patient share) is missing from the page: it reads صة المريض' },
   ...both('ticket', 'dates', `the collected date and time: ${RAW_DATES}`),
   { id: 'ticket', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western ticket number, collected stamp and percentage next to Arabic-Indic amounts (FR-003)' },
 
@@ -73,28 +74,12 @@ export const gaps: Gap[] = [
   { id: 'platform-invoice', lang: 'ar', check: 'direction', tranche: 3, reason: AR_HEADING },
   { id: 'platform-invoice', lang: 'ar', check: 'digits', tranche: 3, reason: 'Western quantity, VAT numbers, registration and address numbers next to Arabic-Indic amounts and dates (FR-003)' },
 
-  // ---- text mapping (check `shaping`, found when the harness started reading control characters): the PDF draws these glyphs but gives them no text, so the text cannot be
-  // copied, searched or read by a screen reader. English: the ASCII comma of the Cairo Regular and Medium subsets. Arabic: a ligature glyph (seen, heh, sad, reh ...).
-  { id: 'invoice-einvoice', lang: 'en', check: 'shaping', tranche: 3, reason: 'the comma between address parts and in the issue date has no text mapping (U+001E) in the Cairo subset' },
-  { id: 'statement', lang: 'en', check: 'shaping', tranche: 3, reason: 'the thousands comma of "SAR 14,340.00" (Totals block, medium weight) has no text mapping (U+0007)' },
-  { id: 'statement-summary', lang: 'en', check: 'shaping', tranche: 3, reason: 'the thousands comma of "SAR 4,086.00" (Totals block, medium weight) has no text mapping (U+0006)' },
-  { id: 'cash-summary', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the seen glyph of المستلم / المسترد has no text mapping (U+0017)' },
-  { id: 'collections-slip', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the heh of the title إيصال تسليم العهدة has no text mapping (U+000E)' },
-  { id: 'cash-count-slip', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the heh of العهدة, سلّمه and استلمه has no text mapping (U+000E, U+0011)' },
-  { id: 'cash-count-slip-baseline', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the heh of العهدة, سلّمه and استلمه has no text mapping (U+000E, U+0011)' },
-  { id: 'ticket', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the final sad of ترخيص (licence) has no text mapping (U+0001)' },
-  { id: 'platform-invoice', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the seen of السجل التجاري has no text mapping (U+001C)' },
-
   // ---- business reports
-  { id: 'business-report-revenue', lang: 'en', check: 'shaping', tranche: 3, reason: 'the comma of "8 Oct 2026, 10:42" and of "SAR 1,150.00" has no text mapping (U+0015)' },
-  { id: 'business-report-revenue', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the final reh of أكتوبر / الفروع and the hah of المحصّل have no text mapping (U+0005, U+0014)' },
   { id: 'business-report-revenue', lang: 'ar', check: 'direction', tranche: 3, reason: AR_HEADING },
-  { id: 'business-report-patients', lang: 'en', check: 'shaping', tranche: 3, reason: 'the comma of "8 Oct 2026, 10:42" has no text mapping (U+0015)' },
-  { id: 'business-report-patients', lang: 'ar', check: 'fields', tranche: 3, reason: 'the source labels lose their first letters on the page: حضور مباشر (Walk-in) reads ضور مباشر and إحالة (Referral) reads حالة' },
-  { id: 'business-report-patients', lang: 'ar', check: 'shaping', tranche: 3, reason: 'the final reh of أكتوبر / الفروع and the alef maqsura of المرضى have no text mapping (U+0005, U+0019)' },
-  { id: 'business-report-patients', lang: 'ar', check: 'spaces', tranche: 3, reason: 'the space before فيه is dropped: "زاروا فيه" is drawn and read as "زاروافيه"' },
   ...both('business-report-patients', 'layout', 'the Total row of the acquisition table is alone on a second page: its rows end page 1'),
   { id: 'business-report-patients', lang: 'ar', check: 'direction', tranche: 3, reason: AR_HEADING },
+
+  // ---- Arabic text engine (tranche 3b, Amendment A8): letters the PDF draws but gives no text (or the wrong text), so the page cannot be copied, searched or read back
+  { id: 'cash-count-slip', lang: 'ar', check: 'spaces', tranche: '3b', reason: SPACE_DROPPED },
+  { id: 'cash-count-slip-baseline', lang: 'ar', check: 'spaces', tranche: '3b', reason: SPACE_DROPPED },
 ];
-
-

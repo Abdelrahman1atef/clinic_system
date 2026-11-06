@@ -94,4 +94,10 @@ export const gaps: Gap[] = [
     reason: 'the three hint lines ("Used by the clinic for my care only.") are lines with an empty label in a space-between row, so a short text is pushed against the right margin in English (and the left one in Arabic)',
   },
   { id: 'photo-consent', lang: 'ar', check: 'direction', tranche: 3, reason: TITLES_LEFT + '; the hint lines sit against the left margin' },
+
+  // ---- Arabic text engine (tranche 3b, Amendment A8): glyphs with no text mapping, dropped letters and dropped spaces
+  { id: 'stability-report', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
+  { id: 'visit-summary', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
+  { id: 'skin-summary', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
+  { id: 'photo-consent', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
 ];

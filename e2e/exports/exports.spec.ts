@@ -18,7 +18,7 @@ import { outDirName } from './groups';
 const out = path.join(import.meta.dirname, outDirName());
 const LANGS: Lang[] = ['en', 'ar'];
 
-const VIEWPORT = { A4: { width: 850, height: 1200 }, A5: { width: 620, height: 880 }, ticket: { width: 420, height: 1100 } } as const;
+const VIEWPORT = { A4: { width: 850, height: 1200 }, A5: { width: 620, height: 880 }, ticket: { width: 420, height: 1500 } } as const;
 
 for (const spec of REGISTRY) {
   for (const lang of LANGS) {

@@ -11,8 +11,8 @@ export interface Gap {
   id: string;
   lang?: Lang;
   check: string;
-  /** The tranche of Amendment A6 that closes it. */
-  tranche: number;
+  /** The tranche of Amendment A6 that closes it (`3b` = the Arabic text engine, Amendment A8). */
+  tranche: number | string;
   reason: string;
 }
 

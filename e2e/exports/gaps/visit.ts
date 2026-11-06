@@ -11,4 +11,7 @@ export const gaps: Gap[] = [
   { id: 'prescription', lang: 'ar', check: 'direction', tranche: 4, reason: 'the medicine and instruction lines are left-aligned in an Arabic prescription' },
   // One digit system per document (FR-003): the date is Arabic-Indic while the age is Western.
   { id: 'prescription', lang: 'ar', check: 'digits', tranche: 3, reason: 'Arabic-Indic date next to a Western age (FR-003)' },
+
+  // ---- Arabic text engine (tranche 3b, Amendment A8)
+  ...(['en', 'ar'] as const).map((lang): Gap => ({ id: 'detailed-report', lang, check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page: "تسوس في" is drawn and read as "تسوسفي" (react-pdf RTL run with Cairo)' })),
 ];

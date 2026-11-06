@@ -478,3 +478,18 @@ Shared blocks to reuse:
 3. The digit rule for the visit documents' bodies (keep what the text holds).
 4. FR-030 touches the agreement figures (Lane 3): display of stored values only; say if you want it split off.
 5. Whether the report events for the cash summary and the slips (new kinds) are wanted, or the slips stay unaudited as business reports are not.
+
+## Amendment A8 (2026-11-06, found by the harness while building tranche 2): the Arabic text engine (tranche 3b)
+
+**Finding 1 - letters vanish when an earlier document was built in the same session.** react-pdf keeps one parsed Cairo font per registered source. Its glyph-to-text map leaks from one document into the next one built with the same font: the same Arabic ticket gave a different set of letters with no text depending on what had been built before it (36 of 38 first-found glyph losses disappeared once every document started from freshly loaded font data). On the page the letter is drawn but its text is lost or wrong ("خالد" reads "خال", "تسوس" reads "وس", a column header "البند" reads "البن-"), so the PDF cannot be copied or searched, a screen reader reads it wrongly, and a check that looks for the word does not find it. The app builds many reports in one browser session with one cached font, so a user can meet this in real use.
+
+- **FR-070** Every PDF the app builds starts from freshly loaded font data (a `resetReportFonts()` beside `registerReportFonts()` in `client/src/reports/fonts.ts`, called by every `build...Blob` and by the shared print path), so the text of a document never depends on what was printed before it.
+- **FR-071** The harness proves it: after the fix a sequence test builds several Arabic documents in a row through the production path (no harness reset) and the `shaping` and text checks pass on each. Until then the harness itself resets the font data before each document (`e2e/exports/build/common.ts` `freshFonts`), which models a first document and keeps a run deterministic.
+
+**Finding 2 - the space before "في" is dropped in right-to-left text** ("تسوس في" is drawn and read as "تسوسفي"; seen in the visit documents, the cash-count slips, the stability, visit-summary, skin and consent PDFs). It happens with every Cairo weight in a minimal render; a double space or a right-to-left mark keeps the space, a no-break space does not. **FR-072**: one fix in the shared RTL text component (not per report), with the `spaces` check passing for all Arabic documents; candidates to test first: the double-space or mark workaround applied where the text is built, then a react-pdf or font upgrade if one fixes it at the source.
+
+Tranche 3b comes right after tranche 3 and closes every `3b` line of the known-gap list.
+
+## Amendment A9 - bundle chunking (found while checking tranche 1's size change)
+
+Tranche 1 did not change which modules the first download reaches (326 modules before and after; the PDF library and report builders stayed lazy). The first download grew by about 12 KB gzip only because the bundler split the same modules into about 70 files, whenever the lazy graph changed. `client/vite.config.ts` now sets one `initial` code-splitting group for everything the entry imports statically (233.7 KB in three files, 7 KB below master before tranche 1); lazy routes stay lazy. `npm run build:check` at the merged head is run once the shared `node_modules` has `write-excel-file` 4.
