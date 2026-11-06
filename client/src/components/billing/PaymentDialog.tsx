@@ -15,6 +15,7 @@ import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf, printPdf } from './reportHeaders';
+import { buildPaymentTicketBlob } from './ticketPdf';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
 import { PERCENT_STEP } from '../../utils/currencyUnits';
@@ -203,6 +204,10 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
     });
   };
 
+  // v1.63.12 (MVP §12 rule 46): the 80 mm collection ticket of the payment just taken.
+  const buildTicket = () =>
+    buildPaymentTicketBlob({ paymentId: saved?.id ?? '', copy: false, organization: user?.organization, rtl: i18n.language === 'ar', language: i18n.language, t });
+
   const methods = paymentsApi.PAYMENT_METHODS.map((m) => ({ value: m, label: t(`payment.method.${m}`) }));
 
   const footer = saved || issuedOnly ? (
@@ -235,7 +240,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
             </span>
           </Alert>
           <p className="text-md text-text">{t('payment.balance_now', { balance: money(saved.invoice.patient_balance) })}</p>
-          <div>
+          <div className="flex flex-wrap gap-ds-2">
             <ReportMenu
               label={t('payment.print_receipt')}
               kind="receipt"
@@ -245,6 +250,16 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
               fileName={`${saved.payment_number}.pdf`}
               buildPdfBlob={buildReceipt}
               onPrint={() => void printPdf(buildReceipt).catch(() => undefined)}
+            />
+            <ReportMenu
+              label={t('payment.print_ticket')}
+              kind="ticket"
+              patientId={invoice.patient.id}
+              subjectId={saved.id}
+              encounterId={invoice.encounter?.id ?? null}
+              fileName={`${saved.payment_number}-ticket.pdf`}
+              buildPdfBlob={buildTicket}
+              onPrint={() => void printPdf(buildTicket).catch(() => undefined)}
             />
           </div>
         </div>

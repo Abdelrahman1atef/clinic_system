@@ -1,0 +1,221 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@react-pdf/renderer', () => {
+  const passthrough = (name: string) => {
+    const Component = (props: Record<string, unknown>) => props;
+    Component.displayName = name;
+    return Component;
+  };
+  return {
+    Document: passthrough('Document'),
+    Page: passthrough('Page'),
+    View: passthrough('View'),
+    Text: passthrough('Text'),
+    Image: passthrough('Image'),
+    Svg: passthrough('Svg'),
+    Path: passthrough('Path'),
+    StyleSheet: { create: (sheet: Record<string, unknown>) => sheet },
+    Font: { register: vi.fn(), registerHyphenationCallback: vi.fn() },
+  };
+});
+
+import { TICKET_WIDTH, TicketReport, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
+import type { PaymentTicket } from '../../api/payments';
+import { switchLanguage, t } from '../setup';
+
+const TITLE = 'Payment receipt · إيصال دفع';
+const REFUND_TITLE = 'Refund receipt · إيصال استرداد';
+const NOT_TAX = 'This is not a tax invoice · هذا ليس فاتورة ضريبية';
+const COPY = 'Copy · نسخة';
+
+/** A plain cash ticket: no licence numbers, no room, no discount, no insurer, no QR. */
+const plain = (over: Partial<PaymentTicket> = {}): PaymentTicket => ({
+  kind: 'payment',
+  organization: { name: 'Nile Dental', name_ar: 'عيادة النيل', tax_id: null, license_number: null },
+  currency: 'SAR',
+  visit: { ticket_number: null, room: null },
+  doctor: { id: 'd1', name: 'Khaled Harbi', name_ar: 'خالد الحربي', license_number: null },
+  patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
+  payment: {
+    id: 'pay1', payment_number: 'PAY-00001', method: 'cash', amount: '115.00', reference_number: null, payment_date: '2026-11-05', collected_date: '2026-11-05',
+    collected_time: '10:15', back_dated: false,
+  },
+  received_by: { id: 'u1', name: 'Rana Hamed', name_ar: 'رنا حامد', employee_number: null },
+  invoice: { id: 'inv1', invoice_number: 'INV-2026-00001', check_in: false },
+  breakdown: { total: '115.00', discount: null, file_discount: null, insurer: null, patient_share: '115.00' },
+  standing: { paid_so_far: '115.00', remaining: '0.00' },
+  qr: null,
+  ...over,
+});
+
+/** Everything the ticket can print. */
+const full = (over: Partial<PaymentTicket> = {}): PaymentTicket =>
+  plain({
+    organization: { name: 'Nile Dental', name_ar: 'عيادة النيل', tax_id: '300012345600003', license_number: 'LIC-77' },
+    visit: { ticket_number: 14, room: 'Room 2' },
+    doctor: { id: 'd1', name: 'Khaled Harbi', name_ar: 'خالد الحربي', license_number: 'DR-5521' },
+    payment: {
+      id: 'pay1', payment_number: 'PAY-00001', method: 'card', amount: '60.00', reference_number: 'AUTH-9', payment_date: '2026-11-04', collected_date: '2026-11-05',
+      collected_time: '10:15', back_dated: true,
+    },
+    received_by: { id: 'u1', name: 'Rana Hamed', name_ar: 'رنا حامد', employee_number: 'E-204' },
+    breakdown: {
+      total: '200.00',
+      discount: { type: 'percentage', value: '10.000' },
+      file_discount: { pct: '5.00', company: { name: 'Gulf Care', name_ar: 'الخليج للرعاية' } },
+      insurer: { amount: '80.00', copay_pct: '20.00', company: { name: 'Gulf Care', name_ar: 'الخليج للرعاية' } },
+      patient_share: '100.00',
+    },
+    standing: { paid_so_far: '60.00', remaining: '40.00' },
+    qr: { text: 'AQVOaWxl', test: false },
+    ...over,
+  });
+
+const qrPath = { d: 'M2 2h1v1h-1z', size: 25 };
+
+const docOf = (ticket: PaymentTicket, over: { rtl?: boolean; language?: string; copy?: boolean } = {}) =>
+  JSON.stringify(
+    TicketReport({
+      ticket,
+      organization: null,
+      qr: ticket.qr ? qrPath : null,
+      copy: over.copy,
+      rtl: over.rtl ?? false,
+      language: over.language ?? 'en',
+      t,
+    })
+  );
+
+/** v1.63.12 (MVP §12 rule 46): the 80 mm collection ticket. */
+describe('TicketReport', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+  });
+  afterEach(async () => {
+    await switchLanguage('en');
+  });
+
+  it('is titled Payment receipt and says it is not a tax invoice - in Arabic and English - in an English render, with and without a QR', () => {
+    for (const ticket of [plain(), full()]) {
+      const doc = docOf(ticket);
+      expect(doc).toContain(TITLE);
+      expect(doc).toContain(NOT_TAX);
+    }
+  });
+
+  it('prints both statements in an Arabic render too, with and without a QR', async () => {
+    await switchLanguage('ar');
+    for (const ticket of [plain(), full()]) {
+      const doc = docOf(ticket, { rtl: true, language: 'ar' });
+      expect(doc).toContain(TITLE);
+      expect(doc).toContain(NOT_TAX);
+    }
+  });
+
+  it('a refund is titled Refund receipt, still not a tax invoice, and shows the amount as money returned', () => {
+    const refund = full({ kind: 'refund', qr: null });
+    const doc = docOf(refund);
+    expect(doc).toContain(REFUND_TITLE);
+    expect(doc).not.toContain(TITLE);
+    expect(doc).toContain(NOT_TAX);
+    const lines = ticketBlocks(refund, { language: 'en', t }).flatMap((b) => b.lines);
+    expect(lines.find((l) => l.label === 'Amount refunded')?.value).toMatch(/^− .*60\.00/);
+    expect(lines.find((l) => l.label === 'Amount paid')).toBeUndefined();
+  });
+
+  it('a test document repeats the test statement and the QR is drawn only when the ticket has one', () => {
+    const withQr = docOf(full({ qr: { text: 'AQVOaWxl', test: true } }));
+    expect(withQr).toContain('Scan to verify the e-invoice | امسح الرمز للتحقق من الفاتورة');
+    expect(withQr).toContain('TEST DOCUMENT - NOT FOR ZATCA');
+    expect(withQr).toContain(NOT_TAX);
+    const noTest = docOf(full());
+    expect(noTest).toContain('Scan to verify');
+    expect(noTest).not.toContain('TEST DOCUMENT');
+    const none = docOf(full({ qr: null }));
+    expect(none).not.toContain('Scan to verify');
+    expect(none).not.toContain(qrPath.d);
+  });
+
+  it('leaves out a missing licence, VAT number, room, ticket number, discount, insurer and file discount', () => {
+    const doc = docOf(plain());
+    for (const absent of ['Licence no.', 'Tax number', 'Room', 'Ticket no.', 'Doctor licence no.', 'Discount', 'Insurer share', 'Patient co-pay', 'Reference', 'Employee no.', 'Payment date']) {
+      expect(doc).not.toContain(absent);
+    }
+    // what it always has
+    for (const present of ['Invoice total', 'Patient share', 'Paid so far', 'Remaining', 'Received by', 'Payment no.', 'File no.']) expect(doc).toContain(present);
+  });
+
+  it('prints the lines that exist: licence, VAT, ticket and room, doctor licence, reference, employee number, the back-dated payment date', () => {
+    const doc = docOf(full());
+    for (const present of [
+      'Licence no.: LIC-77', 'Tax number: 300012345600003', 'Ticket no.', '"14"', 'Room 2', 'DR-5521', 'AUTH-9', 'E-204', 'Payment date', '2026-11-04', '2026-11-05 10:15',
+    ]) {
+      expect(doc).toContain(present);
+    }
+  });
+
+  it('shows a percentage discount as value%, a company file discount with its name and percentage, and the insurer share with its co-pay', () => {
+    const lines = ticketBlocks(full(), { language: 'en', t }).flatMap((b) => b.lines);
+    expect(lines.find((l) => l.label === 'Discount')?.value).toBe('10%');
+    expect(lines.find((l) => l.label === 'File discount - Gulf Care')?.value).toBe('5%');
+    expect(lines.find((l) => l.label === 'Insurer share - Gulf Care')?.value).toMatch(/80\.00/);
+    expect(lines.find((l) => l.label === 'Patient co-pay')?.value).toBe('20%');
+    // a fixed discount shows the amount
+    const fixed = ticketBlocks(full({ breakdown: { ...full().breakdown, discount: { type: 'fixed', value: '15.000' } } }), { language: 'en', t }).flatMap((b) => b.lines);
+    expect(fixed.find((l) => l.label === 'Discount')?.value).toMatch(/15\.00/);
+  });
+
+  it('a check-in invoice without a number prints the Check-in fee wording', () => {
+    const lines = ticketBlocks(plain({ invoice: { id: 'inv1', invoice_number: null, check_in: true } }), { language: 'en', t }).flatMap((b) => b.lines);
+    expect(lines.find((l) => l.label === 'Invoice')?.value).toBe('Check-in fee');
+    const numbered = ticketBlocks(plain({ invoice: { id: 'inv1', invoice_number: 'INV-1', check_in: true } }), { language: 'en', t }).flatMap((b) => b.lines);
+    expect(numbered.find((l) => l.label === 'Invoice')?.value).toBe('INV-1');
+  });
+
+  it('a copy prints the Copy line; the first print does not', () => {
+    expect(docOf(plain(), { copy: true })).toContain(COPY);
+    expect(docOf(plain(), { copy: false })).not.toContain(COPY);
+    expect(docOf(plain())).not.toContain(COPY);
+  });
+
+  it('prints both names of the clinic, the interface language first', () => {
+    const en = docOf(plain());
+    expect(en.indexOf('Nile Dental')).toBeGreaterThan(-1);
+    expect(en.indexOf('Nile Dental')).toBeLessThan(en.indexOf('عيادة النيل'));
+    const ar = docOf(plain(), { rtl: true, language: 'ar' });
+    expect(ar.indexOf('عيادة النيل')).toBeLessThan(ar.indexOf('Nile Dental'));
+  });
+
+  it('is an 80 mm page whose height is the estimate', () => {
+    // the mocked components are never rendered: the Document element's only child is the Page element, whose props carry the size
+    const document = TicketReport({ ticket: full(), organization: null, qr: qrPath, rtl: false, language: 'en', t }) as unknown as {
+      props: { children: { props: { size: { width: number; height: number } } } };
+    };
+    const { size } = document.props.children.props;
+    expect(size.width).toBeCloseTo(226.77, 2);
+    expect(TICKET_WIDTH).toBeCloseTo(226.77, 2);
+    expect(size.height).toBe(ticketHeight(full(), { logo: false, copy: false }));
+  });
+
+  describe('ticketHeight', () => {
+    it('grows with the printed rows', () => {
+      const small = ticketHeight(plain());
+      const medium = ticketHeight(full({ qr: null }));
+      expect(medium).toBeGreaterThan(small);
+    });
+
+    it('grows with a QR, a logo and the copy line', () => {
+      const base = ticketHeight(full({ qr: null }));
+      expect(ticketHeight(full())).toBeGreaterThan(base);
+      expect(ticketHeight(full({ qr: null }), { logo: true })).toBeGreaterThan(base);
+      expect(ticketHeight(full({ qr: null }), { copy: true })).toBeGreaterThan(base);
+    });
+
+    it('grows with each optional line the data adds', () => {
+      const base = ticketHeight(plain());
+      expect(ticketHeight(plain({ visit: { ticket_number: 3, room: null } }))).toBeGreaterThan(base);
+      expect(ticketHeight(plain({ breakdown: { ...plain().breakdown, discount: { type: 'fixed', value: '5.000' } } }))).toBeGreaterThan(base);
+      expect(ticketHeight(plain({ organization: { name: 'Nile Dental', name_ar: 'عيادة النيل', tax_id: 'V', license_number: 'L' } }))).toBeGreaterThan(base);
+    });
+  });
+});
