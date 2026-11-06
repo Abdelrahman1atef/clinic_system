@@ -281,7 +281,8 @@ describe('automatic appointment messages (the tick)', () => {
     await runTick(at('2030-06-10', '12:30'));
     const none = await messagesOf(noNumber);
     expect(none).toHaveLength(1);
-    expect(none[0]).toMatchObject({ status: 'skipped', error_message: 'message.skip.no_recipient' });
+    // T2-5 (§21 Comm-2): the number on file ('12345') is unusable - that is a failure, not a skip (a patient with no number at all is still skipped: invalid-recipient.test.ts).
+    expect(none[0]).toMatchObject({ status: 'failed', error_message: 'message.fail.invalid_recipient' });
   });
 
   it("uses the other language's default template when the patient's has none; with neither, skipped — no template (§21 #9)", async () => {
