@@ -68,9 +68,19 @@ export const countActiveProviders = (organization_id: string, db: Reader = prism
   db.user.count({ where: { organization_id, status: { in: ['active', 'invited'] }, is_provider: true } });
 export const countActiveBranches = (organization_id: string, db: Reader = prisma) => db.branch.count({ where: { organization_id, status: 'active' } });
 
-/** Messages created in [from, to) that were written (a skipped one never left the clinic and is not counted). */
+/**
+ * Messages created in [from, to) that were written. A skipped one never left the clinic and is not counted - nor is one that failed because the
+ * number or address on file is unusable (audit T2-5, `message.fail.invalid_recipient` = `FAIL.invalid_recipient`): no provider was ever called.
+ */
 export const countMessages = (organization_id: string, from: Date, to: Date, db: Reader = prisma) =>
-  db.message.count({ where: { branch: { organization_id }, status: { not: 'skipped' }, created_at: { gte: from, lt: to } } });
+  db.message.count({
+    where: {
+      branch: { organization_id },
+      status: { not: 'skipped' },
+      NOT: { status: 'failed', error_message: 'message.fail.invalid_recipient' },
+      created_at: { gte: from, lt: to },
+    },
+  });
 
 /** Stored bytes: documents (archived ones too — the file is still stored) plus the images (logo, staff photos, patient photos). */
 export const sumStorageBytes = async (organization_id: string, db: Reader = prisma): Promise<number> => {
