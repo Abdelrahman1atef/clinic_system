@@ -1,6 +1,9 @@
 # Data model — 064
 
-No persisted model, enum, index, migration or API payload changes.
+User Stories 1-3 (layout): no persisted model, enum, index, migration or API payload changes.
+
+User Story 4 (the required-entries rule, MVP v1.63.10): one additive column `organizations.services_need_record BOOLEAN NOT NULL DEFAULT false` (migration + rollback), accepted by
+`PUT /organizations/:id` (Owner, Organization Write), and two fields on `GET /encounters/:id`: `services_need_record` and `missing_for_services` (`complaint` | `signs_symptoms` | `diagnosis`).
 
 | Existing source | Display | Permission |
 |---|---|---|

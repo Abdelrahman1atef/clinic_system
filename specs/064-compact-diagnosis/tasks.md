@@ -6,9 +6,9 @@
 - [X] T002 Fetch origin, inspect every unmerged branch, and create `064-compact-diagnosis` from `origin/master`.
 - [X] T003 Record owner clarification «اتفاق خصم للشركة» as existing discount coverage in `spec.md` and `research.md`.
 - [X] T004 Prepare spec, plan, research, data model, UI contract and quickstart in `specs/064-compact-diagnosis/`.
-- [ ] T005 Recheck overlap with `063-clinic-einvoicing` and `bugfix/audit-f2-e2e`; wait/finish overlapping work before
+- [X] T005 (2026-11-06: 063 and the audit branches are merged; rechecked) Recheck overlap with `063-clinic-einvoicing` and `bugfix/audit-f2-e2e`; wait/finish overlapping work before
   touching MVP, shared feature documentation or translations (AGENTS.md §2).
-- [ ] T006 Apply the proposed presentation amendment to `docs/mvp-specification-v1.md`; add unchecked 064 entries to
+- [X] T006 (applied as v1.63.10, with the required-entries rule; phases.md / specs/README.md entries follow with the build) Apply the proposed presentation amendment to `docs/mvp-specification-v1.md`; add unchecked 064 entries to
   `phases.md` and `specs/README.md`. Re-evaluate `plan.md` Constitution Check before implementation.
 - [X] T007 Cross-check spec/plan/tasks: existing coverage only, no new company field/payer, client-only scope,
   clinical-context/draft retention and permission checks consistent. MVP amendment and verification remain open gates.
@@ -49,4 +49,10 @@
 - [ ] T022 Mark the queue entry complete only when the work is done. Obtain the required planner check for the MVP
   presentation amendment, update from origin/master, rerun checks affected by the merge, merge --no-ff and push.
 
-No server build task: existing APIs and permissions suffice. Re-size the task if implementation demonstrates otherwise.
+## User Story 4 — the required-entries rule (server + client, added 2026-11-06)
+
+- [ ] T023 Migration `services_need_record` (boolean, default false, additive) + rollback; schema; `ORGANIZATION_UPDATABLE_FIELDS` + validator; the Owner's toggle in the clinic settings page beside *Services need a diagnosis* (EN/AR).
+- [ ] T024 One server function `missingForServices(encounter)` (complaint, signs_symptoms, diagnosis) used by `POST /encounters/:id/procedures` (422 `errors.procedure_record_incomplete`, all-or-nothing for per-tooth creates) and by `GET /encounters/:id` (`services_need_record`, `missing_for_services`).
+- [ ] T025 Tests first (observe red): the six §21 Encounter rows 15–20, the 422 body, the visit read field, the setting's Owner-only change, off by default; then the client Services-section message and disabled *Add service*.
+- [ ] T026 Client: *Add service* disabled with the missing parts and a link to *Diagnosis*; keep the existing 051 reminder; EN/AR keys; help text.
+- [ ] T027 Gate: typecheck, lint, build, the server files above, `tests/architecture`, `rbac`, `migrations`, client shards; record counts here.

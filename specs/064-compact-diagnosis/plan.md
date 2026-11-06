@@ -24,9 +24,9 @@ Follow the Spec Kit artifact sequence manually as permitted by AGENTS.md §4.
 - [X] III: Reuse existing EN/AR coverage and patient labels; add paired keys only if existing wording cannot serve.
 - [X] IV: Use kit Card, Modal, Button and ImageAvatar; tokens only, logical spacing, base grid column.
 - [X] V: API envelope unchanged; reads use existing API modules.
-- [X] VI: No server or persistence changes; existing layer boundaries retained.
+- [X] VI: Stories 1-3: no server or persistence changes. Story 4 (added 2026-11-06): one additive column and one service function in the encounter module (repository for the reads); layer boundaries retained.
 - [X] VII: Patients Read gates extra reads and policy details; no new permission or audit requirement.
-- [X] VIII: Existing tenant-scoped endpoints only; no new table or background work.
+- [X] VIII: Existing tenant-scoped endpoints only; no new table or background work (Story 4 adds a column to `organizations` and two fields to an existing read).
 - [X] IX: Acceptance tests are specified below; execution remains pending. No test/clinical check may be weakened.
 - [X] Dependencies: none added. No migration, public endpoint, logging or secret change.
 - [X] 1.3/1.4: Entitlements, clinical read scopes, support restrictions and tenancy remain unchanged.

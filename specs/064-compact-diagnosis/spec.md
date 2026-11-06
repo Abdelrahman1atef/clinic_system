@@ -2,8 +2,8 @@
 
 **Feature Branch**: `064-compact-diagnosis`  
 **Created**: 2026-11-03  
-**Status**: Planned; implementation and red/green verification pending  
-**Scope**: One existing visit screen, displaying existing patient, coverage and intake records.
+**Status**: Planned; the MVP amendment (v1.63.10) is applied; implementation and red/green verification pending  
+**Scope**: One existing visit screen, displaying existing patient, coverage and intake records (client), plus the required-entries rule (User Story 4: one setting, one server check).
 
 ## Source and owner decision
 
@@ -82,6 +82,19 @@ beside each other on a wide screen, then add clinical and examination notes belo
 4. Assistants retain symptoms/signs and intake permissions only; completed/cancelled visits retain current controls.
    Panel and language changes preserve typed text and the existing stale-write/reload behavior.
 
+### User Story 4 — No service before the consultation is recorded (P1, owner decision 2026-11-05)
+
+**EN:** As the Owner, I can require that a visit has its chief complaint, a sign or symptom and a diagnosis before any service is recorded on it. The requirement is off unless I turn it on.
+
+**AR:** بصفتي المالك، أستطيع اشتراط تسجيل الشكوى والأعراض أو العلامات والتشخيص في الزيارة قبل تسجيل أي خدمة عليها، وهذا الشرط غير مفعّل ما لم أفعّله.
+
+**Independent test:** With the setting on, add a service to a visit with, in turn, nothing recorded, only a complaint, a complaint and a sign, and all three; read the Services section's message.
+
+1. A new setting `Organization.services_need_record` (default false, Owner only, a sibling of `services_need_diagnosis` which stays on in every clinic) gates the creation of a procedure.
+2. The server refuses a new procedure (one or one per tooth) with 422 `errors.procedure_record_incomplete`, naming `complaint`, `signs_symptoms` and `diagnosis` as missing; nothing is saved.
+3. `GET /encounters/:id` carries `services_need_record` and `missing_for_services`; the Services section disables *Add service*, lists the missing parts and links to *Diagnosis*.
+4. Edits, cancels, revives and removing a sign or symptom after the fact are not gated; services recorded earlier stay; no override per visit.
+
 ## Functional Requirements
 
 - **FR-001**: Consolidate duplicate identity, appointment, category and vital-sign display while retaining alerts.
@@ -94,7 +107,10 @@ beside each other on a wide screen, then add clinical and examination notes belo
 - **FR-008**: Lay out complaint, symptoms/signs and diagnosis in one desktop row, notes beneath, mobile stacked.
 - **FR-009**: Preserve clinical alerts, active courses, notices, draft guards, panel addresses and stale-write controls.
 - **FR-010**: Use existing kit components, design tokens and bilingual keys; any necessary new keys ship in EN and AR.
-- **FR-011**: Do not change billing, permissions, APIs, schemas, dependencies or production configuration.
+- **FR-011**: Do not change billing, permissions, dependencies or production configuration. (User Story 4 adds one boolean column and one field on the visit read; no route and no permission.)
+- **FR-012**: With `services_need_record` on, refuse a new procedure until the visit has a non-blank chief complaint, a live sign or symptom and a live diagnosis finding; name what is missing (MVP §9 rule 31).
+- **FR-013**: `services_need_record` is off for every existing clinic and for new ones; the Owner turns it on in clinic settings beside *Services need a diagnosis*.
+- **FR-014**: Compute the missing parts in one server function used by both the write and the visit read; the client only displays them.
 
 ## Edge Cases
 
@@ -123,6 +139,4 @@ separate from consultation/follow-up category. Within Diagnosis, compact intake 
 symptoms/signs and diagnoses share a desktop row, followed by notes. Consolidate repeated strip values while keeping
 clinical alerts, active courses and read-only notices visible. No §20 or §12 change is required.
 
-Do not apply this amendment to `docs/mvp-specification-v1.md` while unmerged branch `063-clinic-einvoicing` edits
-that file (AGENTS.md §2 conflict rule); recheck branches before applying it. Until then this is a proposed amendment,
-and implementation must not claim conformance or completion.
+**Applied 2026-11-06** as MVP v1.63.10 (§9 rules 16 and 31, §5, §21 Encounter 15–20); the overlapping branch `063-clinic-einvoicing` has merged.
