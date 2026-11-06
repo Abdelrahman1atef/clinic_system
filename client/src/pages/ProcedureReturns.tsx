@@ -111,7 +111,7 @@ export default function ProcedureReturns() {
                   </TableCell>
                   <TableCell>{r.procedure.name}</TableCell>
                   <TableCell>{askedText(r, units.currency, i18n.language, t)}</TableCell>
-                  <TableCell className="max-w-xs whitespace-pre-wrap" dir="auto">{r.reason}</TableCell>
+                  <TableCell className="whitespace-pre-wrap break-words" dir="auto">{r.reason}</TableCell>
                   <TableCell>{r.requested_by ? personName(r.requested_by, i18n.language) : '—'}</TableCell>
                   <TableCell>{day(r.created_at)}</TableCell>
                   <TableCell align="end">
