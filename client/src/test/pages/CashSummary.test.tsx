@@ -132,7 +132,7 @@ describe('<CashSummary>', () => {
   });
 
   // v1.63.13 (rule 47): nobody counts their own cash - no button on the reader's own row, the Owner excepted.
-  it('does not offer Count cash on the reader's own row unless they are the Owner', async () => {
+  it('does not offer Count cash on the own row of the reader unless they are the Owner', async () => {
     render({ ...accounts(['cash_counts:read', 'cash_counts:record']), roles: ['accountant'] });
     await screen.findByText('PAY-00001');
     expect(screen.queryByRole('button', { name: /Count cash/ })).toBeNull();
