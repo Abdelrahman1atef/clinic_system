@@ -658,7 +658,7 @@ describe('a suspended clinic (the tenant-status walk sends an ordinary token to 
  * one that runs as that doctor. Through the real route with a real support token: the list controller has to pass the session to the service.
  */
 describe('the visit list under a support session (v1.63.15)', () => {
-  it('gives the diagnosis names but no excerpt and no raw notes to a session running as the visit's own doctor', async () => {
+  it('gives the diagnosis names but no excerpt and no raw notes to a session running as the doctor who owns the visit', async () => {
     const doctor = await createUserWithRoles(app, ctx, ['doctor']);
     const visit = await prisma.encounter.create({
       data: {
