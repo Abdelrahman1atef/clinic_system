@@ -7757,16 +7757,22 @@ it lives in editable templates and every print carries a "sample" mark until the
 
 | Entity | Key fields |
 |---|---|
-| `VisitDocument` | branch, patient, visit (required), `kind` (`sick_leave` / `medical_report`), `status` (`issued` / `cancelled`), `number` (`SL-YYYY-NNNNN` / `MR-YYYY-NNNNN`, yearly per organisation and kind, the year of `issued_at` in the organisation's time zone), `verification_code` (8 characters, Crockford alphabet, unique per organisation), `issued_at`, issuer user + snapshots (name, specialty, licence), `wording_confirmed` (snapshot of the template state at issue), `body_ar` / `body_en` (the rendered wording as printed, fixed at issue), sick leave only: `rest_from`, `rest_days` (1-30), `show_diagnosis`, `patient_id_number` (snapshot), cancel fields (`cancelled_at`, `cancelled_by`, `cancel_reason`), `supersedes_id`, `created_at` |
+| `VisitDocument` | branch, patient, visit (required), `kind` (`sick_leave` / `medical_report`), `status` (`issued` / `cancelled`), `number` (`SL-YYYY-NNNNN` / `MR-YYYY-NNNNN`, yearly per organisation and kind, the year of `issued_at` in the organisation's time zone), `issued_at`, issuer user + snapshots (name, specialty, licence), `wording_confirmed` (snapshot of the template state at issue), `body_ar` / `body_en` (the rendered wording as printed, fixed at issue), sick leave only: `rest_from`, `rest_days` (1-30), `show_diagnosis`, `patient_id_number` (snapshot), cancel fields (`cancelled_at`, `cancelled_by`, `cancel_reason`), `supersedes_id`, `created_at` |
 | `VisitDocumentTemplate` | per organisation and `kind` (`sick_leave` / `medical_report` / `review_notice`): `body_ar`, `body_en` (placeholders `{{patient_name}}`, `{{patient_id}}`, `{{rest_days}}`, `{{rest_from}}`, `{{rest_to}}`, `{{doctor_name}}`, `{{clinic_name}}`, `{{date}}`, `{{follow_up_date}}`), `is_seed`, `confirmed_at`, `confirmed_by`, `updated_by`, `updated_at` |
 
-Database CHECKs: an issued or cancelled document has its number, code and `issued_at`; a cancelled one has its reason, actor and time; `rest_days` 1-30 and a sick leave has `rest_from` and `rest_days` (a medical report has neither); `kind` and number prefix agree.
+Database CHECKs: an issued or cancelled document has its number and `issued_at`; a cancelled one has its reason, actor and time; `rest_days` 1-30 and a sick leave has `rest_from` and `rest_days` (a medical report has neither); `kind` and number prefix agree.
 
 - **Cited facts (to be verified with counsel and the ministries before go-live; not legal advice)**: the Ministry of Health runs an **official electronic sick-leave service** - [moh.gov.sa Sick Leaves](https://moh.gov.sa/en/eServices/Pages/Sick-Leaves.aspx) and
   [electronic sick leaves](https://moh.gov.sa/en/eServices/cards/Pages/electronic-sick-leaves.aspx) - which a health facility joins by registering on the *Seha* platform or by linking its own system, and the ministry has warned against fake sick leaves
   (jail and a fine of SAR 100,000: [Saudi Gazette](https://saudigazette.com.sa/article/649981/SAUDI-ARABIA/Health-Ministry-warns-of-SR100000-fine-for-fake-sick-leave), secondary). Commercial HR sites say an employer accepts a private facility's
   certificate only when it carries a verification code from the platform ([Qoyod](https://www.qoyod.com/en/templates/sick-leave-request/), secondary, not found in an official source). **This system does not integrate with Seha** (VD8): what it prints
   is the clinic's own certificate, and whether an employer accepts it, or the clinic must issue through the official platform instead, is for the owner and counsel to settle.
+  **The ministry's statement of 9 March 2025** ([MoH: *Warns Against Forgery Sick Leaves and Confirms Legal Penalties*](https://www.moh.gov.sa/en/Ministry/MediaCenter/News/Pages/News2025-03-09-001.aspx), primary, read 2026-11-06) says the regular way to obtain a sick leave is the
+  *Sehhaty* platform, that the ministry periodically checks sick leaves against each beneficiary's medical record, and that issuing a forged medical report is a crime (up to one year in prison and a fine up to SAR 100,000). It does **not** say in so many words that a
+  certificate printed by a clinic is invalid (a stricter reading is possible, and counsel decides which applies). Either way, **a clinic-printed "sick leave certificate" carries legal risk in Saudi Arabia**, so the sick leave is built last and
+  switchable (VD14).
+- **No verification code and no QR on any visit document (decision of 2026-11-06)**: a code or QR that nobody can check, on a medical certificate, can be read as official verification - the very risk the facts above raise. The document **number** and the *clinic copy* heading
+  stay; the clinic's number is the only identifier printed.
 
 ### 29.2 Rules
 
@@ -7788,8 +7794,7 @@ Database CHECKs: an issued or cancelled document has its number, code and `issue
 - **VD8** - **A clinic certificate, not the official sick leave**: the sick leave carries the heading *Sick leave certificate - clinic copy* / *شهادة إجازة مرضية - نسخة العيادة* (wording editable under VD7) and no ministry identifier; the system does not call Seha or any
   external service. Linking to the official platform is a separate, later decision (cited facts above).
 - **VD9** - **Print** (§16 report documents, light): A4, headings in **both languages** whatever the interface language (a certificate is shown to employers and insurers), letterhead (logo, clinic names, clinic licence, branch address and phone), the document title and
-  number, patient (name, file number, ID number where VD4 allows, age, gender), the wording, the sick leave's dates (*from*, *to*, *days*), the signer's name, specialty and licence with signature and stamp boxes, the verification code and a QR of
-  "`SL-… · code`" **as text only - there is no public verification page** (a page showing a patient's data without sign-in is a separate decision, as for the ticket). A cancelled document reprints under the mark *CANCELLED*; "visit cancelled" is added when the
+  number, patient (name, file number, ID number where VD4 allows, age, gender), the wording, the sick leave's dates (*from*, *to*, *days*), the signer's name, specialty and licence with signature and stamp boxes - **no verification code and no QR** (see the cited facts; there is no public verification page either: a page showing a patient's data without sign-in is a separate decision, as for the ticket). A cancelled document reprints under the mark *CANCELLED*; "visit cancelled" is added when the
   visit was cancelled. Report kinds `sick_leave`, `medical_report`, `review_notice`, `detailed_report` (Visit Documents Print; `detailed_report` needs Encounters Read); each print is audited (the audit names the patient and the number, never the wording).
 - **VD10** - **Detailed doctor's report** (*no record*; extends the visit report, FR-084): everything the visit summary holds plus **the procedures with tooth numbers, surfaces and dental kind**, the diagnoses with codes and certainty, the issued prescriptions, the plan items linked
   to the visit, the intake and the follow-up - **and the visit's attachments the doctor ticks** in the print dialog: **images** (JPEG, PNG) are embedded at the page width under their title, date and teeth, at most 10 and each under 5 MB; **PDF, TIFF and DICOM files are
@@ -7798,6 +7803,9 @@ Database CHECKs: an issued or cancelled document has its number, code and `issue
   VD2) cancels it and opens a new issue form prefilled from it, linked by `supersedes_id`, in one step. A cancelled visit (§9) leaves its issued documents in place, marked.
 - **VD12** - **Where** (minimum clicks, §6a): one **Documents** button in the visit page's header and in each visit row of the patient hub opens a small menu - *Sick leave*, *Review notice*, *Medical report*, *Detailed report* - each opening its own dialog, with *Print* and *Save to documents*
   (report category `report`, §16) after issuing; the visit summary lists the issued documents; the patient timeline gets type `visit_document` (issued and cancelled); Administration gets *Document wording* (VD7). Sending a document to the patient by message is not built.
+- **VD14** - **The sick leave is switchable and separable** (owner's call pending, see below): `organizations.sick_leave_enabled` (Owner, Organization Write; default **off** while the question is open) gates `kind = sick_leave` only - issuing, its button in the
+  Documents menu and its template; off answers 409 `visit_document.sick_leave_disabled` and the menu shows a pointer to the official service (*Sehhaty*) instead. The review notice, the medical report and the detailed report do not depend on it, in code or in build order
+  (the sick leave is the last part built). **Owner call**: the default for a clinic in Saudi Arabia (recommended: off, with the pointer to the official service) and for other countries (available only if counsel agrees).
 - **VD13** - **Lifecycle**: the tables are exported with the clinic and deleted with it (§25 L-rules, class DELETE); the FHIR export does not include them. Audit: issue, cancel and print are recorded by their own service (§17 rule 8).
 
 ### 29.3 Endpoints (all under `authenticate`, validated, audited)
@@ -7841,6 +7849,7 @@ The wording templates and their page are Owner and Admin only (`wording`); a Doc
 | 9 | The detailed report has a private document and the printer cannot see it | The document is not offered and not printed; a PDF attachment is listed by name only |
 | 10 | The Receptionist prints a sick leave of yesterday's visit | 404 (VD3: today's issued documents only) |
 | 11 | A clinic that wants the official electronic sick leave | Out of scope (VD8); the certificate is the clinic's own copy |
+| 12 | The sick leave is switched off and a doctor tries to issue one | 409 `visit_document.sick_leave_disabled`; the other documents are unaffected (VD14) |
 
 ---
 
