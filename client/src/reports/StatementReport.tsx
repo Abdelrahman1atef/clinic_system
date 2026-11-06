@@ -193,7 +193,6 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
               ))}
               {rowOf(statementTotalCells(t('reports.statement.table_total', { n: table.number }), table.totals, ctx), 'total', [styles.total], layout.totalRow)}
             </View>
-            {noteText}
           </View>
         ))
       )}

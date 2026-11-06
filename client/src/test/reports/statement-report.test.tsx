@@ -230,12 +230,13 @@ describe('StatementReport', () => {
     expect(doc).not.toContain('Mona Saad');
   });
 
-  it('the truncated sentence is printed beside the grand totals and beside each table total', () => {
+  it('the truncated sentence is printed once, beside the grand totals - not under every table', () => {
     const cut: Statement = { ...TWO_DOCTORS, truncated: true, limit: 500 };
     const sentence = 'The totals cover only the latest 500 invoices — choose a period';
     expect(truncatedNote(cut, t)).toBe(sentence);
     expect(truncatedNote(TWO_DOCTORS, t)).toBeNull();
-    expect(occurrences(reportOf(cut), sentence)).toBe(1 + cut.tables.length);
+    expect(cut.tables.length).toBeGreaterThan(1);
+    expect(occurrences(reportOf(cut), sentence)).toBe(1);
     expect(reportOf(TWO_DOCTORS)).not.toContain('The totals cover only');
   });
 
