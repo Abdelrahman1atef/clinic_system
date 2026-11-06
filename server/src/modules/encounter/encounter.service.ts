@@ -23,7 +23,7 @@ import { assertLinkable } from '../additional-cost/additional-cost.link';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
 import { invalidateAvailability } from '../../shared/cache';
 import {
-  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
+  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runGuardProcedureChange, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
 } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
@@ -975,6 +975,43 @@ export const listProcedures = async (encounterId: string, actor: Actor, scope: S
   return (await repo.findProceduresByEncounter(encounter.id)).map(serializeProcedure);
 };
 
+/**
+ * v1.63.8 (spec §12 rule 44): which of the locked fields a procedure edit changes - the service and its name (the invoice line's description), tooth, surfaces, quantity,
+ * price, discount, the plan link and the additional-cost link (they decide which line is the procedure's and what is billable) - and any change of status (a cancel, or a
+ * cancelled procedure revived).
+ */
+const lockedChanges = (
+  existing: {
+    name: string;
+    service_id: string | null;
+    tooth_number: number | null;
+    tooth_surface: string[];
+    quantity: { toString(): string };
+    unit_price: { toString(): string };
+    discount: { toString(): string };
+    status: string;
+    planned_procedure_id: string | null;
+    additional_cost_request_id: string | null;
+  },
+  data: Record<string, unknown>,
+  after: { quantity: number; unit_price: number; discount: number },
+  resultingStatus: string
+): string[] => {
+  const out: string[] = [];
+  const sameSurfaces = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|');
+  if (data.service_id !== undefined && data.service_id !== existing.service_id) out.push('service');
+  if (data.name !== undefined && data.name !== existing.name) out.push('name');
+  if (data.tooth_number !== undefined && data.tooth_number !== (existing.tooth_number ?? null)) out.push('tooth');
+  if (data.tooth_surface !== undefined && !sameSurfaces(data.tooth_surface as string[], existing.tooth_surface)) out.push('surfaces');
+  if (data.quantity !== undefined && after.quantity !== Number(existing.quantity)) out.push('quantity');
+  if (data.unit_price !== undefined && after.unit_price !== Number(existing.unit_price)) out.push('price');
+  if (data.discount !== undefined && after.discount !== Number(existing.discount)) out.push('discount');
+  if (data.planned_procedure_id !== undefined && data.planned_procedure_id !== existing.planned_procedure_id) out.push('plan_link');
+  if (data.additional_cost_request_id !== undefined && data.additional_cost_request_id !== existing.additional_cost_request_id) out.push('additional_cost');
+  if (resultingStatus !== existing.status) out.push(resultingStatus === 'cancelled' ? 'cancel' : 'revive');
+  return out;
+};
+
 export const updateProcedure = async (procedureId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await repo.findProcedureById(procedureId);
   if (!existing) throw notFound('errors.procedure_not_found');
@@ -1072,7 +1109,16 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
 
   const expected = expectedVersion(body);
   assertCurrent(existing.updated_at, expected);
-  const updated = expected ? await repo.updateProcedureIfCurrent(procedureId, expected, update) : await repo.updateProcedure(procedureId, update);
+  // v1.63.8 (spec §12 rule 44): a change to a locked field, or a cancel, is written in one transaction with billing's guard, which locks the procedure's invoices first and
+  // refuses the change while the procedure is billed. A save that touches none of them is written as before.
+  const changes = lockedChanges(existing, data, { quantity, unit_price, discount }, resultingStatus);
+  const updated = changes.length
+    ? await repo.updateProcedureGuarded(procedureId, expected ?? null, update, (tx) =>
+        runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })
+      )
+    : expected
+      ? await repo.updateProcedureIfCurrent(procedureId, expected, update)
+      : await repo.updateProcedure(procedureId, update);
   if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
@@ -1095,4 +1141,78 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   });
 
   return withWarnings(serializeProcedure(await refetchProcedure(updated.id)), derived);
+};
+
+/**
+ * v1.63.8 (spec §12 rule 44 (b)): the cancel half of a whole-line return, in the three steps the billing approval needs around its own transaction: `prepare` runs the
+ * procedure's `beforeProcedureSave` checks and derivations (dental chart, plan link) before the transaction opens, `cancelWithin` writes the status inside it, and `finish`
+ * runs the `onProcedureSaved` reactions right after the commit - the same checks and reactions as a cancel through `updateProcedure`, without its reopen-the-visit rule (a
+ * return is a billing correction and does not reopen a closed visit).
+ */
+export interface PreparedProcedureCancel {
+  procedureId: string;
+  patient_id: string;
+  branch_id: string;
+  actorCtx: { id: string; organization_id: string; branch_id: string };
+  encounterCtx: { id: string; patient_id: string; branch_id: string; status: string; encounter_date: Date };
+  previous: Parameters<typeof runProcedureSaved>[0]['previous'];
+  derived: Awaited<ReturnType<typeof runBeforeProcedureSave>>;
+  update: Prisma.ProcedureUncheckedUpdateInput;
+}
+
+export const prepareProcedureCancel = async (procedureId: string, actor: Actor): Promise<PreparedProcedureCancel> => {
+  const existing = await repo.findProcedureById(procedureId);
+  if (!existing) throw notFound('errors.procedure_not_found');
+  const encounter = await repo.findById(existing.encounter_id, actor.organization_id);
+  if (!encounter || !worksIn(encounter.branch_id)) throw notFound('errors.encounter_not_found');
+  const actorCtx = { id: actor.id, organization_id: actor.organization_id, branch_id: actor.branch_id };
+  const encounterCtx = { id: encounter.id, patient_id: encounter.patient_id, branch_id: encounter.branch_id, status: encounter.status, encounter_date: encounter.encounter_date };
+  const previous = {
+    id: existing.id,
+    service_id: existing.service_id,
+    status: existing.status,
+    tooth_number: existing.tooth_number ?? null,
+    tooth_surface: existing.tooth_surface,
+    performed_at: existing.performed_at,
+    planned_procedure_id: existing.planned_procedure_id,
+    treatment_plan_id: existing.treatment_plan_id,
+  };
+  const derived = await runBeforeProcedureSave({
+    actor: actorCtx,
+    encounter: encounterCtx,
+    dental: null,
+    tooth_number: existing.tooth_number ?? null,
+    tooth_surface: existing.tooth_surface,
+    existingProcedure: previous,
+    service_id: existing.service_id,
+    planned_procedure_id: existing.planned_procedure_id,
+    status: 'cancelled',
+  });
+  const update: Prisma.ProcedureUncheckedUpdateInput = { status: 'cancelled', treatment_plan_id: derived.treatment_plan_id ?? null, planned_procedure_id: existing.planned_procedure_id };
+  return { procedureId, patient_id: encounter.patient_id, branch_id: encounter.branch_id, actorCtx, encounterCtx, previous, derived, update };
+};
+
+/** Step 2: the status write, inside the caller's transaction. */
+export const cancelPreparedWithin = (tx: Prisma.TransactionClient, prepared: PreparedProcedureCancel) => repo.cancelProcedureWithin(tx, prepared.procedureId, prepared.update);
+
+/** Step 3: after the commit - the chart and plan-item reactions (best-effort, logged on failure and corrected by the next save, as for any cancel). */
+export const finishPreparedCancel = async (prepared: PreparedProcedureCancel, updated: NonNullable<Awaited<ReturnType<typeof cancelPreparedWithin>>>): Promise<void> => {
+  await invalidatePatient(prepared.patient_id, prepared.branch_id);
+  await runProcedureSaved({
+    actor: prepared.actorCtx,
+    encounter: prepared.encounterCtx,
+    procedure: {
+      id: updated.id,
+      service_id: updated.service_id,
+      status: updated.status,
+      tooth_number: updated.tooth_number,
+      tooth_surface: updated.tooth_surface,
+      performed_at: updated.performed_at,
+      planned_procedure_id: updated.planned_procedure_id,
+      treatment_plan_id: updated.treatment_plan_id,
+    },
+    previous: prepared.previous,
+    derived: prepared.derived,
+    dental: null,
+  });
 };

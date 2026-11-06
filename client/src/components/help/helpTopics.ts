@@ -58,6 +58,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'prescription_sets', roles: ['owner', 'admin', 'doctor'], screens: ['admin/prescription-sets'] },
   // 058 (MVP v1.58 §11): additional costs - the doctor asks, the desk records the consent, finance approves.
   { id: 'additional_costs', roles: ['doctor', 'receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/approvals'] },
+  // v1.63.8 (§12 rule 44): a billed service is locked - the way out is a return request the accounts desk approves.
+  { id: 'billed_service_return', roles: ['doctor', 'receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/returns'] },
   { id: 'hand_over_prescription', roles: ['receptionist', 'owner', 'admin'], screens: ['today'] },
 
   { id: 'record_intake', roles: ['assistant', 'doctor', 'owner', 'admin'], screens: [] },

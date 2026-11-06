@@ -60,6 +60,8 @@ export const DELETE = [
   'PlanAgreement',
   // 058 (MVP v1.58 §11): additional-cost requests with their consent and approval records - exported, and they leave with the clinic.
   'AdditionalCostRequest',
+  // v1.63.8 (MVP §12 rule 44): the return requests of billed services - a money record next to its credit notes: exported, and it leaves with the clinic.
+  'ProcedureReturnRequest',
   // 054 (owner review 2026-10-31): the follow-up right of a new-consultation arrival and its redemptions - exported, they leave with the clinic.
   'FollowUpEntitlement', 'FollowUpRedemption',
   // 063 (MVP v1.63 §12 rule 43; planner decision T057): the clinic's e-invoice settings, signing unit, documents and attempts follow the data lifecycle
