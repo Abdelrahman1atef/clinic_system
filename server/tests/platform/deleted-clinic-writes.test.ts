@@ -58,9 +58,19 @@ describe('a console change to a deleted clinic', () => {
     expect(res.body.data.tenant).toMatchObject({ id: ctx.organizationId, status: 'suspended' });
   });
 
-  it('treats a clinic that does not exist as deleted: a change answers 403, a read still answers 404', async () => {
+  it('does not tell a caller without a platform token which ids are deleted or missing: the route’s own 401', async () => {
+    await setStatus('deleted');
+    const anonymous = (id: string) => request(app).post(`${PLATFORM_API}/tenants/${id}/suspend`).send({ reason: 'A reason of some length' });
+    expect((await anonymous(ctx.organizationId)).status).toBe(401);
+    expect((await anonymous('00000000-0000-4000-8000-0000000000dd')).status).toBe(401);
+    expect((await request(app).post(`${PLATFORM_API}/tenants/${ctx.organizationId}/suspend`).set(platformBearer('not-a-token')).send({ reason: 'A reason of some length' })).status).toBe(401);
+  });
+
+  it('leaves an id that was never a clinic to the routes own answer (not found), for a change and for a read', async () => {
     const missing = '00000000-0000-4000-8000-0000000000dd';
-    expect((await post('suspend', missing)).status).toBe(403);
+    const change = await post('suspend', missing);
+    expect(change.status).toBe(404);
+    expect(change.body?.error?.code).not.toBe('organization_deleted');
     expect((await get('', missing)).status).toBe(404);
   });
 });

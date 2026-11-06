@@ -1,8 +1,9 @@
 import type { NextFunction, Request, Response } from 'express';
 import { setContextActor } from '../shared/request-context';
 import { SAFE_METHODS } from '../config/tenant-status';
-import { statusOf } from '../shared/tenant-status';
+import { isTombstoned } from '../shared/tenant-status';
 import { errorResponse } from '../utils/response';
+import { authenticatePlatform, type PlatformRequest } from './platform-auth.middleware';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -12,10 +13,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * link, ending sessions) runs under row-level security — so the request context carries the clinic's id for the whole
  * request, and those queries see that clinic's rows and nothing else.
  */
-export const scopeToTenant = (req: Request, _res: Response, next: NextFunction): void => {
+const scopeOnly = (req: Request): void => {
   const id = req.params.id;
   if (typeof id === 'string' && UUID.test(id)) setContextActor(id);
-  next();
 };
 
 /**
@@ -27,8 +27,11 @@ export const refuseWritesToDeletedClinic = async (req: Request, res: Response, n
   const id = req.params.id;
   if (SAFE_METHODS.includes(req.method.toUpperCase()) || typeof id !== 'string' || !UUID.test(id)) return next();
   try {
-    if ((await statusOf(id)) === 'deleted') {
-      errorResponse(res, 403, 'errors.organization_deleted', { code: 'organization_deleted' });
+    if (await isTombstoned(id)) {
+      // only a signed-in operator is told: anyone else still gets the route's own 401, so the answer never says which ids are deleted or missing
+      await authenticatePlatform(req as PlatformRequest, res, () => {
+        errorResponse(res, 403, 'errors.organization_deleted', { code: 'organization_deleted' });
+      });
       return;
     }
   } catch {
@@ -36,4 +39,10 @@ export const refuseWritesToDeletedClinic = async (req: Request, res: Response, n
     return;
   }
   next();
+};
+
+/** The one layer mounted under `/tenants/:id` (the platform router counts its layers): the clinic's context for the request, then the deleted-clinic guard above. */
+export const scopeToTenant = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  scopeOnly(req);
+  return refuseWritesToDeletedClinic(req, res, next);
 };
