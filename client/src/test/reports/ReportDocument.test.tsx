@@ -36,6 +36,19 @@ describe('ReportDocument (021 US13) — Arabic direction and chart images', () =
     expect(enPage.props.style).toBe(styles.page);
   });
 
+  it('keeps a gap before the dash of the patient line: a margin, since react-pdf trims leading spaces of a flex item', () => {
+    const doc = ReportDocument({ title: 't', patient, rtl: false, children: null });
+    const text = JSON.stringify(doc);
+    expect(text).toContain('Sara Ali');
+    expect(text).toContain('P-1');
+    expect(text).not.toMatch(/"children":"\s+—/);
+    const marginOf = JSON.stringify(styles.patientNumber);
+    expect(marginOf).toContain('marginHorizontal');
+    // English reads name — number; the Arabic number Text sits left of the name, so its dash follows the number (between the two on the page)
+    expect(text).toContain('— P-1');
+    expect(JSON.stringify(ReportDocument({ title: 't', patient, rtl: true, children: null }))).toContain('P-1 —');
+  });
+
   it('never applies a mirror/flip transform to the chart image, regardless of document direction', () => {
     const image = ReportImage({ src: 'data:image/png;base64,abc' });
     expect(image?.props.style).toBe(styles.chartImage);
