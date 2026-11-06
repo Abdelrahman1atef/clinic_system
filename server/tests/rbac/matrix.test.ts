@@ -457,6 +457,18 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/cancel`, permission: 'prescriptions:write', body: () => ({ reason: 'Probe reason' }) },
   { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/correct`, permission: 'prescriptions:write', body: () => ({ reason: 'Probe reason' }) },
   { method: 'delete', path: () => `/api/v1/prescriptions/${randomUUID()}`, permission: 'prescriptions:write' },
+  // v1.63.14 (§29, §20): visit documents - read, issue, cancel, correct, print the review notice, the detailed report, the wording and its confirmation (Owner only).
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents`, permission: 'visit_documents:read' },
+  { method: 'post', path: () => `/api/v1/encounters/${randomUUID()}/visit-documents`, permission: 'visit_documents:write', body: () => ({ kind: 'medical_report', body_en: 'A statement of at least twenty characters.' }) },
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/visit-documents/review-notice`, permission: 'visit_documents:print' },
+  { method: 'get', path: (c) => `/api/v1/encounters/${(c as MatrixCtx).encounterId}/detailed-report`, permission: 'encounters:read' },
+  { method: 'get', path: (c) => `/api/v1/patients/${(c as MatrixCtx).patientId}/visit-documents`, permission: 'visit_documents:read' },
+  { method: 'get', path: () => `/api/v1/visit-documents/${randomUUID()}`, permission: ['visit_documents:read', 'visit_documents:print'], any: true },
+  { method: 'post', path: () => `/api/v1/visit-documents/${randomUUID()}/cancel`, permission: 'visit_documents:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'post', path: () => `/api/v1/visit-documents/${randomUUID()}/correct`, permission: 'visit_documents:write', body: () => ({ reason: 'Probe reason' }) },
+  { method: 'get', path: () => '/api/v1/visit-document-templates', permission: 'visit_documents:wording' },
+  { method: 'put', path: () => '/api/v1/visit-document-templates/review_notice', permission: 'visit_documents:wording', body: () => ({ body_en: 'Review on {{follow_up_date}}', body_ar: 'مراجعة {{follow_up_date}}' }) },
+  { method: 'post', path: () => '/api/v1/visit-document-templates/review_notice/confirm', permission: 'visit_documents:confirm' },
   { method: 'get', path: () => '/api/v1/drug-catalog', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
   { method: 'get', path: () => '/api/v1/drug-catalog?all=true&status=all', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
   {
@@ -905,8 +917,9 @@ describe('spec §20 permission matrix', () => {
     // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
     // 058: nor `additional_costs:record_consent` / `approve` (Owner-led; the Owner may grant `approve` to the Admin role in the role editor).
     // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
+    // v1.63.14: nor `visit_documents:confirm` (Owner only - confirming the wording of a medical report).
     // v1.63.13: nor `cash_counts:record` / `void` (the Owner and the Accountant count, only the Owner voids; Admin reads and reviews).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 13);
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 14);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
     expect(grants('admin').has('tenant_data:export')).toBe(false);
@@ -950,6 +963,12 @@ describe('spec §20 permission matrix', () => {
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'review'))).toEqual(['all', 'all', null, null, null, null]);
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'void'))).toEqual(['all', null, null, null, null, null]);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'cash_counts' && p.action === 'read')?.qualifiers).toEqual(['own']);
+    // v1.63.14 (§29, §20): visit documents - read for Owner, Admin, Assistant, Doctor (a); write for Owner, Admin, Doctor (a); the wording for Owner and Admin; print also for the Receptionist; confirm Owner only.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'read'))).toEqual(['all', 'all', 'own', 'all', null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'write'))).toEqual(['all', 'all', 'own', null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'print'))).toEqual(['all', 'all', 'own', 'all', 'all', null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'wording'))).toEqual(['all', 'all', null, null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'visit_documents', 'confirm'))).toEqual(['all', null, null, null, null, null]);
     expect(scopeOf('accountant', 'payments', 'read')).toBe('all');
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'payments' && p.action === 'read')?.qualifiers).toEqual(['own']);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'income' && p.action === 'read')?.qualifiers).toEqual(['own']);

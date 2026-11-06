@@ -710,6 +710,7 @@
     "text_suggestions": "Text suggestions",
     "drug_catalog": "Drug list",
     "prescription_sets": "Prescription sets",
+    "document_wording": "Document wording",
     "follow_ups": "Follow-ups",
     "insurance_companies": "Insurance companies",
     "clinical_export": "Clinical data export",
@@ -921,7 +922,8 @@
     "derm_chart": "Dermatology chart",
     "prescriptions": "Prescriptions",
     "drug_catalog": "Drug list",
-    "additional_costs": "Additional costs"
+    "additional_costs": "Additional costs",
+    "visit_documents": "Visit documents"
   },
   "actions": {
     "read": "Read",
@@ -952,7 +954,9 @@
     "request_return": "Request return",
     "record": "Count cash",
     "review": "Review differences",
-    "void": "Void a count"
+    "void": "Void a count",
+    "wording": "Edit document wording",
+    "confirm": "Confirm document wording"
   },
   "audit": {
     "title": "Audit log",
@@ -2262,7 +2266,152 @@
     "derm_biopsy_resulted": "Biopsy result for lesion #{{number}}: {{diagnosis}}",
     "derm_biopsy_cancelled": "Biopsy of lesion #{{number}} cancelled",
     "prescription_issued": "Prescription {{number}} issued: {{drugs}}",
-    "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})"
+    "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})",
+    "visit_document_issued": "Medical report {{number}} issued",
+    "visit_document_cancelled": "Medical report {{number}} cancelled"
+  },
+  "visitDocuments": {
+    "menu": {
+      "label": "Documents",
+      "review_notice": "Review notice",
+      "medical_report": "Medical report",
+      "detailed_report": "Detailed report",
+      "for_visit": "Documents of visit {{number}}"
+    },
+    "statuses": {
+      "issued": "Issued",
+      "cancelled": "Cancelled"
+    },
+    "summary": {
+      "row": "Medical reports",
+      "open": "Open"
+    },
+    "report": {
+      "title": "Medical report",
+      "not_sick_leave": "A medical report is not a sick leave: it does not grant leave from work and carries no rest days.",
+      "unconfirmed": "Reports carry a Sample mark until the owner confirms the wording (Administration, Document wording). You can issue meanwhile to try the flow.",
+      "sample": "Sample - wording not confirmed",
+      "visit_cancelled": "Visit cancelled",
+      "cancelled_because": "Cancelled: {{reason}}",
+      "corrected_by": "Corrected by {{number}}",
+      "print": "Print",
+      "print_named": "Print {{number}}",
+      "correct": "Correct",
+      "correct_named": "Correct {{number}}",
+      "cancel": "Cancel report",
+      "cancel_named": "Cancel report {{number}}",
+      "text_en": "Report text in English",
+      "text_ar": "Report text in Arabic",
+      "counter": "{{current}} / {{max}} characters",
+      "too_short": "Write at least {{min}} characters, or leave this language empty.",
+      "too_long": "At most {{max}} characters.",
+      "one_language": "Write the report in English, Arabic or both, at least {{min}} characters. A text written in one language is printed in both.",
+      "issue": "Issue",
+      "issue_correction": "Issue the correction",
+      "issued": "Medical report {{number}} issued.",
+      "save": "Save to documents",
+      "window_closed": "The visit is closed - a medical report can only be issued while the visit is in progress or on the day it was completed. The reports already issued stay readable and printable.",
+      "not_provider": "Only a provider (doctor) issues a medical report.",
+      "license_hint": "Issuing needs your licence number - enter it in your profile (Administration, Users, staff details), then reopen this window.",
+      "reason": "Reason",
+      "reason_length": "The reason needs {{min}} to {{max}} characters.",
+      "cancel_title": "Cancel {{number}}?",
+      "correct_title": "Correct {{number}}?",
+      "cancel_hint": "The report is cancelled with your reason and its number is never reused. A reprint carries the mark CANCELLED.",
+      "correct_hint": "The report is cancelled with your reason and a new one opens with its text, ready to edit and issue.",
+      "cancel_confirm": "Cancel the report",
+      "correct_confirm": "Cancel and correct",
+      "corrected_toast": "{{number}} cancelled - edit the text and issue the correction",
+      "cancelled_toast": "{{number}} cancelled",
+      "correcting": "Correction of {{number}}",
+      "new": "New medical report",
+      "empty": "No medical report was issued for this visit."
+    },
+    "notice": {
+      "title": "Review notice",
+      "print": "Print",
+      "book": "Book follow-up",
+      "date_line": "Review on {{date}}",
+      "source_visit": "The date is the follow-up date of this visit.",
+      "source_appointment": "The date is the patient's next booked appointment.",
+      "english": "English",
+      "arabic": "Arabic",
+      "no_record": "Nothing is recorded for a review notice except that it was printed."
+    },
+    "detailed": {
+      "title": "Detailed report",
+      "print": "Print",
+      "sections": "Sections that will print",
+      "section": {
+        "visit": "Visit",
+        "notes": "Complaint and notes",
+        "diagnoses": "Diagnoses",
+        "procedures": "Procedures",
+        "prescriptions": "Prescriptions",
+        "intake": "Intake",
+        "follow_up": "Follow-up"
+      },
+      "section_count": "{{name}} ({{n}})",
+      "no_money": "Fees and payments are never part of this report.",
+      "attachments": "Attachments",
+      "no_attachments": "This visit has no attachments.",
+      "images_hint": "Tick the images to print in the report - up to {{max}} images (JPEG or PNG under 5 MB). Other files are listed by name only.",
+      "limit_reached": "Up to {{max}} images",
+      "by_name_only": "Listed by name only",
+      "private": "Private",
+      "ticked": "{{current}} of {{max}} images ticked"
+    },
+    "wording": {
+      "title": "Document wording",
+      "subtitle": "The wording of the medical report and the review notice, in English and Arabic",
+      "counsel_notice": "The medical report wording is a legal text. Until the owner confirms it, every medical report carries the mark Sample - wording not confirmed. Have your counsel review it before you confirm.",
+      "no_sick_leave": "A sick leave is not offered: it waits for legal advice and the clinic's country. A medical report carries no rest days and always prints that it is not a sick leave.",
+      "kind": {
+        "medical_report": "Medical report",
+        "review_notice": "Review notice"
+      },
+      "about": {
+        "medical_report": "The opening and closing lines around the doctor's own text. The text must keep the statement placeholder, where the doctor's text goes.",
+        "review_notice": "A courtesy note with the date of the next visit. It carries no mark."
+      },
+      "confirmed": "Confirmed",
+      "confirmed_on": "Confirmed on {{date}}",
+      "not_confirmed_report": "Not confirmed - reports carry a Sample mark",
+      "not_confirmed": "Not confirmed",
+      "starter": "Starter wording",
+      "placeholders": "Placeholders - tap one to insert it where the cursor is",
+      "placeholder": {
+        "patient_name": "The patient's name",
+        "patient_id": "The patient's national ID number (left out when there is none)",
+        "doctor_name": "The doctor's name",
+        "clinic_name": "The clinic's name",
+        "date": "The date of the visit",
+        "follow_up_date": "The follow-up date",
+        "statement": "The doctor's own text (medical report only)"
+      },
+      "statement_note": "The statement placeholder is required in the medical report: the server refuses a text without it.",
+      "text_en": "English wording",
+      "text_ar": "Arabic wording",
+      "preview": "Preview with sample data",
+      "preview_en": "Preview (English)",
+      "preview_ar": "Preview (Arabic)",
+      "save": "Save",
+      "save_clears": "Saving clears the confirmation: the owner confirms again.",
+      "saved": "Wording saved - it needs the owner's confirmation again",
+      "save_first": "Save your changes before confirming.",
+      "attest": "I confirm this wording has been reviewed",
+      "confirm": "Confirm this wording",
+      "confirmed_toast": "Wording confirmed",
+      "sample": {
+        "patient_name": "Sara Ahmed Al-Qahtani",
+        "patient_id": "1098765432",
+        "doctor_name": "Dr. Khalid Al-Harbi",
+        "clinic_name": "Smile Dental Clinic",
+        "date": "2026-11-05",
+        "follow_up_date": "2026-11-19",
+        "statement": "Examination found a cavity in tooth 36; it was filled."
+      }
+    }
   },
   "treatment_plans": {
     "title": "Treatment plans",
@@ -3326,7 +3475,8 @@
         "treatment_plan": "Plans",
         "perio_exam": "Periodontal exams",
         "document": "Documents",
-        "prescription": "Prescriptions"
+        "prescription": "Prescriptions",
+        "visit_document": "Medical reports"
       }
     }
   },
@@ -4243,6 +4393,82 @@
     "search": "Search for a country",
     "none": "No country matches",
     "clear": "Remove {{name}}"
+  },
+  "visitDocumentReports": {
+    "title_medical": "Medical report",
+    "title_review": "Review notice",
+    "title_detailed": "Detailed doctor's report",
+    "fixed_line": "This is a medical report. It is not a sick leave and does not grant leave from work.",
+    "sample_mark": "Sample - wording not confirmed",
+    "cancelled_mark": "CANCELLED",
+    "cancelled_on": "Cancelled on",
+    "cancelled_by": "Cancelled by",
+    "cancel_reason": "Reason for cancellation",
+    "visit_cancelled": "Visit cancelled",
+    "clinic_license": "Clinic licence no.",
+    "phone": "Phone",
+    "details": "Report details",
+    "number": "Report number",
+    "issued_on": "Date of issue",
+    "visit": "Visit",
+    "patient": "Patient",
+    "patient_name": "Name",
+    "file_number": "File number",
+    "id_number": "ID number",
+    "age": "Age",
+    "age_years": "{{count}} years",
+    "age_months": "{{count}} months",
+    "gender": "Gender",
+    "genders": {
+      "male": "Male",
+      "female": "Female"
+    },
+    "signer": "Issued by",
+    "signer_name": "Name",
+    "specialty": "Specialty",
+    "license": "Licence number",
+    "signature": "Signature",
+    "stamp": "Stamp",
+    "doctor": "Doctor",
+    "follow_up": "Follow-up",
+    "follow_up_date": "Review date",
+    "follow_up_time": "Time",
+    "follow_up_reason": "Reason",
+    "follow_up_notes": "Notes",
+    "visit_header": "Visit",
+    "visit_number": "Visit number",
+    "visit_date": "Date",
+    "visit_time": "Time",
+    "complaint": "Chief complaint",
+    "clinical_notes": "Clinical notes",
+    "examination_notes": "Examination notes",
+    "diagnoses": "Diagnoses",
+    "procedures": "Procedures",
+    "col_code": "Code",
+    "col_name": "Name",
+    "col_certainty": "Certainty",
+    "col_teeth": "Teeth",
+    "col_procedure": "Procedure",
+    "col_tooth": "Tooth",
+    "col_surfaces": "Surfaces",
+    "col_kind": "Kind",
+    "col_status": "Status",
+    "col_plan": "From plan",
+    "certainty": {
+      "suspected": "Suspected",
+      "provisional": "Provisional",
+      "confirmed": "Confirmed"
+    },
+    "status": {
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "yes": "Yes",
+    "prescriptions": "Issued prescriptions",
+    "prescription_number": "Prescription number",
+    "intake": "Vital signs and measurements",
+    "attachments": "Attachments",
+    "attachments_not_embedded": "Attachments not embedded"
   },
   "intake": {
     "title": "Intake",

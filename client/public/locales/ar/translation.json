@@ -722,6 +722,7 @@
     "text_suggestions": "النصوص المقترحة",
     "drug_catalog": "قائمة الأدوية",
     "prescription_sets": "مجموعات الوصفات",
+    "document_wording": "صياغة المستندات",
     "follow_ups": "المتابعات",
     "insurance_companies": "شركات التأمين",
     "clinical_export": "تصدير البيانات السريرية",
@@ -937,7 +938,8 @@
     "derm_chart": "مخطط الجلدية",
     "prescriptions": "الوصفات الطبية",
     "drug_catalog": "قائمة الأدوية",
-    "additional_costs": "التكاليف الإضافية"
+    "additional_costs": "التكاليف الإضافية",
+    "visit_documents": "مستندات الزيارة"
   },
   "actions": {
     "read": "قراءة",
@@ -968,7 +970,9 @@
     "request_return": "طلب إرجاع",
     "record": "جرد النقدية",
     "review": "مراجعة الفروق",
-    "void": "إلغاء جرد"
+    "void": "إلغاء جرد",
+    "wording": "تعديل صياغة المستندات",
+    "confirm": "اعتماد صياغة المستندات"
   },
   "audit": {
     "title": "سجل التدقيق",
@@ -2278,7 +2282,152 @@
     "derm_biopsy_resulted": "نتيجة خزعة الآفة رقم {{number}}: {{diagnosis_ar}}",
     "derm_biopsy_cancelled": "إلغاء خزعة الآفة رقم {{number}}",
     "prescription_issued": "إصدار الوصفة {{number}}: {{drugs}}",
-    "prescription_cancelled": "إلغاء الوصفة {{number}} ({{drugs}})"
+    "prescription_cancelled": "إلغاء الوصفة {{number}} ({{drugs}})",
+    "visit_document_issued": "إصدار التقرير الطبي {{number}}",
+    "visit_document_cancelled": "إلغاء التقرير الطبي {{number}}"
+  },
+  "visitDocuments": {
+    "menu": {
+      "label": "المستندات",
+      "review_notice": "إشعار مراجعة",
+      "medical_report": "تقرير طبي",
+      "detailed_report": "تقرير تفصيلي",
+      "for_visit": "مستندات الزيارة {{number}}"
+    },
+    "statuses": {
+      "issued": "صادر",
+      "cancelled": "ملغى"
+    },
+    "summary": {
+      "row": "التقارير الطبية",
+      "open": "فتح"
+    },
+    "report": {
+      "title": "تقرير طبي",
+      "not_sick_leave": "التقرير الطبي ليس إجازة مرضية: فهو لا يمنح إجازة من العمل ولا يتضمن أيام راحة.",
+      "unconfirmed": "تحمل التقارير علامة «نموذج» إلى أن يعتمد المالك الصياغة (الإدارة ← صياغة المستندات). يمكنك الإصدار في هذه الأثناء لتجربة الخطوات.",
+      "sample": "نموذج - الصياغة غير معتمدة",
+      "visit_cancelled": "الزيارة ملغاة",
+      "cancelled_because": "سبب الإلغاء: {{reason}}",
+      "corrected_by": "صُحّح بالتقرير {{number}}",
+      "print": "طباعة",
+      "print_named": "طباعة {{number}}",
+      "correct": "تصحيح",
+      "correct_named": "تصحيح {{number}}",
+      "cancel": "إلغاء التقرير",
+      "cancel_named": "إلغاء التقرير {{number}}",
+      "text_en": "نص التقرير بالإنجليزية",
+      "text_ar": "نص التقرير بالعربية",
+      "counter": "{{current}} / {{max}} حرفًا",
+      "too_short": "اكتب {{min}} حرفًا على الأقل، أو اترك هذه اللغة فارغة.",
+      "too_long": "الحد الأقصى {{max}} حرف.",
+      "one_language": "اكتب التقرير بالإنجليزية أو بالعربية أو بهما، وبما لا يقل عن {{min}} حرفًا. النص المكتوب بلغة واحدة يُطبع باللغتين.",
+      "issue": "إصدار",
+      "issue_correction": "إصدار التصحيح",
+      "issued": "تم إصدار التقرير الطبي {{number}}.",
+      "save": "حفظ في المستندات",
+      "window_closed": "الزيارة مغلقة - لا يُصدر التقرير الطبي إلا أثناء الزيارة أو في يوم إكمالها. تبقى التقارير الصادرة سابقًا قابلة للقراءة والطباعة.",
+      "not_provider": "يصدر التقرير الطبي مقدم الخدمة (الطبيب) فقط.",
+      "license_hint": "يتطلب الإصدار رقم ترخيصك - أدخله في ملفك الشخصي (الإدارة ← المستخدمون ← بيانات الموظف) ثم أعد فتح هذه النافذة.",
+      "reason": "السبب",
+      "reason_length": "يتراوح طول السبب بين {{min}} و{{max}} حرف.",
+      "cancel_title": "إلغاء {{number}}؟",
+      "correct_title": "تصحيح {{number}}؟",
+      "cancel_hint": "يُلغى التقرير مع ذكر سببك ولا يُعاد استخدام رقمه. وتحمل أي إعادة طباعة علامة «ملغى».",
+      "correct_hint": "يُلغى التقرير مع ذكر سببك ويُفتح تقرير جديد بنصه، جاهز للتعديل والإصدار.",
+      "cancel_confirm": "إلغاء التقرير",
+      "correct_confirm": "إلغاء وتصحيح",
+      "corrected_toast": "أُلغي {{number}} - عدّل النص وأصدر التصحيح",
+      "cancelled_toast": "أُلغي {{number}}",
+      "correcting": "تصحيح التقرير {{number}}",
+      "new": "تقرير طبي جديد",
+      "empty": "لم يصدر أي تقرير طبي لهذه الزيارة."
+    },
+    "notice": {
+      "title": "إشعار مراجعة",
+      "print": "طباعة",
+      "book": "حجز موعد متابعة",
+      "date_line": "المراجعة بتاريخ {{date}}",
+      "source_visit": "التاريخ هو موعد المتابعة المحدد في هذه الزيارة.",
+      "source_appointment": "التاريخ هو موعد المريض القادم المحجوز.",
+      "english": "الإنجليزية",
+      "arabic": "العربية",
+      "no_record": "لا يُسجَّل لإشعار المراجعة شيء سوى أنه طُبع."
+    },
+    "detailed": {
+      "title": "تقرير تفصيلي",
+      "print": "طباعة",
+      "sections": "الأقسام التي ستُطبع",
+      "section": {
+        "visit": "الزيارة",
+        "notes": "الشكوى والملاحظات",
+        "diagnoses": "التشخيصات",
+        "procedures": "الإجراءات",
+        "prescriptions": "الوصفات",
+        "intake": "القياسات الأولية",
+        "follow_up": "المتابعة"
+      },
+      "section_count": "{{name}} ({{n}})",
+      "no_money": "لا تدخل الرسوم والمدفوعات في هذا التقرير أبدًا.",
+      "attachments": "المرفقات",
+      "no_attachments": "لا مرفقات لهذه الزيارة.",
+      "images_hint": "حدّد الصور التي تُطبع في التقرير - حتى {{max}} صور (JPEG أو PNG بحجم أقل من 5 ميغابايت). تُسرد الملفات الأخرى بأسمائها فقط.",
+      "limit_reached": "حتى {{max}} صور",
+      "by_name_only": "تُسرد بالاسم فقط",
+      "private": "خاص",
+      "ticked": "تم تحديد {{current}} من {{max}} صور"
+    },
+    "wording": {
+      "title": "صياغة المستندات",
+      "subtitle": "صياغة التقرير الطبي وإشعار المراجعة بالإنجليزية والعربية",
+      "counsel_notice": "صياغة التقرير الطبي نص قانوني. إلى أن يعتمدها المالك يحمل كل تقرير طبي علامة «نموذج - الصياغة غير معتمدة». اعرضها على مستشارك القانوني قبل الاعتماد.",
+      "no_sick_leave": "لا تتوفر الإجازة المرضية: فهي بانتظار الاستشارة القانونية وبلد العيادة. التقرير الطبي لا يتضمن أيام راحة ويُطبع عليه دائمًا أنه ليس إجازة مرضية.",
+      "kind": {
+        "medical_report": "التقرير الطبي",
+        "review_notice": "إشعار المراجعة"
+      },
+      "about": {
+        "medical_report": "سطرا الافتتاح والختام حول نص الطبيب. يجب أن يحتفظ النص بمتغير البيان، وهو موضع نص الطبيب.",
+        "review_notice": "رسالة مجاملة تتضمن موعد الزيارة القادمة. لا تحمل أي علامة."
+      },
+      "confirmed": "معتمدة",
+      "confirmed_on": "اعتُمدت بتاريخ {{date}}",
+      "not_confirmed_report": "غير معتمدة - تحمل التقارير علامة «نموذج»",
+      "not_confirmed": "غير معتمدة",
+      "starter": "صياغة مبدئية",
+      "placeholders": "المتغيرات - اضغط على أحدها لإدراجه عند المؤشر",
+      "placeholder": {
+        "patient_name": "اسم المريض",
+        "patient_id": "رقم الهوية الوطنية للمريض (يُحذف إن لم يوجد)",
+        "doctor_name": "اسم الطبيب",
+        "clinic_name": "اسم العيادة",
+        "date": "تاريخ الزيارة",
+        "follow_up_date": "تاريخ المتابعة",
+        "statement": "نص الطبيب نفسه (للتقرير الطبي فقط)"
+      },
+      "statement_note": "متغير البيان مطلوب في التقرير الطبي: يرفض الخادم أي نص لا يتضمنه.",
+      "text_en": "الصياغة بالإنجليزية",
+      "text_ar": "الصياغة بالعربية",
+      "preview": "معاينة ببيانات تجريبية",
+      "preview_en": "المعاينة (الإنجليزية)",
+      "preview_ar": "المعاينة (العربية)",
+      "save": "حفظ",
+      "save_clears": "الحفظ يلغي الاعتماد: يعتمد المالك الصياغة من جديد.",
+      "saved": "حُفظت الصياغة - تحتاج إلى اعتماد المالك من جديد",
+      "save_first": "احفظ تعديلاتك قبل الاعتماد.",
+      "attest": "أؤكد أنه جرت مراجعة هذه الصياغة",
+      "confirm": "اعتماد هذه الصياغة",
+      "confirmed_toast": "تم اعتماد الصياغة",
+      "sample": {
+        "patient_name": "سارة أحمد القحطاني",
+        "patient_id": "1098765432",
+        "doctor_name": "د. خالد الحربي",
+        "clinic_name": "عيادة الابتسامة",
+        "date": "2026-11-05",
+        "follow_up_date": "2026-11-19",
+        "statement": "أظهر الفحص تسوسًا في السن 36 وتمت معالجته بالحشو."
+      }
+    }
   },
   "treatment_plans": {
     "title": "خطط العلاج",
@@ -3358,7 +3507,8 @@
         "treatment_plan": "الخطط",
         "perio_exam": "فحوصات دواعم السن",
         "document": "المستندات",
-        "prescription": "الوصفات"
+        "prescription": "الوصفات",
+        "visit_document": "التقارير الطبية"
       }
     }
   },
@@ -4327,6 +4477,82 @@
     "search": "ابحث عن دولة",
     "none": "لا توجد دولة مطابقة",
     "clear": "إزالة {{name}}"
+  },
+  "visitDocumentReports": {
+    "title_medical": "تقرير طبي",
+    "title_review": "إشعار مراجعة",
+    "title_detailed": "التقرير الطبي المفصل",
+    "fixed_line": "هذا تقرير طبي وليس إجازة مرضية ولا يمنح إجازة من العمل.",
+    "sample_mark": "نموذج - الصياغة غير مؤكدة",
+    "cancelled_mark": "ملغى",
+    "cancelled_on": "تاريخ الإلغاء",
+    "cancelled_by": "ألغاه",
+    "cancel_reason": "سبب الإلغاء",
+    "visit_cancelled": "الزيارة ملغاة",
+    "clinic_license": "رقم ترخيص المنشأة",
+    "phone": "الهاتف",
+    "details": "بيانات التقرير",
+    "number": "رقم التقرير",
+    "issued_on": "تاريخ الإصدار",
+    "visit": "الزيارة",
+    "patient": "المريض",
+    "patient_name": "الاسم",
+    "file_number": "رقم الملف",
+    "id_number": "رقم الهوية",
+    "age": "العمر",
+    "age_years": "{{count}} سنة",
+    "age_months": "{{count}} شهرًا",
+    "gender": "الجنس",
+    "genders": {
+      "male": "ذكر",
+      "female": "أنثى"
+    },
+    "signer": "أصدره",
+    "signer_name": "الاسم",
+    "specialty": "التخصص",
+    "license": "رقم الترخيص",
+    "signature": "التوقيع",
+    "stamp": "الختم",
+    "doctor": "الطبيب",
+    "follow_up": "المتابعة",
+    "follow_up_date": "موعد المراجعة",
+    "follow_up_time": "الوقت",
+    "follow_up_reason": "سبب المراجعة",
+    "follow_up_notes": "ملاحظات",
+    "visit_header": "الزيارة",
+    "visit_number": "رقم الزيارة",
+    "visit_date": "التاريخ",
+    "visit_time": "الوقت",
+    "complaint": "الشكوى الرئيسية",
+    "clinical_notes": "الملاحظات السريرية",
+    "examination_notes": "ملاحظات الفحص",
+    "diagnoses": "التشخيصات",
+    "procedures": "الإجراءات",
+    "col_code": "الرمز",
+    "col_name": "الاسم",
+    "col_certainty": "درجة اليقين",
+    "col_teeth": "الأسنان",
+    "col_procedure": "الإجراء",
+    "col_tooth": "السن",
+    "col_surfaces": "الأسطح",
+    "col_kind": "النوع",
+    "col_status": "الحالة",
+    "col_plan": "من الخطة",
+    "certainty": {
+      "suspected": "مشتبه به",
+      "provisional": "مبدئي",
+      "confirmed": "مؤكد"
+    },
+    "status": {
+      "completed": "منجز",
+      "cancelled": "ملغى"
+    },
+    "yes": "نعم",
+    "prescriptions": "الوصفات الطبية الصادرة",
+    "prescription_number": "رقم الوصفة",
+    "intake": "العلامات الحيوية والقياسات",
+    "attachments": "المرفقات",
+    "attachments_not_embedded": "مرفقات غير مضمّنة"
   },
   "intake": {
     "title": "القياسات الأولية",

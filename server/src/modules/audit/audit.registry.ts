@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'visitDocument';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -78,7 +78,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     // Audit 2026-10-19 (A3-3, spec §17): the hub reads the patient through `/summary` (the record plus its clinical
     // parts), so opening a patient's file is recorded like `GET /patients/:id`.
     // 053 (MVP v1.51 §28): the patient's prescriptions list is a read of the patient too.
-    readSubs: ['balance', 'outstanding', 'credit-notes', 'statement', 'summary', 'skin', 'prescriptions'],
+    readSubs: ['balance', 'outstanding', 'credit-notes', 'statement', 'summary', 'skin', 'prescriptions', 'visit-documents'],
     // 038 (MVP v1.34 §27.4): POST /:id/lesions and /:id/photo-consents create a dermatology lesion / photo consent;
     // GET /:id/skin (the skin record) is a read of the patient.
     nested: { lesions: 'derm-lesions', 'photo-consents': 'derm-photo-consents' },
@@ -101,7 +101,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 053 (MVP v1.51 §28): POST /:id/prescriptions creates a `prescription` (nested); the visit's list is not recorded.
   {
     route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice', 'bill'],
-    nested: { prescriptions: 'prescriptions' },
+    nested: { prescriptions: 'prescriptions', 'visit-documents': 'visit-documents' },
   },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   // 038: PUT /:id/derm-settings is recorded by the dermatology service as a `derm_procedure_settings` create / update.
@@ -204,6 +204,9 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse'] },
   // v1.63.13 (§12 rule 47): POST /cash-counts is the create; the review and the void are recorded by the cash-count service with their before and after.
   { route: 'cash-counts', entityType: 'cash_count', model: 'cashCount', sensitiveRead: false, selfAudited: ['review', 'void'] },
+  // v1.63.14 (§29 VD13): a medical report is a sensitive read; POST /encounters/:id/visit-documents is the nested create; cancel and correct are recorded by the service with their reason;
+  // the wording templates are addressed by kind, not by id: their service records the edit and the confirmation itself (entity type `visit_document_template`).
+  { route: 'visit-documents', entityType: 'visit_document', model: 'visitDocument', sensitiveRead: true, selfAudited: ['cancel', 'correct'] },
   // 022: PUT /billing-settings has no id in its path — the billing-settings service records it as a `billing_settings` update;
   // PUT /users/:id/fees is the generic `user` update (the fee fields before and after).
   // 023 (R8, R14): a template is never deleted — add = create, edit / (de)activate / default = update with a before-snapshot.
@@ -239,6 +242,8 @@ export const ENTITY_TYPES = [
     'tooth_procedure', 'visit_intake', 'patient_coverage', 'finding_suggestion_dismissal', 'report_event', 'clinical_import', 'cohort', 'billing_settings',
     // 044 (MVP v1.42 §8 rule 26): hall-screen links.
     'waiting_display',
+    // v1.63.14 (MVP §29 VD7): the wording templates of the visit documents (edited and confirmed by their service).
+    'visit_document_template',
     // 063 (MVP v1.63 §12 rule 43): clinic e-invoicing settings, onboarding, switch and XML downloads (self-audited, never a secret).
     'einvoice',
     'message', 'communication_settings', 'marketing_consent', 'notification',

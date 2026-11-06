@@ -118,6 +118,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('prescriptions', 'read',                    true,  true,  true,       true,      false,     false),
   row('prescriptions', 'write',                   true,  true,  'own',      false,     false,     false),
   row('prescriptions', 'print',                   true,  true,  true,       true,      true,      false),
+  // v1.63.14 (MVP §29, §20): visit documents - the medical report, the review notice and the detailed doctor's report (the sick leave is not built). Read: Owner, Admin, Assistant all, Doctor (a);
+  // write (issue, cancel, correct): Owner, Admin, Doctor (a); the wording of the templates: Owner and Admin; print an issued one: also the Receptionist (today's, VD3); confirm the wording: Owner only.
+  row('visit_documents', 'read',                  true,  true,  'own',      true,      false,     false),
+  row('visit_documents', 'write',                 true,  true,  'own',      false,     false,     false),
+  row('visit_documents', 'print',                 true,  true,  'own',      true,      true,      false),
+  row('visit_documents', 'wording',               true,  true,  false,      false,     false,     false),
+  row('visit_documents', 'confirm',               true,  false, false,      false,     false,     false),
   row('drug_catalog', 'write',                    true,  true,  false,      false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),
   row('services', 'write',                        true,  true,  false,      false,     false,     false),
@@ -243,7 +250,7 @@ export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RES
  * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
  * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
  */
-export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage', 'cash_counts:void'];
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage', 'cash_counts:void', 'visit_documents:confirm'];
 /** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
 export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
 /** A grant no role but the Owner may carry: an Owner-only resource or pair. */

@@ -104,6 +104,9 @@
   "POST /api/v1/users/invitations": "recorded by the user service (`invite`)",
   "POST /api/v1/users/me/avatar": "the user's own photo - the audit diff of the user record is written by the user service",
   "POST /api/v1/users/me/factor/recovery-codes": "recorded by the mfa service as an update of the user",
+  "POST /api/v1/visit-document-templates/:kind/confirm": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)",
+  "POST /api/v1/visit-documents/:id/cancel": "recorded by the visit-document service as `visit_document` (v1.63.14, §29 VD11)",
+  "POST /api/v1/visit-documents/:id/correct": "recorded by the visit-document service as `visit_document` (v1.63.14, §29 VD11)",
   "POST /api/v1/webhooks/payments/:provider": "a signed gateway callback - recorded in gateway_events and the subscription events, not as a user action",
   "POST /api/v1/webhooks/payments/sandbox/pay/:session": "the sandbox gateway's page - test only, recorded through the same gateway events",
   "POST /api/v1/webhooks/whatsapp": "a signed provider delivery report - the `messages` row is its trail (not audited by design, spec 13 rule 22)",
@@ -125,5 +128,6 @@
   "PUT /api/v1/procedures/:procedureId/derm-settings": "recorded by the dermatology service as `derm_procedure_settings`",
   "PUT /api/v1/providers/:id/schedule": "recorded by the provider service as `provider_schedule` (B4, AUDT-01)",
   "PUT /api/v1/support-access": "recorded by the support-access service as `support_access`",
-  "PUT /api/v1/users/me/sign-in-email": "recorded by the auth service in every clinic of the person (the old address is told)"
+  "PUT /api/v1/users/me/sign-in-email": "recorded by the auth service in every clinic of the person (the old address is told)",
+  "PUT /api/v1/visit-document-templates/:kind": "recorded by the visit-document service as `visit_document_template` (v1.63.14, §29 VD7)"
 }

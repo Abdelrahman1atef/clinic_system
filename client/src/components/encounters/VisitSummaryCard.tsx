@@ -9,6 +9,7 @@ import type { PlanSummary } from '../../api/treatment-plans';
 import type { PerioExamRow } from '../../api/perio';
 import type { Intake } from '../../api/intake';
 import type { Prescription } from '../../api/prescriptions';
+import type { VisitDocument } from '../../api/visit-documents';
 import { summaryLine } from '../intake/intake';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothLabel, toothLabelOf } from '../dental/teeth';
@@ -30,6 +31,10 @@ export interface VisitSummaryCardProps {
   perioExams?: PerioExamRow[] | null;
   /** 053 (MVP v1.51 §9 rule 16): the visit's prescriptions; absent without Prescriptions Read (no row then). Never a warning. */
   prescriptions?: Pick<Prescription, 'id' | 'number' | 'status' | 'items'>[] | null;
+  /** v1.63.14 (MVP §29 VD12): the visit's medical reports; absent without Visit Documents Read (no row then). Never a warning. */
+  visitDocuments?: Pick<VisitDocument, 'id' | 'number' | 'status'>[] | null;
+  /** Opens the medical report dialog from the row. */
+  onOpenVisitDocuments?: () => void;
   /** 020: the visit's intake (`null` or absent = none recorded, or not loaded yet). */
   intake?: Intake | null;
   notesDirty: boolean;
@@ -52,7 +57,7 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
  * no requests of its own.
  */
 export function VisitSummaryCard({
-  encounter, findings, teeth, plans, documents, perioExams, prescriptions, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete,
+  encounter, findings, teeth, plans, documents, perioExams, prescriptions, visitDocuments, onOpenVisitDocuments, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete,
   onBookFollowUp, onGoTo,
 }: VisitSummaryCardProps) {
   const { t, i18n } = useTranslation();
@@ -77,14 +82,15 @@ export function VisitSummaryCard({
   const planIds = new Set([...plans.filter((p) => p.encounter_id === encounter.id).map((p) => p.id), ...active.flatMap((p) => (p.treatment_plan_id ? [p.treatment_plan_id] : []))]);
   const visitPlans = plans.filter((p) => planIds.has(p.id));
 
-  const row = (step: StepId | 'prescription', label: string, value: ReactNode) => (
+  // `action` replaces the *Go to* button (v1.63.14: the medical reports' row opens their dialog, it is not a section).
+  const row = (step: StepId | 'prescription', label: string, value: ReactNode, action?: { label: string; onClick: () => void }) => (
     <div key={step + label} className="flex items-start justify-between gap-ds-3 border-b border-border py-ds-3 last:border-b-0">
       <div className="min-w-0">
         <p className="text-sm font-semibold text-text-secondary">{label}</p>
         <div className="mt-1 break-words text-md text-text">{value}</div>
       </div>
-      <Button variant="ghost" size="sm" className="shrink-0" onClick={() => onGoTo(step)} aria-label={`${t('encounter.summary.go_to')}: ${label}`}>
-        {t('encounter.summary.go_to')}
+      <Button variant="ghost" size="sm" className="shrink-0" onClick={action ? action.onClick : () => onGoTo(step)} aria-label={`${action?.label ?? t('encounter.summary.go_to')}: ${label}`}>
+        {action?.label ?? t('encounter.summary.go_to')}
       </Button>
     </div>
   );
@@ -152,6 +158,20 @@ export function VisitSummaryCard({
               ))}
             </ul>
           ))}
+
+          {/* v1.63.14 (MVP §29 VD12): "MR-… · Issued" per medical report - a row that opens the reports' dialog, never a warning. */}
+          {visitDocuments != null && onOpenVisitDocuments && row('summary', t('visitDocuments.summary.row'), visitDocuments.length === 0 ? none : (
+            <ul className="space-y-ds-1" data-testid="summary-visit-documents">
+              {visitDocuments.map((d) => (
+                <li key={d.id}>
+                  <Button variant="ghost" size="sm" className="h-auto p-0 font-medium text-primary hover:underline" onClick={onOpenVisitDocuments}>
+                    <span dir="ltr">{d.number}</span>
+                  </Button>
+                  <span className="text-text-secondary"> · {t(`visitDocuments.statuses.${d.status}`)}</span>
+                </li>
+              ))}
+            </ul>
+          ), { label: t('visitDocuments.summary.open'), onClick: onOpenVisitDocuments })}
 
           {row('procedures', t('encounter.procedures'), active.length === 0 ? none : (
             <>

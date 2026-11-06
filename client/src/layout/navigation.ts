@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Scale, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, FileText, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Scale, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -99,6 +99,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/drugs', labelKey: 'nav.drug_catalog', icon: Pill, permissions: ['drug_catalog:write'] },
       // 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
       { to: '/admin/prescription-sets', labelKey: 'nav.prescription_sets', icon: Layers, permissions: ['drug_catalog:write'] },
+      // v1.63.14 (MVP §29 VD7): the wording of the medical report and the review notice - Visit Documents Wording (Owner, Admin).
+      { to: '/admin/document-wording', labelKey: 'nav.document_wording', icon: FileText, permissions: ['visit_documents:wording'] },
       // 028 (FR-022): the plan, its modules and limits — Plan Read (Owner, Admin).
       { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'] },
       // 032 (MVP v1.27 §25 part 3): the subscription — plan, payment, card and invoices — Subscription Read (Owner).

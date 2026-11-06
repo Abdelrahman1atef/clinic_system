@@ -40,6 +40,7 @@ import invoiceRoutes, {
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
 import cashCountRoutes, { cashPositionRoutes } from './modules/cash-count/cash-count.routes';
+import { encounterDetailedReportRoutes, encounterVisitDocumentRoutes, patientVisitDocumentRoutes, visitDocumentRoutes, visitDocumentTemplateRoutes } from './modules/visit-document/visit-document.routes';
 import reportRoutes from './modules/report/report.routes';
 import additionalCostRoutes, { planAdditionalCostRoutes } from './modules/additional-cost/additional-cost.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
@@ -207,6 +208,8 @@ app.use('/api/v1/patients/:patientId/lesions', patientLesionRoutes);
 app.use('/api/v1/patients/:patientId/photo-consents', patientPhotoConsentRoutes);
 // 053 (MVP v1.51 §28.3): the patient's issued and cancelled prescriptions — before `/patients`.
 app.use('/api/v1/patients/:patientId/prescriptions', patientPrescriptionRoutes);
+// v1.63.14 (MVP §29.3): the patient's medical reports - before `/patients`.
+app.use('/api/v1/patients/:patientId/visit-documents', patientVisitDocumentRoutes);
 // 023 (MVP v1.18 §13 rules 13 and 20): the patient's communication preferences and message history.
 app.use('/api/v1/patients/:id/consent', patientConsentRoutes);
 app.use('/api/v1/patients/:id/messages', patientMessageRoutes);
@@ -221,6 +224,9 @@ app.use('/api/v1/encounters/:encounterId/bill', encounterBillRoutes);
 app.use('/api/v1/encounters/:encounterId/billing', encounterBillingRoutes);
 // 053 (MVP v1.51 §28.3): the visit's prescriptions (list, new draft) — before `/encounters`.
 app.use('/api/v1/encounters/:encounterId/prescriptions', encounterPrescriptionRoutes);
+// v1.63.14 (MVP §29.3): the visit's medical reports, review notice and detailed report - before `/encounters`.
+app.use('/api/v1/encounters/:encounterId/visit-documents', encounterVisitDocumentRoutes);
+app.use('/api/v1/encounters/:encounterId/detailed-report', encounterDetailedReportRoutes);
 app.use('/api/v1/encounters', encounterRoutes);
 app.use('/api/v1/diagnoses', diagnosisRoutes);
 // 038: a procedure's dermatology settings — before `/procedures`.
@@ -261,6 +267,9 @@ app.use('/api/v1/clinical-imports/:id', clinicalImportActionRoutes);
 app.use('/api/v1/clinical-catalog', clinicalCatalogRoutes);
 // 053 (MVP v1.51 §28.3): prescriptions (read, edit a draft, issue, cancel, correct) and the clinic's drug list.
 app.use('/api/v1/prescriptions', prescriptionRoutes);
+// v1.63.14 (MVP §29.3): medical reports (read, cancel, correct) and the clinic's wording of them and of the review notice.
+app.use('/api/v1/visit-documents', visitDocumentRoutes);
+app.use('/api/v1/visit-document-templates', visitDocumentTemplateRoutes);
 app.use('/api/v1/drug-catalog', drugCatalogRoutes);
 // 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets (personal and clinic-wide).
 app.use('/api/v1/prescription-sets', prescriptionSetRoutes);

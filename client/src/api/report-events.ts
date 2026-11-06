@@ -6,7 +6,9 @@ export type ReportKind =
   // 038 (MVP v1.34 §27.3 DM10): the dermatology lesion summary and the photo consent form.
   | 'skin_summary' | 'photo_consent'
   // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
-  | 'prescription';
+  | 'prescription'
+  // v1.63.14 (MVP §29 VD9): the visit documents' prints (Visit Documents Print; the detailed report needs Encounters Read).
+  | 'medical_report' | 'review_notice' | 'detailed_report';
 export type ReportFormat = 'pdf' | 'png' | 'svg';
 
 export interface ReportEventInput {

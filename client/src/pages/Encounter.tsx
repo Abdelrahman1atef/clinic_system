@@ -67,6 +67,10 @@ import {
   Alert, Badge, Button, Card, FileTrigger, EmptyState, Modal, PageHeader, Skeleton, Toggle, cn, useToast, type BadgeVariant,
 } from '../components/ui';
 import { EditedMark } from '../components/encounters/EditedMark';
+import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
+import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
+import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
+import type { DocumentKind } from '../components/visit-documents/visitDocuments';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 
@@ -141,6 +145,11 @@ export default function Encounter() {
   const [prescribeFor, setPrescribeFor] = useState<{ diagnosisId: string; nonce: number } | null>(null);
   // 053 phase 1b (RX17): the issued prescription *Send to patient* (Next steps) is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
+  // v1.63.14 (MVP §29 VD12): the *Documents* menu's dialog, and the visit's medical reports for the summary row (one read behind Visit Documents Read).
+  const [documentDialog, setDocumentDialog] = useState<DocumentKind | null>(null);
+  const [visitDocuments, setVisitDocuments] = useState<VisitDocument[] | null>(null);
+  const [visitDocumentsVersion, setVisitDocumentsVersion] = useState(0);
+  const canReadVisitDocuments = can('visit_documents', 'read');
   const toast = useToast();
   const form = useFieldErrors();
   // Audit CLN-06: the tooth notation the user reads in; the visit report prints it (Palmer as FDI).
@@ -390,6 +399,21 @@ export default function Encounter() {
       live = false;
     };
   }, [id, canReadPrescriptions, encounter?.status, intakeWeightKey]);
+
+  useEffect(() => {
+    if (!id || !canReadVisitDocuments) {
+      setVisitDocuments(null);
+      return;
+    }
+    let live = true;
+    visitDocumentsApi
+      .forEncounter(id)
+      .then((data) => live && setVisitDocuments(data.documents))
+      .catch(() => live && setVisitDocuments(null));
+    return () => {
+      live = false;
+    };
+  }, [id, canReadVisitDocuments, visitDocumentsVersion]);
 
   if (loading) {
     return (
@@ -981,6 +1005,8 @@ export default function Encounter() {
                 {t('encounter.attach_document')}
               </FileTrigger>
             )}
+            {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
+            <DocumentsMenu onChoose={setDocumentDialog} />
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}
@@ -1021,6 +1047,12 @@ export default function Encounter() {
           <PrescriptionSendDialog open prescription={sendingRx} onClose={() => setSendingRx(null)} />
         </Suspense>
       )}
+      <VisitDocumentDialogs
+        target={documentDialog ? { kind: documentDialog, encounterId: encounter.id, patientId: encounter.patient.id, providerId: encounter.provider?.id } : null}
+        onClose={() => setDocumentDialog(null)}
+        onChanged={() => setVisitDocumentsVersion((v) => v + 1)}
+        onBookFollowUp={canBookFollowUp ? bookFollowUp : undefined}
+      />
 
       {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
       {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
@@ -1324,6 +1356,8 @@ export default function Encounter() {
               documents={documents}
               perioExams={canReadPerio ? linkedExams : undefined}
               prescriptions={showPrescriptions ? (rx?.prescriptions ?? []) : undefined}
+              visitDocuments={canReadVisitDocuments ? (visitDocuments?.filter((d) => d.status === 'issued') ?? null) : undefined}
+              onOpenVisitDocuments={() => setDocumentDialog('medical_report')}
               intake={intake}
               notesDirty={notesDirty}
               followUp={followUp}

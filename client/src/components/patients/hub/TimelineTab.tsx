@@ -11,6 +11,8 @@ import { useFormatTime } from '../../../utils/time';
 import { Alert, Badge, Button, Chip, EmptyState, Skeleton, Timeline, TimelineItem, type TimelineMarker } from '../../ui';
 import { dateLocale } from '../../../utils/date';
 import { EditedMark } from '../../encounters/EditedMark';
+import { visitDocumentsApi } from '../../../api/visit-documents';
+import { VisitDocumentDialogs, type VisitDocumentTarget } from '../../visit-documents/VisitDocumentDialogs';
 
 const PAGE = 50;
 
@@ -44,6 +46,8 @@ const STATUS_NAMESPACE: Record<string, string> = {
   perio_exam: 'perio.exam.status',
   // 053 (MVP v1.51 §28 RX20): issued / cancelled prescriptions.
   prescription: 'prescriptions.statuses',
+  // v1.63.14 (MVP §29 VD12): issued / cancelled medical reports.
+  visit_document: 'visitDocuments.statuses',
 };
 
 export interface TimelineTabProps {
@@ -74,6 +78,9 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const request = useRef(0);
+  // v1.63.14: a medical report's *Open* shows the reports of its visit; a change there reloads the timeline.
+  const [documentTarget, setDocumentTarget] = useState<VisitDocumentTarget | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const arabic = i18n.language.startsWith('ar');
 
   const query = useCallback((before?: string) => ({ ...(types.length ? { types } : {}), limit: PAGE, ...(before ? { before } : {}) }), [types]);
@@ -96,7 +103,7 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
       .finally(() => {
         if (seq === request.current) setLoading(false);
       });
-  }, [patientId, query, documentsVersion, t]);
+  }, [patientId, query, documentsVersion, reloadKey, t]);
 
   const loadMore = async () => {
     if (!cursor) return;
@@ -133,6 +140,15 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
     return t(item.title_key, params);
   };
 
+  const openVisitDocument = async (documentId: string) => {
+    try {
+      const doc = await visitDocumentsApi.get(documentId);
+      setDocumentTarget({ kind: 'medical_report', encounterId: doc.encounter.id, patientId });
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    }
+  };
+
   const openerOf = (item: patientsApi.TimelineItemData): (() => void) | null => {
     const id = item.ref?.id;
     if (!id) return null;
@@ -152,6 +168,8 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
         return () => navigate(`/patients/${patientId}/perio/${id}?from=timeline`);
       case 'document':
         return () => onOpenDocument(id);
+      case 'visit_document':
+        return () => void openVisitDocument(id);
       default:
         return null;
     }
@@ -220,6 +238,8 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
           </Button>
         </div>
       )}
+
+      <VisitDocumentDialogs target={documentTarget} onClose={() => setDocumentTarget(null)} onChanged={() => setReloadKey((k) => k + 1)} />
     </div>
   );
 }

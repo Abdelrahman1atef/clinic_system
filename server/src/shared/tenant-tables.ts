@@ -64,6 +64,8 @@ export const DELETE = [
   'ProcedureReturnRequest',
   // v1.63.13 (MVP §12 rule 47): the cash counts and the reviews of their differences - exported, and they leave with the clinic.
   'CashCount',
+  // v1.63.14 (MVP §29 VD13): the issued medical reports and the clinic's wording of them and of the review notice - exported, and they leave with the clinic.
+  'VisitDocument', 'VisitDocumentTemplate',
   // 054 (owner review 2026-10-31): the follow-up right of a new-consultation arrival and its redemptions - exported, they leave with the clinic.
   'FollowUpEntitlement', 'FollowUpRedemption',
   // 063 (MVP v1.63 §12 rule 43; planner decision T057): the clinic's e-invoice settings, signing unit, documents and attempts follow the data lifecycle
