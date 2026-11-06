@@ -202,14 +202,25 @@ const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
  */
 const LIVE_COUNTS = { diagnoses: { where: { deleted_at: null } }, procedures: { where: { status: { not: 'cancelled' as const } } } };
 
-export const findMany = (filters: ListFilters, skip: number, take: number) =>
-  prisma.encounter.findMany({
+/** v1.63.15 (MVP §9 rule 32): the names a list row's summary shows - the visit's live diagnosis findings, oldest first. */
+const SUMMARY_DIAGNOSES = {
+  where: { deleted_at: null, kind: 'diagnosis' as const },
+  orderBy: { created_at: 'asc' as const },
+  select: { name: true, name_ar: true },
+} as const;
+
+export type SummaryDiagnosis = { name: string; name_ar: string | null };
+
+export const findMany = async (filters: ListFilters, skip: number, take: number, withSummary = false) => {
+  const rows = await prisma.encounter.findMany({
     where: whereOf(filters),
-    include: { ...LIST_INCLUDE, _count: { select: LIVE_COUNTS } },
+    include: { ...LIST_INCLUDE, _count: { select: LIVE_COUNTS }, ...(withSummary ? { diagnoses: SUMMARY_DIAGNOSES } : {}) },
     orderBy: [{ encounter_date: 'desc' }, { created_at: 'desc' }],
     skip,
     take,
   });
+  return rows as ((typeof rows)[number] & { diagnoses?: SummaryDiagnosis[] })[];
+};
 
 export const count = (filters: ListFilters) => prisma.encounter.count({ where: whereOf(filters) });
 

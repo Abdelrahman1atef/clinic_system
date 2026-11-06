@@ -2592,12 +2592,21 @@ Appointment → Completed
     shows *Add service* disabled with the missing parts listed and a one-click way to *Diagnosis*; the server stays the authority. Assistants record signs and symptoms only (rule 14) and add no
     services. The setting is the Owner's, in *Clinic settings* beside *Services need a diagnosis* (Organization Write); a change is audited with the organisation's update. No grant, route or
     permission is new, and nothing is migrated beyond one additive column.
+32. *v1.63.15* (owner request 2026-11-05, the clinic tester's notes: *a summary and the notes beside each visit*; audit finding of 2026-11-06) - **The visit list shows a short summary and carries no raw notes.**
+    `GET /encounters` rows no longer return `clinical_notes` or `examination_notes`, for any role (they were returned to everyone who could read the visit, a widened assistant on an open branch visit
+    included, which the detail endpoint's rules (14, 20) never intended for a list; `GET /encounters/:id` is unchanged and still carries both). With the opt-in flag `summary=true` each row adds
+    `summary: { excerpt, diagnoses }` - `diagnoses` = the names of the visit's live diagnosis findings (kind `diagnosis`, not removed) in the **reader's language** (from the bilingual catalogue snapshot; the
+    name as entered when the finding has none), and `excerpt` = the clinical notes, else the examination notes, else null, **cut on the server** to 200 characters (whitespace folded, an ellipsis when cut).
+    The excerpt is returned **only** to the Owner, the Admin and the visit's own provider (`provider_id` = the reader); for every other reader - an assistant, an accountant, a receptionist, another doctor
+    on a visit their grant lets them list, a support session (its read-only token reads no notes) - `excerpt` is null and the names alone come back. Without the flag the row is the list as before minus the
+    two note fields. The patient file's visit lists (*Visits* in the hub and in the visit page's history) send the flag and show one line under each visit: the diagnosis names, then the excerpt.
+    No grant, route or column is new.
 
 ### API Endpoints
 
 ```
 POST   /api/v1/encounters                          # Create encounter
-GET    /api/v1/encounters                           # List encounters
+GET    /api/v1/encounters                           # List encounters (v1.63.15: rows carry no clinical_notes / examination_notes; `summary=true` adds `summary` - rule 32)
 GET    /api/v1/encounters/:id                        # Get encounter details (v1.49: + services_need_diagnosis, earlier_diagnoses — rule 26; v1.63.10: + services_need_record, missing_for_services — rule 31)
 PUT    /api/v1/encounters/:id                        # Update encounter
 POST   /api/v1/encounters/:id/complete               # Complete encounter (v1.49: *Close visit*, on the page or the doctor's row)

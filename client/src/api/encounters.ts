@@ -146,6 +146,8 @@ export interface EncounterListItem {
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
   appointment: { id: string; appointment_number: string } | null;
   counts: { diagnoses: number; procedures: number };
+  /** v1.63.15 (MVP §9 rule 32): with `summary: true` - the live diagnosis names in the reader's language and a short excerpt of the notes (null unless the reader may read this visit's notes). */
+  summary?: { excerpt: string | null; diagnoses: string[] };
   /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion*. */
   reopened_at?: string | null;
   /** Audit T2-4 (D21): why the visit was reopened. */
@@ -227,6 +229,8 @@ export interface ListQuery {
   to?: string;
   skip?: number;
   take?: number;
+  /** v1.63.15: add `summary` to each row. */
+  summary?: boolean;
 }
 
 export interface CreateInput {

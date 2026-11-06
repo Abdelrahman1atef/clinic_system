@@ -52,7 +52,7 @@ describe('<PatientVisitHistory>', () => {
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('v1'), visit('cur', { status: 'in_progress' }), visit('v2', { chief_complaint: null, status: 'cancelled' })], total: 3 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(3);
-    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 20 });
+    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 20, summary: true });
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/patients/p1?tab=visits', '/encounters/cur', '/encounters/v1', '/encounters/v2']);
     expect(within(screen.getAllByRole('listitem')[0]).getByText('This visit')).toBeInTheDocument();
     expect(screen.getAllByText('This visit')).toHaveLength(1);
@@ -82,7 +82,7 @@ describe('<PatientVisitHistory>', () => {
     expect(onCount).toHaveBeenLastCalledWith(7);
     await user.click(screen.getByRole('button', { name: 'Show more (2)' }));
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(7);
-    expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 5, take: 20 });
+    expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 5, take: 20, summary: true });
     expect(screen.queryByRole('button', { name: /Show more/ })).toBeNull();
   });
 
@@ -185,5 +185,25 @@ describe('<PatientVisitHistory> the visit on screen follows its saved values', (
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress', chief_complaint: 'Listed complaint' })], total: 1 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
     expect(await screen.findByText('Listed complaint')).toBeInTheDocument();
+  });
+
+  it('shows the diagnosis names and the excerpt under each other visit, and none for this visit or a visit without a summary', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [
+        visit('v1', { summary: { diagnoses: ['Deep caries', 'Pulpitis'], excerpt: 'Pain on the lower right for three days.' } }),
+        visit('cur', { status: 'in_progress', summary: { diagnoses: ['Own diagnosis'], excerpt: 'Own notes' } }),
+        visit('v2', { summary: { diagnoses: ['Gingivitis'], excerpt: null } }),
+        visit('v3'),
+      ],
+      total: 4,
+    } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
+    const lines = await screen.findAllByTestId('visit-summary');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toHaveTextContent('Deep caries, Pulpitis');
+    expect(lines[0]).toHaveTextContent('Pain on the lower right for three days.');
+    expect(lines[1]).toHaveTextContent('Gingivitis');
+    expect(screen.queryByText('Own diagnosis')).not.toBeInTheDocument();
+    expect(screen.queryByText('Own notes')).not.toBeInTheDocument();
   });
 });

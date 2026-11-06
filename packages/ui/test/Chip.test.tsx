@@ -5,6 +5,21 @@ import { Chip, FileTrigger } from '../src';
 
 /** 014 research R1 / R14. */
 describe('<Chip>', () => {
+  it('takes the colours of its tone in place of the neutral ones (never both: the stylesheet order would decide)', () => {
+    render(
+      <>
+        <Chip tone="danger">Allergies</Chip>
+        <Chip tone="warning">Medicines</Chip>
+        <Chip>Plain</Chip>
+      </>
+    );
+    const danger = screen.getByRole('button', { name: 'Allergies' });
+    expect(danger.className).toMatch(/bg-danger-bg/);
+    expect(danger.className).not.toMatch(/bg-surface/);
+    expect(screen.getByRole('button', { name: 'Medicines' }).className).toMatch(/bg-warning-bg/);
+    expect(screen.getByRole('button', { name: 'Plain' }).className).toMatch(/bg-surface/);
+  });
+
   it('is a toggle with aria-pressed when given `pressed`', async () => {
     const onClick = vi.fn();
     render(<Chip pressed onClick={onClick}>Today</Chip>);

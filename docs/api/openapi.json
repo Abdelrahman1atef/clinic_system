@@ -16073,6 +16073,14 @@
             }
           },
           {
+            "name": "summary",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "take",
             "in": "query",
             "required": false,

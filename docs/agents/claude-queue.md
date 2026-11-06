@@ -227,7 +227,7 @@ spec and the code disagree; the agent ran out of time or context.
   - **Owner decisions 2026-11-06 (verbatim: "all recommended"), cash count:** the Owner and the Accountant count; the Owner may close any difference and an Admin others, never one they counted or one against themselves; closing records a decision and a required note, with no money moved and no balance owed by staff; each count covers the period since that person's last count, the first being a baseline. Sick leave: not offered for Saudi clinics, pointing to the official Sehhaty service; elsewhere only if a lawyer agrees, so it is not built until then.
   5. **Visit documents.** Sick leave, review notice, medical report, and a detailed doctor's report with procedures and attachments. Extend `VisitReport`. Counsel reviews the sick-leave wording before go-live.
   6. Then the dental catalogue (waits for its report and screenshots in the repo), then 062 export quality so it covers these new documents.
-- **Next steps, security/ops/UI lane, after the bugs:** summary and notes beside each visit (*Visits* and the hub), clearer alerts on the patient page.
+- **Security/ops/UI lane, done:** summary and notes beside each visit 6daaada3, clearer alerts 9d08bf17.
 - **Waiting on the tester:** "Add item" on an invoice seen under a doctor's name. A default Doctor has no `invoices:create`, so the owner asks which role that account has. No change until then.
 - **Commands it could not run:** none; this entry is docs only. All verification follows the owner's test window.
 

@@ -46,7 +46,7 @@ describe('<VisitsTab>', () => {
   it('lists the patient\'s visits, newest first from the server, with provider, status, complaint and counts', async () => {
     render();
     const row = (await screen.findByText('ENC-00001')).closest('tr') as HTMLElement;
-    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', skip: 0, take: 20 });
+    expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', skip: 0, take: 20, summary: true });
     expect(within(row).getByText('Dina Doctor')).toBeInTheDocument();
     expect(within(row).getByText('Completed')).toBeInTheDocument();
     expect(within(row).getByText('Pain on 14')).toBeInTheDocument();
@@ -55,15 +55,34 @@ describe('<VisitsTab>', () => {
     expect(screen.getByText('ENC-00002').closest('tr')).toHaveTextContent('Cancelled');
   });
 
+  it('shows the diagnosis names and the notes excerpt beside each visit, and a dash when the server sent none', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [
+        encounterRow({ summary: { diagnoses: ['Deep caries', 'Pulpitis'], excerpt: 'Pain on the lower right.' } }),
+        encounterRow({ id: 'e2', encounter_number: 'ENC-00002', summary: { diagnoses: ['Gingivitis'], excerpt: null } }),
+        encounterRow({ id: 'e3', encounter_number: 'ENC-00003', summary: { diagnoses: [], excerpt: null } }),
+      ],
+      total: 3, skip: 0, take: 20,
+    });
+    render();
+    const first = (await screen.findByText('ENC-00001')).closest('tr') as HTMLElement;
+    expect(within(first).getByTestId('visit-summary')).toHaveTextContent('Deep caries, Pulpitis');
+    expect(within(first).getByTestId('visit-summary')).toHaveTextContent('Pain on the lower right.');
+    const second = screen.getByText('ENC-00002').closest('tr') as HTMLElement;
+    expect(within(second).getByTestId('visit-summary')).toHaveTextContent('Gingivitis');
+    expect(within(second).queryByText('Pain on the lower right.')).not.toBeInTheDocument();
+    expect(within(screen.getByText('ENC-00003').closest('tr') as HTMLElement).queryByTestId('visit-summary')).not.toBeInTheDocument();
+  });
+
   it('filters by status and by provider', async () => {
     const user = userEvent.setup();
     render();
     await screen.findByText('ENC-00001');
     await user.selectOptions(screen.getByLabelText('Status'), 'completed');
-    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', status: 'completed', skip: 0, take: 20 }));
+    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', status: 'completed', skip: 0, take: 20, summary: true }));
     await waitFor(() => expect(screen.getByLabelText('Provider')).toHaveTextContent('Omar Ortho'));
     await user.selectOptions(screen.getByLabelText('Provider'), 'u3');
-    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', status: 'completed', provider_id: 'u3', skip: 0, take: 20 }));
+    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', status: 'completed', provider_id: 'u3', skip: 0, take: 20, summary: true }));
   });
 
   it('pages through the visits', async () => {
@@ -72,7 +91,7 @@ describe('<VisitsTab>', () => {
     render();
     await screen.findByText('ENC-00001');
     await user.click(screen.getByRole('button', { name: '2' }));
-    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 20, take: 20 }));
+    await waitFor(() => expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 20, take: 20, summary: true }));
   });
 
   it('opens the visit from its row, remembering it came from the visits tab', async () => {

@@ -4,7 +4,7 @@ import { matchedData } from 'express-validator';
 import * as encounterService from './encounter.service';
 import { visitCategoryOf, type VisitCategoryQuery } from './encounter.visit-category';
 import { successResponse, createdResponse } from '../../utils/response';
-import { currentUser } from '../../middleware/auth.middleware';
+import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import * as permissionService from '../permission/permission.service';
 
@@ -46,7 +46,9 @@ export const createEncounter = async (req: Request, res: Response) => {
 
 export const listEncounters = async (req: Request, res: Response) => {
   const access = await findingAccessOf(req);
-  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen));
+  const i18n = req as AuthRequest & { language?: string };
+  const reader = { language: i18n.language?.toLowerCase().startsWith('ar') ? ('ar' as const) : ('en' as const), supportSession: Boolean(i18n.supportSession) };
+  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen, reader));
 };
 
 export const getEncounter = async (req: Request, res: Response) => {

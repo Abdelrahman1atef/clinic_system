@@ -1543,6 +1543,9 @@
       "counts": "{{findings}} تشخيص · {{services}} خدمة",
       "show_more": "عرض المزيد ({{count}})",
       "this_visit": "هذه الزيارة",
+      "list_separator": "، ",
+      "diagnoses_label": "التشخيصات",
+      "notes_label": "الملاحظات",
       "add_file": "إضافة صورة أو أشعة إلى {{number}}"
     },
     "services": {
@@ -3253,6 +3256,7 @@
       "born": "تاريخ الميلاد {{date}}",
       "national_id": "الهوية {{value}}",
       "previous_file_number": "الملف السابق {{value}}",
+      "alerts": "تنبيهات المريض",
       "no_show": "تكرار عدم الحضور",
       "next_appointment": "الموعد القادم: {{date}} {{time}} · {{provider}}",
       "perio": "دواعم السن {{date}} · النزف {{bop}}",
@@ -3324,6 +3328,7 @@
       "all_providers": "كل مقدمي الخدمة",
       "open_list": "فتح في قائمة الزيارات",
       "complaint": "الشكوى",
+      "summary": "التشخيص والملاحظات",
       "findings": "الموجودات",
       "empty": "لا توجد زيارات لهذا المريض"
     },
