@@ -33,6 +33,8 @@ import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
 import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../components/encounters/justCompleted';
 import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
 import { VisitCategoryBadge } from '../components/encounters/VisitCategoryBadge';
+import { missingForServices } from '../components/encounters/visitRecord';
+import { VisitContextCards } from '../components/encounters/VisitContextCards';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
@@ -53,7 +55,7 @@ import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPa
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
 import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
 import { printLabelMode, toothLabelOf } from '../components/dental/teeth';
-import { ageParts, localToday, dateLocale } from '../utils/date';
+import { dateLocale } from '../utils/date';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import type { VisitReportSource } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
@@ -107,14 +109,6 @@ const SIGN_KINDS: readonly encountersApi.FindingKind[] = ['symptom', 'sign'];
 const DIAGNOSIS_KINDS: readonly encountersApi.FindingKind[] = ['diagnosis', 'chronic_condition'];
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Reception notes N5: one label and its value on a single line, in the visit's compact patient and visit cards. */
-const Fact = ({ label, value }: { label: string; value: ReactNode }) => (
-  <div className="flex min-w-0 items-baseline gap-ds-1">
-    <dt className="text-text-secondary">{label}</dt>
-    <dd className="min-w-0 truncate text-text">{value}</dd>
-  </div>
-);
 
 const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.follow_up_needed, follow_up_date: e.follow_up_date?.slice(0, 10) ?? '', follow_up_notes: e.follow_up_notes ?? '' });
 
@@ -173,9 +167,8 @@ export default function Encounter() {
   const [historyCount, setHistoryCount] = useState(0);
   const [startingPerio, setStartingPerio] = useState(false);
   const [upcoming, setUpcoming] = useState<patientsApi.Appointment[] | null>(null);
-  // 020: the visit's intake, loaded by the card in *Complaint* and repeated in the summary (and, 021, in the strip).
+  // 020: the visit's intake, loaded by the card in *Diagnosis* and repeated in the summary (064: no longer in the strip).
   const [intake, setIntake] = useState<Intake | null>(null);
-  const [intakeLoaded, setIntakeLoaded] = useState(false);
   // 021 FR-027/FR-028: the periodontal exams linked to this visit, reported by the Chart step's perio card.
   const [linkedExams, setLinkedExams] = useState<perioApi.PerioExamRow[]>([]);
   // 021 FR-026: the appointment opened from the strip.
@@ -212,6 +205,8 @@ export default function Encounter() {
   // 051 (MVP v1.49 §9 rule 26): whether the clinic requires a diagnosis on every new service, and the earlier diagnoses a service
   // may name — read with the visit.
   const [diagnosisLinks, setDiagnosisLinks] = useState<{ required: boolean; earlier: encountersApi.EarlierDiagnosis[] }>({ required: false, earlier: [] });
+  // v1.63.10 (MVP §9 rule 31): the clinic requires the consultation record before a new service.
+  const [recordRequired, setRecordRequired] = useState(false);
 
   // 013 B009-1 / B009-3: the one full load. Later saves patch the page in place, so they can neither wipe
   // unsaved notes nor swap the page for a skeleton. Not keyed on `t` — a language switch keeps the drafts.
@@ -226,6 +221,7 @@ export default function Encounter() {
         setEncounter(data);
         // 051: only the visit's own read carries these — later write answers (notes, follow-up) leave them out.
         setDiagnosisLinks({ required: !!data.services_need_diagnosis, earlier: data.earlier_diagnoses ?? [] });
+        setRecordRequired(!!data.services_need_record);
         setNotes(notesOf(data));
         setFollowUp(followUpOf(data));
         setError(null);
@@ -272,7 +268,6 @@ export default function Encounter() {
     setTeeth([]);
     setDocuments([]);
     setIntake(null);
-    setIntakeLoaded(false);
     setLinkedExams([]);
     setCompletionInvoiceId(null);
     setAnsweredBilling(null);
@@ -576,7 +571,10 @@ export default function Encounter() {
       // 051: an open visit offers the earlier diagnoses — read them for the reopened visit.
       encountersApi
         .get(encounter.id)
-        .then((fresh) => setDiagnosisLinks({ required: !!fresh.services_need_diagnosis, earlier: fresh.earlier_diagnoses ?? [] }))
+        .then((fresh) => {
+          setDiagnosisLinks({ required: !!fresh.services_need_diagnosis, earlier: fresh.earlier_diagnoses ?? [] });
+          setRecordRequired(!!fresh.services_need_record);
+        })
         .catch(() => undefined);
       toast.show({ variant: 'success', message: t('encounter.reopened') });
     } catch (err) {
@@ -697,6 +695,9 @@ export default function Encounter() {
   // 051 (MVP v1.49 §9 rule 26): does this visit have a diagnosis yet, and does the clinic require one on every new service?
   const hasDiagnosis = encounter.diagnoses.some((d) => d.kind === 'diagnosis');
   const needsDiagnosis = diagnosisLinks.required;
+  // v1.63.10 (rule 31): what the visit still lacks before a service, as recorded so far; the server decides on the write.
+  const missingRecord = recordRequired ? missingForServices(encounter) : [];
+  const recordBlocked = isOpen && canUpdate && missingRecord.length > 0;
 
   // 052 (MVP v1.50 §12 rules 38–39, §9 rule 28): *Send insurance bill* / *Send cash bill* (one *Send bill* without a coverage in
   // force) hands the open visit's bill to the desk — the visit stays open; then the sent bill's state, *Open invoice* and, when
@@ -982,17 +983,13 @@ export default function Encounter() {
           </div>
         }
       />
-      {/* 021 FR-026 (MVP v1.16 §9 rule 16): the patient stays in view — alerts, intake, appointment, read-only notice. */}
+      {/* 021 FR-026 (MVP v1.16 §9 rule 16): the clinical context stays in view — alerts, courses, read-only notice. 064: who the patient is, the appointment and the category are in the cards below, not repeated here. */}
       <PatientStrip
         className="mt-ds-1 border-t border-border"
         patient={encounter.patient}
         hubTab="visits"
-        intake={intakeLoaded ? intake : undefined}
-        onRecordIntake={canRecordInVisit(can, encounter) ? () => goToStep('diagnosis') : undefined}
-        appointment={encounter.appointment}
-        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
+        contextOnly
         notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
-        badges={categoryBadge}
         onCourse={rx?.on_course}
       />
       </div>
@@ -1023,49 +1020,15 @@ export default function Encounter() {
       {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
       {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
           visit's actions in a row — so the section buttons come up without scrolling. */}
-      <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-        <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 p-ds-4">
-          <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.patient')}</h2>
-          <p className="truncate text-md font-semibold text-text">{patientName}</p>
-          <dl className="mt-ds-1 flex flex-wrap gap-x-ds-4 gap-y-ds-1 text-sm">
-            <Fact label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{encounter.patient.patient_number}</span>} />
-            <Fact label={t('add_patient.phone')} value={<span dir="ltr">{encounter.patient.phone}</span>} />
-            {encounter.patient.date_of_birth && (
-              <Fact
-                label={t('encounter.age')}
-                value={t('patient_profile.age_years', { count: ageParts(encounter.patient.date_of_birth.slice(0, 10), localToday())?.years ?? 0 })}
-              />
-            )}
-          </dl>
-        </Card>
-
-        <Card aria-label={t('encounter.visit_card')} padding="none" className="min-w-0 p-ds-4">
-          <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.visit_card')}</h2>
-          <dl className="flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-sm">
-            <Fact label={t('encounters.date')} value={<span dir="ltr">{dateFmt(encounter.encounter_date)}</span>} />
-            <Fact label={t('encounter.file_type')} value={categoryBadge ?? '—'} />
-            <Fact label={t('encounter.provider')} value={providerName(encounter.provider, i18n.language)} />
-            <Fact
-              label={t('encounter.appointment')}
-              value={
-                !encounter.appointment ? (
-                  t('encounter.no_appointment')
-                ) : canReadAppointments ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-auto px-ds-1 py-0"
-                    aria-label={t('visit.strip.open_appointment', { number: encounter.appointment.appointment_number })}
-                    onClick={() => openAppointment(encounter.appointment!.id)}
-                  >
-                    <span className="tabular-nums" dir="ltr">{encounter.appointment.appointment_number}</span>
-                  </Button>
-                ) : (
-                  encounter.appointment.appointment_number
-                )
-              }
-            />
-          </dl>
+      {/* 064 (MVP v1.63.10 §9 rule 16): the patient card (photo or gender figure, identity once) and the visit card (date, provider,
+          appointment, category, the recorded financial file type with its policy details) live in VisitContextCards; the visit's
+          actions below are passed in as they were. */}
+      <VisitContextCards
+        encounter={encounter}
+        category={categoryBadge}
+        dateText={dateFmt(encounter.encounter_date)}
+        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
+      >
           {canUpdate && (
             <div className="mt-ds-3 flex flex-wrap items-center gap-ds-3 border-t border-border pt-ds-3" data-testid="visit-actions">
               {isOpen && (
@@ -1096,8 +1059,7 @@ export default function Encounter() {
               )}
             </div>
           )}
-        </Card>
-      </div>
+      </VisitContextCards>
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
       {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
@@ -1127,24 +1089,20 @@ export default function Encounter() {
               with the chart's suggestions. Assistants record signs and symptoms only (§9 rule 14). */}
           <section {...sectionProps('diagnosis')}>
             {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
-            <EncounterIntakeCard
-              encounter={encounter}
-              intake={intake}
-              onChange={(value) => {
-                setIntake(value);
-                setIntakeLoaded(true);
-              }}
-            />
+            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
 
-            {/* Clinic feedback 2026-10-30: on a wide screen the four cards sit two by two in the same order — the complaint beside
-                signs and symptoms, the notes (two lines each) beside the diagnoses — so recording needs little scrolling. */}
-            <div data-layout="diagnosis-grid" className="grid gap-ds-4 lg:grid-cols-2">
+            {/* 064 (MVP v1.63.10 §9 rule 16): on a wide screen the chief complaint, signs and symptoms and the diagnoses share one
+                row (stacked, in this order, on a narrow one); the clinical and examination notes follow in their own row. */}
+            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
+              <div className="min-w-0">
               <Card title={t('encounter.chief_complaint')}>
                 {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
                 <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
               </Card>
+              </div>
 
               {/* 017: symptoms and signs — catalogue search, teeth. */}
+              <div className="min-w-0">
               <EncounterFindingsCard
                 encounter={encounter}
                 kinds={SIGN_KINDS}
@@ -1156,18 +1114,10 @@ export default function Encounter() {
                 onChartChanged={() => setChartVersion((v) => v + 1)}
                 chartKey={teeth}
               />
-
-              <Card title={t('encounter.notes_title')}>
-                <div className="space-y-ds-3">
-                  <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
-                  <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
-                  {isOpen && canUpdate && (
-                    <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
-                  )}
-                </div>
-              </Card>
+              </div>
 
               {/* 017: diagnoses and chronic conditions — one-click role/certainty, teeth, *Add to chart*, the chart's suggestions. */}
+              <div className="min-w-0">
               <EncounterFindingsCard
                 encounter={encounter}
                 kinds={DIAGNOSIS_KINDS}
@@ -1180,7 +1130,26 @@ export default function Encounter() {
                 chartKey={teeth}
                 onPrescribe={showPrescriptions && canWritePrescriptions && (rx?.window_open ?? isOpen) ? (finding) => prescribe(finding.id) : undefined}
               />
+              </div>
             </div>
+
+            {/* The clinical and examination notes, side by side when space permits, with the one *Save notes* (it saves the
+                complaint above too). */}
+            <Card title={t('encounter.notes_title')} data-layout="notes-row">
+              <div className="space-y-ds-3">
+                <div data-layout="notes-fields" className="grid grid-cols-1 gap-ds-3 lg:grid-cols-2">
+                  <div className="min-w-0">
+                    <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
+                  </div>
+                  <div className="min-w-0">
+                    <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
+                  </div>
+                </div>
+                {isOpen && canUpdate && (
+                  <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
+                )}
+              </div>
+            </Card>
           </section>
 
           {/* 053 (MVP v1.51 §9 rule 16, §28): the visit's prescriptions — drafted, issued and printed here (3 clicks, SC-001). */}
@@ -1218,7 +1187,7 @@ export default function Encounter() {
                 onTeethChange={setTeeth}
                 onPlanChange={() => setPlansVersion((v) => v + 1)}
                 onTreat={
-                  canTreat
+                  canTreat && !recordBlocked
                     ? (initial) => {
                         setTreatTooth(initial);
                         setProcedureDialog({ open: true, item: null });
@@ -1272,6 +1241,20 @@ export default function Encounter() {
                 </Alert>
               </div>
             )}
+            {/* v1.63.10 (MVP §9 rule 31): the clinic requires the consultation record first - what is missing, and the way to Diagnosis. */}
+            {recordBlocked && (
+              <div data-testid="services-record-reminder">
+                <Alert variant="warning">
+                  <span className="flex flex-wrap items-center gap-ds-2">
+                    <span>{t('encounter.services.record_required', { parts: missingRecord.map((part) => t(`encounter.services.record_part_${part}`)).join(t('encounter.services.record_join')) })}</span>
+                    <Button size="sm" variant="secondary" onClick={() => goToStep('diagnosis')}>
+                      <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                      {t('encounter.services.open_diagnosis')}
+                    </Button>
+                  </span>
+                </Alert>
+              </div>
+            )}
             {/* Reception notes N6/N7: select, select all, cancel the selected services; where the invoice comes from. */}
             <VisitServicesCard
               procedures={encounter.procedures}
@@ -1279,6 +1262,7 @@ export default function Encounter() {
               showPlanBadges={canReadPlans}
               editable={isOpen && canUpdate}
               onAdd={() => setProcedureDialog({ open: true, item: null })}
+              addDisabled={recordBlocked}
               onEdit={(p) => setProcedureDialog({ open: true, item: p })}
               onCancelled={(saved) => {
                 setEncounter((e) => e && { ...e, procedures: saved.reduce((rows, row) => upsertById(rows, row), e.procedures) });
@@ -1312,7 +1296,7 @@ export default function Encounter() {
               <EncounterPlansCard
                 plans={plans}
                 patientId={encounter.patient.id}
-                canRecord={isOpen && canUpdate && can('treatment_plans', 'write')}
+                canRecord={isOpen && canUpdate && can('treatment_plans', 'write') && !recordBlocked}
                 onRecord={(planned) => setProcedureDialog({ open: true, item: null, planned })}
                 version={plansVersion}
               />

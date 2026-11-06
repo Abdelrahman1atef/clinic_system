@@ -309,3 +309,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [ ] Interactive sandbox demo tenant; optional 3D anatomy on the public site (D19, D20)
 - [ ] Integrations — lab, imaging, pharmacy, NPHIES insurance claims, patient e-invoicing (after tax advice, D15)
 - [ ] Departments, care teams and medical-center workflows; hospital modules stay out of scope
+
+## Phase 13 — Compact diagnosis and the consultation record *(feature 064, MVP v1.63.10; Lane 3 for the required-entries rule)*
+
+- [X] Compact visit page — photo or gender figure beside the identity, the financial file type (cash / discount / insurance with a one-click read-only policy) separate from the visit category, one compact intake, complaint / signs and symptoms / diagnosis in one row with the notes below (064 US1-US3) *(client; browser walk pending)*
+- [X] No service before the consultation is recorded — `services_need_record` (Owner, off by default): a new service needs a chief complaint, a sign or symptom and a diagnosis; the seeded sign *No signs or symptoms* is the explicit "nothing found" (064 US4, §9 rule 31)

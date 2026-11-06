@@ -101,7 +101,7 @@ export const findVisitCategories = (ids: string[]) => prisma.encounter.findMany(
 export const findCategorySettings = (organization_id: string, client: Prisma.TransactionClient = prisma) =>
   client.organization.findUnique({
     where: { id: organization_id },
-    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true, free_follow_ups: true },
+    select: { timezone: true, follow_up_window_days: true, services_need_diagnosis: true, services_need_record: true, free_follow_ups: true },
   });
 
 /** Works out the category of a visit about to be created from the patient's visits with its provider (same transaction). */
