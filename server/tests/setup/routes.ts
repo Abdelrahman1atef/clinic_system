@@ -13,12 +13,19 @@ export type RegisteredRoute = { method: string; path: string; handlers: Function
 
 const appSource = fs.readFileSync(path.resolve(__dirname, '../../src/app.ts'), 'utf8');
 const MOUNTS = [...appSource.matchAll(/app\.use\(\s*'([^']+)'/g)].map((m) => m[1]);
+const platformSource = fs.readFileSync(path.resolve(__dirname, '../../src/platform.router.ts'), 'utf8');
+const PLATFORM_MOUNTS = [...platformSource.matchAll(/platform\.use\(\s*'([^']+)'/g)].map((m) => m[1]);
 
 // A router mounted at /api/v1/branches also matches the nested /api/v1/branches/:branchId/rooms prefix, so the shortest matching mount is
 // the one that really owns the layer.
-const mountPathOf = (layer: any): string => {
-  const matching = MOUNTS.filter((prefix) => typeof layer.match === 'function' && layer.match(prefix));
-  return matching.sort((a, b) => a.length - b.length)[0] ?? '';
+// The operator realm's router (src/platform.router.ts) mounts its module routers itself - `platform.use('/', …)`, `platform.use('/auth', …)` - and those
+// prefixes are not in app.ts. Without them every `/` mount matched app.ts's `/api` and the realm's paths came out as /api/v1/platform/api/tenants (audit
+// G13 found it: the OpenAPI document had no /api/v1/platform/tenants). Inside the realm the candidates are its own mounts, `/` meaning none.
+const mountPathOf = (layer: any, inside = ''): string => {
+  const candidates = inside.startsWith('/api/v1/platform') ? PLATFORM_MOUNTS : MOUNTS;
+  const matching = candidates.filter((prefix) => typeof layer.match === 'function' && layer.match(prefix));
+  const found = matching.sort((a, b) => a.length - b.length)[0] ?? '';
+  return found === '/' ? '' : found;
 };
 
 const concrete = (p: string) => p.replace(/:\w+/g, '00000000-0000-4000-8000-000000000000');
@@ -45,7 +52,7 @@ const walk = (stack: any[], prefix: string, inherited: Middleware[]): Registered
       );
     }
     if (layer.handle?.stack) {
-      return walk(layer.handle.stack, `${prefix}${mountPathOf(layer)}`, [...inherited, ...earlier]);
+      return walk(layer.handle.stack, `${prefix}${mountPathOf(layer, prefix)}`, [...inherited, ...earlier]);
     }
     earlier.push({ layer, prefix });
     return [];
