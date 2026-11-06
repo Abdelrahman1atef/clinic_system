@@ -43,6 +43,9 @@ node dist/cli/billing-tick.js [--at 2026-11-01T10:05:00Z]     # in the API image
 npx tsx scripts/billing-tick.ts --at 2026-11-01T10:05:00Z       # local
 ```
 
+`--at` replays a past moment (a missed run) anywhere. In production (`APP_ENV` or `NODE_ENV` `production`) every tick command - this one, the trials, lifecycle, communication,
+campaign and e-invoice ticks - refuses an `--at` more than a minute in the future: a production run never acts ahead of the clock (`src/cli/tick-time.ts`).
+
 Steps, each safe to repeat: renew subscriptions at their period end (cancel those set to end; bank transfer: issue the
 invoice with its due date); retry past-due card charges on their day; warn one day before the grace ends; suspend after
 the grace (cause `payment_failed` — never lifts or overrides an operator suspension); mark overdue bank-transfer invoices
