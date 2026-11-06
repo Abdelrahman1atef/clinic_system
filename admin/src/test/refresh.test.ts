@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock, type MockInstance } from 'vitest';
 import axios from 'axios';
 import api, { SESSION_EXPIRED_EVENT, applySession, clearSession, refreshAccessToken, setTokenGetter } from '../api/client';
 import { t } from './setup';
@@ -26,14 +26,14 @@ const noResponse = () => {
 
 describe('console silent refresh', () => {
   let postSpy: MockInstance<typeof axios.post>;
-  let expired: ReturnType<typeof vi.fn>;
+  let expired: Mock<(event: Event) => void>; // vitest 5: a bare vi.fn() is no longer assignable to an event listener
   let seenTokens: Array<string | undefined>;
 
   beforeEach(() => {
     setTokenGetter();
     clearSession({ broadcast: false });
     postSpy = vi.spyOn(axios, 'post');
-    expired = vi.fn();
+    expired = vi.fn<(event: Event) => void>();
     window.addEventListener(SESSION_EXPIRED_EVENT, expired);
     seenTokens = [];
     api.defaults.adapter = async (config: any) => {

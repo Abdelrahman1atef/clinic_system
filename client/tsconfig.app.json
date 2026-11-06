@@ -4,7 +4,7 @@
     "target": "es2023",
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
-    "types": ["vite/client"],
+    "types": ["vite/client", "node"],
     "allowArbitraryExtensions": true,
     // 026 (T062): check-bundle-size.mjs is imported by its fixture test; allowJs lets tsc read its exports'
     // shape directly instead of needing a hand-written declaration file (its own target is Node, run directly
