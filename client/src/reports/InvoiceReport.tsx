@@ -5,6 +5,7 @@ import { buyerLines, phase1RateRows, rateLines, sellerLines, type VatRateRow } f
 import { EInvoiceLinesTable } from './EInvoiceLinesTable';
 import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
+import { localDigits } from './digits';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { Invoice } from '../api/invoices';
@@ -98,7 +99,7 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
             <View key={item.id} style={row}>
               <Text style={styles.cellWide}>{lineDescription(item, invoice.encounter?.visit_category, t)}</Text>
               {hasTooth && <Text style={styles.cell}>{item.tooth_number != null ? toothLabelOf(item.tooth_number, notation) : '—'}</Text>}
-              <Text style={styles.cell}>{item.quantity}</Text>
+              <Text style={styles.cell}>{localDigits(String(item.quantity), rtl)}</Text>
               <Text style={styles.cell}>{money(item.unit_price)}</Text>
               <Text style={styles.cell}>{Number(item.discount) > 0 ? `-${money(item.discount)}` : '—'}</Text>
               <Text style={styles.cell}>{money(item.total)}</Text>

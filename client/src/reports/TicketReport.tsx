@@ -1,5 +1,6 @@
 import { TicketFooter } from './PageFooter';
 import { getPrintContext } from './printContext';
+import { localDigits } from './digits';
 import { formatLongDay } from '../utils/date';
 import { formatTime } from '../utils/formatTime';
 import { Document, Page, View, Text, Image, StyleSheet, Svg, Path } from '@react-pdf/renderer';
@@ -248,13 +249,13 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
               isStacked(line) ? (
                 // a long label / value: two lines, each the full width, the value on the value side
                 <View key={line.label} style={s.stacked} wrap={false}>
-                  <Text style={[s.full, rtl ? s.labelEnd : s.labelStart]}>{line.label}</Text>
-                  <Text style={[s.full, rtl ? s.valueEnd : s.valueStart, ...(line.strong ? [s.strong] : [])]}>{line.value}</Text>
+                  <Text style={[s.full, rtl ? s.labelEnd : s.labelStart]}>{localDigits(line.label, rtl)}</Text>
+                  <Text style={[s.full, rtl ? s.valueEnd : s.valueStart, ...(line.strong ? [s.strong] : [])]}>{localDigits(line.value, rtl)}</Text>
                 </View>
               ) : (
                 <View key={line.label} style={rtl ? s.lineMirror : s.line} wrap={false}>
-                  <Text style={labelStyle}>{line.label}</Text>
-                  <Text style={valueStyle(line.strong, line.value)}>{line.value}</Text>
+                  <Text style={labelStyle}>{localDigits(line.label, rtl)}</Text>
+                  <Text style={valueStyle(line.strong, line.value)}>{localDigits(line.value, rtl)}</Text>
                 </View>
               )
             )}

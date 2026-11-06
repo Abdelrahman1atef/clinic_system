@@ -1,13 +1,15 @@
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
+import { localDigits } from './digits';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 
 registerReportFonts();
 
 export const styles = StyleSheet.create({
   page: { fontFamily: FONT_FAMILY, fontSize: 10, padding: 28, paddingBottom: 28 + FOOTER_ROOM },
-  pageRtl: { direction: 'rtl' as const },
+  // direction rtl for the page and every paragraph right-aligned by default (react-pdf passes text alignment down; a cell that must sit elsewhere says so)
+  pageRtl: { direction: 'rtl' as const, textAlign: 'right' as const },
   header: { marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingBottom: 8 },
   rowReverse: { flexDirection: 'row-reverse' as const },
   row: { flexDirection: 'row' as const },
@@ -87,7 +89,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
         <View style={styles.tableRow}>
           {ordered(columns).map(({ cell, index }) => (
             <Text key={index} style={cellStyle(index, [styles.total])}>
-              {cell}
+              {localDigits(String(cell), rtl)}
             </Text>
           ))}
         </View>
@@ -95,7 +97,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
           <View key={r} style={styles.tableRow} wrap={false}>
             {ordered(row).map(({ cell, index }) => (
               <Text key={index} style={cellStyle(index)}>
-                {cell}
+                {localDigits(String(cell), rtl)}
               </Text>
             ))}
           </View>
@@ -104,7 +106,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
           <View style={styles.tableRow} wrap={false}>
             {ordered(total).map(({ cell, index }) => (
               <Text key={index} style={cellStyle(index, [styles.total])}>
-                {cell}
+                {localDigits(String(cell), rtl)}
               </Text>
             ))}
           </View>
@@ -184,8 +186,8 @@ export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: Re
       ) : (
         lines.map((line, i) => (
           <View key={i} style={rtl ? styles.lineReverse : styles.line}>
-            <Text style={styles.label}>{line.label}</Text>
-            <Text style={styles.value}>{line.value}</Text>
+            <Text style={styles.label}>{localDigits(line.label, rtl)}</Text>
+            <Text style={styles.value}>{localDigits(line.value, rtl)}</Text>
           </View>
         ))
       )}

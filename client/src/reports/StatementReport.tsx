@@ -7,6 +7,7 @@ import { formatMoney, formatPlainAmount } from '../utils/money';
 import { formatLongAny, formatLongDay } from '../utils/date';
 import { formatTime } from '../utils/formatTime';
 import { getPrintContext } from './printContext';
+import { localDigits } from './digits';
 import { personName, type Translate } from '../components/billing/status';
 
 export interface StatementReportProps {
@@ -169,7 +170,7 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
     <View key={key} style={style} wrap={false}>
       {ordered(cells).map(({ cell, index }) => (
         <Text key={index} style={cellStyle(index, extra)}>
-          {cell}
+          {localDigits(cell, rtl)}
         </Text>
       ))}
     </View>
@@ -199,7 +200,7 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
                   {rowOf(statementRowCells(row, table.number, index, ctx), 'cells')}
                   {subLines(row, ctx).map((line, i) => (
                     <Text key={i} style={[layout.subRow, ...(rtl ? [styles.cellRtl] : [])]}>
-                      {line}
+                      {localDigits(line, rtl)}
                     </Text>
                   ))}
                 </View>

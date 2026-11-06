@@ -1,5 +1,6 @@
 import { Path, Svg, Text, View } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
+import { localDigits } from './digits';
 import { renderPdfBlob } from './pdf';
 import { qrPathOf, type QrPath } from './qr';
 import type { Party, PlatformInvoice } from '../api/subscription';
@@ -65,7 +66,7 @@ export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: Platfor
           {invoice.lines.map((line, i) => (
             <View key={i} style={row}>
               <Text style={styles.cellWide}>{rtl ? line.description_ar || line.description : line.description}</Text>
-              <Text style={styles.cell}>{line.quantity}</Text>
+              <Text style={styles.cell}>{localDigits(String(line.quantity), rtl)}</Text>
               <Text style={styles.cell}>{money(line.unit_amount)}</Text>
               <Text style={styles.cell}>{money(line.amount)}</Text>
             </View>

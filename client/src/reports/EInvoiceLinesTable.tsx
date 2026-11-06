@@ -1,5 +1,6 @@
 import { View, Text } from '@react-pdf/renderer';
 import { styles } from './ReportDocument';
+import { localDigits } from './digits';
 import type { EInvoicePrint } from '../api/einvoicing';
 import { formatMoney } from '../utils/money';
 import type { Translate } from '../components/billing/status';
@@ -28,11 +29,11 @@ export function EInvoiceLinesTable({ print, currency, language, rtl, t }: { prin
         {print.lines.map((line) => (
           <View key={line.id} style={row}>
             <Text style={styles.cellWide}>{line.name}</Text>
-            <Text style={styles.cell}>{line.quantity}</Text>
+            <Text style={styles.cell}>{localDigits(String(line.quantity), rtl)}</Text>
             <Text style={styles.cell}>{money(line.unit_price)}</Text>
             <Text style={styles.cell}>{line.discount ? `-${money(line.discount)}` : '—'}</Text>
             <Text style={styles.cell}>{money(line.taxable)}</Text>
-            <Text style={styles.cell}>{`${line.vat_rate}%`}</Text>
+            <Text style={styles.cell}>{localDigits(`${line.vat_rate}%`, rtl)}</Text>
             <Text style={styles.cell}>{money(line.vat_amount)}</Text>
             <Text style={styles.cell}>{money(line.total)}</Text>
           </View>
