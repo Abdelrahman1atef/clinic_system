@@ -27,11 +27,11 @@ import { collect, printed, reviewNotice } from './visitDocumentFixtures';
 const render = (notice: ReviewNotice, language = 'en') =>
   ReviewNoticeReport({ notice, logo: null, tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar'), language });
 
-/** v1.63.14 (MVP §29 VD6, VD9): the review notice's print - a short A5 courtesy note. */
+/** v1.63.14 (MVP §29 VD6, VD9): the review notice's print - a short A4 courtesy note (one page, even with a long reason). */
 describe('ReviewNoticeReport', () => {
-  it('is a short A5 note titled in both languages, with the letterhead and the patient', () => {
+  it('is a short A4 note titled in both languages, with the letterhead and the patient', () => {
     const tree = render(reviewNotice());
-    expect(collect(tree).pageSizes).toEqual(['A5']);
+    expect(collect(tree).pageSizes).toEqual(['A4']);
     const body = printed(tree);
     expect(body).toContain('Review notice - إشعار مراجعة');
     expect(body).toContain('Smile Clinic');

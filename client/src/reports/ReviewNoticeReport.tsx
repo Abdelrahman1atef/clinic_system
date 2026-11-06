@@ -4,11 +4,11 @@ import type { ReviewNotice } from '../api/visit-documents';
 import { formatDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import {
-  InfoBox, LetterheadBlock, Paragraphs, TitleBlock, VisitDocumentPage, bothNames, letterheadPatientNames, pairOf, patientRows, type Row,
+  InfoBox, LetterheadBlock, Paragraphs, TitleBlock, VisitDocumentPage, bothNames, letterheadPatientNames, pairOf, patientRows,
 } from './visitDocumentParts';
 
 /**
- * v1.63.14 (MVP §29 VD6, VD9): the review notice - a short A5 courtesy note printed from the visit's live data (nothing numbered or stored): letterhead, the
+ * v1.63.14 (MVP §29 VD6, VD9): the review notice - a short A4 courtesy note (one page even with a long reason) printed from the visit's live data (nothing numbered or stored): letterhead, the
  * title in both languages, the patient, the follow-up date (and time) and reason set large, the clinic's wording as an Arabic and an English block, the doctor.
  * No number, no signature box, no mark.
  */
@@ -35,16 +35,16 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
   const { letterhead, follow_up: followUp, doctor } = notice;
   const patient = letterhead.patient;
   const on = notice.encounter.encounter_date.slice(0, 10);
-  const doctorRows: Row[] = doctor ? [{ label: pair('visitDocumentReports.signer_name'), value: bothNames(doctor.name, doctor.name_ar) }] : [];
 
   return (
-    <VisitDocumentPage size="A5">
+    <VisitDocumentPage size="A4">
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
       <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_review')} />
+      {/* a notice needs the patient's name and file number only: it stays one short page */}
       {patient && (
         <InfoBox
           title={pair('visitDocumentReports.patient')}
-          rows={patientRows({ names: letterheadPatientNames(patient), file_number: patient.patient_number, date_of_birth: patient.date_of_birth, gender: patient.gender, on }, tr)}
+          rows={patientRows({ names: letterheadPatientNames(patient), file_number: patient.patient_number, on }, tr)}
         />
       )}
       <View style={local.followUp} wrap={false}>
@@ -52,6 +52,7 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
         <Text style={local.followUpDate}>{formatDay(followUp.date.slice(0, 10), language)}</Text>
         {followUp.time && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.follow_up_time')}: ${followUp.time}`}</Text>}
         {followUp.reason && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.follow_up_reason')}: ${followUp.reason}`}</Text>}
+        {doctor && <Text style={local.followUpLine}>{`${pair('visitDocumentReports.doctor')}: ${bothNames(doctor.name, doctor.name_ar)}`}</Text>}
       </View>
       {notice.body_ar.trim() !== '' && (
         <View style={local.wording}>
@@ -63,7 +64,6 @@ export const ReviewNoticeReport = ({ notice, logo, tEn, tAr, language }: ReviewN
           <Paragraphs text={notice.body_en} rtl={false} />
         </View>
       )}
-      <InfoBox title={pair('visitDocumentReports.doctor')} rows={doctorRows} />
     </VisitDocumentPage>
   );
 };
