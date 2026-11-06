@@ -1538,6 +1538,9 @@
       "counts": "{{findings}} تشخيص · {{services}} خدمة",
       "show_more": "عرض المزيد ({{count}})",
       "this_visit": "هذه الزيارة",
+      "list_separator": "، ",
+      "diagnoses_label": "التشخيصات",
+      "notes_label": "الملاحظات",
       "add_file": "إضافة صورة أو أشعة إلى {{number}}"
     },
     "services": {
@@ -3319,6 +3322,7 @@
       "all_providers": "كل مقدمي الخدمة",
       "open_list": "فتح في قائمة الزيارات",
       "complaint": "الشكوى",
+      "summary": "التشخيص والملاحظات",
       "findings": "الموجودات",
       "empty": "لا توجد زيارات لهذا المريض"
     },

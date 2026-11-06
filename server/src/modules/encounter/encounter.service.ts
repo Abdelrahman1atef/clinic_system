@@ -107,9 +107,44 @@ export const serializeDetail = (row: EncounterDetailRow) => ({
   procedures: row.procedures.map(serializeProcedure),
 });
 
-export const serializeListItem = (row: Awaited<ReturnType<typeof repo.findMany>>[number]) => {
-  const { _count, ...rest } = row as typeof row & { _count: { diagnoses: number; procedures: number } };
-  return { ...rest, counts: { diagnoses: _count.diagnoses, procedures: _count.procedures } };
+/** v1.63.15 (MVP §9 rule 32): the excerpt of the visit's notes shown beside it in a list, cut here and never longer than this. */
+export const SUMMARY_EXCERPT_LENGTH = 200;
+
+export const excerptOf = (clinical: string | null | undefined, examination: string | null | undefined): string | null => {
+  const text = (clinical?.trim() ? clinical : examination ?? '').replace(/\s+/g, ' ').trim();
+  if (!text) return null;
+  const chars = Array.from(text);
+  return chars.length <= SUMMARY_EXCERPT_LENGTH ? text : `${chars.slice(0, SUMMARY_EXCERPT_LENGTH).join('').trimEnd()}…`;
+};
+
+/**
+ * A list row never carries the raw notes (rule 32). With a summary asked for it adds `summary: { excerpt, diagnoses }`: the diagnosis names in the
+ * reader's language, and the excerpt only when `excerptFor(row)` says this reader may read the notes of that visit.
+ */
+export interface ListSummary {
+  language: 'ar' | 'en';
+  excerptFor: (row: { provider_id: string }) => boolean;
+}
+
+export interface ListItemSummary {
+  excerpt: string | null;
+  diagnoses: string[];
+}
+
+export const serializeListItem = (row: Awaited<ReturnType<typeof repo.findMany>>[number], summary?: ListSummary) => {
+  const { _count, diagnoses, clinical_notes, examination_notes, ...rest } = row as typeof row & { _count: { diagnoses: number; procedures: number } };
+  const base: typeof rest & { counts: { diagnoses: number; procedures: number }; summary?: ListItemSummary } = {
+    ...rest,
+    counts: { diagnoses: _count.diagnoses, procedures: _count.procedures },
+  };
+  if (!summary) return base;
+  return {
+    ...base,
+    summary: {
+      excerpt: summary.excerptFor(row) ? excerptOf(clinical_notes, examination_notes) : null,
+      diagnoses: (diagnoses ?? []).map((d) => (summary.language === 'ar' && d.name_ar ? d.name_ar : d.name)),
+    },
+  };
 };
 
 // ---- guards ---------------------------------------------------------------------------------------
@@ -317,9 +352,17 @@ export interface ListQuery {
   to?: string;
   skip?: number;
   take?: number;
+  /** v1.63.15 (rule 32): add the short summary to each row. */
+  summary?: boolean;
 }
 
-export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, widen = false) => {
+/** Who is asking, for the summary: the reader's language, and whether a support session (a read-only token reads no notes) is the one reading. */
+export interface ListReader {
+  language: 'ar' | 'en';
+  supportSession?: boolean;
+}
+
+export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, widen = false, reader: ListReader = { language: 'en' }) => {
   const filters = scoped(
     {
       // 047 (MVP v1.45 §6 rule 35): the active branch's visits; one patient's visits from every branch (the patient file).
@@ -337,8 +380,13 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, w
   );
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
-  const [items, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
-  return { items: items.map(serializeListItem), total, skip, take };
+  const withSummary = q.summary === true;
+  const [items, total] = await Promise.all([repo.findMany(filters, skip, take, withSummary), repo.count(filters)]);
+  // the notes' excerpt: the Owner and Admin (Encounters Read `all`) and a visit's own provider - never an assistant (own scope, widened), never a support session
+  const summary: ListSummary | undefined = withSummary
+    ? { language: reader.language, excerptFor: (row) => !reader.supportSession && (scope === 'all' || row.provider_id === actor.id) }
+    : undefined;
+  return { items: items.map((row) => serializeListItem(row, summary)), total, skip, take };
 };
 
 /**

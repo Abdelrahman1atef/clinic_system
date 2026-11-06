@@ -11,6 +11,7 @@ import {
 } from '../../ui';
 import { dateLocale } from '../../../utils/date';
 import { EditedMark } from '../../encounters/EditedMark';
+import { VisitSummaryLine } from '../../encounters/VisitSummaryLine';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
 const TAKE = 20;
@@ -48,6 +49,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
         ...(providerId ? { provider_id: providerId } : {}),
         skip: (page - 1) * TAKE,
         take: TAKE,
+        summary: true,
       });
       setItems(res.items);
       setTotal(res.total);
@@ -115,6 +117,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
               <TableHeaderCell>{t('encounters.provider')}</TableHeaderCell>
               <TableHeaderCell>{t('encounters.status')}</TableHeaderCell>
               <TableHeaderCell>{t('hub.visits.complaint')}</TableHeaderCell>
+              <TableHeaderCell>{t('hub.visits.summary')}</TableHeaderCell>
               <TableHeaderCell>{t('hub.visits.findings')}</TableHeaderCell>
               <TableHeaderCell>{t('encounters.procedures')}</TableHeaderCell>
             </TableRow>
@@ -122,7 +125,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
           <TableBody>
             {loading ? (
               <TableRow>
-                <TableCell colSpan={7}>
+                <TableCell colSpan={8}>
                   <span className="sr-only">{t('common.loading')}</span>
                   <div className="flex flex-col gap-ds-2 py-ds-2" aria-hidden="true">
                     <Skeleton />
@@ -131,7 +134,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                 </TableCell>
               </TableRow>
             ) : items.length === 0 ? (
-              <TableEmpty message={t('hub.visits.empty')} colSpan={7} icon={<Stethoscope />} />
+              <TableEmpty message={t('hub.visits.empty')} colSpan={8} icon={<Stethoscope />} />
             ) : (
               items.map((e) => (
                 <TableRow key={e.id} className="cursor-pointer" onClick={() => navigate(`/encounters/${e.id}?from=visits`)}>
@@ -149,6 +152,9 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                     </span>
                   </TableCell>
                   <TableCell className="max-w-[260px] truncate">{e.chief_complaint ?? <span className="text-text-faint">—</span>}</TableCell>
+                  <TableCell className="max-w-[320px]">
+                    <VisitSummaryLine summary={e.summary} empty />
+                  </TableCell>
                   <TableCell className="tabular-nums">{e.counts.diagnoses}</TableCell>
                   <TableCell className="tabular-nums">{e.counts.procedures}</TableCell>
                 </TableRow>
