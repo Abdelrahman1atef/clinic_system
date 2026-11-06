@@ -773,6 +773,15 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   path as the WhatsApp reply (`consent.optOutByWhatsApp` generalised to the channel, `marketing_method`), with the clinic's sender ID registered for it; (d) a real-number
   end-to-end test of each (see the C6-18 go-live items: sender-ID registration, SPF/DKIM/DMARC). Evidence: `docs/audits/2026-10-25-production-readiness/evidence/C6-messaging.md` C6-16.
 
+## Visit documents - the sick leave waits for counsel (MVP §29 VD4 / VD8, owner's decision 2026-11-06)
+
+- [ ] **Counsel question: may a clinic print its own sick leave certificate?** Not built: no `sick_leave` kind, no rest-days field, no menu item. The decision is *off for clinics in Saudi Arabia, and elsewhere only if a lawyer agrees*.
+  What is known: the Ministry of Health's statement of 9 March 2025 ([MoH news](https://www.moh.gov.sa/en/Ministry/MediaCenter/News/Pages/News2025-03-09-001.aspx), read 2026-11-06) calls the *Sehhaty* platform "the regular method" of obtaining a sick leave, says sick leaves are
+  checked against the beneficiary's medical record and that forging a medical report is a crime (up to one year in prison, fine up to SAR 100,000); it does not say in so many words that a clinic-printed certificate is invalid. Ask counsel: (1) does a private clinic's own
+  certificate have any standing with employers or insurers in the Kingdom, or must every sick leave go through Seha / Sehhaty; (2) if the clinic must use the official platform, is linking its own system an integration the product should build (registration on Seha, the
+  ministry's technical conditions); (3) for the other countries the product supports (UAE, Kuwait, Qatar, Bahrain, Oman, Egypt, Jordan), which of them accept a clinic certificate and with what content. Until answered, a doctor who needs to give a sick leave uses the official service outside this
+  system. The medical report that *is* built carries no leave and prints a fixed line saying so.
+
 ## Housekeeping
 
 - [ ] **Re-enable GitHub Actions CI** — the `CI` workflow (`.github/workflows/ci.yml`) was disabled on GitHub on 2026-10-18 at the
