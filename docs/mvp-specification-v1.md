@@ -4181,6 +4181,9 @@ rule 23).
     the moment the money is taken, so the patient leaves the desk with proof of what was paid, to whom, for which visit and what is still owed. It is **added to** the A4 receipt of rule 26, not a replacement.
     `GET /payments/:id/ticket` (Payments Read - the same scope rule as the payment itself, rule 37: a reader limited to their own collections gets the tickets of the payments they took, another's is 404)
     returns everything the ticket prints in one answer; the print is a bilingual PDF through the report pipeline (rule 26), 80 mm wide (the height follows the content), audited as `print` of the payment.
+    - **It is a payment receipt, never a tax invoice** (planner decision 2026-11-06): the ticket carries the clinic's VAT number and may carry the invoice's QR, so a reader could take it for the tax document. It is therefore **titled
+      *Payment receipt* (إيصال دفع)** and carries the line ***This is not a tax invoice* (هذا ليس فاتورة ضريبية)**, in Arabic and English, **in every case** - with or without a QR, a test document, a refund (*Refund receipt*) or a copy.
+      The invoice stays the tax document; the QR printed on the ticket is the invoice's, as the invoice's own print shows it.
     - **What it carries, in this order** (a fixed list in this feature; the clinic's choice of fields is the second step, below):
       1. **Letterhead**: the clinic's logo, name (Arabic and English), **clinic licence number** (`Organization.license_number`, §5) and **VAT number** (`Organization.tax_id`); a line missing on the clinic is left out, never printed empty.
       2. **The visit**: the day's **ticket number** and the **room** of the appointment (rule 24 of §8; the check-in appointment of the invoice, else the visit's appointment - a payment with neither prints no ticket-number or room line),
@@ -4200,6 +4203,8 @@ rule 23).
     - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
     - **Who can print**: whoever can read the payment (Payments Read); a doctor and an assistant have no Payments Read and so no ticket (the doctor's own payments are not theirs to print). A cancelled invoice's payment cannot exist (rule 19).
     - **The second step (not built here)**: the clinic choosing which of the lines 1-7 to print (a setting under Billing settings) and a narrower roll; the fixed list above is kept as one list in one place so that setting only filters it.
+    - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
+      made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.
     - A read only: no schema, migration or grant; the only data it needs (ticket number, room, licence, tax number, discount and coverage figures, QR) is already stored.
 
 ---
@@ -5960,7 +5965,7 @@ migrations/
 | 55 | *v1.63.11*: A reader limited to one branch opens the statement of a patient seen in two | Every branch's tables, as the patient file shows them; the visit links work (reads are clinic-wide), writes in the other branch still answer 404 |
 | 56 | *v1.63.11*: A paid invoice was credited afterwards | A *Credit due* amount, positive, beside an *Owing* of 0; the table and grand total list *Owing* and *Credit due* separately and never net them |
 | 57 | *v1.63.11*: The statement is truncated | The totals say, beside them, that they cover only the latest 500 invoices |
-| 58 | *v1.63.12*: The desk takes a payment | One click on *Print ticket* in the success step prints the 80 mm ticket: letterhead with licence and VAT number, ticket number and room, doctor, patient, time of collection, invoice number, method and amount, discounts and insurer share, paid so far and remaining (§12 rule 46) |
+| 58 | *v1.63.12*: The desk takes a payment | One click on *Print ticket* in the success step prints the 80 mm *Payment receipt* (always with *This is not a tax invoice*, Arabic and English): letterhead with licence and VAT number, ticket number and room, doctor, patient, time of collection, invoice number, method and amount, discounts and insurer share, paid so far and remaining (§12 rule 46) |
 | 59 | *v1.63.12*: The ticket of a payment is printed again a month later | The same figures as the first print, marked *Copy*; later payments and credit notes do not change it |
 | 60 | *v1.63.12*: A payment of an invoice with a file discount and an insurer share | The invoice discount, the company discount with its percentage and name, the insurer's share and the patient's share each on their own line; a zero line is left out |
 | 61 | *v1.63.12*: An invoice with no e-invoice QR (or no appointment, doctor licence or clinic licence) | No QR is printed and none invented; the missing lines are left out, never printed empty |
