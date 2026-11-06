@@ -1,7 +1,8 @@
+import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { bearer, createUserWithRoles } from '../setup/auth';
+import { ADMIN_PASSWORD, bearer, createUserWithRoles, loginAs } from '../setup/auth';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 interface Row {
@@ -203,6 +204,24 @@ describe('billing: the account statement by doctor (§12 rule 45)', () => {
       const other = await statement(ctx.doctor.token);
       expect(other.body.data.tables).toHaveLength(1);
       expect(other.body.data.tables[0].rows[0].invoice_id).toBe(first.invoiceId);
+    });
+
+    it('fails closed: a custom role with Invoices Read at own gets the narrowed statement, never every table and payment', async () => {
+      const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Own reader', slug: 'own-reader' } });
+      const read = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'invoices', action: 'read' } } });
+      await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: read.id, scope: 'own' } });
+      const email = 'own-reader@test.clinic';
+      await prisma.user.create({
+        data: {
+          organization_id: ctx.organizationId, branch_id: ctx.branchId, email, password_hash: await bcrypt.hash(ADMIN_PASSWORD, 4), first_name: 'Own', last_name: 'Reader',
+          user_roles: { create: [{ role_id: role.id }] },
+        },
+      });
+      const res = await statement(await loginAs(app, email));
+      expect(res.status).toBe(200);
+      expect(res.body.data.scope).toBe('summary');
+      expect(res.body.data.tables).toEqual([]);
+      expect(JSON.stringify(res.body)).not.toMatch(/PAY-\d|CN-\d|received_by/);
     });
 
     it('a doctor who never saw the patient gets an empty statement, not another doctor\'s', async () => {
