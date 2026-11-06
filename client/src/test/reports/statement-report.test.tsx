@@ -256,12 +256,11 @@ describe('StatementReport', () => {
   it('in Arabic the doctor is named in Arabic, the headings are Arabic and the document reads right to left', async () => {
     await switchLanguage('ar');
     const table: StatementTable = TWO_DOCTORS.tables[0];
-    expect(tableHeading(table, 'ar', t)).toBe('الجدول 1 — د. خالد الحربي');
+    expect(tableHeading(table, 'ar', t)).toBe('الجدول ١ — د. خالد الحربي');
     // a doctor without an Arabic name falls back to the name on file
-    expect(tableHeading(TWO_DOCTORS.tables[1], 'ar', t)).toBe('الجدول 2 — د. Mona Saad');
-    expect(tableHeading(TWO_DOCTORS.tables[2], 'ar', t)).toBe('الجدول 3 — غير مرتبط بطبيب');
+    expect(tableHeading(TWO_DOCTORS.tables[1], 'ar', t)).toBe('الجدول ٢ — د. Mona Saad');
+    expect(tableHeading(TWO_DOCTORS.tables[2], 'ar', t)).toBe('الجدول ٣ — غير مرتبط بطبيب');
     const doc = reportOf(TWO_DOCTORS, { rtl: true, language: 'ar' });
-    // the document prints the table number in Arabic-Indic digits (062 FR-003); the heading function keeps the plain number
     expect(doc).toContain('الجدول ١ — د. خالد الحربي');
     expect(doc).toContain('"textAlign":"right"');
   });

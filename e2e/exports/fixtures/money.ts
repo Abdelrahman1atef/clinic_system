@@ -48,6 +48,8 @@ const PAYMENT_300: InvoicePayment = {
   kind: 'payment',
   refund_of_payment_id: null,
   amount: '300.00',
+  // what the invoice owed right after this payment (the server's `balance_after`, the ticket's own figure); a later payment has since brought the live balance to 386.60
+  balance_after: '486.60',
   payment_method: 'card',
   payment_date: '2026-11-05',
   reference_number: 'AUTH-4821',

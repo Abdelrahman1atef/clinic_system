@@ -2,6 +2,7 @@ import { fromUnits, toUnits } from '../../shared/currency-context';
 import { personRef, type PersonRef } from '../../shared/person';
 import { fromMinutes, isoDate, zonedDateTime } from '../../shared/time';
 import type { TicketRow } from './payment.repository';
+import { standingWith } from '../../shared/payment-standing';
 
 /**
  * v1.63.12 (MVP §12 rule 46): the data of the collection ticket - one payment (or refund), as the 80 mm *Payment receipt* prints it. Pure: the row comes from
@@ -10,7 +11,6 @@ import type { TicketRow } from './payment.repository';
  */
 
 const units = (d: { toString(): string }) => toUnits(d.toString());
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 export interface TicketPerson extends PersonRef {
   license_number: string | null;
@@ -35,12 +35,8 @@ export const buildTicket = (row: TicketRow, source: InvoiceQrSource) => {
   const provider = invoice.encounter ? invoice.encounter.provider : invoice.treatment_plan ? invoice.treatment_plan.provider : (invoice.appointment?.provider ?? null);
   const roomed = invoice.encounter?.appointment ?? invoice.appointment ?? null;
 
-  // the account as it stood with this payment: its own row and the rows before it, the credit notes made by then
-  const index = invoice.payments.findIndex((p) => p.id === row.id);
-  const upTo = index >= 0 ? invoice.payments.slice(0, index + 1) : invoice.payments;
-  const netPaid = sum(upTo.map((p) => (p.kind === 'refund' ? -units(p.amount) : units(p.amount))));
-  const credited = sum(invoice.credit_notes.filter((c) => c.created_at.getTime() <= row.created_at.getTime()).map((c) => units(c.patient_amount)));
-  const remaining = Math.max(0, units(invoice.patient_total) - credited - netPaid);
+  // the account as it stood with this payment: its own row and the rows before it, the credit notes made by then (shared/payment-standing.ts, shared with the invoice detail's balance_after)
+  const { netPaid, remaining } = standingWith({ patientTotal: invoice.patient_total, payments: invoice.payments, credits: invoice.credit_notes, paymentId: row.id, at: row.created_at });
 
   const discountValue = units(invoice.discount_amount);
   const filePct = invoice.discount_pct ? Number(invoice.discount_pct.toString()) : 0;

@@ -1,6 +1,6 @@
 import { Path, Svg, Text, View } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
-import { localDigits } from './digits';
+import { ident, localDigits } from './digits';
 import { renderPdfBlob } from './pdf';
 import { qrPathOf, type QrPath } from './qr';
 import type { Party, PlatformInvoice } from '../api/subscription';
@@ -19,8 +19,8 @@ export interface PlatformInvoiceReportProps {
 const partyLines = (party: Party, rtl: boolean, t: Translate) =>
   [
     { label: t('reports.platform_invoice.name'), value: (rtl && party.name_ar) || party.name || '—' },
-    { label: t('reports.platform_invoice.vat_number'), value: party.vat_number || '—' },
-    ...(party.cr_number ? [{ label: t('reports.platform_invoice.cr_number'), value: party.cr_number }] : []),
+    { label: t('reports.platform_invoice.vat_number'), value: party.vat_number ? ident(party.vat_number, rtl) : '—' },
+    ...(party.cr_number ? [{ label: t('reports.platform_invoice.cr_number'), value: ident(party.cr_number, rtl) }] : []),
     { label: t('reports.platform_invoice.address'), value: [party.address, party.city].filter(Boolean).join(rtl ? '، ' : ', ') || '—' },
   ];
 
@@ -78,7 +78,7 @@ export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: Platfor
         rtl={rtl}
         lines={[
           { label: t('reports.platform_invoice.subtotal'), value: money(invoice.subtotal) },
-          { label: t('reports.platform_invoice.vat', { rate: invoice.vat_rate }), value: money(invoice.vat_amount) },
+          { label: t('reports.platform_invoice.vat', { rate: localDigits(invoice.vat_rate, rtl) }), value: money(invoice.vat_amount) },
           { label: t('reports.platform_invoice.total'), value: money(invoice.total) },
           { label: t('reports.platform_invoice.paid'), value: money(invoice.amount_paid) },
         ]}

@@ -1,24 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { localDigits } from '../../reports/digits';
+import { ident, localDigits } from '../../reports/digits';
 
-/** 062 FR-003: Arabic documents print numbers Arabic-Indic; identifiers keep Western digits. */
-describe('localDigits', () => {
-  it('leaves English text and text without digits alone', () => {
-    expect(localDigits('Room 2 · INV-2026-00042', false)).toBe('Room 2 · INV-2026-00042');
-    expect(localDigits('بدون أرقام', true)).toBe('بدون أرقام');
+/**
+ * 062 FR-003: Arabic documents print the numbers they know are numbers in Arabic-Indic digits; nothing is converted by guessing from its shape, a string with a Latin letter is
+ * never touched, and an identifier set in an Arabic line is wrapped in left-to-right marks (never the isolate characters, which Cairo has no glyph for).
+ */
+describe('localDigits (opt-in, per field)', () => {
+  it('leaves English documents alone', () => {
+    expect(localDigits('2', false)).toBe('2');
+    expect(localDigits('10:15 AM', false)).toBe('10:15 AM');
   });
 
-  it('turns quantities, rooms, percentages and times into Arabic-Indic digits, with the Arabic decimal mark', () => {
+  it('turns a number, a percentage, a time and a decimal into Arabic-Indic digits with the Arabic decimal mark', () => {
     expect(localDigits('2', true)).toBe('٢');
-    expect(localDigits('غرفة 12', true)).toBe('غرفة ١٢');
-    expect(localDigits('10:15', true)).toBe('١٠:١٥');
-    expect(localDigits('15.00 %', true)).toBe('١٥٫٠٠ %');
+    expect(localDigits('10:15 ص', true)).toBe('١٠:١٥ ص');
+    expect(localDigits('15.00', true)).toBe('١٥٫٠٠');
+    expect(localDigits('1.1', true)).toBe('١٫١');
   });
 
-  it('keeps identifiers: a token with a Latin letter, and a run of nine or more digits (tax number, phone, national ID)', () => {
-    expect(localDigits('INV-2026-00042 P-00001 LIC-77 AUTH-4821', true)).toBe('INV-2026-00042 P-00001 LIC-77 AUTH-4821');
-    expect(localDigits('300012345600003', true)).toBe('300012345600003');
-    expect(localDigits('‎300012345600003‎', true)).toBe('‎300012345600003‎');
-    expect(localDigits('0551234567', true)).toBe('0551234567');
+  it('a string with any Latin letter stays whole: a dose, a drug, an invoice number, a licence', () => {
+    for (const text of ['Amoxicillin 500 mg', 'Amoxicillin 500 mg · 3 times a day', 'INV-2026-00042', 'LIC-77', 'Room 2', 'كبسولة 500 mg']) expect(localDigits(text, true)).toBe(text);
+  });
+});
+
+describe('ident', () => {
+  it('wraps an identifier in left-to-right marks in an Arabic line, and leaves English as it is', () => {
+    expect(ident('+966 50 123 4567', true)).toBe('‎+966 50 123 4567‎');
+    expect(ident('20260001', true)).toBe('‎20260001‎');
+    expect(ident('20260001', false)).toBe('20260001');
+    expect(ident('', true)).toBe('');
+  });
+
+  it('never uses the isolate characters', () => {
+    expect(ident('16', true)).not.toMatch(/[⁦-⁩]/);
   });
 });

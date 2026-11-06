@@ -1,6 +1,6 @@
 import type { Item, ParsedPdf } from './pdf';
 import { ARABIC_LETTER, flat, hasText, skeleton, stripBidi, westernDigits, wordBag } from './text';
-import { MARK_TEXT, type CheckContext, type MarkName } from './spec';
+import { MARK_TEXT, identifiersOf, type CheckContext, type MarkName } from './spec';
 
 /**
  * 062 export harness (Amendment A5): the checks every PDF goes through, each a function of the parsed file and its spec that returns what is wrong (empty = fine). Each has a
@@ -51,10 +51,10 @@ export const checks: Record<string, Check> = {
   },
 
   /** An identifier reads in order: whole, and not reversed. */
-  identifiers: (pdf, { spec }) => {
+  identifiers: (pdf, { spec, lang }) => {
     const text = flat(pdf);
     const out: string[] = [];
-    for (const id of spec.identifiers ?? []) {
+    for (const id of identifiersOf(spec, lang)) {
       if (!text.includes(id)) out.push(`identifier "${id}" is not on the page whole and in order`);
     }
     return out;
@@ -159,7 +159,7 @@ export const checks: Record<string, Check> = {
     if (spec.digits === 'skip' || spec.direction === 'bilingual') return [];
     // the export's declared identifiers (a tooth code, a file number) keep Western digits in every language: they are not counted
     let text = stripBidi(pdf.text);
-    for (const identifier of spec.identifiers ?? []) text = text.split(identifier).join(' ');
+    for (const identifier of identifiersOf(spec, lang)) text = text.split(identifier).join(' ');
     const western: string[] = [];
     const indic: string[] = [];
     for (const m of text.matchAll(/[0-9٠-٩۰-۹]+(?:[.,٫٬][0-9٠-٩۰-۹]+)*/g)) {

@@ -104,7 +104,7 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   const companyOf = (c: { name: string; name_ar: string | null }) => personName(c, language);
 
   const visit: TicketLine[] = [];
-  if (ticket.visit.ticket_number !== null && ticket.visit.ticket_number !== undefined) visit.push({ label: t('reports.ticket.ticket_number'), value: String(ticket.visit.ticket_number) });
+  if (ticket.visit.ticket_number !== null && ticket.visit.ticket_number !== undefined) visit.push({ label: t('reports.ticket.ticket_number'), value: localDigits(String(ticket.visit.ticket_number), language === 'ar') });
   if (ticket.visit.room) visit.push({ label: t('reports.ticket.room'), value: ticket.visit.room });
   if (ticket.doctor) {
     visit.push({ label: t('reports.ticket.doctor'), value: personName(ticket.doctor, language) });
@@ -112,7 +112,7 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   }
   visit.push({ label: t('reports.ticket.patient'), value: personName(ticket.patient, language) }, { label: t('reports.ticket.file_number'), value: ticket.patient.patient_number });
 
-  const collection: TicketLine[] = [{ label: t('reports.ticket.collected'), value: `${formatLongDay(payment.collected_date, language)} ${formatTime(payment.collected_time, getPrintContext()?.timeFormat ?? '12h', { am: t('common.am'), pm: t('common.pm') })}` }];
+  const collection: TicketLine[] = [{ label: t('reports.ticket.collected'), value: `${formatLongDay(payment.collected_date, language)} ${localDigits(formatTime(payment.collected_time, getPrintContext()?.timeFormat ?? '12h', { am: t('common.am'), pm: t('common.pm') }), language === 'ar')}` }];
   if (payment.back_dated) collection.push({ label: t('reports.ticket.payment_date'), value: formatLongDay(payment.payment_date, language) });
   const invoiceValue = invoice.invoice_number ?? (invoice.check_in ? t('reports.ticket.check_in_fee') : '—');
   collection.push({ label: t('reports.ticket.invoice'), value: invoiceValue }, { label: t('reports.ticket.payment_number'), value: payment.payment_number });
@@ -249,13 +249,13 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
               isStacked(line) ? (
                 // a long label / value: two lines, each the full width, the value on the value side
                 <View key={line.label} style={s.stacked} wrap={false}>
-                  <Text style={[s.full, rtl ? s.labelEnd : s.labelStart]}>{localDigits(line.label, rtl)}</Text>
-                  <Text style={[s.full, rtl ? s.valueEnd : s.valueStart, ...(line.strong ? [s.strong] : [])]}>{localDigits(line.value, rtl)}</Text>
+                  <Text style={[s.full, rtl ? s.labelEnd : s.labelStart]}>{line.label}</Text>
+                  <Text style={[s.full, rtl ? s.valueEnd : s.valueStart, ...(line.strong ? [s.strong] : [])]}>{line.value}</Text>
                 </View>
               ) : (
                 <View key={line.label} style={rtl ? s.lineMirror : s.line} wrap={false}>
-                  <Text style={labelStyle}>{localDigits(line.label, rtl)}</Text>
-                  <Text style={valueStyle(line.strong, line.value)}>{localDigits(line.value, rtl)}</Text>
+                  <Text style={labelStyle}>{line.label}</Text>
+                  <Text style={valueStyle(line.strong, line.value)}>{line.value}</Text>
                 </View>
               )
             )}

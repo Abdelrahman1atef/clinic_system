@@ -87,6 +87,8 @@ export interface InvoicePayment {
   status: string;
   /** What was refunded of this payment so far (0.00 on a refund row) — the refundable amount is `amount − refunded`. */
   refunded: string;
+  /** 062 FR-011: what the patient owed right after THIS payment - the ticket's own figure, so a receipt reprint matches the ticket and never moves. */
+  balance_after: string;
   /** 052 (MVP v1.50 §12 rule 35): *Received by* — who recorded it (absent on answers from before v1.50). */
   received_by_user?: InvoicePerson & { employee_number: string | null };
 }

@@ -38,7 +38,7 @@ export interface ExportSpec {
   /** Text that must be on the document, per language. An Arabic needle needs every word; any other needle must appear as written. */
   required: Record<Lang, string[]>;
   /** Identifiers that must read in order (never reversed, never split): invoice, file and phone numbers. */
-  identifiers?: string[];
+  identifiers?: string[] | Record<Lang, string[]>;
   /** Lines whose margin is checked, per language. */
   samples?: Record<Lang, Sample[]>;
   tables?: TableSpec[];
@@ -58,6 +58,9 @@ export interface ExportSpec {
   /** Pages are allowed to end short (a long table); default false: a last page of a few lines is an orphan. */
   allowShortLastPage?: boolean;
 }
+
+/** The identifiers an export promises in a language (one list for both, or one per language). */
+export const identifiersOf = (spec: ExportSpec, lang: Lang): string[] => (Array.isArray(spec.identifiers) ? spec.identifiers : (spec.identifiers?.[lang] ?? []));
 
 export interface Finding {
   exportId: string;

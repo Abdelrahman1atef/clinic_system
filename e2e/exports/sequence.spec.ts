@@ -15,6 +15,7 @@ const out = path.join(import.meta.dirname, outDirName());
 const burst: { id: string; lang: 'en' | 'ar'; file: string; error?: string }[] = existsSync(path.join(out, 'burst.json')) ? JSON.parse(readFileSync(path.join(out, 'burst.json'), 'utf8')) : [];
 
 test('the burst was built (prescription, ticket, statement ... in both languages)', () => {
+  test.skip(process.env.HARNESS_GROUPS !== undefined && !process.env.HARNESS_GROUPS.split(',').some((g) => ['visit', 'money'].includes(g.trim())), 'no document of the burst is in this run');
   expect(burst.length).toBeGreaterThan(0);
   expect(burst.filter((b) => b.error).map((b) => `${b.id} [${b.lang}]: ${(b.error ?? '').split(/\r?\n/)[0]}`)).toEqual([]);
 });

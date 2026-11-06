@@ -81,7 +81,11 @@ export const registry: ExportSpec[] = [
       en: [...patient.en, 'Simplified Tax Invoice', 'فاتورة ضريبية مبسطة', 'Seller', 'البائع', 'Smile Clinic', 'عيادة الابتسامة', '300012345600003', '1234', 'King Fahd Road', 'Scan to verify the e-invoice', 'VAT by rate', ...invoiceFigures('en').slice(0, 1), num(684, 'en'), num(102.6, 'en')],
       ar: [...patient.ar, 'Simplified Tax Invoice', 'فاتورة ضريبية مبسطة', 'Seller', 'البائع', 'Smile Clinic', 'عيادة الابتسامة', '300012345600003', '1234', 'King Fahd Road', 'Scan to verify the e-invoice', 'VAT by rate', ...invoiceFigures('ar').slice(0, 1), num(684, 'ar'), num(102.6, 'ar')],
     },
-    identifiers: ['INV-2026-00042', PATIENT_ID, '300012345600003'],
+    // the seller's address (building 1234, postal code 12211) is a verbatim field, written with the language's own comma
+    identifiers: {
+      en: ['INV-2026-00042', PATIENT_ID, '300012345600003', '1234, King Fahd Road, Olaya, Riyadh, 12211'],
+      ar: ['INV-2026-00042', PATIENT_ID, '300012345600003', '1234، King Fahd Road، Olaya، Riyadh، 12211'],
+    },
     samples: {
       en: [{ text: 'Composite filling', side: 'left' }],
       ar: [{ text: 'Composite filling', side: 'right' }],
@@ -208,7 +212,8 @@ export const registry: ExportSpec[] = [
       en: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'Licence no.', 'Sara Ali', 'Khaled Harbi', 'Rana Nader', 'Room 2', num(300, 'en'), num(786.6, 'en'), num(486.6, 'en'), '10%', 'Scan to verify the e-invoice'],
       ar: ['Payment receipt', 'إيصال دفع', 'This is not a tax invoice', 'ليس فاتورة ضريبية', 'Smile Clinic', 'عيادة الابتسامة', 'سارة علي', 'خالد الحربي', 'Room 2', 'حصة المريض', num(300, 'ar'), num(786.6, 'ar'), num(486.6, 'ar'), '١٠%', 'Scan to verify the e-invoice'],
     },
-    identifiers: ['PAY-00007', 'INV-2026-00042', PATIENT_ID, 'DR-5521', 'LIC-77', 'AUTH-4821', 'E-204'],
+    // the room is a clinic-chosen name ("Room 2"): verbatim
+    identifiers: ['PAY-00007', 'INV-2026-00042', PATIENT_ID, 'DR-5521', 'LIC-77', 'AUTH-4821', 'E-204', 'Room 2'],
     samples: { en: [{ text: 'Remaining', side: 'left' }], ar: [{ text: 'المتبقي', side: 'right' }] },
   },
   {
@@ -223,7 +228,8 @@ export const registry: ExportSpec[] = [
       en: ['Simplified tax invoice', 'PINV-2026-00012', 'Clinic Platform Co.', 'Smile Clinic', '300098765400003', '300012345600003', 'Clinic plan - monthly', 'US$299.00', 'US$44.85', 'US$343.85', 'E-invoice QR code'],
       ar: ['فاتورة ضريبية مبسطة', 'PINV-2026-00012', 'عيادة الابتسامة', '300098765400003', '300012345600003', 'باقة العيادة', num(299, 'ar'), num(44.85, 'ar'), num(343.85, 'ar')],
     },
-    identifiers: ['PINV-2026-00012', '300098765400003', '300012345600003'],
+    // the parties' addresses (building 1234) are verbatim fields
+    identifiers: ['PINV-2026-00012', '300098765400003', '300012345600003', '1234 King Fahd Road'],
     samples: { en: [{ text: 'Seller', side: 'left' }], ar: [{ text: 'البائع', side: 'right' }] },
     tables: [
       {

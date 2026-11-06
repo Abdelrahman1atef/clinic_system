@@ -293,7 +293,7 @@ describe('<Invoice>', () => {
     vi.mocked(invoicesApi.get).mockResolvedValue(
       invoice({
         status: 'partially_paid', invoice_number: 'INV-2026-00007',
-        payments: [{ id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '50.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null, refund_reason: null, status: 'completed', refunded: '0.00' }],
+        payments: [{ id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '50.00', balance_after: '65.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null, refund_reason: null, status: 'completed', refunded: '0.00' }],
         credit_notes: [{ id: 'cn1', credit_number: 'CN-2026-00001', reason: 'Dropped crown', procedure_id: null, patient_amount: '10.00', insurer_amount: '0.00', patient_tax: '1.50', insurer_tax: '0.00' }],
       })
     );
@@ -366,7 +366,7 @@ describe('<Invoice>', () => {
       vi.mocked(invoicesApi.get).mockResolvedValue(
         issued({
           status: 'partially_paid',
-          payments: [{ id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '15.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null, refund_reason: null, status: 'completed', refunded: '0.00' }],
+          payments: [{ id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '15.00', balance_after: '0.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null, refund_reason: null, status: 'completed', refunded: '0.00' }],
         })
       );
       renderInvoice(cashier as typeof adminUser);
@@ -417,7 +417,7 @@ describe('<Invoice> — 052: bill as, received by', () => {
       invoice({
         status: 'partially_paid', invoice_number: 'INV-2026-00010',
         payments: [{
-          id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '15.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null,
+          id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '15.00', balance_after: '0.00', payment_method: 'cash', payment_date: '2026-10-05', reference_number: null, notes: null,
           refund_reason: null, status: 'completed', refunded: '0.00', received_by_user: { id: 'u3', name: 'Mona Desk', name_ar: 'منى', employee_number: 'R-7' },
         }],
       })

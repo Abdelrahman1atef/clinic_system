@@ -73,7 +73,7 @@ export const statementRowCells = (row: StatementRow, tableNumber: number, index:
   const plain = (v: string) => formatPlainAmount(v, ctx.currency, ctx.language);
   const all = hasMoneyColumns(ctx.statement.scope);
   return [
-    rowNumber(tableNumber, index),
+    localDigits(rowNumber(tableNumber, index), ctx.language === 'ar'),
     stamp(row.date, row.time, ctx),
     visitCell(row, ctx.highlightVisitId, ctx.t('invoice.draft')),
     [row.invoice_number ?? ctx.t('invoice.draft'), ...row.lines].join('\n'),
@@ -110,8 +110,8 @@ export const truncatedNote = (statement: Statement, t: Translate): string | null
 /** *Table 2 — Dr Name* / *Table 3 — Not linked to a doctor*. */
 export const tableHeading = (table: StatementTable, language: string, t: Translate): string =>
   table.doctor
-    ? t('reports.statement.table_heading', { n: table.number, name: personName(table.doctor, language) })
-    : t('reports.statement.table_heading_none', { n: table.number });
+    ? t('reports.statement.table_heading', { n: localDigits(String(table.number), language === 'ar'), name: personName(table.doctor, language) })
+    : t('reports.statement.table_heading_none', { n: localDigits(String(table.number), language === 'ar') });
 
 /** The period line under the title, or `null` for the whole account. */
 export const periodLine = (statement: Statement, t: Translate, language = 'en'): string | null => {
@@ -129,7 +129,7 @@ export const scopeLine = (statement: Statement, t: Translate, language: string):
 
 /** FR-004: a day as a long date and its time in the reader's time format. */
 const stamp = (date: string, time: string, ctx: StatementContext): string =>
-  `${formatLongDay(date, ctx.language)} ${formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') })}`;
+  `${formatLongDay(date, ctx.language)} ${localDigits(formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') }), ctx.language === 'ar')}`;
 
 /** A payment under its row: when, method, amount (a refund says so), and who took it. */
 export const paymentLine = (payment: StatementPayment, ctx: StatementContext): string => {
@@ -170,7 +170,7 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
     <View key={key} style={style} wrap={false}>
       {ordered(cells).map(({ cell, index }) => (
         <Text key={index} style={cellStyle(index, extra)}>
-          {localDigits(cell, rtl)}
+          {cell}
         </Text>
       ))}
     </View>
@@ -192,7 +192,7 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
       ) : (
         statement.tables.map((table) => (
           <View key={table.number} style={styles.section}>
-            <Text style={[layout.tableHeading, ...(rtl ? [styles.cellRtl] : [])]}>{localDigits(tableHeading(table, language, t), rtl)}</Text>
+            <Text style={[layout.tableHeading, ...(rtl ? [styles.cellRtl] : [])]}>{tableHeading(table, language, t)}</Text>
             <View style={[styles.table, styles.tableCompact]}>
               {rowOf(columns, 'head', [styles.total])}
               {table.rows.map((row, index) => (
@@ -200,12 +200,12 @@ export const StatementReport = ({ statement, patient, organization, currency, rt
                   {rowOf(statementRowCells(row, table.number, index, ctx), 'cells')}
                   {subLines(row, ctx).map((line, i) => (
                     <Text key={i} style={[layout.subRow, ...(rtl ? [styles.cellRtl] : [])]}>
-                      {localDigits(line, rtl)}
+                      {line}
                     </Text>
                   ))}
                 </View>
               ))}
-              {rowOf(statementTotalCells(t('reports.statement.table_total', { n: table.number }), table.totals, ctx), 'total', [styles.total], layout.totalRow)}
+              {rowOf(statementTotalCells(t('reports.statement.table_total', { n: localDigits(String(table.number), rtl) }), table.totals, ctx), 'total', [styles.total], layout.totalRow)}
             </View>
           </View>
         ))

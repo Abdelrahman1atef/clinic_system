@@ -6,6 +6,7 @@ import type { CashCount } from '../api/cash-counts';
 import { differenceText } from '../components/billing/cashCountText';
 import { clockTime } from '../components/reports/format';
 import { formatLongDay, formatLongInstant, localToday } from '../utils/date';
+import { localDigits } from './digits';
 import { formatMoney } from '../utils/money';
 
 /**
@@ -35,7 +36,8 @@ const printedStamp = (value: string, language: string, formatTime: (hhmm: string
 
 const nameOf = (p: { name: string; name_ar: string | null }, language: string): string => (language === 'ar' && p.name_ar ? p.name_ar : p.name);
 
-export const collectionsSlipLines = ({ collections: c, language, printedAt, formatTime = (hhmm) => hhmm, t }: Omit<CollectionsSlipReportProps, 'organization' | 'rtl'>) => {
+export const collectionsSlipLines = ({ collections: c, language, printedAt, formatTime: formatClock = (hhmm) => hhmm, t }: Omit<CollectionsSlipReportProps, 'organization' | 'rtl'>) => {
+  const formatTime = (hhmm: string) => localDigits(formatClock(hhmm), language === 'ar');
   const money = (v: string) => formatMoney(v, c.currency, language);
   const branchName = (language === 'ar' && c.branch.name_ar ? c.branch.name_ar : c.branch.name) ?? '—';
   const period = c.from !== c.to;
@@ -50,13 +52,13 @@ export const collectionsSlipLines = ({ collections: c, language, printedAt, form
     { label: t('collections.received'), value: money(c.total_received) },
     { label: t('collections.refunded'), value: money(c.total_refunded) },
     { label: t('collections.net'), value: money(c.net) },
-    { label: t('collections.invoice_count'), value: String(c.invoice_count) },
+    { label: t('collections.invoice_count'), value: localDigits(String(c.invoice_count), language === 'ar') },
     { label: t('collections.cash_to_hand_over'), value: money(c.cash_to_hand_over) },
   ];
   const methodColumns = [t('collections.method'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.count')];
-  const methodRows = c.by_method.map((m) => [t(`payment.method.${m.method}`), money(m.received), money(m.refunded), money(m.net), String(m.count)]);
+  const methodRows = c.by_method.map((m) => [t(`payment.method.${m.method}`), money(m.received), money(m.refunded), money(m.net), localDigits(String(m.count), language === 'ar')]);
   const dayColumns = [t('collections.day'), t('collections.received'), t('collections.refunded'), t('collections.net'), t('collections.cash_to_hand_over'), t('collections.count')];
-  const dayRows = period ? c.by_day.map((d) => [formatLongDay(d.date, language), money(d.received), money(d.refunded), money(d.net), money(d.cash_to_hand_over), String(d.count)]) : [];
+  const dayRows = period ? c.by_day.map((d) => [formatLongDay(d.date, language), money(d.received), money(d.refunded), money(d.net), money(d.cash_to_hand_over), localDigits(String(d.count), language === 'ar')]) : [];
   const rowColumns = [t('collections.recorded_at'), t('collections.number'), t('collections.invoice'), t('collections.patient'), t('collections.method'), t('collections.amount')];
   const rows = [...c.payments, ...c.refunds].map((r) => [
     period ? `${formatLongDay(r.recorded_date, language)} ${formatTime(r.recorded_time)}` : formatTime(r.recorded_time),
@@ -116,7 +118,8 @@ export interface CashCountSlipReportProps {
  * *Handed over* and *Float left*, and the signature blocks *Handed over by* / *Received by*. A baseline compares nothing: it prints *Baseline* in
  * place of the expected amount and the difference.
  */
-export const cashCountSlipLines = ({ count: c, currency, employeeNumber, language, printedAt, formatTime = (hhmm) => hhmm, t }: Omit<CashCountSlipReportProps, 'organization' | 'rtl'>) => {
+export const cashCountSlipLines = ({ count: c, currency, employeeNumber, language, printedAt, formatTime: formatClock = (hhmm) => hhmm, t }: Omit<CashCountSlipReportProps, 'organization' | 'rtl'>) => {
+  const formatTime = (hhmm: string) => localDigits(formatClock(hhmm), language === 'ar');
   const money = (v: string) => formatMoney(v, currency, language);
   const branchName = (language === 'ar' && c.branch.name_ar ? c.branch.name_ar : c.branch.name) ?? '—';
   const header: ReportLine[] = [

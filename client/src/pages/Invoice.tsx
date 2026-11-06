@@ -28,7 +28,6 @@ import {
 } from '../components/ui';
 import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTextarea';
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
-import { balanceAfterPayment } from '../components/billing/receiptBalance';
 import { toothLabelOf } from '../components/dental/teeth';
 import { useCurrency } from '../hooks/useCurrency';
 import { PERCENT_STEP } from '../utils/currencyUnits';
@@ -163,8 +162,8 @@ export default function Invoice() {
     ]);
     return buildReceiptReportBlob({
       payment,
-      // FR-011: the balance right after THIS payment, not the invoice's live one
-      invoice: { invoice_number: invoice.invoice_number, patient_balance: balanceAfterPayment(invoice, payment.id) ?? invoice.patient_balance, currency: invoice.currency },
+      // FR-011: the balance right after THIS payment (the server's figure, the ticket's own), not the invoice's live one
+      invoice: { invoice_number: invoice.invoice_number, patient_balance: payment.balance_after, currency: invoice.currency },
       patient: patientHeaderOf(invoice.patient),
       organization,
       rtl,

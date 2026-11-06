@@ -1,7 +1,6 @@
 import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
-import { localDigits } from './digits';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 
 registerReportFonts();
@@ -89,7 +88,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
         <View style={styles.tableRow}>
           {ordered(columns).map(({ cell, index }) => (
             <Text key={index} style={cellStyle(index, [styles.total])}>
-              {localDigits(String(cell), rtl)}
+              {cell}
             </Text>
           ))}
         </View>
@@ -97,7 +96,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
           <View key={r} style={styles.tableRow} wrap={false}>
             {ordered(row).map(({ cell, index }) => (
               <Text key={index} style={cellStyle(index)}>
-                {localDigits(String(cell), rtl)}
+                {cell}
               </Text>
             ))}
           </View>
@@ -106,7 +105,7 @@ export const ReportTable = ({ title, columns, rows, total, note, rtl }: ReportTa
           <View style={styles.tableRow} wrap={false}>
             {ordered(total).map(({ cell, index }) => (
               <Text key={index} style={cellStyle(index, [styles.total])}>
-                {localDigits(String(cell), rtl)}
+                {cell}
               </Text>
             ))}
           </View>
@@ -186,8 +185,8 @@ export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: Re
       ) : (
         lines.map((line, i) => (
           <View key={i} style={rtl ? styles.lineReverse : styles.line}>
-            <Text style={styles.label}>{localDigits(line.label, rtl)}</Text>
-            <Text style={styles.value}>{localDigits(line.value, rtl)}</Text>
+            <Text style={styles.label}>{line.label}</Text>
+            <Text style={styles.value}>{line.value}</Text>
           </View>
         ))
       )}

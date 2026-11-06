@@ -17,7 +17,7 @@ const entry = path.join(exportsDir, '.build', `entry${suffix}.tsx`);
 const posix = (p) => p.split(path.sep).join('/');
 
 // the entry is generated for the groups of this run, so a half-written group of someone else's never reaches the bundle
-const groups = (process.env.HARNESS_GROUPS ?? 'visit,money,clinical').split(',').map((g) => g.trim()).filter(Boolean);
+const groups = (process.env.HARNESS_GROUPS ?? 'visit,money,clinical,shared').split(',').map((g) => g.trim()).filter(Boolean);
 mkdirSync(path.dirname(entry), { recursive: true });
 writeFileSync(
   entry,
