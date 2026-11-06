@@ -31,6 +31,8 @@
   "POST /api/v1/branches/:branchId/holidays/copy": "a copy of holidays inside the branch - recorded by the holiday service, one entry per holiday",
   "POST /api/v1/branches/:branchId/holidays/range": "creates holidays - recorded by the holiday service, one entry per holiday",
   "POST /api/v1/branches/:branchId/working-hours/copy": "copies working hours inside the branch - recorded by the working-hours service",
+  "POST /api/v1/cash-counts/:id/review": "recorded by the cash-count service as `cash_count` (v1.63.13, rule 47)",
+  "POST /api/v1/cash-counts/:id/void": "recorded by the cash-count service as `cash_count` (v1.63.13, rule 47)",
   "POST /api/v1/client-errors": "a browser crash report - written to the log, never to a record",
   "POST /api/v1/clinical-exports/cohort": "recorded by the clinical-exchange service (`export cohort ...`)",
   "POST /api/v1/clinical-imports/:id/apply": "recorded by the clinical-exchange service (`clinical_import`)",

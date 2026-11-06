@@ -267,6 +267,13 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/payments', permission: 'payments:read' },
   // v1.63.12 (§12 rule 46): the data of the 80 mm collection ticket of one payment - Payments Read.
   { method: 'get', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/ticket`, permission: 'payments:read' },
+  // v1.63.13 (§12 rule 47, §20): the cash count - read ((a) own), record, review, void (Owner only).
+  { method: 'get', path: () => '/api/v1/billing/cash-position', permission: 'cash_counts:read' },
+  { method: 'get', path: () => '/api/v1/cash-counts', permission: 'cash_counts:read' },
+  { method: 'get', path: () => '/api/v1/cash-counts/00000000-0000-4000-8000-0000000000ca', permission: 'cash_counts:read' },
+  { method: 'post', path: () => '/api/v1/cash-counts', permission: 'cash_counts:record', body: () => ({}) },
+  { method: 'post', path: () => '/api/v1/cash-counts/00000000-0000-4000-8000-0000000000ca/review', permission: 'cash_counts:review', body: () => ({ resolution: 'accepted', note: 'Probe note' }) },
+  { method: 'post', path: () => '/api/v1/cash-counts/00000000-0000-4000-8000-0000000000ca/void', permission: 'cash_counts:void', body: () => ({ reason: 'Probe reason' }) },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/payments`, permission: 'payments:create', body: () => ({ amount: '1.00', payment_method: 'cash' }) },
   // 022 US6-US8: plan invoices (a draft plan answers 409 to an allowed role), refunds, credit notes (draft invoice: 409), insurer receivables and payments
   { method: 'get', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:read' },
@@ -898,7 +905,8 @@ describe('spec §20 permission matrix', () => {
     // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
     // 058: nor `additional_costs:record_consent` / `approve` (Owner-led; the Owner may grant `approve` to the Admin role in the role editor).
     // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 11);
+    // v1.63.13: nor `cash_counts:record` / `void` (the Owner and the Accountant count, only the Owner voids; Admin reads and reviews).
+    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 13);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
     expect(grants('admin').has('tenant_data:export')).toBe(false);
@@ -936,6 +944,12 @@ describe('spec §20 permission matrix', () => {
       DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === resource && g.action === action)?.scope ?? null;
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'income', 'read'))).toEqual(['all', 'all', 'own', null, null, 'all']);
     expect(scopeOf('receptionist', 'payments', 'read')).toBe('own');
+    // v1.63.13 (§20, §12 rule 47): cash counts - everyone who collects cash reads their own (a); Owner and Accountant count; Owner and Admin review; only the Owner voids.
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'read'))).toEqual(['all', 'all', 'own', 'own', 'own', 'all']);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'record'))).toEqual(['all', null, null, null, null, 'all']);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'review'))).toEqual(['all', 'all', null, null, null, null]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'cash_counts', 'void'))).toEqual(['all', null, null, null, null, null]);
+    expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'cash_counts' && p.action === 'read')?.qualifiers).toEqual(['own']);
     expect(scopeOf('accountant', 'payments', 'read')).toBe('all');
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'payments' && p.action === 'read')?.qualifiers).toEqual(['own']);
     expect(PERMISSION_CATALOGUE.find((p) => p.resource === 'income' && p.action === 'read')?.qualifiers).toEqual(['own']);

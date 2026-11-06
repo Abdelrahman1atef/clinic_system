@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -202,6 +202,8 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 022 US7: POST /invoices/:id/credit-notes = a `credit_note` create. US8: POST /insurer-payments = an `insurer_payment` create.
   { route: 'credit-notes', entityType: 'credit_note', model: 'creditNote', sensitiveRead: false },
   { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse'] },
+  // v1.63.13 (§12 rule 47): POST /cash-counts is the create; the review and the void are recorded by the cash-count service with their before and after.
+  { route: 'cash-counts', entityType: 'cash_count', model: 'cashCount', sensitiveRead: false, selfAudited: ['review', 'void'] },
   // 022: PUT /billing-settings has no id in its path — the billing-settings service records it as a `billing_settings` update;
   // PUT /users/:id/fees is the generic `user` update (the fee fields before and after).
   // 023 (R8, R14): a template is never deleted — add = create, edit / (de)activate / default = update with a before-snapshot.

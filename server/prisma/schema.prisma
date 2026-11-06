@@ -453,6 +453,7 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  cash_counts                   CashCount[]
   additional_cost_requests      AdditionalCostRequest[]
   follow_up_entitlements FollowUpEntitlement[]
   follow_up_redemptions FollowUpRedemption[]
@@ -656,6 +657,7 @@ enum CallMode {
 }
 
 model Branch {
+  cash_counts    CashCount[]
   einvoice_units EInvoiceUnit[]
   id              String       @id @default(uuid()) @db.Uuid
   organization_id String       @db.Uuid
@@ -737,6 +739,10 @@ model Identity {
 }
 
 model User {
+  cash_counts_as_cashier  CashCount[] @relation("CashCountCashier")
+  cash_counts_counted     CashCount[] @relation("CashCountCounter")
+  cash_counts_resolved    CashCount[] @relation("CashCountResolver")
+  cash_counts_voided      CashCount[] @relation("CashCountVoider")
   /// Audit C4-18: the findings and tooth conditions this person recorded.
   recorded_diagnoses          Diagnosis[]                  @relation("DiagnosisRecorder")
   recorded_tooth_conditions   ToothCondition[]             @relation("ToothConditionRecorder")
@@ -2393,6 +2399,12 @@ enum PaymentStatus {
 enum PaymentKind {
   payment
   refund
+}
+
+/// v1.63.13 (MVP s12 rule 47): what a reviewer decided about a cash count's shortage or surplus - the decision, never money.
+enum CashCountResolution {
+  explained
+  accepted
 }
 
 enum VatExemptReason {
@@ -5525,4 +5537,46 @@ model ProcedureReturnRequest {
   @@index([procedure_id])
   @@index([invoice_id])
   @@map("procedure_return_requests")
+}
+
+/// v1.63.13 (MVP s12 rule 47): the accountant's count of one cashier's cash in one branch. Figures are fixed at the count and never recalculated; a count is never
+/// edited or deleted (it is reviewed or voided). A baseline (the first live count of the cashier in the branch) has no opening, received, refunded, expected or difference.
+model CashCount {
+  id                 String               @id @default(uuid()) @db.Uuid
+  organization_id    String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id          String               @db.Uuid
+  cashier_id         String               @db.Uuid
+  counted_by         String               @db.Uuid
+  counted_at         DateTime
+  period_from        DateTime?
+  is_baseline        Boolean              @default(false)
+  opening_amount     Decimal?             @db.Decimal(13, 3)
+  cash_received      Decimal?             @db.Decimal(13, 3)
+  cash_refunded      Decimal?             @db.Decimal(13, 3)
+  expected_amount    Decimal?             @db.Decimal(13, 3)
+  counted_amount     Decimal              @db.Decimal(13, 3)
+  handed_over_amount Decimal              @db.Decimal(13, 3)
+  float_amount       Decimal              @db.Decimal(13, 3)
+  difference         Decimal?             @db.Decimal(13, 3)
+  note               String?              @db.VarChar(300)
+  resolution         CashCountResolution?
+  resolved_by        String?              @db.Uuid
+  resolved_at        DateTime?
+  resolution_note    String?              @db.VarChar(300)
+  voided_at          DateTime?
+  voided_by          String?              @db.Uuid
+  void_reason        String?              @db.VarChar(300)
+  created_at         DateTime             @default(now())
+  updated_at         DateTime             @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  branch       Branch       @relation(fields: [branch_id], references: [id])
+  cashier      User         @relation("CashCountCashier", fields: [cashier_id], references: [id])
+  counter      User         @relation("CashCountCounter", fields: [counted_by], references: [id])
+  resolver     User?        @relation("CashCountResolver", fields: [resolved_by], references: [id], onDelete: SetNull)
+  voider       User?        @relation("CashCountVoider", fields: [voided_by], references: [id], onDelete: SetNull)
+
+  /// The list. The latest live count of a cashier and the open differences are hand-written partial indexes in the migration (Prisma has no partial index).
+  @@index([organization_id, branch_id, counted_at])
+  @@map("cash_counts")
 }
