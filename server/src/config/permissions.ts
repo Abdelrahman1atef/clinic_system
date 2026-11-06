@@ -142,6 +142,12 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('income', 'read',                           true,  true,  'own',      false,     false,     true),
   // 063 (MVP v1.63 §12 rule 43, §20): clinic e-invoicing - the status, documents and signed XML are read by the Owner, Admin and Accountant; onboarding, the
   // certificate, the switch and the emergency switch are the Owner's alone. Existing organisations get these from the clinic_einvoicing migration's data step.
+  // v1.63.13 (MVP §12 rule 47, §20): the cash count. Everyone who collects cash reads their own counts (a); the Owner and the Accountant count; the Owner and Admin
+  // review a shortage (a reviewer is never the cashier or the counter, the Owner excepted); only the Owner voids. Existing organisations get these from the cash_counts migration.
+  row('cash_counts', 'read',                      true,  true,  'own',      'own',     'own',     true),
+  row('cash_counts', 'record',                    true,  false, false,      false,     false,     true),
+  row('cash_counts', 'review',                    true,  true,  false,      false,     false,     false),
+  row('cash_counts', 'void',                      true,  false, false,      false,     false,     false),
   row('einvoicing', 'read',                       true,  true,  false,      false,     false,     true),
   row('einvoicing', 'manage',                     true,  false, false,      false,     false,     false),
   row('documents', 'read',                        true,  true,  true,       true,      false,     false),
@@ -237,7 +243,7 @@ export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RES
  * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
  * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
  */
-export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage'];
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage', 'cash_counts:void'];
 /** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
 export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
 /** A grant no role but the Owner may carry: an Owner-only resource or pair. */

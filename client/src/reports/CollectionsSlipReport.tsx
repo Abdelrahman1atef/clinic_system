@@ -2,6 +2,10 @@ import { ReportDocument, ReportSection, ReportTable } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader } from './builders';
 import type { Collections } from '../api/billing';
+import type { CashCount } from '../api/cash-counts';
+import { differenceText } from '../components/billing/cashCountText';
+import { clockTime } from '../components/reports/format';
+import { localToday } from '../utils/date';
 import { formatMoney } from '../utils/money';
 
 /**
@@ -88,5 +92,78 @@ export const CollectionsSlipReport = (props: CollectionsSlipReportProps) => {
 };
 
 export const buildCollectionsSlipBlob = (props: CollectionsSlipReportProps) => renderPdfBlob(<CollectionsSlipReport {...props} />);
+
+export interface CashCountSlipReportProps {
+  count: CashCount;
+  currency: string;
+  /** The cashier's employee number when the caller has it (the cash position carries it; a count does not). */
+  employeeNumber?: string | null;
+  organization: ReportOrganizationHeader | null;
+  rtl: boolean;
+  language: string;
+  printedAt: string;
+  /** `HH:mm` as the reader reads it (the user's 12/24-hour preference); unchanged by default. */
+  formatTime?: (hhmm: string) => string;
+  t: (key: string) => string;
+}
+
+/**
+ * v1.63.13 (MVP §12 rule 47, *Hand-over slip*): the same slip, printed from a cash count - who, where, when, then *Counted*, *Expected*, *Difference*,
+ * *Handed over* and *Float left*, and the signature blocks *Handed over by* / *Received by*. A baseline compares nothing: it prints *Baseline* in
+ * place of the expected amount and the difference.
+ */
+export const cashCountSlipLines = ({ count: c, currency, employeeNumber, language, printedAt, formatTime = (hhmm) => hhmm, t }: Omit<CashCountSlipReportProps, 'organization' | 'rtl'>) => {
+  const money = (v: string) => formatMoney(v, currency, language);
+  const branchName = (language === 'ar' && c.branch.name_ar ? c.branch.name_ar : c.branch.name) ?? '—';
+  const header: ReportLine[] = [
+    { label: t('collections.slip.cashier'), value: nameOf(c.cashier, language) },
+    ...(employeeNumber !== undefined ? [{ label: t('collections.slip.employee_number'), value: employeeNumber ?? '—' }] : []),
+    { label: t('collections.slip.branch'), value: branchName },
+    { label: t('cashCounts.slip.counted_at'), value: `${localToday(new Date(c.counted_at))} ${formatTime(clockTime(c.counted_at))}` },
+    { label: t('cashCounts.slip.counted_by'), value: nameOf(c.counted_by, language) },
+    { label: t('collections.slip.printed_at'), value: printedAt },
+  ];
+  const figures: ReportLine[] = c.is_baseline
+    ? [
+        { label: t('cashCounts.slip.result'), value: t('cashCounts.result.baseline') },
+        { label: t('cashCounts.counted'), value: money(c.counted_amount) },
+        { label: t('cashCounts.handed_over'), value: money(c.handed_over_amount) },
+        { label: t('cashCounts.float_left'), value: money(c.float_amount) },
+      ]
+    : [
+        { label: t('cashCounts.expected'), value: money(c.expected_amount ?? '0') },
+        { label: t('cashCounts.counted'), value: money(c.counted_amount) },
+        { label: t('cashCounts.difference'), value: differenceText(c, currency, language, t) },
+        { label: t('cashCounts.handed_over'), value: money(c.handed_over_amount) },
+        { label: t('cashCounts.float_left'), value: money(c.float_amount) },
+      ];
+  if (c.note) figures.push({ label: t('cashCounts.note'), value: c.note });
+  const handedOverBy: ReportLine[] = [
+    { label: t('collections.slip.name'), value: nameOf(c.cashier, language) },
+    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.time'), value: '____ : ____' },
+  ];
+  const receivedBy: ReportLine[] = [
+    { label: t('collections.slip.name'), value: BLANK },
+    { label: t('collections.slip.signature'), value: BLANK },
+    { label: t('collections.slip.time'), value: '____ : ____' },
+  ];
+  return { header, figures, handedOverBy, receivedBy };
+};
+
+export const CashCountSlipReport = (props: CashCountSlipReportProps) => {
+  const { header, figures, handedOverBy, receivedBy } = cashCountSlipLines(props);
+  const { t, rtl } = props;
+  return (
+    <ReportDocument title={t('collections.slip.title')} rtl={rtl} organization={props.organization}>
+      <ReportSection title={t('collections.slip.details')} lines={header} rtl={rtl} />
+      <ReportSection title={t('cashCounts.slip.figures')} lines={figures} rtl={rtl} />
+      <ReportSection title={t('collections.slip.handed_over_by')} lines={handedOverBy} rtl={rtl} />
+      <ReportSection title={t('collections.slip.received_by')} lines={receivedBy} rtl={rtl} />
+    </ReportDocument>
+  );
+};
+
+export const buildCashCountSlipBlob = (props: CashCountSlipReportProps) => renderPdfBlob(<CashCountSlipReport {...props} />);
 
 export default CollectionsSlipReport;

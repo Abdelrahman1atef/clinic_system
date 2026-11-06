@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MyCollections from '../../pages/MyCollections';
 import * as billingApi from '../../api/billing';
+import * as cashApi from '../../api/cash-counts';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError } from '../mocks/api';
@@ -10,6 +11,10 @@ import { NAV_SECTIONS } from '../../layout/navigation';
 import { localToday } from '../../utils/date';
 import * as slip from '../../reports/CollectionsSlipReport';
 
+vi.mock('../../api/cash-counts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/cash-counts')>()),
+  cashCountsApi: { position: vi.fn(), list: vi.fn(), get: vi.fn(), count: vi.fn(), review: vi.fn(), void: vi.fn() },
+}));
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), collections: vi.fn() }));
 // The slip itself is built by react-pdf in a lazy chunk; here only what the page hands it is checked.
 vi.mock('../../reports/CollectionsSlipReport', () => ({ buildCollectionsSlipBlob: vi.fn(async () => new Blob(['%PDF'])) }));
@@ -179,6 +184,31 @@ describe('<MyCollections>', () => {
     expect(screen.getByText('النقد المطلوب تسليمه')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'طباعة إيصال التسليم' })).toBeInTheDocument();
     expect(screen.getAllByText('سارة علي').length).toBeGreaterThan(0);
+  });
+
+  // v1.63.13 (MVP §12 rule 47): a shortage is never kept from the person it is recorded against.
+  it('shows the latest three cash counts with their result when they hold cash_counts:read, and nothing without it', async () => {
+    const mine = (over: Partial<cashApi.CashCount>): cashApi.CashCount => ({
+      id: 'c1', branch: { id: 'br1', name: 'Main', name_ar: null }, cashier: { id: 'u1', name: 'Admin User', name_ar: null }, counted_by: { id: 'u9', name: 'Aya Accounts', name_ar: null },
+      counted_at: '2026-11-02T10:00:00.000Z', period_from: null, is_baseline: false, state: 'open', opening_amount: '0.00', cash_received: '100.00', cash_refunded: '0.00', expected_amount: '100.00',
+      counted_amount: '95.00', handed_over_amount: '0.00', float_amount: '95.00', difference: '-5.00', note: null, resolution: null, voided: null, created_at: '2026-11-02T10:00:00.000Z', ...over,
+    });
+    vi.mocked(cashApi.cashCountsApi.list).mockReset().mockResolvedValue({
+      items: [mine({}), mine({ id: 'c2', state: 'balanced', difference: '0.00', counted_amount: '100.00' })], total: 2, skip: 0, take: 3,
+    });
+    const u = { ...desk, permissions: [...desk.permissions, 'cash_counts:read'], scopes: { ...desk.scopes, 'cash_counts:read': 'own' } };
+    const { unmount } = render('/billing/collections', u);
+    expect(await screen.findByText('Latest cash counts')).toBeInTheDocument();
+    expect(cashApi.cashCountsApi.list).toHaveBeenCalledWith({ cashier_id: 'u1', take: 3 });
+    expect(await screen.findByText(/Shortage/)).toHaveTextContent(/5\.00/);
+    expect(screen.getAllByText('Balanced').length).toBeGreaterThan(0);
+    unmount();
+
+    vi.mocked(cashApi.cashCountsApi.list).mockClear();
+    render();
+    await screen.findByText('PAY-00001');
+    expect(screen.queryByText('Latest cash counts')).toBeNull();
+    expect(cashApi.cashCountsApi.list).not.toHaveBeenCalled();
   });
 
   it('is in the sidebar below full Payments Read only: My collections, one click', () => {

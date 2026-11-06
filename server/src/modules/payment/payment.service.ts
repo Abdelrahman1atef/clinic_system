@@ -1,6 +1,7 @@
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
 import { holdCurrency } from '../../shared/currency-lock';
+import { lockCustody } from '../../shared/custody-lock';
 
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
@@ -108,6 +109,8 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
     if (!locked) throw notFound('billing.invoice_not_found');
     // F1 (audit C5-20): the first payment locks the currency - a currency change in flight finishes first (shared/currency-lock.ts).
     await holdCurrency(tx, actor.organization_id);
+    // v1.63.13 (§12 rule 47): the cashier's custody lock - this row and a cash count of the cashier are serialised; the row is stamped with the instant read under it.
+    const recordedAt = await lockCustody(tx, actor.organization_id, actor.id, locked.branch_id);
     // The invoice is locked, so two requests for one invoice and key are serialised: the second one finds the first one's payment.
     if (idempotencyKey) {
       const seen = await repo.findByIdempotencyKey(tx, actor.organization_id, idempotencyKey);
@@ -144,6 +147,7 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
       reference_number: input.reference_number || null,
       notes: input.date_reason?.trim() && input.payment_date && input.payment_date < addDays(today, -BACKDATE_FREE_DAYS) ? [input.notes, `Back-dated: ${input.date_reason.trim()}`].filter(Boolean).join(' — ') : input.notes || null,
       received_by: actor.id,
+      created_at: recordedAt,
       idempotency_key: idempotencyKey,
       idempotency_hash: hash,
     });
@@ -227,6 +231,8 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
+    // v1.63.13 (§12 rule 47): a refund belongs to the custody of the user who records it, in the period it is recorded in.
+    const recordedAt = await lockCustody(tx, actor.organization_id, actor.id, locked.branch_id);
     const refundable = toUnits(original.amount.toString()) - toUnits(await repo.sumRefunded(tx, original.id));
     if (toUnits(input.amount) > refundable) throw new AppError(422, 'billing.refund_exceeds', [{ field: 'amount', key: 'billing.refund_exceeds' }]);
     const sequence = await nextSequenceTx(tx, actor.organization_id, 'payment');
@@ -242,6 +248,7 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
       payment_date: parseDate(today),
       refund_reason: input.reason,
       received_by: actor.id,
+      created_at: recordedAt,
     });
     const settled = await invoiceService.settle(tx, original.invoice_id);
     return { created, settled, branch_id: locked.branch_id };

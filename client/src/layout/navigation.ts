@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
+  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Scale, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -60,6 +60,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/billing/receivables', labelKey: 'nav.receivables', icon: Landmark, permissions: ['income:read'] },
       // 022 US9: the day's cash — Payments Read at full scope (050).
       { to: '/billing/cash-summary', labelKey: 'nav.cash_summary', icon: Coins, permissions: ['payments:read'], fullScope: true },
+      // v1.63.13 (§12 rule 47): the cash counts - Cash Counts Read at full scope (Owner, Admin, Accountant); a Doctor / Assistant / Receptionist reads their own on *My collections*.
+      { to: '/billing/cash-counts', labelKey: 'nav.cash_counts', icon: Scale, permissions: ['cash_counts:read'], fullScope: true },
       // 022 US10: provider income — 050: Income Read (a doctor reads their own, the accounts desk anyone's; never the Receptionist).
       { to: '/billing/income', labelKey: 'nav.provider_income', icon: Wallet, permissions: ['income:read'] },
       // 058: the additional costs waiting for the financial approval - Additional Costs Approve (Owner, Accountant; Admin when granted).
