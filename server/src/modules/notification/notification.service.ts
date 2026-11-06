@@ -80,6 +80,9 @@ export interface NotificationParams {
   /** 060: a bill alert — what is to collect (text in the clinic's digits) and its currency code. */
   amount?: string;
   currency?: string;
+  /** v1.63.8: a return request notice - the service as typed on the visit and the invoice number it is on. */
+  service?: string;
+  number?: string;
 }
 
 export interface NotificationInput {
