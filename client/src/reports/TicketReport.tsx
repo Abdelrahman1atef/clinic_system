@@ -191,8 +191,9 @@ const rowHeight = (line: TicketLine): number =>
  * react-pdf needs a page height and a roll has no fixed one: the estimate is the printed rows (letterhead, title block, every line of
  * every block, a QR block when the ticket has a QR) plus 25 % slack for a wrapped Arabic line. A longer ticket is always taller.
  */
-export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; copy?: boolean } = {}): number => {
-  const ctx: TicketContext = { language: 'en', t: (key) => key };
+export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; copy?: boolean; language?: string; t?: Translate } = {}): number => {
+  // the real labels decide which rows stack and how long the names run: the component passes its own language and translator
+  const ctx: TicketContext = { language: options.language ?? 'en', t: options.t ?? ((key) => key) };
   const org = ticket.organization;
   const blocks = ticketBlocks(ticket, ctx);
   const lines = blocks.reduce((n, b) => n + b.lines.reduce((m, line) => m + rowHeight(line), 0), 0);
@@ -220,7 +221,7 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
 
   return (
     <Document>
-      <Page size={{ width: TICKET_WIDTH, height: ticketHeight(ticket, { logo: !!organization?.logo, copy }) }} style={rtl ? [s.page, s.pageRtl] : s.page}>
+      <Page size={{ width: TICKET_WIDTH, height: ticketHeight(ticket, { logo: !!organization?.logo, copy, language, t }) }} style={rtl ? [s.page, s.pageRtl] : s.page}>
         {organization?.logo && <Image src={organization.logo} style={s.logo} />}
         {clinicNames(org, rtl).map((name) => (
           <Text key={name} style={s.clinicName}>

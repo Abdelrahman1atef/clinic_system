@@ -138,15 +138,18 @@ describe('TicketReport', () => {
     const en = rowsOf(false, 'en');
     await switchLanguage('ar');
     const ar = rowsOf(true, 'ar');
+    // the same ticket has the same number of spread rows only when the same rows stack in both languages, so each row is checked on its own
     expect(en.length).toBeGreaterThan(8);
-    expect(ar).toHaveLength(en.length);
-    for (let i = 0; i < en.length; i += 1) {
+    expect(ar.length).toBeGreaterThan(8);
+    for (const row of en) {
       // both spread to the edges inside a left-to-right container (react-pdf ignores space-between and flexGrow under rtl)
-      expect(en[i].container).toMatchObject({ justifyContent: 'space-between', direction: 'ltr', flexDirection: 'row' });
-      expect(ar[i].container).toMatchObject({ justifyContent: 'space-between', direction: 'ltr', flexDirection: 'row-reverse' });
+      expect(row.container).toMatchObject({ justifyContent: 'space-between', direction: 'ltr', flexDirection: 'row' });
       // the label is at the start edge of its language and the value at the other
-      expect([en[i].label, en[i].value]).toEqual(['left', 'right']);
-      expect([ar[i].label, ar[i].value]).toEqual(['right', 'left']);
+      expect([row.label, row.value]).toEqual(['left', 'right']);
+    }
+    for (const row of ar) {
+      expect(row.container).toMatchObject({ justifyContent: 'space-between', direction: 'ltr', flexDirection: 'row-reverse' });
+      expect([row.label, row.value]).toEqual(['right', 'left']);
     }
   });
 
@@ -162,7 +165,7 @@ describe('TicketReport', () => {
     expect(isStacked(line!)).toBe(true);
     expect(isStacked({ label: 'Doctor', value: 'Khaled Harbi' })).toBe(false);
     // a stacked row is taller than a one-line row in the height estimate
-    expect(ticketHeight(long)).toBeGreaterThan(ticketHeight(full({ breakdown: { ...long.breakdown, file_discount: { pct: '5.00', company: null } } })));
+    expect(ticketHeight(long, { language: 'en', t })).toBeGreaterThan(ticketHeight(full({ breakdown: { ...long.breakdown, file_discount: { pct: '5.00', company: null } } }), { language: 'en', t }));
   });
 
   it('a refund is titled Refund receipt, still not a tax invoice, and shows the amount as money returned', () => {
@@ -247,7 +250,7 @@ describe('TicketReport', () => {
     const { size } = document.props.children.props;
     expect(size.width).toBeCloseTo(226.77, 2);
     expect(TICKET_WIDTH).toBeCloseTo(226.77, 2);
-    expect(size.height).toBe(ticketHeight(full(), { logo: false, copy: false }));
+    expect(size.height).toBe(ticketHeight(full(), { logo: false, copy: false, language: 'en', t }));
   });
 
   describe('ticketHeight', () => {
