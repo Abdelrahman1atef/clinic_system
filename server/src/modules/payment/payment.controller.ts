@@ -30,3 +30,6 @@ export const listPayments = async (req: Request, res: Response) =>
 
 export const refundPayment = async (req: Request, res: Response) =>
   createdResponse(res, await paymentService.refundPayment(req.params.id as string, req.body, actorOf(req)), 'messages.refund_recorded');
+
+/** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read; a narrower grant gets the reader's own collections' tickets only). */
+export const getTicket = async (req: Request, res: Response) => successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), scopeOf(req)));

@@ -88,7 +88,7 @@ registerTodayCardField({
   load: async (appointments, actor) => {
     const grant = await invoiceGrant(actor.id, 'read');
     if (!grant) return new Map();
-    return invoiceService.todayCheckIns(appointments.map((a) => a.id), grant.scope === 'summary' ? 'summary' : 'all');
+    return invoiceService.todayCheckIns(appointments.map((a) => a.id), grant.scope === 'all' ? 'all' : 'summary');
   },
 });
 

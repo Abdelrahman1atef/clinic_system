@@ -42,6 +42,7 @@ import { backLink } from '../components/patients/backLink';
 import { INVOICE_STATUS_VARIANT, invoicePath, warningKey } from '../components/billing/status';
 import { noChargeLabel, visitBillingState } from '../components/billing/visitBilling';
 import { NoChargeDialog } from '../components/billing/NoChargeDialog';
+import { VisitStatementButton } from '../components/billing/VisitStatementButton';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { visitSteps, type StepId } from '../components/encounters/visitSteps';
@@ -1269,6 +1270,7 @@ export default function Encounter() {
               collection={encounter.status === 'cancelled' ? null : billingInfo}
               onReturnRequested={() => setBillingVersion((v) => v + 1)}
             />
+            <VisitStatementButton patient={encounter.patient} encounterId={encounter.id} cancelled={encounter.status === 'cancelled'} />
           </section>
 
           {canReadPlans && (
