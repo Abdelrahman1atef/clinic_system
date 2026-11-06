@@ -4,7 +4,7 @@ import type { DetailedReport as DetailedReportData, DetailedReportAttachment } f
 import { amount } from '../components/prescriptions/labels';
 import { INTAKE_FIELD_NAMES, formatIntakeNumber, pressureText, valueWithUnit, type IntakeFieldName } from '../components/intake/intake';
 import { toothLabelOf, type LabelMode } from '../components/dental/teeth';
-import { formatDay } from '../utils/date';
+import { dateLocale, formatDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import { styles as base } from './ReportDocument';
 import {
@@ -108,7 +108,7 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
   const visit: Row[] = [
     { label: pair('visitDocumentReports.visit_number'), value: encounter.encounter_number },
     { label: pair('visitDocumentReports.visit_date'), value: formatDay(day, language) },
-    ...(encounter.start_time ? [{ label: pair('visitDocumentReports.visit_time'), value: [encounter.start_time, encounter.end_time].filter(Boolean).join(' - ') }] : []),
+    ...(encounter.start_time ? [{ label: pair('visitDocumentReports.visit_time'), value: [encounter.start_time, encounter.end_time].filter(Boolean).map((at) => clock(at as string, language)).join(' - ') }] : []),
     ...(report.doctor ? [{ label: pair('visitDocumentReports.doctor'), value: bothNames(report.doctor.name, report.doctor.name_ar) }] : []),
   ];
 
@@ -200,13 +200,10 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
       )}
       {report.intake !== null && <InfoBox title={pair('visitDocumentReports.intake')} rows={intake} />}
       <InfoBox title={pair('visitDocumentReports.follow_up')} rows={followUpRows} />
-      {embedded.length > 0 && (
-        <View style={base.section}>
-          <Text style={base.sectionTitle}>{pair('visitDocumentReports.attachments')}</Text>
-        </View>
-      )}
-      {embedded.map(({ image, attachment }) => (
+      {embedded.map(({ image, attachment }, index) => (
         <View key={image.id} style={local.attachment} wrap={false}>
+          {/* the heading travels with the first image: never alone at the bottom of a page */}
+          {index === 0 && <Text style={base.sectionTitle}>{pair('visitDocumentReports.attachments')}</Text>}
           <Text style={local.attachmentTitle}>{attachment.title?.trim() || attachment.file_name}</Text>
           <Text style={local.attachmentMeta}>
             {[dateText(attachment.created_at, language), attachment.tooth_numbers.length > 0 ? `${pair('visitDocumentReports.col_teeth')}: ${teeth(attachment.tooth_numbers)}` : null].filter(Boolean).join(' · ')}
@@ -225,6 +222,9 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
     </VisitDocumentPage>
   );
 };
+
+/** The clock time of an instant (HH:mm) in the device's zone, in the interface language's digits. */
+const clock = (iso: string, language: string): string => new Date(iso).toLocaleTimeString(dateLocale(language), { hour: '2-digit', minute: '2-digit' });
 
 /** "1 capsule · three times a day · 5 days" in one language. */
 const doseLine = (

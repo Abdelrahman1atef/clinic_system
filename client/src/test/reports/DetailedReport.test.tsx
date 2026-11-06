@@ -42,7 +42,10 @@ describe('DetailedReport', () => {
     expect(body).toContain('Smile Clinic');
     expect(body).toContain('Sara Ali / سارة علي');
     expect(body).toContain('ENC-00001');
-    expect(body).toContain('09:00 - 09:40');
+    // the server sends instants; the report prints their clock time (HH:mm) in the device's zone, never the raw ISO text
+    const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    expect(body).toContain(`${clock('2026-11-05T09:00:00.000Z')} - ${clock('2026-11-05T09:40:00.000Z')}`);
+    expect(body).not.toContain('T09:00');
     expect(body).toContain('Dina Doctor / دينا');
     expect(body).toContain('Pain on the upper right side');
     expect(body).toContain('Deep caries.');

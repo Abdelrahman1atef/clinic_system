@@ -55,7 +55,7 @@ export const attachment = (over: Partial<DetailedReportAttachment> = {}): Detail
 });
 
 export const detailedReport = (over: Partial<DetailedReport> = {}): DetailedReport => ({
-  encounter: { id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-11-05', status: 'completed', start_time: '09:00', end_time: '09:40', reopened_at: null },
+  encounter: { id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-11-05', status: 'completed', start_time: '2026-11-05T09:00:00.000Z', end_time: '2026-11-05T09:40:00.000Z', reopened_at: null },
   doctor: { id: 'u2', name: 'Dina Doctor', name_ar: 'دينا' },
   letterhead,
   complaint: 'Pain on the upper right side',

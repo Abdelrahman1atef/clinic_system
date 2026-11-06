@@ -46,11 +46,8 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
   const fixedEn = doc.fixed_line?.en || tEn('visitDocumentReports.fixed_line');
   const fixedAr = doc.fixed_line?.ar || tAr('visitDocumentReports.fixed_line');
 
-  const details: Row[] = [
-    { label: pair('visitDocumentReports.number'), value: doc.number },
-    { label: pair('visitDocumentReports.issued_on'), value: dateText(doc.issued_at, language) },
-    { label: pair('visitDocumentReports.visit'), value: `${doc.encounter.encounter_number} · ${formatDay(doc.encounter.encounter_date.slice(0, 10), language)}` },
-  ];
+  // the issue date and the visit sit under the number (one line) - a short report then fits one page with its signature and stamp
+  const subline = `${pair('visitDocumentReports.issued_on')}: ‎${dateText(doc.issued_at, language)}‎   ·   ${pair('visitDocumentReports.visit')}: ‎${doc.encounter.encounter_number} · ${formatDay(doc.encounter.encounter_date.slice(0, 10), language)}‎`;
   const signer: Row[] = [
     { label: pair('visitDocumentReports.signer_name'), value: bothNames(issuer.name, issuer.name_ar) },
     ...(issuer.specialty ? [{ label: pair('visitDocumentReports.specialty'), value: issuer.specialty }] : []),
@@ -68,13 +65,14 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
     <VisitDocumentPage
       size="A4"
       marks={{
-        cancelled: cancelled ? pair('visitDocumentReports.cancelled_mark') : undefined,
+        cancelled: cancelled ? [tEn('visitDocumentReports.cancelled_mark'), tAr('visitDocumentReports.cancelled_mark')] : undefined,
         sample: doc.wording_confirmed ? undefined : [tEn('visitDocumentReports.sample_mark'), tAr('visitDocumentReports.sample_mark')],
       }}
     >
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
-      <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_medical')} number={doc.number} />
-      <InfoBox title={pair('visitDocumentReports.details')} rows={details} />
+      <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_medical')} number={doc.number} subline={subline} />
+      {cancellation.length > 0 && <InfoBox title={pair('visitDocumentReports.cancelled_mark')} rows={cancellation} />}
+      {visitCancelled && <Text style={local.visitCancelled}>{pair('visitDocumentReports.visit_cancelled')}</Text>}
       <InfoBox
         title={pair('visitDocumentReports.patient')}
         rows={patientRows(
@@ -103,10 +101,11 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
         <Text style={local.fixedEn}>{fixedEn}</Text>
         <Text style={local.fixedAr}>{fixedAr}</Text>
       </View>
-      <InfoBox title={pair('visitDocumentReports.signer')} rows={signer} />
-      <SignatureBoxes tr={tr} />
-      {cancellation.length > 0 && <InfoBox title={pair('visitDocumentReports.cancelled_mark')} rows={cancellation} />}
-      {visitCancelled && <Text style={local.visitCancelled}>{pair('visitDocumentReports.visit_cancelled')}</Text>}
+      {/* the signer, the signature and the stamp stay together: they move to the next page as one block, never alone */}
+      <View wrap={false}>
+        <InfoBox title={pair('visitDocumentReports.signer')} rows={signer} />
+        <SignatureBoxes tr={tr} />
+      </View>
     </VisitDocumentPage>
   );
 };

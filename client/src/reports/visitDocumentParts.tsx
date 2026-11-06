@@ -39,6 +39,7 @@ const s = StyleSheet.create({
   titleBlock: { borderTopWidth: 1, borderTopColor: '#cccccc', borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingVertical: 6, marginBottom: 6 },
   title: { fontSize: 16, fontWeight: 700, textAlign: 'center' as const },
   number: { fontSize: 11, textAlign: 'center' as const, marginTop: 2 },
+  subline: { fontSize: 9, color: '#555555', textAlign: 'center' as const, marginTop: 2 },
   box: { borderWidth: 0.75, borderColor: '#999999', padding: 5 },
   row: { flexDirection: 'row' as const, paddingVertical: 1.5 },
   rowLabel: { width: '38%', fontSize: 9, color: '#555555', paddingRight: 6 },
@@ -50,13 +51,15 @@ const s = StyleSheet.create({
   tableRow: { flexDirection: 'row' as const, borderBottomWidth: 0.5, borderBottomColor: '#dddddd', paddingVertical: 2 },
   headCell: { fontSize: 8, fontWeight: 600, paddingRight: 4 },
   cell: { fontSize: 9, paddingRight: 4 },
-  boxes: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, marginTop: 12, direction: 'ltr' as const },
-  signBox: { width: '45%', height: 52, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
+  boxes: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, marginTop: 8, direction: 'ltr' as const },
+  signBox: { width: '45%', height: 46, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
   signLabel: { fontSize: 7, color: '#555555' },
   sampleMark: {
     position: 'absolute' as const, top: '58%', left: 0, right: 0, alignItems: 'center' as const, opacity: 0.18, transform: 'rotate(-30deg)',
   },
   sampleText: { fontSize: 24, fontWeight: 700, color: '#b00020', textAlign: 'center' as const },
+  cancelledMark: { position: 'absolute' as const, top: '38%', left: 0, right: 0, alignItems: 'center' as const, opacity: 0.16, transform: 'rotate(-30deg)' },
+  cancelledText: { fontSize: 60, fontWeight: 700, color: '#b00020', textAlign: 'center' as const },
 });
 
 /** The mixed text of one name: "Sara Ali / سارة علي" (the Arabic left out when there is none or it is the same). */
@@ -157,18 +160,20 @@ export const LetterheadBlock = ({ letterhead, logo, tr }: { letterhead: Letterhe
       {logo && <Image src={logo} style={s.logo} />}
       <Text style={s.clinicName}>{clinic.name}</Text>
       {clinic.name_ar && clinic.name_ar !== clinic.name && <Text style={s.clinicNameAr}>{clinic.name_ar}</Text>}
-      {clinic.license_number && <Text style={s.letterheadLine}>{`${pair('visitDocumentReports.clinic_license')}: ${clinic.license_number}`}</Text>}
+      {/* a number inside a mixed Arabic / English line keeps its own direction: LRM marks keep a leading + from jumping to the end */}
+      {clinic.license_number && <Text style={s.letterheadLine}>{`${pair('visitDocumentReports.clinic_license')}: ‎${clinic.license_number}‎`}</Text>}
       {address !== '' && <Text style={s.letterheadLine}>{address}</Text>}
-      {phone && <Text style={s.letterheadLine}>{`${pair('visitDocumentReports.phone')}: ${phone}`}</Text>}
+      {phone && <Text style={s.letterheadLine}>{`${pair('visitDocumentReports.phone')}: ‎${phone}‎`}</Text>}
     </View>
   );
 };
 
 /** The centred title (both languages) and, for a numbered document, its number under it. */
-export const TitleBlock = ({ title, number }: { title: string; number?: string }) => (
+export const TitleBlock = ({ title, number, subline }: { title: string; number?: string; subline?: string }) => (
   <View style={s.titleBlock}>
     <Text style={s.title}>{title}</Text>
     {number && <Text style={s.number}>{number}</Text>}
+    {subline && <Text style={s.subline}>{subline}</Text>}
   </View>
 );
 
@@ -228,8 +233,8 @@ export const SignatureBoxes = ({ tr }: { tr: Translators }) => {
 };
 
 export interface PageMarks {
-  /** The large mark of a cancelled document (CANCELLED / ملغى). */
-  cancelled?: string;
+  /** The two lines (English, Arabic) of the large mark of a cancelled document (CANCELLED / ملغى). It replaces the sample mark: a cancelled report carries one mark, not two on top of each other. */
+  cancelled?: [string, string];
   /** The two lines (English, Arabic) of the sample mark of an unconfirmed wording. */
   sample?: [string, string];
 }
@@ -239,11 +244,12 @@ export const VisitDocumentPage = ({ size, marks = {}, children }: { size: 'A4' |
   <Document>
     <Page size={size} style={size === 'A5' ? base.pageA5 : base.page}>
       {marks.cancelled && (
-        <Text fixed style={base.watermark}>
-          {marks.cancelled}
-        </Text>
+        <View fixed style={s.cancelledMark}>
+          <Text style={s.cancelledText}>{marks.cancelled[0]}</Text>
+          <Text style={s.cancelledText}>{marks.cancelled[1]}</Text>
+        </View>
       )}
-      {marks.sample && (
+      {marks.sample && !marks.cancelled && (
         <View fixed style={s.sampleMark}>
           <Text style={s.sampleText}>{marks.sample[0]}</Text>
           <Text style={s.sampleText}>{marks.sample[1]}</Text>
