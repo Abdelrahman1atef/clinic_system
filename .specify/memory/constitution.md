@@ -216,7 +216,7 @@ illustrative `.js` file names):
 |---|---|---|
 | Server | Node.js, Express 5, TypeScript 5.9 (`commonjs`, `tsc` → `dist/`) | Entry `server/src/server.ts`, app `server/src/app.ts` |
 | Database | PostgreSQL 15 via Prisma 5 (`prisma` CLI is a runtime dependency: production runs `migrate deploy` and `postinstall` generates the client) | `server/prisma/schema.prisma`; migrations in `server/prisma/migrations/` |
-| Cache / queue | Redis 7 via `ioredis`; Bull for background jobs | Bull is introduced by the first feature that needs a queue (audit log or communication) |
+| Cache / queue | Redis 7 via `ioredis`; BullMQ for background jobs | BullMQ is introduced by the first feature that needs a queue (audit log or communication) |
 | Validation | `express-validator` | Project decision; spec §2 lists Joi/Zod as alternatives — switching requires a spec amendment |
 | Auth | `jsonwebtoken` + `bcryptjs` | |
 | i18n | `i18next` + `i18next-fs-backend` + `i18next-http-middleware` (server); `react-i18next` + `i18next-http-backend` (client) | Locales: `server/src/config/locales/`, `client/public/locales/` |
@@ -269,7 +269,7 @@ Items retired by `008-patient-timeline-duplicates` on 2026-09-22: the missing `p
 
 - `Branch.code` uniqueness per organisation is enforced in the service, not by a DB constraint → 006.
 - *1.4.0*: the clinic refresh lifetime (7 days, MVP v1.21) is longer than NIST SP 800-63B-4's AAL2 re-authentication
-  guidance; accepted for now, to be reviewed with identity memberships (032).
+  guidance; accepted for now, to be reviewed with identity memberships (035).
 
 ## Development Workflow
 
@@ -332,7 +332,9 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.4.4 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-10-23
+**Version**: 1.4.5 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-11-06
+
+*1.4.5 (2026-11-06, owner approval, audit DOC-02)*: wording only, no principle or rule changes - the queue library is BullMQ, and identity memberships are feature 035. The numbers in the 1.4.3 note below were a forecast; the features were built as billing 032, landing experience 033, data lifecycle 034, identity 035, landing body figure 036, reception decisions 037 and the second specialty (dermatology) 038.
 
 *1.4.3 (2026-10-19, 030 dark mode)*: clarification — IV: every colour token has a dark value or is marked *same in
 both themes* (light islands); feature numbering — dark mode took 030, so the public site and its `/api/public/*` routes
