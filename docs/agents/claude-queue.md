@@ -115,7 +115,7 @@ spec and the code disagree; the agent ran out of time or context.
   implementer is free first takes it.
 - **Commands it could not run:** none yet.
 
-### [ ] 2026-11-02 — Compact diagnosis workspace with patient avatar and coverage details
+### [x] 2026-11-02 — Compact diagnosis workspace with patient avatar and coverage details — done in b19380bf
 
 - **Progress 2026-11-03 (supersedes the original blockers/next steps below):** owner answered, verbatim,
   «اتفاق خصم للشركة». Company subscription means an existing `discount` coverage, not a new payer or fourth file type.
@@ -220,7 +220,7 @@ spec and the code disagree; the agent ran out of time or context.
   - The current visit's row in *Visits* stays stale: `PatientVisitHistory.tsx` fetches on `patientId` only.
 - **Next steps for Claude, billing/money/clinical lane, after its eight branches merge:**
   1. **[Done in 07a0e9d0] Paid services locked (first, before the Phase 6 retest).** Today cancelling a billed service only warns (`billing.credit_note_suggested`, `invoice.hooks.ts`) and nothing stops an edit. Recommended: from the moment the invoice is issued, refuse changes to its service, teeth, quantity and price, and refuse a cancel, until a credit note covers the line. Reception or the doctor requests the return; a holder of the permission approves it, in full or in part, so income and cash custody stay right. Unpaid or cancelled services can be removed from the visit, as a soft delete with the audit kept. Reuse credit notes; the requested step is the only new state. Amends §12 and §21 Billing.
-  2. **064 compact diagnosis, with the required-entries rule.** No service until complaint, signs and symptoms, and diagnosis are entered. Extend the `services_need_diagnosis` setting, per clinic, off by default.
+  2. **[Done in b19380bf] 064 compact diagnosis, with the required-entries rule (a separate setting, `services_need_record`, since `services_need_diagnosis` is on in every clinic).** No service until complaint, signs and symptoms, and diagnosis are entered. Extend the `services_need_diagnosis` setting, per clinic, off by default.
   3. **Patient account statement.** Extend `StatementReport`: numbered tables per provider, by date and time, linked to the visit, with a button on the visit too.
   4. **Small printed ticket after the fee.** Logo, licences, VAT number, ticket and room numbers, doctor, patient, date and time of collection, invoice number, payment details by type (cash, insurance, discount, company discount), QR. The clinic's choice of fields is a second step.
   4a. **Cash count (owner's go 2026-11-05, "yes schedule the cash count after the ticket"; the requirement is the 2026-10-24 clarification in the Done entry on the waiting-room table).** Each payment already names who collected it, and My collections and the slip exist. Not built: comparing counted cash with expected cash. Lane 3 H1 and H4, so the spec amendment comes to the planner before code. It must settle: the period or shift being counted, the opening balance, cash received and cash refunded (card and transfer are never custody), handovers, who records the count and who reviews it, and how a shortage or surplus is recorded and closed. Attribution is the collecting user, kept apart from whoever checked the patient in.
