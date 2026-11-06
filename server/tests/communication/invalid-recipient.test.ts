@@ -5,7 +5,7 @@ import { seedOrgBranchAdmin, loginAs, bearer, type SeededContext } from '../setu
 import { seedOrganization } from '../../src/modules/communication/communication.service';
 import { runTick } from '../../src/modules/communication/communication.triggers';
 import { TRIGGERS, TRIGGER_DEFAULTS } from '../../src/modules/communication/communication.constants';
-import { messagesQueue, processMessage } from '../../src/modules/message/message.queue';
+import { closeMessages, messagesQueue, processMessage } from '../../src/modules/message/message.queue';
 import * as messageService from '../../src/modules/message/message.service';
 import * as limitService from '../../src/modules/limit/limit.service';
 import { resetChannels } from '../../src/shared/channels';
@@ -72,7 +72,7 @@ describe('an unusable number or address on an automatic message (audit T2-5)', (
     for (const id of [invalid, missing, valid]) await book(id, '2030-04-03', '10:00', at('2030-04-01', '09:00'));
   });
   afterAll(async () => {
-    await messagesQueue.close();
+    await closeMessages();
     await disconnectDb();
   });
 
@@ -95,7 +95,7 @@ describe('an unusable number or address on an automatic message (audit T2-5)', (
   it('is never retried by the send worker, and never queued', async () => {
     const [bad] = await messagesOf(invalid);
     expect(await processMessage(bad.id, at('2030-04-01', '09:10'))).toBe('noop');
-    expect(await messagesQueue.getJob(bad.id)).toBeUndefined();
+    expect(await messagesQueue().getJob(bad.id)).toBeUndefined();
     expect((await prisma.message.findUniqueOrThrow({ where: { id: bad.id } })).attempts).toBe(0);
   });
 
