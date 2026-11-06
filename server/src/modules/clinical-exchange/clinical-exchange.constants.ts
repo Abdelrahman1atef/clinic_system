@@ -9,6 +9,8 @@ export const REPORT_KINDS = [
   'skin_summary', 'photo_consent',
   // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
   'prescription',
+  // v1.63.14 (MVP §29 VD9, VD10): the medical report, the review notice and the detailed doctor's report.
+  'medical_report', 'review_notice', 'detailed_report',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
@@ -74,4 +76,8 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   photo_consent: { resource: 'derm_chart', action: 'read' },
   // 053: printing, saving or re-printing a prescription needs Prescriptions Print.
   prescription: { resource: 'prescriptions', action: 'print' },
+  // v1.63.14 (§29): the medical report and the review notice need Visit Documents Print; the detailed report (the visit's own data) needs Encounters Read.
+  medical_report: { resource: 'visit_documents', action: 'print' },
+  review_notice: { resource: 'visit_documents', action: 'print' },
+  detailed_report: { resource: 'encounters', action: 'read' },
 };

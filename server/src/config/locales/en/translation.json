@@ -484,6 +484,10 @@
     "cash_count_recorded": "Cash count recorded",
     "cash_count_reviewed": "Review recorded",
     "cash_count_voided": "Cash count voided",
+    "visit_document_issued": "Medical report issued",
+    "visit_document_cancelled": "Medical report cancelled",
+    "visit_document_wording_saved": "Wording saved - it needs the owner's confirmation again",
+    "visit_document_wording_confirmed": "Wording confirmed",
     "bill_unchanged": "The bill is already issued and nothing new was added",
     "bill_withdrawn": "Nothing is left to bill: the sent bill was withdrawn",
     "message_template_saved": "Template saved",
@@ -1941,5 +1945,15 @@
     "reviewer_conflict": "The cashier and the person who counted cannot review this count",
     "not_latest": "Only the latest count of this cashier in this branch can be voided",
     "handed_over_exceeds": "The handed-over amount cannot be more than the counted amount"
+  },
+  "visit_document": {
+    "not_found": "Document not found",
+    "visit_closed": "The visit is closed: a medical report can only be issued while the visit is in progress or on the day it was completed",
+    "license_required": "Enter your licence number in your profile before issuing a medical report",
+    "not_issued": "This document is not issued",
+    "not_correctable": "This report cannot be corrected: it is not a cancelled report of this visit, or it was already corrected",
+    "no_follow_up": "The visit has no follow-up date and the patient has no later booked appointment",
+    "template_not_found": "Wording not found",
+    "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes"
   }
 }
