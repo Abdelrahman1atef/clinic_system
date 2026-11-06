@@ -196,10 +196,16 @@ const whereOf = (f: ListFilters): Prisma.EncounterWhereInput => ({
   ...(f.from || f.to ? { encounter_date: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
 });
 
+/**
+ * Clinic tester note 2026-11-05: a listed row counted every finding and service ever recorded - a removed (soft-deleted) finding and a cancelled service too -
+ * so it could show more than the visit page's step bar for the same visit. The counts are the live ones, as the hub summary counts them (`findRecentForPatient`).
+ */
+const LIVE_COUNTS = { diagnoses: { where: { deleted_at: null } }, procedures: { where: { status: { not: 'cancelled' as const } } } };
+
 export const findMany = (filters: ListFilters, skip: number, take: number) =>
   prisma.encounter.findMany({
     where: whereOf(filters),
-    include: { ...LIST_INCLUDE, _count: { select: { diagnoses: true, procedures: true } } },
+    include: { ...LIST_INCLUDE, _count: { select: LIVE_COUNTS } },
     orderBy: [{ encounter_date: 'desc' }, { created_at: 'desc' }],
     skip,
     take,
