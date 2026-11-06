@@ -3648,6 +3648,7 @@ POST   /api/v1/payments/:id/refund                   # Refund payment
 
 GET    /api/v1/patients/:id/balance                   # Patient financial summary
 GET    /api/v1/patients/:id/outstanding                # Outstanding invoices
+GET    /api/v1/patients/:id/statement                  # v1.63.11 - the account statement by doctor (Invoices Read; doctors: own tables, no payments) - rule 45
 ```
 
 ### Billing Amendment (*v1.17*, feature 022)
@@ -3780,7 +3781,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     issue date and collected by payment date, by day and by service, for encounters of that provider.
     *v1.20*: and for plan invoices of that provider's treatment plans (attribution, §15 *Reporting Amendment* rule 16).
 26. **Documents**: invoices, receipts, credit notes and statements print as bilingual PDFs through §10 X5's report
-    pipeline (audited as `print`).
+    pipeline (audited as `print`); *v1.63.11*: the statement's content is rule 45.
 27. **No-charge visits** (*revised 2026-10-08, owner decision* — invoice numbers are taken only on issue and an issued
     e-invoice cannot be cancelled, so the system never prepares an invoice that has nothing to charge):
     - **Nothing billable**: the consultation fee (rule 14) is 0 and, after leaving out work already billed (rule 14:
@@ -4148,6 +4149,27 @@ rule 23).
     `decided_at`, `decision_reason`, `credit_note_id`) and the nullable `credit_notes.invoice_item_id`; one migration with the per-organisation grants step for Invoices
     Request return (the system roles above and custom roles that hold Invoices Update or Create), its rollback file, the migration test and the RBAC matrix, as Invoices Send
     had. **No procedure or invoice row changes**: procedures already on issued invoices are locked from the deploy.
+45. *v1.63.11* - **The account statement, by doctor** (the clinic tester's notes of 2026-11-05; owner decision the same day). `GET /patients/:id/statement` (Invoices Read; optional `from` and `to`,
+    `YYYY-MM-DD`, on the invoice date) reads the patient's **issued** invoices - `issued`, `partially_paid`, `overdue`, `paid`, `refunded`, never a draft or a cancelled one - and groups them into
+    **numbered tables, one per doctor**, then a last table *Not linked to a doctor* for hand-made invoices. A doctor is the invoice's attribution (§15: the visit's provider; a plan invoice's plan
+    provider; a check-in invoice's appointment provider). Tables are numbered by the date of their first row (Table 1 is the doctor seen first). The rows of a table are the invoices **by the date and
+    time of the visit they bill** - the encounter's date and time; a check-in invoice the appointment's start; a plan or hand-made invoice its issue time - oldest first, each **linked to the visit**
+    (its number, and in the app a link to it; an invoice with no visit shows its own number). A row carries the invoice number, the descriptions of its lines, the patient's share billed
+    (`patient_total`), **what the patient paid** on it (`patient_paid`: payments minus refunds), what was credited (`credit_patient`, the credit notes listed beneath), the balance (`patient_balance`;
+    a credit due reads as in rule 20) and, for information, the insurer's share (`insurer_total`, `insurer_balance`). A table totals its rows - **what the patient paid at that doctor**, billed,
+    credited, owing - and one grand total closes the statement. Every figure is the invoice's own stored figure, never recalculated, so the statement is net of credit notes and refunds exactly as
+    each invoice shows it.
+    - **Returns** (rule 44): an approved return is its credit note (a credit row beneath the invoice with the note's number and date); a **requested** return shows as *Return requested* beside the service
+      until it is decided - no amount moves, and neither the reason nor the requester is shown; declined and withdrawn requests are not shown.
+    - **Who reads what**: with Invoices Read `all` (Owner, Admin, Receptionist, Accountant) the whole statement - every doctor's table, each payment (date, time, method, amount, who took it) and each credit
+      note, as the invoice detail already shows them. A **doctor** (Invoices Read `summary`) gets **only their own tables** - the invoices attributed to them, as everywhere in billing - with the
+      totals the summary scope has always shown, the share billed and the balance: **never** a payment, what was paid, a credit note, or another doctor's table (not even its name). An Assistant has no access.
+      The statement is no wider than the invoice detail: nothing in it is a figure a user could not already open invoice by invoice.
+    - **Size**: at most the latest 500 invoices; beyond that the answer carries `truncated` and the print asks for a period.
+    - **Where**: *Print statement* on the patient's Billing tab (it replaces the page of totals and open invoices) and a new **Patient statement** button in the visit's billing area, for anyone with Invoices
+      Read, on a visit that is not cancelled - nobody has to open the patient file. The visit's button prints the same statement for the visit's patient with this visit's row marked. Both are a bilingual PDF
+      through the report pipeline (rule 26), audited as `print` of the patient (the audit names the patient, never an amount).
+    - A read only: no schema, migration, grant or write.
 
 ---
 
@@ -5896,6 +5918,14 @@ migrations/
 | 44 | *v1.63.8*: Revive a cancelled procedure that has a line on an issued invoice (credited by a return, or never credited) | 409 `procedure.credited_no_revive` / `procedure.billed_locked`; the corrected work is entered as a new procedure |
 | 45 | *v1.63.8*: Unlink a billed procedure from its plan item, or complete a plan item by linking a billed procedure | Refused: the plan link is a locked field, and the plan's own writer runs the same guard |
 | 46 | *v1.63.8*: A return is requested while the approvers work in another branch | The bell goes to the approvers of the invoice's branch and those with access to every branch only |
+| 47 | *v1.63.11*: A patient was seen by two doctors and paid at both | Two numbered tables, each with its own paid, billed, credited and owing; one grand total (§12 rule 45) |
+| 48 | *v1.63.11*: A doctor opens the statement of a patient other doctors also saw | Only their own table(s), with the share billed and the balance; no payment rows, no paid, no credit notes, no other doctor's name |
+| 49 | *v1.63.11*: An invoice with no visit (a plan invoice, a hand-made one) | Listed under its doctor by its issue time (a plan invoice) or under *Not linked to a doctor*; it shows its own number, not a visit |
+| 50 | *v1.63.11*: A payment was partly refunded, or a credit note was issued | The invoice's own figures: paid is net of the refund, credited shows the note beneath the row; nothing is recomputed |
+| 51 | *v1.63.11*: A return is requested on a service of a listed invoice | *Return requested* beside the service until decided; no amount, no reason, no requester; once approved it is the credit note (§12 rule 44) |
+| 52 | *v1.63.11*: A patient with no issued invoice | An empty statement saying nothing has been billed; a draft or cancelled invoice is never listed |
+| 53 | *v1.63.11*: More than 500 issued invoices | The latest 500, `truncated`; the print asks for a period |
+| 54 | *v1.63.11*: The statement is printed from a visit | The same statement as from the Billing tab, with that visit's row marked; a cancelled visit has no button |
 
 ### Reporting (*v1.20*)
 
