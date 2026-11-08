@@ -1,5 +1,4 @@
-import { View } from '@react-pdf/renderer';
-import { Text } from './RtlText';
+import { View, Text } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { buildVisitReportSections, type VisitReportSource } from './builders';
 import { renderPdfBlob } from './pdf';

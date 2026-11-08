@@ -123,6 +123,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       organization={clinic ? { name: clinic.name, name_ar: clinic.name_ar, tax_id: clinic.license_number, tax_id_label: both('prescriptions.report.clinic_license'), logo } : null}
       patient={patient ? { ...patient } : undefined}
       latinDigits
+      paragraphDirection
     >
       <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} />
       {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}

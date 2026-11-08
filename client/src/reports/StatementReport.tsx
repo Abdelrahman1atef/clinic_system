@@ -1,5 +1,4 @@
-import { View, StyleSheet } from '@react-pdf/renderer';
-import { Text } from './RtlText';
+import { View, Text, StyleSheet } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';

@@ -1,5 +1,4 @@
-import { Path, Svg, View } from '@react-pdf/renderer';
-import { Text } from './RtlText';
+import { Path, Svg, Text, View } from '@react-pdf/renderer';
 import type { QrPath } from './qr';
 
 /**
