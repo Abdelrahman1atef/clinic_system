@@ -82,10 +82,7 @@ export const registry: ExportSpec[] = [
       ar: [...patient.ar, 'Simplified Tax Invoice', 'فاتورة ضريبية مبسطة', 'Seller', 'البائع', 'Smile Clinic', 'عيادة الابتسامة', '300012345600003', '1234', 'King Fahd Road', 'Scan to verify the e-invoice', 'VAT by rate', ...invoiceFigures('ar').slice(0, 1), num(684, 'ar'), num(102.6, 'ar')],
     },
     // the seller's address (building 1234, postal code 12211) is a verbatim field, written with the language's own comma
-    identifiers: {
-      en: ['INV-2026-00042', PATIENT_ID, '300012345600003', '1234, King Fahd Road, Olaya, Riyadh, 12211'],
-      ar: ['INV-2026-00042', PATIENT_ID, '300012345600003', '1234، King Fahd Road، Olaya، Riyadh، 12211'],
-    },
+    identifiers: ['INV-2026-00042', PATIENT_ID, '300012345600003', '1234', '12211'],
     samples: {
       en: [{ text: 'Composite filling', side: 'left' }],
       ar: [{ text: 'Composite filling', side: 'right' }],
@@ -229,7 +226,7 @@ export const registry: ExportSpec[] = [
       ar: ['فاتورة ضريبية مبسطة', 'PINV-2026-00012', 'عيادة الابتسامة', '300098765400003', '300012345600003', 'باقة العيادة', num(299, 'ar'), num(44.85, 'ar'), num(343.85, 'ar')],
     },
     // the parties' addresses (building 1234) are verbatim fields
-    identifiers: ['PINV-2026-00012', '300098765400003', '300012345600003', '1234 King Fahd Road'],
+    identifiers: ['PINV-2026-00012', '300098765400003', '300012345600003', '1234'],
     samples: { en: [{ text: 'Seller', side: 'left' }], ar: [{ text: 'البائع', side: 'right' }] },
     tables: [
       {

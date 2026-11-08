@@ -159,7 +159,11 @@ export const checks: Record<string, Check> = {
     if (spec.digits === 'skip' || spec.direction === 'bilingual') return [];
     // the export's declared identifiers (a tooth code, a file number) keep Western digits in every language: they are not counted
     let text = stripBidi(pdf.text);
-    for (const identifier of identifiersOf(spec, lang)) text = text.split(identifier).join(' ');
+    // a declared identifier is taken out where it stands as a whole run (a declared building number 1234 is not taken out of the middle of a tax number)
+    for (const identifier of identifiersOf(spec, lang)) {
+      const escaped = identifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      text = text.replace(new RegExp(`(?<![0-9٠-٩])${escaped}(?![0-9٠-٩])`, 'g'), ' ');
+    }
     const western: string[] = [];
     const indic: string[] = [];
     for (const m of text.matchAll(/[0-9٠-٩۰-۹]+(?:[.,٫٬][0-9٠-٩۰-۹]+)*/g)) {
@@ -172,6 +176,10 @@ export const checks: Record<string, Check> = {
       (/[٠-٩۰-۹]/.test(run) ? indic : western).push(run);
     }
     const out: string[] = [];
+    if (spec.digits === 'latin') {
+      if (indic.length > 0) out.push(`Arabic-Indic digits in a document that prints Latin digits throughout: ${[...new Set(indic)].slice(0, 5).join(', ')}`);
+      return out;
+    }
     if (western.length > 0 && indic.length > 0) out.push(`mixed digit systems: Western ${[...new Set(western)].slice(0, 4).join(', ')} and Arabic-Indic ${[...new Set(indic)].slice(0, 4).join(', ')}`);
     else if (lang === 'ar' && western.length > 0) out.push(`Western digits in an Arabic document: ${[...new Set(western)].slice(0, 5).join(', ')}`);
     else if (lang === 'en' && indic.length > 0) out.push(`Arabic-Indic digits in an English document: ${[...new Set(indic)].slice(0, 5).join(', ')}`);

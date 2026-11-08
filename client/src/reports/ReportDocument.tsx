@@ -1,4 +1,5 @@
-import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
+import { Document, Page, View, Image, StyleSheet } from '@react-pdf/renderer';
+import { RtlProvider, Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
@@ -129,6 +130,8 @@ export interface ReportDocumentProps {
   size?: ReportPaperSize;
   /** 062 FR-001: the name the footer shows instead of the session's clinic (the platform's invoice names the platform). */
   footerClinic?: { name: string; name_ar?: string | null };
+  /** The numbers of the footer: the language's own (default) or Latin digits (the prescription). */
+  latinDigits?: boolean;
   /** 053 (RX8): a large mark across every page — "CANCELLED" on a cancelled prescription's reprint. */
   watermark?: string;
   children: React.ReactNode;
@@ -140,9 +143,10 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
-export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, footerClinic, children }: ReportDocumentProps) => (
+export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, footerClinic, latinDigits, children }: ReportDocumentProps) => (
   <Document>
     <Page size={size} style={rtl ? [size === 'A5' ? styles.pageA5 : styles.page, styles.pageRtl] : size === 'A5' ? styles.pageA5 : styles.page}>
+      <RtlProvider value={rtl}>
       {watermark && (
         <Text fixed style={styles.watermark}>
           {watermark}
@@ -170,7 +174,8 @@ export const ReportDocument = ({ title, patient, rtl, organization, notation, si
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
       </View>
       {children}
-      <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} />
+      <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} latinDigits={latinDigits} />
+      </RtlProvider>
     </Page>
   </Document>
 );

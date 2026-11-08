@@ -53,8 +53,8 @@ export interface ExportSpec {
   marks?: Partial<Record<MarkName, boolean>>;
   /** Text that must never be on the document: one list, or one per language (digits are compared as Western). */
   forbidden?: string[] | Record<Lang, string[]>;
-  /** Whether the digit rule (one system per document: Arabic-Indic in Arabic) applies. Default: yes when the direction follows the language. */
-  digits?: 'language' | 'skip';
+  /** Whether the digit rule (one system per document: Arabic-Indic in Arabic; `latin` = Western digits in both languages, the prescription) applies. Default: yes when the direction follows the language. */
+  digits?: 'language' | 'latin' | 'skip';
   /** Pages are allowed to end short (a long table); default false: a last page of a few lines is an orphan. */
   allowShortLastPage?: boolean;
 }

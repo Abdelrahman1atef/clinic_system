@@ -1,4 +1,5 @@
-import { View, Text } from '@react-pdf/renderer';
+import { View } from '@react-pdf/renderer';
+import { Text } from './RtlText';
 import { EInvoiceQr } from './EInvoiceQr';
 import type { QrPath } from './qr';
 import { buyerLines, phase1RateRows, rateLines, sellerLines, type VatRateRow } from './einvoiceLines';

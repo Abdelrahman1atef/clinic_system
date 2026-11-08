@@ -69,6 +69,8 @@ export const registry: ExportSpec[] = [
     title: 'Prescription (§28)',
     size: 'A5',
     direction: 'language',
+    // doses are read by the pharmacy (MVP §28 D6): Latin digits throughout, the footer's and the dates' included
+    digits: 'latin',
     required: {
       en: ['RX-2026-00001', 'Sara Ali', 'Amoxicillin 500 mg', 'Dina Doctor', 'SCFHS-12345', 'Complete the full course.'],
       ar: ['RX-2026-00001', 'سارة علي', 'Amoxicillin 500 mg', 'دينا', 'SCFHS-12345', 'أكمل الكورس كاملًا.'],
