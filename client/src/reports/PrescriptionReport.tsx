@@ -57,7 +57,8 @@ const ageText = (months: number | null, t: TFunction): string | null => {
 
 export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOther, locale, qr }: PrescriptionReportProps & { qr: QrPath | null }) => {
   const rtl = rx.print_language === 'ar';
-  // a prescription prints Latin digits throughout (doses are read by the pharmacy, MVP §28 D6): one digit system, the footer's included
+  // Planner decision of 2026-11-08: a prescription prints Western digits on every line, the footer and the dates included - its drug names and doses are Latin and a pharmacist
+  // reads them, and FR-003 wants one digit system per document. (053 D6 only fixes the Latin generic names and the directions in the patient's language.)
   const latin = rtl ? new Intl.Locale(locale, { numberingSystem: 'latn' }).toString() : locale;
   const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(latin, { timeZone: 'UTC', dateStyle: 'long' });
   const both = (key: string) => `${t(key)} / ${tOther(key)}`;

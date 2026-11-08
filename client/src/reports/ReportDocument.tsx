@@ -132,7 +132,7 @@ export interface ReportDocumentProps {
   footerClinic?: { name: string; name_ar?: string | null };
   /** 062 FR-006: lay the document's paragraphs out in its direction (see `RtlText`). Off by default: the prescription opts in first, the other documents follow in their own change. */
   paragraphDirection?: boolean;
-  /** The numbers of the footer: the language's own (default) or Latin digits (the prescription). */
+  /** The numbers of the footer: the language's own (default) or Western digits (the prescription, planner decision of 2026-11-08). */
   latinDigits?: boolean;
   /** 053 (RX8): a large mark across every page — "CANCELLED" on a cancelled prescription's reprint. */
   watermark?: string;
