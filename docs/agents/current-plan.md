@@ -9,6 +9,8 @@ first step that is not ticked. Tick a step with its merge commit when it is done
 - An item is a branch checked out in the main folder: work, test, merge into `master` with `git merge --no-ff`, push,
   then check `master` out again. Only one session edits the main folder at a time. Before stopping, commit and push, so
   anyone can carry on from the branch named below.
+- **Only the session holding the main folder runs `git checkout`, `switch`, `reset`, `stash` or `symbolic-ref` there.** Everyone
+  else reviews with `git show` / `git diff <ref>` / `git log <ref>`, which change nothing. Hand the folder over by message.
 - The worktrees left from before (`clinic_system_wt_batch`, `_wt_exp062`, `_wt_rxe2e`, `_wt_walk`) are removed as soon
   as their branch is merged. Delete their junctions first, then `git worktree remove`; never delete a junction's target.
 - **Test window:** Sunday to Thursday 18:00 to 08:45, and from Thursday 18:00 straight through to Sunday 08:45. Outside
