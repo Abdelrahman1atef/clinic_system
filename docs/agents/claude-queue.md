@@ -20,21 +20,8 @@ Thursday 18:00 through to Sunday 08:45).
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | OPS-09 measured 2026-11-09 (single user inside every budget; 50 users over budget on one shared machine - needs a real server, go-live checklist); Phase 6 automated retest done 2026-11-10 (all green after the fixes in the 16-status row); the owner's browser walk 12–15 November |
-| 4 | Full check of master after the 054–061 merges | **Partly done** | Server and client check on 2026-11-05 (1,690 of 1,691; the one failure fixed in `ac73f3f1`) | Billing/clinical server half of the Phase 6 retest done 2026-11-09 (1,604 tests, 0 failing, see the 16-status row); 6b's half done 2026-11-10 (344 server steps, client, admin, kit, landing, full e2e 22/22, backup rehearsal passed; see the 16-status row) - this task closes with the owner's browser walk, 12-15 November |
 
 ## Open tasks (details)
-
-### [ ] 2026-10-31 — Full check of master after the 054–061 merges
-- **Asked by the owner (verbatim):** "i ok with all" (the planner's list of 2026-10-31: 058, the early check-in test, a full check
-  of master, then the audit's Wave 2 remainder).
-- **Lane / why blocked:** Lane 1 (tests only); not blocked — waits for the 054, 056, 057 and 061 merges.
-- **What was done:** nothing yet.
-- **Where it stopped:** nothing committed.
-- **Next steps for Claude:** assigned to `clinic-system-6f` after the early check-in test. On the merged master: every server
-  folder (one jest process per folder, big folders per file, `--maxWorkers=1`), all client shards, lint, typecheck,
-  `build:check`, and the e2e critical path (`e2e/critical-path.spec.ts` + `reception.spec.ts`). A failure in the code under test is
-  fixed in Lane 1/2, or reported to `clinic-system-64` when it touches billing rules (Lane 3). Report the totals per folder.
-- **Commands it could not run:** none yet.
 
 ### [ ] 2026-10-31 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
 - **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).

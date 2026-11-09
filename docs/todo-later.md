@@ -788,3 +788,7 @@ Wishes and rare cases that the pilot does not need (decided 2026-11-06). Nothing
 
 - [ ] `MFA_ENFORCE_PRIVILEGED` is forced on in production — confirm the production env file sets the Owner/Admin second factor policy you want.
 - [ ] Review the lead-retention default (`LEAD_RETENTION_MONTHS=24`) and trial lengths (`TRIAL_DAYS=14`, `TRIAL_GRACE_DAYS=7`) with the business owner before pilot.
+
+## Engineering follow-ups (agents, not the owner)
+
+- [ ] **Entitlements e2e flake** — `e2e/entitlements.spec.ts` "a module the plan lacks is read-only with a notice": 422 where 403 expected, 2 in about 10 early runs (2026-11-09; none in the later ones), cause unknown; check the `entitlements diag:` log line the test prints when it recurs (it shows the database's plan and the API's answer), and look for a validation answer before the entitlement refusal under some cache state.

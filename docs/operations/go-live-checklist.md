@@ -48,6 +48,7 @@ Legend: ☐ not done · ☑ done.
 | D5 | Observability stack (feature 029) started, `GRAFANA_ALERT_EMAILS` set, each alert drilled and confirmed delivered (`docs/operations/logging.md#alerts`) | ☐ | | | |
 | D6 | Production log drill run from the console's Health page, found by reference within 60 seconds (`docs/operations/logging.md#the-logging-drill`) | ☐ | | | |
 | D7 | `LOG_RETENTION_DAYS` set deliberately (default 30, 7–90 allowed) | ☐ | | | |
+| D8 | Confirm the D14 budgets under 50 users on the production server (API on its own cores or several processes, dedicated database): `npx tsx scripts/perf-timing.ts` for one user, then `scripts/load-test.ts --users 50 --duration 120`, nothing else running on the machine | ☐ | | | On the development machine (one Node API, the load generator and Postgres sharing 100% CPU) one user was inside every budget and 50 users were not (21.9 requests per second, p95 1.3 to 2.1 s): `docs/operations/phase6-retest.md` §2 |
 
 ## E. Clinic set-up (first day)
 

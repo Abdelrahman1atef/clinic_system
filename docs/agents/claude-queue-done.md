@@ -3,6 +3,11 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-10-31 — Full check of master after the 054–061 merges
+
+- **Asked by the owner (verbatim):** "i ok with all" (the planner's list of 2026-10-31: 058, the early check-in test, a full check of master, then the audit's Wave 2 remainder).
+- **Finished 2026-11-10:** the full check ran as the Phase 6 automated retest. 6b: static checks and builds, client 4 shards (3,798 tests), admin 259, kit 237, landing 105, 344 server steps (at least 7,679 tests), `rls-check`, `identity-check`, migration safety, the full e2e 22 of 22 on master `21b29a22`, and the backup rehearsal passed; the billing lane ran the money and clinical server folders (1,604 tests, 0 failing). Totals and every fix commit are in the 16-status row *Phase 6 automated retest* (`fbd3ad5a`); the earlier server and client check was 2026-11-05 (1,690 of 1,691, the one failure fixed in `ac73f3f1`). What remains is not part of this task: the owner's browser walk, 12 to 15 November (`docs/operations/phase6-retest.md`).
+
 ### [x] 2026-10-31 — Implement feature 062 export quality
 
 - **Finished 2026-11-09:** every tranche of spec Amendment A6 merged (tranches 1-7, FR-030, FR-031, FR-045); the layer A harness has no known gaps (1069 expected, 0 unexpected). Layer B (`e2e/exports-ui.spec.ts`, 7 checks) passed 7/7 on the built e2e stack (clinic-system-6b); two locator guesses fixed in the spec (branch `062-exports-ui-spec-fixes`).
