@@ -114,6 +114,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
     );
   };
   const lastItem = rx.items[rx.items.length - 1];
+  const a5 = clinic?.paper_size !== 'a4';
 
   return (
     <ReportDocument
@@ -126,13 +127,14 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       latinDigits
       paragraphDirection
     >
-      <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} />
-      {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}
-      {insuranceLines.length > 0 && <ReportSection title={both('prescriptions.report.insurance')} rtl={rtl} lines={insuranceLines} />}
+      <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} compact={a5} />
+      {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} compact={a5} />}
+      {insuranceLines.length > 0 && <ReportSection title={both('prescriptions.report.insurance')} rtl={rtl} lines={insuranceLines} compact={a5} />}
       <ReportSection
         title={both('prescriptions.report.diagnoses')}
         rtl={rtl}
         lines={rx.diagnoses.map((d) => ({ label: d.code ?? '', value: name(d.name, d.name_ar) }))}
+        compact={a5}
       />
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{both('prescriptions.report.allergies')}</Text>
@@ -162,6 +164,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
           <ReportSection
             title={both('prescriptions.report.prescriber')}
             rtl={rtl}
+            compact={a5}
             lines={[
               { label: both('prescriptions.report.prescriber_name'), value: [name(prescriber.name, prescriber.name_ar), prescriber.specialty].filter(Boolean).join(' · ') },
               { label: both('prescriptions.report.license'), value: prescriber.license_number },
