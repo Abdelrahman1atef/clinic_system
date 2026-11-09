@@ -13,6 +13,8 @@ export const REPORT_KINDS = [
   'medical_report', 'review_notice', 'detailed_report',
   // v1.63.16 (062 FR-052): the perio 3D model (GLB, about one patient) and the money slips and summary (about no patient: the cash summary, a collections slip, a cash count slip).
   'perio_model', 'cash_summary', 'collections_slip', 'cash_count_slip',
+  // 062 FR-030: the treatment plan's PDF (Treatment Plans Read).
+  'treatment_plan',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
@@ -92,6 +94,8 @@ export const REPORT_KIND_PERMISSION: Record<ReportKind, { resource: string; acti
   detailed_report: { resource: 'encounters', action: 'read' },
   // v1.63.16 (062 FR-052): the 3D model is the perio chart's; the cash summary and a collections slip need Payments Read (as the screens); a cash count slip needs Cash Counts Read.
   perio_model: { resource: 'perio_chart', action: 'read' },
+  // 062 FR-030: the plan's PDF needs Treatment Plans Read, as the plan's page.
+  treatment_plan: { resource: 'treatment_plans', action: 'read' },
   cash_summary: { resource: 'payments', action: 'read' },
   collections_slip: { resource: 'payments', action: 'read' },
   cash_count_slip: { resource: 'cash_counts', action: 'read' },

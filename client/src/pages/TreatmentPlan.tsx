@@ -12,6 +12,7 @@ import * as patientsApi from '../api/patients';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney, formatPlainAmount } from '../utils/money';
 import { useCurrency } from '../hooks/useCurrency';
+import { ReportMenu } from '../components/reports/ReportMenu';
 import { invoicePath } from '../components/billing/status';
 import { PlanInvoiceDialog } from '../components/billing/PlanInvoiceDialog';
 import { PLAN_STATUS_VARIANT, ITEM_STATUS_VARIANT, planActions } from '../components/treatment-plans/status';
@@ -268,6 +269,19 @@ export default function TreatmentPlan() {
             {actions.canCancel && (
               <Button variant="danger" size="sm" onClick={() => setCancelOpen(true)}>{t('treatment_plan.actions.cancel')}</Button>
             )}
+            {/* 062 FR-030: the plan as a PDF - print, save, or file in the patient's documents; display only, the figures are the plan's stored ones */}
+            <ReportMenu
+              label={t('treatment_plan.report.print')}
+              kind="treatment_plan"
+              patientId={plan.patient.id}
+              subjectId={plan.id}
+              fileName={`treatment-plan-${plan.plan_number}.pdf`}
+              buildPdfBlob={async () => {
+                // @react-pdf/renderer is a lazy chunk - never imported from a statically-reachable module.
+                const { buildTreatmentPlanReportBlob } = await import('../reports/TreatmentPlanReport');
+                return buildTreatmentPlanReportBlob({ plan, currency: clinicCurrency.currency, labelMode, rtl: i18n.language === 'ar', t });
+              }}
+            />
             {can('invoices', 'create') && ['accepted', 'in_progress', 'completed'].includes(plan.status) && (
               <Button variant="secondary" size="sm" onClick={() => setPlanInvoiceOpen(true)}>{t('planInvoice.action')}</Button>
             )}

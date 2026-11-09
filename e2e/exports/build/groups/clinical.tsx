@@ -3,12 +3,22 @@
  * Each builder calls the report's real `build...Blob` with what the page passes it (`can` all, `rtl` and `t` of the language). Two things the pages add in a browser are left out:
  * the chart / graph / body-map images (they need a canvas; the chart and perio pages pass none today either, the skin summary page passes the body maps).
  */
-import { bytes, translator, type Builder } from '../common';
+import { bytes, translator, type Builder, type Lang } from '../common';
+import type { PlanDetail } from '@client/api/treatment-plans';
+import { fixedPlan, perSessionPlan } from '../../fixtures/plan';
 import { chartSource, patient, perioSource, skinBiopsies, skinLesions, stabilitySource, visitSource } from '../../fixtures/clinical';
 
 const can = () => true;
 
+const plan = (make: () => PlanDetail) => async (lang: Lang) => {
+  const { buildTreatmentPlanReportBlob } = await import('@client/reports/TreatmentPlanReport');
+  const t = await translator(lang);
+  return bytes(await buildTreatmentPlanReportBlob({ plan: make(), currency: 'SAR', labelMode: 'universal', rtl: lang === 'ar', t: t as never }));
+};
+
 export const builders: Record<string, Builder> = {
+  'plan-per-session': plan(perSessionPlan),
+  'plan-fixed': plan(fixedPlan),
   'chart-report': async (lang) => {
     const { buildChartReportBlob } = await import('@client/reports/ChartReport');
     const t = await translator(lang);

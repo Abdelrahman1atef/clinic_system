@@ -161,4 +161,28 @@ export const registry: ExportSpec[] = [
     pages: 1,
     forbidden: ['QR'],
   },
+  {
+    ...base,
+    id: 'plan-per-session',
+    title: 'Treatment plan, per session, a cancelled item and a discount (FR-030)',
+    required: {
+      en: ['Treatment plan', SARA.en, 'P-00001', 'TP-2026-00007', 'Upper right rehabilitation', 'Crown', 'Composite filling', 'Root canal treatment', 'Scaling and polishing', 'Totals', 'Signatures'],
+      ar: ['خطة العلاج', SARA.ar, 'P-00001', 'TP-2026-00007', 'Upper right rehabilitation', 'Crown', 'Composite filling', 'Root canal treatment', 'Scaling and polishing', 'الإجماليات', 'التوقيعات'],
+    },
+    identifiers: ['P-00001', 'TP-2026-00007', '14', '3', '15'],
+    // not a cancelled document: the status column's word for the cancelled item is the word the cancelled mark uses, so the check is told to expect it
+    marks: { cancelled: true },
+    forbidden: ['#'],
+  },
+  {
+    ...base,
+    id: 'plan-fixed',
+    title: 'Treatment plan, fixed price with phase amounts (FR-030)',
+    required: {
+      en: ['Treatment plan', SARA.en, 'P-00001', 'TP-2026-00008', 'Full mouth rehabilitation', 'Extraction', 'Implant', 'Agreed price', 'Amount by phase', 'Signatures'],
+      ar: ['خطة العلاج', SARA.ar, 'P-00001', 'TP-2026-00008', 'Full mouth rehabilitation', 'Extraction', 'Implant', 'السعر المتفق عليه', 'المبلغ حسب المرحلة', 'التوقيعات'],
+    },
+    identifiers: ['P-00001', 'TP-2026-00008', '18', '19'],
+    forbidden: ['#'],
+  },
 ];
