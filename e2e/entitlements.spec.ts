@@ -42,6 +42,14 @@ test.describe.serial('entitlements follow the plan', () => {
         return { readOnly: status.data.read_only_modules as string[], writeStatus: write.status, writeBody: await write.json() };
       });
       expect(result.readOnly.length).toBeGreaterThan(0);
+      if (result.writeStatus !== 403) {
+        // evidence for the one failure that did not clear by flushing (2 of ~9 runs): what the database and the API each say
+        console.log(
+          'entitlements diag:',
+          psql(`select o.id, o.plan_id, p.code, p.module_keys from organizations o left join plans p on p.id = o.plan_id`).trim(),
+          JSON.stringify({ readOnly: result.readOnly, writeStatus: result.writeStatus, writeBody: result.writeBody }),
+        );
+      }
       expect(result.writeStatus).toBe(403);
     }).toPass({ timeout: 30_000, intervals: [1_000, 2_000, 4_000] });
     expect(result.writeBody.error.code ?? result.writeBody.error.key).toBeTruthy();
