@@ -46,7 +46,7 @@ State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
 9. [ ] **062 export quality, tranches 4 to 7** (69): pushed, untested: `062-clinical-docs` (tranche 4 + 3b, FR-072) and
    `062-data-exports` (tranche 5). Still to write: FR-045, FR-030 (treatment-plan PDF, its own merge, planner review), tranches 6 and 7.
    One merge per tranche after its harness run.
-10. [ ] **Phase 6 retest** (owner 2026-11-09: the automated part starts now, on the full PC; 6b runs client, e2e, rehearsal and
+10. [~] **Phase 6 retest** - the AUTOMATED part is DONE 2026-11-10 (6b: static checks, client, admin, kit, landing, 344 server steps, full e2e 22/22, backup rehearsal, OPS-09; see the 16-status row); what is left is the owner's browser walk 12 to 15 November (owner 2026-11-09: the automated part starts now, on the full PC; 6b runs client, e2e, rehearsal and
     the server folders outside money/clinical, the billing lane runs the money/clinical server folders; the owner's walk stays 12 to 15 November): the full suite, a browser walk including the
     return screens, printing under the production CSP, and `bash deploy/backup/rehearse-local.sh`. Remove `_wt_walk`
     after the walk.
