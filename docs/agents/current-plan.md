@@ -39,7 +39,7 @@ State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
 5. [x] **`fix/prescription-print` `3db82365`** (merged 2026-11-09; the one-page fit did not hold, recorded in A11) (69, worktree `_wt_exp062`): render the prescription in Arabic and
    English. If the dose line is still out of order without step 6, merge 5 and 6 together. Replace the "to be checked"
    line in spec Amendment A11 with the result, then merge.
-6. [ ] **`fix/rtl-paragraphs` `8364fd6e`** (69): render every Arabic export before and after; the planner reviews the
+6. [x] **`fix/rtl-paragraphs` `8364fd6e`** (merged 2026-11-09 as `merge3-rtl-paragraphs`, with the planner's three review fixes) (69): render every Arabic export before and after; the planner reviews the
    pages that change; merge; remove `_wt_exp062`.
 7. [ ] **`chore/prescriptions-e2e` `b79ea254`** (6b, worktree `_wt_rxe2e`): run on the built stack with 3 GB free. It
    also proves the lazy pages after step 3. Merge; remove `_wt_rxe2e`.

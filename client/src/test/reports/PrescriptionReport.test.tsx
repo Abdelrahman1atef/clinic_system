@@ -25,6 +25,7 @@ import i18n from '../../i18n';
 import { PrescriptionReport, qrTextOf } from '../../reports/PrescriptionReport';
 import { ReportDocument } from '../../reports/ReportDocument';
 import { issued, item, letterhead } from '../components/prescriptions/fixtures';
+import { serialize } from './serialize';
 
 const render = (over: Parameters<typeof issued>[0] = {}, paper: 'a5' | 'a4' = 'a5') => {
   const rx = issued(over);
@@ -41,7 +42,7 @@ const render = (over: Parameters<typeof issued>[0] = {}, paper: 'a5' | 'a4' = 'a
 };
 
 /** The document as one string: every prop and text in the tree. */
-const text = (element: unknown) => JSON.stringify(element);
+const text = (element: unknown) => serialize(element);
 
 /** 053 (MVP v1.51 §28 RX15, D6, SC-005): the prescription's print. */
 describe('PrescriptionReport', () => {
@@ -89,6 +90,6 @@ describe('PrescriptionReport', () => {
     const doc = ReportDocument({ title: 't', rtl: false, size: 'A5', watermark: 'CANCELLED', children: null });
     const page = doc.props.children as { props: { size: string; children: unknown[] } };
     expect(page.props.size).toBe('A5');
-    expect(JSON.stringify(page)).toContain('CANCELLED');
+    expect(serialize(page)).toContain('CANCELLED');
   });
 });

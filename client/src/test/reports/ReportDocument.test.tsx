@@ -21,6 +21,7 @@ vi.mock('@react-pdf/renderer', () => {
 
 import { ReportDocument, ReportImage, styles } from '../../reports/ReportDocument';
 import { ChartReport } from '../../reports/ChartReport';
+import { serialize } from './serialize';
 
 const patient = { id: 'p1', patient_number: 'P-1', first_name: 'Sara', last_name: 'Ali', first_name_ar: 'سارة', last_name_ar: 'علي' };
 const t = (key: string) => key;
@@ -38,15 +39,15 @@ describe('ReportDocument (021 US13) — Arabic direction and chart images', () =
 
   it('keeps a gap before the dash of the patient line: a margin, since react-pdf trims leading spaces of a flex item', () => {
     const doc = ReportDocument({ title: 't', patient, rtl: false, children: null });
-    const text = JSON.stringify(doc);
+    const text = serialize(doc);
     expect(text).toContain('Sara Ali');
     expect(text).toContain('P-1');
     expect(text).not.toMatch(/"children":"\s+—/);
     const marginOf = JSON.stringify(styles.patientNumber);
     expect(marginOf).toContain('marginHorizontal');
-    // English reads name — number; the Arabic number Text sits left of the name, so its dash follows the number (between the two on the page)
-    expect(text).toContain('— P-1');
-    expect(JSON.stringify(ReportDocument({ title: 't', patient, rtl: true, children: null }))).toContain('P-1 —');
+    // 062 (merge 3 review): name, dash and number are three pieces of a row (row-reverse in Arabic), so the line reads name - number in the language's own order
+    expect(text).toMatch(/Sara Ali.*"—".*P-1/);
+    expect(serialize(ReportDocument({ title: 't', patient, rtl: true, children: null }))).toContain('row-reverse');
   });
 
   it('never applies a mirror/flip transform to the chart image, regardless of document direction', () => {
@@ -79,7 +80,7 @@ describe('ReportDocument (021 US13) — Arabic direction and chart images', () =
     const report = ChartReport({ source, can: () => true, rtl: false, t });
     expect(report.props.notation).toBe('Tooth numbering: FDI');
     const doc = ReportDocument({ title: 't', patient, rtl: false, notation: 'Tooth numbering: FDI', children: null });
-    expect(JSON.stringify(doc)).toContain('Tooth numbering: FDI');
-    expect(JSON.stringify(ReportDocument({ title: 't', patient, rtl: false, children: null }))).not.toContain('Tooth numbering');
+    expect(serialize(doc)).toContain('Tooth numbering: FDI');
+    expect(serialize(ReportDocument({ title: 't', patient, rtl: false, children: null }))).not.toContain('Tooth numbering');
   });
 });

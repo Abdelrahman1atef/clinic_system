@@ -130,8 +130,6 @@ export interface ReportDocumentProps {
   size?: ReportPaperSize;
   /** 062 FR-001: the name the footer shows instead of the session's clinic (the platform's invoice names the platform). */
   footerClinic?: { name: string; name_ar?: string | null };
-  /** 062 FR-006: lay the document's paragraphs out in its direction (see `RtlText`). Off by default: the prescription opts in first, the other documents follow in their own change. */
-  paragraphDirection?: boolean;
   /** The numbers of the footer: the language's own (default) or Western digits (the prescription, planner decision of 2026-11-08). */
   latinDigits?: boolean;
   /** 053 (RX8): a large mark across every page — "CANCELLED" on a cancelled prescription's reprint. */
@@ -145,10 +143,10 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
-export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, footerClinic, latinDigits, paragraphDirection, children }: ReportDocumentProps) => (
+export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, footerClinic, latinDigits, children }: ReportDocumentProps) => (
   <Document>
     <Page size={size} style={rtl ? [size === 'A5' ? styles.pageA5 : styles.page, styles.pageRtl] : size === 'A5' ? styles.pageA5 : styles.page}>
-      <RtlProvider value={rtl && !!paragraphDirection}>
+      <RtlProvider value={rtl}>
       {watermark && (
         <Text fixed style={styles.watermark}>
           {watermark}
@@ -168,9 +166,10 @@ export const ReportDocument = ({ title, patient, rtl, organization, notation, si
         {patient && (
           <View style={rtl ? styles.rowReverse : styles.row}>
             <Text style={styles.subtitle}>{patientName(patient, rtl)}</Text>
-            {/* the space before the dash is a margin: react-pdf trims leading spaces of a flex item, which printed "…Shammari— P-0042" */}
-            {/* in Arabic the number Text sits left of the name and its paragraph runs left to right (it starts with a Latin letter), so the dash goes after the number to stay between the two */}
-            <Text style={[styles.subtitle, styles.patientNumber]}>{rtl ? `${patient.patient_number} —` : `— ${patient.patient_number}`}</Text>
+            {/* name, dash and number are three pieces of a row (row-reverse in Arabic), so the line reads name - number in the language's own order whatever the direction of a paragraph does with a dash
+                at its edge; the spaces are margins: react-pdf trims a leading space of a flex item */}
+            <Text style={[styles.subtitle, styles.patientNumber]}>—</Text>
+            <Text style={styles.subtitle}>{patient.patient_number}</Text>
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
