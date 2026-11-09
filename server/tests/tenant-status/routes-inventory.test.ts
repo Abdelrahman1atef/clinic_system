@@ -51,6 +51,9 @@ const NOT_AUTHENTICATED = new Set([
   'POST /api/v1/auth/support-session',
   // 034 (§6 rule 27): the hand-over — its single-use code is the credential, and the sign-in rules apply on redeem.
   'POST /api/v1/auth/handoff/redeem',
+  // The hand-over page's confirmation card: the same single-use code asks who it would sign in, and nothing is spent (it was left out of this list
+  // when the peek route merged; found by the Phase 6 retest).
+  'POST /api/v1/auth/handoff/peek',
   // 035 (§6 rule 29): the clinic chooser — its single-use selection token is the credential.
   'POST /api/v1/auth/choose',
   'POST /api/v1/webhooks/whatsapp',
