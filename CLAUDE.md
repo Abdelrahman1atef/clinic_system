@@ -1070,7 +1070,6 @@ client/src/
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
   hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
-  hooks/useScrollSpy.ts              # 018: top-most section in view (IntersectionObserver, first id without it) — no longer mounted, only its own test uses it
   context/AuthContext.tsx            # 026: nothing in browser storage — restored from the HttpOnly cookie by one silent refresh; logout revokes on the API; listens for auth:session-expired;
                                      # hydrates/resets the preferences store (014)
   context/sessionReturn.ts           # 014: last email in sessionStorage after a session expiry; returnPath (sign-in → the page you were on)
