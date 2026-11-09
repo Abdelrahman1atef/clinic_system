@@ -3,6 +3,10 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-10-31 — Implement feature 062 export quality
+
+- **Finished 2026-11-09:** every tranche of spec Amendment A6 merged (tranches 1-7, FR-030, FR-031, FR-045); the layer A harness has no known gaps (1069 expected, 0 unexpected). Layer B (`e2e/exports-ui.spec.ts`, 7 checks) passed 7/7 on the built e2e stack (clinic-system-6b); two locator guesses fixed in the spec (branch `062-exports-ui-spec-fixes`).
+
 ### [x] 2026-11-05 — Prepare the bilingual dental service and category catalogue
 
 - **Asked by the owner (verbatim):**

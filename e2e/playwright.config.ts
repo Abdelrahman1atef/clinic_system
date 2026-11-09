@@ -70,10 +70,18 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
     {
+      // 062 (export quality, layer B): the buttons that produce the exports, driven in the built app - file names, report events, the PDF's money figures against the API's,
+      // the forced-failure toast. Read-only on what the journeys before it left, so it runs after `clinical-journeys` and before sign-up creates the second clinic.
+      name: 'exports-ui',
+      testMatch: /exports-ui\.spec\.ts/,
+      dependencies: ['clinical-journeys'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
       // F2: self-service sign-up creates a SECOND organisation, so it runs last - nothing after it may assume a single clinic.
       name: 'signup',
       testMatch: /signup\.spec\.ts/,
-      dependencies: ['clinical-journeys'],
+      dependencies: ['exports-ui'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

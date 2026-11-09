@@ -19,7 +19,6 @@ Thursday 18:00 through to Sunday 08:45).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 2 | 062 export quality (every PDF, Excel and CSV) | **Done except layer B's run** | Everything is merged (2026-11-09): tranches 1-7 part 1, the PDF font fix, the first-download guard, the prescription print and the one-page A5 fit, the Arabic paragraph direction, the clinical documents, the data exports, the treatment-plan PDF, the clinic audit-log export; the harness has no known gaps | Layer B (`e2e/exports-ui.spec.ts`, branch `062-exports-ui`) is written but not run - it needs the docker e2e stack (6b runs it with its e2e work, then it merges when green) |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | Load run OPS-09; Phase 6 retest 12–15 November (prescriptions e2e merged 2026-11-09) |
 | 4 | Full check of master after the 054–061 merges | **Partly done** | Server and client check on 2026-11-05 (1,690 of 1,691; the one failure fixed in `ac73f3f1`) | The e2e part runs in the Phase 6 retest; then this task closes with it |
 
@@ -57,20 +56,6 @@ Thursday 18:00 through to Sunday 08:45).
     - Phase 6: the retest gate and the six-pass re-check.
   - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
     fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
-- **Commands it could not run:** none yet.
-
-### [ ] 2026-10-31 — Implement feature 062 export quality (after the finish plan, phase 7)
-- **Asked by the owner (verbatim):** "i want stande alone spec for any feature of export the file to pdf or excle any source out but is
-  file i check it some time but i found some bugs and missing data make this spec for todo of u to make after this all, also from the
-  thinge u need for check the rtl and ltr".
-- **Lane / why blocked:** Lane 2 (display and export only; no billing rule changes). Not blocked. It starts after phases 0–6 of
-  `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`. Merge when done and green (owner rule 2026-10-31).
-- **What was done:** spec on branch `062-export-quality` (3b19ee38). It covers 34 inventoried exports plus three missing ones
-  (treatment-plan PDF, clinic audit-log export, per-patient record) and a Playwright Arabic/English export harness.
-- **Where it stopped:** spec only.
-- **Next steps for Claude:** `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → implement US1–US6. Verify the overlaps
-  built earlier rather than rebuilding them (FIN-05, CLN-06, C3-11, F-004, CLN-11, C4-20, the clinic ZATCA QR). Whichever
-  implementer is free first takes it.
 - **Commands it could not run:** none yet.
 
 ### [ ] YYYY-MM-DD — <task in one line>
