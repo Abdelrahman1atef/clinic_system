@@ -231,9 +231,15 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText('Completed').first()).toBeVisible();
 
-    const billing = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/encounters/${encounterId}/billing` && r.request().method() === 'GET');
+    // Open the visit afresh first, then reload and read the billing answer of THAT load: a billing read still in flight from the page being left would
+    // match first, and its body is gone once the page navigates ("No resource with given identifier").
     await page.goto(`/encounters/${encounterId}?panel=procedures`);
-    const body = (await (await billing).json()) as { data: { invoices: { source: string; status: string; supplementary: boolean; bill_as: string }[] } };
+    await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
+    const [billing] = await Promise.all([
+      page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1/encounters/${encounterId}/billing` && r.request().method() === 'GET'),
+      page.reload(),
+    ]);
+    const body = (await billing.json()) as { data: { invoices: { source: string; status: string; supplementary: boolean; bill_as: string }[] } };
     const visitInvoices = body.data.invoices.filter((i) => i.source === 'visit');
     expect(visitInvoices).toHaveLength(2);
     expect(visitInvoices.filter((i) => i.status === 'draft')).toHaveLength(1);

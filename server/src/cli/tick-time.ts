@@ -7,7 +7,11 @@ import { env } from '../config/env';
  */
 export const FUTURE_TOLERANCE_MS = 60_000;
 
-export const isProductionRun = (): boolean => env.APP_ENV === 'production' || env.NODE_ENV === 'production';
+/**
+ * Production means `APP_ENV=production` (config/env.ts defaults APP_ENV to production under NODE_ENV=production, so an unlabelled production process still counts).
+ * NODE_ENV is deliberately not read: the e2e / staging stack runs NODE_ENV=production with `APP_ENV=staging` and moves the clock on purpose.
+ */
+export const isProductionRun = (vars: Pick<typeof env, 'APP_ENV' | 'NODE_ENV'> = env): boolean => vars.APP_ENV === 'production';
 
 export const tickTime = (at: string | undefined, example: string, current: Date = new Date(), production: boolean = isProductionRun()): { now: Date } | { error: string } => {
   if (at === undefined) return { now: current };
