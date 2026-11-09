@@ -35,7 +35,7 @@ State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
 3. [x] **`062-export-quality` `7485895e`** (merged 2026-11-09) (69): `npm run build:check`, the full client suite, the server files it
    touches (`billing/balance-after`, `payment-ticket`, `refunds-credits`, `invoice-read-scope`, `doctor-invoices`,
    `architecture`); merge.
-4. [ ] **`chore/initial-chunk-check` `26fbab76`** (69): the first-download guard checked against the real build; merge.
+4. [x] **`chore/initial-chunk-check` `26fbab76`** (merged 2026-11-09, with two fixes found against the real build) (69): the first-download guard checked against the real build; merge.
 5. [ ] **`fix/prescription-print` `3db82365`** (69, worktree `_wt_exp062`): render the prescription in Arabic and
    English. If the dose line is still out of order without step 6, merge 5 and 6 together. Replace the "to be checked"
    line in spec Amendment A11 with the result, then merge.
