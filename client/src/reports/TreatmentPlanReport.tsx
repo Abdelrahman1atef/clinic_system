@@ -27,6 +27,9 @@ export const TreatmentPlanReport = ({ plan, currency, labelMode, rtl, t }: Treat
   const plain = (amount: string) => formatPlainAmount(amount, currency, language);
   const money = (amount: string) => formatMoney(amount, currency, language);
   const agreement = plan.agreement ?? null;
+  // the provider's Arabic name in an Arabic document when there is one, else the English name
+  const provider = plan.provider;
+  const doctorName = (rtl && provider.first_name_ar ? `${provider.first_name_ar} ${provider.last_name_ar ?? ''}` : `${provider.first_name} ${provider.last_name}`).trim();
   const phaseName = (id: string) => plan.phases.find((p) => p.id === id)?.name ?? '';
 
   const summary = [
@@ -42,7 +45,7 @@ export const TreatmentPlanReport = ({ plan, currency, labelMode, rtl, t }: Treat
       patient={plan.patient}
       rtl={rtl}
       notation={t('reports.tooth_notation', { notation: t(`dental.label_mode.${mode}`) })}
-      metaLines={[t('treatment_plan.report.doctor', { name: `${plan.provider.first_name} ${plan.provider.last_name}`.trim() })]}
+      metaLines={[t('treatment_plan.report.doctor', { name: doctorName })]}
       clinicLetterhead
     >
       <ReportSection title={t('treatment_plan.report.summary')} lines={summary} rtl={rtl} />
@@ -52,14 +55,19 @@ export const TreatmentPlanReport = ({ plan, currency, labelMode, rtl, t }: Treat
           key={phase.id}
           title={`${localDigits(String(phase.phase_number), rtl)}. ${phase.name}`}
           rtl={rtl}
-          columns={[t('treatment_plan.report.col_item'), t('treatment_plan.report.col_tooth'), t('treatment_plan.report.col_fee'), t('treatment_plan.report.col_discount'), t('treatment_plan.report.col_final')]}
-          rows={phase.procedures.map((item) => [
-            item.name,
-            item.tooth_number ? toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, mode) : '—',
-            plain(item.estimated_price),
-            plain(item.discount),
-            plain(item.final_price),
-          ])}
+          columns={[t('treatment_plan.report.col_item'), t('treatment_plan.report.col_tooth'), t('treatment_plan.report.col_status'), t('treatment_plan.report.col_fee'), t('treatment_plan.report.col_discount'), t('treatment_plan.report.col_final')]}
+          // a cancelled item is not in the plan's totals, so it shows no price (the rows then add up to the totals)
+          rows={phase.procedures.map((item) => {
+            const cancelled = item.status === 'cancelled';
+            return [
+              item.name,
+              item.tooth_number ? toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, mode) : '—',
+              t(`treatment_plan.item_status.${item.status}`),
+              cancelled ? '—' : plain(item.estimated_price),
+              cancelled ? '—' : plain(item.discount),
+              cancelled ? '—' : plain(item.final_price),
+            ];
+          })}
         />
       ))}
       <ReportSection
@@ -71,6 +79,10 @@ export const TreatmentPlanReport = ({ plan, currency, labelMode, rtl, t }: Treat
           { label: t('treatment_plan.totals.final'), value: money(plan.total_final) },
         ]}
       />
+      {agreement && agreement.pricing_mode !== 'per_session' && (
+        // a fixed-price plan is billed at the agreed total: the item prices and the totals above are estimates, so the two figures cannot be read as two prices
+        <ReportSection title="" lines={[{ label: '', value: t('treatment_plan.report.fixed_note') }]} rtl={rtl} />
+      )}
       {agreement && (
         <>
           <ReportSection

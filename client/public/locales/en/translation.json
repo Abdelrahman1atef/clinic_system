@@ -2450,6 +2450,8 @@
       "description": "Description",
       "col_item": "Item",
       "col_tooth": "Tooth",
+      "col_status": "Status",
+      "fixed_note": "This plan is billed at the agreed total below. The item prices and totals above are estimates and are not billed separately.",
       "col_fee": "Fee",
       "col_discount": "Discount",
       "col_final": "Final price",

@@ -15,6 +15,9 @@ export interface NameRef {
   id: string;
   first_name: string;
   last_name: string;
+  /** The Arabic name, when the server sends one (documents in Arabic use it). */
+  first_name_ar?: string | null;
+  last_name_ar?: string | null;
 }
 
 export interface PlanTotals {
