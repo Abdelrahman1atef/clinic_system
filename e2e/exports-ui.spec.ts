@@ -52,8 +52,9 @@ test.beforeEach(async ({ page, bootstrapInfo }) => {
 const openPaidInvoice = async (page: Page): Promise<InvoiceJson> => {
   const listed = dataOf(page, /\/api\/v1\/invoices\?/);
   await page.goto('/billing/invoices');
-  const rows = ((await listed).data as { items?: { id: string; status: string; patient_paid?: string }[] }).items ?? [];
-  const paid = rows.find((r) => r.status !== 'draft' && Number(r.patient_paid ?? 0) > 0);
+  const rows = ((await listed).data as { items?: { id: string; status: string; patient_total?: string; patient_balance?: string }[] }).items ?? [];
+  // a list row has no paid figure: paid = what the patient owes in total minus what is still owing
+  const paid = rows.find((r) => r.status !== 'draft' && Number(r.patient_total ?? 0) - Number(r.patient_balance ?? 0) > 0);
   expect(paid, 'an issued invoice with a payment is left by the earlier journeys').toBeTruthy();
   const detail = dataOf(page, new RegExp(`/api/v1/invoices/${paid!.id}$`));
   await page.goto(`/billing/invoices/${paid!.id}`);
