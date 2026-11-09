@@ -2720,6 +2720,7 @@
       "refused": "مرفوض"
     },
     "download_refused": "تنزيل الصفوف المرفوضة",
+    "download_refused_xlsx": "تنزيل الصفوف المرفوضة بصيغة Excel",
     "include_row": "استيراد مع ذلك",
     "no_rows": "لا توجد صفوف في هذه المجموعة",
     "column_row": "الصف",
@@ -3900,7 +3901,9 @@
     },
     "csv": {
       "download": "تنزيل CSV",
-      "download_named": "تنزيل {{table}} بصيغة CSV"
+      "download_named": "تنزيل {{table}} بصيغة CSV",
+      "download_xlsx": "تنزيل Excel",
+      "download_xlsx_named": "تنزيل {{table}} بصيغة Excel"
     },
     "print": {
       "button": "طباعة",
@@ -5928,6 +5931,8 @@
     "export": {
       "button": "تصدير",
       "button_named": "تصدير {{name}}",
+      "button_xlsx": "Excel",
+      "button_xlsx_named": "تصدير {{name}} بصيغة Excel",
       "marketing_only": "المرضى الموافقون على التسويق فقط",
       "done_zero": "لم يُصدَّر أي مريض",
       "done_one": "تم تصدير مريض واحد",

@@ -2700,6 +2700,7 @@
       "refused": "Refused"
     },
     "download_refused": "Download refused rows",
+    "download_refused_xlsx": "Download refused rows as Excel",
     "include_row": "Import anyway",
     "no_rows": "No rows in this group",
     "column_row": "Row",
@@ -3852,7 +3853,9 @@
     },
     "csv": {
       "download": "Download CSV",
-      "download_named": "Download {{table}} as CSV"
+      "download_named": "Download {{table}} as CSV",
+      "download_xlsx": "Download Excel",
+      "download_xlsx_named": "Download {{table}} as Excel"
     },
     "print": {
       "button": "Print",
@@ -5792,6 +5795,8 @@
     "export": {
       "button": "Export",
       "button_named": "Export {{name}}",
+      "button_xlsx": "Excel",
+      "button_xlsx_named": "Export {{name}} as Excel",
       "marketing_only": "Only patients who agreed to marketing",
       "done_one": "Exported {{count}} patient",
       "done_other": "Exported {{count}} patients",

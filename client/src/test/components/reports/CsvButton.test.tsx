@@ -39,6 +39,14 @@ describe('<CsvButton>', () => {
     expect(vi.mocked(download.saveBlob).mock.calls[0][1]).toBe('revenue-methods-2026-10-01-2026-10-08.csv');
   });
 
+  it('offers the same table as an Excel file under the same name (062 FR-041)', async () => {
+    renderButton();
+    await userEvent.click(screen.getByRole('button', { name: t('reports.csv.download_xlsx_named', { table: 'By payment method' }) }));
+    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledTimes(1));
+    expect(reportsApi.downloadCsv).toHaveBeenCalledWith('revenue', { ...PARAMS, part: 'methods' });
+    expect(vi.mocked(download.saveBlob).mock.calls[0][1]).toBe('revenue-methods-2026-10-01-2026-10-08.xlsx');
+  });
+
   it('sends no part when the report has one table', async () => {
     renderButton({ path: 'revenue/by-doctor', part: undefined, table: undefined });
     await userEvent.click(screen.getByRole('button', { name: new RegExp(t('reports.csv.download')) }));
