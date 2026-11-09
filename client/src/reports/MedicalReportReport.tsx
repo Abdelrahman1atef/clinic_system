@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import { StyleSheet, Text, View } from '@react-pdf/renderer';
+import { StyleSheet, View } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import type { VisitDocumentWithLetterhead } from '../api/visit-documents';
 import { formatLongDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';

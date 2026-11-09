@@ -7,6 +7,9 @@ import {
   stagingLines,
   recallLines,
   targetLines,
+  documentDateLine,
+  doctorLine,
+  perioSummaryLines,
   type ChartReportSource,
   type PerioReportSource,
   type VisitReportSource,
@@ -133,14 +136,47 @@ describe('report builders (021 US13, FR-085) — only permitted sections are inc
     it('includes the chosen interval and the next recall date when set', () => {
       expect(recallLines(assessment(), t)).toEqual([
         { label: 'perio.recall.choose', value: 'perio.recall.months_6' },
-        { label: 'perio.recall.next_date', value: '2027-01-01' },
+        // 062 FR-004: a long date, not the stored ISO text
+        { label: 'perio.recall.next_date', value: '1 January 2027' },
       ]);
+    });
+
+    it('writes the date in the reader\'s language and digits', () => {
+      const [, next] = recallLines(assessment(), t, 'ar');
+      expect(next.value).toMatch(/^[٠-٩]+ .+ ٢٠٢٧/);
     });
 
     it('falls back to the "no date" line without a recall date or interval', () => {
       expect(recallLines(assessment({ recall_interval_months: null, next_recall_date: null }), t)).toEqual([
         { label: 'perio.recall.next_date', value: 'perio.recall.none' },
       ]);
+    });
+  });
+
+  describe('document lines (062 FR-020 to FR-023)', () => {
+    const tt = (key: string, options?: Record<string, unknown>) => `${key}|${JSON.stringify(options ?? {})}`;
+
+    it('documentDateLine is a long date, and empty without a day', () => {
+      expect(documentDateLine('exam_date', '2026-11-05', 'en', tt)).toEqual(['reports.document.exam_date|{"date":"5 November 2026"}']);
+      expect(documentDateLine('visit_date', null, 'en', tt)).toEqual([]);
+    });
+
+    it('doctorLine names the doctor in the reader\'s language', () => {
+      const doctor = { first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: '' };
+      expect(doctorLine(doctor, 'en', tt)).toEqual(['reports.document.doctor|{"name":"Dina Doctor"}']);
+      expect(doctorLine(doctor, 'ar', tt)).toEqual(['reports.document.doctor|{"name":"دينا"}']);
+      expect(doctorLine(null, 'en', tt)).toEqual([]);
+    });
+
+    it('perioSummaryLines carry mm and, in Arabic, the document\'s digits', () => {
+      const lines = perioSummaryLines({ ...summary(), bop_pct: 24, mean_pd: 3.2, mean_cal: null, sites_ge4: 31, sites_ge6: 4 }, tt, true);
+      expect(lines).toEqual([
+        { label: 'perio.summary.bop|{}', value: '٢٤%' },
+        { label: 'perio.summary.mean_pd|{}', value: 'reports.document.unit_mm|{"value":"٣٫٢"}' },
+        { label: 'perio.summary.sites_ge4|{}', value: '٣١' },
+        { label: 'perio.summary.sites_ge6|{}', value: '٤' },
+      ]);
+      expect(perioSummaryLines({ ...summary(), bop_pct: 24, mean_pd: 3.2 }, tt, false)[0].value).toBe('24%');
     });
   });
 

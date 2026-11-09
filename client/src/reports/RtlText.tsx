@@ -1,5 +1,6 @@
 import { createContext, useContext, type ComponentProps } from 'react';
 import { Text as PdfText } from '@react-pdf/renderer';
+import { shapeChildren } from './arabicText';
 
 /**
  * 062 FR-006: the one right-to-left mechanism for paragraphs. react-pdf does not pass `direction` from the page down to its text (a paragraph of an Arabic page is laid out left to
@@ -10,8 +11,16 @@ const RtlContext = createContext(false);
 
 export const RtlProvider = RtlContext.Provider;
 
-export const Text = ({ style, ...props }: ComponentProps<typeof PdfText>) => {
+/** The paragraph of a report: the document's direction (see above) and the Arabic text fixes (`arabicText.ts`). */
+export const Text = ({ style, children, ...props }: ComponentProps<typeof PdfText>) => {
   const rtl = useContext(RtlContext);
   // react-pdf flattens a nested style array, whatever the caller passed
-  return <PdfText {...props} style={(rtl ? [{ direction: 'rtl' }, style] : style) as never} />;
+  return (
+    <PdfText {...props} style={(rtl ? [{ direction: 'rtl' }, style] : style) as never}>
+      {shapeChildren(children)}
+    </PdfText>
+  );
 };
+
+/** For the documents that set the direction of each block themselves (the 80 mm ticket, the visit documents): react-pdf's `Text` with the Arabic text fixes only. */
+export const ShapedText = ({ children, ...props }: ComponentProps<typeof PdfText>) => <PdfText {...props}>{shapeChildren(children)}</PdfText>;

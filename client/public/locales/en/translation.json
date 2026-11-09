@@ -3669,6 +3669,12 @@
       "printed_by": "by {{name}}"
     },
     "tooth_notation": "Tooth numbering: {{notation}}",
+    "document": {
+      "exam_date": "Exam date: {{date}}",
+      "visit_date": "Visit date: {{date}}",
+      "doctor": "Doctor: {{name}}",
+      "unit_mm": "{{value}} mm"
+    },
     "menu": {
       "label": "Print / Save",
       "print": "Print",
@@ -3683,7 +3689,10 @@
       "conditions": "Conditions",
       "existing_work": "Existing work",
       "planned_work": "Planned work",
-      "findings": "Findings"
+      "findings": "Findings",
+      "teeth": "Teeth",
+      "col_tooth": "Tooth number",
+      "col_condition": "Condition"
     },
     "perio": {
       "title": "Periodontal exam report",
@@ -3691,7 +3700,10 @@
       "summary": "Summary",
       "staging": "Staging and grading",
       "recall": "Recall",
-      "comparison": "Comparison"
+      "comparison": "Comparison",
+      "col_tooth": "Tooth number",
+      "col_probing": "Probing depth (mm)",
+      "col_attachment": "Attachment loss (mm)"
     },
     "visit": {
       "title": "Visit summary report",
@@ -4079,7 +4091,9 @@
       "download": "Download"
     },
     "qr": {
-      "title": "QR code export"
+      "title": "QR code export",
+      "part": "Code {{n}} of {{total}}",
+      "hint": "Scan every code, in order. Each code starts with its number and the total (two digits each), then the readings."
     },
     "import": {
       "trigger": "Import",

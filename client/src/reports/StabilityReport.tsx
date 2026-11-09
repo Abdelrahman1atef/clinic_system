@@ -15,7 +15,7 @@ export interface StabilityReportProps {
 export const StabilityReport = ({ source, can, rtl, t }: StabilityReportProps) => {
   const sections = buildStabilityReportSections(source, can);
   return (
-    <ReportDocument title={t('reports.stability.title')} patient={source.patient} rtl={rtl}>
+    <ReportDocument title={t('reports.stability.title')} patient={source.patient} rtl={rtl} metaLines={source.metaLines} clinicLetterhead>
       <ReportSection title={t('reports.stability.staging')} lines={sections.staging} rtl={rtl} />
       <ReportSection title={t('reports.stability.targets')} lines={sections.targets} rtl={rtl} />
     </ReportDocument>

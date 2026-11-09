@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import { Image, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Image, StyleSheet, View } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import type { DetailedReport as DetailedReportData, DetailedReportAttachment } from '../api/visit-documents';
 import { amount } from '../components/prescriptions/labels';
 import { INTAKE_FIELD_NAMES, formatIntakeNumber, pressureText, valueWithUnit, type IntakeFieldName } from '../components/intake/intake';
