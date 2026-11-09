@@ -130,7 +130,7 @@ export const scopeLine = (statement: Statement, t: Translate, language: string):
 
 /** FR-004: a day as a long date and its time in the reader's time format. */
 const stamp = (date: string, time: string, ctx: StatementContext): string =>
-  `${formatLongDay(date, ctx.language)} ${localDigits(formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') }), ctx.language === 'ar').replace(' ', ' ')}`;
+  `${formatLongDay(date, ctx.language)} ${localDigits(formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') }), ctx.language === 'ar').replace(/ /, ctx.language === 'ar' ? '\u00A0' : ' ')}`;
 
 /** A payment under its row: when, method, amount (a refund says so), and who took it. */
 export const paymentLine = (payment: StatementPayment, ctx: StatementContext): string => {
