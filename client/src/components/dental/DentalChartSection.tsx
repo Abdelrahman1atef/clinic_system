@@ -413,7 +413,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           {/* 021 US13 (T122/T123): download the chart as an image, or print/save the full chart report. */}
           <ImageMenu containerRef={chartRef} kind="chart_image" patientId={patientId} fileNamePrefix={`dental-chart-${patientId}`} />
           {/* 021 US14: FHIR/CSV/QR export, and importing another system's FHIR export, for this patient. */}
-          <ExportMenu patientId={patientId} />
+          <ExportMenu patientId={patientId} parts={['chart']} />
           <ImportMenu patientId={patientId} />
           <ReportMenu
             kind="chart"

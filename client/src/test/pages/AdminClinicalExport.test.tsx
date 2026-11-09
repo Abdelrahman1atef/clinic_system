@@ -6,6 +6,7 @@ import * as exchangeApi from '../../api/exchange';
 import * as download from '../../utils/download';
 import { renderPage } from '../render';
 import { switchLanguage, t } from '../setup';
+import { localToday } from '../../utils/date';
 import { adminUser, doctorUser } from '../mocks/api';
 
 /**
@@ -66,14 +67,14 @@ describe('<AdminClinicalExport> saves the file', () => {
 
   const render = () => renderPage(<AdminClinicalExport />, { route: '/admin/clinical-export', path: '/admin/clinical-export', user: owner });
 
-  it('saves the default JSON export as cohort-export.json', async () => {
+  it('saves the default JSON export under its kind and the day', async () => {
     vi.mocked(exchangeApi.exportCohort).mockResolvedValue(rows);
     render();
     await userEvent.click(await screen.findByRole('button', { name: t('exchange.cohort.export') }));
     await waitFor(() => expect(download.saveBlob).toHaveBeenCalledTimes(1));
     expect(exchangeApi.exportCohort).toHaveBeenCalledWith(expect.objectContaining({ kind: 'chart', format: 'json' }));
     const [blob, name] = vi.mocked(download.saveBlob).mock.calls[0];
-    expect(name).toBe('cohort-export.json');
+    expect(name).toBe(`cohort-export-chart-${localToday()}.json`);
     expect(blob.type).toBe('application/json');
     expect(JSON.parse(await readBlobText(blob))).toEqual(rows);
   });
@@ -84,7 +85,7 @@ describe('<AdminClinicalExport> saves the file', () => {
     render();
     await userEvent.selectOptions(await screen.findByLabelText(t('exchange.cohort.format')), 'csv');
     await userEvent.click(screen.getByRole('button', { name: t('exchange.cohort.export') }));
-    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledWith(csv, 'cohort-export.csv'));
+    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledWith(csv, `cohort-export-chart-${localToday()}.csv`));
   });
 
   it('offers only the formats a cohort export has (the API refuses FHIR for a cohort)', async () => {
