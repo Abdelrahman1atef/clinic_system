@@ -248,6 +248,13 @@ export default async function globalSetup() {
     CACHE_BYPASS: 'false',
   });
 
+  // Debugging one project against the stack (and the data) a full run left behind: `E2E_KEEP_STACK=true` on that run, then
+  // `E2E_REUSE_STACK=true E2E_KEEP_STACK=true npx playwright test --project=<name> --no-deps`. Never for a gate run.
+  if (process.env.E2E_REUSE_STACK === 'true' && fs.existsSync(bootstrapInfoPath)) {
+    await waitForReady();
+    console.log('E2E_REUSE_STACK=true - reusing the running clinic-e2e stack and its data.');
+    return;
+  }
   // A fresh database/storage every run — the critical path and its audit-log assertions need deterministic state.
   compose(['down', '-v', '--remove-orphans'], { allowFailure: true });
   // `migrate` and `api` share one image (the `x-api-image` anchor in compose.yaml) — building both via `up
