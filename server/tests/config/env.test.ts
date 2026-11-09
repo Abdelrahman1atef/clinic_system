@@ -172,7 +172,7 @@ describe('campaign settings (024 T001)', () => {
 
 /** 029 (contracts/config.md, App. B v1.24): the line's service / version, the level and the output layout. */
 describe('logging settings (029 T002)', () => {
-  const NAMES = ['SERVICE_NAME', 'APP_VERSION', 'LOG_FORMAT', 'LOG_LEVEL', 'NODE_ENV'];
+  const NAMES = ['SERVICE_NAME', 'APP_VERSION', 'LOG_FORMAT', 'LOG_LEVEL', 'NODE_ENV', 'DEV_QUICK_LOGIN', 'DEV_TIME_TRAVEL'];
   const saved: Record<string, string | undefined> = {};
 
   beforeEach(() => {
@@ -181,6 +181,10 @@ describe('logging settings (029 T002)', () => {
       delete process.env[name];
     }
     process.env.NODE_ENV = 'test';
+    // A developer's server/.env sets these two and the config refuses them outside development (the tests below load it as production / staging);
+    // CI has neither. Off here, restored after (Phase 6 retest, 2026-11-09).
+    process.env.DEV_QUICK_LOGIN = 'false';
+    process.env.DEV_TIME_TRAVEL = 'false';
   });
   afterEach(() => {
     for (const name of NAMES) {
