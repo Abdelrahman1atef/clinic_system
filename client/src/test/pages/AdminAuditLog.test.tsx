@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event';
 import AdminAuditLog from '../../pages/AdminAuditLog';
 import * as auditApi from '../../api/audit-logs';
 import * as usersApi from '../../api/users';
+import * as download from '../../utils/download';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/audit-logs');
+vi.mock('../../utils/download', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/download')>()), saveBlob: vi.fn() }));
 vi.mock('../../api/users');
 
 const actor = { id: 'u1', first_name: 'Admin', last_name: 'User', email: 'admin@clinic.com' };
@@ -169,5 +171,21 @@ describe('<AdminAuditLog> support actions', () => {
     await switchLanguage('ar');
     renderAudit();
     expect(await screen.findByText('بواسطة Sam Support (الدعم)')).toBeInTheDocument();
+  });
+
+  // 062 FR-031: the filters on screen as a file
+  it('downloads the filtered entries as a CSV file and offers the same table as Excel', async () => {
+    vi.mocked(auditApi.downloadCsv).mockReset().mockResolvedValue({ blob: new Blob(['Time,Actor\r\n2026-09-21T10:00:00.000Z,Admin User']), fileName: 'audit-log-2026-11-09.csv' });
+    vi.mocked(download.saveBlob).mockReset();
+    vi.mocked(auditApi.list).mockReset().mockResolvedValue(page);
+    vi.mocked(usersApi.list).mockReset().mockResolvedValue([]);
+    renderAudit();
+    expect(await screen.findByText('45 entries')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download CSV' }));
+    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'audit-log-2026-11-09.csv'));
+    expect(auditApi.downloadCsv).toHaveBeenCalledWith(expect.objectContaining({ entity_type: '', action: '' }));
+    vi.mocked(download.saveBlob).mockReset();
+    await userEvent.click(screen.getByRole('button', { name: 'Download Excel' }));
+    await waitFor(() => expect(download.saveBlob).toHaveBeenCalledWith(expect.any(Blob), 'audit-log-2026-11-09.xlsx'));
   });
 });

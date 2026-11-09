@@ -7,6 +7,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import * as auditApi from '../api/audit-logs';
 import * as usersApi from '../api/users';
 import { isApiError } from '../api/client';
+import { saveBlob } from '../utils/download';
 import {
   Alert,
   AvatarCell,
@@ -112,6 +113,31 @@ export default function AdminAuditLog() {
     },
     [query, t]
   );
+
+  // 062 FR-031: the filters on screen as a file - CSV, or the same table as Excel (typed cells, right-to-left in Arabic)
+  const [exporting, setExporting] = useState(false);
+  const exportEntries = async (excel: boolean) => {
+    const current = new URLSearchParams(query);
+    setExporting(true);
+    try {
+      const file = await auditApi.downloadCsv({
+        entity_type: current.get('entity_type') ?? '',
+        action: (current.get('action') ?? '') as auditApi.AuditAction | '',
+        user_id: current.get('user_id') ?? '',
+        ...(current.get('support_session') ? { support_session: current.get('support_session') as string } : {}),
+        from: current.get('from') ?? '',
+        to: current.get('to') ?? '',
+      });
+      if (excel) {
+        const { buildXlsxFromCsv } = await import('../components/exchange/buildXlsx');
+        await buildXlsxFromCsv(file.blob, file.fileName.replace(/\.csv$/i, '.xlsx'), { rtl: i18n.language === 'ar' });
+      } else saveBlob(file.blob, file.fileName);
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   useEffect(() => {
     const signal = { cancelled: false };
@@ -242,7 +268,23 @@ export default function AdminAuditLog() {
 
       <TableCard
         title={t('audit.title')}
-        actions={data && <Badge variant="secondary">{t('audit.total', { count: data.total })}</Badge>}
+        actions={
+          data && (
+            <div className="flex items-center gap-ds-2">
+              <Badge variant="secondary">{t('audit.total', { count: data.total })}</Badge>
+              {!entityId && (
+                <>
+                  <Button variant="secondary" size="sm" isLoading={exporting} onClick={() => void exportEntries(false)}>
+                    {t('audit.export_csv')}
+                  </Button>
+                  <Button variant="secondary" size="sm" isLoading={exporting} onClick={() => void exportEntries(true)}>
+                    {t('audit.export_xlsx')}
+                  </Button>
+                </>
+              )}
+            </div>
+          )
+        }
         footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}
       >
         <Table>

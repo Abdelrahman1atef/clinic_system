@@ -975,6 +975,8 @@
     "confirm": "اعتماد صياغة المستندات"
   },
   "audit": {
+    "export_csv": "تنزيل CSV",
+    "export_xlsx": "تنزيل Excel",
     "title": "سجل التدقيق",
     "entity_type": "نوع الكيان",
     "action": "الإجراء",

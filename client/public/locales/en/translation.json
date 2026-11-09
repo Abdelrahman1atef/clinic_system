@@ -959,6 +959,8 @@
     "confirm": "Confirm document wording"
   },
   "audit": {
+    "export_csv": "Download CSV",
+    "export_xlsx": "Download Excel",
     "title": "Audit log",
     "entity_type": "Entity type",
     "action": "Action",
