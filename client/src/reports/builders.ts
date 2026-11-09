@@ -122,7 +122,33 @@ export interface PerioReportSource {
   comparison?: ReportLine[];
   /** 062 FR-021: the exam date under the patient line. */
   metaLines?: string[];
+  /** 062 FR-021: the readings as a table (probing depth and attachment loss per tooth, in mm); the plain `readings` lines print when there is none. */
+  readingsTable?: { title: string; columns: string[]; rows: string[][] };
 }
+
+/** One tooth of an exam as the readings table needs it. */
+export interface PerioReadingTooth {
+  tooth_number: number;
+  skipped?: boolean;
+  sites?: Partial<Record<string, { probing_depth?: number | null; attachment_level?: number | null }>> | null;
+}
+
+const BUCCAL_SITES = ['mb', 'b', 'db'] as const;
+const LINGUAL_SITES = ['ml', 'l', 'dl'] as const;
+
+/**
+ * 062 FR-021/FR-003: the perio readings as a table - per measured tooth the probing depths and the attachment levels of the three buccal then the three lingual sites ("3 2 3 / 3 2 3"),
+ * in millimetres (the headers say so), in the print notation, a site without a value as a dash. Teeth without a saved site and skipped teeth are not listed.
+ */
+export const perioReadingsTable = (teeth: PerioReadingTooth[], mode: LabelMode, t: ReportTranslate, rtl: boolean): { title: string; columns: string[]; rows: string[][] } | undefined => {
+  const face = (tooth: PerioReadingTooth, keys: readonly string[], field: 'probing_depth' | 'attachment_level') =>
+    keys.map((key) => { const value = tooth.sites?.[key]?.[field]; return value == null ? '–' : localDigits(`${value}`, rtl); }).join(' ');
+  const both = (tooth: PerioReadingTooth, field: 'probing_depth' | 'attachment_level') => `${face(tooth, BUCCAL_SITES, field)} / ${face(tooth, LINGUAL_SITES, field)}`;
+  const rows = teeth
+    .filter((tooth) => !tooth.skipped && Object.keys(tooth.sites ?? {}).length > 0)
+    .map((tooth) => [toothLabelOf(tooth.tooth_number, printLabelMode(mode)), both(tooth, 'probing_depth'), both(tooth, 'attachment_level')]);
+  return rows.length > 0 ? { title: t('reports.perio.readings'), columns: [t('reports.perio.col_tooth'), t('reports.perio.col_probing'), t('reports.perio.col_attachment')], rows } : undefined;
+};
 
 /** 062 FR-021/FR-003: the perio summary's lines with their units (mm) and, in Arabic, the document's digits. */
 export const perioSummaryLines = (summary: PerioSummaryFigures, t: ReportTranslate, rtl: boolean): ReportLine[] => {
@@ -297,7 +323,7 @@ export const buildOrganizationHeader = (
 
 /** pages/PerioExam: the perio exam report's source - the exam date, readings, summary with units, confirmed staging, the recall as a long date. */
 export const perioReportSourceOf = (
-  exam: { exam_date: string; teeth: { tooth_number: number; sites?: Record<string, unknown> | null }[]; summary: PerioSummaryFigures | null },
+  exam: { exam_date: string; teeth: PerioReadingTooth[]; summary: PerioSummaryFigures | null },
   patient: ReportPatientHeader,
   assessment: PerioAssessment | null,
   labelMode: LabelMode,
@@ -309,6 +335,7 @@ export const perioReportSourceOf = (
   notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
   metaLines: documentDateLine('exam_date', exam.exam_date, language, t),
   readings: perioReadingLines(exam.teeth, labelMode, language === 'ar'),
+  readingsTable: perioReadingsTable(exam.teeth, labelMode, t, language === 'ar'),
   summary: exam.summary ? perioSummaryLines(exam.summary, t, language === 'ar') : [],
   staging: stagingLines(assessment, t),
   recall: recallLines(assessment, t, language),

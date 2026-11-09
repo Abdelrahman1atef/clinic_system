@@ -46,8 +46,10 @@ export const chartSource = (t: TFunction, lang: Lang): ChartReportSource => char
 
 // ---- perio (pages/PerioExam.tsx) ------------------------------------------------------------------------------------------------
 
-export const SITES = { mb: 3, b: 2, db: 3, ml: 3, l: 2, dl: 3 };
-export const perioTeeth = () => [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, 28, 29, 30, 31].map((tooth_number) => ({ tooth_number, sites: SITES as Record<string, unknown> }));
+/** One saved site: a probing depth and its attachment level (the report's table prints both, in mm). */
+const site = (probing_depth: number) => ({ probing_depth, attachment_level: probing_depth + 1 });
+export const SITES = { mb: site(3), b: site(2), db: site(3), ml: site(3), l: site(2), dl: site(3) };
+export const perioTeeth = () => [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 21, 28, 29, 30, 31].map((tooth_number) => ({ tooth_number, sites: SITES }));
 
 export const perioSummary = (): PerioSummaryFigures => ({
   bop_pct: 24, mean_pd: 3.2, mean_cal: 3.6, sites_ge4: 31, sites_ge6: 4, mobile_teeth: 2, furcation_teeth: 1, measured_teeth: 22, measured_sites: 132, plaque_pct: 38,

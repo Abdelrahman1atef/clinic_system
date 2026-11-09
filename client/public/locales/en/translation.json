@@ -3699,7 +3699,10 @@
       "summary": "Summary",
       "staging": "Staging and grading",
       "recall": "Recall",
-      "comparison": "Comparison"
+      "comparison": "Comparison",
+      "col_tooth": "Tooth number",
+      "col_probing": "Probing depth (mm)",
+      "col_attachment": "Attachment loss (mm)"
     },
     "visit": {
       "title": "Visit summary report",

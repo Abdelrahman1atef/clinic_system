@@ -3747,7 +3747,10 @@
       "summary": "الملخص",
       "staging": "المرحلة والدرجة",
       "recall": "الموعد التالي",
-      "comparison": "المقارنة"
+      "comparison": "المقارنة",
+      "col_tooth": "رقم السن",
+      "col_probing": "عمق الجسّ (مم)",
+      "col_attachment": "فقد الارتباط (مم)"
     },
     "visit": {
       "title": "تقرير ملخص الزيارة",

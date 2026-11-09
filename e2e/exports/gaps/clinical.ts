@@ -18,8 +18,6 @@ export const gaps: Gap[] = [
     id: 'perio-report', lang: 'ar', check: 'fields', tranche: 4,
     reason: 'no exam date; the recall date is raw ISO (FR-021, FR-004). pdf.js also misreads some Arabic words of the file (ه, ح, لا), which adds noise to the list but does not change the verdict',
   },
-  { id: 'perio-report', lang: 'en', check: 'columns', tranche: 4, reason: 'the readings are one count of sites per tooth ("2 | 6"), not a table of probing depths and attachment levels with units (FR-021)' },
-  { id: 'perio-report', lang: 'ar', check: 'columns', tranche: 4, reason: 'the readings are one count of sites per tooth ("2 | 6"), not a table of probing depths and attachment levels with units (FR-021)' },
 
   // ---- stability-report
   {
