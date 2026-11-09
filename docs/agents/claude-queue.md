@@ -20,7 +20,7 @@ Thursday 18:00 through to Sunday 08:45).
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | OPS-09 measured 2026-11-09 (single user inside every budget; 50 users over budget on one shared machine - needs a real server, go-live checklist); Phase 6 automated retest running since 2026-11-09 (prescriptions e2e merged); the owner's browser walk 12–15 November |
-| 4 | Full check of master after the 054–061 merges | **Partly done** | Server and client check on 2026-11-05 (1,690 of 1,691; the one failure fixed in `ac73f3f1`) | The e2e part runs in the Phase 6 retest; then this task closes with it |
+| 4 | Full check of master after the 054–061 merges | **Partly done** | Server and client check on 2026-11-05 (1,690 of 1,691; the one failure fixed in `ac73f3f1`) | Billing/clinical server half of the Phase 6 retest done 2026-11-09 (1,604 tests, 0 failing, see the 16-status row); 6b's half (other server folders, client, e2e, rehearsal) and the e2e part are still to report, then this task closes |
 
 ## Open tasks (details)
 
