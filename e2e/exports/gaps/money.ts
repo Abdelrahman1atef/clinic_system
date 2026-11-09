@@ -8,7 +8,6 @@ const both = (id: string, check: string, reason: string, tranche = 3): Gap[] => 
 
 const AR_HEADING = 'an Arabic section heading is set against the left margin: ReportSection titles have no right alignment under direction rtl (FR-006)';
 
-const SPACE_DROPPED = 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8';
 
 /** Gaps of the money documents. */
 export const gaps: Gap[] = [
@@ -37,6 +36,4 @@ export const gaps: Gap[] = [
   ...both('business-report-patients', 'layout', 'the Total row of the acquisition table is alone on a second page: its rows end page 1'),
 
   // ---- Arabic text engine (tranche 3b, Amendment A8): letters the PDF draws but gives no text (or the wrong text), so the page cannot be copied, searched or read back
-  { id: 'cash-count-slip', lang: 'ar', check: 'spaces', tranche: '3b', reason: SPACE_DROPPED },
-  { id: 'cash-count-slip-baseline', lang: 'ar', check: 'spaces', tranche: '3b', reason: SPACE_DROPPED },
 ];

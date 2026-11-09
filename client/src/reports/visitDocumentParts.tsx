@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Image, Page, StyleSheet, View } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import type { Letterhead } from '../api/visit-documents';
 import { ageParts, formatLongAny } from '../utils/date';
 import { styles as base } from './ReportDocument';

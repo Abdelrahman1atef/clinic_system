@@ -46,10 +46,6 @@ export const gaps: Gap[] = [
   { id: 'photo-consent', lang: 'ar', check: 'direction', tranche: 4, reason: TITLES_LEFT + '; the hint lines sit against the left margin' },
 
   // ---- Arabic text engine (tranche 3b, Amendment A8): glyphs with no text mapping, dropped letters and dropped spaces
-  { id: 'stability-report', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
-  { id: 'visit-summary', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
-  { id: 'skin-summary', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
-  { id: 'photo-consent', lang: 'ar', check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page (react-pdf RTL run with Cairo): the Arabic text engine, Amendment A8' },
 
   // ---- numbers of the clinical documents (FR-003): counts, sizes, vitals and ages are printed as the data holds them (Western) next to the Arabic-Indic date of the footer; each field opts in to local digits in tranche 4, tooth codes and other identifiers stay Western
   { id: 'visit-summary', lang: 'ar', check: 'digits', tranche: 4, reason: 'counts, measurements and ages print Western digits next to the Arabic-Indic date of the footer (FR-003); tooth codes and identifiers stay Western' },

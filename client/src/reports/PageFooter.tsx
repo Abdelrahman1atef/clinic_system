@@ -1,6 +1,7 @@
 import { Text, StyleSheet } from '@react-pdf/renderer';
 import { FONT_FAMILY } from './fonts';
 import { getPrintContext, type PrintName } from './printContext';
+import { keepSpaceBeforeFi } from './arabicText';
 import { dateLocale } from '../utils/date';
 
 /**
@@ -47,7 +48,7 @@ export const PageFooter = ({ language, clinic, latinDigits = false }: { language
     <Text
       fixed
       style={language === 'ar' ? [s.footer, s.rtl] : s.footer}
-      render={({ pageNumber, totalPages }) => `${lead} · ${t('reports.footer.page_of', { page: numberText(pageNumber, language, latinDigits), total: numberText(totalPages, language, latinDigits) })}`}
+      render={({ pageNumber, totalPages }) => keepSpaceBeforeFi(`${lead} · ${t('reports.footer.page_of', { page: numberText(pageNumber, language, latinDigits), total: numberText(totalPages, language, latinDigits) })}`)}
     />
   );
 };
