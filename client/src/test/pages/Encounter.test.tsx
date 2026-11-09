@@ -805,7 +805,10 @@ describe('<Encounter>', () => {
     renderEncounter();
     await user.click(await screen.findByLabelText('Follow-up needed'));
     await user.click(within(screen.getByText('Follow-up').closest('section')!).getByRole('button', { name: 'Save Changes' }));
-    expect(await screen.findByText('Follow-up saved')).toBeInTheDocument();
+    // F-024: said beside the Save button (a status line), not as a toast in the corner that covers *Complete visit*
+    const saved = await screen.findByTestId('follow-up-saved');
+    expect(saved).toHaveTextContent('Follow-up saved');
+    expect(saved).toHaveAttribute('role', 'status');
   });
 
   it('sets the follow-up date with one click (014 S009-7)', async () => {

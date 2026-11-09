@@ -21,6 +21,8 @@ export interface FollowUpCardProps {
   canBook?: boolean;
   saving: boolean;
   dateError?: string;
+  /** todo-later F-024: said beside *Save* once the follow-up was saved (the page clears it) - a toast in the bottom corner covered *Complete visit* for several seconds. */
+  savedNote?: string | null;
 }
 
 const FOLLOW_UP_SHORTCUTS = [
@@ -34,7 +36,7 @@ const FOLLOW_UP_SHORTCUTS = [
  * 018 contracts/ui.md §6: the visit's follow-up, moved into *Summary*. State and saves stay with the page.
  * 021 (MVP v1.16 §9 rule 20): it stays editable and bookable after the visit is completed.
  */
-export function FollowUpCard({ value, onChange, disabled, onSave, onBook, canBook = !disabled, saving, dateError }: FollowUpCardProps) {
+export function FollowUpCard({ value, onChange, disabled, onSave, onBook, canBook = !disabled, saving, dateError, savedNote = null }: FollowUpCardProps) {
   const { t } = useTranslation();
   const bookable = canBook && value.follow_up_needed;
   return (
@@ -65,6 +67,11 @@ export function FollowUpCard({ value, onChange, disabled, onSave, onBook, canBoo
         {(!disabled || bookable) && (
           <div className="flex flex-wrap gap-ds-2">
             {!disabled && <Button size="sm" variant="secondary" isLoading={saving} onClick={onSave}>{t('common.save')}</Button>}
+            {savedNote && (
+              <span role="status" className="self-center text-sm font-medium text-success-text" data-testid="follow-up-saved">
+                {savedNote}
+              </span>
+            )}
             {bookable && (
               <Button size="sm" variant="secondary" isLoading={saving} onClick={onBook}>
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />

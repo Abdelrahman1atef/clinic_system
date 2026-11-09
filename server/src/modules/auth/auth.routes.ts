@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, redeemHandoff, choose, memberships, switchClinic } from './auth.controller';
+import { login, refresh, logout, forgotPassword, resetPassword, changePassword, tenantStatus, redeemHandoff, peekHandoff, choose, memberships, switchClinic } from './auth.controller';
 import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -51,6 +51,7 @@ router.post('/support-session/end', authenticate, supportSession.endOwn);
 router.post('/change-password', authenticate, validateChangePassword, validateRequest, changePassword);
 // 034 (§6 rule 27): the hand-over code is the credential, redeemed only from the address it was minted for (same-site
 // guard + X-Requested-With); counted against the sign-in bucket like a password.
+router.post('/handoff/peek', handoffLimit, requireSameSiteRequest, validateHandoff, validateRequest, peekHandoff);
 router.post('/handoff/redeem', handoffLimit, requireSameSiteRequest, validateHandoff, validateRequest, redeemHandoff);
 // 035 (§6 rules 29–30): the chooser's token is the credential (single use, 5 minutes, bound to the person) — JSON only,
 // same-site, under the sign-in bucket; switching and the list of clinics need the signed-in membership.

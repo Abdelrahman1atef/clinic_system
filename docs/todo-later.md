@@ -88,11 +88,11 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 - [ ] **F-020** — the sticky visit header takes about 240 px at laptop heights: collapse the intake / appointment rows
       when scrolling?
 - [ ] **F-026** — audit log descriptions are technical strings with ids: write readable descriptions?
-- [ ] Small UI items left open: F-009 (duplicate warning out of view), F-012 (booking
+- [x] Small UI items left open: F-009 (duplicate warning out of view), F-012 (booking
       patient search not as-you-type), F-014 (ISO date in the appointment dialog), F-016 (demo has no follow-ups),
       F-019 (perio exam type default), F-021 (console specialty checkboxes not labelled), F-022 (English note in the
       Arabic console), F-024 (toast over *Complete visit*), F-035 (invoice list
-      ignores `?status=`). Each is Lane 1 for Codex (`AGENTS.md` §0).
+      ignores `?status=`). Each is Lane 1 for Codex (`AGENTS.md` §0). *(F-009 sticky duplicate warning, F-016 follow-ups in the demo, F-021 pinned by a kit Checkbox test (the kit Checkbox wraps its input in the label), F-022 system sentences translated in the console, F-024 the follow-up status beside Save instead of a toast - all on `chore/small-batch`; F-012 `3c261bf7`, F-014 `890a0b2b`, F-019 `d12d4060`, F-035 `a14b69b5` were already on master; checked 2026-11-06)*
 - [ ] Browser checks the agent left to you: the security rows of `docs/walks/final-walk.md` §5 marked ⏭ (support
       session, suspended clinic, other tabs, sign out of all devices, lockout, Owner second factor, console step-up,
       renamed upload, realms, CSP/HSTS on the production-like stack, proof of work, rate limits), and the stories marked
@@ -463,8 +463,8 @@ Built on `056-treatment-sessions` (MVP v1.56), stacked on 054; merge on your wor
   `treatment_sessions`.
 - [ ] **Walk it**: set *Expected sessions* on an accepted plan → *Book session* → check in (no fee, chip *Session 1/3*) → *Open visit* →
   record a procedure of the plan → raise 3 → 4 with a reason; cancel one booked session and see the numbers close up.
-- [ ] **Known gap**: the calendar grid and the appointment lists do not show the *Session k of N* label yet (the Today board, the plan page
-  and the visit do); say if you want it there too.
+- [x] **Known gap**: the calendar grid and the appointment lists do not show the *Session k of N* label yet (the Today board, the plan page
+  and the visit do); say if you want it there too. *(done on `chore/small-batch`: the appointment list and calendar cards show the session label, and the calendar read carries `plan_session` in one batched lookup; checked 2026-11-06)*
 
 ## 054 follow-up policy (owner — the tester's scenario and your decisions of 2026-10-30)
 
@@ -639,8 +639,8 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   clinic, compare its roles' grant counts with a new one (console → clinic → Staff, or `SELECT r.slug, count(*) FROM
   roles r JOIN role_permissions rp ON rp.role_id = r.id WHERE r.organization_id = '<id>' GROUP BY r.slug` — a
   receptionist has about 20, an admin about 61); fix a short one under *Roles* by hand.
-- [ ] **Hand-over confirmation** (P3) — before redeeming a hand-over code, show the account and clinic and ask
-  *Continue*; never replace a different session silently. Adds one click to a cross-address sign-in.
+- [x] **Hand-over confirmation** (P3) — before redeeming a hand-over code, show the account and clinic and ask
+  *Continue*; never replace a different session silently. Adds one click to a cross-address sign-in. *(done on `chore/small-batch`: the page asks `POST /auth/handoff/peek` who the code signs in (nothing spent) and signs in only on Continue; "never replace a different session silently" is held because Continue is the only way a session opens; checked 2026-11-06)*
 - [ ] **Clinic addresses certificates** (P3) — before turning `TENANT_SUBDOMAINS` on: a wildcard certificate for
   `*.<APP_BASE_DOMAIN>` (DNS-01 with your DNS provider) so on-demand issuance is only for custom domains — Let's Encrypt
   allows 50 new certificates a week per registered domain.
@@ -652,11 +652,11 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   the overdue flag clears.
 - [ ] **A "system" actor in the clinic audit log** (P3, spec §17) — the daily job's changes need a person today (the
   Owner who added a domain; the confirming Owner and the scheduling operator for a deletion run).
-- [ ] Smaller items (P4): rate-limit `/api/public/tenant-host`; drop HSTS `includeSubDomains` on customers' apex
-  domains; refuse console writes to a deleted clinic and a future `--at` in production; sweep cached reports after a
-  deletion; edit notes on a data request; "Due today"; translated step names on the console's deletion card;
-  a clear message for a deleted clinic; Arabic names in Arabic e-mails; lead page labels; the public site's
-  "1 workflows"; a support session that survives a reload.
+- [ ] Smaller items (P4), cosmetic ones still open: edit notes on a data request; "Due today"; translated step names on the console's deletion card; Arabic names in Arabic e-mails;
+  lead page labels; the public site's "1 workflows"; a support session that survives a reload. Done 2026-11-06 on `chore/small-batch` (or already built): the rate limit on `/api/public/tenant-host`
+  (`router.use(publicReadLimit)`); no `includeSubDomains` on the custom-domain site (C3-13, `caddy-domains.test.ts`); the console refuses changes to a deleted clinic
+  (`refuseWritesToDeletedClinic`); production refuses a future `--at` in every tick CLI (`tick-time.ts`); a deletion sweeps the clinic's cached answers; the sign-in page says
+  "this clinic account has been deleted".
 
 ## 033 landing experience follow-ups (owner decisions)
 
@@ -722,10 +722,10 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 - [ ] Create personal Grafana accounts and set `GRAFANA_ALERT_EMAILS` before go-live.
 - [ ] Time the 60-second test once by hand in the Grafana screen and run the console's logging drill against a real
   deployment with the stack (the agent's 2026-10-18 drill measured the query through Grafana's API and the CLI drill).
-- [ ] Short one-off containers (`docker compose run --rm` jobs that exit within ~15 s) are not collected by Alloy —
-  consider a shorter discovery interval or keeping job containers a minute before removal if their lines matter.
-- [ ] Loki / Grafana lines with their own JSON `service` field (`cluster`, `http`) are labelled with it — consider
-  keeping the compose service name for non-application containers in `deploy/observability/alloy.alloy`.
+- [x] Short one-off containers (`docker compose run --rm` jobs that exit within ~15 s) are not collected by Alloy —
+  consider a shorter discovery interval or keeping job containers a minute before removal if their lines matter. *(done on `chore/small-batch`: Alloy discovers every 5 s, asserted by the observability-stack test; checked 2026-11-06)*
+- [x] Loki / Grafana lines with their own JSON `service` field (`cluster`, `http`) are labelled with it — consider
+  keeping the compose service name for non-application containers in `deploy/observability/alloy.alloy`. *(done on `chore/small-batch`: only the api and worker containers name their service in the line, asserted by the observability-stack test; checked 2026-11-06)*
 - [x] `message.dispatch.failed`'s `channel` field is `'unknown'` — the send job only carries the message id; fix *(done in `5f6b6532` (`channelOfMessage`, `message.queue.ts`); checked 2026-11-06)*
   needs a small repository read in `message.queue.ts`'s failed handler.
 - [x] `timedCall('s3', …)` logs a normal "not found" read (`open()` returning `null`) as `outcome: 'error'` — consider *(done in `5f6b6532` (`storage.ts`: a not-found read is an ok call); checked 2026-11-06)*

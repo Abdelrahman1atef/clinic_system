@@ -1,3 +1,4 @@
+import { systemReasonText } from '../utils/systemReason';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -253,7 +254,7 @@ export default function Tenant() {
                     {change.from_status ? <StatusBadge status={change.from_status} /> : <span className="text-text-faint">—</span>} →{' '}
                     <StatusBadge status={change.to_status} />
                   </TableCell>
-                  <TableCell>{change.reason}</TableCell>
+                  <TableCell>{systemReasonText(change.reason, change.admin !== null, t)}</TableCell>
                   <TableCell>{change.admin?.name ?? t('tenant.system')}</TableCell>
                 </TableRow>
               ))}

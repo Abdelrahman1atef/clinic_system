@@ -52,6 +52,30 @@ describe('<Tenant>', () => {
     audit.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 });
   });
 
+  // todo-later F-022 (final walk OPS-28): a status change the system made carries an English sentence from the server; the console shows it in the reader's language
+  it('shows the sentences the system wrote in the reader’s language, and an operator’s own reason as written', async () => {
+    history.mockResolvedValue([
+      { from_status: 'trialing', to_status: 'past_due', reason: 'Trial ended', admin: null, created_at: '2026-10-05T10:00:00Z' },
+      { from_status: 'active', to_status: 'past_due', reason: 'Subscription payment failed', admin: null, created_at: '2026-10-04T10:00:00Z' },
+      { from_status: 'past_due', to_status: 'suspended', reason: 'Trial ended', admin: { id: 'a', name: 'Olivia Owner' }, created_at: '2026-10-03T10:00:00Z' },
+      { from_status: null, to_status: 'active', reason: 'Imported by hand', admin: null, created_at: '2026-09-01T10:00:00Z' },
+    ]);
+    view();
+    expect(await screen.findByText('The trial ended')).toBeInTheDocument();
+    expect(screen.getByText('The subscription payment failed')).toBeInTheDocument();
+    expect(screen.getByText('Trial ended')).toBeInTheDocument(); // the operator's own reason keeps its words
+    expect(screen.getByText('Imported by hand')).toBeInTheDocument(); // a sentence nobody translated is shown as written
+  });
+
+  it('shows them in Arabic in the Arabic console', async () => {
+    await switchLanguage('ar');
+    history.mockResolvedValue([{ from_status: 'trialing', to_status: 'past_due', reason: 'Trial ended', admin: null, created_at: '2026-10-05T10:00:00Z' }]);
+    view();
+    expect(await screen.findByText('انتهت الفترة التجريبية')).toBeInTheDocument();
+    expect(screen.queryByText('Trial ended')).not.toBeInTheDocument();
+    await switchLanguage('en');
+  });
+
   it('shows the header with the status and the profile with its history', async () => {
     view();
     expect(await screen.findByRole('heading', { name: 'Al Noor Dental' })).toBeInTheDocument();

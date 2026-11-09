@@ -8,6 +8,7 @@ import redis from '../../src/config/redis';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, createUserWithRoles, bearer, sameSite, provisionRoles, type SeededContext } from '../setup/auth';
 import { LocalFileStorage, setStorage, storage } from '../../src/shared/storage';
+import { cacheKey } from '../../src/shared/cache';
 import { outbox } from '../../src/shared/mailer';
 import { bustStatus } from '../../src/shared/tenant-status';
 import { deletionOrder } from '../../src/shared/tenant-tables';
@@ -220,6 +221,9 @@ describe('execution', () => {
   });
 
   it('removes the clinic, keeps a tombstone and the staff anonymised, and leaves other clinics alone', async () => {
+    // cached answers of both clinics (a report and a dashboard figure): the deleted clinic's are swept, the other's stay
+    const cached = (orgId: string) => [cacheKey(orgId, 'report', 'revenue'), cacheKey(orgId, 'dashboard', 'x')];
+    for (const key of [...cached(a.organizationId), ...cached(otherOrgId)]) await redis.set(key, '1', 'EX', 600);
     const result = await deletionService.runDue(new Date());
     expect(result).toMatchObject({ completed: 1, failed: 0 });
     const done = await prisma.tenantDeletion.findFirstOrThrow({ where: { organization_id: a.organizationId, status: 'completed' } });
@@ -235,6 +239,8 @@ describe('execution', () => {
     expect(users.every((u) => u.license_number === null && u.specialty === null && u.mfa_enrolled_at === null && u.totp_last_step === null)).toBe(true);
     expect(await prisma.organizationStatusChange.count({ where: { organization_id: a.organizationId, to_status: 'deleted' } })).toBe(1);
     expect(await prisma.patient.count({ where: { organization_id: otherOrgId } })).toBe(1);
+    for (const key of cached(a.organizationId)) expect(await redis.exists(key)).toBe(0);
+    for (const key of cached(otherOrgId)) expect(await redis.exists(key)).toBe(1);
     // §25 L20 / FR-033: the run is in the kept audit log, on behalf of the confirming Owner and the scheduling operator.
     const started = await waitForAudit({ organization_id: a.organizationId, entity_type: 'tenant_deletion', description: { contains: 'started' } });
     expect(started).toMatchObject({ action: 'delete', user_id: a.userId, impersonator_id: adminId });

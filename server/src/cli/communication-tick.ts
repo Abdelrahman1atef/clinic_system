@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // Imported after dotenv so the shared Prisma client, Redis and env validation see the .env values.
+import { tickTime } from './tick-time';
 import prisma from '../config/db';
 import redis from '../config/redis';
 import { closeMessages } from '../modules/message/message.queue';
@@ -28,12 +29,13 @@ const argument = (name: string): string | undefined => {
 
 async function main() {
   const at = argument('--at');
-  const now = at ? new Date(at) : new Date();
-  if (Number.isNaN(now.getTime())) {
-    console.error(`--at must be an ISO date and time, e.g. 2026-10-09T10:00:00+03:00 (got "${at}")`);
+  const parsed = tickTime(at, '2026-10-09T10:00:00+03:00');
+  if ('error' in parsed) {
+    console.error(parsed.error);
     process.exitCode = 1;
     return;
   }
+  const { now } = parsed;
   const result = await runTick(now);
   console.log(JSON.stringify({ at: now.toISOString(), ...result }));
 }

@@ -44,6 +44,8 @@ export const APPOINTMENT_PRIORITIES: AppointmentPriority[] = ['normal', 'urgent'
 export const APPOINTMENT_SOURCES: AppointmentSource[] = ['walk_in', 'phone', 'online', 'referral'];
 
 export interface Appointment {
+  /** 056 (MVP v1.56) / todo-later 475: on the appointment read, the list and the calendar - this is a session of an open treatment plan (its place among the plan's sessions); absent for any other appointment. */
+  plan_session?: PlanSessionLabel | null;
   id: string;
   branch_id: string;
   patient_id: string;

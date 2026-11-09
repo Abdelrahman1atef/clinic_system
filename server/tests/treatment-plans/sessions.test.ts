@@ -154,6 +154,23 @@ describe('treatment sessions (056)', () => {
       expect(list.find((i) => i.id === apt.id)?.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 3 });
       expect((await send('get', ctx.receptionist.token, `appointments/${plain.id}`)).body.data.plan_session).toBeUndefined();
     });
+
+    it('todo-later 475: the calendar blocks carry the label too, in one lookup for the whole calendar; a block of no plan has none', async () => {
+      const patientId = await newPatient();
+      const planId = await plan(patientId);
+      await send('put', ctx.doctor.token, `treatment-plans/${planId}/sessions`, { expected_session_count: 3 });
+      const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
+      const plain = await createAppointment(ctx, { status: 'scheduled', startTime: nextStart() });
+      await send('put', ctx.receptionist.token, `appointments/${apt.id}`, { treatment_plan_id: planId, updated_at: apt.updated_at });
+      const day = new Date(apt.date).toISOString().slice(0, 10);
+      const res = await send('get', ctx.receptionist.token, `appointments/calendar?view=day&date=${day}`);
+      expect({ status: res.status, body: res.status === 200 ? 'ok' : res.body }).toEqual({ status: 200, body: 'ok' });
+      const calendar = res.body.data;
+      const blocks = calendar.groups.flatMap((g: { items: { id: string; plan_session?: unknown }[] }) => g.items) as { id: string; plan_session?: unknown }[];
+      expect(blocks.find((b) => b.id === apt.id)?.plan_session).toMatchObject({ plan_id: planId, number: 1, of: 3 });
+      const other = blocks.find((b) => b.id === plain.id);
+      if (other) expect(other.plan_session).toBeUndefined();
+    });
   });
 
   describe('a visit becomes a session', () => {

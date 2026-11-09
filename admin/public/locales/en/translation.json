@@ -376,6 +376,17 @@
     "reason": "Reason",
     "by": "By",
     "system": "System",
+    "system_reasons": {
+      "trial_ended": "The trial ended",
+      "trial_grace_ended": "The trial grace period ended",
+      "subscription_paid": "The subscription was paid",
+      "subscription_recovered": "A failed subscription payment was recovered",
+      "bank_transfer_started": "A bank-transfer subscription started",
+      "subscription_failed": "The subscription payment failed",
+      "subscription_grace_ended": "The grace period ended with the subscription unpaid",
+      "subscription_ended": "The subscription ended",
+      "subscription_upgraded": "The subscription was upgraded"
+    },
     "no_history": "No status changes recorded",
     "roles_column": "Roles",
     "locked": "Locked",

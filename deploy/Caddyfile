@@ -92,6 +92,10 @@ header @assets Cache-Control "public, max-age=31536000, immutable"
 # 030: the pre-paint theme script keeps a fixed name (index.html loads it before the bundle) — revalidate every load.
 @themeInit path /theme-init.js
 header @themeInit Cache-Control "no-cache"
+# 062: the Cairo font files keep fixed names (client/public/fonts/cairo/), so they cannot be `immutable`; a week of caching stops every PDF from
+# revalidating its two to four font files with a 304 (the PDF engine re-reads them for each document). Clinic app hosts only (this snippet).
+@cairoFonts path /fonts/cairo/*
+header @cairoFonts Cache-Control "public, max-age=604800"
 
 # /api/* and /health* -> the API container (the hosting monitor polls GET /health/ready through the public
 # address, same as any other API call). Active health checks use the LIVENESS endpoint GET /health (finish plan D1, audit

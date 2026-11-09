@@ -4,6 +4,7 @@ import { TimeRange } from '../TimeRange';
 import { CalendarDays } from 'lucide-react';
 import * as appointmentsApi from '../../api/appointments';
 import * as providersApi from '../../api/providers';
+import { planSessionText } from '../treatment-plans/sessionText';
 import type * as patientsApi from '../../api/patients';
 import type { Room } from '../../api/branches';
 import { isApiError } from '../../api/client';
@@ -167,7 +168,15 @@ export default function AppointmentList({ startDate, endDate, providers, rooms, 
                   <TableCell>{patientLabel(a)}</TableCell>
                   <TableCell>{providersApi.providerName(a.provider, i18n.language)}</TableCell>
                   <TableCell>{a.room?.name ?? t('appointments.no_room')}</TableCell>
-                  <TableCell>{t(`appointments.types.${a.type}`)}</TableCell>
+                  <TableCell>
+                    {t(`appointments.types.${a.type}`)}
+                    {/* todo-later 475: a session of an open treatment plan says which one; the server attaches it to the whole list in one read */}
+                    {planSessionText(a.plan_session, t) && (
+                      <Badge variant="info" className="ms-ds-2" title={a.plan_session?.plan_number} data-testid="plan-session">
+                        {planSessionText(a.plan_session, t)}
+                      </Badge>
+                    )}
+                  </TableCell>
                   <TableCell><Badge variant={STATUS_VARIANT[a.status]}>{t(`appointments.statuses.${a.status}`)}</Badge></TableCell>
                 </TableRow>
               ))

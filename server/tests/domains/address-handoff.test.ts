@@ -124,6 +124,33 @@ describe('the hand-over', () => {
     expect((await request(app).post('/api/v1/auth/handoff/redeem').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code: code2 })).status).toBe(401);
   });
 
+  // todo-later 652: the page never signs anyone in from a link alone - it asks who the code is for (a peek that spends nothing) and signs in on *Continue*
+  it('can be peeked without being spent: who it signs in, then the same code still redeems once', async () => {
+    const res = await request(app).post('/api/v1/auth/login').set('Origin', origin('bright')).send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const code = (res.body.data.handoff.url as string).split('#code=')[1];
+    const peek = () => request(app).post('/api/v1/auth/handoff/peek').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code });
+    for (let i = 0; i < 2; i += 1) {
+      const seen = await peek();
+      expect(seen.status).toBe(200);
+      expect(seen.body.data).toMatchObject({ email: ADMIN_EMAIL });
+      expect(typeof seen.body.data.name).toBe('string');
+      expect(seen.headers['set-cookie']).toBeUndefined(); // a peek opens no session
+      expect(seen.body.data.token).toBeUndefined();
+    }
+    const redeemed = await request(app).post('/api/v1/auth/handoff/redeem').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code });
+    expect(redeemed.status).toBe(200);
+    expect((await peek()).status).toBe(401); // spent
+  });
+
+  it('refuses a peek from the wrong address, from a script without the same-site header, and for a code that never existed', async () => {
+    const res = await request(app).post('/api/v1/auth/login').set('Origin', origin('bright')).send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const code = (res.body.data.handoff.url as string).split('#code=')[1];
+    expect((await request(app).post('/api/v1/auth/handoff/peek').set({ ...sameSite(), Origin: origin('bright') }).send({ code })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/handoff/peek').set({ Origin: origin('smile-dental') }).send({ code })).status).toBe(403);
+    expect((await request(app).post('/api/v1/auth/handoff/peek').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code: 'A'.repeat(43) })).status).toBe(401);
+    expect((await request(app).post('/api/v1/auth/handoff/peek').set({ ...sameSite(), Origin: origin('smile-dental') }).send({ code: 'short' })).status).toBe(400);
+  });
+
   it('refuses a refresh from another clinic’s address', async () => {
     const login = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     const cookie = sessionCookieOf(login);
