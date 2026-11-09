@@ -104,32 +104,35 @@ export default function AddPatient() {
 
   const duplicateWarning =
     duplicates.length > 0 ? (
-      <Alert variant="warning">
-        <p className="mb-ds-1 font-semibold">{t('add_patient.duplicate_warning')}</p>
-        <ul className="list-inside list-disc">
-          {duplicates.map((d) => (
-            <li key={d.id}>
-              <Link to={`/patients/${d.id}`} target="_blank" rel="noreferrer" className="underline">
-                {d.first_name} {d.last_name} — {d.patient_number}
-              </Link>{' '}
-              <span dir="ltr">({d.phone})</span>
-              {d.matched_on?.includes('national_id') && <Badge variant="danger" className="ms-ds-1">{t('add_patient.same_national_id')}</Badge>}
-              {/* 013 B008-3: an inactive or deceased match is easy to miss — say so. */}
-              {d.status !== 'active' && (
-                <Badge variant="warning" className="ms-ds-1">
-                  {t(`patients.status_${d.status}`)}
-                </Badge>
-              )}
-              {canBook && (
-                <Button variant="ghost" size="sm" className="ms-ds-2" onClick={() => book(d)}>
-                  <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-                  {t('add_patient.book_for_patient')}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Alert>
+      // todo-later F-009: the warning sticks to the top of the visible page, so it stays in view while the phone (further down the form) is typed
+      <div className="sticky top-ds-3 z-20 rounded-md shadow-sm" data-testid="duplicate-warning" aria-live="polite">
+        <Alert variant="warning">
+          <p className="mb-ds-1 font-semibold">{t('add_patient.duplicate_warning')}</p>
+          <ul className="list-inside list-disc">
+            {duplicates.map((d) => (
+              <li key={d.id}>
+                <Link to={`/patients/${d.id}`} target="_blank" rel="noreferrer" className="underline">
+                  {d.first_name} {d.last_name} — {d.patient_number}
+                </Link>{' '}
+                <span dir="ltr">({d.phone})</span>
+                {d.matched_on?.includes('national_id') && <Badge variant="danger" className="ms-ds-1">{t('add_patient.same_national_id')}</Badge>}
+                {/* 013 B008-3: an inactive or deceased match is easy to miss — say so. */}
+                {d.status !== 'active' && (
+                  <Badge variant="warning" className="ms-ds-1">
+                    {t(`patients.status_${d.status}`)}
+                  </Badge>
+                )}
+                {canBook && (
+                  <Button variant="ghost" size="sm" className="ms-ds-2" onClick={() => book(d)}>
+                    <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                    {t('add_patient.book_for_patient')}
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      </div>
     ) : null;
 
   return (

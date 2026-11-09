@@ -449,7 +449,8 @@ export const calendar = async (q: CalendarQuery, actor: Actor, scope: Scope) => 
     scope,
     actor
   );
-  const rows = (await repo.findInRange(filters)).map(serialize);
+  // todo-later 475: a block that is a session of an open plan carries `plan_session` too - one batched lookup for the whole calendar (no read per block)
+  const rows = await withPlanSession((await repo.findInRange(filters)).map(serialize), actor.organization_id);
   const groupBy = q.group_by ?? 'provider';
   const groups = new Map<string, CalendarGroup>();
   for (const row of rows) {

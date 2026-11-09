@@ -7,6 +7,7 @@ import { saveBlob } from '../../../utils/download';
 import { ApiError } from '../../../api/client';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
+import { localToday } from '../../../utils/date';
 
 vi.mock('../../../api/patient-imports');
 vi.mock('../../../utils/download', () => ({ saveBlob: vi.fn(), openBlobInTab: vi.fn(), jsonBlob: vi.fn() }));
@@ -58,7 +59,15 @@ describe('<PreviewTable> refused rows download', () => {
     vi.mocked(patientImportsApi.refusedRowsCsv).mockResolvedValue(blob);
     await openRefused();
     await userEvent.click(await screen.findByRole('button', { name: 'Download refused rows' }));
-    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(blob, 'patient-import-refused-imp1.csv'));
+    // 062 FR-050: the name carries the day, never the preview's id
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(blob, `patient-import-refused-${localToday()}.csv`));
+  });
+
+  it('offers the same rows as an Excel file (062 FR-041)', async () => {
+    vi.mocked(patientImportsApi.refusedRowsCsv).mockResolvedValue(new Blob(['row,reason\r\n1,"no phone"']));
+    await openRefused();
+    await userEvent.click(await screen.findByRole('button', { name: 'Download refused rows as Excel' }));
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.any(Blob), `patient-import-refused-${localToday()}.xlsx`));
   });
 
   it('shows an error toast with the reference when the download is refused', async () => {

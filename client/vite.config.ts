@@ -15,6 +15,9 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     // 026 (US6, R27, T062): scripts/check-bundle-size.mjs reads this to total the first download's gzip size.
     manifest: true,
+    // 062 (bundle size): everything the entry imports statically is one chunk. Left to its own heuristic the bundler split that same set into 70 small files whenever the lazy graph
+    // changed (the first download grew by 12 KB of gzip overhead without a line of new code); one `initial` group keeps it at three files whatever the lazy chunks do. Lazy routes stay lazy.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'initial', tags: ['$initial'] }] } } },
   },
   // 027: the shared kit is TypeScript source in a workspace package — let Vite transform it, never pre-bundle it.
   optimizeDeps: { exclude: ['@clinic/ui'] },

@@ -8,8 +8,11 @@ production readiness audit (no build) and prescriptions phase 2 is on hold (MVP 
 
 ## Read first, in this order
 
+00. **`docs/agents/current-plan.md`** — THE plan to continue from (owner 2026-11-09): one working copy, the main
+   project folder, no new worktrees; the next steps in order, who does each, and what waits on the owner.
 0. **`docs/agents/claude-queue.md`** — tasks Codex (or another agent) was blocked on and handed over (AGENTS.md §0a).
-   Take the *Open* entries in order at the start of every session; tick each with the commit that finished it.
+   It is the owner's review gate (2026-11-09): keep its status table current; take the open tasks in order; when one is
+   finished, move its entry with the commit to `docs/agents/claude-queue-done.md` and remove it from the queue.
 1. `docs/mvp-specification-v1.md` — **the authoritative product spec.** Everything you build must
    match it (entities, endpoints, state machines, business rules, permissions). Use the index below.
 2. `.specify/memory/constitution.md` — the nine non-negotiable principles + the Constitution Check
@@ -1067,7 +1070,6 @@ client/src/
   hooks/usePermissions.ts            # can(resource, action) from the login payload (UI only — the API enforces §20); canFully (scope), isApprover,
                                      # isProvider (013)
   hooks/{useUnsavedChangesGuard,useToothLabelMode}.ts   # 013: leave guard; the chart notation shared across views (localStorage dental.labelMode)
-  hooks/useScrollSpy.ts              # 018: top-most section in view (IntersectionObserver, first id without it) — no longer mounted, only its own test uses it
   context/AuthContext.tsx            # 026: nothing in browser storage — restored from the HttpOnly cookie by one silent refresh; logout revokes on the API; listens for auth:session-expired;
                                      # hydrates/resets the preferences store (014)
   context/sessionReturn.ts           # 014: last email in sessionStorage after a session expiry; returnPath (sign-in → the page you were on)

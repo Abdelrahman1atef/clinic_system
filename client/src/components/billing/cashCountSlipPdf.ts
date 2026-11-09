@@ -1,7 +1,5 @@
 import type { CashCount } from '../../api/cash-counts';
 import { recordReportEvent } from '../../api/report-events';
-import { localToday } from '../../utils/date';
-import { clockTime } from '../reports/format';
 import { loadOrganizationHeader, printPdf } from './reportHeaders';
 import type { Translate } from './status';
 
@@ -33,7 +31,7 @@ export const printCashCountSlip = ({ count, currency, employeeNumber, organizati
       organization: header,
       rtl,
       language,
-      printedAt: `${localToday()} ${formatTime(clockTime(new Date().toISOString()))}`,
+      printedAt: new Date().toISOString(),
       formatTime,
       t,
     });

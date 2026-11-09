@@ -161,7 +161,9 @@ describe('report CSV files (format=csv)', () => {
       expect(item('Crown')).toEqual(['Crown', '', '1', '300.00', '66.67']);
       expect(item('Filling')).toEqual(['Filling', '', '1', '100.00', '22.22']);
       expect(item('Night guard')).toEqual(['Night guard', '', '1', '50.00', '11.11']);
-      expect(rows.slice(-4)).toEqual([
+      // 062 FR-043: the services' subtotal (300 + 100 + 50) comes before the reconciling rows
+      expect(rows.slice(-5)).toEqual([
+        [msg('reports.rows.subtotal'), '', '', '450.00', ''],
         [msg('reports.rows.invoice_discounts'), '', '', '0.00', ''],
         [msg('reports.rows.vat'), '', '', '0.00', ''],
         // A negative amount is a number, never guarded as a formula.

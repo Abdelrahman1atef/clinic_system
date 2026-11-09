@@ -15,20 +15,26 @@ export const amount = (value: number | null | undefined): string => (value === n
 export const drugLine = (item: Pick<PrescriptionItem, 'generic_name' | 'strength' | 'form'>, t: TFunction): string =>
   [item.strength ? `${item.generic_name} ${item.strength}` : item.generic_name, t(`prescriptions.forms.${item.form}`)].join(' · ');
 
+/**
+ * The parts of a dose line, in reading order: "1 capsule", "three times a day", "5 days", "quantity: 15 capsules", and "when needed: ..." for a PRN line. The print sets each part
+ * as its own text (so a right-to-left run can never carry the first number to the far end), the screen joins them with " · ".
+ */
+export const doseParts = (
+  item: Pick<PrescriptionItem, 'dose' | 'dose_unit' | 'frequency' | 'duration_days' | 'quantity' | 'quantity_unit' | 'prn' | 'prn_reason'>,
+  t: TFunction,
+): string[] => [
+  `${amount(item.dose)} ${t(`prescriptions.units.${item.dose_unit}`)}`,
+  t(`prescriptions.frequencies.${item.frequency}`),
+  ...(item.frequency !== 'stat' && item.duration_days ? [t('prescriptions.item.days', { count: item.duration_days })] : []),
+  ...(item.quantity !== null && item.quantity_unit ? [`${t('prescriptions.item.quantity')}: ${amount(item.quantity)} ${t(`prescriptions.quantity_units.${item.quantity_unit}`)}`] : []),
+  ...(item.prn ? [t('prescriptions.item.when_needed', { reason: item.prn_reason ?? '' })] : []),
+];
+
 /** "1 capsule · three times a day · 5 days · 15 capsules" (PRN and single doses say so). */
 export const doseLine = (
   item: Pick<PrescriptionItem, 'dose' | 'dose_unit' | 'frequency' | 'duration_days' | 'quantity' | 'quantity_unit' | 'prn' | 'prn_reason'>,
   t: TFunction,
-): string => {
-  const parts = [
-    `${amount(item.dose)} ${t(`prescriptions.units.${item.dose_unit}`)}`,
-    t(`prescriptions.frequencies.${item.frequency}`),
-    ...(item.frequency !== 'stat' && item.duration_days ? [t('prescriptions.item.days', { count: item.duration_days })] : []),
-    ...(item.quantity !== null && item.quantity_unit ? [`${t('prescriptions.item.quantity')}: ${amount(item.quantity)} ${t(`prescriptions.quantity_units.${item.quantity_unit}`)}`] : []),
-  ];
-  const line = parts.join(' · ');
-  return item.prn ? `${line} · ${t('prescriptions.item.when_needed', { reason: item.prn_reason ?? '' })}` : line;
-};
+): string => doseParts(item, t).join(' · ');
 
 /** The directions in the print language, the other language when that one is empty. */
 export const directionsOf = (item: Pick<PrescriptionItem, 'instructions_en' | 'instructions_ar'>, language: PrintLanguage): string | null =>

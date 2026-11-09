@@ -14,25 +14,29 @@ import { adminUser } from '../../mocks/api';
  * fail to resolve/run until then.
  */
 const makeCode = vi.fn();
+const addData = vi.fn();
 vi.mock('qrcode-generator', () => ({
   default: (typeNumber: number, errorCorrection: string) => {
     makeCode(typeNumber, errorCorrection);
     return {
-      addData: vi.fn(),
+      addData,
       make: vi.fn(),
       createSvgTag: vi.fn(() => '<svg data-testid="qr-svg"></svg>'),
     };
   },
 }));
 
+// 062 FR-044 / User Story 4: a full 32-tooth exam (40 digits a tooth) - the old test used 16 digits and could not catch the overflow of a fixed version 4
+const FULL_EXAM = '12'.repeat(32 * 20);
 vi.mock('../../../api/exchange', () => ({
-  exportPerioQr: vi.fn().mockResolvedValue({ payload: '0102030405060708' }),
+  exportPerioQr: vi.fn().mockResolvedValue({ payload: '12'.repeat(32 * 20) }),
 }));
 
 describe('<QrExportModal> (FR-090: QR code of anonymised perio readings)', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     makeCode.mockClear();
+    addData.mockClear();
   });
 
   it('fetches the anonymised QR payload and renders it with qrcode-generator at error-correction level M', async () => {
@@ -43,6 +47,18 @@ describe('<QrExportModal> (FR-090: QR code of anonymised perio readings)', () =>
 
     await waitFor(() => expect(exchangeApi.exportPerioQr).toHaveBeenCalledWith('exam-1'));
     await waitFor(() => expect(makeCode).toHaveBeenCalledWith(expect.any(Number), 'M'));
+  });
+
+  it('a full 32-tooth exam is split into four numbered numeric codes, the version chosen by the encoder (0 = automatic)', async () => {
+    const { QrExportModal } = await import('../../../components/exchange/QrExportModal');
+    renderPage(<QrExportModal perioExamId="exam-1" onClose={() => {}} />, { user: adminUser });
+
+    await waitFor(() => expect(makeCode).toHaveBeenCalledTimes(4));
+    expect(makeCode).toHaveBeenCalledWith(0, 'M');
+    expect(addData.mock.calls.map(([text]) => String(text).slice(0, 4))).toEqual(['0104', '0204', '0304', '0404']);
+    expect(addData.mock.calls.every(([, mode]) => mode === 'Numeric')).toBe(true);
+    expect(addData.mock.calls.map(([text]) => String(text).slice(4)).join('')).toBe(FULL_EXAM);
+    expect(await screen.findByText('Code 1 of 4')).toBeInTheDocument();
   });
 
   it('renders inside a dialog that can be closed', async () => {

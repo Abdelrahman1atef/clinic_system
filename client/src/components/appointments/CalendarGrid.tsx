@@ -6,6 +6,7 @@ import type { Appointment, AppointmentStatus, CalendarData, Interval } from '../
 import { providerName } from '../../api/providers';
 import { TimeRange } from '../TimeRange';
 import { namePair } from '../../utils/names';
+import { planSessionText } from '../treatment-plans/sessionText';
 
 export const STATUS_VARIANT: Record<AppointmentStatus, BadgeVariant> = {
   scheduled: 'info',
@@ -137,7 +138,7 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
   };
 
   const cellLabel = (a: Appointment) =>
-    `${fmt(a.start_time)}–${fmt(a.end_time)} · ${i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`} · ${t(`appointments.statuses.${a.status}`)}`;
+    `${fmt(a.start_time)}–${fmt(a.end_time)} · ${i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`} · ${t(`appointments.statuses.${a.status}`)}${planSessionText(a.plan_session, t) ? ` · ${planSessionText(a.plan_session, t)}` : ''}`;
 
   if (columns.length === 0) {
     const holiday = holidayOf(data.from);
@@ -245,6 +246,12 @@ export function CalendarGrid({ data, startMinutes, endMinutes, step = 30, onSele
                       {i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`}
                     </span>
                     {data.view === 'week' && <span className="truncate text-[11px] opacity-80">{providerName(a.provider, i18n.language)}</span>}
+                    {/* todo-later 475: *Session 2 of 3 planned* on a card of an open plan - only where the card has the height for another line - three lines of text fit from 60 px in the day view, four from 76 px in the week view (every card's title and label carry it too) */}
+                    {height >= (data.view === 'week' ? 76 : 60) && planSessionText(a.plan_session, t) && (
+                      <span className="truncate text-[11px] opacity-80" data-testid="plan-session">
+                        {planSessionText(a.plan_session, t)}
+                      </span>
+                    )}
                     {a.patient.no_show_flag && <span className="text-[11px] font-bold">{t('appointments.no_show_warning')}</span>}
                   </span>
                 </Button>

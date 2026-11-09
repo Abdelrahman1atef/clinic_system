@@ -53,7 +53,7 @@ const baseline = (): CashCount =>
   });
 
 const tt = (key: string) => t(key);
-const base = { currency: 'SAR', printedAt: '2026-11-02 18:02', t: tt };
+const base = { currency: 'SAR', printedAt: '2026-11-02T18:02:00', t: tt };
 
 /** v1.63.13 (MVP §12 rule 47, *Hand-over slip*): the slip printed from a count. */
 describe('cash count hand-over slip', () => {
@@ -89,7 +89,7 @@ describe('cash count hand-over slip', () => {
     await switchLanguage('en');
     const lines = cashCountSlipLines({ count: count(), employeeNumber: 'R-07', language: 'en', ...base });
     expect(lines.header.map((l) => [l.label, l.value])).toEqual(expect.arrayContaining([
-      ['Collected by', 'Rana Desk'], ['Employee number', 'R-07'], ['Branch', 'Main'], ['Counted by', 'Admin User'], ['Printed at', '2026-11-02 18:02'],
+      ['Collected by', 'Rana Desk'], ['Employee number', 'R-07'], ['Branch', 'Main'], ['Counted by', 'Admin User'], ['Printed at', '2 November 2026 18:02'],
     ]));
     expect(cashCountSlipLines({ count: count(), language: 'en', ...base }).header.some((l) => l.label === 'Employee number')).toBe(false);
   });

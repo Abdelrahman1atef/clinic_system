@@ -57,7 +57,8 @@ describe('DetailedReport', () => {
   it('prints the diagnoses and the procedures with codes, certainty, teeth in the print notation, surfaces, kind, status and the plan flag', () => {
     const body = printed(render(detailedReport()));
     expect(body).toContain('K02.1');
-    expect(body).toContain('Dental caries into dentine / تسوس في العاج');
+    // 062 FR-072: the space before "في" is written twice (it is drawn once)
+    expect(body).toContain('Dental caries into dentine / تسوس  في العاج');
     expect(body).toContain('Confirmed / مؤكد');
     expect(body).toContain('Composite filling');
     expect(body).toContain('M, O');
@@ -123,7 +124,7 @@ describe('DetailedReport', () => {
   it('lists every other attachment, and an embeddable one that was not ticked or not readable, by name and date only', () => {
     const body = printed(render(detailedReport(), [image('a1')]));
     expect(body).toContain('Attachments not embedded / مرفقات غير مضمّنة');
-    expect(body).toMatch(/Lab result · \d{2}\/\d{2}\/\d{4}/);
+    expect(body).toMatch(/Lab result · \d{1,2} \w+ \d{4}/);
     expect(body).toContain('photo.png ·');
     // the embedded one is not repeated in the list
     expect(body.match(/Bitewing/g)).toHaveLength(1);

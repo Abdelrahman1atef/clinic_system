@@ -45,6 +45,18 @@ export const handoffFor = async (user: { id: string; organization_id: string }, 
   return { handoff: { url: `${target}/auth/handoff#code=${code}`, expires_in: HANDOFF_TTL_SECONDS } };
 };
 
+/**
+ * Reads a code without spending it (todo-later 652): the address it was minted for may look who it signs in before the person confirms with *Continue* - the page
+ * never signs anyone in from a link alone, so a link someone else made (a code for THEIR account) cannot sign a visitor into it unasked. A code from another address,
+ * spent or expired is the same one answer as for redeeming; nothing is consumed and nothing changes.
+ */
+export const peekHandoff = async (code: string, origin: string | null | undefined): Promise<string> => {
+  const raw = await redis.get(keyOf(code));
+  const stored = raw ? (JSON.parse(raw) as { user_id: string; origin: string }) : null;
+  if (!stored || originOf(origin) !== stored.origin) throw new AppError(401, 'errors.handoff_invalid', { code: 'handoff_invalid' });
+  return stored.user_id;
+};
+
 /** Consumes a code on the address it was minted for; anything else (spent, expired, other address) is one answer. */
 export const consumeHandoff = async (code: string, origin: string | null | undefined): Promise<string> => {
   const raw = await redis.getdel(keyOf(code));

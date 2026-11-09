@@ -1063,6 +1063,7 @@
     "invalid_link": "This reset link is invalid. Request a new one from the sign-in page.",
     "session_expired": "Your session expired, please sign in again.",
     "signed_out_idle": "You were signed out after an hour without activity. Please sign in again.",
+    "organization_deleted": "This clinic account has been deleted, so there is nothing to sign in to. Contact the clinic or the service provider if you did not expect this.",
     "signed_out_hours": "You were signed out after 12 hours, as every working day does. Please sign in again.",
     "request_new_link": "Request a new link",
     "change_password": "Change password",
@@ -2700,6 +2701,7 @@
       "refused": "Refused"
     },
     "download_refused": "Download refused rows",
+    "download_refused_xlsx": "Download refused rows as Excel",
     "include_row": "Import anyway",
     "no_rows": "No rows in this group",
     "column_row": "Row",
@@ -3662,7 +3664,18 @@
     }
   },
   "reports": {
+    "footer": {
+      "page_of": "Page {{page}} of {{total}}",
+      "printed_on": "Printed on {{when}}",
+      "printed_by": "by {{name}}"
+    },
     "tooth_notation": "Tooth numbering: {{notation}}",
+    "document": {
+      "exam_date": "Exam date: {{date}}",
+      "visit_date": "Visit date: {{date}}",
+      "doctor": "Doctor: {{name}}",
+      "unit_mm": "{{value}} mm"
+    },
     "menu": {
       "label": "Print / Save",
       "print": "Print",
@@ -3677,7 +3690,10 @@
       "conditions": "Conditions",
       "existing_work": "Existing work",
       "planned_work": "Planned work",
-      "findings": "Findings"
+      "findings": "Findings",
+      "teeth": "Teeth",
+      "col_tooth": "Tooth number",
+      "col_condition": "Condition"
     },
     "perio": {
       "title": "Periodontal exam report",
@@ -3685,7 +3701,10 @@
       "summary": "Summary",
       "staging": "Staging and grading",
       "recall": "Recall",
-      "comparison": "Comparison"
+      "comparison": "Comparison",
+      "col_tooth": "Tooth number",
+      "col_probing": "Probing depth (mm)",
+      "col_attachment": "Attachment loss (mm)"
     },
     "visit": {
       "title": "Visit summary report",
@@ -3766,6 +3785,9 @@
       "table_heading_none": "Table {{n}} — Not linked to a doctor",
       "table_total": "Total of table {{n}}",
       "period_between": "Period: {{from}} to {{to}}",
+      "as_of": "As of {{date}}",
+      "scope_all": "All providers",
+      "scope_summary": "Your own work only",
       "period_from": "Period: from {{from}}",
       "period_to": "Period: up to {{to}}",
       "refund": "Refund",
@@ -3832,7 +3854,9 @@
     },
     "csv": {
       "download": "Download CSV",
-      "download_named": "Download {{table}} as CSV"
+      "download_named": "Download {{table}} as CSV",
+      "download_xlsx": "Download Excel",
+      "download_xlsx_named": "Download {{table}} as Excel"
     },
     "print": {
       "button": "Print",
@@ -4069,8 +4093,50 @@
       "pseudonymised_note": "Names, numbers and contact details are removed and every date is moved by the same number of days. Gender, birth year and the clinical content remain, so this is pseudonymised data, not anonymous data.",
       "download": "Download"
     },
+    "columns": {
+      "patient_number": "File number",
+      "patient_token": "Patient (pseudonym)",
+      "birth_year": "Birth year",
+      "gender": "Gender",
+      "entry": "Entry",
+      "tooth_fdi": "Tooth (FDI)",
+      "tooth_universal": "Tooth (Universal)",
+      "condition": "Condition",
+      "name": "Name",
+      "kind": "Procedure",
+      "severity": "Severity",
+      "surfaces": "Surfaces",
+      "status": "Status",
+      "diagnosed_at": "Diagnosed on",
+      "performed_at": "Performed on",
+      "month": "Month",
+      "exam_type": "Exam type",
+      "exam_date": "Exam date",
+      "site": "Site",
+      "mobility": "Mobility",
+      "probing_depth": "Probing depth (mm)",
+      "recession": "Recession (mm)",
+      "bleeding": "Bleeding",
+      "bop_pct": "Bleeding on probing (%)",
+      "mean_pd": "Mean probing depth (mm)",
+      "mean_cal": "Mean attachment loss (mm)",
+      "sites_ge4": "Sites of 4 mm or more",
+      "sites_ge6": "Sites of 6 mm or more",
+      "mobile_teeth": "Mobile teeth",
+      "furcation_teeth": "Teeth with furcation involvement",
+      "measured_teeth": "Teeth measured",
+      "measured_sites": "Sites measured",
+      "plaque_pct": "Plaque (%)",
+      "mean_pi": "Mean plaque index",
+      "mean_gi": "Mean gingival index",
+      "mean_mpi": "Mean modified plaque index",
+      "mean_mbi": "Mean modified bleeding index",
+      "recession_sites": "Sites with recession"
+    },
     "qr": {
-      "title": "QR code export"
+      "title": "QR code export",
+      "part": "Code {{n}} of {{total}}",
+      "hint": "Scan every code, in order. Each code starts with its number and the total (two digits each), then the readings."
     },
     "import": {
       "trigger": "Import",
@@ -5730,6 +5796,8 @@
     "export": {
       "button": "Export",
       "button_named": "Export {{name}}",
+      "button_xlsx": "Excel",
+      "button_xlsx_named": "Export {{name}} as Excel",
       "marketing_only": "Only patients who agreed to marketing",
       "done_one": "Exported {{count}} patient",
       "done_other": "Exported {{count}} patients",
@@ -6300,6 +6368,10 @@
   "handoff": {
     "title": "Signing you in",
     "signing_in": "Taking you to your clinic…",
+    "checking": "Checking the sign-in link…",
+    "confirm": "You are about to sign in to this clinic as {{name}} ({{email}}).",
+    "continue": "Continue",
+    "not_you": "Not you? Back to sign-in",
     "invalid": "This sign-in link has expired or was already used. Please sign in again."
   },
   "address": {

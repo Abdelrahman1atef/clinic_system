@@ -2,6 +2,7 @@ import type { ReportLine } from './builders';
 import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { formatMoney } from '../utils/money';
 import { dateLocale } from '../utils/date';
+import { ident, localDigits, verbatim } from './digits';
 
 type Translate = (key: string) => string;
 
@@ -31,10 +32,10 @@ export const sellerLines = (seller: EInvoiceSeller | null | undefined, issuedAt:
   const lines: ReportLine[] = [];
   if (seller) {
     lines.push({ label: t('reports.einvoice.seller_name'), value: seller.name_en ? `${seller.name} / ${seller.name_en}` : seller.name });
-    if (seller.vat_number) lines.push({ label: t('reports.einvoice.seller_vat'), value: seller.vat_number });
+    if (seller.vat_number) lines.push({ label: t('reports.einvoice.seller_vat'), value: ident(seller.vat_number, language === 'ar') });
     const address = addressText(seller.address, language);
-    if (address) lines.push({ label: t('reports.einvoice.seller_address'), value: address });
-    if (seller.cr_number) lines.push({ label: t('reports.einvoice.seller_cr'), value: seller.cr_number });
+    if (address) lines.push({ label: t('reports.einvoice.seller_address'), value: verbatim(address, language === 'ar') });
+    if (seller.cr_number) lines.push({ label: t('reports.einvoice.seller_cr'), value: ident(seller.cr_number, language === 'ar') });
   }
   if (issuedAt) lines.push({ label: t('reports.einvoice.issued_at'), value: issueTimeText(issuedAt, language) });
   return lines;
@@ -60,6 +61,6 @@ export const phase1RateRows = (totalInclVat: string, vat: string, rate: string, 
 /** The VAT-by-rate lines of a print (Annex 2: taxable amount and tax amount per rate), as report lines. */
 export const rateLines = (rows: VatRateRow[], currency: string, language: string, t: (key: string, options?: Record<string, unknown>) => string): ReportLine[] =>
   rows.map((row) => ({
-    label: t('reports.einvoice.rate_row', { rate: row.rate }),
+    label: t('reports.einvoice.rate_row', { rate: localDigits(row.rate, language === 'ar') }),
     value: `${t('reports.einvoice.taxable_amount')} ${formatMoney(row.taxable, currency, language)} / ${t('reports.einvoice.vat_amount')} ${formatMoney(row.vat, currency, language)}${row.exemption ? ` (${row.exemption})` : ''}`,
   }));

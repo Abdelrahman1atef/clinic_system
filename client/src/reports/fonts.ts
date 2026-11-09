@@ -28,7 +28,8 @@ export const registerReportFonts = () => {
 
 /**
  * 062 A8 / FR-070 — react-pdf parses each registered font once and keeps it; the glyph-to-text map of a finished document leaks into the next document built with
- * that same parsed font, so the same Arabic page lost different letters from its text (copy, search, screen readers) depending on what was printed before it.
+ * that same parsed font, so the same Arabic page lost different letters depending on what was printed before it: from the PDF text (copy, search, screen readers) and, in some documents, from the printed page itself (the first letter of a word).
+ * `resetReportFonts` reaches into react-pdf's internals (fontFamilies → sources → data / loadResultPromise); `test/reports/resetReportFonts.test.ts` fails if an upgrade renames them, so the bug cannot come back silently.
  * Dropping the parsed font makes the next document load it again (a cached same-origin file), so every document starts from the same state. Only
  * `renderPdfBlob` calls this, and only while no other build is running (builds are queued there): clearing a font another build is reading would be a new bug.
  */

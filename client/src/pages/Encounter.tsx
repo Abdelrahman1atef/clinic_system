@@ -55,11 +55,12 @@ import { EncounterDocumentsCard } from '../components/documents/EncounterDocumen
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
 import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
-import { printLabelMode, toothLabelOf } from '../components/dental/teeth';
+import { printLabelMode } from '../components/dental/teeth';
+import { useCurrency } from '../hooks/useCurrency';
 import { dateLocale } from '../utils/date';
 import { exportErrorMessage } from '../utils/exportError';
 import { ReportMenu } from '../components/reports/ReportMenu';
-import type { VisitReportSource } from '../reports/builders';
+import type { VisitReportInput } from '../reports/builders';
 import UnsavedChangesPrompt from '../components/UnsavedChangesPrompt';
 import { DocumentsRefreshProvider } from '../components/documents/DocumentsRefresh';
 import { ACCEPT } from '../components/documents/documents';
@@ -131,6 +132,7 @@ export default function Encounter() {
     setSearchParams(next, { replace: true });
   };
   const { t, i18n } = useTranslation();
+  const { currency } = useCurrency();
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const { user } = useAuth();
@@ -161,6 +163,13 @@ export default function Encounter() {
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState({ chief_complaint: '', clinical_notes: '', examination_notes: '' });
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
+  // F-024: *Follow-up saved* is said beside the Save button for a few seconds, not as a toast over *Complete visit*
+  const [followUpSaved, setFollowUpSaved] = useState(false);
+  useEffect(() => {
+    if (!followUpSaved) return undefined;
+    const timer = setTimeout(() => setFollowUpSaved(false), 4000);
+    return () => clearTimeout(timer);
+  }, [followUpSaved]);
   const [busy, setBusy] = useState(false);
   // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
   const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
@@ -535,7 +544,7 @@ export default function Encounter() {
     try {
       const updated = await saveFollowUpRequest();
       setEncounter(updated);
-      toast.show({ variant: 'success', message: t('encounter.follow_up_saved') });
+      setFollowUpSaved(true);
     } catch (err) {
       form.setFromError(err);
     } finally {
@@ -826,27 +835,23 @@ export default function Encounter() {
     </div>
   ) : null;
 
-  // 021 US13 (T123): the visit report — patient header + sections the viewer may read (FR-085).
-  const visitReportSource: VisitReportSource = {
+  // 021 US13 (T123): the visit report — patient header + sections the viewer may read (FR-085). 062 FR-022: the source is built by `visitReportSourceOf` (reports/builders, shared with
+  // the export harness) when the PDF is asked for; the page hands over its data and the lines that need its own helpers.
+  const visitReportInput: VisitReportInput = {
     patient: encounter.patient,
-    complaint: encounter.chief_complaint ?? undefined,
+    complaint: encounter.chief_complaint,
     intake: intake ? [{ label: t('reports.visit.intake'), value: intakeSummaryLine(intake, t) }] : [],
-    // Audit CLN-06 / C4-08: a record that leaves the app says which tooth - in the print notation (Palmer prints as FDI), named under the patient line.
-    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
-    findings: encounter.diagnoses.map((d) => ({
-      label: d.tooth_numbers.length > 0 ? `${d.name} (${d.tooth_numbers.map((n) => toothLabelOf(n, printLabelMode(labelMode))).join(', ')})` : d.name,
-      value: t(`encounter.findings.kind.${d.kind}`),
-    })),
+    diagnoses: encounter.diagnoses,
     procedures: activeProcedures.map((p) => {
       const teeth = procedureTeethOf(p, printLabelMode(labelMode));
-      return { label: teeth ? `${p.name} (${teeth})` : p.name, value: `${p.total_price}` };
+      return { label: teeth ? `${p.name} (${teeth})` : p.name, total_price: `${p.total_price}` };
     }),
     plan: plans.map((p) => ({ label: p.title, value: t(`treatment_plan.status.${p.status}`) })),
-    followUp: followUp.follow_up_needed
-      ? [{ label: t('reports.visit.follow_up'), value: followUp.follow_up_date || t('encounter.summary.none') }]
-      : [],
-    // 053 (MVP v1.51 §9 rule 21): the visit summary lists its issued prescriptions.
+    followUp: { needed: followUp.follow_up_needed, date: followUp.follow_up_date?.slice(0, 10) },
     prescriptions: issuedPrescriptions.flatMap((p) => p.items.map((item) => ({ label: `${p.number ?? ''} · ${drugLine(item, t)}`, value: doseLine(item, t) }))),
+    // a date-only column arrives as UTC midnight: the calendar day is its first ten characters
+    encounterDate: encounter.encounter_date.slice(0, 10),
+    provider: encounter.provider,
   };
   const visitReportMenu = (
     <ReportMenu
@@ -857,8 +862,8 @@ export default function Encounter() {
       fileName={`visit-${encounter.encounter_number}.pdf`}
       buildPdfBlob={async () => {
         // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
-        const { buildVisitReportBlob } = await import('../reports/VisitReport');
-        return buildVisitReportBlob({ source: visitReportSource, can, rtl: i18n.language === 'ar', t });
+        const [{ buildVisitReportBlob }, { visitReportSourceOf }] = await Promise.all([import('../reports/VisitReport'), import('../reports/builders')]);
+        return buildVisitReportBlob({ source: visitReportSourceOf(visitReportInput, labelMode, currency, t, i18n.language), can, rtl: i18n.language === 'ar', t });
       }}
     />
   );
@@ -1374,6 +1379,7 @@ export default function Encounter() {
                   canBook={canBookFollowUp}
                   saving={busy}
                   dateError={form.fieldErrors.follow_up_date}
+                  savedNote={followUpSaved && !followUpDirty ? t('encounter.follow_up_saved') : null}
                 />
               }
               canComplete={isOpen && isProvider}

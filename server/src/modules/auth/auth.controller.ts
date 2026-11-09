@@ -87,6 +87,9 @@ export const verifyFactor = async (req: Request, res: Response) => {
   return successResponse(res, stripRefreshToken(session), 'messages.login_success');
 };
 
+/** `POST /auth/handoff/peek` (todo-later 652): who the hand-over code signs in here, without spending it. */
+export const peekHandoff = async (req: Request, res: Response) => successResponse(res, await authService.describeHandoff(String(req.body.code), requestOrigin(req)));
+
 /** `POST /auth/handoff/redeem` (034, §6 rule 27): the hand-over code opens the session on this address. */
 export const redeemHandoff = async (req: Request, res: Response) => {
   const session = await authService.redeemHandoff(String(req.body.code), { ...sessionContext(req), ip_address: clientIp(req), origin: requestOrigin(req) }, requestMeta(req));

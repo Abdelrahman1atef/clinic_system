@@ -1,8 +1,10 @@
 import type { TFunction } from 'i18next';
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Document, Image, Page, StyleSheet, View } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import type { Letterhead } from '../api/visit-documents';
-import { ageParts, dateLocale, formatDay } from '../utils/date';
+import { ageParts, formatLongAny } from '../utils/date';
 import { styles as base } from './ReportDocument';
+import { PageFooter } from './PageFooter';
 
 /**
  * v1.63.14 (MVP §29 VD9): the parts the three visit-document prints share - the letterhead, the centred title, a labelled box, wording paragraphs, a table, the page
@@ -75,8 +77,7 @@ export const startsArabic = (text: string): boolean => {
 };
 
 /** A date: a plain `YYYY-MM-DD` day as a calendar day, an instant in the device's zone - both in the interface language's locale. */
-export const dateText = (value: string, language: string): string =>
-  value.length === 10 ? formatDay(value, language) : new Date(value).toLocaleDateString(dateLocale(language), { day: '2-digit', month: '2-digit', year: 'numeric' });
+export const dateText = (value: string, language: string): string => formatLongAny(value, language);
 
 /** The clinic's calendar day of an instant, as the report prints and measures the age on. */
 export const dayOf = (iso: string): string => {
@@ -240,7 +241,7 @@ export interface PageMarks {
 }
 
 /** The page shell of the three prints: a light page, the marks on every page, the content. Never carries a code or a QR (decision of 2026-11-06). */
-export const VisitDocumentPage = ({ size, marks = {}, children }: { size: 'A4' | 'A5'; marks?: PageMarks; children: React.ReactNode }) => (
+export const VisitDocumentPage = ({ size, marks = {}, language, children }: { size: 'A4' | 'A5'; marks?: PageMarks; language: string; children: React.ReactNode }) => (
   <Document>
     <Page size={size} style={size === 'A5' ? base.pageA5 : base.page}>
       {marks.cancelled && (
@@ -256,6 +257,7 @@ export const VisitDocumentPage = ({ size, marks = {}, children }: { size: 'A4' |
         </View>
       )}
       {children}
+      <PageFooter language={language} />
     </Page>
   </Document>
 );

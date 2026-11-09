@@ -1,10 +1,11 @@
 import type { TFunction } from 'i18next';
-import { Image, StyleSheet, Text, View } from '@react-pdf/renderer';
+import { Image, StyleSheet, View } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import type { DetailedReport as DetailedReportData, DetailedReportAttachment } from '../api/visit-documents';
 import { amount } from '../components/prescriptions/labels';
 import { INTAKE_FIELD_NAMES, formatIntakeNumber, pressureText, valueWithUnit, type IntakeFieldName } from '../components/intake/intake';
 import { toothLabelOf, type LabelMode } from '../components/dental/teeth';
-import { dateLocale, formatDay } from '../utils/date';
+import { dateLocale, formatLongDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import { styles as base } from './ReportDocument';
 import {
@@ -107,7 +108,7 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
 
   const visit: Row[] = [
     { label: pair('visitDocumentReports.visit_number'), value: encounter.encounter_number },
-    { label: pair('visitDocumentReports.visit_date'), value: formatDay(day, language) },
+    { label: pair('visitDocumentReports.visit_date'), value: formatLongDay(day, language) },
     ...(encounter.start_time ? [{ label: pair('visitDocumentReports.visit_time'), value: [encounter.start_time, encounter.end_time].filter(Boolean).map((at) => clock(at as string, language)).join(' - ') }] : []),
     ...(report.doctor ? [{ label: pair('visitDocumentReports.doctor'), value: bothNames(report.doctor.name, report.doctor.name_ar) }] : []),
   ];
@@ -130,7 +131,7 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
   const intake = report.intake ? intakeRows(report.intake, tEn, tAr) : [];
   const followUp = report.follow_up;
   const followUpRows: Row[] = [
-    ...(followUp.date ? [{ label: pair('visitDocumentReports.follow_up_date'), value: formatDay(followUp.date.slice(0, 10), language) }] : []),
+    ...(followUp.date ? [{ label: pair('visitDocumentReports.follow_up_date'), value: formatLongDay(followUp.date.slice(0, 10), language) }] : []),
     ...(followUp.notes && followUp.notes.trim() !== '' ? [{ label: pair('visitDocumentReports.follow_up_notes'), value: followUp.notes }] : []),
   ];
 
@@ -140,7 +141,7 @@ export const DetailedReport = ({ report, logo, images, tEn, tAr, language, tooth
   const showsTeeth = report.diagnoses.some((d) => d.tooth_numbers.length > 0) || report.procedures.some((p) => p.tooth_number !== null) || embedded.some((e) => e.attachment.tooth_numbers.length > 0);
 
   return (
-    <VisitDocumentPage size="A4">
+    <VisitDocumentPage size="A4" language={language}>
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
       <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_detailed')} />
       {patient && (

@@ -1,4 +1,10 @@
-import { Document, Page, View, Text, Image, StyleSheet, Svg, Path } from '@react-pdf/renderer';
+import { TicketFooter } from './PageFooter';
+import { getPrintContext } from './printContext';
+import { localDigits } from './digits';
+import { formatLongDay } from '../utils/date';
+import { formatTime } from '../utils/formatTime';
+import { Document, Page, View, Image, StyleSheet, Svg, Path } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { renderPdfBlob } from './pdf';
 import type { QrPath } from './qr';
@@ -99,7 +105,7 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   const companyOf = (c: { name: string; name_ar: string | null }) => personName(c, language);
 
   const visit: TicketLine[] = [];
-  if (ticket.visit.ticket_number !== null && ticket.visit.ticket_number !== undefined) visit.push({ label: t('reports.ticket.ticket_number'), value: String(ticket.visit.ticket_number) });
+  if (ticket.visit.ticket_number !== null && ticket.visit.ticket_number !== undefined) visit.push({ label: t('reports.ticket.ticket_number'), value: localDigits(String(ticket.visit.ticket_number), language === 'ar') });
   if (ticket.visit.room) visit.push({ label: t('reports.ticket.room'), value: ticket.visit.room });
   if (ticket.doctor) {
     visit.push({ label: t('reports.ticket.doctor'), value: personName(ticket.doctor, language) });
@@ -107,8 +113,8 @@ export const ticketBlocks = (ticket: PaymentTicket, { language, t }: TicketConte
   }
   visit.push({ label: t('reports.ticket.patient'), value: personName(ticket.patient, language) }, { label: t('reports.ticket.file_number'), value: ticket.patient.patient_number });
 
-  const collection: TicketLine[] = [{ label: t('reports.ticket.collected'), value: `${payment.collected_date} ${payment.collected_time}` }];
-  if (payment.back_dated) collection.push({ label: t('reports.ticket.payment_date'), value: payment.payment_date });
+  const collection: TicketLine[] = [{ label: t('reports.ticket.collected'), value: `${formatLongDay(payment.collected_date, language)} ${localDigits(formatTime(payment.collected_time, getPrintContext()?.timeFormat ?? '12h', { am: t('common.am'), pm: t('common.pm') }), language === 'ar')}` }];
+  if (payment.back_dated) collection.push({ label: t('reports.ticket.payment_date'), value: formatLongDay(payment.payment_date, language) });
   const invoiceValue = invoice.invoice_number ?? (invoice.check_in ? t('reports.ticket.check_in_fee') : '—');
   collection.push({ label: t('reports.ticket.invoice'), value: invoiceValue }, { label: t('reports.ticket.payment_number'), value: payment.payment_number });
   collection.push({ label: t('reports.ticket.received_by'), value: personName(ticket.received_by, language) });
@@ -201,7 +207,7 @@ export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; c
   const names = [...clinicNames(org, false), ...(org.name_ar ? [org.name_ar] : [])].filter((n, i, all) => all.indexOf(n) === i);
   const head = names.reduce((n, name) => n + wrapped(name, NAME_CHARS) * NAME_ROW, 0) + letterheadLines(org, ctx).length * ROW + (options.logo ? LOGO : 0);
   const title = (TITLE_ROWS + (options.copy ? 1 : 0)) * ROW;
-  const body = lines + (blocks.length + 1) * SEPARATOR + (ticket.qr ? QR_BLOCK + SEPARATOR : 0);
+  const body = lines + (blocks.length + 1) * SEPARATOR + (ticket.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
   return Math.max(MIN_HEIGHT, Math.ceil((MARGIN * 2 + head + title + body) * SLACK + EXTRA));
 };
 
@@ -271,6 +277,7 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
             </View>
           </View>
         )}
+        <TicketFooter language={language} />
       </Page>
     </Document>
   );

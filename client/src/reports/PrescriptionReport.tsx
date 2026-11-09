@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next';
-import { Path, Svg, Text, View, StyleSheet } from '@react-pdf/renderer';
+import { Path, Svg, View, StyleSheet } from '@react-pdf/renderer';
+import { Text } from './RtlText';
 import type { Letterhead, Prescription } from '../api/prescriptions';
-import { amount, directionsOf, doseLine, drugLine } from '../components/prescriptions/labels';
+import { amount, directionsOf, doseParts, drugLine } from '../components/prescriptions/labels';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import type { ReportLine } from './builders';
 import { renderPdfBlob } from './pdf';
@@ -36,11 +37,16 @@ const local = StyleSheet.create({
   flag: { fontSize: 8, color: '#b00020', marginTop: 1 },
   boxes: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, marginTop: 12 },
   boxesRtl: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, marginTop: 12 },
-  box: { width: '45%', height: 46, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
+  box: { width: '34%', height: 42, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
   boxLabel: { fontSize: 7, color: '#555555' },
   qr: { flexDirection: 'row' as const, alignItems: 'center' as const, marginTop: 10 },
   qrRtl: { flexDirection: 'row-reverse' as const, alignItems: 'center' as const, marginTop: 10 },
-  qrText: { fontSize: 8, marginHorizontal: 6 },
+  qrText: { fontSize: 6, marginTop: 2, textAlign: 'center' as const },
+  qrColumn: { width: '26%', alignItems: 'center' as const },
+  itemHead: { flexDirection: 'row' as const, columnGap: 4 },
+  itemHeadRtl: { flexDirection: 'row-reverse' as const, columnGap: 4 },
+  dose: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, columnGap: 4 },
+  doseRtl: { flexDirection: 'row-reverse' as const, flexWrap: 'wrap' as const, columnGap: 4 },
 });
 
 /** Whole years (and months under two years) from the months the server copied at issue. */
@@ -51,11 +57,15 @@ const ageText = (months: number | null, t: TFunction): string | null => {
 
 export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOther, locale, qr }: PrescriptionReportProps & { qr: QrPath | null }) => {
   const rtl = rx.print_language === 'ar';
+  // Planner decision of 2026-11-08: a prescription prints Western digits on every line, the footer and the dates included - its drug names and doses are Latin and a pharmacist
+  // reads them, and FR-003 wants one digit system per document. (053 D6 only fixes the Latin generic names and the directions in the patient's language.)
+  const latin = rtl ? new Intl.Locale(locale, { numberingSystem: 'latn' }).toString() : locale;
+  const day = (iso: string) => new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString(latin, { timeZone: 'UTC', dateStyle: 'long' });
   const both = (key: string) => `${t(key)} / ${tOther(key)}`;
   const clinic = letterhead.clinic;
   const patient = letterhead.patient;
   const branch = letterhead.branch;
-  const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(locale) : '—';
+  const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(latin, { dateStyle: 'long' }) : '—';
   const prescriber = rx.prescriber_snapshot;
   const name = (en: string, ar: string | null | undefined) => (rtl && ar ? ar : en);
 
@@ -68,7 +78,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
     ...(ageText(rx.patient_age_months, t) ? [{ label: both('prescriptions.report.age'), value: ageText(rx.patient_age_months, t) as string }] : []),
     ...(patient?.gender ? [{ label: both('prescriptions.report.gender'), value: t(`prescriptions.report.genders.${patient.gender}`, { defaultValue: patient.gender }) }] : []),
     ...(patient?.national_id ? [{ label: both('prescriptions.report.id'), value: patient.national_id }] : []),
-    ...(rx.weight_kg !== null ? [{ label: both('prescriptions.report.weight'), value: t('prescriptions.report.weight_value', { kg: amount(rx.weight_kg), date: rx.weight_on ?? '' }) }] : []),
+    ...(rx.weight_kg !== null ? [{ label: both('prescriptions.report.weight'), value: t('prescriptions.report.weight_value', { kg: amount(rx.weight_kg), date: rx.weight_on ? day(rx.weight_on) : '' }) }] : []),
   ];
   const coverage = rx.payment_route === 'insurance' ? rx.coverage_snapshot : null;
   const insuranceLines: ReportLine[] = coverage
@@ -76,9 +86,34 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
         { label: both('prescriptions.report.insurer'), value: name(coverage.insurer_name ?? '—', coverage.insurer_name_ar) },
         { label: both('prescriptions.report.member_number'), value: coverage.member_number ?? '—' },
         ...(coverage.policy_number ? [{ label: both('prescriptions.report.policy'), value: coverage.policy_number }] : []),
-        ...(coverage.card_expiry ? [{ label: both('prescriptions.report.card_expiry'), value: coverage.card_expiry }] : []),
+        ...(coverage.card_expiry ? [{ label: both('prescriptions.report.card_expiry'), value: day(coverage.card_expiry) }] : []),
       ]
     : [];
+
+
+  // the dose line is one text per part (a right-to-left run cannot carry the first number to the far end), laid out in the document's own order
+  const renderItem = (item: Prescription['items'][number]) => {
+    const directions = directionsOf(item, rx.print_language);
+    return (
+      <View key={item.id} style={local.item} wrap={false}>
+        {/* D6: the generic name stays Latin whatever the print language. */}
+        <View style={rtl ? local.itemHeadRtl : local.itemHead}>
+          <Text style={local.itemName}>{`${item.position}.`}</Text>
+          <Text style={local.itemName}>{drugLine(item, t)}</Text>
+        </View>
+        <View style={rtl ? local.doseRtl : local.dose}>
+          {doseParts(item, t).map((part, i) => (
+            <Text key={i} style={local.itemLine}>
+              {i > 0 ? `· ${part}` : part}
+            </Text>
+          ))}
+        </View>
+        {directions && <Text style={local.directions}>{directions}</Text>}
+        {!item.substitution_allowed && <Text style={local.flag}>{both('prescriptions.report.do_not_substitute')}</Text>}
+      </View>
+    );
+  };
+  const lastItem = rx.items[rx.items.length - 1];
 
   return (
     <ReportDocument
@@ -88,6 +123,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       watermark={rx.status === 'cancelled' ? both('prescriptions.report.cancelled') : undefined}
       organization={clinic ? { name: clinic.name, name_ar: clinic.name_ar, tax_id: clinic.license_number, tax_id_label: both('prescriptions.report.clinic_license'), logo } : null}
       patient={patient ? { ...patient } : undefined}
+      latinDigits
     >
       <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} />
       {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}
@@ -107,53 +143,48 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
         </Text>
       </View>
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>
-        {rx.items.map((item) => {
-          const directions = directionsOf(item, rx.print_language);
-          return (
-            <View key={item.id} style={local.item} wrap={false}>
-              {/* D6: the generic name stays Latin whatever the print language. */}
-              <Text style={local.itemName}>{`${item.position}. ${drugLine(item, t)}`}</Text>
-              <Text style={local.itemLine}>{doseLine(item, t)}</Text>
-              {directions && <Text style={local.directions}>{directions}</Text>}
-              {!item.substitution_allowed && <Text style={local.flag}>{both('prescriptions.report.do_not_substitute')}</Text>}
+        {rx.items.length > 1 && <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
+        {rx.items.slice(0, -1).map(renderItem)}
+      </View>
+      {/* a signed page carries what it signs: the last medicine, the notes, the prescriber, the signature and stamp boxes and the QR stay together, on the page of the last
+          medicine or the next one - never a page of its own with no medicine on it */}
+      <View wrap={false} style={styles.section}>
+        {rx.items.length === 1 && <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
+        {lastItem && renderItem(lastItem)}
+        {rx.notes && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{both('prescriptions.report.notes')}</Text>
+            <Text>{rx.notes}</Text>
+          </View>
+        )}
+        {prescriber && (
+          <ReportSection
+            title={both('prescriptions.report.prescriber')}
+            rtl={rtl}
+            lines={[
+              { label: both('prescriptions.report.prescriber_name'), value: [name(prescriber.name, prescriber.name_ar), prescriber.specialty].filter(Boolean).join(' · ') },
+              { label: both('prescriptions.report.license'), value: prescriber.license_number },
+            ]}
+          />
+        )}
+        {/* the signature and stamp boxes and the QR share one row: the common one-medicine prescription fits one A5 page */}
+        <View style={rtl ? local.boxesRtl : local.boxes}>
+          <View style={local.box}>
+            <Text style={local.boxLabel}>{both('prescriptions.report.signature')}</Text>
+          </View>
+          <View style={local.box}>
+            <Text style={local.boxLabel}>{both('prescriptions.report.stamp')}</Text>
+          </View>
+          {qr && (
+            <View style={local.qrColumn}>
+              <Svg width={56} height={56} viewBox={`0 0 ${qr.size} ${qr.size}`}>
+                <Path d={qr.d} fill="#000000" />
+              </Svg>
+              <Text style={local.qrText}>{qrTextOf(rx)}</Text>
             </View>
-          );
-        })}
-      </View>
-      {rx.notes && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>{both('prescriptions.report.notes')}</Text>
-          <Text>{rx.notes}</Text>
-        </View>
-      )}
-      {prescriber && (
-        <ReportSection
-          title={both('prescriptions.report.prescriber')}
-          rtl={rtl}
-          lines={[
-            { label: both('prescriptions.report.prescriber_name'), value: name(prescriber.name, prescriber.name_ar) },
-            ...(prescriber.specialty ? [{ label: both('prescriptions.report.specialty'), value: prescriber.specialty }] : []),
-            { label: both('prescriptions.report.license'), value: prescriber.license_number },
-          ]}
-        />
-      )}
-      <View style={rtl ? local.boxesRtl : local.boxes}>
-        <View style={local.box}>
-          <Text style={local.boxLabel}>{both('prescriptions.report.signature')}</Text>
-        </View>
-        <View style={local.box}>
-          <Text style={local.boxLabel}>{both('prescriptions.report.stamp')}</Text>
+          )}
         </View>
       </View>
-      {qr && (
-        <View style={rtl ? local.qrRtl : local.qr}>
-          <Svg width={64} height={64} viewBox={`0 0 ${qr.size} ${qr.size}`}>
-            <Path d={qr.d} fill="#000000" />
-          </Svg>
-          <Text style={local.qrText}>{qrTextOf(rx)}</Text>
-        </View>
-      )}
     </ReportDocument>
   );
 };

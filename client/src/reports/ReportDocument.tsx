@@ -1,12 +1,16 @@
-import { Document, Page, View, Text, Image, StyleSheet } from '@react-pdf/renderer';
+import { Document, Page, View, Image, StyleSheet } from '@react-pdf/renderer';
+import { RtlProvider, Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
+import { PageFooter, FOOTER_ROOM } from './PageFooter';
+import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 
 registerReportFonts();
 
 export const styles = StyleSheet.create({
-  page: { fontFamily: FONT_FAMILY, fontSize: 10, padding: 28 },
-  pageRtl: { direction: 'rtl' as const },
+  page: { fontFamily: FONT_FAMILY, fontSize: 10, padding: 28, paddingBottom: 28 + FOOTER_ROOM },
+  // direction rtl for the page and every paragraph right-aligned by default (react-pdf passes text alignment down; a cell that must sit elsewhere says so)
+  pageRtl: { direction: 'rtl' as const, textAlign: 'right' as const },
   header: { marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingBottom: 8 },
   rowReverse: { flexDirection: 'row-reverse' as const },
   row: { flexDirection: 'row' as const },
@@ -17,6 +21,7 @@ export const styles = StyleSheet.create({
   sectionTitle: { fontSize: 12, fontWeight: 600, marginBottom: 4 },
   line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
   lineReverse: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
+  paragraphLine: { fontWeight: 500, paddingVertical: 2 },
   label: { color: '#555555' },
   value: { fontWeight: 500 },
   // chart/graph images keep the patient's right on the viewer's left regardless of document direction (US13).
@@ -41,7 +46,7 @@ export const styles = StyleSheet.create({
   cellRtl: { textAlign: 'right' as const },
   tableNote: { fontSize: 8, color: '#555555', marginTop: 3 },
   // 053 (MVP v1.51 §28 RX15): an A5 page has narrower margins; a cancelled document is reprinted under a large mark.
-  pageA5: { fontFamily: FONT_FAMILY, fontSize: 9, padding: 20 },
+  pageA5: { fontFamily: FONT_FAMILY, fontSize: 9, padding: 20, paddingBottom: 20 + FOOTER_ROOM },
   watermark: {
     position: 'absolute' as const, top: '42%', left: 0, right: 0, textAlign: 'center' as const, fontSize: 54, fontWeight: 700, color: '#b00020',
     opacity: 0.18, transform: 'rotate(-30deg)',
@@ -125,10 +130,24 @@ export interface ReportDocumentProps {
   notation?: string;
   /** 053 (MVP v1.51 §28 RX15): A4 by default; A5 for the prescription unless the clinic prints it on A4. */
   size?: ReportPaperSize;
+  /** 062 FR-001: the name the footer shows instead of the session's clinic (the platform's invoice names the platform). */
+  footerClinic?: { name: string; name_ar?: string | null };
+  /** The numbers of the footer: the language's own (default) or Western digits (the prescription, planner decision of 2026-11-08). */
+  latinDigits?: boolean;
   /** 053 (RX8): a large mark across every page — "CANCELLED" on a cancelled prescription's reprint. */
   watermark?: string;
+  /** 062 FR-001 (tranche 4): a clinical document without its own organisation header names the session's clinic (the print context's) at the top of page 1. */
+  clinicLetterhead?: boolean;
+  /** 062 FR-020 to FR-023: the document's own lines under the patient line - the exam or visit date, the doctor (already formatted, localised). */
+  metaLines?: string[];
   children: React.ReactNode;
 }
+
+/** The letterhead a clinical document without an organisation header prints: the clinic of the print context (name only - no logo or tax number are known there). */
+const contextLetterhead = (): ReportOrganizationHeader | null => {
+  const clinic = getPrintContext()?.clinic;
+  return clinic ? { name: clinic.name, name_ar: clinic.name_ar ?? null } : null;
+};
 
 const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
   if (rtl && patient.first_name_ar) return `${patient.first_name_ar} ${patient.last_name_ar ?? ''}`.trim();
@@ -136,9 +155,12 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
-export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, children }: ReportDocumentProps) => (
+export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, children }: ReportDocumentProps) => {
+  const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
+  return (
   <Document>
     <Page size={size} style={rtl ? [size === 'A5' ? styles.pageA5 : styles.page, styles.pageRtl] : size === 'A5' ? styles.pageA5 : styles.page}>
+      <RtlProvider value={rtl}>
       {watermark && (
         <Text fixed style={styles.watermark}>
           {watermark}
@@ -158,17 +180,26 @@ export const ReportDocument = ({ title, patient, rtl, organization, notation, si
         {patient && (
           <View style={rtl ? styles.rowReverse : styles.row}>
             <Text style={styles.subtitle}>{patientName(patient, rtl)}</Text>
-            {/* the space before the dash is a margin: react-pdf trims leading spaces of a flex item, which printed "…Shammari— P-0042" */}
-            {/* in Arabic the number Text sits left of the name and its paragraph runs left to right (it starts with a Latin letter), so the dash goes after the number to stay between the two */}
-            <Text style={[styles.subtitle, styles.patientNumber]}>{rtl ? `${patient.patient_number} —` : `— ${patient.patient_number}`}</Text>
+            {/* name, dash and number are three pieces of a row (row-reverse in Arabic), so the line reads name - number in the language's own order whatever the direction of a paragraph does with a dash
+                at its edge; the spaces are margins: react-pdf trims a leading space of a flex item */}
+            <Text style={[styles.subtitle, styles.patientNumber]}>—</Text>
+            <Text style={styles.subtitle}>{patient.patient_number}</Text>
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
+        {metaLines?.map((line) => (
+          <Text key={line} style={styles.subtitle}>
+            {line}
+          </Text>
+        ))}
       </View>
       {children}
+      <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} latinDigits={latinDigits} />
+      </RtlProvider>
     </Page>
   </Document>
-);
+  );
+};
 
 export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: ReportLine[]; rtl: boolean }) => {
   if (!lines) return null;
@@ -178,12 +209,19 @@ export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: Re
       {lines.length === 0 ? (
         <Text style={styles.label}>—</Text>
       ) : (
-        lines.map((line, i) => (
-          <View key={i} style={rtl ? styles.lineReverse : styles.line}>
-            <Text style={styles.label}>{line.label}</Text>
-            <Text style={styles.value}>{line.value}</Text>
-          </View>
-        ))
+        lines.map((line, i) =>
+          // 062 FR-001 (tranche 4): a line without a label is a paragraph - in a space-between row its short text was pushed to the far margin (the consent form's hints)
+          line.label === '' ? (
+            <Text key={i} style={styles.paragraphLine}>
+              {line.value}
+            </Text>
+          ) : (
+            <View key={i} style={rtl ? styles.lineReverse : styles.line}>
+              <Text style={styles.label}>{line.label}</Text>
+              <Text style={styles.value}>{line.value}</Text>
+            </View>
+          )
+        )
       )}
     </View>
   );

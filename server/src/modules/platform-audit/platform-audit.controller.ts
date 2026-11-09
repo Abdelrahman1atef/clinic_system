@@ -25,7 +25,7 @@ export const listAuditLogs = async (req: Request, res: Response) => {
   const admin = currentAdmin(req);
   if (req.query.format === 'csv') {
     service.setAuditContext(res, { action: 'audit.export', changes: { format: 'csv' } });
-    const buffer = await service.exportCsv(admin, listQuery(req));
+    const buffer = await service.exportCsv(admin, listQuery(req), req.t);
     return fileResponse(res, { stream: Readable.from(buffer), size: buffer.length, mimeType: 'text/csv; charset=utf-8', fileName: 'platform-audit-log.csv' });
   }
   return successResponse(res, await service.list(admin, listQuery(req)));

@@ -1,4 +1,5 @@
-import { View, Text } from '@react-pdf/renderer';
+import { View } from '@react-pdf/renderer';
+import { Text } from './RtlText';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
 import { buildVisitReportSections, type VisitReportSource } from './builders';
 import { renderPdfBlob } from './pdf';
@@ -16,7 +17,7 @@ export interface VisitReportProps {
 export const VisitReport = ({ source, can, rtl, t }: VisitReportProps) => {
   const sections = buildVisitReportSections(source, can);
   return (
-    <ReportDocument title={t('reports.visit.title')} patient={source.patient} rtl={rtl} notation={source.notation}>
+    <ReportDocument title={t('reports.visit.title')} patient={source.patient} rtl={rtl} notation={source.notation} metaLines={source.metaLines} clinicLetterhead>
       {source.complaint && (
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>{t('reports.visit.complaint')}</Text>

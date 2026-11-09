@@ -4,6 +4,8 @@ import type { SkinLesion, Biopsy } from '../api/derm';
 import type { ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import { ReportDocument, ReportImage, ReportSection, ReportTable } from './ReportDocument';
 import { renderPdfBlob } from './pdf';
+import { localDigits } from './digits';
+import { formatLongDay } from '../utils/date';
 
 /**
  * 038 (MVP v1.34 §27.3 DM10, FR-021): the lesion summary — letterhead, patient, the body map with numbered markers,
@@ -23,22 +25,23 @@ export interface SkinSummaryProps {
   t: TFunction;
 }
 
-const signsOf = (lesion: SkinLesion, t: TFunction) => {
+// 062 FR-004/FR-003: dates are long localised dates, numbers are the document's digits (the printed stored ISO text and Western digits in an Arabic document were the gaps)
+const signsOf = (lesion: SkinLesion, t: TFunction, rtl: boolean) => {
   const o = lesion.latest_observation;
   if (!o) return t('derm.report.no_observation');
   const yes = (['asymmetry', 'border_irregular', 'colour_varied', 'diameter_6mm', 'evolving'] as const).filter((f) => o[f] === 'yes').map((f) => t(`derm.abcde.${f}`));
-  return `${o.observed_on}${o.size_mm != null ? ` · ${o.size_mm} ${t('derm.mm')}` : ''} · ${yes.length ? yes.join(', ') : t('derm.panel.no_signs')}`;
+  return `${formatLongDay(o.observed_on, rtl ? 'ar' : 'en')}${o.size_mm != null ? ` · ${localDigits(String(o.size_mm), rtl)} ${t('derm.mm')}` : ''} · ${yes.length ? yes.join(', ') : t('derm.panel.no_signs')}`;
 };
 
 const biopsyLine = (b: Biopsy, t: TFunction, rtl: boolean) => {
   if (b.status === 'cancelled') return t('derm.biopsy.state_cancelled', { reason: b.cancel_reason ?? '' });
-  if (b.status === 'awaiting_result') return t('derm.biopsy.state_awaiting', { date: b.taken_on });
+  if (b.status === 'awaiting_result') return t('derm.biopsy.state_awaiting', { date: formatLongDay(b.taken_on, rtl ? 'ar' : 'en') });
   const diagnosis = b.diagnosis ? (rtl && b.diagnosis.name_ar) || b.diagnosis.name : '';
   return t('derm.biopsy.state_resulted', { diagnosis, margins: b.margins ? t(`derm.margins.${b.margins}`) : '' });
 };
 
 export const SkinSummaryReport = ({ patient, organization, lesions, biopsies, mapImages, photos, rtl, t }: SkinSummaryProps) => (
-  <ReportDocument title={t('derm.report.summary_title')} patient={patient} organization={organization} rtl={rtl}>
+  <ReportDocument title={t('derm.report.summary_title')} patient={patient} organization={organization} rtl={rtl} clinicLetterhead>
     {mapImages.length > 0 && (
       <View style={{ flexDirection: 'row', justifyContent: 'center' }}>
         {mapImages.map((src) => (
@@ -53,19 +56,19 @@ export const SkinSummaryReport = ({ patient, organization, lesions, biopsies, ma
       rtl={rtl}
       columns={[t('derm.report.col_number'), t('derm.fields.body_site'), t('derm.fields.lesion_type'), t('derm.fields.size_mm'), t('derm.fields.status'), t('derm.report.col_latest')]}
       rows={lesions.map((l) => [
-        `#${l.number}`,
+        localDigits(`#${l.number}`, rtl),
         `${t(`derm.sites.${l.body_site}`)}${l.side !== 'none' ? ` · ${t(`derm.sides.${l.side}`)}` : ''}`,
         t(`derm.types.${l.lesion_type}`),
-        l.size_mm != null ? String(l.size_mm) : '—',
+        l.size_mm != null ? localDigits(String(l.size_mm), rtl) : '—',
         `${t(`derm.statuses.${l.status}`)}${l.warning_abcde || l.clinical_concern ? ` · ${t('derm.flags.warning')}` : ''}`,
-        signsOf(l, t),
+        signsOf(l, t, rtl),
       ])}
     />
     {lesions.some((l) => (biopsies[l.id] ?? []).length > 0) && (
       <ReportSection
         title={t('derm.report.biopsies')}
         rtl={rtl}
-        lines={lesions.flatMap((l) => (biopsies[l.id] ?? []).map((b) => ({ label: `#${l.number} · ${b.taken_on} · ${t(`derm.methods.${b.method}`)}`, value: biopsyLine(b, t, rtl) })))}
+        lines={lesions.flatMap((l) => (biopsies[l.id] ?? []).map((b) => ({ label: `${localDigits(`#${l.number}`, rtl)} · ${formatLongDay(b.taken_on, rtl ? 'ar' : 'en')} · ${t(`derm.methods.${b.method}`)}`, value: biopsyLine(b, t, rtl) })))}
       />
     )}
     {photos.length > 0 && (

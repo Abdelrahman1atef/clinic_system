@@ -205,7 +205,7 @@ describe('reading the log', () => {
     await stepUp(app, session);
     const res = await request(app).get(`${PLATFORM_API}/audit-logs?format=csv`).set(platformBearer(session.token));
     const text = res.text;
-    expect(text).toContain('created_at,admin,role,action,outcome');
+    expect(text).toContain('Time,Operator,Role,Action,Outcome');
     expect(text).toContain("'=HYPERLINK");
     expect(text).not.toMatch(/,=HYPERLINK/);
   });

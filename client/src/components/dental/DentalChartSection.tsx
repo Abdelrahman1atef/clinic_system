@@ -18,7 +18,7 @@ import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
 import { ToothHistoryDrawer } from '../patients/ToothHistoryDrawer';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { kindForCondition, type InitialTooth } from './work';
-import { LABEL_MODES, defaultChartType, printLabelMode, toothLabelOf, type LabelMode } from './teeth';
+import { LABEL_MODES, defaultChartType, toothLabelOf, type LabelMode } from './teeth';
 import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import {
@@ -30,12 +30,10 @@ import { useChartTouch, type ChartTouchTarget } from './useChartTouch';
 import { ToothQuickActions } from './ToothQuickActions';
 import { PresetsMenu, type PresetChange } from './PresetsMenu';
 import { PlannedChanges } from './PlannedChanges';
-import { summarizeChart } from './summary';
 import { ImageMenu } from '../reports/ImageMenu';
 import { ReportMenu } from '../reports/ReportMenu';
 import { ExportMenu } from '../exchange/ExportMenu';
 import { ImportMenu } from '../exchange/ImportMenu';
-import type { ChartReportSource } from '../../reports/builders';
 
 export interface DentalChartSectionProps {
   patientId: string;
@@ -57,32 +55,8 @@ export interface DentalChartSectionProps {
 
 const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 
-/** 021 US13 (T122/T123 fix): the chart report's conditions/existing-work (from the loaded summary) and planned
- * work (per tooth with an open plan item) — findings are left empty here (this section has no visit context;
- * the visit's own report, `VisitReportSource`, already covers that encounter's findings). */
-const chartReportSource = (
-  patient: ChartReportSource['patient'],
-  teeth: dentalApi.Tooth[],
-  labelMode: LabelMode,
-  t: (key: string, options?: Record<string, unknown>) => string
-): ChartReportSource => {
-  const summary = summarizeChart(teeth);
-  // Audit 2026-10-25 CLN-02/CLN-06: Palmer prints as FDI (no bracket glyphs in the report font) and the report says which.
-  const mode = printLabelMode(labelMode);
-  return {
-    patient,
-    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${mode}`) }),
-    conditions: summary.by_type.map(({ condition, teeth: count }) => ({ label: t(`dental.condition_type.${condition}`), value: `${count}` })),
-    existingWork: summary.by_kind.map(({ kind, teeth: count }) => ({ label: t(`dental.procedure_kind.${kind}`), value: `${count}` })),
-    plannedWork: teeth
-      .filter((tooth) => (tooth.planned?.length ?? 0) > 0)
-      .map((tooth) => ({
-        label: toothLabelOf(tooth.tooth_number, mode),
-        value: [...new Set((tooth.planned ?? []).map((item) => (item.dental_kind ? t(`dental.procedure_kind.${item.dental_kind}`) : item.name)))].join(', '),
-      })),
-    findings: [],
-  };
-};
+// 021 US13 (T122/T123 fix) and 062 FR-020: the chart report's source (counts, planned work, the per-tooth table) is `chartReportSourceOf` in reports/builders - one
+// function for this page and the export harness. Findings are left empty here (this section has no visit context; the visit's own report covers that encounter's findings).
 
 export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth, onTreat, refreshKey, onTeethChange, onPlanChange }: DentalChartSectionProps) {
   const { t, i18n } = useTranslation();
@@ -439,7 +413,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
           {/* 021 US13 (T122/T123): download the chart as an image, or print/save the full chart report. */}
           <ImageMenu containerRef={chartRef} kind="chart_image" patientId={patientId} fileNamePrefix={`dental-chart-${patientId}`} />
           {/* 021 US14: FHIR/CSV/QR export, and importing another system's FHIR export, for this patient. */}
-          <ExportMenu patientId={patientId} />
+          <ExportMenu patientId={patientId} parts={['chart']} />
           <ImportMenu patientId={patientId} />
           <ReportMenu
             kind="chart"
@@ -448,8 +422,9 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
             fileName={`dental-chart-${patientId}.pdf`}
             buildPdfBlob={async () => {
               // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
-              const [{ buildChartReportBlob }, patient] = await Promise.all([import('../../reports/ChartReport'), patientsApi.get(patientId)]);
-              return buildChartReportBlob({ source: chartReportSource(patient, teeth, labelMode, t), can, rtl: i18n.language === 'ar', t });
+              const [{ buildChartReportBlob }, { chartReportSourceOf }, patient] = await Promise.all([import('../../reports/ChartReport'), import('../../reports/builders'), patientsApi.get(patientId)]);
+              const rtl = i18n.language === 'ar';
+              return buildChartReportBlob({ source: chartReportSourceOf(patient, teeth, labelMode, t, rtl), can, rtl, t });
             }}
           />
         </>

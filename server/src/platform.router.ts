@@ -30,6 +30,7 @@ const platform = Router({ caseSensitive: true });
 
 platform.use(requireAllowedAddress);
 platform.use(platformAudit);
+// One layer: the clinic's context for the request, then (034 L10 / todo-later 666) no change reaches a deleted clinic from the console either.
 platform.use('/tenants/:id', scopeToTenant);
 platform.use('/auth', platformAuthRoutes);
 platform.use('/admins', platformAdminRoutes);

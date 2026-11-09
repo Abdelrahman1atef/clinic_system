@@ -89,6 +89,22 @@ describe('silent refresh', () => {
     expect(expiryReason()).toBeNull();
   });
 
+  // todo-later 666 (034 L10): a deleted clinic answers every request 403 organization_deleted - the session ends and the sign-in page can say why
+  it('ends the session with the reason "deleted" when a request answers 403 organization_deleted', async () => {
+    applySession('tok', 900, { broadcast: false });
+    const expired = vi.fn<(event: Event) => void>();
+    window.addEventListener(SESSION_EXPIRED_EVENT, expired);
+    api.defaults.adapter = async (config: any) => {
+      const error = fail(config, 403, 'This clinic account has been deleted.');
+      error.response.data.error = { code: 'organization_deleted' };
+      throw error;
+    };
+    await expect(api.get('/patients')).rejects.toMatchObject({ status: 403 });
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(expiryReason()).toBe('deleted');
+    window.removeEventListener(SESSION_EXPIRED_EVENT, expired);
+  });
+
   it('also ends the session when the refresh answers 403 (the same-site check)', async () => {
     applySession('old', 900, { broadcast: false });
     postSpy.mockRejectedValue(fail({ url: '/auth/refresh' }, 403, 'Cross-site request'));

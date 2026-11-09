@@ -313,6 +313,16 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
     examId = exam.id;
   }
 
+  // todo-later F-016: every fourth visit (the ones that carry neither a plan nor an exam) ends with a follow-up to book, so the Follow-ups list and *Book follow-up* have rows in a demo.
+  if (index % 4 === 1) {
+    await encounterService.updateFollowUp(
+      encounter.id,
+      { follow_up_needed: true, follow_up_date: addDays(addDays(ctx.today, dayOffset), 14), follow_up_notes: 'Review the filling' },
+      doctorActor,
+      'all'
+    );
+  }
+
   await encounterService.completeEncounter(encounter.id, doctorActor, 'all');
 
   let invoiceId: string | undefined;

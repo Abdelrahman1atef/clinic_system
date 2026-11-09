@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next';
-import { StyleSheet, Text, View } from '@react-pdf/renderer';
+import { StyleSheet, View } from '@react-pdf/renderer';
+import { ShapedText as Text } from './RtlText';
 import type { VisitDocumentWithLetterhead } from '../api/visit-documents';
-import { formatDay } from '../utils/date';
+import { formatLongDay } from '../utils/date';
 import { renderPdfBlob } from './pdf';
 import {
   InfoBox, LetterheadBlock, Paragraphs, SignatureBoxes, TitleBlock, VisitDocumentPage, bothNames, dateText, dayOf, pairOf, patientRows, type Row,
@@ -47,7 +48,7 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
   const fixedAr = doc.fixed_line?.ar || tAr('visitDocumentReports.fixed_line');
 
   // the issue date and the visit sit under the number (one line) - a short report then fits one page with its signature and stamp
-  const subline = `${pair('visitDocumentReports.issued_on')}: ‎${dateText(doc.issued_at, language)}‎   ·   ${pair('visitDocumentReports.visit')}: ‎${doc.encounter.encounter_number} · ${formatDay(doc.encounter.encounter_date.slice(0, 10), language)}‎`;
+  const subline = `${pair('visitDocumentReports.issued_on')}: ‎${dateText(doc.issued_at, language)}‎   ·   ${pair('visitDocumentReports.visit')}: ‎${doc.encounter.encounter_number} · ${formatLongDay(doc.encounter.encounter_date.slice(0, 10), language)}‎`;
   const signer: Row[] = [
     { label: pair('visitDocumentReports.signer_name'), value: bothNames(issuer.name, issuer.name_ar) },
     ...(issuer.specialty ? [{ label: pair('visitDocumentReports.specialty'), value: issuer.specialty }] : []),
@@ -64,6 +65,7 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
   return (
     <VisitDocumentPage
       size="A4"
+      language={language}
       marks={{
         cancelled: cancelled ? [tEn('visitDocumentReports.cancelled_mark'), tAr('visitDocumentReports.cancelled_mark')] : undefined,
         sample: doc.wording_confirmed ? undefined : [tEn('visitDocumentReports.sample_mark'), tAr('visitDocumentReports.sample_mark')],

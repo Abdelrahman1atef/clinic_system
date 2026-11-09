@@ -1,0 +1,9 @@
+import type { Gap } from '../known-gaps';
+
+/** Gaps of the visit documents and the prescription. */
+export const gaps: Gap[] = [
+  // Found by the first run of the harness (2026-11-06): a one-medicine A5 prescription runs onto a second page that holds the prescriber, the signature and the stamp.
+  { id: 'prescription', lang: 'en', check: 'layout', tranche: 4, reason: 'the prescriber, signature and stamp block runs onto a second A5 page' },
+  { id: 'prescription', lang: 'ar', check: 'layout', tranche: 4, reason: 'the prescriber, signature and stamp block runs onto a second A5 page' },
+  // The Arabic prescription's medicine lines and title are set against the left margin while the headings sit against the right.
+];

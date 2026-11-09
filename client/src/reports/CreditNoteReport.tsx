@@ -8,6 +8,8 @@ import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { InvoiceCreditNote } from '../api/invoices';
 import { formatMoney } from '../utils/money';
+import { formatLongInstant } from '../utils/date';
+import { localDigits } from './digits';
 import type { Translate } from '../components/billing/status';
 
 export interface CreditNoteReportProps {
@@ -27,13 +29,14 @@ export const creditNoteLines = ({ note, invoice, language, t }: Pick<CreditNoteR
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const lines: ReportLine[] = [
     { label: t('reports.credit_note.number'), value: note.credit_number },
+    ...(note.created_at ? [{ label: t('invoice.date'), value: formatLongInstant(note.created_at, language) }] : []),
     { label: t('reports.receipt.invoice'), value: invoice.invoice_number ?? t('invoice.draft') },
     { label: t('invoice.reason'), value: note.reason },
   ];
   if (Number(note.patient_amount) > 0) lines.push({ label: t('creditNote.patient_amount'), value: money(note.patient_amount) });
   if (Number(note.insurer_amount) > 0) lines.push({ label: t('creditNote.insurer_amount'), value: money(note.insurer_amount) });
   const tax = Number(note.patient_tax) + Number(note.insurer_tax);
-  if (tax > 0) lines.push({ label: t('invoice.tax', { rate: invoice.vat_rate }), value: money(String(tax)) });
+  if (tax > 0) lines.push({ label: t('invoice.tax', { rate: localDigits(invoice.vat_rate, language === 'ar') }), value: money(String(tax)) });
   lines.push({ label: t('reports.credit_note.total'), value: money(String(Number(note.patient_amount) + Number(note.insurer_amount))) });
   return lines;
 };

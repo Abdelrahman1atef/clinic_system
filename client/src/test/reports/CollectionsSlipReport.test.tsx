@@ -62,24 +62,24 @@ describe('collections hand-over slip', () => {
       collections: collections({ from: '2026-10-26', to: '2026-10-28', payments: [row({ recorded_date: '2026-10-26' })], refunds: [] }),
       language: 'en', printedAt: 'x', t: tt,
     });
-    expect(period.header).toContainEqual({ label: 'Period', value: '2026-10-26 – 2026-10-28' });
-    expect(period.dayRows.map((r) => [r[0], r[5]])).toEqual([['2026-10-28', '3']]);
+    expect(period.header).toContainEqual({ label: 'Period', value: '26 October 2026 – 28 October 2026' });
+    expect(period.dayRows.map((r) => [r[0], r[5]])).toEqual([['28 October 2026', '3']]);
     expect(period.dayRows[0][4]).toMatch(/35\.00/);
-    expect(period.rows[0][0]).toBe('2026-10-26 09:15');
+    expect(period.rows[0][0]).toBe('26 October 2026 09:15');
     const oneDay = collectionsSlipLines({ collections: collections(), language: 'en', printedAt: 'x', t: tt });
-    expect(oneDay.header).toContainEqual({ label: 'Day', value: '2026-10-28' });
+    expect(oneDay.header).toContainEqual({ label: 'Day', value: '28 October 2026' });
     expect(oneDay.dayRows).toEqual([]);
   });
 
   it('names the cashier, employee number, branch, day and print time, with the cash to hand over', async () => {
     await switchLanguage('en');
-    const lines = collectionsSlipLines({ collections: collections(), language: 'en', printedAt: '2026-10-28 18:02', t: tt });
+    const lines = collectionsSlipLines({ collections: collections(), language: 'en', printedAt: '2026-10-28T18:02:00', t: tt });
     expect(lines.header).toEqual([
       { label: 'Collected by', value: 'Rana Desk' },
       { label: 'Employee number', value: 'R-07' },
       { label: 'Branch', value: 'Main' },
-      { label: 'Day', value: '2026-10-28' },
-      { label: 'Printed at', value: '2026-10-28 18:02' },
+      { label: 'Day', value: '28 October 2026' },
+      { label: 'Printed at', value: '28 October 2026 18:02' },
     ]);
     expect(lines.totals.find((l) => l.label === 'Cash to hand over')?.value).toMatch(/35\.00/);
     expect(lines.totals.find((l) => l.label === 'Invoices collected on')?.value).toBe('2');

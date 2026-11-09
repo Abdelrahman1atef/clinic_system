@@ -1255,7 +1255,9 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
 27. *v1.30* — **Hand-over between clinic addresses.** When someone signs in on a tenant host (§25 L13) of an
     organisation other than their own, no session is created there: after the full sign-in (second factor included)
     the answer is a hand-over URL on their own organisation's address carrying a single-use code valid 60 seconds and
-    bound to that address; the address exchanges the code (`POST /auth/handoff/redeem`, same-site guard) for a normal
+    bound to that address; the address first asks who the code signs in (`POST /auth/handoff/peek`, same-site guard: the name and e-mail, nothing is spent and no
+    session opens) and the person confirms with *Continue* - a link alone never signs anyone in, so a link made for someone else's account cannot sign a visitor
+    into it unasked (todo-later 652; spec note number to be assigned) - and the address exchanges the code (`POST /auth/handoff/redeem`, same-site guard) for a normal
     session. A refresh from a tenant host of another organisation is refused (`wrong_host`). Sessions are per address.
     *v1.31*: when the person has a membership in the address's organisation, that membership opens directly (rule 29).
 28. *v1.31* — **Identity and memberships.** A person signs in with one identity (e-mail, password, second factor). Each
@@ -7273,6 +7275,7 @@ GET    /api/v1/data-requests[/:id] ; POST /api/v1/data-requests ; PATCH /api/v1/
 POST   /api/v1/data-requests/:id/extend
 GET    /api/v1/organization/address ; PUT /api/v1/organization/address
 GET    /api/v1/domains ; POST /api/v1/domains ; POST /api/v1/domains/:id/verify ; DELETE /api/v1/domains/:id
+POST   /api/v1/auth/handoff/peek                                       # §6 rule 27 - who the code signs in; spends nothing, opens no session
 POST   /api/v1/auth/handoff/redeem                                     # §6 rule 27
 # Public
 GET    /api/public/tenant-host?host= ; GET /api/public/tenant-logo/:slug   # { main: true } on the main address; 404 unknown_address + main_url

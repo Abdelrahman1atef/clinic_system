@@ -138,7 +138,11 @@ describe('<Login> — context carried (014)', () => {
   });
 
   // Finish plan B3 (B2 polish): after an idle or 12-hour sign-out the page says which one.
-  it.each([['session_idle', 'You were signed out after an hour without activity.'], ['session_expired', 'You were signed out after 12 hours']])(
+  it.each([
+      ['session_idle', 'You were signed out after an hour without activity.'],
+      ['session_expired', 'You were signed out after 12 hours'],
+      ['organization_deleted', 'This clinic account has been deleted'],
+    ])(
     'names the reason after a %s sign-out',
     async (code, text) => {
       renderAnonymous(<Login />, '/login');
