@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { FUTURE_TOLERANCE_MS, tickTime } from '../../src/cli/tick-time';
+import { FUTURE_TOLERANCE_MS, isProductionRun, tickTime } from '../../src/cli/tick-time';
 
 /**
  * Audit T3 / todo-later 666: a tick CLI's `--at` may replay the past anywhere, but production refuses a time ahead of the clock (a future run would renew
@@ -43,6 +43,22 @@ describe('tickTime', () => {
     const over = new Date(NOW.getTime() + FUTURE_TOLERANCE_MS + 1000).toISOString();
     expect(tickTime(edge, E, NOW, true)).toHaveProperty('now');
     expect(tickTime(over, E, NOW, true)).toHaveProperty('error');
+  });
+});
+
+describe('isProductionRun', () => {
+  it('is production only for APP_ENV=production', () => {
+    expect(isProductionRun({ APP_ENV: 'production', NODE_ENV: 'production' })).toBe(true);
+    expect(isProductionRun({ APP_ENV: 'production', NODE_ENV: 'development' })).toBe(true);
+    expect(isProductionRun({ APP_ENV: 'development', NODE_ENV: 'development' })).toBe(false);
+  });
+
+  it('is not production on the e2e / staging stack: APP_ENV=staging with NODE_ENV=production', () => {
+    const vars = { APP_ENV: 'staging', NODE_ENV: 'production' } as const;
+    expect(isProductionRun(vars)).toBe(false);
+    // so that stack's tick CLIs accept the future --at its specs move the clock with, while production still refuses it
+    expect(tickTime('2026-11-07T12:00:00Z', E, NOW, isProductionRun(vars))).toEqual({ now: new Date('2026-11-07T12:00:00Z') });
+    expect(tickTime('2026-11-07T12:00:00Z', E, NOW, isProductionRun({ APP_ENV: 'production', NODE_ENV: 'production' }))).toHaveProperty('error');
   });
 });
 
