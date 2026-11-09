@@ -21,7 +21,7 @@
   (Owner), `data_requests:read|write` (Owner, Admin), `domains:read` (Owner, Admin) / `domains:write` (Owner); module
   `org.custom_domains` added to the Enterprise placeholder plan) + `schema.prisma`; `config/permissions.ts`,
   `config/modules.ts` (core.admin resources, tool module `org.custom_domains`), `config/platform-permissions.ts`
-  (`tenants:export`, `tenants:delete`, `tenants:domains`), `config/env.ts` (four variables, validated), rls test exempt
+  (`tenants:export`, `tenants:delete`, `tenants:domains` *(amended 2026-11-06, DOC-02: built as `tenants:data_export`, `config/platform-permissions.ts:55`)*), `config/env.ts` (four variables, validated), rls test exempt
   list (`restore_drills`), tenant-status `READ_LIKE_WRITES`
 
 ## Phase 2: Foundational

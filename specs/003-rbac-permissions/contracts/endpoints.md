@@ -82,6 +82,8 @@ Scoped to the caller's organisation (foreign ids → 404). Payload includes `rol
 Re-opened. Creates the organisation and provisions the six system roles with default grants.
 201 with the organisation payload.
 
+> **Amended 2026-11-06 (DOC-02):** This endpoint no longer exists. `server/src/modules/organization/organization.routes.ts` has no `POST /` ("027: creating an organisation is a platform action"); clinics are created from the operator console (`platform-tenant.service.ts` `provisionTenant`, which calls `permissionService.provisionDefaultRoles`, line 465). See MVP spec §25.
+
 ## Error semantics added by the middleware
 
 | Situation | Status | Key |

@@ -133,6 +133,7 @@ online the same day (sources at the end).
   history and *Request export*, deletion schedule / cancel, domains with *Disable*) and a *Restore drills* card on
   *Health*. Platform permissions: `tenants:export`, `tenants:delete` (owner, step-up), `tenants:domains` (owner,
   step-up for disable), `health:drill` reused for recording drills.
+  *(amended 2026-11-06, DOC-02: the export key as built is `tenants:data_export`, `server/src/config/platform-permissions.ts:55`.)*
 
 ## Sources
 

@@ -55,6 +55,9 @@ allowed address → per-address limit → validator → controller → platform 
 | POST `/tenants/:id/users/:userId/reset-link` | `support:act` | `{ reason }` → 200 | |
 | POST `/tenants/:id/users/:userId/unlock` | `support:act` | `{ reason }` → 200 | |
 | POST `/tenants/:id/users/:userId/revoke-sessions` | `support:act` | `{ reason }` → 200 | |
+
+> **Amended 2026-11-06 (DOC-02):** as built, the three support actions are `POST /staff/:userId/{reset-link,unlock,revoke-sessions}` (no tenant id in the path) and each also needs a fresh step-up code (`requireStepUp`); the search is `GET /staff?q=` (3 to 100 characters) and needs `support:act`, not `tenants:read` (`server/src/modules/platform-support/platform-support.routes.ts:12-15`, validator `platform-support.validator.ts:4`). Whether the extra step-up is intended is an owner confirmation.
+
 | GET `/health` | `health:read` | `{ ready: { database, redis, storage }, queues: {...}, webhook_errors: [{ kind, phone_number_id, at }], failed_messages: [{ organization, count_24h }] }` | |
 | POST `/queues/:name/retry-failed` | `queues:retry` | → `{ retried }` (≤ 500) | |
 

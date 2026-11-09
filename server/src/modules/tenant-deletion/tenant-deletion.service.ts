@@ -5,7 +5,7 @@ import { AppError, notFound } from '../../shared/errors';
 import { storage } from '../../shared/storage';
 import { runAsOrganization } from '../../shared/request-context';
 import { bustStatus } from '../../shared/tenant-status';
-import { invalidateHosts } from '../../shared/cache';
+import { cacheKey, invalidateHosts, invalidatePrefix } from '../../shared/cache';
 import { deletionOrder, keptReferencesToClear, optionalLinksToClear } from '../../shared/tenant-tables';
 import * as auditService from '../audit/audit.service';
 import * as authService from '../auth/auth.service';
@@ -223,6 +223,8 @@ export const execute = (deletionId: string, organization_id: string, now: Date) 
     void audit(organization_id, who, system, open.id, 'delete', `delete tenant_deletion ${open.id} completed: ${removed} records and ${counts.files ?? 0} files removed`);
     await bustStatus(organization_id);
     await invalidateHosts();
+    // todo-later 666: the clinic's cached answers (reports 10 min, dashboard 5 min, currency, search, ...) are all under its own prefix - nothing of a deleted clinic lingers in Redis.
+    await invalidatePrefix(cacheKey(organization_id, ''));
     return counts;
   });
 

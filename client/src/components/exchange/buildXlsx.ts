@@ -75,7 +75,8 @@ const widthOf = (rows: SheetData): { width: number }[] => {
   const widths: number[] = [];
   for (const row of rows.slice(0, 200)) {
     row.forEach((cell, index) => {
-      const length = cell.value instanceof Date ? 16 : String(cell.value ?? '').length;
+      const value = cell !== null && typeof cell === 'object' && 'value' in cell ? cell.value : cell;
+      const length = value instanceof Date ? 16 : String(value ?? '').length;
       widths[index] = Math.max(widths[index] ?? 8, Math.min(40, length + 2));
     });
   }

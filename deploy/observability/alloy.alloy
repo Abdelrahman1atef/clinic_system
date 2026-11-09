@@ -13,10 +13,11 @@ logging {
   format = "json"
 }
 
-// Every container of this compose project (COMPOSE_PROJECT is passed in by compose.observability.yaml).
+// Every container of this compose project (COMPOSE_PROJECT is passed in by compose.observability.yaml). The discovery interval is 5 s (todo-later 738):
+// a one-off `docker compose run --rm` job that lives only a few seconds is still found and read before it is removed.
 discovery.docker "containers" {
   host             = "tcp://docker-proxy:2375"
-  refresh_interval = "15s"
+  refresh_interval = "5s"
 
   filter {
     name   = "label"
@@ -43,7 +44,7 @@ discovery.relabel "containers" {
 loki.source.docker "containers" {
   host             = "tcp://docker-proxy:2375"
   targets          = discovery.relabel.containers.output
-  refresh_interval = "15s"
+  refresh_interval = "5s"
   forward_to       = [loki.process.lines.receiver]
 }
 
@@ -52,7 +53,7 @@ loki.process "lines" {
   // path and status (used only by the drop rule below). Plain-text lines (Postgres, Redis) pass through unparsed.
   stage.json {
     expressions = {
-      service     = "",
+      line_service = "service",
       env         = "",
       level       = "",
       timestamp   = "",
@@ -63,9 +64,21 @@ loki.process "lines" {
 
   stage.labels {
     values = {
-      service = "",
-      env     = "",
-      level   = "",
+      env   = "",
+      level = "",
+    }
+  }
+
+  // todo-later 740: only the application's own containers (api, worker) name their service in the line (SERVICE_NAME); Loki, Grafana,
+  // Alloy and the proxy have JSON lines whose own `service` field means something else (`cluster`, `http`), so those keep the
+  // compose service name set above.
+  stage.match {
+    selector = "{service=~\"api|worker\"}"
+
+    stage.labels {
+      values = {
+        service = "line_service",
+      }
     }
   }
 

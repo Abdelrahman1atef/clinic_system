@@ -10,6 +10,8 @@
 
 **Spec sections implemented**: §6 Module 2 (entities Role, Permission, UserRole, RolePermission; Default Roles & Permissions; business rules 1–5; endpoints `PUT /users/:id/roles`, `PUT /roles/:id/permissions`, `GET /permissions`), §20 Permission Matrix, §19 (indexes, snake_case tables per App. A — retiring the constitution's "PascalCase table names" drift), §5 (organisation creation re-opened behind the matrix).
 
+> **Amended 2026-11-06 (DOC-02):** The "organisation creation re-opened behind the matrix" part (here and in FR-007) was superseded by 027: there is no `POST /organizations`; `provisionTenant` in the operator console creates the organisation and its six system roles (`server/src/modules/platform-tenant/platform-tenant.service.ts:465`).
+
 **phases.md items covered**: Phase 1 "Permission middleware (RBAC)", "Users & Roles CRUD" ⚠, "Admin — User management UI" ⚠ (role assignment), "Organization & Branch CRUD" ⚠ (`POST /organizations` re-opened), Phase 0 "Database Schema Design" ⚠ (table naming).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -106,6 +108,7 @@ Signed-in users see only the navigation entries and primary actions their permis
 - **FR-005**: Roles assigned to a user MUST belong to the user's organisation; grants MUST reference catalogue pairs; violations are validation errors (400).
 - **FR-006**: `requirePermission(resource, action)` MUST resolve the caller's *current* grants from the database on each request (no caching in this release), answer 401 when the user no longer exists or is not `active`, 403 when no held role grants the pair, and otherwise expose the effective scope (most permissive across roles) to the controller.
 - **FR-007**: Every existing route MUST be guarded per §20: organisation read/write, branch read/write, users read/write, roles read/write, patients read/create/update/delete. `POST /api/v1/organizations` is re-opened behind `organization:write` and provisions the six system roles for the new organisation.
+  > **Amended 2026-11-06 (DOC-02):** the `POST /api/v1/organizations` clause is superseded by 027 - the route is gone (`organization.routes.ts:13-14`); role provisioning now runs in `platform-tenant.service.ts:465` (`provisionTenant`).
 - **FR-008**: The API MUST expose `GET /permissions` (catalogue grouped by resource, with the allowed qualifiers per pair), `GET /roles/:id` and `GET /roles` (with grants), `PUT /roles/:id/permissions` (replace all grants), `PUT /users/:id/roles` (replace all roles), and include `roles` on user payloads.
 - **FR-009**: The login response and JWT MUST include the user's role slugs; the login response MUST additionally include the effective `permissions` list.
 - **FR-010**: The client MUST provide a `can(resource, action)` helper fed by the login payload, hide navigation/actions the user lacks, and redirect unauthorised admin routes to the dashboard; the API remains the enforcement point.

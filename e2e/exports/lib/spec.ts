@@ -39,6 +39,12 @@ export interface ExportSpec {
   required: Record<Lang, string[]>;
   /** Identifiers that must read in order (never reversed, never split): invoice, file and phone numbers. */
   identifiers?: string[] | Record<Lang, string[]>;
+  /**
+   * Pieces of one line that must be drawn in this order from the LEFT of the page to the right (062 FR-006): a right-to-left line is listed as it is drawn, so "name - number" in
+   * Arabic is `['P-00001', '—', name]`, and an address kept as one left-to-right run is listed in its own order. The check reads the pieces' positions (and, inside one text run,
+   * the order of the run) - it does not read the extracted text order, which is unreliable for mixed directions.
+   */
+  order?: { name: string; parts: Record<Lang, string[]> }[];
   /** Lines whose margin is checked, per language. */
   samples?: Record<Lang, Sample[]>;
   tables?: TableSpec[];

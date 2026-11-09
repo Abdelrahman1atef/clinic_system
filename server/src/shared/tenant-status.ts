@@ -65,6 +65,15 @@ const statusKey = (organizationId: string): string => cacheKey(organizationId, '
 export const statusOf = (organizationId: string): Promise<OrganizationStatus> =>
   remember(statusKey(organizationId), STATUS_TTL_SECONDS, () => runAsOrganization(organizationId, async () => (await organizationRepository.findStatus(organizationId)) ?? 'deleted'));
 
+/**
+ * True for a clinic that EXISTS and is deleted (its tombstone) - not for an id that was never a clinic, which `statusOf` reads as deleted too. The console answers
+ * differently for the two: a change to a tombstoned clinic is refused, an unknown id keeps the route's own answer (a role check first, then not found).
+ * A direct read, not the 60-second status cache: a console change is rare, and a guard that fills the cache on a no-op repeat (a second *cancel*) would keep a stale
+ * status for a minute.
+ */
+export const isTombstoned = async (organizationId: string): Promise<boolean> =>
+  (await runAsOrganization(organizationId, () => organizationRepository.findStatus(organizationId))) === 'deleted';
+
 /** 034 (§25 L7, L9): true while the (cancelled) organisation's content is being removed. Not cached — asked on writes only. */
 export const beingDeleted = (organizationId: string): Promise<boolean> =>
   runAsOrganization(organizationId, () => tenantDeletionRepository.isRunning(organizationId));

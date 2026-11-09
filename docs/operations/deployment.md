@@ -83,6 +83,7 @@ file; the ones you must not leave blank in production:
 |---|---|
 | `SITE_ADDRESS` | the public domain (Caddy gets a certificate for it automatically; use `localhost` only for a local smoke test, never in production) |
 | `IMAGE_TAG` | the `<sha>` from step 2 |
+| `IMAGE_REGISTRY` | where the three images are pulled from (`ghcr.io/<your-org-or-user>` or any registry, step 2). **Do not leave it blank**: `compose.yaml`, `compose.split.yaml`, `build-images.sh` and `deploy.sh` all fall back to `ghcr.io/clinic`, a registry namespace that is not yours (the old `GHCR_OWNER` name no longer exists) |
 | `DATABASE_URL` | the Postgres connection string (`migrate` and `api` read this directly) |
 | `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` | Redis connection — `REDIS_PASSWORD` is **required**; the server refuses to start in production without it |
 | `JWT_SECRET` | 32+ random characters, never `secret`/`change-me`/`password`/any other value `server/src/config/env.ts`'s `KNOWN_EXAMPLE_SECRETS` list refuses |
@@ -129,13 +130,20 @@ skip the policies:
 |---|---|---|
 | `DATABASE_URL` | `clinic_app` — no superuser, no `BYPASSRLS`, owns nothing | the API: every clinic query carries the organisation |
 | `DATABASE_BYPASS_URL` | `clinic_bypass` — member of the group role `clinic_rls_bypass` (D3 P1: one permissive `rls_bypass` policy per table; no `BYPASSRLS` attribute needed, so a managed PostgreSQL works) | the audited cross-organisation client (console, jobs, sign-in look-ups) |
-| `DATABASE_MIGRATION_URL` | the database owner (`CREATEROLE`, `CREATEDB`; a superuser is not needed) — also a member of `clinic_rls_bypass`, so migration data steps see every clinic | `prisma migrate deploy` and the role script only |
+| `DATABASE_MIGRATION_URL` | the database owner (`CREATEROLE`, `CREATEDB`; a superuser is not needed) — also a member of `clinic_rls_bypass`, so migration data steps see every clinic | `prisma migrate deploy` and the role script. **Today it is also in the API's environment**: `api` reads the whole `deploy/.env` (`compose.yaml` `env_file: .env`, as do `migrate` and `compose.split.yaml`), so `DATABASE_MIGRATION_URL`, `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` are present in the running API container (`config/env.ts` reads the owner URL). Only the `backup` service gets a minimal environment |
 
 - **Bundled Postgres** (`local-services`): the `migrate` service creates/refreshes both roles before every deploy
   (`node dist/cli/db-roles.js`, from `DB_APP_PASSWORD` / `DB_BYPASS_PASSWORD`), runs the migrations, then grants again.
 - **Managed Postgres**: create the roles once as the owner (the provider's console, or `psql "$DATABASE_MIGRATION_URL" -v
-  app_password="'…'" -v bypass_password="'…'" -f server/prisma/roles.sql`), then deploy as usual. The script is
-  idempotent — re-run it after a restore to a new instance.
+  app_password="'…'" -v bypass_password="'…'" -f server/prisma/roles.sql`), then deploy. The script is
+  idempotent — re-run it after a restore to a new instance. **This does not replace the role step of every deploy**: the
+  `migrate` service always runs `node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js`
+  (`deploy/compose.yaml`), with or without the `local-services` profile. So on a managed database the connection in
+  `DATABASE_MIGRATION_URL` must keep the rights to `CREATE`/`ALTER ROLE` (the script sets both roles' attributes and
+  passwords) and to `GRANT` on the tables, `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` must stay set (`db-roles` refuses to run in production
+  without them), and it does not need `SUPERUSER` or `BYPASSRLS` (a non-superuser owner names neither attribute —
+  `roleAttributes` in `server/src/cli/db-roles.ts`). Whether a given provider's owner role is allowed those statements is
+  not verified here: run the first deploy on a staging copy of the provider before the real one.
 - **Verify** after the first deploy and after every restore: `docker compose … run --rm api node dist/cli/rls-check.js`
   prints the covered and the global tables and the application role's flags; it exits 1 when a clinic table has no
   forced policy, a table lacks its `rls_bypass` policy, or the application role can bypass (superuser, `BYPASSRLS` or a member of `clinic_rls_bypass`). The API refuses to start in production when `DATABASE_URL` connects as a superuser

@@ -82,6 +82,9 @@ describe('<AddPatient>', () => {
       timeout: 2000,
     });
     expect(await screen.findByText(/Possible duplicate patients found/)).toBeInTheDocument();
+    // F-009: it sticks to the top of the visible page and is announced politely, so typing the phone further down never hides it
+    expect(screen.getByTestId('duplicate-warning')).toHaveClass('sticky');
+    expect(screen.getByTestId('duplicate-warning')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByText(/P-00002/)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Register Patient' }));

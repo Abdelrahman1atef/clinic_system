@@ -35,7 +35,7 @@ Dental clinic ──► Multi-branch dental group ──► Multi-specialty clin
 | Stage | What must exist | Status |
 |---|---|---|
 | Dental clinic | Everything in 001–026, production hosting, backups | Shipped / Planned |
-| Dental group | Branch switcher, per-user branch access, cross-branch reports | Proposed (R10) |
+| Dental group | Branch switcher, per-user branch access, cross-branch reports | Switcher and per-user branch access **shipped (047, MVP v1.45 §6 rule 35)**; cross-branch reports not verified here (R10) |
 | Multi-specialty clinic | Specialty registry, organisation specialties, module entitlements, a second specialty module | Proposed |
 | Medical center | Departments, care teams, lab and imaging orders, internal pharmacy, referral workflows | Proposed (later) |
 | Hospital | Admission, beds, OR, nursing, emergency — **explicitly out of scope** of the MVP spec §23 | Not planned yet |
@@ -134,11 +134,11 @@ commitment.
 |---|---|---|
 | Revenue | Monthly/yearly subscription per organisation, tiered by branches, staff users, messages and storage | Proposed (D4) |
 | Tiers (working names) | Starter · Clinic · Multi-branch · Enterprise — illustrative SAR 249 / 549 / 1,199 / custom | Proposed (D4) |
-| Trial | 14 days, no card, Clinic-tier features | Proposed (D5) |
-| Messaging | Included quota per tier; own WhatsApp number on paid tiers | Proposed (D6, needs G9) |
+| Trial | 14 days, no card, Clinic-tier features | Built (028, 031): `TRIAL_DAYS` defaults to 14; which plan a trial gets is a console setting - D5 packaging still to confirm |
+| Messaging | Included quota per tier; own WhatsApp number on paid tiers | Per-clinic WhatsApp numbers and a monthly message limit are built (027, 028); which tiers include them is undecided (D4, D6) |
 | Sales motion | Self-service for single clinics; sales-assisted for groups and centers; design-partner deals for new specialties | Proposed |
 | Add-ons (later) | Extra branches, message packs, storage, specialty modules, integrations | Proposed |
-| Enterprise | Custom domain, dedicated onboarding, data-residency options, SLA, possibly dedicated database | Proposed (D1, D9) |
+| Enterprise | Custom domain, dedicated onboarding, data-residency options, SLA, possibly dedicated database | Custom domains built (034, module `org.custom_domains`); the rest Proposed (D1, D9) |
 
 **Pricing is not wired into business modules.** Plans live in the platform layer; modules only ask "is this feature
 entitled?" (SAAS_ARCHITECTURE §6).

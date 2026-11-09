@@ -381,6 +381,7 @@ move the clock past 90 days and see the warning.
 - The main address keeps working for everyone; subdomains and custom domains are additions, never requirements.
 - Certificates for subdomains come from one wildcard certificate; custom domains get per-domain certificates obtained
   on first visit after verification.
+  > **Amended 2026-11-06 (DOC-02):** as built there is no wildcard certificate: in `EDGE_MODE=caddy` every clinic host (subdomain or custom domain) gets its certificate on demand on its first visit, only for hosts `GET /internal/tls-ask` approves (`deploy/modes/caddy.caddy:6-20`; `docs/operations/go-live-checklist.md:151-152`). A wildcard DNS-01 certificate remains an optional alternative; in proxy mode the front proxy owns certificates.
 - Restore drills are recorded, not automated; the restore itself uses the existing backup tooling (026).
 - Data-subject requests about leads and site visitors stay with the existing lead tools (028); this feature covers
   requests to clinics about patients.

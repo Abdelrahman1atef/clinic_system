@@ -20,7 +20,7 @@ export const FOOTER_ROOM = 22;
 
 const nameOf = (n: PrintName | null | undefined, language: string) => (n ? (language === 'ar' && n.name_ar ? n.name_ar : n.name) : '');
 
-/** The numbering system of a document: the language's own, or Latin digits (the prescription - doses are read by the pharmacy - prints Latin digits throughout). */
+/** The numbering system of a document: the language's own, or Western digits (the prescription prints Western digits throughout - planner decision of 2026-11-08, spec Amendment A11). */
 const localeOf = (language: string, latinDigits: boolean): string => (latinDigits && language === 'ar' ? new Intl.Locale(dateLocale(language), { numberingSystem: 'latn' }).toString() : dateLocale(language));
 
 const whenText = (language: string, latinDigits: boolean): string => {

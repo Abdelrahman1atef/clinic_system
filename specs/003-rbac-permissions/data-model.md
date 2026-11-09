@@ -68,6 +68,8 @@ PK (`user_id`, `role_id`). Index (`role_id`).
 
 39 pairs (17 resources).
 
+> **Amended 2026-11-06 (DOC-02):** This table is the catalogue as of 003 only. The authoritative catalogue and default grants are `PERMISSION_MATRIX` in `server/src/config/permissions.ts` (98 `row(...)` entries over 39 resources at this date) and MVP spec §20. Notably `admin` no longer gets "every pair except organization:write": it is denied the owner-only resources `subscription`, `support_access`, `tenant_data` (`OWNER_ONLY_RESOURCES`, line 245) and the owner-only pairs (`OWNER_ONLY_PAIRS`, line 253, e.g. `domains:write`).
+
 ## 4. Default grants (§20 rows → roles)
 
 | Role | Grants (scope ≠ all in parentheses) |

@@ -68,6 +68,7 @@ No API allows editing or deleting entries, and even a direct database statement 
 ### Edge Cases
 
 - **Queue unavailable** (Redis down): the entry is written directly, synchronously after the response, and a warning is logged — nothing is lost, latency impact is accepted as degraded mode.
+  > **Amended 2026-11-06 (DOC-02):** For an authenticated request this case is unreachable: with Redis down `authenticate` answers 503 `errors.service_unavailable` first (`server/src/middleware/auth.middleware.ts:83`). The direct write (`modules/audit/audit.service.ts:135-143`) covers only a queue `add` failure after authentication.
 - **Actor unknown**: only successful, authenticated requests produce entries (a failed login has no actor and is not an audit entry; it stays in the application log).
 - **Entity id unknown**: writes whose response carries no `data.id` (none today) are recorded with `entity_id` of the actor and the URL in the description.
 - **Large payloads**: `changes` compares top-level fields; arrays/objects are compared as JSON and stored whole (e.g. `roles`, `allergies`).
@@ -80,7 +81,7 @@ No API allows editing or deleting entries, and even a direct database statement 
 
 - **FR-001**: The system MUST persist audit entries with `organization_id`, `branch_id?`, `user_id`, `action` (create/read/update/delete/login/logout/export/print), `entity_type`, `entity_id`, `description`, `changes?` (JSON `{ field: { before, after } }`), `ip_address?`, `user_agent?`, `created_at`, indexed on (`entity_type`, `entity_id`) and (`user_id`, `created_at`).
 - **FR-002**: A global middleware MUST record every successful (2xx) POST/PUT/PATCH/DELETE as create/update/delete, `POST /auth/login` as `login`, `POST /auth/logout` as `logout`, and `GET /patients/:id` as `read`; 4xx/5xx responses produce no entry.
-- **FR-003**: For update actions the entry MUST carry the diff of top-level fields between the record before the request and the record returned by it; `password`, `password_hash` and `updated_at` are never included.
+  > **Amended 2026-11-06 (DOC-02):** "every successful write" holds for routes in the audit registry or recorded by their own service (`selfAudited`); `PUT /providers/:id/schedule`, unregistered when 004/007 were written, is now self-audited as `provider_schedule` (`modules/provider/provider.service.ts:73-90`, `modules/audit/audit.registry.ts:271-272`).: For update actions the entry MUST carry the diff of top-level fields between the record before the request and the record returned by it; `password`, `password_hash` and `updated_at` are never included.
 - **FR-004**: Entries MUST be written asynchronously through a Redis-backed queue (Bull); if enqueueing fails the entry MUST be written directly and a warning logged.
 - **FR-005**: `audit_logs` MUST be immutable at the database level (trigger refusing UPDATE/DELETE) and the API MUST expose no write route for it.
 - **FR-006**: The API MUST expose `GET /audit-logs` (filters `entity_type`, `action`, `user_id`, `from`, `to`, pagination `skip/take` default 20/max 100), `GET /audit-logs/entity/:type/:id`, `GET /audit-logs/user/:id`, all behind `audit_logs:read` (Owner, Admin), org-scoped, newest first, each entry embedding the actor's `id`, `first_name`, `last_name`, `email`.

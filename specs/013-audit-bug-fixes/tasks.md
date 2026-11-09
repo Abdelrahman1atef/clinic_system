@@ -201,7 +201,7 @@ only a browser can show it. Write each story's tests first and make sure they fa
   - Create `client/src/components/patients/PatientForm.tsx` from `client/src/pages/AddPatient.tsx`. It owns the form data, `useFieldErrors` and loading, and renders the form.
   - Props: `initialValues`, `submitLabel`, `onSubmit(values)` (rethrows `ApiError`), `onValuesChange?` and `notice?`.
   - Helpers: `EMPTY_PATIENT_FORM`; `toFormValues(patient)` (arrays joined with `', '`, `date_of_birth.slice(0,10)`, null → `''`); `changedFields(initial, next)` (only edited fields; an emptied optional field → `null`; a cleared list → `[]`; gender `''` → `null`).
-  - Gender starts as `''`, with an enabled first option `add_patient.gender_unspecified` ("Not specified" / "غير محدد"). Create omits an empty gender.
+  - Gender starts as `''`, with an enabled first option `add_patient.gender_unspecified` ("Not specified" / "غير محدد"). Create omits an empty gender. (Amended 2026-11-06, DOC-02: superseded by MVP v1.14 / 026 D21 - create now refuses an empty gender, `patient.validator.ts:93`.)
   - `AddPatient.tsx` keeps its PageHeader, the duplicate debounce (via `onValuesChange`) and the warning (via `notice`).
   - The existing `client/src/test/pages/AddPatient.test.tsx` stays green. Add: gender starts empty, and `create` is called with `gender` undefined.
   - (B008-2, B001-2)

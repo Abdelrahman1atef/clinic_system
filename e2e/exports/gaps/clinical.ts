@@ -14,10 +14,6 @@ export const gaps: Gap[] = [
   // ---- chart-report
 
   // ---- perio-report
-  {
-    id: 'perio-report', lang: 'ar', check: 'fields', tranche: 4,
-    reason: 'no exam date; the recall date is raw ISO (FR-021, FR-004). pdf.js also misreads some Arabic words of the file (ه, ح, لا), which adds noise to the list but does not change the verdict',
-  },
 
   // ---- stability-report
   {
@@ -26,28 +22,13 @@ export const gaps: Gap[] = [
   },
 
   // ---- visit-summary
-  {
-    id: 'visit-summary', lang: 'ar', check: 'fields', tranche: 4,
-    reason: 'the Arabic report prints the diagnoses by `name` (English: "Deep caries") instead of `name_ar`; no visit date, no doctor, prices without currency (FR-022); the Arabic complaint is also run together ("ألمفي" - the space before "في" is not drawn)',
-  },
-  { id: 'visit-summary', lang: 'ar', check: 'direction', tranche: 4, reason: TITLES_LEFT + '; the complaint paragraph is left-aligned too' },
 
   // ---- skin-summary
-  {
-    id: 'skin-summary', lang: 'ar', check: 'fields', tranche: 4,
-    reason: 'the biopsy date is raw ISO instead of "١ نوفمبر ٢٠٢٦" (FR-004); pdf.js also misreads several Arabic words of the file (ال, ح, لا), which adds noise but does not change the verdict',
-  },
 
   // ---- photo-consent
-  {
-    id: 'photo-consent', lang: 'en', check: 'direction', tranche: 4,
-    reason: 'the three hint lines ("Used by the clinic for my care only.") are lines with an empty label in a space-between row, so a short text is pushed against the right margin in English (and the left one in Arabic)',
-  },
-  { id: 'photo-consent', lang: 'ar', check: 'direction', tranche: 4, reason: TITLES_LEFT + '; the hint lines sit against the left margin' },
 
   // ---- Arabic text engine (tranche 3b, Amendment A8): glyphs with no text mapping, dropped letters and dropped spaces
 
   // ---- numbers of the clinical documents (FR-003): counts, sizes, vitals and ages are printed as the data holds them (Western) next to the Arabic-Indic date of the footer; each field opts in to local digits in tranche 4, tooth codes and other identifiers stay Western
   { id: 'visit-summary', lang: 'ar', check: 'digits', tranche: 4, reason: 'counts, measurements and ages print Western digits next to the Arabic-Indic date of the footer (FR-003); tooth codes and identifiers stay Western' },
-  { id: 'skin-summary', lang: 'ar', check: 'digits', tranche: 4, reason: 'counts, measurements and ages print Western digits next to the Arabic-Indic date of the footer (FR-003); tooth codes and identifiers stay Western' },
 ];

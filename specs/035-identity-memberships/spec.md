@@ -51,6 +51,7 @@ owner's review.
 - Q: What happens when a clinic invites an e-mail that already has an identity? → A: The invitation creates a pending
   membership; the person opens the link, signs in with their existing password (and factor) and accepts; the membership
   becomes active. Expiry (72 hours) or decline removes the pending membership and leaves the identity untouched.
+  > **Amended 2026-11-06 (DOC-02):** not built. There is no decline action and no sweeper: the invitation expires only as a Redis key (`server/src/modules/user/user.invitation.ts:8-15`), and the `invited` row stays and keeps holding a plan seat (`server/src/modules/limit/limit.repository.ts:65-68`) until the clinic re-sends, the person accepts, or the clinic deactivates it. MVP rule 32 makes no removal promise. Owner decision: build an expiry sweeper or a decline action, or accept this behaviour.
 - Q: What happens to the identity when one clinic deactivates the person or the clinic is deleted (034)? → A: Only that
   membership is deactivated or anonymised; the identity and its other memberships stay. An identity whose last membership
   is anonymised is anonymised too.
@@ -109,7 +110,7 @@ person an active member of B, with A untouched.
    the membership becomes active and the session opens in the new clinic.
 4. **Given** that link, **When** a wrong password is given, **Then** it counts towards the person's lock-out like any
    sign-in.
-5. **Given** a pending membership, **When** the link expires or the person declines, **Then** the pending membership is
+5. *(amended 2026-11-06, DOC-02: not built, see the Clarifications note above and `server/src/modules/user/user.invitation.ts:8-15`.)* **Given** a pending membership, **When** the link expires or the person declines, **Then** the pending membership is
    removed and the identity is unchanged.
 6. **Given** an identity, **When** a clinic tries to create a staff member with that e-mail directly (not by invitation),
    **Then** it is refused with a message to invite the person instead (a clinic never sets the password of a person who
@@ -240,6 +241,7 @@ the new e-mail.
 - **FR-010**: Lock-out counts and locks per identity, including attempts made while accepting an invitation.
 - **FR-011**: Inviting an e-mail that has an identity creates a pending membership; accepting requires signing in as that
   identity (password, and factor when the person has one); expiry or decline removes the pending membership.
+  *(amended 2026-11-06, DOC-02: the expiry / decline removal is not built - the invited membership remains and keeps its seat, `server/src/modules/limit/limit.repository.ts:65-68`.)*
 - **FR-012**: Creating a staff member directly with an e-mail that already has an identity is refused, pointing to the
   invitation.
 - **FR-013**: A clinic may change a staff member's e-mail only when the identity has no other membership; the person

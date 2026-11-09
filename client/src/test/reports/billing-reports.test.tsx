@@ -25,6 +25,7 @@ import { creditNoteLines } from '../../reports/CreditNoteReport';
 import { switchLanguage, t as translate } from '../setup';
 import { patientHeaderOf } from '../../components/billing/reportHeaders';
 import type { Invoice } from '../../api/invoices';
+import { serialize } from './serialize';
 
 const t = (key: string) => key;
 const patient = { id: 'p1', patient_number: 'P-1', first_name: 'Sara', last_name: 'Ali' };
@@ -47,11 +48,11 @@ describe('billing reports', () => {
 
     const org = { name: 'Smile Clinic', name_ar: 'عيادة الابتسامة', tax_id: '3100', tax_id_label: 'Tax number', logo: 'data:image/png;base64,abc' };
     const en = ReportDocument({ title: 't', patient, rtl: false, organization: org, children: null });
-    expect(JSON.stringify(en)).toContain('Smile Clinic');
-    expect(JSON.stringify(en)).toContain('3100');
-    expect(JSON.stringify(en)).toContain('data:image/png;base64,abc');
+    expect(serialize(en)).toContain('Smile Clinic');
+    expect(serialize(en)).toContain('3100');
+    expect(serialize(en)).toContain('data:image/png;base64,abc');
     const ar = ReportDocument({ title: 't', patient, rtl: true, organization: org, children: null });
-    expect(JSON.stringify(ar)).toContain('عيادة الابتسامة');
+    expect(serialize(ar)).toContain('عيادة الابتسامة');
   });
 
   it('the receipt lists number, date, invoice, method, reference, the amount and the balance left', () => {

@@ -66,6 +66,7 @@ file at a time; never two runners at once (another session runs tests on this ma
   starts with the patient picker; with several providers none is chosen; after choosing one the fee shows and *Take the
   consultation fee now* is ticked; confirm → `nextAvailable`, `book`, `checkIn`, `checkInInvoice` and `onPay(invoice)`;
   unticked or fee 0 or no grants → no invoice call
+  > **Amended 2026-11-06 (DOC-02):** Superseded in part by MVP v1.37 (owner 2026-10-23, `docs/mvp-specification-v1.md` §8 rule 23) and 039: the walk-in is `POST /appointments/walk-in`, which books the clinic's current minute (no working-hours, holiday or free-slot check; the old free-slot search is gone) and checks the patient in at once, rule 22 deciding Checked-in or Awaiting payment (`server/src/modules/appointment/appointment.routes.ts:35-36`, `client/src/api/appointments.ts:227-228`). The `nextAvailable` / `book` / `checkIn` sequence above is no longer the flow.
 - [X] T012 [P] [US2] Extend `client/src/test/pages/ClinicDashboard.test.tsx` (*Walk-in* in the waiting-room header on
   today for `appointments:create`, not on another day, not without the grant) and `client/src/test/pages/AddPatient.test.tsx`
   (*Register and check in* saves and navigates to `/patients/:id?walk_in=1`); `client/src/test/pages/PatientHub.test.tsx`

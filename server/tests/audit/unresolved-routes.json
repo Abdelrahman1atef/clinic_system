@@ -20,6 +20,7 @@
   "POST /api/v1/auth/factor/setup": "starts a second-factor enrolment (nothing is changed until confirm)",
   "POST /api/v1/auth/factor/verify": "sign-in step 2 (a code) - the sign-in is recorded as a login entry by the auth service",
   "POST /api/v1/auth/forgot-password": "sends a link, changes no record - the reset itself is recorded",
+  "POST /api/v1/auth/handoff/peek": "reads who a hand-over code signs in; changes nothing and spends nothing",
   "POST /api/v1/auth/handoff/redeem": "opens a session on the clinic address - recorded as a login entry by the auth service",
   "POST /api/v1/auth/logout": "recorded by the auth controller from the cookie (`logout`)",
   "POST /api/v1/auth/refresh": "a token rotation, not a change to any record",

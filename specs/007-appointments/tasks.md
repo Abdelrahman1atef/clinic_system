@@ -13,7 +13,7 @@
 - [X] T006 `appointment.constants.ts` (enums, TRANSITIONS, fields), `appointment.repository.ts` (CRUD, conflicts, calendar, nextNumber, patient no-show increment), `appointment.availability.ts` (pipeline + slots)
 - [X] T007 `appointment.service.ts` (book, update w/ locking, transitions, cancel, no-show, reschedule, list/calendar/slots with own scope + cache), validator, controller, routes
 - [X] T008 `waitlist` module (CRUD, lazy expiry, transitions)
-- [X] T009 Mount routes in `app.ts`; audit registry; patient payload `no_show_flag`
+- [X] T009 Mount routes in `app.ts`; audit registry; patient payload `no_show_flag` (amended 2026-11-06, DOC-02: the provider-schedule write was not in the registry as built; it is self-audited now - `provider.service.ts:73-90`, `audit.registry.ts:271-272`)
 
 ## Phase 3: US1–US2 — booking + state machine
 - [X] T010 Tests `tests/appointments/{slots,booking,transitions}.test.ts`

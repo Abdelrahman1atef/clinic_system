@@ -54,6 +54,8 @@ Same shape as success, status code 201.
 `POST /api/v1/auth/reset-password`, `GET /health`. Everything else → 401 envelope when the header is
 missing or invalid.
 
+> **Amended 2026-11-06 (DOC-02):** This five-route list is the state as of 001. The current allow-list is the `PUBLIC` array in `server/tests/architecture/auth-matrix.test.ts:14-47` (more than twenty entries: also `/health/ready`, `/auth/logout`, `/auth/factor/*`, `/auth/support-session`, `/auth/handoff/redeem`, `/auth/choose`, `/webhooks/whatsapp*`, `/webhooks/payments*`, `/tenant-exports/download`, `/internal/tls-ask`), plus the separate `/api/public/*` (`server/src/public.router.ts`, mounted `app.ts:120`) and `/api/v1/platform` realm (`app.ts:168`). See MVP spec §6.
+
 ## Client-side handling (`client/src/api/client.ts`)
 
 - Success/created: the interceptor resolves with `response.data = envelope.data` (existing behaviour,

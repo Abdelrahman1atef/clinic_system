@@ -58,13 +58,21 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   holds the remote's credentials and retention runs `rclone delete` with them (audit 2026-10-25 OPS-02). Use a bucket
   with Object Lock or versioning and credentials that cannot remove locked versions (owner sign-off S-3,
   `docs/audits/2026-10-25-production-readiness/10-owner-signoffs.md`). `rclone` needs its own remote
-  configuration (`RCLONE_CONFIG` env var pointing at a config file, or one mounted into the `backup` container)
-  matching whatever `BACKUP_REMOTE` names — set this up once per provider, following `rclone config`'s own
-  instructions for that provider.
+  configuration matching whatever `BACKUP_REMOTE` names. The `backup` service has **no mount for an `rclone.conf`**
+  (`deploy/compose.yaml` gives it only the read-only `uploads` volume), so a host path in `RCLONE_CONFIG` is invisible
+  to it. Put the remote's settings in `deploy/.env.backup` as rclone environment variables
+  (`RCLONE_CONFIG_<REMOTE>_TYPE=…`, `RCLONE_CONFIG_<REMOTE>_<OPTION>=…`, with `<REMOTE>` the upper-case name before the
+  colon in `BACKUP_REMOTE`; option names are the ones `rclone config` shows for the provider) — the service reads that file
+  when it exists, and nothing else sees it (git ignores it). A mounted config file works only with your own compose
+  override that adds the volume. Check the connection before relying on it, from the `deploy/` folder:
+  `docker compose run --rm backup sh -c 'rclone lsd "$BACKUP_REMOTE"'` (an authentication or "didn't find section" error
+  means the variables are wrong; the first full proof is the drill below).
 
 ## Restore procedure
 
-Run it inside the backup image (it carries `pg_restore`, `age`, `rclone` and the compiled server), e.g.
+Run it inside the backup image (it carries `pg_restore`, `age`, `rclone` and the compiled server — `verify-restore` exists only
+there, so a restore from a plain host checkout would load the data and then fail at verification). Mount the private-key
+folder (`/keys`) read-only for this one run only, on the restore machine — never into the scheduled `backup` service. E.g.
 `docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD backup /restore.sh …`:
 
 *D3 P10 (audit SEC-08):* the running `backup` service holds only what a scheduled backup needs (`DATABASE_BYPASS_URL`,
@@ -91,8 +99,9 @@ dump's policies are `TO clinic_rls_bypass`) and runs it again after the data is 
   recreates everything the dump contains); the database this server runs on (`DATABASE_MIGRATION_URL`,
   `DATABASE_BYPASS_URL` or `DATABASE_URL` in the container's environment) is refused **even with `--force`** (043,
   audit C7-10 — the old script restored over any database it was given).
-- `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` must be set (they are, inside the `backup` container — it reads
-  `deploy/.env`): the restored server gets `clinic_app` / `clinic_bypass` with those passwords.
+- `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` must both be set or the script refuses (`restore.sh` checks them before
+  anything else): the restored server gets `clinic_app` / `clinic_bypass` with those passwords. The running `backup`
+  service holds only `DB_BYPASS_PASSWORD`, so pass both (and the owner URL) with `-e`, as in the command above.
 - What it does, in order: decrypt both files with the private key → `pg_restore --clean --if-exists --no-owner
   --no-privileges` (the dump's grants name roles a new server does not have — the old script stopped there with 111
   "role does not exist" errors before verifying anything) → `db-roles` (creates the two roles and their grants, as the

@@ -21,7 +21,7 @@ import { appUrlFor } from '../../shared/app-url';
 import { CHALLENGE_TTL_SECONDS, deleteChallenge, findChallenge, issueChallenge, type ChallengePurpose } from '../../shared/challenge';
 import * as mfaService from '../mfa/mfa.service';
 import { logEvent } from '../../shared/log/events';
-import { consumeHandoff, handoffFor, isForeignHost, type Handoff } from './auth.handoff';
+import { consumeHandoff, handoffFor, isForeignHost, peekHandoff, type Handoff } from './auth.handoff';
 import { CHOICE_TTL_SECONDS, consumeChoice, issueChoice } from './auth.choose';
 import * as identityService from '../identity/identity.service';
 import { resolveHost } from '../../shared/tenant-hosts';
@@ -428,6 +428,14 @@ const completeOrHandOver = async (user: SessionUser, ctx: SessionContext, method
     return handoff;
   }
   return completeLogin(user, ctx, method);
+};
+
+/** `POST /auth/handoff/peek` (todo-later 652): who the code would sign in on this address - the name and the e-mail, for the *Continue* step; the code stays valid. */
+export const describeHandoff = async (code: string, origin: string | null | undefined) => {
+  const userId = await peekHandoff(code, origin);
+  const user = await authRepository.findUserById(userId);
+  if (!user || user.status !== 'active') throw new AppError(401, 'errors.handoff_invalid', { code: 'handoff_invalid' });
+  return { name: `${user.first_name} ${user.last_name}`.trim(), name_ar: user.first_name_ar ? `${user.first_name_ar} ${user.last_name_ar ?? ''}`.trim() : null, email: user.email };
 };
 
 /** `POST /auth/handoff/redeem`: the hand-over code, on the address it was minted for, opens the session there. */

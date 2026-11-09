@@ -25,6 +25,8 @@ cd client; npm test; npm run lint; npm run build
 
 ## Manual walk (EN, then AR)
 
+> **Amended 2026-11-06 (DOC-02):** Step 1 below (a sticky bar that follows the scroll and scrolls to a section) describes the original 018 behaviour, and the section names have changed (*Diagnosis*, *Services*, ...). Since 2026-10-19 the visit page shows one section at a time through the `VisitPanelBar` buttons (MVP §9 rule 16; `client/src/pages/Encounter.tsx:1106`): click a section button instead of scrolling; the completion ticks still show on the buttons.
+
 1. **Steps.** Start the visit. Under the visit header the bar shows *Complaint · Findings · Chart · Procedures ·
    Plan · Summary*, with no ticks. Scroll down: the bar stays visible and the current step follows the scroll.
    Click *Plan*: the plans section sits just under the header, with focus on its heading. (US1)

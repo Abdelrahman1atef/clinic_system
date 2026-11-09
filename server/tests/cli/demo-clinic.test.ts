@@ -41,6 +41,8 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
     expect(await prisma.appointment.count({ where: { organization_id: org_id } })).toBeGreaterThan(0);
     expect(await prisma.appointment.count({ where: { organization_id: org_id, date: { gt: new Date() } } })).toBeGreaterThan(0);
     expect(await prisma.encounter.count({ where: { organization_id: org_id, status: 'completed' } })).toBeGreaterThan(0);
+    // F-016: some completed visits end with a follow-up to book (the Follow-ups list has rows in a demo)
+    expect(await prisma.encounter.count({ where: { organization_id: org_id, status: 'completed', follow_up_needed: true, follow_up_date: { not: null } } })).toBeGreaterThan(0);
     expect(await prisma.diagnosis.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);
     expect(await prisma.toothCondition.count({ where: { tooth_record: { dental_chart: { patient: { organization_id: org_id } } } } })).toBeGreaterThanOrEqual(0);
     expect(await prisma.procedure.count({ where: { patient: { organization_id: org_id } } })).toBeGreaterThan(0);

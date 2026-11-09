@@ -36,6 +36,10 @@
 | A09 | Logging & monitoring failures | `shared/redact.ts` deep-walks log metadata and blanks any key matching password/token/secret/authorization/cookie/phone/national-id/e-mail/clinical-note patterns, truncates long strings, strips query strings from `url`/`path` (`redaction.test.ts` sends each sensitive field through a failing route and asserts none reaches the captured transport); `access-log.middleware.ts` logs only method/path (no query)/status/duration/size — never the body; every response carries `X-Request-Id`/`reference` for support correlation without needing to log request contents | None | — | — |
 | A10 | Server-side request forgery | No user-supplied URL is ever fetched server-side (mail/WhatsApp/SMS providers use fixed, configured endpoints; the webhook module only *receives* calls, authenticated by HMAC) | None | — | — |
 
+**Updates since this review (2026-11-06, DOC-02 / SEC-11).**
+- **A10 (SSRF):** the sentence above was true of the 026 state. Since 027 / 028 the per-clinic SMS and Meta Graph endpoints that a clinic's channel settings name are outbound requests, guarded by `server/src/shared/http-guard.ts` (private, loopback and link-local ranges refused; used by `shared/channels/http-sms.ts`, `post-json.ts`, `modules/channel/channel.service.ts`, `channel.graph.ts`). The project audit (`docs/audits/2026-10-25-production-readiness/`) re-reviewed it and found two gaps: an operator-entered SMTP host is not covered by the guard, and NAT64 ranges are not in its list.
+- **A06 (components):** `@sentry/node` was upgraded 8.55 to 11.11 (SEC-11), which cleared the OpenTelemetry advisories listed above; `handlebars` (critical, a ts-jest dependency), `follow-redirects` (high), `vitest` / `tinypool` (critical, dev) and `write-excel-file` / `archiver` were fixed by their own upgrades. What `npm audit` still lists is dev tooling only (the jest chain and nodemon, whose offered fixes are downgrades).
+
 ## Uploads, downloads and private documents (FR-016, in addition to the Top 10)
 
 - **Type sniffing**: `shared/file-signature.ts detectFileType` derives the stored MIME type and extension from the

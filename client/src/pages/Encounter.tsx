@@ -163,6 +163,13 @@ export default function Encounter() {
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState({ chief_complaint: '', clinical_notes: '', examination_notes: '' });
   const [followUp, setFollowUp] = useState({ follow_up_needed: false, follow_up_date: '', follow_up_notes: '' });
+  // F-024: *Follow-up saved* is said beside the Save button for a few seconds, not as a toast over *Complete visit*
+  const [followUpSaved, setFollowUpSaved] = useState(false);
+  useEffect(() => {
+    if (!followUpSaved) return undefined;
+    const timer = setTimeout(() => setFollowUpSaved(false), 4000);
+    return () => clearTimeout(timer);
+  }, [followUpSaved]);
   const [busy, setBusy] = useState(false);
   // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
   const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
@@ -537,7 +544,7 @@ export default function Encounter() {
     try {
       const updated = await saveFollowUpRequest();
       setEncounter(updated);
-      toast.show({ variant: 'success', message: t('encounter.follow_up_saved') });
+      setFollowUpSaved(true);
     } catch (err) {
       form.setFromError(err);
     } finally {
@@ -1372,6 +1379,7 @@ export default function Encounter() {
                   canBook={canBookFollowUp}
                   saving={busy}
                   dateError={form.fieldErrors.follow_up_date}
+                  savedNote={followUpSaved && !followUpDirty ? t('encounter.follow_up_saved') : null}
                 />
               }
               canComplete={isOpen && isProvider}

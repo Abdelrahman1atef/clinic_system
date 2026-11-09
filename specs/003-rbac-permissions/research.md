@@ -60,7 +60,7 @@ refund, upload, send`). Existing `requirePermission('patients', 'read')` call si
    `(organization_id, slug)`.
 3. Rename legacy `super_admin` roles to `owner` (`UPDATE roles SET slug='owner', name='Owner'`).
 
-Default roles and grants are **not** inserted by SQL (45 pairs × 6 roles is brittle); the seed and the
+Default roles and grants are **not** inserted by SQL (45 pairs × 6 roles is brittle) (amended 2026-11-06, DOC-02: "45" was already inconsistent with the 39 pairs of data-model.md; the catalogue today is `PERMISSION_MATRIX` in `server/src/config/permissions.ts`, not a fixed count); the seed and the
 boot-time provisioning (`provisionDefaults` for every organisation lacking the six slugs) do it
 idempotently. Data checks: `SELECT count(*)` per table before/after; `prisma migrate diff
 --from-migrations --to-schema-datamodel --shadow-database-url` must print "No difference detected".

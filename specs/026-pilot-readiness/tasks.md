@@ -1004,6 +1004,7 @@ quickstart §10.
   budget.
 - [X] T079 E2E locally (`cd e2e; npx playwright test`) and CI fully green on the branch (including `backup-restore`
   via `workflow_dispatch`).
+  > **Amended 2026-11-06 (DOC-02):** `.github/workflows/ci.yml` declares no `workflow_dispatch` trigger (lines 3-10: push, pull_request, schedule); the `backup-restore` job runs on pushes to `master` and on the nightly 02:17 UTC schedule (`if:` at ci.yml:321). Hosted CI is now disabled by the owner (`.specify/memory/constitution.md` 1.4.2).
   CI (not a fresh local Playwright run — Docker Desktop was flagged unstable on this machine earlier in the
   feature, T063's note, and this session hit real desktop memory pressure of its own; the e2e suite already runs
   against the real built images on every push, which is a stronger guarantee than a local run on a constrained

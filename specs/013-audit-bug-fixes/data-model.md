@@ -9,7 +9,7 @@ Nothing else in the schema changes.
 |---|---|---|---|
 | `phone_normalized` | `TEXT` (`String?`) | **new** | Canonical form used **only for matching**. It is E.164 (`+9665…`) when the branch country is known, otherwise plain digits. The system maintains it on create and on phone update; clients never send it. It is never returned by the API or written into audit diffs (it is stripped in `serialize`). |
 | `phone` | `String` | unchanged | Stored and shown **as typed**. The validator now accepts separators, e.g. `+966 50 123 4567`. |
-| `gender` | `Gender?` | unchanged | Registration no longer presets `male`; empty stays `NULL`. |
+| `gender` | `Gender?` | unchanged | Registration no longer presets `male`; empty stays `NULL`. (Amended 2026-11-06, DOC-02: superseded by MVP v1.14 and 026 D21 - gender is required to register; empty survives only on imported incomplete patients, MVP §7 rule 19; `patient.validator.ts:93`.) |
 
 - **Index**: `patients_phone_normalized_idx` on `(phone_normalized)`. Single-column, because `patients` has no
   `organization_id`. It serves the organisation-wide duplicate equality through the branch join, like the §19

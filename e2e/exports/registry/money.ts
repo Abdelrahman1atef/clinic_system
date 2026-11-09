@@ -83,6 +83,8 @@ export const registry: ExportSpec[] = [
     },
     // the seller's address (building 1234, postal code 12211) is a verbatim field, written with the language's own comma
     identifiers: ['INV-2026-00042', PATIENT_ID, '300012345600003', '1234', '12211'],
+    // the seller's address is one left-to-right run in both languages: building number first, postal code last (a harness that accepted the Arabic page's own reordering hid the defect)
+    order: [{ name: 'seller address', parts: { en: ['1234', '12211'], ar: ['1234', '12211'] } }],
     samples: {
       en: [{ text: 'Composite filling', side: 'left' }],
       ar: [{ text: 'Composite filling', side: 'right' }],

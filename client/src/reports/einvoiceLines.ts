@@ -2,7 +2,7 @@ import type { ReportLine } from './builders';
 import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { formatMoney } from '../utils/money';
 import { dateLocale } from '../utils/date';
-import { ident, localDigits } from './digits';
+import { ident, localDigits, verbatim } from './digits';
 
 type Translate = (key: string) => string;
 
@@ -34,7 +34,7 @@ export const sellerLines = (seller: EInvoiceSeller | null | undefined, issuedAt:
     lines.push({ label: t('reports.einvoice.seller_name'), value: seller.name_en ? `${seller.name} / ${seller.name_en}` : seller.name });
     if (seller.vat_number) lines.push({ label: t('reports.einvoice.seller_vat'), value: ident(seller.vat_number, language === 'ar') });
     const address = addressText(seller.address, language);
-    if (address) lines.push({ label: t('reports.einvoice.seller_address'), value: address });
+    if (address) lines.push({ label: t('reports.einvoice.seller_address'), value: verbatim(address, language === 'ar') });
     if (seller.cr_number) lines.push({ label: t('reports.einvoice.seller_cr'), value: ident(seller.cr_number, language === 'ar') });
   }
   if (issuedAt) lines.push({ label: t('reports.einvoice.issued_at'), value: issueTimeText(issuedAt, language) });

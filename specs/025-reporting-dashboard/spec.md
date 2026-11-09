@@ -727,6 +727,7 @@ No new records are stored. The reports read existing entities:
 - **I34 (T039)** — §21 Reporting #16 was covered only at the cache-function level; `dashboard.test.ts` now also answers the
   dashboard and the revenue report with Redis reads and writes failing.
 - **I35 (T040)** — `seed:report-demo` refuses unless `NODE_ENV=development` and refuses a database whose name ends in `_test`
+  (amended 2026-11-06, DOC-02: the guard is not `NODE_ENV`; `server/scripts/seed-report-demo.ts:484-488` calls `assertNotProduction` (refuses `APP_ENV=production`, `server/src/shared/deployment.ts:49-53`) and `assertLocalDatabase` (refuses any database not on this machine, `deployment.ts:37-41`), and still refuses a `*_test` database. Against any local non-production database it creates the five demo users below with the well-known password `password123`)
   (the URL's `${VAR}` parts expanded); `--dry-run` writes nothing. The walk month (default) writes into *Main Clinic HQ*
   directly (no messages queued, no audit entries; stored totals and balances follow §12 rule 15), with demo users
   `sara.demo` / `omar.demo` (doctors), `accounts.demo`, `reception.demo`, `assistant.demo` `@clinic.com` (`password123`),

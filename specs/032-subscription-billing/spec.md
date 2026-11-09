@@ -19,7 +19,7 @@ listed for review.
 | ZATCA Phase 2 onboarding | A **sandbox e-invoicing provider**: every platform invoice and credit note gets its e-invoice data (unique id, counter, previous-invoice hash chain, QR code) and a *cleared* / *reported* status from the sandbox | Registering the operator's solution unit with ZATCA (CSID), the real provider |
 | D4 — prices | Plan prices stay the placeholders of 028 | Real prices |
 | Seller details (D12) | The operator's legal name, VAT number, commercial registration and address come from configuration with placeholder values | Real company details |
-| VAT outside Saudi Arabia | 15 % VAT on every platform invoice, in SAR, whatever the clinic's country | Tax advice on clinics in the other operating countries (zero-rating of exported services) |
+| VAT outside Saudi Arabia | 15 % VAT on every platform invoice, in SAR, whatever the clinic's country *(amended 2026-11-06, DOC-02: still the built behaviour, `BILLING_VAT_RATE` default 15 at `server/src/config/env.ts:366`, applied to every clinic by `server/src/shared/subscription-math.ts:39-45`; the tax-advice decision is still open, `docs/todo-later.md:711`)* | Tax advice on clinics in the other operating countries (zero-rating of exported services) |
 
 ## Clarifications
 
@@ -337,6 +337,7 @@ hand calculations, and each month's MRR movement can be traced to the invoices b
 ## Assumptions
 
 - Plan prices are VAT-exclusive; invoices add 15 % VAT. Billing is in SAR for every clinic (see placeholders).
+  > **Amended 2026-11-06 (DOC-02):** still true in code (`server/src/config/env.ts:366`); whether clinics outside Saudi Arabia are zero-rated or excluded is an owner decision awaiting tax advice (`docs/todo-later.md:711`).
 - The clinic's legal name, VAT number and address on invoices come from the organisation profile (name, tax id) and the
   main branch address; a missing VAT number makes the invoice simplified.
 - 028's trial rules stay: a trial that is not converted becomes past due, then suspended (cause *trial_ended*);

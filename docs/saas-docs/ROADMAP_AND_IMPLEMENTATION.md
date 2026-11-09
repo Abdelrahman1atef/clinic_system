@@ -52,7 +52,7 @@ Why this order:
 | **M1 Pilot-ready** | 024, 025, 026 | One real clinic runs a full week in production; backups + restore drill done; CI green; no Critical/High open in CURRENT_STATE §4 except G-items scheduled for 027 |
 | **M2 Multi-tenant core** | 027 P0–P1 | Two tenants in production without collision or cross-reads; operator console read-only; platform audit live |
 | **M3 Commercial controls** | 027 P2–P3, 028-A | Plans, limits, entitlements, lifecycle enforced; public site live with journey, demand capture and demo requests |
-| **M4 Self-service** | 028-B, 029 | A clinic signs up, configures, books in ≤ 15 min, converts to paid by card; operator invoices issued per ZATCA Phase 2 (verified) |
+| **M4 Self-service** | 028-B, 029 | A clinic signs up, configures, books in ≤ 15 min, converts to paid by card; operator invoices issued per ZATCA Phase 2 (verified) - **status 2026-11-06: not met** - card conversion is unavailable (`PAYMENT_GATEWAY` accepts only `sandbox` / `none`, `none` in production, `server/src/config/env.ts`) and platform e-invoices run on the sandbox provider only (`EINVOICE_PROVIDER` accepts only `sandbox`), so they print as test documents |
 | **M5 Lifecycle & scale** | 030, 031 | Export and deletion working; subdomains; doctors with memberships in several clinics |
 | **M6 Second specialty** | 032 | First non-dental organisation live with design partners |
 
