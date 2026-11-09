@@ -46,6 +46,14 @@ export const styles = StyleSheet.create({
   cellRtl: { textAlign: 'right' as const },
   tableNote: { fontSize: 8, color: '#555555', marginTop: 3 },
   // 053 (MVP v1.51 §28 RX15): an A5 page has narrower margins; a cancelled document is reprinted under a large mark.
+  // 062 (tranche 4, the A5 prescription): the tighter print of an A5 page - a one-medicine prescription with its prescriber, boxes and QR is meant to fit one page
+  headerA5: { marginBottom: 5, borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingBottom: 4 },
+  titleA5: { fontSize: 13, fontWeight: 700, marginBottom: 2 },
+  subtitleA5: { fontSize: 9, color: '#555555' },
+  orgHeaderA5: { marginBottom: 3 },
+  sectionA5: { marginTop: 5 },
+  sectionTitleA5: { fontSize: 10, fontWeight: 600, marginBottom: 2 },
+  lineA5: { paddingVertical: 1 },
   pageA5: { fontFamily: FONT_FAMILY, fontSize: 9, padding: 20, paddingBottom: 20 + FOOTER_ROOM },
   watermark: {
     position: 'absolute' as const, top: '42%', left: 0, right: 0, textAlign: 'center' as const, fontSize: 54, fontWeight: 700, color: '#b00020',
@@ -167,7 +175,7 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
         </Text>
       )}
       {organization && (
-        <View style={rtl ? styles.orgHeaderRtl : styles.orgHeader}>
+        <View style={[rtl ? styles.orgHeaderRtl : styles.orgHeader, ...(size === 'A5' ? [styles.orgHeaderA5] : [])]}>
           {organization.logo && <Image src={organization.logo} style={styles.orgLogo} />}
           <View>
             <Text style={styles.orgName}>{rtl && organization.name_ar ? organization.name_ar : organization.name}</Text>
@@ -175,15 +183,15 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
           </View>
         </View>
       )}
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
+      <View style={size === 'A5' ? styles.headerA5 : styles.header}>
+        <Text style={size === 'A5' ? styles.titleA5 : styles.title}>{title}</Text>
         {patient && (
           <View style={rtl ? styles.rowReverse : styles.row}>
-            <Text style={styles.subtitle}>{patientName(patient, rtl)}</Text>
+            <Text style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>{patientName(patient, rtl)}</Text>
             {/* name, dash and number are three pieces of a row (row-reverse in Arabic), so the line reads name - number in the language's own order whatever the direction of a paragraph does with a dash
                 at its edge; the spaces are margins: react-pdf trims a leading space of a flex item */}
-            <Text style={[styles.subtitle, styles.patientNumber]}>—</Text>
-            <Text style={styles.subtitle}>{patient.patient_number}</Text>
+            <Text style={[size === 'A5' ? styles.subtitleA5 : styles.subtitle, styles.patientNumber]}>—</Text>
+            <Text style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>{patient.patient_number}</Text>
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
@@ -201,11 +209,11 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
   );
 };
 
-export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: ReportLine[]; rtl: boolean }) => {
+export const ReportSection = ({ title, lines, rtl, compact = false }: { title: string; lines?: ReportLine[]; rtl: boolean; compact?: boolean }) => {
   if (!lines) return null;
   return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+    <View style={compact ? styles.sectionA5 : styles.section}>
+      <Text style={compact ? styles.sectionTitleA5 : styles.sectionTitle}>{title}</Text>
       {lines.length === 0 ? (
         <Text style={styles.label}>—</Text>
       ) : (
@@ -216,7 +224,7 @@ export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: Re
               {line.value}
             </Text>
           ) : (
-            <View key={i} style={rtl ? styles.lineReverse : styles.line}>
+            <View key={i} style={[rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
               <Text style={styles.label}>{line.label}</Text>
               <Text style={styles.value}>{line.value}</Text>
             </View>

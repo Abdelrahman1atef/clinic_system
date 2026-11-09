@@ -37,7 +37,7 @@ const local = StyleSheet.create({
   flag: { fontSize: 8, color: '#b00020', marginTop: 1 },
   boxes: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, marginTop: 12 },
   boxesRtl: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, marginTop: 12 },
-  box: { width: '34%', height: 42, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
+  box: { width: '34%', height: 36, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
   boxLabel: { fontSize: 7, color: '#555555' },
   qr: { flexDirection: 'row' as const, alignItems: 'center' as const, marginTop: 10 },
   qrRtl: { flexDirection: 'row-reverse' as const, alignItems: 'center' as const, marginTop: 10 },
@@ -114,6 +114,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
     );
   };
   const lastItem = rx.items[rx.items.length - 1];
+  const a5 = clinic?.paper_size !== 'a4';
 
   return (
     <ReportDocument
@@ -125,16 +126,20 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       patient={patient ? { ...patient } : undefined}
       latinDigits
     >
-      <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} />
-      {patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}
-      {insuranceLines.length > 0 && <ReportSection title={both('prescriptions.report.insurance')} rtl={rtl} lines={insuranceLines} />}
-      <ReportSection
-        title={both('prescriptions.report.diagnoses')}
-        rtl={rtl}
-        lines={rx.diagnoses.map((d) => ({ label: d.code ?? '', value: name(d.name, d.name_ar) }))}
-      />
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{both('prescriptions.report.allergies')}</Text>
+      {/* A5: the age and the sex are lines of the details block - one heading less, so the common one-medicine prescription fits one page */}
+      <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={a5 ? [...details, ...patientLines] : details} compact={a5} />
+      {!a5 && patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}
+      {insuranceLines.length > 0 && <ReportSection title={both('prescriptions.report.insurance')} rtl={rtl} lines={insuranceLines} compact={a5} />}
+      {(!a5 || rx.diagnoses.length > 0) && (
+        <ReportSection
+          title={both('prescriptions.report.diagnoses')}
+          rtl={rtl}
+          lines={rx.diagnoses.map((d) => ({ label: d.code ?? '', value: name(d.name, d.name_ar) }))}
+          compact={a5}
+        />
+      )}
+      <View style={a5 ? styles.sectionA5 : styles.section}>
+        <Text style={a5 ? styles.sectionTitleA5 : styles.sectionTitle}>{both('prescriptions.report.allergies')}</Text>
         {/* 053 phase 1b (RX15, RX21): the list, "None known" (the patient said so at issue) or "Not recorded". */}
         <Text>
           {rx.allergies_snapshot.length > 0
@@ -142,14 +147,14 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
             : t(rx.allergy_status_snapshot === 'none_known' ? 'prescriptions.report.allergies_none_known' : 'prescriptions.report.allergies_none')}
         </Text>
       </View>
-      <View style={styles.section}>
+      <View style={a5 ? styles.sectionA5 : styles.section}>
         {rx.items.length > 1 && <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
         {rx.items.slice(0, -1).map(renderItem)}
       </View>
       {/* a signed page carries what it signs: the last medicine, the notes, the prescriber, the signature and stamp boxes and the QR stay together, on the page of the last
           medicine or the next one - never a page of its own with no medicine on it */}
-      <View wrap={false} style={styles.section}>
-        {rx.items.length === 1 && <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
+      <View wrap={false} style={a5 ? styles.sectionA5 : styles.section}>
+        {rx.items.length === 1 && <Text style={a5 ? styles.sectionTitleA5 : styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
         {lastItem && renderItem(lastItem)}
         {rx.notes && (
           <View style={styles.section}>
@@ -161,6 +166,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
           <ReportSection
             title={both('prescriptions.report.prescriber')}
             rtl={rtl}
+            compact={a5}
             lines={[
               { label: both('prescriptions.report.prescriber_name'), value: [name(prescriber.name, prescriber.name_ar), prescriber.specialty].filter(Boolean).join(' · ') },
               { label: both('prescriptions.report.license'), value: prescriber.license_number },
@@ -177,7 +183,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
           </View>
           {qr && (
             <View style={local.qrColumn}>
-              <Svg width={56} height={56} viewBox={`0 0 ${qr.size} ${qr.size}`}>
+              <Svg width={48} height={48} viewBox={`0 0 ${qr.size} ${qr.size}`}>
                 <Path d={qr.d} fill="#000000" />
               </Svg>
               <Text style={local.qrText}>{qrTextOf(rx)}</Text>
