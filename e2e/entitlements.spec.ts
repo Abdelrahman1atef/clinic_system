@@ -27,16 +27,23 @@ test.describe.serial('entitlements follow the plan', () => {
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
     // The billing pages stay readable, the billing modules are read-only in the session payload, and a billing write is refused.
     await page.goto('/billing/invoices');
-    const result = await page.evaluate(async () => {
-      const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
-      const token = (await refresh.json()).data.token as string;
-      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-      const status = await (await fetch('/api/v1/auth/status', { headers })).json();
-      const write = await fetch('/api/v1/invoices', { method: 'POST', headers, body: '{}' });
-      return { readOnly: status.data.read_only_modules as string[], writeStatus: write.status, writeBody: await write.json() };
-    });
-    expect(result.readOnly.length).toBeGreaterThan(0);
-    expect(result.writeStatus).toBe(403);
+    // The plan was edited with SQL behind the API's back: a request already in flight when the caches were flushed can write the OLD plan's
+    // resolution back (60 s TTL; seen once as a 422 - the write passed the permission check on the old, full plan). Flush and ask again until
+    // the new plan is what the API reads; the assertion itself is unchanged.
+    let result!: { readOnly: string[]; writeStatus: number; writeBody: { error: { code?: string; key?: string } } };
+    await expect(async () => {
+      flushCaches();
+      result = await page.evaluate(async () => {
+        const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
+        const token = (await refresh.json()).data.token as string;
+        const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+        const status = await (await fetch('/api/v1/auth/status', { headers })).json();
+        const write = await fetch('/api/v1/invoices', { method: 'POST', headers, body: '{}' });
+        return { readOnly: status.data.read_only_modules as string[], writeStatus: write.status, writeBody: await write.json() };
+      });
+      expect(result.readOnly.length).toBeGreaterThan(0);
+      expect(result.writeStatus).toBe(403);
+    }).toPass({ timeout: 30_000, intervals: [1_000, 2_000, 4_000] });
     expect(result.writeBody.error.code ?? result.writeBody.error.key).toBeTruthy();
   });
 
