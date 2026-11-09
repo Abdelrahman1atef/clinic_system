@@ -16,6 +16,11 @@ describe('shared CSV writer', () => {
     expect(toCsv([{ a: 1 }]).subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
   });
 
+  it('062 FR-041: without headers the columns are the keys of all the rows in order of first appearance, so rows of different kinds keep every column', () => {
+    const csv = text(toCsv([{ tooth: 14, condition: 'caries' }, { tooth: 24, kind: 'filling' }]));
+    expect(csv).toBe(`${BOM}tooth,condition,kind\r\n14,caries,\r\n24,,filling`);
+  });
+
   it('writes only the byte-order mark for no rows and no headers', () => {
     expect(text(toCsv([]))).toBe(BOM);
   });

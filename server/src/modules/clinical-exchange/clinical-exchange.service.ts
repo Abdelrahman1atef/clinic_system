@@ -163,6 +163,22 @@ const rowsFromProcedures = (procedures: Awaited<ReturnType<typeof repo.findProce
     performed_at: shifted(toIso(p.performed_at), days),
   }));
 
+/** 062 FR-040: the periodontal part of the flat file (JSON, CSV, XLSX) - one row per saved site, with the tooth in both notations; the FHIR bundle always carried it. */
+const rowsFromPerio = (exams: Awaited<ReturnType<typeof repo.findPerioExamsForPatient>>, days: number) =>
+  exams.flatMap((exam) =>
+    exam.teeth.flatMap((tooth) =>
+      tooth.sites.map((site) => ({
+        ...teethColumns(tooth.tooth_number),
+        exam_date: shifted(toIso(exam.exam_date), days),
+        site: site.site,
+        mobility: tooth.mobility,
+        probing_depth: site.probing_depth,
+        recession: site.gingival_margin,
+        bleeding: site.bleeding,
+      }))
+    )
+  );
+
 export const exportPatient = async (user: AuthUser, patientId: string, query: ExportQuery) => {
   const wantsIdentified = query.anonymise === false;
   const { mustAnonymise } = await resolveExportAccess(user, patientId, wantsIdentified);
@@ -212,7 +228,7 @@ export const exportPatient = async (user: AuthUser, patientId: string, query: Ex
       dateShiftDays,
     });
   } else {
-    const plain = [...rowsFromConditions(conditions, dateShiftDays), ...rowsFromProcedures(procedures, dateShiftDays)];
+    const plain = [...rowsFromConditions(conditions, dateShiftDays), ...rowsFromProcedures(procedures, dateShiftDays), ...rowsFromPerio(perioExams, dateShiftDays)];
     // Audit CLN-06 / C4-08: an identified file names its patient (the file number, no name) so a saved copy can be tied back; an anonymised one stays without.
     const rows = shouldAnonymise ? plain : plain.map((row) => ({ patient_number: patient.patient_number, ...row }));
     payload = rows;

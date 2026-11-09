@@ -1,4 +1,5 @@
 import { runAsOrganization } from '../../shared/request-context';
+import { platformHeaders, type CsvTranslate } from '../../shared/platform-csv';
 import * as specialtyService from '../specialty/specialty.service';
 import * as leadService from '../lead/lead.service';
 import { ENTERPRISE_PLAN_ID } from '../../shared/plan-defaults';
@@ -128,12 +129,9 @@ export const list = async (q: ListQuery) => {
   });
 };
 
-export const exportCsv = async (q: ListQuery): Promise<Buffer> => {
+export const exportCsv = async (q: ListQuery, t?: CsvTranslate): Promise<Buffer> => {
   const rows = await repo.listForPlatform(filtersOf(q), 0, EXPORT_LIMIT);
-  const headers = {
-    name: 'name', name_ar: 'name_ar', slug: 'slug', type: 'type', country: 'country', status: 'status', branches: 'branches', active_users: 'active_users',
-    patients: 'patients', messages_month: 'messages_month', storage_bytes: 'storage_bytes', created_at: 'created_at', last_activity_at: 'last_activity_at',
-  };
+  const headers = platformHeaders(t, 'clinics', ['name', 'name_ar', 'slug', 'type', 'country', 'status', 'branches', 'active_users', 'patients', 'messages_month', 'storage_bytes', 'created_at', 'last_activity_at']);
   return toCsv(
     rows.map((row) => ({ ...presentRow(row), created_at: row.created_at.toISOString(), last_activity_at: row.last_activity_at?.toISOString() ?? '' })),
     { headers, guardFormulas: true }

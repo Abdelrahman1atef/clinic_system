@@ -5,8 +5,8 @@
  *
  * Options:
  * - `headers` — the columns, in order, as `{ key: label }` (the export's translated header row). Without it the columns
- *   are the first row's keys and the header row is those keys (the 021 exports); with it a file with no rows still has
- *   its header row.
+ *   are the keys of all the rows, in the order they first appear (062 FR-041: rows of different kinds - a condition and a procedure - keep every column),
+ *   and the header row is those keys (the 021 exports); with it a file with no rows still has its header row.
  * - `guardFormulas` — MVP v1.19 §14 rule 11 (§21 *Segmentation* #11, OWASP *CSV injection*): a text cell beginning with
  *   `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading `'`, so a spreadsheet shows it as text and
  *   never runs it. Numbers and booleans the code wrote are left as they are.
@@ -53,10 +53,17 @@ export const csvNumber = (value: string | number): CsvNumber | string => {
   return PLAIN_NUMBER.test(text) ? new CsvNumber(text) : text;
 };
 
+/** The keys of all the rows, in the order they first appear. */
+const unionKeys = (rows: ReadonlyArray<Record<string, unknown>>): string[] => {
+  const seen = new Set<string>();
+  for (const row of rows) for (const key of Object.keys(row)) seen.add(key);
+  return [...seen];
+};
+
 export const toCsv = (rows: ReadonlyArray<Record<string, unknown>>, options: CsvOptions = {}): Buffer => {
   const guard = options.guardFormulas ?? false;
   if (!options.headers && rows.length === 0) return Buffer.from(BOM, 'utf8');
-  const keys = options.headers ? Object.keys(options.headers) : Object.keys(rows[0]);
+  const keys = options.headers ? Object.keys(options.headers) : unionKeys(rows);
   const labels = options.headers ? keys.map((key) => options.headers![key]) : keys;
   const lines = [labels.map((label) => escapeCell(label, guard)).join(',')];
   for (const row of rows) {

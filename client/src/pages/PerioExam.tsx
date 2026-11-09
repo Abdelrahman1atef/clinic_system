@@ -384,7 +384,7 @@ export default function PerioExam() {
                 {t('exchange.qr.title')}
               </Button>
             )}
-            <ExportMenu patientId={exam.patient_id} />
+            <ExportMenu patientId={exam.patient_id} parts={['perio']} fileNumber={stripPatient?.patient_number} />
             {stripPatient && (
               <ReportMenu
                 kind="perio_exam"

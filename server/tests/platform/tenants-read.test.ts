@@ -165,7 +165,7 @@ describe('GET /tenants', () => {
     const res = await get(finance, '/tenants?format=csv');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
-    expect(res.text).toContain('name,name_ar,slug,type,country,status');
+    expect(res.text).toContain('Name,Name (Arabic),Address,Type,Country,Status');
     expect(res.text).toContain("'=HYPERLINK");
     expect(res.text).not.toMatch(/(^|,)=HYPERLINK/m);
     expect((await get(support, '/tenants?format=csv')).status).toBe(200);

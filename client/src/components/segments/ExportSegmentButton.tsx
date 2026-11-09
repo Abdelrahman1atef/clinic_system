@@ -23,12 +23,12 @@ export interface ExportSegmentButtonProps {
 }
 
 export default function ExportSegmentButton({ segment, withOption = false, size = 'md', variant = 'secondary' }: ExportSegmentButtonProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [marketingOnly, setMarketingOnly] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const run = async () => {
+  const run = async (excel = false) => {
     setBusy(true);
     try {
       const file = await segmentsApi.exportCsv(
@@ -36,7 +36,11 @@ export default function ExportSegmentButton({ segment, withOption = false, size 
         withOption && marketingOnly ? { marketing_only: true } : {},
         exportFileName(segment.name, localToday())
       );
-      saveBlob(file.blob, file.fileName);
+      // 062 FR-041: the same patients as an Excel file (typed cells, a right-to-left sheet in Arabic) - the phone numbers lose the CSV's formula guard there
+      if (excel) {
+        const { buildXlsxFromCsv } = await import('../exchange/buildXlsx');
+        await buildXlsxFromCsv(file.blob, file.fileName.replace(/\.csv$/i, '.xlsx'), { rtl: i18n.language === 'ar' });
+      } else saveBlob(file.blob, file.fileName);
       const text = await readText(file.blob);
       toast.show({
         variant: 'success',
@@ -48,6 +52,20 @@ export default function ExportSegmentButton({ segment, withOption = false, size 
       setBusy(false);
     }
   };
+
+  const xlsxButton = (
+    <Button
+      variant={variant}
+      size={size}
+      isLoading={busy}
+      onClick={() => void run(true)}
+      aria-label={withOption ? undefined : t('segments.export.button_xlsx_named', { name: segment.name })}
+      data-testid={`export-segment-xlsx-${segment.id}`}
+    >
+      {!busy && <Download className="h-4 w-4" aria-hidden="true" />}
+      {t('segments.export.button_xlsx')}
+    </Button>
+  );
 
   const button = (
     <Button
@@ -63,10 +81,18 @@ export default function ExportSegmentButton({ segment, withOption = false, size 
     </Button>
   );
 
-  if (!withOption) return button;
+  if (!withOption) {
+    return (
+      <>
+        {button}
+        {xlsxButton}
+      </>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-ds-3">
       {button}
+      {xlsxButton}
       <Checkbox
         name="marketing_only"
         label={t('segments.export.marketing_only')}

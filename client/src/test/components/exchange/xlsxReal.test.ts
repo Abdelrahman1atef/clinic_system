@@ -94,3 +94,33 @@ describe('what the library offers the 062 export work (read back from a real fil
     expect(book.styles).toContain('#,##0.000');
   });
 });
+
+describe('062 FR-041: the one builder, read back from real files', () => {
+  it('an Arabic file is a right-to-left sheet with the caller\'s headings, joined arrays and typed cells; an English one is not', async () => {
+    const { buildXlsx } = await import('../../../components/exchange/buildXlsx');
+    await buildXlsx([{ id: 'x', name: 'سارة علي', surfaces: ['O', 'M'], amount: '12.50', seen: '2026-01-15' }], 'ar.xlsx', {
+      rtl: true,
+      headers: { name: 'الاسم', surfaces: 'الأسطح', amount: 'المبلغ', seen: 'التاريخ' },
+      numberKeys: ['amount'],
+    });
+    const arabic = await workbookOf(saved.blob!);
+    expect(arabic.sheet).toMatch(/rightToLeft="1"/);
+    for (const text of ['الاسم', 'الأسطح', 'المبلغ', 'التاريخ', 'سارة علي', 'O; M']) expect(arabic.strings).toContain(text);
+    expect(arabic.sheet).toContain('<v>12.5</v>');
+    expect(arabic.sheet).toContain('<v>46037</v>');
+    expect(arabic.strings).not.toContain('[object Object]');
+    await buildXlsx([{ name: 'Sara' }], 'en.xlsx');
+    expect((await workbookOf(saved.blob!)).sheet).not.toMatch(/rightToLeft="1"/);
+  });
+
+  it('a CSV file becomes the same table in Excel: Arabic text, the formula guard taken off, a negative amount and a date typed', async () => {
+    const { buildXlsxFromCsv } = await import('../../../components/exchange/buildXlsx');
+    await buildXlsxFromCsv('﻿الاسم,الهاتف,الرصيد,التاريخ\r\nسارة,"\'+966500000001",-20.00,2026-11-05', 'segment.xlsx', { rtl: true });
+    const book = await workbookOf(saved.blob!);
+    expect(book.sheet).toMatch(/rightToLeft="1"/);
+    for (const text of ['الاسم', 'الهاتف', 'سارة', '+966500000001']) expect(book.strings).toContain(text);
+    expect(book.strings).not.toContain("'+966500000001");
+    expect(book.sheet).toContain('<v>-20</v>');
+    expect(book.sheet).toContain('<v>46331</v>');
+  });
+});

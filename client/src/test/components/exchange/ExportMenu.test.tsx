@@ -6,6 +6,7 @@ import * as exchangeApi from '../../../api/exchange';
 import * as download from '../../../utils/download';
 import { renderPage } from '../../render';
 import { switchLanguage, t } from '../../setup';
+import { localToday } from '../../../utils/date';
 import { adminUser, doctorUser } from '../../mocks/api';
 
 vi.mock('../../../api/exchange', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/exchange')>()), exportPatientData: vi.fn() }));
@@ -88,29 +89,30 @@ describe('<ExportMenu> saves every format', () => {
     return vi.mocked(download.saveBlob).mock.calls[0] as [Blob, string];
   };
 
-  it('JSON (the default) is saved as clinical-export.json, pretty-printed', async () => {
+  it('JSON (the default) is saved under a name that says what it holds and when, pretty-printed', async () => {
     vi.mocked(exchangeApi.exportPatientData).mockResolvedValue(rows);
     const [blob, name] = await exportAs('json');
-    expect(exchangeApi.exportPatientData).toHaveBeenCalledWith('p1', { format: 'json', anonymise: true });
-    expect(name).toBe('clinical-export.json');
+    expect(exchangeApi.exportPatientData).toHaveBeenCalledWith('p1', { format: 'json', parts: ['chart'], anonymise: true });
+    // 062 FR-040: whose file (anonymised: none), what it holds, when
+    expect(name).toBe(`clinical-export-anonymised-chart-${localToday()}.json`);
     expect(blob.type).toBe('application/json');
     expect(await readBlobText(blob)).toBe(JSON.stringify(rows, null, 2));
   });
 
-  it('FHIR is saved as clinical-export.fhir.json with the FHIR media type', async () => {
+  it('FHIR is saved as .fhir.json with the FHIR media type', async () => {
     vi.mocked(exchangeApi.exportPatientData).mockResolvedValue(bundle);
     const [blob, name] = await exportAs('fhir');
-    expect(exchangeApi.exportPatientData).toHaveBeenCalledWith('p1', { format: 'fhir', anonymise: true });
-    expect(name).toBe('clinical-export.fhir.json');
+    expect(exchangeApi.exportPatientData).toHaveBeenCalledWith('p1', { format: 'fhir', parts: ['chart'], anonymise: true });
+    expect(name).toBe(`clinical-export-anonymised-chart-${localToday()}.fhir.json`);
     expect(blob.type).toBe('application/fhir+json');
     expect(JSON.parse(await readBlobText(blob))).toEqual(bundle);
   });
 
-  it('CSV is still saved as the file the API returned', async () => {
+  it('CSV is saved as the file the API returned, under the same kind of name', async () => {
     const csv = new Blob(['a,b\r\n1,2'], { type: 'text/csv' });
     vi.mocked(exchangeApi.exportPatientData).mockResolvedValue(csv);
     const [blob, name] = await exportAs('csv');
     expect(blob).toBe(csv);
-    expect(name).toBe('clinical-export.csv');
+    expect(name).toBe(`clinical-export-anonymised-chart-${localToday()}.csv`);
   });
 });

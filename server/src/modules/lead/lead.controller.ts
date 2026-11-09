@@ -17,7 +17,7 @@ export const list = async (req: Request, res: Response) => {
   const admin = currentAdmin(req);
   if (q.format === 'csv') {
     setAuditContext(res, { action: 'lead.export', changes: { format: 'csv' } });
-    const buffer = await service.exportCsv(q, admin.id);
+    const buffer = await service.exportCsv(q, admin.id, req.t);
     return fileResponse(res, { stream: Readable.from(buffer), size: buffer.length, mimeType: 'text/csv; charset=utf-8', fileName: 'leads.csv' });
   }
   return successResponse(res, await service.list(q, admin.id));
