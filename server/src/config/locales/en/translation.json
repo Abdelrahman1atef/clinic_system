@@ -1118,6 +1118,18 @@
       "invoiced": "Invoiced"
     }
   },
+  "audit_csv": {
+    "time": "Time",
+    "actor": "Actor",
+    "action": "Action",
+    "entity_type": "Record type",
+    "entity_id": "Record",
+    "description": "Description",
+    "source": "Source",
+    "changed_fields": "Changed fields",
+    "support": "Support session: {{name}}",
+    "too_many_rows": "This log has more than 10,000 entries for these filters - narrow the dates or filters to download it"
+  },
   "exchange": {
     "invalid_fhir": "This file is not a valid FHIR bundle",
     "mismatch_confirmation_required": "This file does not match the patient — confirm before applying it"

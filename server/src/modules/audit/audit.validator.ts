@@ -15,6 +15,7 @@ export const validateListAuditLogs = [
   query('support_session').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'support_session')),
   isoDate('from'),
   isoDate('to'),
+  query('format').optional({ values: 'null' }).isIn(['csv']).withMessage(msg('validation.invalid_value', 'format', { values: 'csv' })),
   ...pagination(),
 ];
 

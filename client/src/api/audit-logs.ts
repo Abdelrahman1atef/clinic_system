@@ -1,4 +1,5 @@
 import api from './client';
+import { fileNameFrom } from './segments';
 
 export type AuditAction = 'create' | 'read' | 'update' | 'delete' | 'login' | 'logout' | 'export' | 'print';
 
@@ -51,6 +52,14 @@ export interface AuditQuery {
 const clean = (q: AuditQuery) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== '' && v !== null));
 
 export const list = async (q: AuditQuery = {}): Promise<AuditPage> => (await api.get<AuditPage>('/audit-logs', { params: clean(q) })).data;
+
+/** 062 FR-031: the entries the list shows for the same filters, as a CSV file (at most 10,000 entries; the server refuses more). */
+export const downloadCsv = async (q: AuditQuery = {}): Promise<{ blob: Blob; fileName: string }> => {
+  const { skip: _skip, take: _take, ...filters } = q;
+  const res = await api.get<Blob>('/audit-logs', { params: { ...clean(filters), format: 'csv' }, responseType: 'blob' });
+  const disposition = (res.headers as Record<string, string | undefined> | undefined)?.['content-disposition'];
+  return { blob: res.data, fileName: fileNameFrom(disposition, 'audit-log.csv') };
+};
 
 export const forEntity = async (type: string, id: string, q: AuditQuery = {}): Promise<AuditPage> =>
   (await api.get<AuditPage>(`/audit-logs/entity/${type}/${id}`, { params: clean(q) })).data;

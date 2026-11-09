@@ -1,4 +1,6 @@
 import { logger } from '../../config/logger';
+import { AppError } from '../../shared/errors';
+import { toCsv } from '../../shared/csv';
 import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE, EXCLUDED_FIELDS, type AuditAction } from './audit.constants';
 import { ENTITY_TYPES, type AuditedResource } from './audit.registry';
 import * as auditRepository from './audit.repository';
@@ -179,3 +181,36 @@ export const listForUser = (organization_id: string, user_id: string, q: ListQue
  */
 export const updateHistory = async (organization_id: string, entity_type: string, entity_ids: readonly string[]) =>
   entity_ids.length === 0 ? [] : auditRepository.findUpdatesOf(organization_id, entity_type, entity_ids);
+
+// ---- 062 FR-031: the clinic's own audit-log export ------------------------------------------------------------------------
+
+/** The same limit as the report CSVs: more rows than this and the export is refused, never cut. */
+export const EXPORT_LIMIT = 10_000;
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/**
+ * `GET /audit-logs?format=csv`: the entries the list shows for the same filters, as a CSV file in the reader's language - when, who, what, which record, the description, the source
+ * (a support session names the operator) and the NAMES of the fields a change touched. Never the values of a change: those stay on the screen, behind *Details*.
+ */
+export const exportCsv = async (organization_id: string, q: ListQuery, t: Translate): Promise<{ file: Buffer; rows: number }> => {
+  const filters = { organization_id, entity_type: q.entity_type, action: q.action, user_id: q.user_id, support_session: q.support_session, from: q.from, to: q.to };
+  if ((await auditRepository.count(filters)) > EXPORT_LIMIT) throw new AppError(422, 'audit_csv.too_many_rows');
+  const entries = await auditRepository.findMany(filters, 0, EXPORT_LIMIT);
+  const keys = ['time', 'actor', 'action', 'entity_type', 'entity_id', 'description', 'source', 'changed_fields'] as const;
+  const headers = Object.fromEntries(keys.map((key) => [key, t(`audit_csv.${key}`)]));
+  const file = toCsv(
+    entries.map((entry) => ({
+      time: entry.created_at.toISOString(),
+      actor: entry.user ? `${entry.user.first_name} ${entry.user.last_name}`.trim() : '',
+      action: entry.action,
+      entity_type: entry.entity_type,
+      entity_id: entry.entity_id,
+      description: entry.description,
+      source: entry.impersonator ? t('audit_csv.support', { name: entry.impersonator.name }) : '',
+      changed_fields: entry.changes && typeof entry.changes === 'object' ? Object.keys(entry.changes as object).join('; ') : '',
+    })),
+    { headers, guardFormulas: true }
+  );
+  return { file, rows: entries.length };
+};
