@@ -35,6 +35,14 @@ const withEnv = async (value: string, fn: () => Promise<void>) => {
   // about what the error handler shows, not about those refusals (tests/config/env-production.test.ts), so it runs as the staging copy,
   // which is exempt from the strength checks but is still not development.
   if (value === 'production') process.env.APP_ENV = 'staging';
+  // A developer's own server/.env sets DEV_QUICK_LOGIN (and may set DEV_TIME_TRAVEL); outside development the config refuses them at load, which would fail
+  // this test for a reason that has nothing to do with the error handler (found by the Phase 6 retest on the owner's machine). CI has neither.
+  const devSwitches = { DEV_QUICK_LOGIN: process.env.DEV_QUICK_LOGIN, DEV_TIME_TRAVEL: process.env.DEV_TIME_TRAVEL };
+  if (value === 'production') {
+    // 'false', not deleted: the config's dotenv load fills a missing variable from server/.env again, but never overrides one that is set
+    process.env.DEV_QUICK_LOGIN = 'false';
+    process.env.DEV_TIME_TRAVEL = 'false';
+  }
   jest.resetModules();
   try {
     await fn();
@@ -42,6 +50,10 @@ const withEnv = async (value: string, fn: () => Promise<void>) => {
     process.env.NODE_ENV = previous;
     if (previousAppEnv === undefined) delete process.env.APP_ENV;
     else process.env.APP_ENV = previousAppEnv;
+    for (const [name, saved] of Object.entries(devSwitches)) {
+      if (saved === undefined) delete process.env[name];
+      else process.env[name] = saved;
+    }
     jest.resetModules();
   }
 };
