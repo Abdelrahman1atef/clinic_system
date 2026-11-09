@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ThemeSync from './layout/ThemeSync';
+import PrintContextSync from './layout/PrintContextSync';
 import WorkspaceLayout from './layout/WorkspaceTabs';
 import { Skeleton, ToastProvider } from './components/ui';
 import KitPreferences from './components/KitPreferences';
@@ -258,6 +259,7 @@ function App() {
   return (
     <AuthProvider>
       <ThemeSync />
+      <PrintContextSync />
       <KitPreferences>
         <ToastProvider>
           <RouterProvider router={router} />

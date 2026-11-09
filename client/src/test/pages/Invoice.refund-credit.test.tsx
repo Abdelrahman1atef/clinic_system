@@ -18,7 +18,7 @@ vi.mock('../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue
 
 const payment = (over: Partial<invoicesApi.InvoicePayment> = {}): invoicesApi.InvoicePayment => ({
   id: 'pay1', payment_number: 'PAY-00001', kind: 'payment', refund_of_payment_id: null, amount: '115.00', payment_method: 'cash', payment_date: '2026-10-07', reference_number: null,
-  notes: null, refund_reason: null, status: 'completed', refunded: '0.00', ...over,
+  notes: null, refund_reason: null, status: 'completed', refunded: '0.00', balance_after: '0.00', ...over,
 });
 
 const invoice = (over: Partial<invoicesApi.Invoice> = {}): invoicesApi.Invoice =>

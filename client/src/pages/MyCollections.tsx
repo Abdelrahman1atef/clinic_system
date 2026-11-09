@@ -11,7 +11,6 @@ import { localToday } from '../utils/date';
 import { exportErrorMessage } from '../utils/exportError';
 import { formatMoney } from '../utils/money';
 import { useFormatTime } from '../utils/time';
-import { clockTime } from '../components/reports/format';
 import { loadOrganizationHeader, printPdf } from '../components/billing/reportHeaders';
 import { invoicePath, personName } from '../components/billing/status';
 import { LatestCashCounts } from '../components/billing/LatestCashCounts';
@@ -101,7 +100,7 @@ export default function MyCollections() {
           organization,
           rtl,
           language,
-          printedAt: `${localToday()} ${formatTime(clockTime(new Date().toISOString()))}`,
+          printedAt: new Date().toISOString(),
           formatTime,
           t,
         });

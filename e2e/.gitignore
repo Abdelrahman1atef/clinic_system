@@ -2,3 +2,9 @@ test-results/
 playwright-report/
 .auth/
 screens/out/
+exports/.build/
+exports/.out/
+exports/report/
+exports/.out-*/
+exports/.build/
+test-results-*/

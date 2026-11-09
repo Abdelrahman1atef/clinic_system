@@ -106,3 +106,6 @@ landing/.astro/
 landing/src/data/snapshot.json
 landing/public/fonts/cairo/
 landing/public/theme-init.js
+
+# the 062 export harness keeps its builders in e2e/exports/build (not build output)
+!e2e/exports/build/

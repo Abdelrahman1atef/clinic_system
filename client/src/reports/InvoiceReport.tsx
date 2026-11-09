@@ -5,10 +5,13 @@ import { buyerLines, phase1RateRows, rateLines, sellerLines, type VatRateRow } f
 import { EInvoiceLinesTable } from './EInvoiceLinesTable';
 import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
+import { localDigits } from './digits';
 import { renderPdfBlob } from './pdf';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 import type { Invoice } from '../api/invoices';
 import { formatMoney } from '../utils/money';
+import { formatLongDay } from '../utils/date';
+import { printLabelMode, toothLabelOf, type LabelMode } from '../components/dental/teeth';
 import { lineDescription, type Translate } from '../components/billing/status';
 
 export interface InvoiceReportProps {
@@ -19,6 +22,8 @@ export interface InvoiceReportProps {
   /** Interface language code (digits and currency format). */
   language: string;
   t: Translate;
+  /** FR-010a: the clinic notation of the tooth column (the user's choice; Palmer prints as FDI). */
+  toothMode?: LabelMode;
   /** 063: the e-invoice's QR (Phase 2) and its state - without it the print is exactly the pre-e-invoicing print. */
   einvoice?: { qr: QrPath | null; test: boolean; seller?: EInvoiceSeller | null; issuedAt?: string; print?: EInvoicePrint | null } | null;
 }
@@ -49,15 +54,18 @@ export const invoiceRateRows = (invoice: Invoice, print: EInvoicePrint | null | 
     : phase1RateRows(invoice.total, invoice.tax_amount, invoice.vat_rate, invoice.vat_exempt_reason === 'citizen');
 
 /** 022 R12: the invoice — letterhead, number and dates, the lines with their VAT, and the totals. Bilingual, RTL in Arabic. */
-export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t, einvoice }: InvoiceReportProps) => {
+export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t, einvoice, toothMode = 'universal' }: InvoiceReportProps) => {
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const row = rtl ? styles.tableRowRtl : styles.tableRow;
+  const hasTooth = invoice.items.some((item) => item.tooth_number != null);
+  const notation = printLabelMode(toothMode);
   return (
     <ReportDocument
       title={`${einvoice ? t('reports.einvoice.invoice_title') : t('reports.invoice.title')} ${invoice.invoice_number ?? t('invoice.draft')}`}
       patient={patient}
       rtl={rtl}
       organization={organization}
+      notation={hasTooth && !einvoice?.print ? t('reports.tooth_notation', { notation: t(`dental.label_mode.${notation}`) }) : undefined}
       watermark={einvoice?.test ? t('reports.einvoice.test_document') : undefined}
     >
       {einvoice && sellerLines(einvoice.seller, einvoice.issuedAt, language, t).length > 0 && (
@@ -67,8 +75,8 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
         title={t('invoice.details')}
         rtl={rtl}
         lines={[
-          { label: t('invoice.date'), value: invoice.invoice_date },
-          { label: t('invoice.due_date'), value: invoice.due_date ?? '—' },
+          { label: t('invoice.date'), value: formatLongDay(invoice.invoice_date, language) },
+          { label: t('invoice.due_date'), value: invoice.due_date ? formatLongDay(invoice.due_date, language) : '—' },
           { label: t('invoice.status_label'), value: t(`invoice.status.${invoice.status}`) },
         ]}
       />
@@ -80,6 +88,7 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
         <View style={styles.table}>
           <View style={row}>
             <Text style={styles.cellWideHead}>{t('invoice.description')}</Text>
+            {hasTooth && <Text style={styles.cellHead}>{t('invoice.tooth')}</Text>}
             <Text style={styles.cellHead}>{t('invoice.quantity')}</Text>
             <Text style={styles.cellHead}>{t('invoice.unit_price')}</Text>
             <Text style={styles.cellHead}>{t('invoice.discount')}</Text>
@@ -89,7 +98,8 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
           {invoice.items.map((item) => (
             <View key={item.id} style={row}>
               <Text style={styles.cellWide}>{lineDescription(item, invoice.encounter?.visit_category, t)}</Text>
-              <Text style={styles.cell}>{item.quantity}</Text>
+              {hasTooth && <Text style={styles.cell}>{item.tooth_number != null ? toothLabelOf(item.tooth_number, notation) : '—'}</Text>}
+              <Text style={styles.cell}>{localDigits(String(item.quantity), rtl)}</Text>
               <Text style={styles.cell}>{money(item.unit_price)}</Text>
               <Text style={styles.cell}>{Number(item.discount) > 0 ? `-${money(item.discount)}` : '—'}</Text>
               <Text style={styles.cell}>{money(item.total)}</Text>

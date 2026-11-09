@@ -1,10 +1,11 @@
 import { Path, Svg, Text, View } from '@react-pdf/renderer';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
+import { ident, localDigits } from './digits';
 import { renderPdfBlob } from './pdf';
 import { qrPathOf, type QrPath } from './qr';
 import type { Party, PlatformInvoice } from '../api/subscription';
 import { formatMoney } from '../utils/money';
-import { dateLocale } from '../utils/date';
+import { formatLongAny } from '../utils/date';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -18,9 +19,9 @@ export interface PlatformInvoiceReportProps {
 const partyLines = (party: Party, rtl: boolean, t: Translate) =>
   [
     { label: t('reports.platform_invoice.name'), value: (rtl && party.name_ar) || party.name || '—' },
-    { label: t('reports.platform_invoice.vat_number'), value: party.vat_number || '—' },
-    ...(party.cr_number ? [{ label: t('reports.platform_invoice.cr_number'), value: party.cr_number }] : []),
-    { label: t('reports.platform_invoice.address'), value: [party.address, party.city].filter(Boolean).join('، ') || '—' },
+    { label: t('reports.platform_invoice.vat_number'), value: party.vat_number ? ident(party.vat_number, rtl) : '—' },
+    ...(party.cr_number ? [{ label: t('reports.platform_invoice.cr_number'), value: ident(party.cr_number, rtl) }] : []),
+    { label: t('reports.platform_invoice.address'), value: [party.address, party.city].filter(Boolean).join(rtl ? '، ' : ', ') || '—' },
   ];
 
 /**
@@ -32,14 +33,14 @@ const partyLines = (party: Party, rtl: boolean, t: Translate) =>
 export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: PlatformInvoiceReportProps & { qr: QrPath | null }) => {
   const money = (v: string) => formatMoney(v, invoice.currency, language);
   const row = rtl ? styles.tableRowRtl : styles.tableRow;
-  const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(dateLocale(language)) : '—');
+  const date = (iso: string | null) => (iso ? formatLongAny(iso, language) : '—');
   const title = invoice.einvoice.sandbox
     ? t('reports.platform_invoice.title_sandbox')
     : invoice.einvoice.type === 'standard'
       ? t('reports.platform_invoice.title_standard')
       : t('reports.platform_invoice.title_simplified');
   return (
-    <ReportDocument title={`${title} ${invoice.number ?? ''}`.trim()} rtl={rtl}>
+    <ReportDocument title={`${title} ${invoice.number ?? ''}`.trim()} rtl={rtl} footerClinic={{ name: invoice.seller.name ?? '', name_ar: invoice.seller.name_ar }}>
       {invoice.einvoice.sandbox && <Text style={styles.subtitle}>{t('reports.platform_invoice.sandbox_notice')}</Text>}
       <ReportSection
         title={t('reports.platform_invoice.details')}
@@ -65,7 +66,7 @@ export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: Platfor
           {invoice.lines.map((line, i) => (
             <View key={i} style={row}>
               <Text style={styles.cellWide}>{rtl ? line.description_ar || line.description : line.description}</Text>
-              <Text style={styles.cell}>{line.quantity}</Text>
+              <Text style={styles.cell}>{localDigits(String(line.quantity), rtl)}</Text>
               <Text style={styles.cell}>{money(line.unit_amount)}</Text>
               <Text style={styles.cell}>{money(line.amount)}</Text>
             </View>
@@ -77,7 +78,7 @@ export const PlatformInvoiceReport = ({ invoice, rtl, language, t, qr }: Platfor
         rtl={rtl}
         lines={[
           { label: t('reports.platform_invoice.subtotal'), value: money(invoice.subtotal) },
-          { label: t('reports.platform_invoice.vat', { rate: invoice.vat_rate }), value: money(invoice.vat_amount) },
+          { label: t('reports.platform_invoice.vat', { rate: localDigits(invoice.vat_rate, rtl) }), value: money(invoice.vat_amount) },
           { label: t('reports.platform_invoice.total'), value: money(invoice.total) },
           { label: t('reports.platform_invoice.paid'), value: money(invoice.amount_paid) },
         ]}

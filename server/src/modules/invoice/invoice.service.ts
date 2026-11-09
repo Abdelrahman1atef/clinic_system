@@ -30,6 +30,7 @@ import {
 } from './invoice.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { clinicDigits, fromUnits, toUnits, zero } from '../../shared/currency-context';
+import { standingWith } from '../../shared/payment-standing';
 import { emitBillEvent, type BillEventKind } from '../../shared/billing-events';
 import { hasAtMostDigits } from '../../shared/currency-units';
 
@@ -1190,6 +1191,8 @@ const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
           id: p.id, payment_number: p.payment_number, kind: p.kind, refund_of_payment_id: p.refund_of_payment_id, amount: moneyOf(p.amount), payment_method: p.payment_method,
           payment_date: isoDate(p.payment_date), reference_number: p.reference_number, notes: p.notes, refund_reason: p.refund_reason, status: p.status, received_by: p.received_by, created_at: p.created_at,
           refunded: refundedOf(p.refunds),
+          // 062 FR-011: what the patient owed right after THIS payment - the ticket's own figure (shared/payment-standing.ts), so a receipt reprint matches the ticket and never moves
+          balance_after: fromUnits(standingWith({ patientTotal: r.patient_total, payments: r.payments, credits: r.credit_notes, paymentId: p.id, at: p.created_at }).remaining),
           // 052 (MVP v1.50 §12 rule 35): *Received by* — who recorded it, by name and employee number.
           received_by_user: { ...personRef(p.receiver), employee_number: p.receiver.employee_number },
         })),

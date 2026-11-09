@@ -21,6 +21,26 @@ export const formatDay = (day: string, language: string): string => {
   return parsed.toLocaleDateString(dateLocale(language), { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
+/**
+ * 062 FR-004: a plain `YYYY-MM-DD` day as a long localised date ("5 November 2026" / "٥ نوفمبر ٢٠٢٦"), read as a calendar day so no time zone moves it. Documents print
+ * this; the numeric form (`formatDay`) stays for dense screens.
+ */
+export const formatLongDay = (day: string | null | undefined, language: string): string => {
+  if (!day) return '';
+  const parsed = new Date(`${day.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return day;
+  return parsed.toLocaleDateString(dateLocale(language), { timeZone: 'UTC', dateStyle: 'long' });
+};
+
+/** An instant as a long localised date in the device's zone (the day the reader's clock shows). */
+export const formatLongInstant = (iso: string, language: string): string => {
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleDateString(dateLocale(language), { dateStyle: 'long' });
+};
+
+/** A day (`YYYY-MM-DD`) or an instant, whichever the value is, as a long localised date. */
+export const formatLongAny = (value: string | null | undefined, language: string): string => (!value ? '' : value.length === 10 ? formatLongDay(value, language) : formatLongInstant(value, language));
+
 /** Today's local calendar date (YYYY-MM-DD) on the device clock. */
 export const localToday = (now: Date = new Date()): string =>
   `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

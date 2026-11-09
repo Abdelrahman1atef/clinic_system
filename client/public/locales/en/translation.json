@@ -3663,6 +3663,11 @@
     }
   },
   "reports": {
+    "footer": {
+      "page_of": "Page {{page}} of {{total}}",
+      "printed_on": "Printed on {{when}}",
+      "printed_by": "by {{name}}"
+    },
     "tooth_notation": "Tooth numbering: {{notation}}",
     "menu": {
       "label": "Print / Save",
@@ -3767,6 +3772,9 @@
       "table_heading_none": "Table {{n}} — Not linked to a doctor",
       "table_total": "Total of table {{n}}",
       "period_between": "Period: {{from}} to {{to}}",
+      "as_of": "As of {{date}}",
+      "scope_all": "All providers",
+      "scope_summary": "Your own work only",
       "period_from": "Period: from {{from}}",
       "period_to": "Period: up to {{to}}",
       "refund": "Refund",
