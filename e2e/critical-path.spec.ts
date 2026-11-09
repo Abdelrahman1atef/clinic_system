@@ -364,10 +364,14 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.getByRole('button', { name: 'Send payment reminder' }).click();
     const sent = page.waitForResponse((r) => /\/api\/v1\/messages(\/send)?$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    expect((await sent).status()).toBeLessThan(300);
-    // 044 (audit TST-01): the reminder is in the patient's message history.
+    const response = await sent;
+    expect(response.status()).toBeLessThan(300);
+    const reminderId = ((await response.json()) as { data: { id: string } }).data.id;
+    // 044 (audit TST-01): the reminder is in the patient's message history. Found by its own id, not by a count: the minute tick may add the
+    // automatic *invoice issued* message (step 18) in the same window, so the count can rise by two.
     await page.goto(`/patients/${patientId}?tab=messages`);
-    await expect(page.getByTestId(/^message-/)).toHaveCount(before + 1, { timeout: 15_000 });
+    await expect(page.getByTestId(`message-${reminderId}`)).toBeVisible({ timeout: 15_000 });
+    expect(await page.getByTestId(/^message-/).count()).toBeGreaterThan(before);
   });
 
   await test.step('switch back to the Owner for the dashboard and audit log', async () => {
