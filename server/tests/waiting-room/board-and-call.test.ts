@@ -61,7 +61,9 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
     const second = await call(ctx.receptionist.token, apt.id);
     expect(second.body.data).toMatchObject({ status: 'checked_in', call_count: 2, called_by: ctx.receptionist.id });
 
-    const entry = await waitForAudit({ entity_type: 'appointment', entity_id: apt.id, action: 'update', changes: { path: ['call_count'], not: 'null' } });
+    // The FIRST call's entry by what it says (after = 1): waitForAudit answers the newest match, so once the second call's entry is written too (the audit queue
+    // is asynchronous) a plain "has a call_count change" lookup returned before 1 / after 2 and the test passed or failed by timing.
+    const entry = await waitForAudit({ entity_type: 'appointment', entity_id: apt.id, action: 'update', changes: { path: ['call_count', 'after'], equals: 1 } });
     expect(entry.changes).toMatchObject({ call_count: { before: 0, after: 1 } });
   });
 

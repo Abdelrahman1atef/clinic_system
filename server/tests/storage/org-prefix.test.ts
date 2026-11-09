@@ -20,13 +20,27 @@ describe('keyBelongsTo', () => {
   });
 });
 
+/** Closes a stream and waits until it is closed (a destroy that is still opening would otherwise outlive the folder). */
+const close = (stream?: { once(event: 'close', fn: () => void): unknown; destroy(): unknown; destroyed: boolean }) =>
+  new Promise<void>((resolve) => {
+    if (!stream || stream.destroyed) return resolve();
+    stream.once('close', () => resolve());
+    stream.destroy();
+  });
+
 describe('storage().open with an organisation', () => {
   it('opens its own key, and answers null for another clinic’s key as for a missing file', async () => {
     const local = new LocalFileStorage(path.join(tmp, 'store'));
     await local.put('org-1/p/2026/a.pdf', Buffer.from('one'), 'application/pdf');
     await local.put('org-2/p/2026/b.pdf', Buffer.from('two'), 'application/pdf');
-    expect(await local.open('org-1/p/2026/a.pdf', { organizationId: 'org-1' })).not.toBeNull();
+    // The opened streams are closed here: left open, `afterAll` removes the folder while they are still opening and Node (24) ends the process on the
+    // unhandled ENOENT 'error' event (found by the Phase 6 retest).
+    const own = await local.open('org-1/p/2026/a.pdf', { organizationId: 'org-1' });
+    expect(own).not.toBeNull();
+    await close(own?.stream);
     expect(await local.open('org-2/p/2026/b.pdf', { organizationId: 'org-1' })).toBeNull();
-    expect(await local.open('org-2/p/2026/b.pdf')).not.toBeNull(); // without an organisation nothing changes (jobs, the CLI)
+    const withoutOrganisation = await local.open('org-2/p/2026/b.pdf'); // without an organisation nothing changes (jobs, the CLI)
+    expect(withoutOrganisation).not.toBeNull();
+    await close(withoutOrganisation?.stream);
   });
 });
