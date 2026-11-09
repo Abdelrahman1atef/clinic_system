@@ -83,4 +83,38 @@ export const registry: ExportSpec[] = [
     letterhead: true,
     pages: 1,
   },
+  {
+    id: 'prescription-long',
+    title: 'Prescription, the longest note and direction, a PRN reason, three diagnoses (§28, A5 fit)',
+    size: 'A5',
+    direction: 'language',
+    // planner decision of 2026-11-08: Western digits on every line of a prescription, the footer and the dates included (Latin drug names and doses, read by a pharmacist; one digit system, FR-003)
+    digits: 'latin',
+    required: {
+      en: ['RX-2026-00001', 'Sara Ali', 'Amoxicillin 500 mg', 'Dina Doctor', 'SCFHS-12345', 'Paracetamol 500 mg'],
+      ar: ['RX-2026-00001', 'سارة علي', 'Amoxicillin 500 mg', 'دينا', 'SCFHS-12345', 'Paracetamol 500 mg'],
+    },
+    identifiers: ['RX-2026-00001', 'SCFHS-12345'],
+    footer: 'full',
+    clinic: CLINIC,
+    user: PRINTING_USER,
+    letterhead: true,
+  },
+  {
+    id: 'prescription-many',
+    title: 'Prescription, six medicines (§28, A5 fit)',
+    size: 'A5',
+    direction: 'language',
+    // planner decision of 2026-11-08: Western digits on every line of a prescription, the footer and the dates included (Latin drug names and doses, read by a pharmacist; one digit system, FR-003)
+    digits: 'latin',
+    required: {
+      en: ['RX-2026-00001', 'Sara Ali', 'Amoxicillin 500 mg', 'Dina Doctor', 'SCFHS-12345'],
+      ar: ['RX-2026-00001', 'سارة علي', 'Amoxicillin 500 mg', 'دينا', 'SCFHS-12345'],
+    },
+    identifiers: ['RX-2026-00001', 'SCFHS-12345'],
+    footer: 'full',
+    clinic: CLINIC,
+    user: PRINTING_USER,
+    letterhead: true,
+  },
 ];
