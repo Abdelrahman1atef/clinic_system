@@ -22,11 +22,6 @@ export const gaps: Gap[] = [
   },
 
   // ---- visit-summary
-  {
-    id: 'visit-summary', lang: 'ar', check: 'fields', tranche: 4,
-    reason: 'the Arabic report prints the diagnoses by `name` (English: "Deep caries") instead of `name_ar`; no visit date, no doctor, prices without currency (FR-022); the Arabic complaint is also run together ("ألمفي" - the space before "في" is not drawn)',
-  },
-  { id: 'visit-summary', lang: 'ar', check: 'direction', tranche: 4, reason: TITLES_LEFT + '; the complaint paragraph is left-aligned too' },
 
   // ---- skin-summary
 
