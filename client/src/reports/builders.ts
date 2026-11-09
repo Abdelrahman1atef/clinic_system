@@ -376,7 +376,8 @@ export const visitReportSourceOf = (input: VisitReportInput, labelMode: LabelMod
   return {
     patient: input.patient,
     complaint: input.complaint ?? undefined,
-    intake: input.intake,
+    // 062 FR-003: the intake line's numbers are the document's digits in Arabic (a line with a Latin unit stays whole: units are Latin)
+    intake: input.intake.map((line) => ({ ...line, value: localDigits(line.value, language === 'ar') })),
     // Audit CLN-06 / C4-08: a record that leaves the app says which tooth - in the print notation (Palmer prints as FDI), named under the patient line.
     notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${mode}`) }),
     metaLines: [...documentDateLine('visit_date', input.encounterDate, language, t), ...doctorLine(input.provider, language, t)],

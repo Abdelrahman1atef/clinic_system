@@ -14,7 +14,6 @@ export const gaps: Gap[] = [
   // ---- invoice
 
   // ---- clinic e-invoice
-  ...both('invoice-einvoice', 'layout', 'a three-line invoice with the e-invoice blocks runs onto a second page: Patient balance and the VAT note land on page 2 with the QR, apart from the totals'),
 
   // ---- receipt (reprint)
 

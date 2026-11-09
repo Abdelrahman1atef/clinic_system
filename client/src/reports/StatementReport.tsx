@@ -8,7 +8,7 @@ import { formatMoney, formatPlainAmount } from '../utils/money';
 import { formatLongAny, formatLongDay } from '../utils/date';
 import { formatTime } from '../utils/formatTime';
 import { getPrintContext } from './printContext';
-import { localDigits } from './digits';
+import { localDigits, localNumerals } from './digits';
 import { personName, type Translate } from '../components/billing/status';
 
 export interface StatementReportProps {
@@ -74,7 +74,7 @@ export const statementRowCells = (row: StatementRow, tableNumber: number, index:
   const plain = (v: string) => formatPlainAmount(v, ctx.currency, ctx.language);
   const all = hasMoneyColumns(ctx.statement.scope);
   return [
-    localDigits(rowNumber(tableNumber, index), ctx.language === 'ar'),
+    localNumerals(rowNumber(tableNumber, index), ctx.language === 'ar'),
     stamp(row.date, row.time, ctx),
     visitCell(row, ctx.highlightVisitId, ctx.t('invoice.draft')),
     [row.invoice_number ?? ctx.t('invoice.draft'), ...row.lines].join('\n'),
@@ -130,7 +130,7 @@ export const scopeLine = (statement: Statement, t: Translate, language: string):
 
 /** FR-004: a day as a long date and its time in the reader's time format. */
 const stamp = (date: string, time: string, ctx: StatementContext): string =>
-  `${formatLongDay(date, ctx.language)} ${localDigits(formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') }), ctx.language === 'ar')}`;
+  `${formatLongDay(date, ctx.language)} ${localDigits(formatTime(time, getPrintContext()?.timeFormat ?? '12h', { am: ctx.t('common.am'), pm: ctx.t('common.pm') }), ctx.language === 'ar').replace(' ', ' ')}`;
 
 /** A payment under its row: when, method, amount (a refund says so), and who took it. */
 export const paymentLine = (payment: StatementPayment, ctx: StatementContext): string => {

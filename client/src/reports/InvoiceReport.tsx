@@ -111,9 +111,12 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
       </View>
       )}
       {einvoice && <ReportSection title={t('reports.einvoice.vat_by_rate')} rtl={rtl} lines={rateLines(invoiceRateRows(invoice, einvoice.print), invoice.currency, language, t)} />}
-      <ReportSection title={t('invoice.totals')} lines={invoiceTotalLines(invoice, language, t)} rtl={rtl} />
-      {einvoice && <Text style={{ fontSize: 8, marginTop: 6 }}>{t('reports.einvoice.includes_vat')}</Text>}
-      {einvoice && <EInvoiceQr qr={einvoice.qr} scan={t('reports.einvoice.scan')} test={einvoice.test ? t('reports.einvoice.test_document') : null} rtl={rtl} />}
+      {/* 062 (tranche 7): the totals, the VAT note and the QR are one block that is never split - a short invoice with the e-invoice blocks no longer leaves the patient balance and the note alone on a second page */}
+      <View wrap={false}>
+        <ReportSection title={t('invoice.totals')} lines={invoiceTotalLines(invoice, language, t)} rtl={rtl} />
+        {einvoice && <Text style={{ fontSize: 8, marginTop: 6 }}>{t('reports.einvoice.includes_vat')}</Text>}
+        {einvoice && <EInvoiceQr qr={einvoice.qr} scan={t('reports.einvoice.scan')} test={einvoice.test ? t('reports.einvoice.test_document') : null} rtl={rtl} />}
+      </View>
     </ReportDocument>
   );
 };

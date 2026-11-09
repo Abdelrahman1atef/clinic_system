@@ -21,3 +21,6 @@ export const ident = (value: string, rtl: boolean): string => (rtl && value ? `�
 
 /** An address (or any verbatim line) with no Arabic letters (the Arabic comma is not one), kept as one left-to-right run inside an Arabic line, so its numbers keep their place ("1234, King Fahd Road, ... 12211"); text with Arabic letters is left to the paragraph. */
 export const verbatim = (value: string, rtl: boolean): string => (/[ء-يٱ-ۓ]/.test(value) ? value : ident(value, rtl));
+
+/** The digits of a label that is not a number - a row or table number "1.1", a version - in the document's numerals, the dot left as a plain separator (`localDigits` would read it as a decimal point). */
+export const localNumerals = (text: string, rtl: boolean): string => (rtl ? text.replace(/\d/g, (digit) => ARABIC_INDIC[Number(digit)]) : text);

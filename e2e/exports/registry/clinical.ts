@@ -78,7 +78,7 @@ export const registry: ExportSpec[] = [
     title: 'Stability report (FR-023)',
     required: {
       en: ['Stability report', SARA.en, 'P-00001', '5 November 2026', 'Staging and grading', 'Periodontitis', 'Stage II', 'Targets', 'Plaque < 20%', 'Bleeding on probing < 20%', 'No site ≥ 6 mm', 'Not met'],
-      ar: ['تقرير الاستقرار', SARA.ar, 'P-00001', '٥ نوفمبر ٢٠٢٦', 'المرحلة والدرجة', 'التهاب دواعم السن', 'المرحلة الثانية', 'الأهداف', 'اللويحة أقل من 20%', 'النزيف عند السبر أقل من 20%', 'لم يتحقق'],
+      ar: ['تقرير الاستقرار', SARA.ar, 'P-00001', '٥ نوفمبر ٢٠٢٦', 'المرحلة والدرجة', 'التهاب دواعم السن', 'المرحلة الثانية', 'الأهداف', 'اللويحة أقل من ٢٠%', 'النزيف عند السبر أقل من ٢٠%', 'لم يتحقق'],
     },
     samples: {
       en: [{ text: 'Stability report', side: 'left' }, { text: 'Staging and grading', side: 'left' }, { text: 'Targets', side: 'left' }],
@@ -102,7 +102,8 @@ export const registry: ExportSpec[] = [
         'Amoxicillin 500 mg',
       ],
     },
-    identifiers: ['P-00001', 'RX-2026-00001'],
+    // the tooth codes (3, 14: Universal) are identifiers, and the prescription lines keep the prescription's Western digits (planner decision of 2026-11-08: the dose, the days and the quantity are read by a pharmacist)
+    identifiers: ['P-00001', 'RX-2026-00001', '3', '14', '1', '5', '15', '500'],
     samples: {
       en: [{ text: 'Visit summary report', side: 'left' }, { text: 'Pain on the upper right side when chewing', side: 'left' }, { text: 'Findings', side: 'left' }],
       ar: [{ text: 'تقرير ملخص الزيارة', side: 'right' }, { text: 'ألم في الجهة العلوية اليمنى عند المضغ', side: 'right' }, { text: 'النتائج السريرية', side: 'right' }],

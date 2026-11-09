@@ -16,10 +16,6 @@ export const gaps: Gap[] = [
   // ---- perio-report
 
   // ---- stability-report
-  {
-    id: 'stability-report', lang: 'ar', check: 'fields', tranche: 4,
-    reason: 'no exam date (FR-023, FR-001 own date); pdf.js also misreads the title and some staging words of the file, which adds noise but does not change the verdict',
-  },
 
   // ---- visit-summary
 
@@ -30,5 +26,4 @@ export const gaps: Gap[] = [
   // ---- Arabic text engine (tranche 3b, Amendment A8): glyphs with no text mapping, dropped letters and dropped spaces
 
   // ---- numbers of the clinical documents (FR-003): counts, sizes, vitals and ages are printed as the data holds them (Western) next to the Arabic-Indic date of the footer; each field opts in to local digits in tranche 4, tooth codes and other identifiers stay Western
-  { id: 'visit-summary', lang: 'ar', check: 'digits', tranche: 4, reason: 'counts, measurements and ages print Western digits next to the Arabic-Indic date of the footer (FR-003); tooth codes and identifiers stay Western' },
 ];
