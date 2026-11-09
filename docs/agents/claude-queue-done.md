@@ -3,6 +3,38 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-05 — Clinic tester's notes from WhatsApp (FDH General, 17 messages, 12:17–15:51)
+- **Asked by the owner (verbatim):** "i want to collect all note from broser to fix from community FDH General the notes of today", then, after seeing the list with a recommendation on each, "scaudale this to fix". Taken as the owner's go on the recommendations below; the spec amendments still come to the planner before code.
+- **Lane / why blocked:** bugs Lane 1–2. Items 1–5 Lane 3 (H1; item 1 also H4). Build in the order below. Names and the tester's photos stay out of the repo.
+- **What was done:** read every message and photo, and traced the causes in code. None of the bugs is reproduced yet, so each fix starts from a failing test.
+- **Where it stopped:** nothing committed for these notes except this entry. The three bugs are with the security/ops/UI lane.
+- **Bugs (security/ops/UI lane, done: 5880bb51, c4252c4d, f438ea17):**
+  - Tag filter misses on case (`Vip` vs `VIP`): `patient.repository.ts` `hasSome` is exact.
+  - "Unsaved notes" prompt after a save: `Encounter.tsx` `notesDirty`; the server trims and the client never resets `notes`.
+  - The current visit's row in *Visits* stays stale: `PatientVisitHistory.tsx` fetches on `patientId` only.
+- **Next steps for Claude, billing/money/clinical lane, after its eight branches merge:**
+  1. **[Done in 07a0e9d0] Paid services locked (first, before the Phase 6 retest).** Today cancelling a billed service only warns (`billing.credit_note_suggested`, `invoice.hooks.ts`) and nothing stops an edit. Recommended: from the moment the invoice is issued, refuse changes to its service, teeth, quantity and price, and refuse a cancel, until a credit note covers the line. Reception or the doctor requests the return; a holder of the permission approves it, in full or in part, so income and cash custody stay right. Unpaid or cancelled services can be removed from the visit, as a soft delete with the audit kept. Reuse credit notes; the requested step is the only new state. Amends §12 and §21 Billing.
+  2. **[Done in b19380bf] 064 compact diagnosis, with the required-entries rule (a separate setting, `services_need_record`, since `services_need_diagnosis` is on in every clinic).** No service until complaint, signs and symptoms, and diagnosis are entered. Extend the `services_need_diagnosis` setting, per clinic, off by default.
+  3. **[Done in e649c91f] Patient account statement.** Extend `StatementReport`: numbered tables per provider, by date and time, linked to the visit, with a button on the visit too.
+  4. **[Done in c5fd36f6] Small printed ticket after the fee.** Logo, licences, VAT number, ticket and room numbers, doctor, patient, date and time of collection, invoice number, payment details by type (cash, insurance, discount, company discount), QR. The clinic's choice of fields is a second step.
+  4a. **[Done in 05849340] Cash count (owner's go 2026-11-05, "yes schedule the cash count after the ticket"; the requirement is the 2026-10-24 clarification in the Done entry on the waiting-room table).** Each payment already names who collected it, and My collections and the slip exist. Not built: comparing counted cash with expected cash. Lane 3 H1 and H4, so the spec amendment comes to the planner before code. It must settle: the period or shift being counted, the opening balance, cash received and cash refunded (card and transfer are never custody), handovers, who records the count and who reviews it, and how a shortage or surplus is recorded and closed. Attribution is the collecting user, kept apart from whoever checked the patient in.
+  - **Owner decisions 2026-11-06 (verbatim: "all recommended"), cash count:** the Owner and the Accountant count; the Owner may close any difference and an Admin others, never one they counted or one against themselves; closing records a decision and a required note, with no money moved and no balance owed by staff; each count covers the period since that person's last count, the first being a baseline. Sick leave: not offered for Saudi clinics, pointing to the official Sehhaty service; elsewhere only if a lawyer agrees, so it is not built until then.
+  5. **[Done in 3e4e69af, without the sick leave] Visit documents.** Sick leave, review notice, medical report, and a detailed doctor's report with procedures and attachments. Extend `VisitReport`. Counsel reviews the sick-leave wording before go-live.
+  6. Then the dental catalogue (waits for its report and screenshots in the repo), then 062 export quality so it covers these new documents.
+- **Security/ops/UI lane, done:** summary and notes beside each visit 6daaada3, clearer alerts 9d08bf17.
+- **Waiting on the tester:** "Add item" on an invoice seen under a doctor's name. A default Doctor has no `invoices:create`, so the owner asks which role that account has. No change until then.
+- **Commands it could not run:** none; this entry is docs only. All verification follows the owner's test window.
+
+## Entry template
+
+```markdown
+- **Closed 2026-11-09:** everything is built and merged (commits above). The *Add item* question is answered: the account had
+  the Doctor role. The default Doctor role has no Invoices Create, so the button cannot show with it (`client/src/pages/Invoice.tsx`
+  shows *Add item* only on a draft with `invoices:create`; `server/src/config/permissions.ts` gives Doctor none). An Owner or Admin can
+  tick it on the system Doctor role (`role.service` setPermissions), so that clinic's Doctor role has Invoices Create. No code change:
+  the clinic unticks *Invoices — Create* on the Doctor role (Administration, Roles) if doctors should not add invoice lines. The owner
+  turns on *No service before the consultation is recorded* in that clinic (Administration, Organisation). Screens walked in Phase 6.
+
 ### [x] 2026-10-30 — Specs 056 treatment sessions, 057 pricing agreement, 058 additional cost approval — APPROVED, implement in order — done: 056 be6bf790, 057 6088698d, 058 a8e94685
 - **Progress 2026-11-01:** 056 merged in be6bf790, 057 merged in 6088698d. **058 is still open** (phase 2 of the finish plan,
   after package A). Tick this entry when 058 merges.
