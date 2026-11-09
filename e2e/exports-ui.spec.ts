@@ -148,7 +148,8 @@ test('the audit log export: a CSV of the page\'s filters, named by the day, reco
 test('a report table downloads as Excel next to its CSV', async ({ page }) => {
   await page.goto('/reports');
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: new RegExp(t('en', 'reports.csv.download_xlsx')) }).first().click();
+  // a table's button is named by its table ("Download <table> as Excel"), the bare label only when no table is named
+  await page.getByRole('button', { name: /Excel/ }).first().click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
   const bytes = fs.readFileSync((await file.path()) as string);
