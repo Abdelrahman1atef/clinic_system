@@ -5,7 +5,7 @@ import zlib from 'zlib';
 import { once } from 'events';
 import { pipeline } from 'stream/promises';
 import { TarWriter } from '../../shared/tar';
-import { toCsv } from '../../shared/csv';
+import { csvNumber, toCsv } from '../../shared/csv';
 import { storage, exportKey, putFileInto } from '../../shared/storage';
 import { exportedColumns, exportedModels, tableOf } from '../../shared/tenant-tables';
 import * as repo from './tenant-export.repository';
@@ -30,6 +30,10 @@ export interface BuildResult {
 /** JSON-safe values: big integers as strings (Decimals and dates serialise themselves). */
 const jsonValue = (_key: string, value: unknown) => (typeof value === 'bigint' ? value.toString() : value);
 
+/** A Prisma Decimal (money, rates, quantities), recognised without importing Prisma outside a repository. */
+const isDecimal = (value: unknown): value is { toFixed(): string } => typeof value === 'object' && value !== null && (value as { constructor?: { name?: string } }).constructor?.name === 'Decimal';
+
+// 062 FR-042: a decimal is written as a number (never taken for a formula when it is negative), in plain notation
 const csvRow = (row: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(row).map(([key, value]) => [
@@ -40,6 +44,8 @@ const csvRow = (row: Record<string, unknown>): Record<string, unknown> =>
           ? value.toString()
           : value instanceof Date
             ? value.toISOString()
+            : isDecimal(value)
+              ? csvNumber(value.toFixed())
             : typeof value === 'object'
               ? JSON.stringify(value, jsonValue)
               : value,

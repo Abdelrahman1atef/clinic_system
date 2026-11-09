@@ -1636,6 +1636,7 @@
     "rows": {
       "not_linked": "Not linked to a provider",
       "insurers": "Insurance companies",
+      "subtotal": "Services subtotal",
       "invoice_discounts": "Invoice discounts",
       "vat": "VAT",
       "credit_notes": "Credit notes",
