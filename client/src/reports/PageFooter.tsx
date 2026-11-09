@@ -19,32 +19,35 @@ export const FOOTER_ROOM = 22;
 
 const nameOf = (n: PrintName | null | undefined, language: string) => (n ? (language === 'ar' && n.name_ar ? n.name_ar : n.name) : '');
 
-const whenText = (language: string): string => {
+/** The numbering system of a document: the language's own, or Western digits (the prescription prints Western digits throughout - planner decision of 2026-11-08, spec Amendment A11). */
+const localeOf = (language: string, latinDigits: boolean): string => (latinDigits && language === 'ar' ? new Intl.Locale(dateLocale(language), { numberingSystem: 'latn' }).toString() : dateLocale(language));
+
+const whenText = (language: string, latinDigits: boolean): string => {
   const ctx = getPrintContext();
   if (!ctx) return '';
   const now = ctx.now ? ctx.now() : new Date();
   // date and time are formatted apart and joined with a space: the combined long pattern carries a word ("في") whose leading space Arabic text drops in react-pdf (062 A8, FR-072)
   const zone = ctx.timeZone ? { timeZone: ctx.timeZone } : {};
-  const date = new Intl.DateTimeFormat(dateLocale(language), { dateStyle: 'long', ...zone }).format(now);
-  const time = new Intl.DateTimeFormat(dateLocale(language), { timeStyle: 'short', hour12: ctx.timeFormat === '12h', ...zone }).format(now);
+  const date = new Intl.DateTimeFormat(localeOf(language, latinDigits), { dateStyle: 'long', ...zone }).format(now);
+  const time = new Intl.DateTimeFormat(localeOf(language, latinDigits), { timeStyle: 'short', hour12: ctx.timeFormat === '12h', ...zone }).format(now);
   return `${date} ${time}`;
 };
 
-const numberText = (value: number, language: string) => new Intl.NumberFormat(dateLocale(language)).format(value);
+const numberText = (value: number, language: string, latinDigits: boolean) => new Intl.NumberFormat(localeOf(language, latinDigits)).format(value);
 
 /** `clinic` replaces the session's clinic in the footer (the platform's own invoice to a clinic is the platform's document, not the clinic's). */
-export const PageFooter = ({ language, clinic }: { language: string; clinic?: PrintName | null }) => {
+export const PageFooter = ({ language, clinic, latinDigits = false }: { language: string; clinic?: PrintName | null; latinDigits?: boolean }) => {
   const ctx = getPrintContext();
   if (!ctx) return null;
   const { t } = ctx;
-  const lead = [nameOf(clinic ?? ctx.clinic, language), t('reports.footer.printed_on', { when: whenText(language) }) + (ctx.user ? ` ${t('reports.footer.printed_by', { name: nameOf(ctx.user, language) })}` : '')]
+  const lead = [nameOf(clinic ?? ctx.clinic, language), t('reports.footer.printed_on', { when: whenText(language, latinDigits) }) + (ctx.user ? ` ${t('reports.footer.printed_by', { name: nameOf(ctx.user, language) })}` : '')]
     .filter(Boolean)
     .join(' · ');
   return (
     <Text
       fixed
       style={language === 'ar' ? [s.footer, s.rtl] : s.footer}
-      render={({ pageNumber, totalPages }) => `${lead} · ${t('reports.footer.page_of', { page: numberText(pageNumber, language), total: numberText(totalPages, language) })}`}
+      render={({ pageNumber, totalPages }) => `${lead} · ${t('reports.footer.page_of', { page: numberText(pageNumber, language, latinDigits), total: numberText(totalPages, language, latinDigits) })}`}
     />
   );
 };
@@ -53,6 +56,6 @@ export const PageFooter = ({ language, clinic }: { language: string; clinic?: Pr
 export const TicketFooter = ({ language }: { language: string }) => {
   const ctx = getPrintContext();
   if (!ctx) return null;
-  const line = [nameOf(ctx.clinic, language), ctx.t('reports.footer.printed_on', { when: whenText(language) })].filter(Boolean).join(' · ');
+  const line = [nameOf(ctx.clinic, language), ctx.t('reports.footer.printed_on', { when: whenText(language, false) })].filter(Boolean).join(' · ');
   return <Text style={language === 'ar' ? [s.ticket, s.rtl] : s.ticket}>{line}</Text>;
 };

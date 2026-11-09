@@ -69,6 +69,8 @@ export const registry: ExportSpec[] = [
     title: 'Prescription (§28)',
     size: 'A5',
     direction: 'language',
+    // planner decision of 2026-11-08: Western digits on every line of a prescription, the footer and the dates included (Latin drug names and doses, read by a pharmacist; one digit system, FR-003)
+    digits: 'latin',
     required: {
       en: ['RX-2026-00001', 'Sara Ali', 'Amoxicillin 500 mg', 'Dina Doctor', 'SCFHS-12345', 'Complete the full course.'],
       ar: ['RX-2026-00001', 'سارة علي', 'Amoxicillin 500 mg', 'دينا', 'SCFHS-12345', 'أكمل الكورس كاملًا.'],

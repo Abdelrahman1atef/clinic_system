@@ -6,8 +6,6 @@ export const gaps: Gap[] = [
   { id: 'prescription', lang: 'en', check: 'layout', tranche: 4, reason: 'the prescriber, signature and stamp block runs onto a second A5 page' },
   { id: 'prescription', lang: 'ar', check: 'layout', tranche: 4, reason: 'the prescriber, signature and stamp block runs onto a second A5 page' },
   // The Arabic prescription's medicine lines and title are set against the left margin while the headings sit against the right.
-  // One digit system per document (FR-003): the date is Arabic-Indic while the age is Western.
-  { id: 'prescription', lang: 'ar', check: 'digits', tranche: 4, reason: 'Arabic-Indic date next to a Western age (FR-003)' },
 
   // ---- Arabic text engine (tranche 3b, Amendment A8)
   ...(['en', 'ar'] as const).map((lang): Gap => ({ id: 'detailed-report', lang, check: 'spaces', tranche: '3b', reason: 'the space before "في" is dropped on the page: "تسوس في" is drawn and read as "تسوسفي" (react-pdf RTL run with Cairo)' })),
