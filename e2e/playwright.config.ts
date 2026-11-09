@@ -65,7 +65,7 @@ export default defineConfig({
       // F2 (audit TST-01 follow-up): the doctor's journeys - dermatology (the console gives the clinic the specialty), prescriptions and the
       // bill hand-off. After `journeys` (the front desk has set the fees by then) and `platform` (entitlements restored the plan).
       name: 'clinical-journeys',
-      testMatch: /(dermatology|prescriptions|send-bill)\.spec\.ts/,
+      testMatch: /(dermatology|prescriptions|prescriptions-speed|send-bill)\.spec\.ts/,
       dependencies: ['journeys'],
       use: { ...devices['Desktop Chrome'] },
     },

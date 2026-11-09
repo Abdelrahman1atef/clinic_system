@@ -7,7 +7,8 @@ import { env } from '../config/env';
  */
 export const FUTURE_TOLERANCE_MS = 60_000;
 
-export const isProductionRun = (): boolean => env.APP_ENV === 'production' || env.NODE_ENV === 'production';
+/** Same reading as config/env.ts isProductionLike: `APP_ENV=staging` (the e2e stack, which runs NODE_ENV=production and moves the clock on purpose) is exempt. */
+export const isProductionRun = (): boolean => env.APP_ENV === 'production' || (env.NODE_ENV === 'production' && env.APP_ENV !== 'staging');
 
 export const tickTime = (at: string | undefined, example: string, current: Date = new Date(), production: boolean = isProductionRun()): { now: Date } | { error: string } => {
   if (at === undefined) return { now: current };
