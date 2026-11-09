@@ -18,6 +18,9 @@ first step that is not ticked. Tick a step with its merge commit when it is done
 - **The PC must stay awake on test nights.** Nothing ran on Friday or Sunday night because it was in sleep or standby.
 - **Tests:** one test process at a time; at least 2 GB free per file and 3 GB for e2e. Use the disposable database
   (`clinic_w0_pg`, port 5434), never the owner's 5433. A file reporting `Tests: 0 total` or no summary has failed.
+- **Sessions are named by lane, not by tab name** (a resumed session gets a new name, and can even take another session's): the
+  billing/clinical/export lane is session `8b00b543` ("69" below), the security/UI/tests lane is `d89bd842` ("6b"). Use ListAgents, or
+  the pipe address in a message's `from`, when names clash.
 - Money and patient documents are checked by the planner before they merge. Everything else merges when its gate is green.
 
 ## Next steps, in order
@@ -41,8 +44,9 @@ State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
 7. [ ] **`chore/prescriptions-e2e` `b79ea254`** (6b, worktree `_wt_rxe2e`): run on the built stack with 3 GB free. It
    also proves the lazy pages after step 3. Merge; remove `_wt_rxe2e`.
 8. [ ] **OPS-09 real load run** (6b): after 22:00 with 3 GB free; report p50 and p95 against the D14 budgets.
-9. [ ] **062 export quality, tranches 4 to 7** (69): clinical documents, letterhead and the QR export first, then the
-   rest of spec Amendment A6, one merge per tranche.
+9. [ ] **062 export quality, tranches 4 to 7** (69): pushed, untested: `062-clinical-docs` (tranche 4 + 3b, FR-072) and
+   `062-data-exports` (tranche 5). Still to write: FR-045, FR-030 (treatment-plan PDF, its own merge, planner review), tranches 6 and 7.
+   One merge per tranche after its harness run.
 10. [ ] **Phase 6 retest, 12 to 15 November** (6b, then the owner's walk): the full suite, a browser walk including the
     return screens, printing under the production CSP, and `bash deploy/backup/rehearse-local.sh`. Remove `_wt_walk`
     after the walk.
