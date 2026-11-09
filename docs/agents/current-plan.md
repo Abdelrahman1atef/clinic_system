@@ -27,8 +27,8 @@ first step that is not ticked. Tick a step with its merge commit when it is done
 
 State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
 
-1. [ ] **Refresh the main folder's packages** (6b): `npm ci` at the root, then `cd server; npm ci; npx prisma generate`.
-2. [ ] **`chore/small-batch` `7c1b9667`** (6b, worktree `_wt_batch`): rerun the deleted-clinic guard test,
+1. [x] **Refresh the main folder's packages** (6b; done 2026-11-09 by the billing/clinical session): `npm ci` at the root, then `cd server; npm ci; npx prisma generate`.
+2. [x] **`chore/small-batch` `7c1b9667`** (merged `072b8e5a`, 2026-11-09) (6b, worktree `_wt_batch`): rerun the deleted-clinic guard test,
    `tests/platform/lifecycle.test.ts`, `tests/platform/matrix.test.ts` and the client files `PatientImport`, `xlsxReal`
    and `xlsxBuilder`; merge; remove `_wt_batch`. The planner then removes the `useScrollSpy` line from `CLAUDE.md` (only the planner
    or the owner edits `CLAUDE.md`).
