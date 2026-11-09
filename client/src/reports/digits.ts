@@ -18,3 +18,6 @@ export const localDigits = (text: string, rtl: boolean): string => {
  * stray letters, so they are never used. English text is returned as it is.
  */
 export const ident = (value: string, rtl: boolean): string => (rtl && value ? `‎${value}‎` : value);
+
+/** An address (or any verbatim line) with no Arabic letters (the Arabic comma is not one), kept as one left-to-right run inside an Arabic line, so its numbers keep their place ("1234, King Fahd Road, ... 12211"); text with Arabic letters is left to the paragraph. */
+export const verbatim = (value: string, rtl: boolean): string => (/[ء-يٱ-ۓ]/.test(value) ? value : ident(value, rtl));
