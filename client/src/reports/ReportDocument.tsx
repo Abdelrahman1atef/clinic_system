@@ -187,19 +187,11 @@ export const ReportDocument = ({ title, patient, rtl, organization: given, notat
         <Text style={size === 'A5' ? styles.titleA5 : styles.title}>{title}</Text>
         {patient && (
           <View style={rtl ? styles.rowReverse : styles.row}>
-        lines.map((line, i) =>
-          // 062 FR-001 (tranche 4): a line without a label is a paragraph - in a space-between row its short text was pushed to the far margin (the consent form's hints)
-          line.label === '' ? (
-            <Text key={i} style={styles.paragraphLine}>
-              {line.value}
-            </Text>
-          ) : (
-            <View key={i} style={[rtl ? styles.lineReverse : styles.line, ...(compact ? [styles.lineA5] : [])]}>
-              <Text style={styles.label}>{line.label}</Text>
-              <Text style={styles.value}>{line.value}</Text>
-            </View>
-          )
-        )
+            <Text style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>{patientName(patient, rtl)}</Text>
+            {/* name, dash and number are three pieces of a row (row-reverse in Arabic), so the line reads name - number in the language's own order whatever the direction of a paragraph does with a dash
+                at its edge; the spaces are margins: react-pdf trims a leading space of a flex item */}
+            <Text style={[size === 'A5' ? styles.subtitleA5 : styles.subtitle, styles.patientNumber]}>—</Text>
+            <Text style={size === 'A5' ? styles.subtitleA5 : styles.subtitle}>{patient.patient_number}</Text>
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
