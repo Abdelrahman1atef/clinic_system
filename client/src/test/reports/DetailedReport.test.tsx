@@ -57,7 +57,8 @@ describe('DetailedReport', () => {
   it('prints the diagnoses and the procedures with codes, certainty, teeth in the print notation, surfaces, kind, status and the plan flag', () => {
     const body = printed(render(detailedReport()));
     expect(body).toContain('K02.1');
-    expect(body).toContain('Dental caries into dentine / تسوس في العاج');
+    // 062 FR-072: the space before "في" is written twice (it is drawn once)
+    expect(body).toContain('Dental caries into dentine / تسوس  في العاج');
     expect(body).toContain('Confirmed / مؤكد');
     expect(body).toContain('Composite filling');
     expect(body).toContain('M, O');

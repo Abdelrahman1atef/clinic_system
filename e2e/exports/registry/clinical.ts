@@ -23,6 +23,8 @@ export const registry: ExportSpec[] = [
     ...base,
     id: 'chart-report',
     title: 'Dental chart report (FR-020)',
+    // the per-tooth table's tooth codes (Universal) are identifiers: Western digits by FR-003
+    identifiers: ['P-00001', '3', '14', '15', '19', '30'],
     required: {
       en: ['Dental chart report', SARA.en, 'P-00001', 'Tooth numbering: Universal', 'Conditions', 'Caries', 'Fracture', 'Pulpitis', 'Existing work', 'Filling', 'Crown', 'Root canal', 'Planned work', 'Scaling and polishing'],
       ar: ['تقرير مخطط الأسنان', SARA.ar, 'P-00001', 'ترقيم الأسنان: عالمي', 'الحالات', 'تسوس', 'كسر', 'التهاب اللب', 'الأعمال الحالية', 'حشوة', 'تاج', 'علاج العصب', 'الأعمال المخطط لها', 'Scaling and polishing'],
@@ -45,6 +47,8 @@ export const registry: ExportSpec[] = [
     ...base,
     id: 'perio-report',
     title: 'Periodontal exam report (FR-021)',
+    // the readings table's tooth codes (the fixture's 22 teeth, Universal) are identifiers: Western digits by FR-003
+    identifiers: ['P-00001', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '18', '19', '20', '21', '28', '29', '30', '31'],
     required: {
       en: [
         'Periodontal exam report', SARA.en, 'P-00001', 'Tooth numbering: Universal', '5 November 2026', 'Readings', 'Summary', 'Bleeding on probing', '24%', 'Mean probing depth', '3.2 mm', 'Staging and grading',

@@ -237,7 +237,7 @@ export const checks: Record<string, Check> = {
    * في and is not one of the few real ones is that glue.
    */
   spaces: (pdf) => {
-    const REAL = new Set(['إضافي', 'اضافي', 'كافي', 'ثقافي', 'وظيفي', 'الوظيفي', 'عرفي', 'حرفي', 'صافي', 'الصافي', 'الإضافي', 'الاضافي', 'الكافي', 'الثقافي', 'وصفي', 'الوصفي', 'تعريفي', 'التعريفي', 'تعريفية']);
+    const REAL = new Set(['إضافي', 'اضافي', 'كافي', 'ثقافي', 'وظيفي', 'الوظيفي', 'عرفي', 'حرفي', 'صافي', 'الصافي', 'الإضافي', 'الاضافي', 'الكافي', 'الثقافي', 'وصفي', 'الوصفي', 'تعريفي', 'التعريفي', 'تعريفية', 'لملفي']);
     const glued = new Set<string>();
     for (const m of stripBidi(pdf.text).matchAll(/[ء-ْ]{3,}في(?![ء-ي])/g)) if (!REAL.has(m[0])) glued.add(m[0]);
     return [...glued].slice(0, 6).map((w) => `the space before "في" was dropped: "${w}" is one word on the page`);

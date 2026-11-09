@@ -1,4 +1,4 @@
-import { ReportDocument, ReportSection, ReportImage } from './ReportDocument';
+import { ReportDocument, ReportSection, ReportImage, ReportTable } from './ReportDocument';
 import { buildPerioReportSections, type PerioReportSource } from './builders';
 import { renderPdfBlob } from './pdf';
 import type { PermissionCheck } from './sections';
@@ -15,9 +15,14 @@ export interface PerioReportProps {
 export const PerioReport = ({ source, can, rtl, t }: PerioReportProps) => {
   const sections = buildPerioReportSections(source, can);
   return (
-    <ReportDocument title={t('reports.perio.title')} patient={source.patient} rtl={rtl} notation={source.notation}>
+    <ReportDocument title={t('reports.perio.title')} patient={source.patient} rtl={rtl} notation={source.notation} metaLines={source.metaLines} clinicLetterhead>
       <ReportImage src={source.graphImage} />
-      <ReportSection title={t('reports.perio.readings')} lines={sections.readings} rtl={rtl} />
+      {/* FR-021: the readings as a table with units; the plain lines only when the source has none */}
+      {sections.readings && source.readingsTable ? (
+        <ReportTable title={source.readingsTable.title} columns={source.readingsTable.columns} rows={source.readingsTable.rows} rtl={rtl} />
+      ) : (
+        <ReportSection title={t('reports.perio.readings')} lines={sections.readings} rtl={rtl} />
+      )}
       <ReportSection title={t('reports.perio.summary')} lines={sections.summary} rtl={rtl} />
       <ReportSection title={t('reports.perio.staging')} lines={sections.staging} rtl={rtl} />
       <ReportSection title={t('reports.perio.recall')} lines={sections.recall} rtl={rtl} />
