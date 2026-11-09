@@ -60,6 +60,29 @@ export const checks: Record<string, Check> = {
     return out;
   },
 
+  /** Pieces of a line are drawn in the order the spec lists them, from the left of the page to the right (positions of the pieces; inside one run, the order of the run). */
+  order: (pdf, { spec, lang }) => {
+    const out: string[] = [];
+    for (const group of spec.order ?? []) {
+      const parts = group.parts[lang];
+      const items = pdf.pages.flatMap((p) => p.items);
+      const found = parts.map((part) => ({ part, item: findItem(items, part) }));
+      const missing = found.filter((f) => !f.item).map((f) => f.part);
+      if (missing.length > 0) {
+        out.push(`${group.name}: not found on the page: ${missing.join(' | ')}`);
+        continue;
+      }
+      for (let i = 1; i < found.length; i += 1) {
+        const a = found[i - 1].item!;
+        const b = found[i].item!;
+        const inRun = (item: Item, part: string) => westernDigits(stripBidi(item.str)).toLowerCase().indexOf(westernDigits(stripBidi(part)).toLowerCase());
+        const ok = a === b ? inRun(a, found[i - 1].part) < inRun(b, found[i].part) : a.x < b.x;
+        if (!ok) out.push(`${group.name}: "${found[i].part}" should be drawn to the right of "${found[i - 1].part}"`);
+      }
+    }
+    return out;
+  },
+
   /** The page size is the one the export promises. */
   size: (pdf, { spec }) => {
     const first = pdf.pages[0];

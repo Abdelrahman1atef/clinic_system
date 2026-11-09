@@ -166,9 +166,10 @@ export const ReportDocument = ({ title, patient, rtl, organization, notation, si
         {patient && (
           <View style={rtl ? styles.rowReverse : styles.row}>
             <Text style={styles.subtitle}>{patientName(patient, rtl)}</Text>
-            {/* the space before the dash is a margin: react-pdf trims leading spaces of a flex item, which printed "…Shammari— P-0042" */}
-            {/* in Arabic the number Text sits left of the name and its paragraph runs left to right (it starts with a Latin letter), so the dash goes after the number to stay between the two */}
-            <Text style={[styles.subtitle, styles.patientNumber]}>{rtl ? `${patient.patient_number} —` : `— ${patient.patient_number}`}</Text>
+            {/* name, dash and number are three pieces of a row (row-reverse in Arabic), so the line reads name - number in the language's own order whatever the direction of a paragraph does with a dash
+                at its edge; the spaces are margins: react-pdf trims a leading space of a flex item */}
+            <Text style={[styles.subtitle, styles.patientNumber]}>—</Text>
+            <Text style={styles.subtitle}>{patient.patient_number}</Text>
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
