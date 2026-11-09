@@ -11,7 +11,8 @@ production readiness audit (no build) and prescriptions phase 2 is on hold (MVP 
 00. **`docs/agents/current-plan.md`** — THE plan to continue from (owner 2026-11-09): one working copy, the main
    project folder, no new worktrees; the next steps in order, who does each, and what waits on the owner.
 0. **`docs/agents/claude-queue.md`** — tasks Codex (or another agent) was blocked on and handed over (AGENTS.md §0a).
-   Take the *Open* entries in order at the start of every session; tick each with the commit that finished it.
+   It is the owner's review gate (2026-11-09): keep its status table current; take the open tasks in order; when one is
+   finished, move its entry with the commit to `docs/agents/claude-queue-done.md` and remove it from the queue.
 1. `docs/mvp-specification-v1.md` — **the authoritative product spec.** Everything you build must
    match it (entities, endpoints, state machines, business rules, permissions). Use the index below.
 2. `.specify/memory/constitution.md` — the nine non-negotiable principles + the Constitution Check

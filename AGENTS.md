@@ -81,8 +81,9 @@ or context — **stop and write it down for Claude**:
    commit needs no gate — and tell the owner in one line: *"Blocked: <reason>. Queued for Claude in
    docs/agents/claude-queue.md."*
 
-Claude reads the queue at the start of every session, finishes the open entries in order, and ticks each with the
-commit that closed it.
+Claude reads the queue at the start of every session and finishes the open entries in order. The queue is also the
+owner's review gate: its status table shows every open task, and a finished entry moves, with the commit that closed it,
+to `docs/agents/claude-queue-done.md` (owner, 2026-11-09).
 
 ## 1. Scope
 
