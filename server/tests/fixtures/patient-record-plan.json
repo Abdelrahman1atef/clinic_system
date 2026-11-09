@@ -43,6 +43,7 @@
   "ToothRecord",
   "TreatmentPhase",
   "TreatmentPlan",
+  "VisitDocument",
   "VisitIntake",
   "WaitlistEntry"
 ]
