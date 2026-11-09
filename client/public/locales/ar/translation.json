@@ -3716,6 +3716,12 @@
       "printed_by": "بواسطة {{name}}"
     },
     "tooth_notation": "ترقيم الأسنان: {{notation}}",
+    "document": {
+      "exam_date": "تاريخ الفحص: {{date}}",
+      "visit_date": "تاريخ الزيارة: {{date}}",
+      "doctor": "الطبيب: {{name}}",
+      "unit_mm": "{{value}} مم"
+    },
     "menu": {
       "label": "طباعة / حفظ",
       "print": "طباعة",
@@ -3730,7 +3736,10 @@
       "conditions": "الحالات",
       "existing_work": "الأعمال الحالية",
       "planned_work": "الأعمال المخطط لها",
-      "findings": "النتائج السريرية"
+      "findings": "النتائج السريرية",
+      "teeth": "الأسنان",
+      "col_tooth": "رقم السن",
+      "col_condition": "الحالة"
     },
     "perio": {
       "title": "تقرير فحص دواعم السن",

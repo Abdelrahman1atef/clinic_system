@@ -1,4 +1,4 @@
-import { ReportDocument, ReportSection, ReportImage } from './ReportDocument';
+import { ReportDocument, ReportSection, ReportImage, ReportTable } from './ReportDocument';
 import { buildChartReportSections, type ChartReportSource } from './builders';
 import { renderPdfBlob } from './pdf';
 import type { PermissionCheck } from './sections';
@@ -15,8 +15,10 @@ export interface ChartReportProps {
 export const ChartReport = ({ source, can, rtl, t }: ChartReportProps) => {
   const sections = buildChartReportSections(source, can);
   return (
-    <ReportDocument title={t('reports.chart.title')} patient={source.patient} rtl={rtl} notation={source.notation}>
+    <ReportDocument title={t('reports.chart.title')} patient={source.patient} rtl={rtl} notation={source.notation} clinicLetterhead>
       <ReportImage src={source.chartImage} />
+      {/* FR-020: the teeth with a condition, existing or planned work - only for a viewer who may read the chart (the same grant as the conditions) */}
+      {sections.conditions && source.teethTable && <ReportTable title={source.teethTable.title} columns={source.teethTable.columns} rows={source.teethTable.rows} rtl={rtl} />}
       <ReportSection title={t('reports.chart.conditions')} lines={sections.conditions} rtl={rtl} />
       <ReportSection title={t('reports.chart.existing_work')} lines={sections.existingWork} rtl={rtl} />
       <ReportSection title={t('reports.chart.planned_work')} lines={sections.plannedWork} rtl={rtl} />

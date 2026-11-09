@@ -3668,6 +3668,12 @@
       "printed_by": "by {{name}}"
     },
     "tooth_notation": "Tooth numbering: {{notation}}",
+    "document": {
+      "exam_date": "Exam date: {{date}}",
+      "visit_date": "Visit date: {{date}}",
+      "doctor": "Doctor: {{name}}",
+      "unit_mm": "{{value}} mm"
+    },
     "menu": {
       "label": "Print / Save",
       "print": "Print",
@@ -3682,7 +3688,10 @@
       "conditions": "Conditions",
       "existing_work": "Existing work",
       "planned_work": "Planned work",
-      "findings": "Findings"
+      "findings": "Findings",
+      "teeth": "Teeth",
+      "col_tooth": "Tooth number",
+      "col_condition": "Condition"
     },
     "perio": {
       "title": "Periodontal exam report",

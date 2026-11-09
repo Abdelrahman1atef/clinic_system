@@ -1,17 +1,15 @@
 /**
- * 062 export harness: the clinical documents' fixtures - plain data typed with the client's API types. The sources are built the way the pages build them
- * (DentalChartSection `chartReportSource`, PerioExam `perioReportSource` / `stabilityReportSource`, Encounter `visitReportSource`): those functions are not exported
- * by the pages (a page cannot be imported under node), so the same few lines are repeated here, with the page named beside each. A change in a page's source
- * is a change to make here too.
+ * 062 export harness: the clinical documents' fixtures - plain data typed with the client's API types. The sources are built by the functions the pages call
+ * (`chartReportSourceOf`, `perioReportSourceOf`, `stabilityReportSourceOf`, `visitReportSourceOf` in reports/builders), so a change in a source reaches the harness at once; the
+ * page's own helper lines (the visit's procedure labels, plan and prescription lines, the intake line) are the few lines repeated here, with the page named beside each.
  */
 import type { TFunction } from 'i18next';
 import type { Tooth, PlannedToothItem } from '@client/api/dental';
 import type { PerioAssessment, PerioSummaryFigures } from '@client/api/perio';
 import type { Biopsy, SkinLesion } from '@client/api/derm';
-import type { ChartReportSource, PerioReportSource, ReportLine, ReportPatientHeader, StabilityReportSource, VisitReportSource } from '@client/reports/builders';
-import { perioReadingLines, recallLines, stagingLines, targetLines } from '@client/reports/builders';
-import { summarizeChart } from '@client/components/dental/summary';
-import { printLabelMode, toothLabelOf, toothWithSurfacesOf, type LabelMode } from '@client/components/dental/teeth';
+import type { ChartReportSource, PerioReportSource, ReportPatientHeader, StabilityReportSource, VisitReportSource } from '@client/reports/builders';
+import { chartReportSourceOf, perioReportSourceOf, stabilityReportSourceOf, visitReportSourceOf } from '@client/reports/builders';
+import { printLabelMode, toothWithSurfacesOf, type LabelMode } from '@client/components/dental/teeth';
 import { adultTeeth, conditionFor, workFor } from '@client/test/components/dental/fixtures';
 import { drugLine, doseLine } from '@client/components/prescriptions/labels';
 import { issued } from '@client/test/components/prescriptions/fixtures';
@@ -24,8 +22,6 @@ export const LABEL_MODE: LabelMode = 'universal';
 export const patient: ReportPatientHeader = {
   id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', first_name_ar: 'سارة', last_name_ar: 'علي', date_of_birth: '1990-05-01', gender: 'female',
 };
-
-const notationOf = (t: TFunction) => t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(LABEL_MODE)}`) });
 
 // ---- chart (components/dental/DentalChartSection.tsx chartReportSource) --------------------------------------------------------
 
@@ -45,24 +41,8 @@ export const chartTeeth = (): Tooth[] =>
     30: { procedures: [workFor('crown'), workFor('root_canal')] },
   });
 
-export const chartSource = (t: TFunction): ChartReportSource => {
-  const teeth = chartTeeth();
-  const summary = summarizeChart(teeth);
-  const mode = printLabelMode(LABEL_MODE);
-  return {
-    patient,
-    notation: notationOf(t),
-    conditions: summary.by_type.map(({ condition, teeth: count }) => ({ label: t(`dental.condition_type.${condition}`), value: `${count}` })),
-    existingWork: summary.by_kind.map(({ kind, teeth: count }) => ({ label: t(`dental.procedure_kind.${kind}`), value: `${count}` })),
-    plannedWork: teeth
-      .filter((tooth) => (tooth.planned?.length ?? 0) > 0)
-      .map((tooth) => ({
-        label: toothLabelOf(tooth.tooth_number, mode),
-        value: [...new Set((tooth.planned ?? []).map((item) => (item.dental_kind ? t(`dental.procedure_kind.${item.dental_kind}`) : item.name)))].join(', '),
-      })),
-    findings: [],
-  };
-};
+/** components/dental/DentalChartSection.tsx: `chartReportSourceOf` of reports/builders (the page calls the same function). */
+export const chartSource = (t: TFunction, lang: Lang): ChartReportSource => chartReportSourceOf(patient, chartTeeth(), LABEL_MODE, t as never, lang === 'ar');
 
 // ---- perio (pages/PerioExam.tsx) ------------------------------------------------------------------------------------------------
 
@@ -81,31 +61,14 @@ export const assessment = (): PerioAssessment => ({
   teeth_lost_perio: null, bone_loss_pct: 25, recall_interval_months: 3, next_recall_date: '2027-02-05', confirmed_at: '2026-11-05T09:30:00.000Z', confirmed_by: 'u2',
 });
 
-/** pages/PerioExam.tsx summaryLines (not exported). */
-const summaryLines = (summary: PerioSummaryFigures, t: TFunction): ReportLine[] => {
-  const lines: ReportLine[] = [];
-  if (summary.bop_pct !== null) lines.push({ label: t('perio.summary.bop'), value: `${summary.bop_pct}%` });
-  if (summary.mean_pd !== null) lines.push({ label: t('perio.summary.mean_pd'), value: `${summary.mean_pd}` });
-  if (summary.mean_cal !== null) lines.push({ label: t('perio.summary.mean_cal'), value: `${summary.mean_cal}` });
-  lines.push({ label: t('perio.summary.sites_ge4'), value: `${summary.sites_ge4}` });
-  lines.push({ label: t('perio.summary.sites_ge6'), value: `${summary.sites_ge6}` });
-  return lines;
-};
+export const EXAM_DAY = '2026-11-05';
 
-export const perioSource = (t: TFunction): PerioReportSource => ({
-  patient,
-  notation: notationOf(t),
-  readings: perioReadingLines(perioTeeth(), LABEL_MODE),
-  summary: summaryLines(perioSummary(), t),
-  staging: stagingLines(assessment(), t as never),
-  recall: recallLines(assessment(), t as never),
-});
+/** pages/PerioExam.tsx: `perioReportSourceOf` / `stabilityReportSourceOf` of reports/builders (the page calls the same functions). */
+export const perioSource = (t: TFunction, lang: Lang): PerioReportSource =>
+  perioReportSourceOf({ exam_date: EXAM_DAY, teeth: perioTeeth(), summary: perioSummary() }, patient, assessment(), LABEL_MODE, t as never, lang);
 
-export const stabilitySource = (t: TFunction): StabilityReportSource => ({
-  patient,
-  staging: stagingLines(assessment(), t as never),
-  targets: targetLines(perioSummary(), t as never),
-});
+export const stabilitySource = (t: TFunction, lang: Lang): StabilityReportSource =>
+  stabilityReportSourceOf({ exam_date: EXAM_DAY, summary: perioSummary() }, patient, assessment(), t as never, lang);
 
 // ---- visit summary (pages/Encounter.tsx visitReportSource) ----------------------------------------------------------------------
 
@@ -123,24 +86,27 @@ const PROCEDURES: VisitProcedure[] = [
   { name: 'Root canal treatment', tooth_number: 14, tooth_surface: [], total_price: '900.00' },
 ];
 
+/** pages/Encounter.tsx: `visitReportSourceOf` of reports/builders; the page's own lines (procedure labels, plan, prescriptions, intake) are built here the way the page builds them. */
 export const visitSource = (t: TFunction, lang: Lang): VisitReportSource => {
   const mode = printLabelMode(LABEL_MODE);
-  return {
-    patient,
-    complaint: COMPLAINT[lang],
-    intake: [{ label: t('reports.visit.intake'), value: `${t('intake.short.bp')} 120/80 · ${t('intake.short.pulse')} 72 · ${t('intake.short.temp')} 36.8` }],
-    notation: notationOf(t),
-    // as the page builds it: `d.name` (never name_ar), the kind translated
-    findings: DIAGNOSES.map((d) => ({
-      label: d.tooth_numbers.length > 0 ? `${d.name} (${d.tooth_numbers.map((n) => toothLabelOf(n, mode)).join(', ')})` : d.name,
-      value: t(`encounter.findings.kind.${d.kind}`),
-    })),
-    // as the page builds it: the stored price string
-    procedures: PROCEDURES.map((p) => ({ label: `${p.name} (${toothWithSurfacesOf(p.tooth_number, p.tooth_surface, mode)})`, value: `${p.total_price}` })),
-    plan: [{ label: 'Full mouth rehabilitation', value: t('treatment_plan.status.accepted') }],
-    followUp: [{ label: t('reports.visit.follow_up'), value: '2026-11-19' }],
-    prescriptions: [issued({ print_language: lang })].flatMap((p) => p.items.map((item) => ({ label: `${p.number ?? ''} · ${drugLine(item, t)}`, value: doseLine(item, t) }))),
-  };
+  return visitReportSourceOf(
+    {
+      patient,
+      complaint: COMPLAINT[lang],
+      intake: [{ label: t('reports.visit.intake'), value: `${t('intake.short.bp')} 120/80 · ${t('intake.short.pulse')} 72 · ${t('intake.short.temp')} 36.8` }],
+      diagnoses: DIAGNOSES,
+      procedures: PROCEDURES.map((p) => ({ label: `${p.name} (${toothWithSurfacesOf(p.tooth_number, p.tooth_surface, mode)})`, total_price: p.total_price })),
+      plan: [{ label: 'Full mouth rehabilitation', value: t('treatment_plan.status.accepted') }],
+      followUp: { needed: true, date: '2026-11-19' },
+      prescriptions: [issued({ print_language: lang })].flatMap((p) => p.items.map((item) => ({ label: `${p.number ?? ''} · ${drugLine(item, t)}`, value: doseLine(item, t) }))),
+      encounterDate: EXAM_DAY,
+      provider: { first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: '' },
+    },
+    LABEL_MODE,
+    'SAR',
+    t as never,
+    lang
+  );
 };
 
 // ---- skin summary (components/derm/SkinWorkspace.tsx) ---------------------------------------------------------------------------

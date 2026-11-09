@@ -2,6 +2,7 @@ import { Document, Page, View, Image, StyleSheet } from '@react-pdf/renderer';
 import { RtlProvider, Text } from './RtlText';
 import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { PageFooter, FOOTER_ROOM } from './PageFooter';
+import { getPrintContext } from './printContext';
 import type { ReportLine, ReportOrganizationHeader, ReportPatientHeader } from './builders';
 
 registerReportFonts();
@@ -20,6 +21,7 @@ export const styles = StyleSheet.create({
   sectionTitle: { fontSize: 12, fontWeight: 600, marginBottom: 4 },
   line: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
   lineReverse: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, paddingVertical: 2 },
+  paragraphLine: { fontWeight: 500, paddingVertical: 2 },
   label: { color: '#555555' },
   value: { fontWeight: 500 },
   // chart/graph images keep the patient's right on the viewer's left regardless of document direction (US13).
@@ -134,8 +136,18 @@ export interface ReportDocumentProps {
   latinDigits?: boolean;
   /** 053 (RX8): a large mark across every page — "CANCELLED" on a cancelled prescription's reprint. */
   watermark?: string;
+  /** 062 FR-001 (tranche 4): a clinical document without its own organisation header names the session's clinic (the print context's) at the top of page 1. */
+  clinicLetterhead?: boolean;
+  /** 062 FR-020 to FR-023: the document's own lines under the patient line - the exam or visit date, the doctor (already formatted, localised). */
+  metaLines?: string[];
   children: React.ReactNode;
 }
+
+/** The letterhead a clinical document without an organisation header prints: the clinic of the print context (name only - no logo or tax number are known there). */
+const contextLetterhead = (): ReportOrganizationHeader | null => {
+  const clinic = getPrintContext()?.clinic;
+  return clinic ? { name: clinic.name, name_ar: clinic.name_ar ?? null } : null;
+};
 
 const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
   if (rtl && patient.first_name_ar) return `${patient.first_name_ar} ${patient.last_name_ar ?? ''}`.trim();
@@ -143,7 +155,9 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
-export const ReportDocument = ({ title, patient, rtl, organization, notation, size = 'A4', watermark, footerClinic, latinDigits, children }: ReportDocumentProps) => (
+export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, children }: ReportDocumentProps) => {
+  const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
+  return (
   <Document>
     <Page size={size} style={rtl ? [size === 'A5' ? styles.pageA5 : styles.page, styles.pageRtl] : size === 'A5' ? styles.pageA5 : styles.page}>
       <RtlProvider value={rtl}>
@@ -172,13 +186,19 @@ export const ReportDocument = ({ title, patient, rtl, organization, notation, si
           </View>
         )}
         {notation && <Text style={styles.subtitle}>{notation}</Text>}
+        {metaLines?.map((line) => (
+          <Text key={line} style={styles.subtitle}>
+            {line}
+          </Text>
+        ))}
       </View>
       {children}
       <PageFooter language={rtl ? 'ar' : 'en'} clinic={footerClinic} latinDigits={latinDigits} />
       </RtlProvider>
     </Page>
   </Document>
-);
+  );
+};
 
 export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: ReportLine[]; rtl: boolean }) => {
   if (!lines) return null;
@@ -188,12 +208,19 @@ export const ReportSection = ({ title, lines, rtl }: { title: string; lines?: Re
       {lines.length === 0 ? (
         <Text style={styles.label}>—</Text>
       ) : (
-        lines.map((line, i) => (
-          <View key={i} style={rtl ? styles.lineReverse : styles.line}>
-            <Text style={styles.label}>{line.label}</Text>
-            <Text style={styles.value}>{line.value}</Text>
-          </View>
-        ))
+        lines.map((line, i) =>
+          // 062 FR-001 (tranche 4): a line without a label is a paragraph - in a space-between row its short text was pushed to the far margin (the consent form's hints)
+          line.label === '' ? (
+            <Text key={i} style={styles.paragraphLine}>
+              {line.value}
+            </Text>
+          ) : (
+            <View key={i} style={rtl ? styles.lineReverse : styles.line}>
+              <Text style={styles.label}>{line.label}</Text>
+              <Text style={styles.value}>{line.value}</Text>
+            </View>
+          )
+        )
       )}
     </View>
   );

@@ -17,7 +17,7 @@ export interface PhotoConsentReportProps {
 export const PhotoConsentReport = ({ patient, organization, rtl, t }: PhotoConsentReportProps) => {
   const box = (key: string) => ({ label: t(`derm.consent.${key}`), value: `[   ] ${t('derm.consent.yes')}      [   ] ${t('derm.consent.no')}` });
   return (
-    <ReportDocument title={t('derm.report.consent_title')} patient={patient} organization={organization} rtl={rtl}>
+    <ReportDocument title={t('derm.report.consent_title')} patient={patient} organization={organization} rtl={rtl} clinicLetterhead>
       <ReportSection title={t('derm.report.consent_intro_title')} rtl={rtl} lines={[{ label: '', value: t('derm.report.consent_intro') }]} />
       <ReportSection
         title={t('derm.report.consent_choices')}
