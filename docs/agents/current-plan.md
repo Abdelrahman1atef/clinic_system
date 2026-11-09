@@ -41,8 +41,7 @@ State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
    line in spec Amendment A11 with the result, then merge.
 6. [x] **`fix/rtl-paragraphs` `8364fd6e`** (merged 2026-11-09 as `merge3-rtl-paragraphs`, with the planner's three review fixes) (69): render every Arabic export before and after; the planner reviews the
    pages that change; merge; remove `_wt_exp062`.
-7. [ ] **`chore/prescriptions-e2e` `b79ea254`** (6b, worktree `_wt_rxe2e`): run on the built stack with 3 GB free. It
-   also proves the lazy pages after step 3. Merge; remove `_wt_rxe2e`.
+7. [x] **`chore/prescriptions-e2e`** (6b): run on the built stack with 3 GB free. It also proves the lazy pages after step 3. Done 2026-11-09: 14/14 on the built stack (lazy pages after the chunk group load), merged `b2ca744c`.
 8. [ ] **OPS-09 real load run** (6b): after 22:00 with 3 GB free; report p50 and p95 against the D14 budgets.
 9. [ ] **062 export quality, tranches 4 to 7** (69): pushed, untested: `062-clinical-docs` (tranche 4 + 3b, FR-072) and
    `062-data-exports` (tranche 5). Still to write: FR-045, FR-030 (treatment-plan PDF, its own merge, planner review), tranches 6 and 7.

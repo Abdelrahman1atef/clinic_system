@@ -253,7 +253,7 @@ hand-offs).
 - [ ] **Packaging and price** — the module is on every plan (owner decision); decide whether a later plan change moves it.
 - [ ] **Licences** — add your licence number (Administration → Users → staff details) and the clinic's licence and paper
   size (Administration → Organisation) before the first issue; issuing without a licence is refused.
-- [ ] **e2e journey (T021)** — `e2e/prescriptions.spec.ts` (one drug, a high warning acknowledged, printed; Arabic print) is drafted (`3df7f7eb`) and has never been run, and it has no Arabic-print step yet; the critical path keeps its 23 steps.
+- [x] **e2e journey (T021)** — run on the built stack 2026-11-09: `e2e/prescriptions.spec.ts` passes in the chain, and the Arabic print is in `e2e/prescriptions-speed.spec.ts` (merged).
 - [ ] **Walk with the dentist** (`specs/053-prescriptions/quickstart.md`): open a visit → *Prescribe* on a diagnosis → pick
   a most-used drug → *Issue and print* (3 clicks after the section); a patient with a penicillin allergy → *Issue anyway* with
   a reason (then *Admin → Audit log*); *Correct* and *Cancel*; the Arabic A5 print and its QR; *Administration → Drug
@@ -276,7 +276,7 @@ Phase 1b:
   a template approved by Meta: submit the WhatsApp ones from your Meta Business account (body as seeded — `{{prescription_lines}}`
   is one line, never a line break), then enter the approved name in each template's *WhatsApp template name*. Until then
   *Send to patient* on WhatsApp reaches only a patient who wrote to the clinic in the last 24 hours — use SMS (or e-mail).
-- [ ] **e2e journeys (T039)** — `e2e/prescriptions.spec.ts` is drafted (the doctor journey only) and has never been run; a set printed in 3 clicks and the Receptionist printing and sending from the Today board are not in it yet (needs the built stack).
+- [x] **e2e journeys (T039)** — `e2e/prescriptions-speed.spec.ts` (a set in three clicks, the Receptionist printing and sending from the Today board) passes on the built stack, 2026-11-09 (merged).
 - [ ] **Walk the 1b scenarios** (`specs/053-prescriptions/quickstart.md`): a set from the chips (3 clicks); *Save as my set*;
   a child weighed today (20 kg, amoxicillin 250 mg/5 mL → 12 mL) and one never weighed (*Record weight*); *Repeat* from the
   hub; the Receptionist's *Prescription ready* → *Print* / *Send* (2 clicks) and nothing for yesterday's; *No known

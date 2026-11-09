@@ -20,7 +20,7 @@ Thursday 18:00 through to Sunday 08:45).
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
 | 2 | 062 export quality (every PDF, Excel and CSV) | **Done except layer B's run** | Everything is merged (2026-11-09): tranches 1-7 part 1, the PDF font fix, the first-download guard, the prescription print and the one-page A5 fit, the Arabic paragraph direction, the clinical documents, the data exports, the treatment-plan PDF, the clinic audit-log export; the harness has no known gaps | Layer B (`e2e/exports-ui.spec.ts`, branch `062-exports-ui`) is written but not run - it needs the docker e2e stack (6b runs it with its e2e work, then it merges when green) |
-| 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | Load run OPS-09; Phase 6 retest 12–15 November |
+| 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | Load run OPS-09; Phase 6 retest 12–15 November (prescriptions e2e merged 2026-11-09) |
 | 4 | Full check of master after the 054–061 merges | **Partly done** | Server and client check on 2026-11-05 (1,690 of 1,691; the one failure fixed in `ac73f3f1`) | The e2e part runs in the Phase 6 retest; then this task closes with it |
 | 5 | Bilingual dental service and category catalogue (Ali) | **Not started** | Approved by the owner 2026-11-05; Ali's queue note merged | Ali's report and screenshots committed to the repo; then a Spec Kit feature after 062 (next free number) |
 
