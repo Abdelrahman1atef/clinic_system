@@ -1,4 +1,5 @@
 import type { PlatformAuditOutcome, PlatformRole, Prisma } from '@prisma/client';
+import { platformHeaders, type CsvTranslate } from '../../shared/platform-csv';
 import type { Response } from 'express';
 import { logger } from '../../config/logger';
 import { PLATFORM_AUDIT_READ_ALL } from '../../config/platform-permissions';
@@ -138,12 +139,9 @@ export const list = async (viewer: { id: string; role: PlatformRole }, q: ListQu
   return { items: rows.map(present), total, page, page_size: pageSize };
 };
 
-export const exportCsv = async (viewer: { id: string; role: PlatformRole }, q: ListQuery): Promise<Buffer> => {
+export const exportCsv = async (viewer: { id: string; role: PlatformRole }, q: ListQuery, t?: CsvTranslate): Promise<Buffer> => {
   const rows = await repo.findMany(filtersFor(viewer, q), 0, EXPORT_LIMIT);
-  const headers = {
-    created_at: 'created_at', admin: 'admin', role: 'role', action: 'action', outcome: 'outcome', organization: 'organization',
-    target_type: 'target_type', target_id: 'target_id', reason: 'reason', ip_address: 'ip_address',
-  };
+  const headers = platformHeaders(t, 'audit', ['created_at', 'admin', 'role', 'action', 'outcome', 'organization', 'target_type', 'target_id', 'reason', 'ip_address']);
   return toCsv(
     rows.map((row) => ({
       created_at: row.created_at.toISOString(),

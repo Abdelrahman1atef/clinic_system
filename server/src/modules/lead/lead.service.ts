@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { platformHeaders, type CsvTranslate } from '../../shared/platform-csv';
 import i18next from 'i18next';
 import type { DemoChannel, DemoStatus, LawfulBasis, LeadSource, LeadStatus, Prisma } from '@prisma/client';
 import { env } from '../../config/env';
@@ -206,15 +207,10 @@ export const list = async (q: ListQuery, adminId: string | null) => {
 };
 
 /** `format=csv`: owners only (checked by the route); erased and merged leads are left out, text cells are formula-guarded. */
-export const exportCsv = async (q: ListQuery, adminId: string | null): Promise<Buffer> => {
+export const exportCsv = async (q: ListQuery, adminId: string | null, t?: CsvTranslate): Promise<Buffer> => {
   const rows = await repo.list(filtersOf(q, adminId, true), 0, EXPORT_LIMIT);
   const names = await repo.adminNames([...new Set(rows.map((r) => r.assigned_to).filter((x): x is string => !!x))]);
-  const headers = {
-    id: 'id', created_at: 'created_at', source: 'source', status: 'status', name: 'name', clinic_name: 'clinic_name', country: 'country', language: 'language',
-    email: 'email', phone: 'phone', specialty: 'specialty', requested_specialty_text: 'requested_specialty_text', plan_interest: 'plan_interest', branches: 'branches',
-    staff_size: 'staff_size', lawful_basis: 'lawful_basis', contact_consent: 'contact_consent', marketing_consent: 'marketing_consent', progress_consent: 'progress_consent',
-    assigned_to: 'assigned_to', review_flag: 'review_flag', last_activity_at: 'last_activity_at',
-  };
+  const headers = platformHeaders(t, 'leads', ['id', 'created_at', 'source', 'status', 'name', 'clinic_name', 'country', 'language', 'email', 'phone', 'specialty', 'requested_specialty_text', 'plan_interest', 'branches', 'staff_size', 'lawful_basis', 'contact_consent', 'marketing_consent', 'progress_consent', 'assigned_to', 'review_flag', 'last_activity_at']);
   const consent = (at: Date | null, withdrawn: Date | null) => (at ? (withdrawn ? 'withdrawn' : 'yes') : 'no');
   return toCsv(
     rows.map((r) => ({

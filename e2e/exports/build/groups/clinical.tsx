@@ -12,17 +12,17 @@ export const builders: Record<string, Builder> = {
   'chart-report': async (lang) => {
     const { buildChartReportBlob } = await import('@client/reports/ChartReport');
     const t = await translator(lang);
-    return bytes(await buildChartReportBlob({ source: chartSource(t), can, rtl: lang === 'ar', t: t as never }));
+    return bytes(await buildChartReportBlob({ source: chartSource(t, lang), can, rtl: lang === 'ar', t: t as never }));
   },
   'perio-report': async (lang) => {
     const { buildPerioReportBlob } = await import('@client/reports/PerioReport');
     const t = await translator(lang);
-    return bytes(await buildPerioReportBlob({ source: perioSource(t), can, rtl: lang === 'ar', t: t as never }));
+    return bytes(await buildPerioReportBlob({ source: perioSource(t, lang), can, rtl: lang === 'ar', t: t as never }));
   },
   'stability-report': async (lang) => {
     const { buildStabilityReportBlob } = await import('@client/reports/StabilityReport');
     const t = await translator(lang);
-    return bytes(await buildStabilityReportBlob({ source: stabilitySource(t), can, rtl: lang === 'ar', t: t as never }));
+    return bytes(await buildStabilityReportBlob({ source: stabilitySource(t, lang), can, rtl: lang === 'ar', t: t as never }));
   },
   'visit-summary': async (lang) => {
     const { buildVisitReportBlob } = await import('@client/reports/VisitReport');

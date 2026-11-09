@@ -67,6 +67,6 @@ export const revenue = async (req: Request, res: Response) =>
 
 /** `GET /revenue/export` — the same months as a CSV file. */
 export const revenueExport = async (req: Request, res: Response) => {
-  const buffer = await revenueReport.exportCsv(matchedData(req, { locations: ['query'] }) as { from?: string; to?: string; plan?: string });
+  const buffer = await revenueReport.exportCsv(matchedData(req, { locations: ['query'] }) as { from?: string; to?: string; plan?: string }, req.t);
   return fileResponse(res, { stream: Readable.from(buffer), size: buffer.length, mimeType: 'text/csv; charset=utf-8', fileName: 'revenue.csv' });
 };

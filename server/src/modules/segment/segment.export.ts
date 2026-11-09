@@ -1,4 +1,4 @@
-import { toCsv } from '../../shared/csv';
+import { csvNumber, toCsv } from '../../shared/csv';
 
 /**
  * 024 US3 (MVP v1.19 §14 rule 11, research R6; contracts/endpoints.md *Segments* export; spec D6): the CSV export of a
@@ -118,7 +118,8 @@ export const cellsOf = (row: ExportRow, t: Translate): Record<ExportColumn, stri
 /** The file: the header row, then one row per patient (rows already ordered by patient number). */
 export const buildCsv = (rows: readonly ExportRow[], t: Translate): Buffer =>
   toCsv(
-    rows.map((row) => cellsOf(row, t)),
+    // 062 FR-042: a negative balance is written as a number, not as a text the guard would prefix with a quote
+    rows.map((row) => ({ ...cellsOf(row, t), outstanding_balance: csvNumber(row.outstanding_balance) })),
     { headers: headersOf(t), guardFormulas: true }
   );
 

@@ -6,6 +6,7 @@ import { exportCohort, type CohortFormat } from '../api/exchange';
 import { isApiError } from '../api/client';
 import { localToday } from '../utils/date';
 import { jsonBlob, saveBlob } from '../utils/download';
+import { exchangeHeaders } from '../components/exchange/exchangeHeaders';
 import { Alert, Button, Input, PageHeader, Select } from '../components/ui';
 
 const KINDS = ['chart', 'perio', 'stability'] as const;
@@ -17,7 +18,7 @@ const EXAM_TYPES = ['initial', 're_evaluation', 'maintenance', 'custom'] as cons
  * and internally, since the page may be rendered directly in tests without the route guard.
  */
 export default function AdminClinicalExport() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { can } = usePermissions();
 
   const [kind, setKind] = useState<string>(KINDS[0]);
@@ -40,12 +41,12 @@ export default function AdminClinicalExport() {
       if (format === 'xlsx') {
         const rows = (await exportCohort({ kind, from, to, format: 'json', ...filter })) as Record<string, unknown>[];
         const { buildXlsx } = await import('../components/exchange/buildXlsx');
-        await buildXlsx(rows, 'cohort-export.xlsx');
+        await buildXlsx(rows, `cohort-export-${kind}-${localToday()}.xlsx`, { rtl: i18n.language === 'ar', headers: exchangeHeaders(rows, t) });
       } else {
         const result = await exportCohort({ kind, from, to, format, ...filter });
         // Audit 2026-10-19 (A6-02): the default JSON answer was fetched (and audited as an export) but never saved.
-        if (result instanceof Blob) saveBlob(result, 'cohort-export.csv');
-        else saveBlob(jsonBlob(result), 'cohort-export.json');
+        if (result instanceof Blob) saveBlob(result, `cohort-export-${kind}-${localToday()}.csv`);
+        else saveBlob(jsonBlob(result), `cohort-export-${kind}-${localToday()}.json`);
       }
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));

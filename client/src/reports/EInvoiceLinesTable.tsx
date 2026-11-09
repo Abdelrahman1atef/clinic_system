@@ -1,4 +1,5 @@
-import { View, Text } from '@react-pdf/renderer';
+import { View } from '@react-pdf/renderer';
+import { Text } from './RtlText';
 import { styles } from './ReportDocument';
 import { localDigits } from './digits';
 import type { EInvoicePrint } from '../api/einvoicing';

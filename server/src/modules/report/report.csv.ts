@@ -151,6 +151,8 @@ const byServiceTable = (data: ByServiceData, ctx: CsvContext): Table => {
         amount: amount(row.amount),
         share: percent(row.share),
       })),
+      // 062 FR-043: the services add up to a subtotal before the signed reconciling rows lead down to net billed
+      reconciling('subtotal', data.subtotal),
       reconciling('invoice_discounts', data.invoice_discounts),
       reconciling('vat', data.vat),
       reconciling('credit_notes', data.credit_notes),

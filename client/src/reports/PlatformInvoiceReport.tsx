@@ -1,6 +1,7 @@
-import { Path, Svg, Text, View } from '@react-pdf/renderer';
+import { Path, Svg, View } from '@react-pdf/renderer';
+import { Text } from './RtlText';
 import { ReportDocument, ReportSection, styles } from './ReportDocument';
-import { ident, localDigits } from './digits';
+import { ident, localDigits, verbatim } from './digits';
 import { renderPdfBlob } from './pdf';
 import { qrPathOf, type QrPath } from './qr';
 import type { Party, PlatformInvoice } from '../api/subscription';
@@ -21,7 +22,7 @@ const partyLines = (party: Party, rtl: boolean, t: Translate) =>
     { label: t('reports.platform_invoice.name'), value: (rtl && party.name_ar) || party.name || '—' },
     { label: t('reports.platform_invoice.vat_number'), value: party.vat_number ? ident(party.vat_number, rtl) : '—' },
     ...(party.cr_number ? [{ label: t('reports.platform_invoice.cr_number'), value: ident(party.cr_number, rtl) }] : []),
-    { label: t('reports.platform_invoice.address'), value: [party.address, party.city].filter(Boolean).join(rtl ? '، ' : ', ') || '—' },
+    { label: t('reports.platform_invoice.address'), value: verbatim([party.address, party.city].filter(Boolean).join(rtl ? '، ' : ', '), rtl) || '—' },
   ];
 
 /**

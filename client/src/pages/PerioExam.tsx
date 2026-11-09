@@ -23,9 +23,7 @@ import { ImageMenu } from '../components/reports/ImageMenu';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { ExportMenu } from '../components/exchange/ExportMenu';
 import { QrExportModal } from '../components/exchange/QrExportModal';
-import { perioReadingLines, stagingLines, recallLines, targetLines, type PerioReportSource, type StabilityReportSource } from '../reports/builders';
-import { printLabelMode, type LabelMode } from '../components/dental/teeth';
-import type { StripPatient } from '../components/patients/stripPatient';
+import { perioReportSourceOf, stabilityReportSourceOf } from '../reports/builders';
 import { saveBlob } from '../utils/download';
 import { exportErrorMessage } from '../utils/exportError';
 import { recordReportEvent } from '../api/report-events';
@@ -40,45 +38,6 @@ const GRAPH_HIGHLIGHTS: GraphHighlight[] = ['plaque', 'bleeding', 'five', 'six']
 type GridView = 'grid' | 'overview';
 
 type Confirm = 'complete' | 'reopen' | 'delete' | null;
-
-/** 021 US13 (T123): the figures PerioSummary already shows, as report lines. */
-const summaryLines = (summary: import('../api/perio').PerioSummaryFigures | null, t: (key: string) => string): import('../reports/builders').ReportLine[] => {
-  if (!summary) return [];
-  const lines: import('../reports/builders').ReportLine[] = [];
-  if (summary.bop_pct !== null) lines.push({ label: t('perio.summary.bop'), value: `${summary.bop_pct}%` });
-  if (summary.mean_pd !== null) lines.push({ label: t('perio.summary.mean_pd'), value: `${summary.mean_pd}` });
-  if (summary.mean_cal !== null) lines.push({ label: t('perio.summary.mean_cal'), value: `${summary.mean_cal}` });
-  lines.push({ label: t('perio.summary.sites_ge4'), value: `${summary.sites_ge4}` });
-  lines.push({ label: t('perio.summary.sites_ge6'), value: `${summary.sites_ge6}` });
-  return lines;
-};
-
-const perioReportSource = (
-  exam: import('../api/perio').PerioExamDetail,
-  patient: StripPatient,
-  assessment: perioApi.PerioAssessment | null,
-  labelMode: LabelMode,
-  t: (key: string, options?: Record<string, unknown>) => string
-): PerioReportSource => ({
-  patient,
-  // Audit 2026-10-25 CLN-02/CLN-06: readings in the reader's notation (Palmer prints as FDI), and the report says which.
-  notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
-  readings: perioReadingLines(exam.teeth, labelMode),
-  summary: summaryLines(exam.summary, t),
-  staging: stagingLines(assessment, t),
-  recall: recallLines(assessment, t),
-});
-
-const stabilityReportSource = (
-  patient: StripPatient,
-  summary: import('../api/perio').PerioSummaryFigures | null,
-  assessment: perioApi.PerioAssessment | null,
-  t: (key: string) => string
-): StabilityReportSource => ({
-  patient,
-  staging: stagingLines(assessment, t),
-  targets: targetLines(summary, t),
-});
 
 /** Spec §10 (v1.12) / 019 contracts/ui.md §4: one periodontal exam — header, entry grid, graph and summary. */
 export default function PerioExam() {
@@ -425,7 +384,7 @@ export default function PerioExam() {
                 {t('exchange.qr.title')}
               </Button>
             )}
-            <ExportMenu patientId={exam.patient_id} />
+            <ExportMenu patientId={exam.patient_id} parts={['perio']} fileNumber={stripPatient?.patient_number} />
             {stripPatient && (
               <ReportMenu
                 kind="perio_exam"
@@ -439,7 +398,7 @@ export default function PerioExam() {
                     import('../reports/PerioReport'),
                     perioApi.getAssessment(exam.id).catch(() => null),
                   ]);
-                  return buildPerioReportBlob({ source: perioReportSource(exam, stripPatient, assessment, labelMode, t), can, rtl: i18n.language === 'ar', t });
+                  return buildPerioReportBlob({ source: perioReportSourceOf(exam, stripPatient, assessment, labelMode, t, i18n.language), can, rtl: i18n.language === 'ar', t });
                 }}
               />
             )}
@@ -461,7 +420,7 @@ export default function PerioExam() {
             // @react-pdf/renderer is a lazy chunk — never imported from a statically-reachable module.
             void Promise.all([import('../reports/StabilityReport'), perioApi.getAssessment(exam.id).catch(() => null)])
               .then(([{ buildStabilityReportBlob }, assessment]) =>
-                buildStabilityReportBlob({ source: stabilityReportSource(stripPatient, exam.summary, assessment, t), can, rtl: i18n.language === 'ar', t })
+                buildStabilityReportBlob({ source: stabilityReportSourceOf(exam, stripPatient, assessment, t, i18n.language), can, rtl: i18n.language === 'ar', t })
               )
               .then((blob) => {
                 void recordReportEvent({ kind: 'stability', patient_id: exam.patient_id, subject_id: exam.id, format: 'pdf' }).catch(() => undefined);

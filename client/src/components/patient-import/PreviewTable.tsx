@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as patientImportsApi from '../../api/patient-imports';
 import { saveBlob } from '../../utils/download';
 import { exportErrorMessage } from '../../utils/exportError';
+import { localToday } from '../../utils/date';
 import {
   Alert, Button, Checkbox, SegmentedControl, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
   Pagination, useToast,
@@ -22,7 +23,7 @@ const TAKE = 20;
  * groups paged from the server, duplicate rows ticked to import anyway, and the refused rows downloaded as CSV.
  */
 export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const [group, setGroup] = useState<patientImportsApi.RowGroup>('ready');
   const [skip, setSkip] = useState(0);
@@ -47,10 +48,14 @@ export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProp
     };
   }, [preview.id, group, skip]);
 
-  const downloadRefused = async () => {
+  // 062 FR-050/FR-041: the name carries the day, never the preview's id; the same rows are offered as an Excel file too
+  const downloadRefused = async (excel = false) => {
     try {
       const blob = await patientImportsApi.refusedRowsCsv(preview.id);
-      saveBlob(blob, `patient-import-refused-${preview.id}.csv`);
+      if (excel) {
+        const { buildXlsxFromCsv } = await import('../exchange/buildXlsx');
+        await buildXlsxFromCsv(blob, `patient-import-refused-${localToday()}.xlsx`, { rtl: i18n.language === 'ar' });
+      } else saveBlob(blob, `patient-import-refused-${localToday()}.csv`);
     } catch (err) {
       toast.show({ variant: 'error', message: exportErrorMessage(err, t) });
     }
@@ -85,9 +90,14 @@ export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProp
           ]}
         />
         {group === 'refused' && preview.refused_count > 0 && (
-          <Button variant="secondary" size="sm" onClick={() => void downloadRefused()}>
-            {t('patient_import.download_refused')}
-          </Button>
+          <>
+            <Button variant="secondary" size="sm" onClick={() => void downloadRefused()}>
+              {t('patient_import.download_refused')}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void downloadRefused(true)}>
+              {t('patient_import.download_refused_xlsx')}
+            </Button>
+          </>
         )}
       </div>
 

@@ -1,6 +1,30 @@
 import { filterSections, type PermissionCheck } from './sections';
 import type { PerioAssessment, PerioSummaryFigures } from '../api/perio';
+import type { Tooth } from '../api/dental';
 import { printLabelMode, toothLabelOf, type LabelMode } from '../components/dental/teeth';
+import { summarizeChart } from '../components/dental/summary';
+import { workOf } from '../components/dental/work';
+import { formatLongAny } from '../utils/date';
+import { formatMoney } from '../utils/money';
+import { localDigits } from './digits';
+
+/** The translator the clinical documents' sources are built with (the page's `t`, with interpolation). */
+export type ReportTranslate = (key: string, options?: Record<string, unknown>) => string;
+
+/** 062 FR-020 to FR-023: the document's own date under the patient line - "Exam date: 5 November 2026" - empty when the document has none. */
+export const documentDateLine = (kind: 'exam_date' | 'visit_date', day: string | null | undefined, language: string, t: ReportTranslate): string[] =>
+  day ? [t(`reports.document.${kind}`, { date: formatLongAny(day, language) })] : [];
+
+/** 062 FR-022: "Doctor: Dina Doctor" in the reader's language (the Arabic name when the language is Arabic and one is kept). */
+export const doctorLine = (
+  doctor: { first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null | undefined,
+  language: string,
+  t: ReportTranslate
+): string[] => {
+  if (!doctor) return [];
+  const name = language === 'ar' && doctor.first_name_ar ? `${doctor.first_name_ar} ${doctor.last_name_ar ?? ''}` : `${doctor.first_name} ${doctor.last_name}`;
+  return [t('reports.document.doctor', { name: name.trim() })];
+};
 
 /** Shared across every report (data-model.md PatientHeaderInfo). */
 export interface ReportPatientHeader {
@@ -30,7 +54,40 @@ export interface ChartReportSource {
   existingWork: ReportLine[];
   plannedWork: ReportLine[];
   findings: ReportLine[];
+  /** 062 FR-020: one row per tooth with a condition, existing or planned work (header cells in reading order). */
+  teethTable?: { title: string; columns: string[]; rows: string[][] };
 }
+
+/**
+ * 062 FR-020/FR-003: the chart report's source, built once for the page and the export harness. Counts are numbers of the document (Arabic-Indic in Arabic), tooth codes stay as the
+ * notation writes them; the per-tooth table lists each tooth that has an open condition, existing work or planned work.
+ */
+export const chartReportSourceOf = (patient: ReportPatientHeader, teeth: Tooth[], labelMode: LabelMode, t: ReportTranslate, rtl: boolean): ChartReportSource => {
+  const summary = summarizeChart(teeth);
+  // Audit 2026-10-25 CLN-02/CLN-06: Palmer prints as FDI (no bracket glyphs in the report font) and the report says which.
+  const mode = printLabelMode(labelMode);
+  const plannedOf = (tooth: Tooth) => [...new Set((tooth.planned ?? []).map((item) => (item.dental_kind ? t(`dental.procedure_kind.${item.dental_kind}`) : item.name)))].join(', ');
+  const rows = teeth
+    .map((tooth) => ({
+      tooth,
+      conditions: [...new Set(tooth.conditions.filter((c) => c.status !== 'treated').map((c) => t(`dental.condition_type.${c.condition}`)))].join(', '),
+      existing: workOf(tooth).kinds.map((kind) => t(`dental.procedure_kind.${kind}`)).join(', '),
+      planned: plannedOf(tooth),
+    }))
+    .filter((r) => r.conditions || r.existing || r.planned)
+    .map((r) => [toothLabelOf(r.tooth.tooth_number, mode), r.conditions || '—', r.existing || '—', r.planned || '—']);
+  return {
+    patient,
+    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${mode}`) }),
+    conditions: summary.by_type.map(({ condition, teeth: count }) => ({ label: t(`dental.condition_type.${condition}`), value: localDigits(`${count}`, rtl) })),
+    existingWork: summary.by_kind.map(({ kind, teeth: count }) => ({ label: t(`dental.procedure_kind.${kind}`), value: localDigits(`${count}`, rtl) })),
+    plannedWork: teeth
+      .filter((tooth) => (tooth.planned?.length ?? 0) > 0)
+      .map((tooth) => ({ label: toothLabelOf(tooth.tooth_number, mode), value: plannedOf(tooth) })),
+    findings: [],
+    teethTable: rows.length > 0 ? { title: t('reports.chart.teeth'), columns: [t('reports.chart.col_tooth'), t('reports.chart.col_condition'), t('reports.chart.existing_work'), t('reports.chart.planned_work')], rows } : undefined,
+  };
+};
 
 export interface ChartReportSections {
   conditions?: ReportLine[];
@@ -63,12 +120,52 @@ export interface PerioReportSource {
   staging: ReportLine[];
   recall: ReportLine[];
   comparison?: ReportLine[];
+  /** 062 FR-021: the exam date under the patient line. */
+  metaLines?: string[];
+  /** 062 FR-021: the readings as a table (probing depth and attachment loss per tooth, in mm); the plain `readings` lines print when there is none. */
+  readingsTable?: { title: string; columns: string[]; rows: string[][] };
 }
+
+/** One tooth of an exam as the readings table needs it. */
+export interface PerioReadingTooth {
+  tooth_number: number;
+  skipped?: boolean;
+  sites?: Partial<Record<string, { probing_depth?: number | null; attachment_level?: number | null }>> | null;
+}
+
+const BUCCAL_SITES = ['mb', 'b', 'db'] as const;
+const LINGUAL_SITES = ['ml', 'l', 'dl'] as const;
+
+/**
+ * 062 FR-021/FR-003: the perio readings as a table - per measured tooth the probing depths and the attachment levels of the three buccal then the three lingual sites ("3 2 3 / 3 2 3"),
+ * in millimetres (the headers say so), in the print notation, a site without a value as a dash. Teeth without a saved site and skipped teeth are not listed.
+ */
+export const perioReadingsTable = (teeth: PerioReadingTooth[], mode: LabelMode, t: ReportTranslate, rtl: boolean): { title: string; columns: string[]; rows: string[][] } | undefined => {
+  const face = (tooth: PerioReadingTooth, keys: readonly string[], field: 'probing_depth' | 'attachment_level') =>
+    keys.map((key) => { const value = tooth.sites?.[key]?.[field]; return value == null ? '–' : localDigits(`${value}`, rtl); }).join(' ');
+  const both = (tooth: PerioReadingTooth, field: 'probing_depth' | 'attachment_level') => `${face(tooth, BUCCAL_SITES, field)} / ${face(tooth, LINGUAL_SITES, field)}`;
+  const rows = teeth
+    .filter((tooth) => !tooth.skipped && Object.keys(tooth.sites ?? {}).length > 0)
+    .map((tooth) => [toothLabelOf(tooth.tooth_number, printLabelMode(mode)), both(tooth, 'probing_depth'), both(tooth, 'attachment_level')]);
+  return rows.length > 0 ? { title: t('reports.perio.readings'), columns: [t('reports.perio.col_tooth'), t('reports.perio.col_probing'), t('reports.perio.col_attachment')], rows } : undefined;
+};
+
+/** 062 FR-021/FR-003: the perio summary's lines with their units (mm) and, in Arabic, the document's digits. */
+export const perioSummaryLines = (summary: PerioSummaryFigures, t: ReportTranslate, rtl: boolean): ReportLine[] => {
+  const mm = (value: number) => t('reports.document.unit_mm', { value: localDigits(`${value}`, rtl) });
+  const lines: ReportLine[] = [];
+  if (summary.bop_pct !== null) lines.push({ label: t('perio.summary.bop'), value: localDigits(`${summary.bop_pct}%`, rtl) });
+  if (summary.mean_pd !== null) lines.push({ label: t('perio.summary.mean_pd'), value: mm(summary.mean_pd) });
+  if (summary.mean_cal !== null) lines.push({ label: t('perio.summary.mean_cal'), value: mm(summary.mean_cal) });
+  lines.push({ label: t('perio.summary.sites_ge4'), value: localDigits(`${summary.sites_ge4}`, rtl) });
+  lines.push({ label: t('perio.summary.sites_ge6'), value: localDigits(`${summary.sites_ge6}`, rtl) });
+  return lines;
+};
 
 /** The perio report's readings: one line per tooth in the print notation (`printLabelMode`) with its number of sites —
  * audit 2026-10-25 CLN-02: it printed the stored Universal number as "#18". */
-export const perioReadingLines = (teeth: { tooth_number: number; sites?: Record<string, unknown> | null }[], mode: LabelMode): ReportLine[] =>
-  teeth.map((tooth) => ({ label: toothLabelOf(tooth.tooth_number, printLabelMode(mode)), value: `${Object.keys(tooth.sites ?? {}).length}` }));
+export const perioReadingLines = (teeth: { tooth_number: number; sites?: Record<string, unknown> | null }[], mode: LabelMode, rtl = false): ReportLine[] =>
+  teeth.map((tooth) => ({ label: toothLabelOf(tooth.tooth_number, printLabelMode(mode)), value: localDigits(`${Object.keys(tooth.sites ?? {}).length}`, rtl) }));
 
 export interface PerioReportSections {
   readings?: ReportLine[];
@@ -92,13 +189,15 @@ export const stagingLines = (assessment: PerioAssessment | null, t: (key: string
 };
 
 /** 021 US13 (T127 fix): the chosen recall interval and next recall date, once the assessment has one. */
-export const recallLines = (assessment: PerioAssessment | null, t: (key: string) => string): ReportLine[] => {
+export const recallLines = (assessment: PerioAssessment | null, t: (key: string) => string, language = 'en'): ReportLine[] => {
   if (!assessment) return [];
   const lines: ReportLine[] = [];
+  const rtl = language === 'ar';
   if (assessment.recall_interval_months) {
-    lines.push({ label: t('perio.recall.choose'), value: t(`perio.recall.months_${assessment.recall_interval_months}`) });
+    lines.push({ label: t('perio.recall.choose'), value: localDigits(t(`perio.recall.months_${assessment.recall_interval_months}`), rtl) });
   }
-  lines.push({ label: t('perio.recall.next_date'), value: assessment.next_recall_date ?? t('perio.recall.none') });
+  // 062 FR-004: a long date, never the stored ISO text
+  lines.push({ label: t('perio.recall.next_date'), value: assessment.next_recall_date ? formatLongAny(assessment.next_recall_date, language) : t('perio.recall.none') });
   return lines;
 };
 
@@ -111,10 +210,11 @@ const STABILITY_TARGETS: { key: string; met: (summary: PerioSummaryFigures) => b
 ];
 
 /** 021 US13 (T127 fix): the stability report's fixed-target comparison, empty without a summary. */
-export const targetLines = (summary: PerioSummaryFigures | null, t: (key: string) => string): ReportLine[] => {
+export const targetLines = (summary: PerioSummaryFigures | null, t: (key: string) => string, rtl = false): ReportLine[] => {
   if (!summary) return [];
   return STABILITY_TARGETS.map(({ key, met }) => ({
-    label: t(`reports.stability.target_${key}`),
+    // the target's wording carries its own figures ("Plaque < 20%"): in Arabic they are the document's digits (a label with a Latin letter stays whole)
+    label: localDigits(t(`reports.stability.target_${key}`), rtl),
     value: met(summary) ? t('reports.stability.met') : t('reports.stability.not_met'),
   }));
 };
@@ -144,6 +244,8 @@ export interface VisitReportSource {
   procedures: ReportLine[];
   plan: ReportLine[];
   followUp: ReportLine[];
+  /** 062 FR-022: the visit date and the doctor under the patient line. */
+  metaLines?: string[];
   complaint?: string;
   /** 053 (MVP v1.51 §9 rule 21): the visit's issued prescriptions, one line per drug. */
   prescriptions?: ReportLine[];
@@ -175,6 +277,8 @@ export const buildVisitReportSections = (source: VisitReportSource, can: Permiss
 
 export interface StabilityReportSource {
   patient: ReportPatientHeader;
+  /** 062 FR-023: the exam date under the patient line. */
+  metaLines?: string[];
   targets: ReportLine[];
   staging: ReportLine[];
 }
@@ -214,3 +318,76 @@ export const buildOrganizationHeader = (
   taxLabel: string
 ): ReportOrganizationHeader | null =>
   org?.name ? { name: org.name, name_ar: org.name_ar ?? null, tax_id: org.tax_id || null, tax_id_label: taxLabel, logo: logo || null } : null;
+
+// ---- Sources shared by the pages and the export harness (062 tranche 4) -----------------------------------------
+
+/** pages/PerioExam: the perio exam report's source - the exam date, readings, summary with units, confirmed staging, the recall as a long date. */
+export const perioReportSourceOf = (
+  exam: { exam_date: string; teeth: PerioReadingTooth[]; summary: PerioSummaryFigures | null },
+  patient: ReportPatientHeader,
+  assessment: PerioAssessment | null,
+  labelMode: LabelMode,
+  t: ReportTranslate,
+  language: string
+): PerioReportSource => ({
+  patient,
+  // Audit 2026-10-25 CLN-02/CLN-06: readings in the reader's notation (Palmer prints as FDI), and the report says which.
+  notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${printLabelMode(labelMode)}`) }),
+  metaLines: documentDateLine('exam_date', exam.exam_date, language, t),
+  readings: perioReadingLines(exam.teeth, labelMode, language === 'ar'),
+  readingsTable: perioReadingsTable(exam.teeth, labelMode, t, language === 'ar'),
+  summary: exam.summary ? perioSummaryLines(exam.summary, t, language === 'ar') : [],
+  staging: stagingLines(assessment, t),
+  recall: recallLines(assessment, t, language),
+});
+
+/** pages/PerioExam: the stability report's source - the exam date, confirmed staging, the targets. */
+export const stabilityReportSourceOf = (
+  exam: { exam_date: string; summary: PerioSummaryFigures | null },
+  patient: ReportPatientHeader,
+  assessment: PerioAssessment | null,
+  t: ReportTranslate,
+  language: string
+): StabilityReportSource => ({
+  patient,
+  metaLines: documentDateLine('exam_date', exam.exam_date, language, t),
+  staging: stagingLines(assessment, t),
+  targets: targetLines(exam.summary, t, language === 'ar'),
+});
+
+/** What pages/Encounter hands over for the visit summary: the data as the page holds it, the lines that need the page's own helpers already built. */
+export interface VisitReportInput {
+  patient: ReportPatientHeader;
+  complaint?: string | null;
+  intake: ReportLine[];
+  diagnoses: { name: string; name_ar?: string | null; kind: string; tooth_numbers: number[] }[];
+  /** The label is built by the page (name and teeth); the price is the stored decimal string. */
+  procedures: { label: string; total_price: string }[];
+  plan: ReportLine[];
+  followUp: { needed: boolean; date?: string | null };
+  prescriptions: ReportLine[];
+  encounterDate: string;
+  provider: Parameters<typeof doctorLine>[0];
+}
+
+/** pages/Encounter: the visit summary's source (062 FR-022): `name_ar` diagnoses in Arabic, prices in the clinic's currency, the visit date and the doctor, a long follow-up date. */
+export const visitReportSourceOf = (input: VisitReportInput, labelMode: LabelMode, currency: string, t: ReportTranslate, language: string): VisitReportSource => {
+  const mode = printLabelMode(labelMode);
+  return {
+    patient: input.patient,
+    complaint: input.complaint ?? undefined,
+    intake: input.intake,
+    // Audit CLN-06 / C4-08: a record that leaves the app says which tooth - in the print notation (Palmer prints as FDI), named under the patient line.
+    notation: t('reports.tooth_notation', { notation: t(`dental.label_mode.${mode}`) }),
+    metaLines: [...documentDateLine('visit_date', input.encounterDate, language, t), ...doctorLine(input.provider, language, t)],
+    findings: input.diagnoses.map((d) => {
+      const name = language === 'ar' && d.name_ar ? d.name_ar : d.name;
+      return { label: d.tooth_numbers.length > 0 ? `${name} (${d.tooth_numbers.map((n) => toothLabelOf(n, mode)).join(', ')})` : name, value: t(`encounter.findings.kind.${d.kind}`) };
+    }),
+    procedures: input.procedures.map((p) => ({ label: p.label, value: formatMoney(p.total_price, currency, language) })),
+    plan: input.plan,
+    followUp: input.followUp.needed ? [{ label: t('reports.visit.follow_up'), value: input.followUp.date ? formatLongAny(input.followUp.date, language) : t('encounter.summary.none') }] : [],
+    // 053 (MVP v1.51 §9 rule 21): the visit summary lists its issued prescriptions.
+    prescriptions: input.prescriptions,
+  };
+};
