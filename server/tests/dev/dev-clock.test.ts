@@ -5,6 +5,7 @@ import i18next, { i18nMiddleware } from '../../src/config/i18n';
 import redisClient from '../../src/config/redis';
 import { notFoundHandler, errorHandler } from '../../src/middleware/error.middleware';
 import { isDevClockEnabled, DEV_CLOCK_REDIS_KEY } from '../../src/modules/dev/dev.constants';
+import { setClockDate } from '../../src/modules/dev/dev.clock';
 import { mountDevClockRoutes } from '../../src/modules/dev/dev.routes';
 import { devClockOffset, uninstallDevClock } from '../../src/shared/dev-clock';
 import { env } from '../../src/config/env';
@@ -86,6 +87,23 @@ describe('dev clock — routes', () => {
     expect(Number(await redisClient.get(DEV_CLOCK_REDIS_KEY))).toBe(res.body.data.offset_ms);
     expect(new Date().getFullYear()).toBe(2030);
     expect(globalThis.Date).not.toBe(RealDate);
+  });
+
+  // Pinned wall clock, not the real one: 23:30 local on 9 November (standard time) moved to 17 May 2030 (daylight time) in a zone that has both. The old
+  // "now plus a whole number of days" offset was an hour off here, so the last local hour of the day became the next date - and it fails on the old code
+  // whatever time of day the suite runs (the case above failed only in the 23:00 hour).
+  it('PUT { date } keeps the local time of day across a daylight-saving change (23:30 in New York)', async () => {
+    const previousZone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const realNow = new Date(2026, 10, 9, 23, 30, 0, 0);
+      const state = await setClockDate('2030-05-17', realNow);
+      expect(state.offset_ms).toBe(new Date(2030, 4, 17, 23, 30, 0, 0).getTime() - realNow.getTime());
+      expect(state.offset_ms % 86_400_000).not.toBe(0); // the daylight-saving hour is in it
+    } finally {
+      if (previousZone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousZone;
+    }
   });
 
   it('PUT { offset_ms } sets the offset directly', async () => {

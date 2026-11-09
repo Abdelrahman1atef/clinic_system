@@ -3,8 +3,6 @@ import { devClockOffset, installDevClock, setDevClockOffset, uninstallDevClock }
 import { logEvent } from '../../shared/log/events';
 import { DEV_CLOCK_REDIS_KEY } from './dev.constants';
 
-const DAY_MS = 86_400_000;
-
 export interface DevClockState {
   offset_ms: number;
   now: string;
@@ -45,12 +43,15 @@ const apply = async (offsetMs: number): Promise<DevClockState> => {
 
 export const setClockOffset = (offsetMs: number): Promise<DevClockState> => apply(offsetMs);
 
-/** Moves the clock to `date` (YYYY-MM-DD), keeping the time of day: the offset is a whole number of days from the real day. */
-export const setClockDate = (date: string): Promise<DevClockState> => {
-  const real = new Date(Date.now() - devClockOffset());
-  const realDay = Date.UTC(real.getFullYear(), real.getMonth(), real.getDate());
+/**
+ * Moves the clock to `date` (YYYY-MM-DD), keeping the local time of day: the target day at the real wall-clock time (the API process's zone, like `localDay`).
+ * Not "now plus N x 24 h": across a daylight-saving change that lands an hour off, and the last local hour of the day became the next date.
+ * `realNow` is only for the test that pins the wall clock.
+ */
+export const setClockDate = (date: string, realNow: Date = new Date(Date.now() - devClockOffset())): Promise<DevClockState> => {
   const [y, m, d] = date.split('-').map(Number);
-  return apply(Math.round((Date.UTC(y, m - 1, d) - realDay) / DAY_MS) * DAY_MS);
+  const target = new Date(y, m - 1, d, realNow.getHours(), realNow.getMinutes(), realNow.getSeconds(), realNow.getMilliseconds());
+  return apply(target.getTime() - realNow.getTime());
 };
 
 export const resetClock = (): Promise<DevClockState> => apply(0);
