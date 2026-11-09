@@ -90,8 +90,13 @@ test('the §22 critical path screens render right-to-left in Arabic with no untr
     await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
     await openRow();
     await page.getByRole('button', { name: 'تسجيل الحضور', exact: true }).click();
-    // 046 (MVP v1.44 §8 rule 28): the visit was booked ahead - the desk confirms the early arrival and the appointment moves to today.
-    await page.getByRole('dialog', { name: 'يرجى التأكيد' }).getByRole('button', { name: 'تسجيل الحضور اليوم', exact: true }).click();
+    // 046 (MVP v1.44 §8 rule 28): a visit booked for a LATER day asks the desk to confirm the early arrival (the appointment moves to today). "Next available"
+    // books today itself while today still has free slots (e.g. a run after midnight), and then there is nothing to confirm - so the confirmation is clicked
+    // only when it appears (the English journey books two days ahead, always).
+    const early = page.getByRole('dialog', { name: 'يرجى التأكيد' });
+    const checkedIn = page.getByRole('dialog').getByText('تم الحضور').first();
+    await Promise.race([early.waitFor({ state: 'visible', timeout: 20_000 }).catch(() => undefined), checkedIn.waitFor({ state: 'visible', timeout: 20_000 }).catch(() => undefined)]);
+    if (await early.isVisible()) await early.getByRole('button', { name: 'تسجيل الحضور اليوم', exact: true }).click();
     // 044: the answer refreshes the open dialog — wait for it, or closing first lets the refresh open it again.
     await expect(page.getByRole('dialog').getByText('تم الحضور').first()).toBeVisible();
     // The dialog does not close itself after the transition — close it before anything else touches the page
