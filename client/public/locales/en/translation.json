@@ -4090,7 +4090,9 @@
       "download": "Download"
     },
     "qr": {
-      "title": "QR code export"
+      "title": "QR code export",
+      "part": "Code {{n}} of {{total}}",
+      "hint": "Scan every code, in order. Each code starts with its number and the total (two digits each), then the readings."
     },
     "import": {
       "trigger": "Import",
