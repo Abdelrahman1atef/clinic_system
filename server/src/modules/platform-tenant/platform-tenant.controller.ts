@@ -17,7 +17,7 @@ export const listTenants = async (req: Request, res: Response) => {
   const q = matchedData(req, { locations: ['query'] }) as service.ListQuery & { format?: string };
   if (q.format === 'csv') {
     setAuditContext(res, { action: 'tenant.export', changes: { format: 'csv' } });
-    const buffer = await service.exportCsv(q);
+    const buffer = await service.exportCsv(q, req.t);
     return fileResponse(res, { stream: Readable.from(buffer), size: buffer.length, mimeType: 'text/csv; charset=utf-8', fileName: 'clinics.csv' });
   }
   return successResponse(res, await service.list(q));

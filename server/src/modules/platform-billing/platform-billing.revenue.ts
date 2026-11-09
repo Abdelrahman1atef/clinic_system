@@ -1,5 +1,6 @@
 import { fromHalalas, toHalalas } from '../../shared/subscription-math';
 import { csvNumber, toCsv } from '../../shared/csv';
+import { platformHeaders, type CsvTranslate } from '../../shared/platform-csv';
 import * as repo from './platform-billing.repository';
 
 /**
@@ -143,11 +144,11 @@ const COLUMNS: (keyof RevenueMonth)[] = [
 ];
 
 /** `GET /revenue/export` — the months as CSV (formula-guarded by toCsv). */
-export const exportCsv = async (input: { from?: string; to?: string; plan?: string }) => {
+export const exportCsv = async (input: { from?: string; to?: string; plan?: string }, t?: CsvTranslate) => {
   const { months } = await report(input);
   return toCsv(
     // 062 FR-042: the figures are numbers (a negative `net_new` is never taken for a formula); the month stays text
     months.map((m) => Object.fromEntries(COLUMNS.map((c) => [c, m[c] === null ? '' : csvNumber(String(m[c]))]))),
-    { headers: Object.fromEntries(COLUMNS.map((c) => [c, c])), guardFormulas: true }
+    { headers: platformHeaders(t, 'revenue', COLUMNS), guardFormulas: true }
   );
 };
