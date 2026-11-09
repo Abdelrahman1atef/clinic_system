@@ -57,7 +57,6 @@ Details: `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.
 
 - Keep the PC awake on test nights.
 - Ask the clinic tester which role Dr. Ali's account had when *Add item* showed on an invoice.
-- Ali commits the dental service catalogue files.
 - Turn on *No service before the consultation is recorded* (`services_need_record`) for the tester's clinic.
 - Confirm the wording of the visit documents (medical report, review notice, doctor's report).
 - Decisions: SMS and e-mail providers (C6-16), the patient's phone view of the receipt QR, custom-domain rules, a
