@@ -75,7 +75,7 @@ Full steps in `docs/operations/first-day-setup.md`.
 ### Branch protection on `master`
 
 This project pushes feature work straight to `master` with `git merge --no-ff` (no pull requests — owner decision
-2026-09-21, `docs/status-report.md`), so branch protection here protects **history**, not a pre-merge gate (GitHub
+2026-09-21, `docs/rules.md` §9), so branch protection here protects **history**, not a pre-merge gate (GitHub
 only evaluates required status checks at merge time, so they cannot block a direct `git push`). Configure both of
 the following under the repository's **Settings → Branches → Branch protection rules → Add rule** (pattern
 `master`):

@@ -19,7 +19,8 @@ production readiness audit (no build) and prescriptions phase 2 is on hold (MVP 
    gates every plan must pass.
 3. `docs/rules.md` — detailed coding standards (i18n, design system, API envelope, layering, git).
 4. `phases.md` — what is done / what is next. Update it before and after every feature.
-5. `docs/status-report.md` — session hand-off: what is built, what the agent verified, what the owner
+5. `docs/agents/claude-queue-done.md` — finished tasks with their commits (the old `docs/status-report.md` was archived to
+   `docs/archive/status-report-2026-11.md` on 2026-11-10; it is history, not maintained). Before 2026-11-10 it held: what is built, what the agent verified, what the owner
    must test manually. Update it at the end of every feature.
 6. `specs/README.md` — the feature backlog mapping remaining work to `/speckit-specify` prompts.
 7. `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md` and `16-status-2026-10-31.md` — the current
@@ -69,7 +70,7 @@ numbers (see the 2026-10-12 note in `specs/README.md` and `docs/saas-docs/README
 - **When `/speckit-implement` finishes a feature** (all tasks `[X]`, server + client tests/lint/build
   green, docs polished per the checklist below): commit the work, then merge the feature branch into
   `master` with `git merge --no-ff` and push both `master` and the feature branch — no pull requests
-  (owner decision 2026-09-21, see `docs/status-report.md`). Do this automatically as the last step of
+  (owner decision 2026-09-21, `docs/rules.md` §9). Do this automatically as the last step of
   finishing a feature; don't leave a finished feature sitting unmerged on its branch.
 - Every `/speckit-specify` prompt **must cite the spec section(s)** and the `phases.md` items.
 - `/speckit-constitution` amends `.specify/memory/constitution.md` (semantic versioning).

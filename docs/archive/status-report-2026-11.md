@@ -1,3 +1,9 @@
+> **Archived 2026-11-10 (owner decision).** This was the session hand-off and feature log up to 2026-11-06. It is kept for
+> history only and is not maintained. Current state: `docs/agents/claude-queue.md` (open work, the owner's review gate),
+> `docs/agents/claude-queue-done.md` (finished tasks with commits), `docs/agents/current-plan.md` and
+> `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`. The deploy *Release record* moved to
+> `docs/operations/release-rollback.md`.
+
 # Status Report — Clinic Management System
 
 > **Purpose**: the session hand-off document. It says what is built, how it was verified by the agent,

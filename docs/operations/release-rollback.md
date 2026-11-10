@@ -13,7 +13,7 @@ go-live-checklist.md`/`deployment.md` for the first deploy.
    keep the logs;
 2. the images built on the server from that commit (`docs/operations/deployment.md` §2), with
    `docker compose -f deploy/compose.yaml --env-file deploy/.env images` (the *IMAGE ID* column) recorded as their digests;
-3. a row in `docs/status-report.md` *Release record*: the SHA, the image digests, the gate log, the date and who
+3. a row in the *Release record* at the end of this file: the SHA, the image digests, the gate log, the date and who
    deployed it.
 
 When CI runs again, every push to `master` with every other CI job green (`lint-types`, `server-test`, `client-test`,
@@ -128,3 +128,12 @@ index digest with `docker buildx imagetools inspect <name>:<tag>`, replace the d
 (`tests/architecture/image-pins.test.ts` lists the files), rebuild, run the gate, and release as usual. CI scans every image with a
 digest-pinned Trivy (a fixable CRITICAL finding fails the build) and keeps a CycloneDX SBOM per image as the `sbom` artifact; the
 published images carry SBOM and provenance attestations (`docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`).
+
+## Release record (REL-01 — while CI is switched off; moved here from the archived status report on 2026-11-10)
+
+One row per production deploy: the commit, the images built on the server from it, the gate log kept for that commit.
+
+| Date | Commit | Images (IMAGE ID) | Gate | Deployed by | Notes |
+|---|---|---|---|---|---|
+| 2026-10-27 | `044-launch-blockers` (candidate, not deployed) | e2e images built from the branch for the browser run (api / web `:e2e`), not the release — rebuild on the server from the merged commit | full local gate green (feature-log row), e2e 10 / 10 | — | **rebuild the web image**: 043's candidate web image built the operator console against the clinic API (no operator could sign in) — fixed in 044 (0e66baf) |
+| 2026-10-26 | `043-pilot-blockers` @ `67e219b` (candidate, not deployed) | local candidates — api `sha256:1ff7ce7d5d44`, backup `sha256:9199646bb870`, web `sha256:123e787b72a4` | full local gate green (`specs/043-pilot-blockers/quickstart.md`), `npm audit --omit=dev` 0 high, rehearsal passed | — | rebuild on the server after the merge with its `PUBLIC_*` values; one Playwright run on staging still owed (TST-01) |

@@ -109,3 +109,6 @@ landing/public/theme-init.js
 
 # the 062 export harness keeps its builders in e2e/exports/build (not build output)
 !e2e/exports/build/
+
+# The owner's private business documents never go into the repository (owner, 2026-11-10).
+docs/Clinic Platform — Business Model.md

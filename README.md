@@ -24,7 +24,7 @@ Development is **spec-driven** with GitHub Spec Kit: `/speckit-specify → clari
 3. [`AGENTS.md`](AGENTS.md): how an agent (Codex) works here — task lanes, local gate, codebase map, recipes
 4. [`docs/rules.md`](docs/rules.md): coding standards (i18n, design system, API envelope, layering, git)
 5. [`phases.md`](phases.md): phase checklist, what is done and what is next
-6. [`docs/status-report.md`](docs/status-report.md): feature log and hand-offs; [`docs/todo-later.md`](docs/todo-later.md): the owner's open items
+6. [`docs/agents/claude-queue.md`](docs/agents/claude-queue.md): open work and its status, finished tasks in [`claude-queue-done.md`](docs/agents/claude-queue-done.md); [`docs/todo-later.md`](docs/todo-later.md): the owner's open items
 7. [`docs/user-stories-and-workflows.md`](docs/user-stories-and-workflows.md) (+ `.ar.md`): every user story, the walk script
 8. [`specs/README.md`](specs/README.md): the feature backlog (001–064; every feature is merged except 062, export quality, which is in progress)
 9. [`CLAUDE.md`](CLAUDE.md): Claude's context (structure, commands, conventions)

@@ -1,7 +1,7 @@
 # To do later (owner)
 
 Open items after feature 064 (the backlog 001–041 was merged by 2026-10-24; 042–064 followed - 062, export quality, is in progress). Tick a line when done; delete the
-file's finished sections when empty. Source of detail: the hand-off sections of `docs/status-report.md` and each
+file's finished sections when empty. Source of detail: `docs/agents/claude-queue-done.md` (the old hand-offs are in `docs/archive/status-report-2026-11.md`) and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
 ## YOUR ONE CHECKLIST — everything only you can do (2026-10-31)
@@ -237,7 +237,7 @@ Clarifications were auto-answered (spec *Clarifications*) — please review:
 
 ## 053 prescriptions, phases 1a and 1b (owner — clinic feedback and your decisions of 2026-10-28)
 
-Merged 2026-10-29 (MVP v1.51 §28, phases 1a and 1b) after the combined 045–053 gate (`docs/status-report.md` *053*
+Merged 2026-10-29 (MVP v1.51 §28, phases 1a and 1b) after the combined 045–053 gate (`docs/archive/status-report-2026-11.md` *053*
 hand-offs).
 
 - [ ] **Clinical review before release (blocking for real patients)** — a named clinician (dentist or clinical pharmacist)
@@ -560,7 +560,7 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
       (The local rehearsal `bash deploy/backup/rehearse-local.sh` passed 2026-10-26 — it is not K1.)
 - [ ] **K2** Alert drill: stop the API → the uptime monitor pages a phone; break the backup remote → the heartbeat goes missing
       and pages; if the log stack is on, set `GRAFANA_ALERT_EMAILS` and trigger each rule once (S-7).
-- [ ] **S-8** For each deploy while CI is off: the local gate log and image IDs in the *Release record* of `docs/status-report.md`.
+- [ ] **S-8** For each deploy while CI is off: the local gate log and image IDs in the *Release record* of `docs/operations/release-rollback.md`.
 - [ ] **S-9** `PLATFORM_ALLOWED_IPS` (**space-separated**), the first and a second platform owner, passkeys.
 - [ ] **S-10** The clinic's Owner and Admins set up their second factor and saved the recovery codes.
 - [x] **S-11** Inspect `clinic_system.rar` at the repository root and move it out of the working tree. *(`git log --all -- '*.rar'` is empty and no .rar exists within two levels of the repository's parent folder: it was never committed and is gone; checked 2026-11-06)*

@@ -146,7 +146,7 @@ then `while closed; do sleep 300; done`.
 
 Lane 1 runs the gate of the workspaces it touched and the test folders of the module; Lane 2 runs every row above that
 its diff touches, all server folders its feature reaches, and records the numbers in the feature's `quickstart.md` and
-the status-report row. **Browser checks**: run the dev servers only on a machine where nobody else uses the ports
+its `docs/agents/claude-queue-done.md` entry (the status report was archived 2026-11-10). **Browser checks**: run the dev servers only on a machine where nobody else uses the ports
 (5000, 5173, 5174, 4321); the API must connect as `clinic_app` (as the database owner row-level security is off and
 hides bugs); otherwise write "not checked in a browser" in the report.
 
@@ -280,7 +280,7 @@ daily duties are `registerLifecycleStep` steps, independent and idempotent.
 ## 7. Docs that move with code
 
 - Behaviour change → the MVP spec amendment first (new *Document Version* entry, the § rules, §20) — Lane 3 approval.
-- A feature (Lane 2) → `specs/NNN-*`, `phases.md` item, `specs/README.md` row, `docs/status-report.md` feature-log row
+- A feature (Lane 2) → `specs/NNN-*`, `phases.md` item, `specs/README.md` row, `docs/agents/claude-queue-done.md` entry with the merge commit
   + hand-off (gate numbers), `docs/todo-later.md` for owner decisions, a `# NNN` block in `CLAUDE.md`, the user stories
   EN + AR, Help topics, runbooks in `docs/operations/` when operators are concerned.
 - New rules or lessons that bind every agent → this file (keep it under 30 KB — Codex loads at most 32 KiB; move
