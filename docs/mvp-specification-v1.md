@@ -1223,7 +1223,7 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     factor until a code is given. Code and recovery-code failures count towards rule 8's lock-out; generating a new
     secret does not reset the counter. No "remember this device". Using a recovery code, regenerating them, turning the
     factor off, a factor reset and a failed code e-mail the user. An Owner or Admin (Users Write) resets another
-    user's factor; platform owners and support reset it from the console (§25 rule P39), after the support runbook's
+    user's factor; platform owners and support reset it from the console (§25 rule P39; *v1.63.18*, audit C2-16: a factor shared by several clinics only by the platform owner, rule 31), after the support runbook's
     identity check. The development one-click sign-in skips the factor in development builds only.
 23. *v1.23* — **Entitlements narrow every grant.** An action is allowed only when the role grants it **and** the
     module of its resource is entitled to the organisation (§25 rules P31–P33); records of a record-holding module

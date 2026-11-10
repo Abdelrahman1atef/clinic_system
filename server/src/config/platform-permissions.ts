@@ -44,6 +44,8 @@ export const PLATFORM_PERMISSION_KEYS = [
   'support:read_only',
   'support:full',
   'staff:factor_reset',
+  // C2-16 (spec §6 rule 31): a factor shared by several clinics is reset by the platform owner only.
+  'identities:factor_reset',
   'settings:write',
   // 032 (contracts/platform-api.md)
   'billing:read',
