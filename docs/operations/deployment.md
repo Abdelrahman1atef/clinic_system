@@ -157,6 +157,7 @@ Documents, photos and logos default to the local disk (`STORAGE_DRIVER=local`, t
 into `api`). To use an S3-compatible bucket instead (decision D9 — any provider, never a public bucket, files are
 always streamed back through the authorised API endpoints, never a pre-signed link):
 
+0. **Turn on bucket versioning before the first document is stored** (audit OPS-03). The API and `storage-copy` never delete, but an overwrite, a mistaken lifecycle rule or a stolen key can; versioning (or Object Lock) is the only way back, and it is the backup of the documents on this driver (`backup.sh` does not touch the bucket). Keep non-current versions for at least 30 days. Go-live checklist C6.
 1. Set `STORAGE_DRIVER=s3` and fill `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
    `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` (`true` for most self-hosted/MinIO-compatible endpoints, `false`
    for AWS S3 itself), `S3_SERVER_SIDE_ENCRYPTION` (`AES256` works without a KMS key on most managed providers; leave it empty for the bundled `local-s3` MinIO, which refuses it — the readiness check fails the deploy instead of every upload).
@@ -186,7 +187,7 @@ docker compose -f compose.yaml --profile local-services --env-file .env up -d
 
 ```sh
 curl -s https://<SITE_ADDRESS>/health/ready        # {"status":"success", ...} once ready
-docker compose -f compose.yaml ps                   # api/web/migrate (exited 0)/backup all healthy
+docker compose -f compose.yaml ps                   # api and web healthy, migrate exited 0, backup running (the backup service has no health check - its signal is the heartbeat, D2)
 docker compose -f compose.yaml --env-file .env run --rm api node dist/cli/rls-check.js   # must exit 0, no PROBLEM line
 ```
 

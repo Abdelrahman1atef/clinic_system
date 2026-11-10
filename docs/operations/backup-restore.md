@@ -28,6 +28,7 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   `0 2 * * *` `/backup.sh --daily` - and give them `DATABASE_BYPASS_URL`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE` (+ the rclone
   remote's own settings) and `BACKUP_HEARTBEAT_URL`. Log lines go to stdout/stderr. A restore that writes documents into a
   volume needs that volume writable by uid 1000 (or `--user root`).
+- **Redis is not backed up** (audit C7-31): invitation links, queued jobs (messages, audit entries not yet written), sessions and rate-limit counters live only there. After a restore everyone signs in again, pending invitations and reset links must be sent again, and jobs that were queued are lost - the database is the source of truth.
 - **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
   only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead
   (decision D9/D10) — `backup.sh` does not touch it.

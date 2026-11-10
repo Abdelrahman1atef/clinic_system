@@ -43,7 +43,7 @@ Only while no person has been added to a second clinic (the previous release all
 
 ```sh
 psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -1 -f prisma/rollback/20261022100000_identity_memberships.sql
-deploy/scripts/rollback.sh <previous tag>
+deploy/scripts/rollback.sh                      # takes no argument: it starts the release recorded in deploy/.release-previous
 ```
 
 The script refuses (no change) while an e-mail belongs to several clinics — remove the extra memberships first
