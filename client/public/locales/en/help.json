@@ -417,6 +417,20 @@
         "my_collections"
       ]
     },
+    "insurer_payments": {
+      "title": "Correct an insurer payment",
+      "summary": "An insurer payment is never edited or deleted. To fix a wrong amount or a wrong split between invoices, reverse it with a reason and record it again.",
+      "steps": [
+        "Open Billing > Receivables, choose the insurance company and find the payment.",
+        "Choose Reverse and write the reason. Its amounts go back to their invoices, the insurer balances rise again and every status is recalculated.",
+        "Record the payment again with the right amount and the right invoices. Any part you do not allocate stays on account.",
+        "A payment can be reversed only once, and reversed money no longer counts in the reports. Both actions are kept in the audit log."
+      ],
+      "related": [
+        "cash_summary",
+        "read_reports"
+      ]
+    },
     "my_collections": {
       "title": "Count your collections and print the hand-over slip",
       "summary": "My collections shows only the money you recorded today in your branch — by method, with the cash you should hand over — and prints a slip to sign at the end of your shift.",
