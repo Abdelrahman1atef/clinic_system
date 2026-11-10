@@ -1,4 +1,5 @@
 import request from 'supertest';
+import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
@@ -320,5 +321,41 @@ describe('own account', () => {
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ admin: { id: admin.id, role: 'platform_viewer', status: 'active' }, recovery_codes_left: 10 });
     expect(JSON.stringify(res.body)).not.toMatch(/password|totp|secret|hash/i);
+  });
+});
+
+/**
+ * Audit C2-06: the attempt is counted BEFORE the password is compared. The old check-then-act (lock check, bcrypt, then record the failure) let any number of
+ * parallel guesses pass the lock check before the first failure was written; the password change had no counter at all.
+ */
+describe('password attempts are counted before the comparison (C2-06)', () => {
+  it('lets only the first five of many parallel wrong passwords reach bcrypt, then locks', async () => {
+    const admin = await createAdmin();
+    const compare = jest.spyOn(bcrypt, 'compare');
+    try {
+      const answers = await Promise.all(Array.from({ length: 20 }, () => login(admin, 'Wrong-Password1')));
+      expect(compare.mock.calls.filter(([plain]) => plain === 'Wrong-Password1').length).toBeLessThanOrEqual(5);
+      expect(answers.every((r) => r.status === 401 || r.status === 423)).toBe(true);
+      expect((await login(admin)).status).toBe(423);
+    } finally {
+      compare.mockRestore();
+    }
+  });
+
+  it('a correct password gives its attempt back: ten correct sign-ins never lock', async () => {
+    const admin = await createAdmin();
+    for (let i = 0; i < 10; i += 1) expect((await login(admin)).status).toBe(200);
+    expect(await redis.get(`platform:fail:${admin.id}`)).toBeNull();
+  });
+
+  it('the password change counts wrong current passwords on the same counter, then refuses even the right one', async () => {
+    const admin = await createAdmin();
+    const session = await platformSignIn(app, admin);
+    await stepUp(app, session);
+    const call = (current: string) =>
+      request(app).post(`${PLATFORM_API}/auth/change-password`).set(platformBearer(session.token)).send({ current_password: current, new_password: 'Brand-New-Pass9' });
+    for (let i = 0; i < 5; i += 1) expect((await call('Wrong-Password1')).status).toBe(401);
+    expect((await call(PLATFORM_PASSWORD)).status).toBe(423);
+    expect((await login(admin)).status).toBe(423);
   });
 });

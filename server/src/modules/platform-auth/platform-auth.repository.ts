@@ -104,17 +104,43 @@ export const hasStepUp = async (sid: string): Promise<boolean> => (await redis.e
 
 // ---- attempts: one counter shared by password, code and recovery code ---------------------------------------------
 
+/** Locks the account now (15 minutes, doubling per further lock up to 24 hours) and resets the counter; a lock already running is kept as it is. */
+const lockNow = async (adminId: string): Promise<number> => {
+  const running = await redis.ttl(LOCK_KEY(adminId));
+  if (running > 0) return running;
+  const level = (await redis.incr(LOCK_LEVEL_KEY(adminId))) - 1;
+  await redis.expire(LOCK_LEVEL_KEY(adminId), 7 * 24 * 60 * 60);
+  const seconds = Math.min(MAX_LOCK_SECONDS, BASE_LOCK_SECONDS * 2 ** level);
+  await redis.multi().set(LOCK_KEY(adminId), '1', 'EX', seconds).del(FAIL_KEY(adminId)).exec();
+  return seconds;
+};
+
 /** Counts a failure; at `max` the account locks for 15 minutes, doubling per further lock up to 24 hours. */
 export const recordFailure = async (adminId: string, max: number): Promise<{ failures: number; lockedForSeconds: number }> => {
   const failures = await redis.incr(FAIL_KEY(adminId));
   await redis.expire(FAIL_KEY(adminId), MAX_LOCK_SECONDS);
   if (failures < max) return { failures, lockedForSeconds: 0 };
-  const level = (await redis.incr(LOCK_LEVEL_KEY(adminId))) - 1;
-  await redis.expire(LOCK_LEVEL_KEY(adminId), 7 * 24 * 60 * 60);
-  const seconds = Math.min(MAX_LOCK_SECONDS, BASE_LOCK_SECONDS * 2 ** level);
-  await redis.multi().set(LOCK_KEY(adminId), '1', 'EX', seconds).del(FAIL_KEY(adminId)).exec();
-  return { failures, lockedForSeconds: seconds };
+  return { failures, lockedForSeconds: await lockNow(adminId) };
 };
+
+/**
+ * C2-06: counts a password attempt BEFORE the password is compared (check-then-act let any number of parallel guesses pass the lock check before the
+ * first failure was written). Only the first `max` attempts of a window reach the comparison; one past it locks the account and is refused.
+ */
+export const reserveAttempt = async (adminId: string, max: number): Promise<{ attempt: number; lockedForSeconds: number }> => {
+  const attempt = await redis.incr(FAIL_KEY(adminId));
+  await redis.expire(FAIL_KEY(adminId), MAX_LOCK_SECONDS);
+  if (attempt > max) return { attempt, lockedForSeconds: await lockNow(adminId) };
+  return { attempt, lockedForSeconds: 0 };
+};
+
+/** A reserved attempt whose password was right is given back (a correct password is not a failure). */
+export const releaseAttempt = async (adminId: string): Promise<void> => {
+  if ((await redis.decr(FAIL_KEY(adminId))) <= 0) await redis.del(FAIL_KEY(adminId));
+};
+
+/** A reserved attempt whose password was wrong stays counted; the attempt that reaches `max` locks the account. */
+export const settleFailure = async (adminId: string, attempt: number, max: number): Promise<number> => (attempt >= max ? lockNow(adminId) : 0);
 
 export const lockRemainingSeconds = async (adminId: string): Promise<number> => {
   const ttl = await redis.ttl(LOCK_KEY(adminId));
