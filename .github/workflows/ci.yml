@@ -163,6 +163,22 @@ jobs:
       - run: npm test -w admin
       - run: npm run build:check -w admin
 
+  # C7-29 (audit 2026-10-25): the public site (landing/) had no tests in CI - its own suite (the explorer, scenes, budget helpers; `pretest` copies the
+  # shared UI assets) and lint. The site's build runs inside the `build` job's web image.
+  landing-test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm run lint -w landing
+      - run: npm test -w landing
+
   migrations:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -330,7 +346,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/master'
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
-    needs: [lint-types, server-test, client-test, ui-test, admin-test, migrations, audit, build, e2e, backup-restore]
+    needs: [lint-types, server-test, client-test, ui-test, admin-test, landing-test, migrations, audit, build, e2e, backup-restore]
     runs-on: ubuntu-latest
     permissions:
       contents: read
