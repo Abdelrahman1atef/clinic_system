@@ -69,6 +69,8 @@ export const HELP_TOPICS: HelpTopic[] = [
   // 050 (MVP v1.48 §12 rule 37): the front desk's own collections and the hand-over slip; the accounts desk opens one
   // person's from the cash summary.
   { id: 'my_collections', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/collections'] },
+  // Audit C5-17 (owner decision D15): an insurer payment is corrected by reversing it and recording it again.
+  { id: 'insurer_payments', roles: ['accountant', 'owner', 'admin'], screens: ['billing/receivables'] },
   { id: 'read_reports', roles: ['accountant', 'doctor', 'owner', 'admin'], screens: ['reports'] },
 
   { id: 'change_password', roles: [], screens: [] },

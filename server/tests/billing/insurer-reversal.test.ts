@@ -66,6 +66,31 @@ describe('billing: reversing an insurer payment (C5-17)', () => {
     expect(entry.changes).toMatchObject({ reversal_reason: { after: 'Bank returned the transfer' } });
   });
 
+  // The remedy the Help and the runbook name: a wrong split is fixed by reversing the payment and recording it again with another split.
+  it('reverse and re-record with a different split: both invoices come out right, and nothing is double counted', async () => {
+    const a = await issued();
+    const b = await issued();
+    const untouched = await invoiceOf(await issued());
+    const first = await insurerPay({ amount: '150.00', allocations: [{ invoice_id: a, amount: '92.00' }, { invoice_id: b, amount: '58.00' }] });
+    expect(first.status).toBe(201);
+    expect((await post(ctx.accountant.token, `insurer-payments/${first.body.data.id}/reverse`, { reason: 'Allocated to the wrong invoices' })).status).toBe(200);
+    // after the reversal both invoices are exactly as if nothing had been paid
+    expect(await invoiceOf(a)).toMatchObject({ insurer_balance: '92.00', insurer_paid: '0.00', status: untouched.status });
+    expect(await invoiceOf(b)).toMatchObject({ insurer_balance: '92.00', insurer_paid: '0.00', status: untouched.status });
+    // the same cash again, split the other way: 50.00 to a, 92.00 to b (the remaining 8.00 stays on account)
+    const second = await insurerPay({ amount: '150.00', allocations: [{ invoice_id: a, amount: '50.00' }, { invoice_id: b, amount: '92.00' }] });
+    expect(second.status).toBe(201);
+    const after = { a: await invoiceOf(a), b: await invoiceOf(b) };
+    expect(after.a).toMatchObject({ insurer_balance: '42.00', insurer_paid: '50.00' });
+    expect(after.b).toMatchObject({ insurer_balance: '0.00', insurer_paid: '92.00' });
+    expect(after.a.status).toBe(untouched.status); // an insurer payment moves the insurer balance, not the invoice status
+    expect(after.b.status).toBe(untouched.status);
+    // the reversed payment still holds its original allocations (the record is kept); only the live one counts
+    const kept = await prisma.insurerPayment.findUniqueOrThrow({ where: { id: first.body.data.id }, include: { allocations: true } });
+    expect(kept.allocations).toHaveLength(2);
+    expect(kept.reversed_at).not.toBeNull();
+  });
+
   it('is refused the second time (409), without a reason (422) and for another role or an unknown payment', async () => {
     const id = await issued();
     const paid = await insurerPay({ amount: '40.00', allocations: [{ invoice_id: id, amount: '40.00' }] });

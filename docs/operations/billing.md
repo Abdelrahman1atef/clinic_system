@@ -163,3 +163,16 @@ Implement `PaymentGateway` (`server/src/shared/payments/gateway.ts`) in a new dr
   saved card) cannot answer — check the gateway dashboard by the payment id (the idempotency key).
 - **Owner cannot download an invoice** — a standard invoice not yet cleared: see its e-invoice status in the console.
 - **Run did nothing** — another run holds the lock (`billing:tick:lock`, 50 minutes); the CLI prints `skipped_locked`.
+
+## Clinic insurer payments: correcting one (audit C5-17, owner decision D15)
+
+This is the clinic's own billing, not the platform subscription above. An insurer payment is **never edited or deleted** and a
+remainder it left unallocated is **not allocated later** (no new money path). A wrong amount, a wrong company or a wrong split between
+invoices is fixed in two steps by the Owner, Admin or Accountant:
+
+1. **Reverse** the payment (`POST /api/v1/insurer-payments/:id/reverse`, *Billing > Receivables > Reverse*) with a reason of 3–300
+   characters. Its allocations go back to their invoices, the insurer balances rise again and every status is recalculated. A
+   payment is reversed once; reversed money no longer counts in the reports; the reversal is audited with the reason.
+2. **Record** the payment again with the right amount and invoices. Whatever is not allocated stays on account.
+
+Tests: `server/tests/billing/insurer-reversal.test.ts` (including a re-record with a different split). Help topic: `insurer_payments`.
