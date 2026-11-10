@@ -38977,6 +38977,9 @@
                 "type": "object",
                 "properties": {
                   "credentials": {},
+                  "marketing_sender": {
+                    "type": "string"
+                  },
                   "provider": {
                     "type": "string"
                   },
