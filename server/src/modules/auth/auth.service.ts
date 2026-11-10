@@ -608,6 +608,16 @@ export const revokeIdentity = async (identityId: string): Promise<void> => {
 };
 
 /**
+ * C1-17: whether the clinic session that minted a one-time link is still live - not signed out, not idle, not revoked since (a password change,
+ * "sign out everywhere", a deactivation). The link itself travels without the session's bearer token, so this is what ties it back to the session.
+ */
+export const sessionIsLive = async (userId: string, ses: string | undefined, mintedAtMs: number): Promise<boolean> => {
+  if (ses && !(await authRepository.hasIdle(ses))) return false;
+  const revokedAt = await authRepository.revokedBefore(userId);
+  return revokedAt === null || mintedAtMs >= revokedAt;
+};
+
+/**
  * Idempotent (026 D2): reads the cookie's session without rotating it; a missing/unknown cookie changes nothing
  * and audits nothing. Returns the affected user's id so the controller can record the audit entry (the route has
  * no JWT to resolve an actor from — 026 R2) — `null` when there was nothing to revoke.

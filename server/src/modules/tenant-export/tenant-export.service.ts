@@ -6,6 +6,7 @@ import { AppError, notFound } from '../../shared/errors';
 import { storage } from '../../shared/storage';
 import { runAsOrganization } from '../../shared/request-context';
 import * as auditService from '../audit/audit.service';
+import { sessionIsLive } from '../auth/auth.service';
 import { enqueueExport } from '../lifecycle/lifecycle.queue';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerExportRunner, registerLifecycleStep } from '../lifecycle/lifecycle.service';
@@ -32,6 +33,8 @@ export interface ExportActor {
   /** The Owner who asked, or null when a platform owner did. */
   user_id: string | null;
   admin_id?: string | null;
+  /** C1-17: the clinic session that asked (the access token's `ses`) - the download link is bound to it. */
+  session_id?: string | null;
 }
 
 export interface Meta {
@@ -139,7 +142,7 @@ export const downloadLink = (actor: ExportActor, exportId: string) =>
     if (row.status === 'expired' || (row.expires_at && row.expires_at < new Date())) throw new AppError(410, 'errors.tenant_export_expired', { code: 'tenant_export_expired' });
     if (row.status !== 'ready' || !row.storage_key) throw new AppError(409, 'errors.tenant_export_not_ready', { code: 'tenant_export_not_ready' });
     const token = crypto.randomBytes(32).toString('base64url');
-    await redis.set(tokenKey(token), JSON.stringify({ exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null }), 'EX', LINK_TTL_SECONDS);
+    await redis.set(tokenKey(token), JSON.stringify({ exportId, organizationId: actor.organization_id, userId: actor.user_id, branchId: actor.branch_id ?? null, ses: actor.session_id ?? null, minted_ms: Date.now() }), 'EX', LINK_TTL_SECONDS);
     return { url: `/api/v1/tenant-exports/download?token=${token}`, expires_in: LINK_TTL_SECONDS };
   });
 
@@ -147,7 +150,10 @@ export const downloadLink = (actor: ExportActor, exportId: string) =>
 export const download = async (token: string, meta: Meta) => {
   const raw = await redis.getdel(tokenKey(token));
   if (!raw) throw notFound('errors.tenant_export_not_found');
-  const claim = JSON.parse(raw) as { exportId: string; organizationId: string; userId: string | null; branchId: string | null };
+  const claim = JSON.parse(raw) as { exportId: string; organizationId: string; userId: string | null; branchId: string | null; ses?: string | null; minted_ms?: number };
+  // C1-17: the link dies with the session that minted it (signed out, idle, revoked): the token alone is not enough. A link minted for a clinic user
+  // always carries its session; one minted without a user (the console) has none to check.
+  if (claim.userId && !(await sessionIsLive(claim.userId, claim.ses ?? undefined, claim.minted_ms ?? 0))) throw notFound('errors.tenant_export_not_found');
   return runAsOrganization(claim.organizationId, async () => {
     const row = await repo.find(claim.organizationId, claim.exportId);
     const clinic = await repo.organizationBrief(claim.organizationId);
