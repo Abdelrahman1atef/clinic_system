@@ -3,7 +3,7 @@
 > **Authoritative Operational Reference**
 > **Scope:** Bilingual (Arabic / English) Dental & Polyclinic Management Platform, sold to clinics as a subscription service
 > **Architecture:** Multi-tenant, multi-branch SaaS — Express/Prisma backend (one database, every clinic kept apart by row-level security), React/Vite clinic app, React/Vite operator console (`admin/`), Astro public site (`landing/`)
-> **Version Alignment:** MVP Specification v1.63 - these stories were last aligned at v1.40 (up to feature 041 - the waiting-room table; 040 text suggestions; 039 payment before the waiting room); features 042 onward (v1.41-v1.63) are described in the specification only. Earlier alignment: v1.34 (up to feature 038 — the dermatology module, in beta; 037 — the front desk from the tester's notes; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
+> **Version Alignment:** MVP Specification v1.63 - these stories are aligned up to feature 064 (v1.63; section 15 covers features 042-064, and features 049, 050 and 053 have full stories above); earlier alignment v1.40 (feature 041 - the waiting-room table; 040 text suggestions; 039 payment before the waiting room). Earlier alignment: v1.34 (up to feature 038 — the dermatology module, in beta; 037 — the front desk from the tester's notes; 036 — the public site's body figure; 035 — identity and memberships) / Production System Baseline
 
 ---
 
@@ -174,6 +174,29 @@
     - [Scenario C: A Clinic Leaves the Platform](#scenario-c-a-clinic-leaves-the-platform)
     - [Scenario D: A Doctor Working in Two Clinics](#scenario-d-a-doctor-working-in-two-clinics)
 
+15. [Feature Updates 042–064: Readiness, Reception, Billing, Clinical Flow & E-Invoicing](#15-feature-updates-042-064-readiness-reception-billing-clinical-flow--e-invoicing)
+    - [US-UPD-01: Backups That Restore and Deploys That Stop on Failure](#us-upd-01-)
+    - [US-UPD-02: Launch Blockers Closed — Hall-Screen Links, Webhooks, Payment Safety](#us-upd-02-)
+    - [US-UPD-03: Three-Decimal Currencies](#us-upd-03-)
+    - [US-UPD-04: Early Arrival, Undo No-Show and Bulk Reschedule](#us-upd-04-)
+    - [US-UPD-05: Staff Limited to Their Branches](#us-upd-05-)
+    - [US-UPD-06: Registration Polish](#us-upd-06-)
+    - [US-UPD-07: Setup Readiness, Reception Money, Prescriptions](#us-upd-07-)
+    - [US-UPD-08: The Doctor's Visit Flow — Services Linked to a Diagnosis](#us-upd-08-)
+    - [US-UPD-09: Sending the Bill to the Desk — Insurance or Cash](#us-upd-09-)
+    - [US-UPD-10: Follow-Up Policy](#us-upd-10-)
+    - [US-UPD-11: Treatment Sessions](#us-upd-11-)
+    - [US-UPD-12: Pricing Agreement for a Plan](#us-upd-12-)
+    - [US-UPD-13: Approval of Additional Cost](#us-upd-13-)
+    - [US-UPD-14: A Doctor Reopens Their Own Visit](#us-upd-14-)
+    - [US-UPD-15: Desk Bill Alerts](#us-upd-15-)
+    - [US-UPD-16: VAT Check at Issue](#us-upd-16-)
+    - [US-UPD-17: Reliable PDF Reports](#us-upd-17-)
+    - [US-UPD-18: Clinic E-Invoicing (ZATCA Phase 1 and 2)](#us-upd-18-)
+    - [US-UPD-19: Compact Diagnosis and the Consultation Record](#us-upd-19-)
+    - [US-UPD-20: Paid Services Locked and Returns](#us-upd-20-)
+    - [US-UPD-21: Payment Receipt Ticket, Patient Statement and Cash Count](#us-upd-21-)
+    - [US-UPD-22: Visit Documents and Visit Summaries](#us-upd-22-)
 ---
 
 ## 1. Introduction & Role Architecture
@@ -3112,6 +3135,232 @@ How one person works in two clinics with a single account (feature 035):
 │                                                                                        │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## 15. Feature Updates 042–064: Readiness, Reception, Billing, Clinical Flow & E-Invoicing
+
+Feature 042 was the production readiness audit of 2026-10-25 (`docs/audits/2026-10-25-production-readiness/`); it built nothing, and its findings became features 043 onward. Features 049, 050 and 053 already have full stories above (US-OWN-18, US-REC-13, US-REC-14, US-DOC-18/19, US-ADM-16/17) and are only referenced here. Each entry below gives the story, the specification section, the walk steps and the outcome. Entry IDs run `US-UPD-01` to `US-UPD-22`.
+
+### US-UPD-01: Backups That Restore and Deploys That Stop on Failure *(feature 043, v1.41)*
+- **User Story:**
+  > *As the platform operator, I want the backup image to build, the backup to be a consistent snapshot and a restore to refuse to touch a live database, so that a go-live cannot lose a clinic's data.*
+- **Spec:** MVP v1.41 (audit Wave 0); runbooks in `docs/operations/`
+- **How to Do the Job (Step-by-Step):**
+  1. Deploy with `deploy/scripts/deploy.sh <tag>`: it builds the backup image first and stops if that fails or the backup service is not running before the API.
+  2. Rehearse a restore on throw-away containers with `bash deploy/backup/rehearse-local.sh`.
+  3. Restore refuses a non-empty target (unless `--force`) and the live database; afterwards it re-creates the roles and checks row-level security and row/file parity.
+- **Expected Outcome:**
+  - A failed backup or a low disk raises an alert (backup failed / backup missing / disk low / not ready).
+  - Every tooth shown or printed uses the chosen notation (Palmer prints as FDI); a patient's medical notes show as an alert on the hub, the overview and the patient strip.
+
+### US-UPD-02: Launch Blockers Closed — Hall-Screen Links, Webhooks, Payment Safety *(feature 044, v1.42)*
+- **User Story:**
+  > *As a clinic Owner, I want the hall screen to sign in with its own revocable link and the platform's payments to be applied exactly once, so that the waiting display is safe and a charge is never double-counted.*
+- **Spec:** MVP v1.42 (audit Wave 1)
+- **How to Do the Job (Step-by-Step):**
+  1. Create a hall-screen link under the branch's call mode (see US-REC-12); the screen keeps its key in the address fragment and drops it from the address.
+  2. A manual WhatsApp number in the console needs its app secret; the console shows the webhook address and token behind a step-up.
+- **Expected Outcome:**
+  - A payment and its subscription invoice are settled in one transaction; a redelivered callback answers 409 `payment_already_received`; an upgrade charge without an answer is resumed under the same key by the hourly run.
+  - Sandbox e-invoicing is refused in production; a test invoice is titled *Test document*.
+
+### US-UPD-03: Three-Decimal Currencies *(feature 045, v1.43)*
+- **User Story:**
+  > *As an Owner of a clinic that bills in a three-decimal currency (for example KWD, BHD, OMR), I want every amount, input and total to follow that currency's digits, so that nothing is rounded to two decimals.*
+- **Spec:** MVP v1.43 §12 rule 36, §19
+- **How to Do the Job (Step-by-Step):**
+  1. Set the clinic's currency in Billing settings.
+  2. Enter prices, payments and discounts: every money input steps by the currency's smallest unit.
+- **Expected Outcome:**
+  - Money columns store three decimals; totals, segments and message placeholders format by the currency; a percentage discount keeps two decimals. Platform billing stays in SAR.
+
+### US-UPD-04: Early Arrival, Undo No-Show and Bulk Reschedule *(feature 046, v1.44)*
+- **User Story:**
+  > *As a receptionist, I want to check in a patient who comes on another day, undo a wrong no-show and move a whole doctor's day when the doctor is away, so that the board stays true.*
+- **Spec:** MVP v1.44 §8 rules 28–31, §9 rule 25
+- **How to Do the Job (Step-by-Step):**
+  1. Check-in on another day asks to confirm **early**: the appointment moves to now (room and ticket cleared) and the patient must pay first.
+  2. A no-show before the start time also asks to confirm; **Undo no-show** lowers the patient's no-show count.
+  3. In the day view by doctor, open **Bulk reschedule**, choose the new times, preview and confirm; tick *notify* to message the patients.
+- **Expected Outcome:**
+  - Each moved appointment is audited on its own; one notice per doctor; a date move clears the daily ticket. A reopened visit no longer moves its appointment, and the timeline shows *Edited*.
+
+### US-UPD-05: Staff Limited to Their Branches *(feature 047, v1.45)*
+- **User Story:**
+  > *As an Admin, I want to limit a staff member to named branches and let them switch between those, so that staff see only the branches they work in.*
+- **Spec:** MVP v1.45 §6 rule 35
+- **How to Do the Job (Step-by-Step):**
+  1. In the user's details choose **Branches** and **Default branch**.
+  2. The member sees the header **branch switcher** only with two or more branches.
+- **Expected Outcome:**
+  - Owner, Admin and Accountant reach all branches (`branches:access_all`); others get 404 for another branch's appointment, visit, invoice or payment. Patients stay clinic-wide.
+
+### US-UPD-06: Registration Polish *(feature 048, v1.46)*
+- **User Story:**
+  > *As a receptionist, I want gender to be a required figure choice, a future birth date to be refused and the queue to read «قائمة الانتظار», so that registration is faster and consistent.*
+- **Spec:** MVP v1.46 §7 rules 12 and 15, §8 rule 18, §21 Patient 6–7
+- **How to Do the Job (Step-by-Step):**
+  1. In registration pick the male or female figure (required in the quick dialog); the birth-date field stops at today.
+- **Expected Outcome:**
+  - A future birth date is refused in the form and by the server (against the clinic's day); the photo avatar falls back to the figure; Arabic uses «قائمة الانتظار».
+
+### US-UPD-07: Setup Readiness, Reception Money, Prescriptions *(features 049, 050, 053)*
+- **See:** US-OWN-18 (feature 049, §5 SR1–SR9), US-REC-13 and US-ACC-06 (feature 050, §12 rules 22, 25, 37, §20), US-DOC-18, US-DOC-19, US-REC-14, US-ADM-16, US-ADM-17 (feature 053, §28).
+
+### US-UPD-08: The Doctor's Visit Flow — Services Linked to a Diagnosis *(feature 051, v1.49)*
+- **User Story:**
+  > *As a doctor, I want one Open / Close button on the board, a Diagnosis section and services linked to a diagnosis, so that the visit reads as a record.*
+- **Spec:** MVP v1.49 §5, §8 rules 18 and 27, §9 rules 8, 10, 16, 21, 26–27, §21 Encounter 5–11
+- **How to Do the Job (Step-by-Step):**
+  1. On the waiting table click **Open** (start, open or read-only); **Closed visits** and **All** filter the doctor's board; closing asks for confirmation.
+  2. In the **Diagnosis** section record complaint, signs and symptoms, notes and diagnoses; earlier diagnoses of the patient can be linked.
+  3. In **Services**, pick the diagnosis for each service; quantity above 1 on a toothed service is one per tooth.
+- **Expected Outcome:**
+  - If the Owner switched on *services need a diagnosis*, a service without one is refused; a diagnosis with linked services cannot be removed (409).
+  - The visit shows the patient's visit history with an X-ray upload per row.
+
+### US-UPD-09: Sending the Bill to the Desk — Insurance or Cash *(feature 052, v1.50)*
+- **User Story:**
+  > *As a doctor, I want to send the visit's bill to the desk as an insurance or a cash bill and again after more work, so that the desk collects exactly what I did.*
+- **Spec:** MVP v1.50 §8 rules 21 and 27, §9 rules 9, 21, 23, 28, §12 rules 13, 14, 16, 19, 27, 29, 35, 38–39, §21 Encounter 2, Billing 24–31; permission `invoices:send`
+- **How to Do the Job (Step-by-Step):**
+  1. In the visit's Services slot click **Send insurance bill** or **Send cash bill** (**Send bill** without insurance). A *Bill as* control is also on a draft invoice.
+  2. After more work, **Send again**: unbilled work makes a supplementary draft; a closed visit cannot be re-sent.
+  3. The chips show the state; **Open invoice** goes to it; the *Collected by* column shows who took each payment.
+- **Expected Outcome:**
+  - When nothing is billable the answer names the reason (covered by a plan, paid at check-in, free follow-up, no fee). An issued invoice stops a visit's cancellation (409). The clinic's *Free follow-ups in the window* is set in the organisation settings.
+
+### US-UPD-10: Follow-Up Policy *(feature 054, v1.54)*
+- **User Story:**
+  > *As an Owner, I want the follow-up window and allowance decided on each arrival and fixed with the first consultation, so that free follow-ups are fair and predictable.*
+- **Spec:** MVP v1.54 §5, §8, §9 rule 23, §19
+- **How to Do the Job (Step-by-Step):**
+  1. Set the window and allowance in **Billing settings → Follow-up policy** (onboarding item *follow_up_policy*).
+  2. On arrival the card shows the visit category and a note naming the basis (for example the consultation date and follow-ups used).
+- **Expected Outcome:**
+  - The category is decided once in the arrival's own transaction and copied to the visit; treatment sessions never count; a closed case needs a new consultation.
+
+### US-UPD-11: Treatment Sessions *(feature 056, v1.56)*
+- **User Story:**
+  > *As a doctor, I want to say how many sessions a plan needs and link visits to it, so that sessions are not charged as new consultations.*
+- **Spec:** MVP v1.56 §8, §9, §11 rules 17–19, §12, §19
+- **How to Do the Job (Step-by-Step):**
+  1. On the plan, open **Sessions** and set the expected count (a reason is required when raising it on an open plan).
+  2. Book a session from the plan (*Book session*) or choose the plan at booking or walk-in; the Today chip shows *session*.
+- **Expected Outcome:**
+  - An appointment linked to an open plan arrives as a *treatment session* with a zero consultation fee; the session list is computed from the plan.
+
+### US-UPD-12: Pricing Agreement for a Plan *(feature 057, v1.57)*
+- **User Story:**
+  > *As a doctor, I want to agree a fixed price with the patient when the plan is accepted, in full or by phase, so that the invoices follow the agreement.*
+- **Spec:** MVP v1.57 §11 rules 20–22, §12 rule 41, §19
+- **How to Do the Job (Step-by-Step):**
+  1. In **Accept plan** choose *per session* (default) or *fixed*; for fixed choose full or by phase (amounts must add up to the total).
+  2. Invoice from the plan: the schedule limits the scope and one agreement line is made for the total less what was billed.
+- **Expected Outcome:**
+  - The **Agreement** card shows the figures net of credit notes; billing above the agreement is refused (409 `plan.agreement_exceeded`).
+
+### US-UPD-13: Approval of Additional Cost *(feature 058, v1.58)*
+- **User Story:**
+  > *As a doctor, I want the patient's consent and the financial approval before extra work is billed, so that no cost is charged unapproved.*
+- **Spec:** MVP v1.58 §11 rules 23–26, §12 rule 33, §19, §20 (`additional_costs`)
+- **How to Do the Job (Step-by-Step):**
+  1. The doctor requests the cost on an accepted or in-progress plan with an amount and a reason.
+  2. The Receptionist or doctor records the patient's consent (who consented and who recorded).
+  3. An Owner or Accountant approves in **Billing → Approvals**; an unanswered request expires after 30 days; the requester or an Owner can withdraw it.
+- **Expected Outcome:**
+  - Approval adds the work to the plan (per session: a planned item; fixed: a new agreement version). Work under an unapproved request is left out of the visit's bill. Every step is audited and notified.
+
+### US-UPD-14: A Doctor Reopens Their Own Visit *(feature 059, v1.59)*
+- **User Story:**
+  > *As a doctor, I want to reopen my own completed visit at any time, so that I can correct my record.*
+- **Spec:** MVP v1.59 §9 rules 9 and 25
+- **How to Do the Job (Step-by-Step):**
+  1. Open the visit page, or the row in **Closed visits**, and click reopen.
+- **Expected Outcome:**
+  - Another doctor's visit answers 404; the supplementary invoice rule is unchanged.
+
+### US-UPD-15: Desk Bill Alerts *(feature 060, v1.60)*
+- **User Story:**
+  > *As a receptionist, I want a pop-up, a sound and a bell notice when a doctor sends a bill or a patient who owes arrives, so that I collect without being told.*
+- **Spec:** MVP v1.60 §12 rule 40, §13 rule 23 (d), §6 rule 9
+- **How to Do the Job (Step-by-Step):**
+  1. Watch the **Bills to collect** card on the home page; the Invoices entry carries a badge.
+  2. Turn the chime on or off in preferences (`bill_alert_sound`).
+- **Expected Outcome:**
+  - Alerts fire on a doctor's sent bill, a visit closed with an amount due and the arrival of a patient who owes from before.
+
+### US-UPD-16: VAT Check at Issue *(feature 061, v1.61)*
+- **User Story:**
+  > *As an accountant, I want issuing to read the VAT terms again, so that a stale draft never goes out with the wrong tax.*
+- **Spec:** MVP v1.61 §12 rule 42
+- **How to Do the Job (Step-by-Step):**
+  1. Click **Issue**; if the rate, citizen exemption or a service's tax changed, the draft is refused (409 `invoice.vat_changed`).
+  2. Click **Refresh**, then issue.
+- **Expected Outcome:**
+  - A service line's tax follows its service; the issue audit entry carries the terms used.
+
+### US-UPD-17: Reliable PDF Reports *(feature 062, merged part, v1.63.16)*
+- **User Story:**
+  > *As any staff member printing a report in Arabic, I want every letter to print, so that a document is never missing a character.*
+- **Spec:** MVP v1.63.16; `specs/062-export-quality/spec.md` (Amendment A)
+- **How to Do the Job (Step-by-Step):**
+  1. Print or download any report as PDF; several in a row are built one at a time.
+- **Expected Outcome:**
+  - One PDF build path resets the report fonts before each document, so the Arabic glyph map no longer leaks between documents. The rest of 062 is not merged and is not described.
+
+### US-UPD-18: Clinic E-Invoicing (ZATCA Phase 1 and 2) *(feature 063, v1.63)*
+- **User Story:**
+  > *As an Owner, I want the clinic's invoices and credit notes reported to ZATCA, so that the clinic complies with e-invoicing.*
+- **Spec:** MVP v1.63 §12 rule 43; permissions `einvoicing:read` (Owner, Admin, Accountant) and `einvoicing:manage` (Owner only); runbook `docs/operations/einvoicing.md`
+- **How to Do the Job (Step-by-Step):**
+  1. Open **/admin/einvoicing**, fill the tax details and follow the onboarding steps (request, compliance certificate, checks, production certificate).
+  2. Issue an invoice or credit note: the signed document is built in the same transaction; the QR and a bilingual title print on the report.
+  3. Follow **Documents**: pending, reported, cleared or rejected; use **Credit and reissue** on an invoice when needed.
+- **Expected Outcome:**
+  - A document is reported in order with retries; notices come at 20 h and 24 h and 30 and 7 days before the certificate ends. Without a valid certificate issuing is blocked (the Owner has an emergency switch). The insurer-share `split` mode answers 501 until the owner decides; the tenant export carries the signed XML.
+
+### US-UPD-19: Compact Diagnosis and the Consultation Record *(feature 064, v1.63.10)*
+- **User Story:**
+  > *As a doctor, I want the diagnosis panel in three columns with the photo and insurance in view, and the clinic able to require a complete record before services, so that the record is complete and quick.*
+- **Spec:** MVP v1.63.10 §9 rules 16 and 31
+- **How to Do the Job (Step-by-Step):**
+  1. Open the **Diagnosis** panel: three columns with the notes row below; the patient's photo and coverage cards (read-only insurance dialog) sit above.
+  2. If the Owner switched on *services need a record*, the **Services** section lists the missing parts (complaint, signs/symptoms, diagnosis) and *Add procedure* is disabled.
+- **Expected Outcome:**
+  - The API refuses a procedure with one field failure per missing part; the catalogue has the sign "No signs or symptoms".
+
+### US-UPD-20: Paid Services Locked and Returns *(tester's notes, v1.63.8)*
+- **User Story:**
+  > *As an accountant, I want a service on an issued invoice locked and a return handled through a credit note, so that billed work is never silently changed.*
+- **Spec:** MVP v1.63.8 §12 rule 44
+- **How to Do the Job (Step-by-Step):**
+  1. Editing a service on an issued invoice answers 409 `procedure.billed_locked`.
+  2. Request a return; a holder of Invoices Update approves it.
+- **Expected Outcome:**
+  - The credit note is issued in the same transaction.
+
+### US-UPD-21: Payment Receipt Ticket, Patient Statement and Cash Count *(v1.63.11–v1.63.13)*
+- **User Story:**
+  > *As a receptionist or accountant, I want an 80 mm receipt for each payment, a per-doctor statement and a counted cash drawer, so that money is explained and checked.*
+- **Spec:** MVP v1.63.11 to v1.63.13 (§12)
+- **How to Do the Job (Step-by-Step):**
+  1. Print the payment's **ticket** (`GET /payments/:id/ticket`): an 80 mm bilingual PDF, not a tax invoice.
+  2. Open a patient's **Statement** (`GET /patients/:id/statement`): tables per doctor.
+  3. Record a **Cash count** in **Cash counts**: the first count is a baseline.
+- **Expected Outcome:**
+  - The custody lock is shared by payments, refunds and counts.
+
+### US-UPD-22: Visit Documents and Visit Summaries *(v1.63.14–v1.63.15, §29)*
+- **User Story:**
+  > *As a doctor, I want to issue a medical report, a review notice or a doctor's report from the visit, and to list visits as summaries.*
+- **Spec:** MVP v1.63.14 §29 (Visit Documents), v1.63.15
+- **How to Do the Job (Step-by-Step):**
+  1. In the visit open the visit-documents component and choose the document; the sick leave is not built.
+  2. List summaries with `GET /encounters?summary=true`.
+- **Expected Outcome:**
+  - Documents are produced from the visit's record.
 
 ---
 
