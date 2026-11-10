@@ -10,7 +10,7 @@ Legend: ☐ not done · ☑ done.
 
 | # | Item | ☑ | Who | Date | Notes |
 |---|---|---|---|---|---|
-| A1 | Hosting region/provider decided with counsel (hosting decision D3 — `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md`); PDPL transfer rules reviewed | ☐ | | | Provider: ____  Region: ____ |
+| A1 | Hosting region/provider decided with counsel (hosting decision D3 — `docs/operations/hosting.md`; the decision register is `docs/saas-docs/ROADMAP_AND_IMPLEMENTATION.md` §6); PDPL transfer rules reviewed | ☐ | | | Provider: ____  Region: ____ |
 | A2 | Managed or bundled Postgres/Redis decided (`docs/operations/deployment.md` §4) and which data-loss window applies (managed PITR ≤ 15 min, or bundled + hourly backup ≤ 1 h — D10) | ☐ | | | |
 | A3 | Document storage decided: local disk or S3-compatible bucket (`docs/operations/deployment.md` §5) | ☐ | | | |
 | A4 | `deploy/.env` filled from `deploy/env.production.example` **before the first `up`** — every variable of `docs/operations/deployment.md` §3's table: `IMAGE_REGISTRY` (your own registry namespace — blank falls back to `ghcr.io/clinic`), `IMAGE_TAG`, `JWT_SECRET` (32+ random chars, not a known example), `REDIS_PASSWORD`, `DATABASE_URL`, `DATABASE_BYPASS_URL`, `DATABASE_MIGRATION_URL`, `DB_APP_PASSWORD`, `DB_BYPASS_PASSWORD`, `CLIENT_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=1`, `PLATFORM_JWT_SECRET`, `ADMIN_URL`, `PLATFORM_ALLOWED_IPS` (space-separated), `PLATFORM_MASTER_KEY_FILE` with the key file created, `PUBLIC_CHALLENGE_SECRET`, `BACKUP_HEARTBEAT_URL`, `SMTP_HOST` (audit 2026-10-25 DOC-OPS-03) | ☐ | | | |

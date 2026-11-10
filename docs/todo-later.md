@@ -1,6 +1,6 @@
 # To do later (owner)
 
-Open items after feature 064 (the backlog 001–041 was merged by 2026-10-24; 042–064 followed - 062, export quality, is in progress). Tick a line when done; delete the
+Open items after feature 064 (the backlog 001–041 was merged by 2026-10-24; 042–064 followed, all merged by 2026-11-09). Tick a line when done; delete the
 file's finished sections when empty. Source of detail: `docs/agents/claude-queue-done.md` (the old hand-offs are in `docs/archive/status-report-2026-11.md`) and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 

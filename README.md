@@ -26,7 +26,7 @@ Development is **spec-driven** with GitHub Spec Kit: `/speckit-specify → clari
 5. [`phases.md`](phases.md): phase checklist, what is done and what is next
 6. [`docs/agents/claude-queue.md`](docs/agents/claude-queue.md): open work and its status, finished tasks in [`claude-queue-done.md`](docs/agents/claude-queue-done.md); [`docs/todo-later.md`](docs/todo-later.md): the owner's open items
 7. [`docs/user-stories-and-workflows.md`](docs/user-stories-and-workflows.md) (+ `.ar.md`): every user story, the walk script
-8. [`specs/README.md`](specs/README.md): the feature backlog (001–064; every feature is merged except 062, export quality, which is in progress)
+8. [`specs/README.md`](specs/README.md): the feature backlog (001–064, all merged; 062 export quality finished 2026-11-09)
 9. [`CLAUDE.md`](CLAUDE.md): Claude's context (structure, commands, conventions)
 
 ## Quick start
@@ -116,7 +116,7 @@ quickstart (click counts) and tasks.
 | 059 | A doctor reopens their own finished visit | §9 rules 9, 25 (v1.59) | — | [specs/059](specs/059-doctor-reopen-visits/) |
 | 060 | The desk is alerted to bills | §12, §13, §15 | — | [specs/060](specs/060-desk-bill-alerts/) |
 | 061 | VAT is checked again when an invoice is issued | §12 rules 15–17 (v1.61) | — | [specs/061](specs/061-vat-check-at-issue/) |
-| 062 | Export quality: every PDF, Excel, CSV and file complete and correct (in progress) | §16 (v1.63.16) | — | [specs/062](specs/062-export-quality/) |
+| 062 | Export quality: every PDF, Excel, CSV and file complete and correct (merged 2026-11-09) | §16 (v1.63.16) | — | [specs/062](specs/062-export-quality/) |
 | 063 | Clinic e-invoicing: ZATCA Phase 1 and Phase 2 | §12 rule 43 (v1.63) | — | [specs/063](specs/063-clinic-einvoicing/) |
 | 064 | Compact diagnosis and the consultation record | §9 rules 16, 31 (v1.63.10) | — | [specs/064](specs/064-compact-diagnosis/) |
 
@@ -128,7 +128,7 @@ project audit, `bugfix/review-034-walk`, `bugfix/reception-notes`.
 
 | Phase | Progress | Notes |
 |---|---|---|
-| 0 — Product & domain design | 8/10 | Schema and OpenAPI contract stay open as living items |
+| 0 — Product & domain design | 8/10 | Schema stays a living item; the OpenAPI contract is generated (`docs/api/openapi.json`, checked by a test) |
 | 1 — Foundation | 22/22 | 001–006 |
 | 2 — Patient & scheduling | 11/11 | 007, 008, 013, 021 |
 | 3 — Clinical | complete | 009–012, 016–019, 021 |

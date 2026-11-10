@@ -42,8 +42,8 @@ State on 2026-11-09: `master` is `cd35b82a`, and nothing below is merged yet.
 6. [x] **`fix/rtl-paragraphs` `8364fd6e`** (merged 2026-11-09 as `merge3-rtl-paragraphs`, with the planner's three review fixes) (69): render every Arabic export before and after; the planner reviews the
    pages that change; merge; remove `_wt_exp062`.
 7. [x] **`chore/prescriptions-e2e`** (6b): run on the built stack with 3 GB free. It also proves the lazy pages after step 3. Done 2026-11-09: 14/14 on the built stack (lazy pages after the chunk group load), merged `b2ca744c`.
-8. [ ] **OPS-09 real load run** (6b): after 22:00 with 3 GB free; report p50 and p95 against the D14 budgets.
-9. [ ] **062 export quality, tranches 4 to 7** (69): pushed, untested: `062-clinical-docs` (tranche 4 + 3b, FR-072) and
+8. [x] **OPS-09 real load run** (measured 2026-11-09, `ef054c47`: one user inside every D14 budget; 50 users over budget on the shared development PC, so go-live row D8 re-runs it on the production server) (6b): after 22:00 with 3 GB free; report p50 and p95 against the D14 budgets.
+9. [x] **062 export quality, tranches 4 to 7** (all merged 2026-11-09: `8740a6bf`, `3c913a1b`, `485c55e3`, `fe97db32`, `210a88aa`) (69): pushed, untested: `062-clinical-docs` (tranche 4 + 3b, FR-072) and
    `062-data-exports` (tranche 5). Still to write: FR-045, FR-030 (treatment-plan PDF, its own merge, planner review), tranches 6 and 7.
    One merge per tranche after its harness run.
 10. [~] **Phase 6 retest** - the AUTOMATED part is DONE 2026-11-10 (6b: static checks, client, admin, kit, landing, 344 server steps, full e2e 22/22, backup rehearsal, OPS-09; see the 16-status row); what is left is the owner's browser walk 12 to 15 November (owner 2026-11-09: the automated part starts now, on the full PC; 6b runs client, e2e, rehearsal and

@@ -13,7 +13,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] Business Rules & Edge Cases
 - [x] Acceptance Criteria
 - [ ] Database Schema Design (DDL/Prisma) — partial: the schema grows with each module - 125 models in `server/prisma/schema.prisma` as of 2026-11-06 (it was 13 after feature 003), all as versioned migrations and all tables snake_case plural per App. A; the item stays open as a living one
-- [ ] API Contract (OpenAPI Spec)
+- [x] API Contract (OpenAPI Spec) — generated from the routes (`npm run openapi` → `docs/api/openapi.json`), compared by `tests/architecture/openapi.test.ts` (audit G13, 2026-11-06)
 - [x] Project Rules & Workflow definition
 
 ## Phase 1 — Foundation (Estimated: 2-3 weeks)
@@ -134,7 +134,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 > fictional bilingual demo-clinic CLI, and the pilot operator runbooks. Closes every remaining Phase 6 item below
 > except the pilot week itself (the owner's).
 
-- [x] End-to-end workflow testing — the MVP §22 23-step critical path automated against the real built images in English, with an Arabic pass of the key screens, run in CI on every push (feature 026)
+- [x] End-to-end workflow testing — the MVP §22 23-step critical path automated against the real built images in English, with an Arabic pass of the key screens, run before every merge on the local gate (CI is off by the owner's decision since 2026-10-18) (feature 026)
 - [x] Performance optimization — budgets for the busiest reads (patient search, calendar day, Today board, patient hub, dashboard, invoice list) verified at pilot-plus volume (20 000 patients, two years of appointments/visits/invoices); every read within budget, no fix needed; client bundle budget enforced in CI (feature 026, T069)
 - [x] Redis caching implementation — day lists + slots (007); patient profile/search (008); dashboard/report caches (025); every cache key now carries the organisation (`cacheKey(orgId, ...)`), a two-organisation test proves no cached read crosses tenants (feature 026)
 - [x] Security audit (auth, RBAC, injection) — `docs/audits/2026-10-security-review.md`: every OWASP Top 10 area reviewed with findings, severities and fix links; no Critical/High left open; new architecture tests fail when CORS, unsafe SQL/HTML, cache-key tenancy or `x-forwarded-for` trust are broken (feature 026)
@@ -167,6 +167,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] A doctor reopens their own finished visit (feature 059, branch `059-doctor-reopen-visits`, MVP v1.59; implemented 2026-10-31, merged 2026-10-31)
 - [x] Desk bill alerts (feature 060, branch 060-desk-bill-alerts, MVP v1.60; implemented 2026-10-31, merged 2026-10-31)
 - [x] VAT checked at issue (feature 061, branch 061-vat-check-at-issue, MVP v1.61; implemented 2026-10-31, merged 2026-11-01)
+- [x] Export quality — every PDF, Excel and CSV complete and correct in Arabic and English, the treatment-plan PDF, the clinic audit-log export, and an export check harness (feature 062, MVP v1.63.16; merged in tranches 2026-11-06 to 2026-11-09, last `210a88aa`)
 - [x] Dev clock — development-only header control that simulates a past or future day for the API and the app (feature 055, branch `055-dev-clock`, owner request 2026-10-30; merged 2026-10-31 in fda6c818)
 - [ ] Real clinic pilot test — prepared by 026 (bootstrap, demo data, runbooks, go-live checklist, restore drill, Help guide); the pilot week itself (one clinic, five working days, `docs/operations/pilot-exit.md`) is the owner's
 
