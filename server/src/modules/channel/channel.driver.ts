@@ -72,13 +72,13 @@ const ownDriver = (
   row: Extract<Awaited<ReturnType<typeof channelService.resolve>>, { row: unknown }>['row'],
   credentials: unknown
 ): ChannelDriver => {
-  if (isTest) return memoryDriver(channel, { provider: row.provider, sender: row.sender, phone_number_id: row.whatsapp_phone_number_id, hint: row.credentials_hint });
+  if (isTest) return memoryDriver(channel, { provider: row.provider, sender: row.sender, marketing_sender: row.marketing_sender, phone_number_id: row.whatsapp_phone_number_id, hint: row.credentials_hint });
   if (channel === 'whatsapp') {
     return metaWhatsAppDriver({ apiUrl: `${GRAPH_HOST}/${env.META_GRAPH_VERSION}`, token: (credentials as MetaCredentials).access_token, phoneNumberId: row.whatsapp_phone_number_id ?? '' });
   }
   if (channel === 'sms') {
     const c = credentials as HttpCredentials;
-    return httpSmsDriver({ apiUrl: c.api_url, apiKey: c.api_key, sender: row.sender ?? undefined, guard: true });
+    return httpSmsDriver({ apiUrl: c.api_url, apiKey: c.api_key, sender: row.sender ?? undefined, marketingSender: row.marketing_sender ?? undefined, guard: true });
   }
   const c = credentials as SmtpCredentials;
   return smtpEmailDriver({ tenant: { host: c.host, port: c.port, user: c.user, password: c.password, from: row.sender ?? c.user ?? '' }, replyTo: row.reply_to ?? undefined });

@@ -123,6 +123,7 @@ export const presentSetting = (row: SettingRow) => ({
   connection: row.connection,
   status: row.status,
   sender: row.sender,
+  marketing_sender: row.marketing_sender,
   reply_to: row.reply_to,
   whatsapp_phone_number_id: row.whatsapp_phone_number_id,
   whatsapp_business_account_id: row.whatsapp_business_account_id,
@@ -140,7 +141,7 @@ export const listForOrganization = async (organization_id: string) => {
   return {
     items: CHANNELS.map((channel) => {
       const row = rows.get(channel);
-      return row ? presentSetting(row) : { channel, provider: channelRepository.DEFAULT_PROVIDER[channel], connection: null, status: 'platform_default', sender: null, reply_to: null, whatsapp_phone_number_id: null, whatsapp_business_account_id: null, credentials_hint: null, verified_at: null, last_error: null, last_error_at: null };
+      return row ? presentSetting(row) : { channel, provider: channelRepository.DEFAULT_PROVIDER[channel], connection: null, status: 'platform_default', sender: null, marketing_sender: null, reply_to: null, whatsapp_phone_number_id: null, whatsapp_business_account_id: null, credentials_hint: null, verified_at: null, last_error: null, last_error_at: null };
     }),
   };
 };
@@ -201,6 +202,8 @@ export const modesFor = async (organization_id: string): Promise<Record<MessageC
 export interface CredentialsInput {
   provider: 'meta' | 'http' | 'smtp';
   sender?: string | null;
+  /** Audit C6-11: the promotional sender ID the clinic registered with its SMS provider (campaign messages only; SMS channel only). */
+  marketing_sender?: string | null;
   reply_to?: string | null;
   credentials: Record<string, unknown>;
   whatsapp_business_account_id?: string | null;
@@ -286,6 +289,7 @@ export const saveCredentials = async (organization_id: string, channel: MessageC
     connection: 'manual',
     status: 'not_connected',
     sender: input.sender ?? null,
+    marketing_sender: channel === 'sms' ? (input.marketing_sender?.trim() || null) : null,
     reply_to: channel === 'email' ? (input.reply_to ?? null) : null,
     whatsapp_business_account_id: channel === 'whatsapp' ? (input.whatsapp_business_account_id?.trim() || null) : null,
     whatsapp_phone_number_id: channel === 'whatsapp' ? phoneNumberId : null,

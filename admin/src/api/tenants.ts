@@ -189,6 +189,7 @@ export interface ChannelSetting {
   connection: 'embedded_signup' | 'manual' | null;
   status: ChannelStatus;
   sender: string | null;
+  marketing_sender: string | null;
   reply_to: string | null;
   whatsapp_phone_number_id: string | null;
   whatsapp_business_account_id: string | null;
@@ -209,6 +210,7 @@ export interface ChannelWebhook {
 export interface ChannelCredentialsInput {
   provider: 'meta' | 'http' | 'smtp';
   sender?: string | null;
+  marketing_sender?: string | null;
   reply_to?: string | null;
   whatsapp_business_account_id?: string | null;
   whatsapp_phone_number_id?: string | null;

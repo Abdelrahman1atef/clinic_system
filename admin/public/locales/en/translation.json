@@ -492,6 +492,8 @@
     "smtp_user": "SMTP user",
     "smtp_password": "SMTP password",
     "reply_to": "Reply-to address",
+    "marketing_sender": "Promotional sender ID",
+    "marketing_sender_hint": "Used only for campaign messages. The clinic registers this ID with its SMS provider; leave empty to send campaigns under the normal sender.",
     "disable_title": "Disable {{channel}}",
     "disable_explain": "Nothing is sent on this channel for the clinic — and never through another sender — until it is set up again.",
     "disable_confirm": "Disable",

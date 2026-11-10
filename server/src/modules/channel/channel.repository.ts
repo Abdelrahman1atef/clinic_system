@@ -62,6 +62,7 @@ export interface SettingWrite {
   connection?: ChannelConnection | null;
   status?: ChannelStatus;
   sender?: string | null;
+  marketing_sender?: string | null;
   reply_to?: string | null;
   whatsapp_business_account_id?: string | null;
   whatsapp_phone_number_id?: string | null;
