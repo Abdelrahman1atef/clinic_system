@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { env } from '../../config/env';
+import { env, isTest } from '../../config/env';
 import { logger } from '../../config/logger';
 import { AppError } from '../../shared/errors';
 import { sendMail } from '../../shared/mailer';
@@ -635,8 +635,27 @@ export const logout = async (refreshToken: string | undefined, all: boolean, ori
   return { userId: session.user_id, organizationId: session.organization_id, branchId: session.branch_id };
 };
 
-/** Always succeeds from the caller's point of view; sends a single-use link for active accounts only. */
+/**
+ * C2-07: how long a forgot-password request takes at least. The work for a real account (memberships, a token in Redis, the clinic's address) is a few
+ * database round trips the unknown-address path does not make; answering both no sooner than this floor hides the difference. 0 under test.
+ */
+let forgotPasswordFloorMs = isTest ? 0 : 250;
+export const setForgotPasswordFloor = (ms: number): void => {
+  forgotPasswordFloorMs = ms;
+};
+
+/** Always succeeds from the caller's point of view; sends a single-use link for active accounts only - and takes the same time either way (C2-07). */
 export const forgotPassword = async (email: string, t: Translate) => {
+  const started = Date.now();
+  try {
+    await forgotPasswordWork(email, t);
+  } finally {
+    const left = forgotPasswordFloorMs - (Date.now() - started);
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+  }
+};
+
+const forgotPasswordWork = async (email: string, t: Translate) => {
   // 035 (§6 rule 31): the password is the person's; the link opens the clinic they would sign in to (last used first).
   const identity = await identityService.findByEmail(email);
   if (!identity || identity.status !== 'active') return;

@@ -177,7 +177,8 @@ export const buildArchive = async (
     const missing: string[] = [];
     let fileBytes = 0;
     for (const key of keys) {
-      const opened = await storage().open(key);
+      // C1-11: the key is re-checked against this clinic's own prefixes - a row pointing at another clinic's file is reported missing, never archived.
+      const opened = await storage().open(key, { organizationId });
       if (!opened) {
         missing.push(key);
       } else {
