@@ -18,6 +18,35 @@ describe('compose hardening', () => {
     expect(api).toMatch(/cap_drop:\s*\n\s*- ALL/);
   });
 
+  // 2026-11-10 (audit C7-23, C7-24 remainder)
+  it('every service the stack builds has memory limits and cannot gain privileges; web keeps only the capabilities it uses on a read-only file system', () => {
+    for (const name of ['web', 'migrate', 'api', 'backup']) {
+      expect(service(name)).toMatch(/mem_limit: /);
+      expect(service(name)).toContain('no-new-privileges:true');
+    }
+    for (const name of ['migrate', 'api', 'backup']) expect(service(name)).toMatch(/cap_drop:\s*
+\s*- ALL/);
+    const web = service('web');
+    expect(web).toMatch(/cap_drop:\s*
+\s*- ALL/);
+    expect(web).toContain('read_only: true');
+    expect(web).toContain('- NET_BIND_SERVICE');
+    expect(web).toMatch(/tmpfs:\s*
+\s*- \/tmp/);
+  });
+
+  it('the API gets the master key file only, never the whole secrets folder, and is labelled for the autoheal overlay', () => {
+    const api = service('api');
+    expect(api).not.toMatch(/\.\/secrets:\/run\/secrets/);
+    expect(api).toContain('source: ./secrets/platform-master-key.json');
+    expect(api).toContain('create_host_path: false');
+    expect(api).toMatch(/autoheal: 'true'/);
+    const split = fs.readFileSync(path.join(repo, 'deploy/compose.split.yaml'), 'utf8');
+    expect(split).not.toMatch(/\.\/secrets:\/run\/secrets/);
+    expect(split).toContain('source: ./secrets/platform-master-key.json');
+    expect(fs.readFileSync(path.join(repo, 'deploy/compose.autoheal.yaml'), 'utf8')).toContain('AUTOHEAL_CONTAINER_LABEL: autoheal');
+  });
+
   it('the bundled Redis has a health check', () => {
     expect(service('redis')).toContain('healthcheck:');
   });

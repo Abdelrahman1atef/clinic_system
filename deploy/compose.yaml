@@ -68,6 +68,24 @@ services:
       # X-Forwarded-For only from TRUSTED_PROXY_CIDRS, `private_ranges` by default).
       EDGE_MODE: ${EDGE_MODE:-caddy}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-private_ranges}
+    # D3 P10 (audit C7-23): limits, no privilege gain and only the capabilities the entrypoint and Caddy use - CHOWN / DAC_OVERRIDE / SETUID / SETGID for
+    # the one-time takeover of an older root-owned /data volume and the su-exec drop to `caddy`, NET_BIND_SERVICE for ports 80 and 443. The root file system
+    # is read-only: Caddy writes only to the /data and /config volumes and /tmp.
+    mem_limit: ${WEB_MEMORY_LIMIT:-512m}
+    pids_limit: 512
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETUID
+      - SETGID
+      - NET_BIND_SERVICE
+    read_only: true
+    tmpfs:
+      - /tmp
     ports:
       - '80:80'
       - '443:443'
@@ -90,6 +108,11 @@ services:
     # then the migrations; the roles' grants are repeated by db-roles on the next run for tables a migration added.
     command: ['sh', '-c', 'node dist/cli/db-roles.js && npx prisma migrate deploy && node dist/cli/db-roles.js']
     env_file: .env
+    mem_limit: ${MIGRATE_MEMORY_LIMIT:-768m}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     restart: 'no'
     # 026 (US6, T063 bugfix): with a managed database, `postgres` is not part of the compose project at all
     # (no `local-services` profile), so this dependency is `required: false` — it only waits when the bundled
@@ -114,15 +137,27 @@ services:
     # D2 (audit C7-23): the drain takes up to 10 s (server.ts) - the default 10 s stop timeout killed it half way; the process needs no
     # Linux capability and may never gain one.
     stop_grace_period: 30s
+    mem_limit: ${API_MEMORY_LIMIT:-1536m}
+    pids_limit: 1024
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # C7-23: Docker never restarts an unhealthy container by itself; the `autoheal` label is read by deploy/compose.autoheal.yaml (optional, see deployment.md).
+    labels:
+      autoheal: 'true'
     volumes:
       - uploads:/app/uploads
-      # 027: PLATFORM_MASTER_KEY_FILE points here (e.g. /run/secrets/platform-master-key.json); a missing folder is
-      # created empty, and outside production the API falls back to a development key.
-      - ./secrets:/run/secrets:ro
+      # 027 / C7-24: only the master key file is mounted - not the whole secrets folder (the Grafana admin password and anything else kept there stay
+      # out of the API container). PLATFORM_MASTER_KEY_FILE points at it (/run/secrets/platform-master-key.json). The file must exist on the host before
+      # `up` (deployment.md §7b step 3): the long syntax refuses to start instead of creating an empty folder in its place, and it must be readable
+      # by uid 1000 (the API's user).
+      - type: bind
+        source: ./secrets/platform-master-key.json
+        target: /run/secrets/platform-master-key.json
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -152,6 +187,14 @@ services:
     # D3 P6: named and tagged like the api and web images - pulled by deploy.sh, built by deploy/scripts/build-images.sh.
     image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-backup:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging: *default-logging
+    # C7-23: limits and no privilege gain; crond runs as the unprivileged `node` user and needs no capability. (A read-only root file system is not set:
+    # the dump and its encryption are staged under /tmp and the size is the database's.)
+    mem_limit: ${BACKUP_MEMORY_LIMIT:-768m}
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     # D3 P10 (audit SEC-08 / C7-24): a minimal environment - the scheduled backup needs the bypass database URL, the age recipient, the remote
     # and the heartbeat, not the API's secrets (JWT, payment, Meta, sealed-key settings). A restore run supplies the rest on demand
     # (`docker compose run --rm -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD … backup /restore.sh`, backup-restore.md).

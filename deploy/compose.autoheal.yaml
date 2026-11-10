@@ -1,0 +1,29 @@
+# C7-23 (audit 2026-10-25): Docker marks a container `unhealthy` but never restarts it. This optional overlay adds a small watcher that restarts every
+# container labelled `autoheal=true` (the `api`, and the `worker` of compose.split.yaml) while its health check keeps failing:
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.autoheal.yaml --env-file deploy/.env up -d
+#
+# Trade-off, read before enabling: the watcher needs the Docker socket (read-write - restarting is a write). Whoever controls it controls the host's
+# containers, so it is a separate, optional file and not part of the default stack; it runs read-only, without capabilities and with no network of its own
+# beyond the project's. A platform with its own orchestrator (an ingress, ECS, Kubernetes) restarts an unhealthy container itself - do not add this there.
+services:
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: '10'
+      AUTOHEAL_START_PERIOD: '60'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options:
+        max-size: ${LOG_MAX_SIZE:-50m}
+        max-file: '${LOG_MAX_FILE:-5}'

@@ -70,6 +70,15 @@ const smtp = (): Transporter => {
  *  - otherwise a log line so a developer can still complete the flow (e.g. copy the reset link).
  * Resolves with the SMTP Message-ID when one was sent (023: kept as the message's provider id).
  */
+/**
+ * C7-26 (audit 2026-10-25): in production without `SMTP_HOST` the platform's own e-mails (password resets, invitations, sign-up verification) are dropped
+ * and only `mail.not_configured` is logged. Returns the boot warning, or null when mail can go out. A clinic's own SMTP settings do not cover these.
+ */
+export const platformMailWarning = (config: { production: boolean; smtpHost?: string }): string | null =>
+  config.production && !config.smtpHost
+    ? 'SMTP_HOST is not set in production: password reset, invitation and sign-up verification e-mails are dropped (alert obs-mail-not-configured)'
+    : null;
+
 export const sendMail = async (mail: Mail, tenant?: TenantSmtp): Promise<string | undefined> => {
   if (isTest && !forceReal) {
     outbox.push(tenant ? { ...mail, via: tenant.host } as Mail : mail);
