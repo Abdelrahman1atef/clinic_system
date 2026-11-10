@@ -57,6 +57,7 @@ export default function ChannelCredentialsDialog({ open, channel, current, onClo
       await onSave({
         provider,
         sender: text('sender') || null,
+        ...(channel === 'sms' ? { marketing_sender: text('marketing_sender') || null } : {}),
         ...(channel === 'email' ? { reply_to: text('reply_to') || null } : {}),
         ...(channel === 'whatsapp' ? { whatsapp_phone_number_id: text('phone_number_id'), whatsapp_business_account_id: text('waba_id') || null } : {}),
         credentials,
@@ -111,6 +112,7 @@ export default function ChannelCredentialsDialog({ open, channel, current, onClo
           </>
         )}
         <Input name="sender" label={t(channel === 'email' ? 'channels.sender_email' : 'channels.sender')} value={text('sender')} onChange={set('sender')} />
+        {channel === 'sms' && <Input name="marketing_sender" dir="ltr" maxLength={120} label={t('channels.marketing_sender')} hint={t('channels.marketing_sender_hint')} value={text('marketing_sender')} onChange={set('marketing_sender')} />}
       </form>
     </Modal>
   );

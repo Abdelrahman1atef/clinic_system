@@ -14,6 +14,8 @@ export const validateSaveChannel = [
   body('provider').isIn(['meta', 'http', 'smtp']).withMessage(msg('validation.invalid_value', 'provider')),
   body('credentials').isObject().withMessage(msg('validation.invalid_value', 'credentials')),
   body('sender').optional({ values: 'null' }).isString().isLength({ max: 255 }).withMessage(msg('validation.max_length', 'sender', { max: 255 })),
+  // Audit C6-11: the promotional sender ID (e.g. "Clinic-AD"); the column holds 120.
+  body('marketing_sender').optional({ values: 'null' }).isString().isLength({ max: 120 }).withMessage(msg('validation.max_length', 'marketing_sender', { max: 120 })),
   body('reply_to').optional({ values: 'null' }).isEmail().withMessage(msg('validation.invalid_email', 'reply_to')),
   // E1 (audit C6-15): Graph ids are digits and the columns hold 40 - a longer value was a 500, anything else would have gone into a Graph path.
   body('whatsapp_business_account_id').optional({ values: 'null' }).isString().matches(/^\d{1,40}$/).withMessage(msg('validation.invalid_value', 'whatsapp_business_account_id')),

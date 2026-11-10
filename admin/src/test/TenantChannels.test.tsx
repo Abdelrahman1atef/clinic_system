@@ -11,7 +11,7 @@ import { ApiError } from '../api/client';
 vi.mock('../api/tenants');
 
 const row = (over: Partial<ChannelSetting>): ChannelSetting => ({
-  channel: 'whatsapp', provider: 'meta', connection: null, status: 'not_connected', sender: null, reply_to: null, whatsapp_phone_number_id: null,
+  channel: 'whatsapp', provider: 'meta', connection: null, status: 'not_connected', sender: null, marketing_sender: null, reply_to: null, whatsapp_phone_number_id: null,
   whatsapp_business_account_id: null, credentials_hint: null, verified_at: null, last_error: null, last_error_at: null, ...over,
 });
 const ROWS: ChannelSetting[] = [

@@ -115,6 +115,18 @@ describe('saving credentials', () => {
     expect(res.body.data.credentials_hint).toBe('…5678');
   });
 
+  // Audit C6-11: the promotional sender ID of the clinic's own SMS setting (the clinic registers it; campaigns use it, nothing else does).
+  it('C6-11: stores the promotional sender on the SMS setting, shows it, refuses an over-long one, and ignores it on other channels', async () => {
+    const sms = { provider: 'http', sender: 'Clinic', credentials: { api_url: 'https://8.8.8.8/send', api_key: 'key-12345678' } };
+    const res = await put('sms', { ...sms, marketing_sender: ' Clinic-AD ' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.marketing_sender).toBe('Clinic-AD');
+    expect((await put('sms', { ...sms, marketing_sender: 'x'.repeat(121) })).status).toBe(400);
+    expect((await put('sms', { ...sms, marketing_sender: null })).body.data.marketing_sender).toBeNull();
+    const other = await put('whatsapp', { ...meta('1000002'), marketing_sender: 'Nope' });
+    expect(other.body.data.marketing_sender).toBeNull();
+  });
+
   it('refuses a provider that does not belong to the channel, and a missing field', async () => {
     expect((await put('whatsapp', { ...meta(), provider: 'smtp' })).status).toBe(400);
     expect((await put('whatsapp', { ...meta(), credentials: {} })).status).toBe(400);
