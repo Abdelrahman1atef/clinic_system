@@ -4,7 +4,7 @@ import cors from 'cors';
 import { env } from '../config/env';
 import { errorResponse } from '../utils/response';
 import { isProductionDeployment } from '../shared/deployment';
-import { isTenantOrigin } from '../shared/tenant-hosts';
+import { isCustomDomainOrigin, isTenantOrigin } from '../shared/tenant-hosts';
 
 /** `CLIENT_URL`'s origin plus every extra `CORS_ORIGINS` entry (026 R12) — shared with the CORS allowlist (US2). */
 export const allowedOrigins = (): string[] => {
@@ -57,6 +57,22 @@ export const requireSameSiteRequest = (req: Request, res: Response, next: NextFu
   if (!candidate || requestedWith !== SAME_SITE_HEADER_VALUE) return errorResponse(res, 403, 'errors.cross_site_request');
   void isAllowedOrigin(candidate).then((ok) => (ok ? next() : errorResponse(res, 403, 'errors.cross_site_request')), next);
 };
+
+/** The origin this request was addressed to (scheme and host as the proxy forwarded them - `TRUST_PROXY` hops only). */
+const ownOriginOf = (req: Request): string | null => originOf(`${req.protocol}://${req.host}`);
+
+/**
+ * C2-09: `requireSameSiteRequest` plus, for a clinic address (a subdomain or custom domain - not the configured `CLIENT_URL` / `CORS_ORIGINS`), the
+ * request's OWN origin: script running on one clinic's address (an XSS on a sibling subdomain) cannot drive refresh, logout or switch on another
+ * clinic's host, even though both are live clinic origins. The cookie is host-only, so the legitimate browser always sends the host's own origin.
+ */
+export const requireOwnOrigin = (req: Request, res: Response, next: NextFunction) =>
+  requireSameSiteRequest(req, res, (err?: unknown) => {
+    if (err) return next(err);
+    const candidate = originOf(req.get('origin') || req.get('referer') || '');
+    if (candidate && (allowedOrigins().includes(candidate) || candidate === ownOriginOf(req))) return next();
+    return errorResponse(res, 403, 'errors.cross_site_request');
+  });
 
 /**
  * Audit 2026-10-19 (A1-3): a JSON body only (415 otherwise). A page on another site can post an HTML form (urlencoded or
@@ -114,16 +130,17 @@ export const securityHeaders: RequestHandler[] = [
  * same as a same-origin call with no `Origin` header, e.g. curl or a server-to-server call).
  */
 export const corsPolicy = (): RequestHandler =>
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) {
-        callback(null, true);
-        return;
-      }
-      // 034 (§25 L15): configured origins plus live clinic addresses.
-      void isAllowedOrigin(origin).then((ok) => callback(null, ok), () => callback(null, false));
-    },
-    credentials: true,
-    // v1.63.16 (062 FR-053): the browser may read the file name the server chose (`filename*` carries Arabic and other non-ASCII names) from a cross-origin download.
-    exposedHeaders: ['Content-Disposition'],
+  cors((req, callback) => {
+    const exposedHeaders = ['Content-Disposition']; // v1.63.16 (062 FR-053): the browser may read the file name the server chose from a cross-origin download.
+    const origin = req.headers.origin;
+    if (!origin) return callback(null, { origin: true, credentials: true, exposedHeaders });
+    // 034 (§25 L15): configured origins plus live clinic addresses. C2-09: a custom domain's origin is allowed WITHOUT credentials (its app is same-origin).
+    void isAllowedOrigin(origin).then(
+      async (ok) => {
+        if (!ok) return callback(null, { origin: false });
+        const custom = await isCustomDomainOrigin(origin).catch(() => true); // fail closed: no credentials when unsure
+        return callback(null, { origin: true, credentials: !custom, exposedHeaders });
+      },
+      () => callback(null, { origin: false })
+    );
   });

@@ -85,6 +85,12 @@ export const isTenantOrigin = async (origin: string): Promise<boolean> => {
   }
 };
 
+/** C2-09: true when `origin` is a live clinic's own custom domain (DNS the clinic controls) - such an origin gets no credentialed CORS; its app is same-origin. */
+export const isCustomDomainOrigin = async (origin: string): Promise<boolean> => {
+  const resolved = await resolveHost(origin);
+  return !!resolved && resolved.kind === 'custom' && (await isTenantOrigin(origin));
+};
+
 /**
  * The address a clinic is reached at: its active custom domain, else its subdomain (when on), else null (the main
  * address). Scheme and port follow `CLIENT_URL` for subdomains (development runs on `<slug>.localhost:5173`).

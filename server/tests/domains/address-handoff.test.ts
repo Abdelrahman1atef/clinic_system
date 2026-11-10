@@ -154,7 +154,8 @@ describe('the hand-over', () => {
   it('refuses a refresh from another clinic’s address', async () => {
     const login = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     const cookie = sessionCookieOf(login);
-    const refused = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: origin('bright'), Cookie: cookie });
+    // C2-09: a clinic address is only accepted from its OWN host - the request is addressed to bright's host, as the browser on that address would send it.
+    const refused = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: origin('bright'), Host: 'bright.localhost:5173', Cookie: cookie });
     expect(refused.status).toBe(401);
     expect(refused.body.error).toMatchObject({ code: 'wrong_host' });
     // C2-09: the refusal did not spend the cookie - the right address still refreshes with it.
@@ -166,5 +167,46 @@ describe('the hand-over', () => {
     await prisma.organization.update({ where: { id: otherOrgId }, data: { status: 'deleted' } });
     await invalidateHosts();
     expect((await request(app).get('/api/public/tenant-host').query({ host: 'bright.localhost' })).status).toBe(404);
+  });
+});
+
+/**
+ * Audit C2-09: the same-site guard of refresh, logout and switch accepted ANY live clinic origin, so script on one clinic's address (an XSS on a sibling
+ * subdomain) could drive them on another clinic's host; `logout {all}` had no host check; credentialed CORS was allowed for custom domains.
+ */
+describe('a clinic address is only accepted from its own host (C2-09)', () => {
+  const ROUTES = ['/api/v1/auth/refresh', '/api/v1/auth/logout'];
+
+  it.each(ROUTES)('%s refuses another clinic address as the origin (403) and a refresh does not spend the cookie', async (route) => {
+    const login = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const cookie = sessionCookieOf(login);
+    // Addressed to the first clinic's host, but the page that sent it runs on the second clinic's address.
+    const forged = await request(app).post(route).set({ ...sameSite(), Origin: origin('bright'), Host: 'smile-dental.localhost:5173', Cookie: cookie });
+    expect(forged.status).toBe(403);
+    // Its own origin and the configured one still work, and the session was not touched.
+    const own = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: origin('smile-dental'), Host: 'smile-dental.localhost:5173', Cookie: cookie });
+    expect(own.status).toBe(200);
+  });
+
+  it('logout of every device is refused from a foreign address and ends nothing', async () => {
+    const login = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
+    const cookie = sessionCookieOf(login);
+    const refused = await request(app).post('/api/v1/auth/logout').set({ ...sameSite(), Origin: origin('bright'), Host: 'bright.localhost:5173', Cookie: cookie }).send({ all: true });
+    expect(refused.status).toBe(401);
+    expect(refused.body.error).toMatchObject({ code: 'wrong_host' });
+    const still = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: 'http://localhost:5173', Cookie: cookie });
+    expect(still.status).toBe(200);
+  });
+
+  it('an active custom domain may read the API cross-origin but never with credentials; a clinic subdomain keeps them', async () => {
+    await prisma.tenantDomain.create({ data: { organization_id: ctx.organizationId, host: 'app.smile-c2-09.test', verification_token: 't', status: 'active', verified_at: new Date() } });
+    await invalidateHosts();
+    // The credentialed policy is the clinic API's: probe a clinic route that answers without a session.
+    const clinic = await request(app).get('/health').set('Origin', 'https://app.smile-c2-09.test');
+    expect(clinic.headers['access-control-allow-origin']).toBe('https://app.smile-c2-09.test');
+    expect(clinic.headers['access-control-allow-credentials']).toBeUndefined();
+    const sub = await request(app).get('/health').set('Origin', origin('smile-dental'));
+    expect(sub.headers['access-control-allow-origin']).toBe(origin('smile-dental'));
+    expect(sub.headers['access-control-allow-credentials']).toBe('true');
   });
 });

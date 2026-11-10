@@ -4,7 +4,7 @@ import { login, refresh, logout, forgotPassword, resetPassword, changePassword, 
 import { validateLogin, validateRefresh, validateLogout, validateForgotPassword, validateResetPassword, validateChangePassword, validateHandoff, validateChoose, validateSwitch } from './auth.validator';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireJsonBody, requireSameSiteRequest } from '../../middleware/security.middleware';
+import { requireJsonBody, requireOwnOrigin, requireSameSiteRequest } from '../../middleware/security.middleware';
 import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { clientIp } from '../../shared/request-meta';
 import { env } from '../../config/env';
@@ -39,8 +39,8 @@ const supportExchangeLimit = rateLimit({ bucket: 'support-exchange', limit: 10, 
 // Audit 2026-10-19 (A1-3): a sign-in is JSON only, and a refresh passes the cross-site check before it takes a slot of the
 // address's refresh limit — a page on another site can no longer use up either for the whole clinic.
 router.post('/login', requireJsonBody, signinLimit, validateLogin, validateRequest, login);
-router.post('/refresh', requireSameSiteRequest, refreshLimit, validateRefresh, validateRequest, refresh);
-router.post('/logout', requireSameSiteRequest, validateLogout, validateRequest, logout);
+router.post('/refresh', requireOwnOrigin, refreshLimit, validateRefresh, validateRequest, refresh);
+router.post('/logout', requireOwnOrigin, validateLogout, validateRequest, logout);
 router.post('/forgot-password', forgotIpLimit, forgotEmailLimit, validateForgotPassword, validateRequest, forgotPassword);
 // Audit SEC-03 (finish plan B1): a reset signs the person in and sets the session cookie, so it is JSON only like the sign-in.
 router.post('/reset-password', requireJsonBody, resetLimit, validateResetPassword, validateRequest, resetPassword);
@@ -57,6 +57,6 @@ router.post('/handoff/redeem', handoffLimit, requireSameSiteRequest, validateHan
 // same-site, under the sign-in bucket; switching and the list of clinics need the signed-in membership.
 router.post('/choose', requireJsonBody, requireSameSiteRequest, signinLimit, validateChoose, validateRequest, choose);
 router.get('/memberships', authenticate, memberships);
-router.post('/switch', authenticate, requireSameSiteRequest, validateSwitch, validateRequest, switchClinic);
+router.post('/switch', authenticate, requireOwnOrigin, validateSwitch, validateRequest, switchClinic);
 
 export default router;
