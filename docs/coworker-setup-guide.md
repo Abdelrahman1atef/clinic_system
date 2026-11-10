@@ -263,6 +263,20 @@ Dermatology is the second specialty, offered to design-partner clinics only (it 
 
 A dental-only clinic sees none of this.
 
+## 11d. Try the dev clock and e-invoicing (optional, development only)
+
+**Dev clock (055).** Set `DEV_TIME_TRAVEL=true` in `server/.env` with `NODE_ENV=development`, restart the API, and a
+*Dev clock* control appears in the clinic header. It moves the API and the browser clock together (`GET/PUT/DELETE
+/api/v1/dev/clock`, Redis key `dev:clock:offset_ms`; database defaults stay real). Use it to walk reminders, follow-up
+windows and the 24-hour e-invoice deadline. It is never mounted in production; reset it (or clear the key) when done.
+
+**E-invoicing sandbox (063).** Sign in as the clinic Owner → **Administration → E-invoicing**. Choose the *Test
+(sandbox)* environment: it never leaves your machine, the one-time code is `123456`, and documents are marked **test
+document**. Walk: tax details → create unit → connect → run checks → production certificate → switch on, then issue an
+invoice and open it to see the QR and status. `node dist/cli/einvoice-tick.js` (or `npx tsx scripts/einvoice-tick.ts`)
+runs one reporting pass. Details: `docs/operations/einvoicing.md`. A production server refuses the sandbox unless
+`ALLOW_SANDBOX_EINVOICING=true`.
+
 ## 12. Daily workflow
 
 Terminals: `server` → `npm run dev`, `client` → `npm run dev`, `admin` → `npm run dev`, and `landing` → `npm run dev` when
@@ -289,6 +303,16 @@ cd ../packages/ui; npm run typecheck; npx vitest run
   in one process, which grows until hooks time out or the heap runs out (seen 2026-10-21 at ~4 GB). Client tests in
   shards: `npx vitest run --maxWorkers=1 --shard=1/8` … `8/8`.
 - Do not run server and client suites at the same time.
+- **The gate as in `AGENTS.md` §3.** Client: `npm run typecheck`, `npm run lint`, `npx vitest run --maxWorkers=1
+  --shard=k/4` for k = 1…4, then `npm run build:check` (bundle budget). Admin: typecheck, lint, `npx vitest run`,
+  `npm run build:check`. Server: Jest per folder with `node --max-old-space-size=3072 node_modules/jest/bin/jest.js
+  --maxWorkers=1 --forceExit tests/<folder>`, heavy folders one file per process; never `npm test`. A failure that
+  disappears when the file runs alone is memory, not a defect. Migrations: `node scripts/check-migration-safety.mjs`
+  and `tests/architecture/{rls,tenant-tables,migrations,migration-safety,naming}.test.ts`, `tests/migrations/`.
+- **A disposable test database.** Run the server suite against a throwaway Postgres 15 and Redis rather than your
+  development database: start a container on a spare port (e.g. 5434), create a database whose name ends in `_test`
+  (e.g. `clinic_system_054_test`), and set `DATABASE_URL` to it and `REDIS_DB` to an index no one else uses
+  (`$env:REDIS_DB = "8"`) before `npx jest …`. Remove the container when done; never point it at data you keep.
 
 ## 14. Optional: end-to-end tests
 
