@@ -9,7 +9,7 @@ decisions behind them are in `docs/todo-later.md`; the full go-live tick list is
 
 - [ ] Turn CI back on: `gh workflow enable CI` (disabled since 2026-10-18; until then the local gate in `AGENTS.md` is the only gate).
 - [ ] Protect `master`: GitHub → Settings → Branches → rule for `master` — block force pushes and deletion; after CI is on, require its checks.
-- [ ] Run the Playwright end-to-end suite once on a machine with enough Docker memory: `cd e2e; npx playwright test`.
+- [x] Run the Playwright end-to-end suite once on a machine with enough Docker memory: `cd e2e; npx playwright test` — done 2026-11-10, 22/22 passed.
 - [ ] Watch the backup → restore drill pass once: CI's `backup-restore` job runs nightly and on every push to `master` once CI is on (`gh run list --workflow CI`).
 
 ## Production secrets and configuration (`deploy/.env`, never committed)
@@ -37,9 +37,6 @@ decisions behind them are in `docs/todo-later.md`; the full go-live tick list is
 - [ ] Every clinic Owner and Admin enrolls an authenticator and saves the recovery codes.
 - [ ] Name an on-call person and have them read `docs/operations/incident-response.md`.
 - [ ] Start Meta Tech Provider approval early; each production clinic gets its own WhatsApp number.
-- [ ] After 052 is merged: in your clinic, *Administration → Organisation → Free follow-ups in the window* = 1 (a clinic that
-      existed before v1.50 keeps no limit until its Owner chooses; the change is recorded in the audit log). Clinics created
-      from v1.50 on start with 1.
 
 ## Outside reviews
 
