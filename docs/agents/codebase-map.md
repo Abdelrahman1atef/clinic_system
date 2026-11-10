@@ -41,7 +41,19 @@ Root npm workspaces: `client`, `admin`, `landing`, `packages/*`. `server/` and `
     slug since 053 — `derm.seed.ts`, `drug-catalog.seed.ts` and `prescription-set.seed.ts` per dental slug);
   - daily lifecycle — `modules/lifecycle` (`registerLifecycleStep`, imported only by `server.ts` and
     `cli/lifecycle-tick.ts`);
-  - report events (print / PDF records) — `/api/v1/report-events` in `clinical-exchange`.
+  - report events (print / PDF records) — `/api/v1/report-events` in `clinical-exchange`;
+  - check-in payment gate — `shared/checkin-payment.ts` (039/049: billing registers `invoiceService.checkInPaymentDue` in
+    `invoice.hooks.ts`; also `walkInVisitPaymentDue` and `assertWalkInFeeSet`; a CLI without billing hooks checks in as
+    before);
+  - arrival category — `shared/arrival-category.ts` (054: `registerArrivalCategory` / `decideArrival`; the encounter
+    module registers it in `encounter.arrival.ts`, the appointment module calls it without importing encounters);
+  - treatment-session plan — `shared/session-plan.ts` (056: `registerSessionPlanLookup` / `assertSessionPlan`, so
+    appointments and encounters never import treatment plans);
+  - clinic e-invoicing — `shared/einvoice-hooks.ts` (063: `runBeforeIssue`, `runOnIssued`, `runDocumentsOf`; invoice and
+    credit-note issue call it, `modules/clinic-einvoice/hooks.ts` registers it, billing never imports the module);
+  - clinic currency digits — `shared/currency-context.ts` (045: the clinic's money digits in the request context,
+    `setOrganizationLoader`, `clinicDigits` / `toUnits` / `fromUnits`; a clinic context without loaded digits throws
+    under test).
 - **Access** — `config/permissions.ts` (`PERMISSION_MATRIX`, `DEFAULT_ROLE_GRANTS`, `OWNER_ONLY_RESOURCES`, scopes),
   `config/platform-permissions.ts`, `config/support-session.ts`; middleware `role.middleware.ts`
   (`requirePermission*`), `auth.middleware.ts`, `tenant-status.middleware.ts`, `step-up.middleware.ts`.
@@ -66,6 +78,19 @@ Root npm workspaces: `client`, `admin`, `landing`, `packages/*`. `server/` and `
   the patient's allergy status and pregnancy flag in `modules/patient/patient.rules.ts` (`resolveAllergyStatus`,
   `checkPregnancy`); client `components/prescriptions/` (with `SetChips`, `SaveSetDialog`, `ChildDoseHint`, `SendDialog`,
   `RecentPrescriptionsCard`, `OnCourseChip`), `reports/PrescriptionReport.tsx`, `pages/{AdminDrugs,AdminPrescriptionSets}.tsx`.
+- **Newer modules** (one line each; the `# NNN` block of `CLAUDE.md` has the detail):
+  - `modules/clinic-einvoice` (063) — ZATCA Phase 1 + 2 for the clinic's own invoices and credit notes: `gate`, `strategy`,
+    `documents`, `onboarding`, `report` (`runReportTick`), `notices`, `queue` (`einvoice:tick`), `hooks`; routes at
+    `/api/v1/einvoicing`; reuses `shared/einvoicing/`; CLI `src/cli/einvoice-tick.ts`;
+  - `modules/additional-cost` (058) — cost requests, consent, approval, effect on the plan, expiry (lifecycle step
+    `additional-costs`); client page `/billing/approvals`;
+  - `modules/waiting-display` (044) — hall-screen links (`authenticateDisplay`, `Authorization: Display <key>`, registered on
+    `GET /appointments/calls` before `authenticate`);
+  - `modules/dev` + `shared/dev-clock.ts` (055) — development only: `DEV_TIME_TRAVEL=true` with `NODE_ENV=development`
+    mounts `GET/PUT/DELETE /api/v1/dev/clock`; never in production;
+  - `modules/cash-count` (v1.63.13) — cash counts, the custody lock shared with payments and refunds; client `pages/CashCounts`;
+  - `modules/visit-document` (v1.63.14, §29) — medical report, review notice, doctor's report; client
+    `components/visit-documents/`.
 - **Logging** — `config/logger.ts`, `shared/log/events.ts` (`logEvent`), `shared/redact.ts`.
 - **Jobs and CLIs** — `shared/queue.ts` (BullMQ), `src/cli/*-tick.ts --at <ISO>` run one tick of a scheduler;
   `src/cli/{bootstrap,demo-clinic,platform-bootstrap,db-roles,rls-check,identity-check}.ts`.
