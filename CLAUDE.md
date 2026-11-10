@@ -317,7 +317,7 @@ server/src/
                                      #   e2e/ (NEW, R24): Playwright against the real built images — critical-path.spec.ts (the MVP §22 23-step journey)
                                      #   + arabic.spec.ts, global-setup.ts (bootstraps a fresh stack), helpers/{sign-in,cli,console-guard,i18n}.ts.
                                      #   .github/workflows/ci.yml (NEW, R23): lint-types, build, migrations (safety + drift), audit (npm audit), 3
-                                     #   server-test shards + 4 client-test shards against real Postgres/Redis/MinIO, e2e, backup-restore (workflow_dispatch),
+                                     #   server-test shards + 4 client-test shards against real Postgres/Redis/MinIO, e2e, backup-restore (nightly and on master, runs rehearse-local.sh),
                                      #   publish (image build) — direct pushes to master (no PRs), so this is a local-before-push gate, not a merge block.
                                      #   docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,backup-restore,
                                      #   release-rollback,pilot-exit}.md (NEW) + docs/audits/2026-10-security-review.md (NEW, D20).
