@@ -9,6 +9,7 @@ services:
   api:
     environment:
       PROCESS_ROLE: api
+      # compose.yaml empties the migrate-only secrets of `api`; a merge of mappings keeps them.
 
   worker:
     build:
@@ -26,6 +27,10 @@ services:
     environment:
       PROCESS_ROLE: worker
       WORKER_HEALTH_PORT: '5001'
+      # D3 P10 (audit SEC-08): as `api` in compose.yaml - only `migrate` holds the owner connection and the role passwords.
+      DATABASE_MIGRATION_URL: ''
+      DB_APP_PASSWORD: ''
+      DB_BYPASS_PASSWORD: ''
     stop_grace_period: 30s
     security_opt:
       - no-new-privileges:true
