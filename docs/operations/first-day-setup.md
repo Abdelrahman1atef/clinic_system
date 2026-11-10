@@ -7,6 +7,11 @@ numbered on-screen steps.
 
 Do these in order — later steps depend on earlier ones (rooms and hours before booking, services before invoicing).
 
+**Finish setup checklist (v1.47, 049).** The dashboard shows a **Finish setup** card: first the steps required before
+work (a provider, consultation fees, billing confirmed, working hours), then the recommended ones; a bar at the top of
+every screen counts the steps left. Use it as the running list for this page — a step leaves it as soon as it is done.
+Help topic: **Finish setup**.
+
 ## 1. Organisation profile
 
 **Administration → Organization.** The page edits the organisation's name, e-mail and phone, the licence number, the
@@ -87,6 +92,16 @@ currency. There is no free-text terms field. *v1.47*: a new clinic's default con
 doctor their own, and press *Save* once even if nothing changes: no invoice is issued before the first save, and a doctor
 without a fee cannot be checked in while the clinic collects the fee first. If the clinic accepts insurance, add the insurer(s) under **Administration → Insurance companies**
 first (coverage rules are configured per plan there).
+
+**Follow-up policy card (054).** Further down the same page, the **Follow-up policy** card sets the follow-up window and
+the number of free follow-ups (the inputs moved here from *Organization*). Press **Save follow-up policy** once, even if
+you keep the defaults: the step stays on the *Finish setup* list until then. Help topic: **Follow-up policy**.
+
+**E-invoicing (063, optional until the clinic is registered with ZATCA).** **Administration → E-invoicing** is for the
+Owner only: tax details, create the unit, the one-time code from the Fatoora portal, the checks, the production
+certificate, then the switch. Until the switch is on, invoices keep their current form and nothing is reported. Do not
+start it before the clinic's VAT number and an authorised Fatoora user are at hand; the full steps are in
+`docs/operations/einvoicing.md`.
 
 ## 6. Communication settings and templates
 
