@@ -59,6 +59,8 @@ this table and the catalogue differ. Common fields (`reference`, `user_id`, `org
 | `dev.clock_changed` | warn | `offset_ms` | — | — | Development clock moved (DEV_TIME_TRAVEL) |
 | `app.heartbeat` | info | `uptime_s`, `queues`, `disk_free_pct`, `queue_waiting_max` | — | yes | Heartbeat |
 | `health.not_ready` | warn | `failing` | — | — | Readiness check failed |
+| `audit.entry_lost` | error | `entity_type`, `entity_id`, `action` | yes | — | An audit entry could not be saved or queued (alert) |
+| `audit.write_failed` | error | `entity_type`, `entity_id`, `action`, `attempts` | yes | — | An audit entry stays unsaved after every retry, kept for the reconcile run |
 | `drill.error` | error | `requested_by` | — | yes | Logging drill test error (harmless) |
 | `job.started` | debug | `queue`, `job_name`, `job_id`, `attempt` | — | — | Job started |
 | `job.succeeded` | info | `queue`, `job_name`, `job_id`, `attempt`, `ms` | — | — | Job succeeded |
@@ -282,6 +284,15 @@ pointing at the server, port 80/443 blocked, the ACME rate limit, or `/internal/
 For 15 minutes the longest waiting queue (`queue_waiting_max` on the heartbeat) stayed above 500 jobs: messages,
 reminders or audit entries are not keeping up. **First response**: the console's *Health* page lists the queues; check
 Redis, the worker's errors (`event="job.failed"`) and an outside service (WhatsApp, SMS, SMTP) that may be slow.
+
+<a id="alert-obs-audit-lost"></a>
+### alert-obs-audit-lost — an audit entry was lost or is stuck
+
+The audit trail (spec §17) is written through a queue. `audit.entry_lost` means neither Redis nor the database took an entry (it exists only as this
+log line, with no changes in it); `audit.write_failed` means the queue used up its ten attempts (about 8.5 minutes) and the entry is **kept** in
+the failed set for 14 days. A server retries every kept entry at start-up and every ten minutes (`reconcileFailedAudit`), so a stuck entry heals by
+itself once the database is back. **First response**: restore the database or Redis (`docs/operations/incident-response.md`); then confirm the
+alert stops. An `audit.entry_lost` line is a real gap: note the entity and time in the incident record, because the audit log cannot be rebuilt.
 
 ### A second channel for paging
 

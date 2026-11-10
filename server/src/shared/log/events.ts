@@ -38,6 +38,11 @@ export const LOG_EVENTS = {
   'app.heartbeat': { level: 'info', fields: ['uptime_s', 'queues', 'disk_free_pct', 'queue_waiting_max'], synthetic: true, description: 'Heartbeat', alert: 'obs-logs-stopped' },
   // 043 (audit 2026-10-25 OPS-01): a readiness check answered 503 — the dependency names only, for obs-not-ready.
   'health.not_ready': { level: 'warn', fields: ['failing'], description: 'Readiness check failed', alert: 'obs-not-ready' },
+  // 2026-11-10 (audit AUDT-01): the audit trail is the one record that must not drop silently. `entry_lost` = neither Redis nor the database took the
+  // entry (it exists only in this line, without its changes); `write_failed` = the queue's retries are used up and the job is kept in the failed set
+  // for the reconcile run to retry.
+  'audit.entry_lost': { level: 'error', fields: ['entity_type', 'entity_id', 'action'], errors: true, description: 'An audit entry could not be saved or queued (alert)', alert: 'obs-audit-lost' },
+  'audit.write_failed': { level: 'error', fields: ['entity_type', 'entity_id', 'action', 'attempts'], errors: true, description: 'An audit entry stays unsaved after every retry, kept for the reconcile run', alert: 'obs-audit-lost' },
   'drill.error': { level: 'error', fields: ['requested_by'], synthetic: true, description: 'Logging drill test error (harmless)' },
   'job.started': { level: 'debug', fields: ['queue', 'job_name', 'job_id', 'attempt'], description: 'Job started' },
   'job.succeeded': { level: 'info', fields: ['queue', 'job_name', 'job_id', 'attempt', 'ms'], description: 'Job succeeded' },

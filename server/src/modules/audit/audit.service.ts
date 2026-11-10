@@ -1,4 +1,6 @@
 import { logger } from '../../config/logger';
+import { logEvent } from '../../shared/log/events';
+import { errorFields } from '../../shared/log/error-fields';
 import { AppError } from '../../shared/errors';
 import { toCsv } from '../../shared/csv';
 import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE, EXCLUDED_FIELDS, type AuditAction } from './audit.constants';
@@ -142,7 +144,8 @@ export const record = async (entry: AuditEntry) => {
     try {
       await auditRepository.create(entry);
     } catch (writeErr) {
-      logger.error('Audit entry lost', { error: (writeErr as Error).message, entry: { ...entry, changes: undefined } });
+      // AUDT-01: the entry itself is not echoed (its changes hold clinical values) - the alert needs only what was lost.
+      logEvent('audit.entry_lost', { entity_type: entry.entity_type, entity_id: entry.entity_id, action: entry.action, ...errorFields(writeErr) });
     }
   }
 };
