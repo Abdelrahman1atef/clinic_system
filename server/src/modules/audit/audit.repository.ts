@@ -29,6 +29,8 @@ const whereOf = (f: AuditFilters): Prisma.AuditLogWhereInput => ({
 });
 
 export interface NewAuditLog {
+  /** AUDT-01: assigned when the entry is first handed over, so every retry of the same entry writes the same row once. */
+  id?: string;
   organization_id: string;
   branch_id?: string | null;
   user_id: string | null;
@@ -43,12 +45,23 @@ export interface NewAuditLog {
   user_agent?: string | null;
 }
 
-/** Append-only write (the table has an immutability trigger — no update/delete exists here on purpose). */
-export const create = ({ changes, ...data }: NewAuditLog) =>
-  // 028: an entry always names its organisation — it is written as that organisation (row-level security).
-  runAsOrganization(data.organization_id, () =>
-    prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } })
-  );
+/**
+ * Append-only write (the table has an immutability trigger - no update/delete exists here on purpose). AUDT-01: an entry that carries an `id` is
+ * written idempotently - a retry of a job whose insert committed but whose acknowledgement was lost (worker killed, Redis blip), the reconcile run,
+ * or the direct fallback after a queue error finds the primary key taken and answers null: already written. A duplicate could never be removed.
+ */
+export const create = async ({ changes, ...data }: NewAuditLog) => {
+  try {
+    // 028: an entry always names its organisation - it is written as that organisation (row-level security).
+    return await runAsOrganization(data.organization_id, () =>
+      prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } })
+    );
+  } catch (err) {
+    // The only unique constraint of the table is its primary key, so P2002 with an id supplied means this very entry is already stored.
+    if (data.id && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
+    throw err;
+  }
+};
 
 export const findMany = async (filters: AuditFilters, skip: number, take: number) => {
   const rows = await prisma.auditLog.findMany({
