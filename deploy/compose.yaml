@@ -103,6 +103,14 @@ services:
   api:
     <<: *api-image
     env_file: .env
+    # D3 P10 (audit SEC-08): the running API never holds the owner connection or the role passwords - only `migrate` needs them. `environment`
+    # wins over `env_file`, so the three are emptied here (config/env.ts reads an empty value as unset); the file stays one file for the operator.
+    # Consequence: DATABASE_URL / DATABASE_BYPASS_URL must carry their passwords literally (no ${DB_APP_PASSWORD} reference). The worker of
+    # compose.split.yaml does the same.
+    environment:
+      DATABASE_MIGRATION_URL: ''
+      DB_APP_PASSWORD: ''
+      DB_BYPASS_PASSWORD: ''
     # D2 (audit C7-23): the drain takes up to 10 s (server.ts) - the default 10 s stop timeout killed it half way; the process needs no
     # Linux capability and may never gain one.
     stop_grace_period: 30s
