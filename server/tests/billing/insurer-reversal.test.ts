@@ -83,8 +83,8 @@ describe('billing: reversing an insurer payment (C5-17)', () => {
     const after = { a: await invoiceOf(a), b: await invoiceOf(b) };
     expect(after.a).toMatchObject({ insurer_balance: '42.00', insurer_paid: '50.00' });
     expect(after.b).toMatchObject({ insurer_balance: '0.00', insurer_paid: '92.00' });
-    expect(after.a.status).not.toBe(untouched.status);
-    expect(after.b.status).not.toBe(untouched.status);
+    expect(after.a.status).toBe(untouched.status); // an insurer payment moves the insurer balance, not the invoice status
+    expect(after.b.status).toBe(untouched.status);
     // the reversed payment still holds its original allocations (the record is kept); only the live one counts
     const kept = await prisma.insurerPayment.findUniqueOrThrow({ where: { id: first.body.data.id }, include: { allocations: true } });
     expect(kept.allocations).toHaveLength(2);
