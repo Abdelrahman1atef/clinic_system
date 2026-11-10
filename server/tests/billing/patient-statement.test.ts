@@ -3,6 +3,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { ADMIN_PASSWORD, bearer, createUserWithRoles, loginAs } from '../setup/auth';
+import { zonedDateTime } from '../../src/shared/time';
 import { seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 interface Row {
@@ -148,8 +149,25 @@ describe('billing: the account statement by doctor (§12 rule 45)', () => {
       expect((await statement(ctx.accountant.token, patient)).body.data.tables).toEqual([]);
     });
 
+    // Pinned moment, independent of when the suite runs: 21:30 UTC is already the next day in Riyadh (UTC+3).
+    it('a visit at 21:30 UTC belongs to the next calendar day of the clinic, not the UTC day', async () => {
+      const patient = await newPatient();
+      // only Date is faked (timers stay real); the invoice is issued at that moment, so its date is the clinic's day at that instant
+      jest.useFakeTimers({ now: new Date('2026-03-10T21:30:00.000Z'), doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'queueMicrotask', 'performance', 'hrtime'] });
+      try {
+        await visitBilled(ctx.doctor.token, patient);
+      } finally {
+        jest.useRealTimers();
+      }
+      const clinicDay = await statement(ctx.accountant.token, patient, '?from=2026-03-11&to=2026-03-11');
+      expect(clinicDay.body.data.tables).toHaveLength(1);
+      expect((await statement(ctx.accountant.token, patient, '?from=2026-03-10&to=2026-03-10')).body.data.tables).toEqual([]);
+    });
+
     it('a period narrows it by the invoice date; a period that ends before it starts is refused', async () => {
-      const today = new Date().toISOString().slice(0, 10);
+      // the period is the clinic's calendar day (Asia/Riyadh here), not the UTC day
+      const org = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId }, select: { timezone: true } });
+      const today = zonedDateTime(new Date(), org.timezone).date;
       const inside = await statement(ctx.accountant.token, patientId, `?from=${today}&to=${today}`);
       expect(inside.body.data.period).toEqual({ from: today, to: today });
       expect(inside.body.data.tables.length).toBeGreaterThan(0);
