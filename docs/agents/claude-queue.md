@@ -20,7 +20,7 @@ Thursday 18:00 through to Sunday 08:45).
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | OPS-09 measured 2026-11-09 (single user inside every budget; 50 users over budget on one shared machine - needs a real server, go-live checklist); Phase 6 automated retest done 2026-11-10 (all green after the fixes in the 16-status row); the owner's browser walk 12–15 November |
-| 5 | Audit leftovers found by the 2026-11-10 coverage check | **Not started** | Coverage check: 79 P0-P2 = 63 fixed, 12 owner, 4 partial; 92 P3 = 74 fixed, 9 partial, 5 open | 4 P2 and 14 P3 engineering items below, split between the lanes; tests from 18:00 |
+| 5 | Audit leftovers found by the 2026-11-10 coverage check | **Billing/clinical lane items merged (C6-11, C5-17); security-lane items open** | Coverage check: 79 P0-P2 = 63 fixed, 12 owner, 4 partial; 92 P3 = 74 fixed, 9 partial, 5 open | 4 P2 and 14 P3 engineering items below, split between the lanes; tests from 18:00 |
 
 ## Open tasks (details)
 
@@ -72,7 +72,7 @@ Thursday 18:00 through to Sunday 08:45).
   - T2-7 (planner decision): keep reading an unsigned callback only to describe the refusal, size-limited; record it in the spec B5 note.
   - C7-23 resource limits, `read_only` and `cap_drop` on web and backup, api restarted when unhealthy; C7-24 mount only the master-key file into api; C7-26 a boot warning and an alert when production has no `SMTP_HOST`; C7-29 landing tests in `ci.yml`; C7-31 `backup-restore.md` says Redis is not backed up; C7-28 the five wrong doc lines; `status-report.md` 055/060 "NOT merged" lines and `specs/055-dev-clock/tasks.md` ticks; small: C1-11 export builder org check, C2-07 forgot-password timing.
 - **Billing/clinical lane (69):**
-  - C6-11: `marketing_sender` on the clinic's own SMS setting, passed in `channel.driver.ts:79-81` (the owner registers the ID).
-  - C5-17 follow-up: allow allocating an insurer payment's unallocated remainder later, or document reverse and re-record as the remedy.
+  - C6-11 **merged 2026-11-10** (acbd0fc5): `marketing_sender` on the clinic's own SMS setting, passed in `channel.driver.ts` (the owner registers the ID).
+  - C5-17 follow-up **merged 2026-11-10** (f7cf497c): reverse and re-record is the documented remedy (billing runbook, Help topic `insurer_payments`, regression test).
 - **Waiting on the owner:** C4-15 (do photos uploaded through *Documents* need the dermatology photo consent? Recommended: no, consent stays on lesion photos); C6-16 SMS and e-mail providers; BKP-03 / L-7 landing wording after the S-4 document-encryption decision; the owner items of BKP-02, LEG-01, REL-01, OPS-01/02/04, CLN-07, FIN-15, MSG-05 and OPS-09 (go-live checklist).
 - **Commands it could not run:** none; tests run in the owner's window (from 18:00).
