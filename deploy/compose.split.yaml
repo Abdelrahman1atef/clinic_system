@@ -32,13 +32,23 @@ services:
       DB_APP_PASSWORD: ''
       DB_BYPASS_PASSWORD: ''
     stop_grace_period: 30s
+    mem_limit: ${WORKER_MEMORY_LIMIT:-1g}
+    pids_limit: 1024
+    labels:
+      autoheal: 'true'
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     volumes:
       - uploads:/app/uploads
-      - ./secrets:/run/secrets:ro
+      # C7-24: only the master key file, as in compose.yaml's api (create_host_path: false - the file must exist before `up`).
+      - type: bind
+        source: ./secrets/platform-master-key.json
+        target: /run/secrets/platform-master-key.json
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       migrate:
         condition: service_completed_successfully

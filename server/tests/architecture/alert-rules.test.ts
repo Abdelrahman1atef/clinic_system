@@ -60,6 +60,8 @@ const CONTRACT: Record<string, { windows: string[]; condition: string; severity:
   'obs-queue-backlog': { windows: ['[15m]'], condition: '$A > 500', severity: 'warning', also: ['event="app.heartbeat"', 'unwrap queue_waiting_max'] },
   // 2026-11-10 (audit AUDT-01): an audit entry that could not be saved, or that stays unsaved after the queue's retries.
   'obs-audit-lost': { windows: ['[5m]'], condition: '$A >= 1', severity: 'critical', also: ['event=~"audit.entry_lost|audit.write_failed"'] },
+  // C7-26 (2026-11-10): the platform's own e-mails dropped because production has no SMTP_HOST.
+  'obs-mail-not-configured': { windows: ['[1h]'], condition: '$A >= 1', severity: 'warning', also: ['event="mail.not_configured"'] },
 };
 
 /** Rules that read the heartbeat (synthetic by design) or a non-API container that writes no synthetic lines. */

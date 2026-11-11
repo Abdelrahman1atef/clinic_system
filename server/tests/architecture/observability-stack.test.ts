@@ -63,7 +63,7 @@ describe('observability stack — isolation (029 T045, FR-021)', () => {
 
   it('mounts the Docker socket read-only, and only into the socket proxy - Alloy reaches Docker through it', () => {
     const mounts = Object.entries({ ...base.services, ...obs.services }).flatMap(([name, s]) =>
-      (s.volumes ?? []).filter((v) => v.includes('docker.sock')).map((v) => ({ name, v }))
+      (s.volumes ?? []).filter((v) => JSON.stringify(v).includes('docker.sock')).map((v) => ({ name, v }))
     );
     expect(mounts).toEqual([{ name: 'docker-proxy', v: '/var/run/docker.sock:/var/run/docker.sock:ro' }]);
     const alloyConfig = fs.readFileSync(path.resolve(__dirname, '../../../deploy/observability/alloy.alloy'), 'utf8');

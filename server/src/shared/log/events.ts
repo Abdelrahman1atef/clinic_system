@@ -64,7 +64,7 @@ export const LOG_EVENTS = {
   'platform.action': { level: 'info', fields: ['action', 'target_type'], description: 'Platform operator action' },
   'message.dispatch.failed': { level: 'warn', fields: ['message_id', 'channel', 'will_retry'], errors: true, description: 'Patient message send attempt failed', alert: 'obs-dependency-failing' },
   'message.sent_unrecorded': { level: 'error', fields: ['message_id', 'provider_message_id'], description: 'A provider accepted a patient message but its row could not be updated (not sent again)' },
-  'mail.not_configured': { level: 'warn', fields: ['kind', 'length'], description: 'SMTP not configured, e-mail not sent' },
+  'mail.not_configured': { level: 'warn', fields: ['kind', 'length'], description: 'SMTP not configured, e-mail not sent', alert: 'obs-mail-not-configured' },
   'client.error': { level: 'warn', fields: ['route', 'error_class', 'client_version'], description: 'Client error reported' },
   // 049 (MVP v1.47 §5 SR4): an action that waits for a setup step (a consultation fee, the billing settings) — the step and
   // the route pattern only, never the provider, patient or clinic the answer names.

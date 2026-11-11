@@ -492,3 +492,36 @@ groups:
               type: math
               datasource: { type: __expr__, uid: __expr__ }
               expression: '$A >= 1'
+
+      # ---- 2026-11-10 (audit C7-26): the platform's own e-mails are being dropped (production without SMTP_HOST) -----------------
+      - uid: obs-mail-not-configured
+        title: E-mail not configured
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: errors-last-hour
+        panelId: 1
+        labels:
+          severity: warning
+          service: api
+        annotations:
+          summary: 'The API dropped {{ $values.A.Value }} e-mail(s) in the last hour because no SMTP server is configured - password resets, invitations and sign-up verification do not arrive.'
+          description: 'The mail.not_configured lines name the kind of mail only. Set SMTP_HOST (and the SMTP_* values) in deploy/.env and redeploy.'
+          runbook_url: docs/operations/logging.md#alert-obs-mail-not-configured
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}"} |= "mail.not_configured" | json | __error__="" | event="mail.not_configured" | synthetic!="true" [1h])) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A >= 1'

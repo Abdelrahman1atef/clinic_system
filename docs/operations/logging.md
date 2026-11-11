@@ -294,6 +294,14 @@ the failed set for 14 days. A server retries every kept entry at start-up and ev
 itself once the database is back. **First response**: restore the database or Redis (`docs/operations/incident-response.md`); then confirm the
 alert stops. An `audit.entry_lost` line is a real gap: note the entity and time in the incident record, because the audit log cannot be rebuilt.
 
+<a id="alert-obs-mail-not-configured"></a>
+### alert-obs-mail-not-configured — the platform's e-mails are being dropped
+
+Production runs without `SMTP_HOST`, so password resets, invitations and sign-up verification e-mails are not sent: the mailer logs `mail.not_configured`
+(the kind of mail and the length of the text, never the address) and drops them. The API also warns once at start-up. A clinic's own SMTP settings
+(patient messages) do not cover these. **First response**: set `SMTP_HOST` and the other `SMTP_*` values in `deploy/.env` (`docs/operations/deployment.md`
+§3) and redeploy; people who asked for a reset in the meantime must ask again.
+
 ### A second channel for paging
 
 `GRAFANA_ALERT_EMAILS` gets every alert. Set `GRAFANA_ALERT_WEBHOOK_URL` as well (an on-call / paging service's incoming

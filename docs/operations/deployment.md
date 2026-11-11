@@ -233,6 +233,7 @@ The console (`admin/`, the "super admin dashboard") is a separate app served on 
    `PLATFORM_MASTER_KEY_FILE=/run/secrets/platform-master-key.json` and `PLATFORM_MASTER_KEY_ID=k1`. It seals clinic channel
    credentials and operators' authenticator secrets. The API refuses to start in production without it, or when a stored secret
    names a key the file lacks. **Back the file up separately from the database backups** — without it those secrets cannot be opened.
+   *C7-24:* `compose.yaml` mounts only this one file into `api` (and the `worker` of `compose.split.yaml`), not the `deploy/secrets` folder, and with `create_host_path: false`: `docker compose up` stops with an error when the file is missing instead of creating an empty folder in its place - create it before the first `up`.
 4. **Rotating the key**: add `"k2": "<new key>"` to the file, set `PLATFORM_MASTER_KEY_ID=k2`, restart, then run
    `docker compose exec api node dist/cli/rewrap-secrets.js` (re-wraps data keys only; ciphertext is untouched). Check with
    `node dist/cli/rewrap-secrets.js --check` that nothing is left under `k1` before removing it from the file.
@@ -270,3 +271,15 @@ Every variable: `deploy/env.production.example`. Every command and file this fea
 026-pilot-readiness/contracts/operations.md`. Releasing a second version and rolling back: `docs/operations/
 release-rollback.md`. Backups: `docs/operations/backup-restore.md`. What to do if something breaks mid-deploy:
 `docs/operations/incident-response.md`.
+
+## Container limits and restarting an unhealthy API (audit C7-23)
+
+`deploy/compose.yaml` caps memory and process count of every service it builds (`API_MEMORY_LIMIT` 1536m, `WEB_MEMORY_LIMIT` 512m, `MIGRATE_MEMORY_LIMIT` 768m,
+`BACKUP_MEMORY_LIMIT` 768m - raise them in `deploy/.env` for a large clinic or a big dump), drops every Linux capability the service does not use and sets
+`no-new-privileges`. The `web` proxy keeps only `CHOWN`, `DAC_OVERRIDE`, `SETUID`, `SETGID` (the one-time takeover of an older root-owned `/data` volume, then the
+drop to the `caddy` user) and `NET_BIND_SERVICE` (ports 80 and 443), and runs on a read-only file system with `/tmp` in memory. If a proxy upgrade ever needs a
+writable path, the e2e stack (`web` is part of it) shows it before production does.
+
+Docker marks a container `unhealthy` but never restarts it. On a single server, add the optional watcher: `docker compose -f deploy/compose.yaml -f
+deploy/compose.autoheal.yaml --env-file deploy/.env up -d` restarts the `api` (and `worker`) while its health check keeps failing. It needs the Docker socket
+read-write - read the trade-off at the top of that file first; on a platform with its own orchestrator, rely on that instead.

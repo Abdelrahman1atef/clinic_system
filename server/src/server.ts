@@ -2,6 +2,7 @@ import { assertStoredKeysResolvable } from './cli/rewrap-secrets';
 import { assertKeysResolvable } from './shared/secret-box';
 import type http from 'http';
 import { env, isProduction } from './config/env';
+import { platformMailWarning } from './shared/mailer';
 import { logger } from './config/logger';
 import { logEvent } from './shared/log/events';
 import { warmErrorTracking } from './shared/error-tracking';
@@ -79,6 +80,10 @@ const startServer = async () => {
     logger.info('Database connected');
     // 028 (research R1): the API role must be subject to row-level security — production refuses to start otherwise.
     await assertApplicationRoleIsSafe({ production: isProduction, warn: (message) => logger.warn('Application database role check', { detail: message }) });
+
+    // C7-26: silent non-delivery of the platform's own e-mails - say so once at boot (and the alert counts every dropped mail).
+    const mailWarning = platformMailWarning({ production: isProduction, smtpHost: env.SMTP_HOST });
+    if (mailWarning) logger.warn('Platform e-mail is not configured', { detail: mailWarning });
 
     logger.info('Process role', { role: env.PROCESS_ROLE, http: runsApi(env.PROCESS_ROLE), workers: runsWorkers(env.PROCESS_ROLE) });
 
