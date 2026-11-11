@@ -10,6 +10,7 @@ import * as recoveryCodes from '../../shared/recovery-codes';
 import * as authRepository from '../auth/auth.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
+import { isOwnerOnlyGrant } from '../../config/permissions';
 import * as repo from './mfa.repository';
 import { logEvent } from '../../shared/log/events';
 import { runAsOrganization } from '../../shared/request-context';
@@ -29,8 +30,17 @@ export interface RequestMeta {
   user_agent?: string | null;
 }
 
-/** The roles whose holders must have a factor. */
+/** The system roles whose holders must have a factor (they hold the grants below by §20; kept as a floor if a grant row were ever missing). */
 export const REQUIRED_ROLES = ['owner', 'admin'] as const;
+
+/**
+ * C2-11 (spec §6 rule 22, v1.63.18): the factor follows the PRIVILEGE, not the role's name - a custom role that can manage staff or roles, or that holds
+ * any Owner-only grant, is as dangerous as the Owner or Admin role. Checked against the effective grants (entitlements ignored: a module switched off
+ * must not switch a person's second factor off).
+ */
+export const FACTOR_REQUIRING_PAIRS: readonly string[] = ['users:write', 'roles:write'];
+const holdsFactorRequiringGrant = (grants: Array<{ resource: string; action: string }>): boolean =>
+  grants.some((g) => FACTOR_REQUIRING_PAIRS.includes(`${g.resource}:${g.action}`) || isOwnerOnlyGrant(g.resource, g.action));
 
 export const totpAad = (userId: string): string => `user:${userId}:totp`;
 
@@ -39,12 +49,13 @@ export const isEnrolled = (user: Pick<User, 'mfa_enrolled_at' | 'totp_secret'>):
 const translatorFor = (user: User): Translate =>
   i18next.getFixedT(user.organization.locale === 'en' ? 'en' : 'ar') as unknown as Translate;
 
-/** Whether the factor is mandatory for this user: a privileged role (unless switched off outside production) or the organisation's setting. */
+/** Whether the factor is mandatory for this user: a privileged grant or system role (unless switched off outside development) or the organisation's setting. */
 export const isRequired = async (user: { id: string; organization: { mfa_required_for_all: boolean } }): Promise<boolean> => {
   if (user.organization.mfa_required_for_all) return true;
   if (!env.MFA_ENFORCE_PRIVILEGED) return false;
   const roles = await permissionService.rolesOfUser(user.id);
-  return roles.some((slug) => (REQUIRED_ROLES as readonly string[]).includes(slug));
+  if (roles.some((slug) => (REQUIRED_ROLES as readonly string[]).includes(slug))) return true;
+  return holdsFactorRequiringGrant((await permissionService.effectivePermissions(user.id, { ignoreEntitlements: true })) ?? []);
 };
 
 /** `null` = no second step; otherwise the step the sign-in must take next. */

@@ -1216,7 +1216,7 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
     every clinic route. A clinic user and a platform administrator may share an e-mail address.
 22. *v1.23* — **Second factor for clinic staff.** Any user may turn on a time-based authenticator code (the code rules
     of §25 rule P2: 30-second steps, ±1 step, each code accepted once) with ten single-use recovery codes shown once.
-    It is **required** for users holding the Owner or Admin system role (every plan, trials included) and for every
+    It is **required** for users holding the Owner or Admin system role *or any other role that holds a privileged grant* (*v1.63.18*, audit C2-11: `Users — Write`, `Roles — Write`, or any Owner-only grant - the privilege decides, not the role's name, so a custom role copied from Admin is covered) (every plan, trials included) and for every
     user when the Owner set `mfa_required_for_all`; such a user signing in without a factor can only set it up
     (`challenge: factor_setup`), and cannot turn it off. Sign-in with a factor answers a challenge; the session opens
     only after a valid code or recovery code. A password reset (rule 10) does not open a session for a user with a
