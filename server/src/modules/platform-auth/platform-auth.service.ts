@@ -110,6 +110,50 @@ export const failAttempt = async (adminId: string, key: string, ip: string | nul
   throw new AppError(401, key);
 };
 
+/**
+ * C2-06: the password check of sign-in and of the password change. The attempt is counted before bcrypt runs (`reserveAttempt`), so parallel requests
+ * cannot all pass the lock check; a right password gives its attempt back, a wrong one stays counted and the attempt that reaches the limit locks the
+ * account. Returns whether the password is right; throws 423 while the account is locked.
+ */
+const checkPassword = async (admin: { id: string; password_hash: string }, password: string, ip: string | null): Promise<boolean> => {
+  await assertNotLocked(admin.id);
+  const reserved = await repo.reserveAttempt(admin.id, MAX_FAILURES);
+  if (reserved.lockedForSeconds > 0) {
+    logEvent('auth.account.locked', { realm: 'platform', seconds: reserved.lockedForSeconds });
+    await assertNotLocked(admin.id);
+  }
+  if (await bcrypt.compare(password, admin.password_hash)) {
+    await repo.releaseAttempt(admin.id);
+    return true;
+  }
+  const lockedFor = await repo.settleFailure(admin.id, reserved.attempt, MAX_FAILURES);
+  if (lockedFor > 0) logEvent('auth.account.locked', { realm: 'platform', seconds: lockedFor });
+  logEvent('auth.login.failed', { realm: 'platform', reason: 'wrong_password', ip });
+  return false;
+};
+
+/**
+ * The second step (authenticator code, recovery code) counts its attempt BEFORE the code is compared, like the password does, on the same counter:
+ * the challenge token is not consumed per attempt, so check-then-act would let parallel guesses all pass the lock check. Returns the attempt number.
+ */
+const reserveFactorAttempt = async (adminId: string): Promise<number> => {
+  await assertNotLocked(adminId);
+  const reserved = await repo.reserveAttempt(adminId, MAX_FAILURES);
+  if (reserved.lockedForSeconds > 0) {
+    logEvent('auth.account.locked', { realm: 'platform', seconds: reserved.lockedForSeconds });
+    await assertNotLocked(adminId);
+  }
+  return reserved.attempt;
+};
+
+/** A reserved attempt whose code was wrong stays counted; the attempt that reaches the limit locks the account. */
+const failReservedAttempt = async (adminId: string, attempt: number, key: string, ip: string | null): Promise<never> => {
+  const lockedFor = await repo.settleFailure(adminId, attempt, MAX_FAILURES);
+  if (lockedFor > 0) logEvent('auth.account.locked', { realm: 'platform', seconds: lockedFor });
+  logEvent('auth.login.failed', { realm: 'platform', reason: 'factor_failed', ip });
+  throw new AppError(401, key);
+};
+
 // ---- sign-in ----------------------------------------------------------------------------------------------------------
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-platform-password', 10);
@@ -129,8 +173,7 @@ export const login = async (email: string, password: string, ctx: PlatformContex
     logEvent('auth.login.failed', { realm: 'platform', reason: 'unknown_account', ip: ctx.ip_address ?? null });
     throw new AppError(401, 'errors.invalid_credentials');
   }
-  await assertNotLocked(admin.id);
-  if (!(await bcrypt.compare(password, admin.password_hash))) return failAttempt(admin.id, 'errors.invalid_credentials', ctx.ip_address ?? null);
+  if (!(await checkPassword({ id: admin.id, password_hash: admin.password_hash }, password, ctx.ip_address ?? null))) throw new AppError(401, 'errors.invalid_credentials');
 
   const purpose = admin.status === 'pending_factor' ? 'factor_setup' : 'code';
   const token = opaqueToken(32);
@@ -197,8 +240,9 @@ export const confirmFactor = async (challengeToken: string, code: string, ctx: P
   const { challenge, admin } = await challengeOf(challengeToken, 'factor_setup');
   await assertNotLocked(admin.id);
   if (!challenge.pending_secret) throw new AppError(409, 'errors.code_invalid');
+  const attempt = await reserveFactorAttempt(admin.id);
   const step = totp.verify(challenge.pending_secret, code, null);
-  if (step === null) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
+  if (step === null) return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ctx.ip_address ?? null);
 
   const { plain, stored } = generateRecoveryCodes();
   const reEnrolment = admin.factor_enrolled_at !== null;
@@ -225,11 +269,12 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
   await assertNotLocked(admin.id);
 
   if (input.recovery_code) {
+    const attempt = await reserveFactorAttempt(admin.id);
     const next = recoveryCodes.consume(admin.recovery_codes, input.recovery_code);
-    if (!next) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
+    if (!next) return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ctx.ip_address ?? null);
     const codes = recoveryCodes.asStored(admin.recovery_codes);
     const swapped = await adminRepository.swapRecoveryCodes(admin.id, codes as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue);
-    if (!swapped) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
+    if (!swapped) return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ctx.ip_address ?? null);
     await repo.deleteChallenge(challengeToken);
     await repo.clearFailures(admin.id);
     await adminRepository.touchLogin(admin.id);
@@ -252,13 +297,20 @@ const checkCode = async (admin: Admin, code: string, ip: string | null = null): 
   if (!isSecretBox(admin.totp_secret)) throw new AppError(409, 'errors.code_invalid');
   const secret = open(admin.totp_secret as unknown as SecretBox, totpAad(admin.id));
   const last = admin.totp_last_step === null ? null : Number(admin.totp_last_step);
+  const attempt = await reserveFactorAttempt(admin.id);
   const fresh = totp.verify(secret, code, last);
   if (fresh === null) {
     const anyStep = totp.verify(secret, code, null);
-    if (anyStep !== null) throw new AppError(401, 'errors.code_already_used');
-    return failAttempt(admin.id, 'errors.code_invalid', ip);
+    if (anyStep !== null) {
+      await repo.releaseAttempt(admin.id); // a right code used before is refused, not counted as a wrong guess
+      throw new AppError(401, 'errors.code_already_used');
+    }
+    return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ip);
   }
-  if (!(await adminRepository.claimTotpStep(admin.id, fresh))) throw new AppError(401, 'errors.code_already_used');
+  if (!(await adminRepository.claimTotpStep(admin.id, fresh))) {
+    await repo.releaseAttempt(admin.id);
+    throw new AppError(401, 'errors.code_already_used');
+  }
 };
 
 // ---- refresh, logout, step-up, me ------------------------------------------------------------------------------------
@@ -318,7 +370,8 @@ export const setTheme = async (adminId: string, theme: Admin['theme']) => {
 export const changePassword = async (adminId: string, sid: string, current: string, next: string, t: Translate) => {
   const admin = await adminRepository.findById(adminId);
   if (!admin || !admin.password_hash) throw new AppError(401, 'errors.platform_unauthorized');
-  if (!(await bcrypt.compare(current, admin.password_hash))) throw new AppError(401, 'errors.invalid_credentials');
+  // C2-06: a stolen session must not be able to guess the current password without limit - the same counter and lock as sign-in.
+  if (!(await checkPassword({ id: admin.id, password_hash: admin.password_hash }, current, null))) throw new AppError(401, 'errors.invalid_credentials');
   if (await bcrypt.compare(next, admin.password_hash)) throw new AppError(422, 'errors.password_same_as_current');
   if (isWeakPassword(next)) throw new AppError(422, 'validation.password_weak', [{ field: 'new_password', key: 'validation.password_weak' }]);
   await adminRepository.update(admin.id, { password_hash: await bcrypt.hash(next, 12) });
