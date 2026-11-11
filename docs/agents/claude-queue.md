@@ -12,14 +12,14 @@ the start of every session and works the open tasks in order. The day-to-day ord
 tool, permission, sandbox or network limit stopped the work; the local gate fails and the cause is outside the task; the
 spec and the code disagree; the agent ran out of time or context.
 
-## Status at a glance (updated 2026-11-09)
+## Status at a glance (updated 2026-11-11)
 
 Nothing merges before its tests pass. Tests run only in the owner's test window (Sunday to Thursday 18:00 to 08:45, and
 Thursday 18:00 through to Sunday 08:45).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Phases 1–5 merged** | Packages A–F, DOC-02, the small build batch (merged 2026-11-09) | OPS-09 measured 2026-11-09 (single user inside every budget; 50 users over budget on one shared machine - needs a real server, go-live checklist); Phase 6 automated retest done 2026-11-10 (all green after the fixes in the 16-status row); the owner's browser walk 12–15 November |
+| 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 
 ## Open tasks (details)
 
@@ -30,8 +30,10 @@ Thursday 18:00 through to Sunday 08:45).
   `16-status-2026-10-31.md`) wait for the owner's answer; everything else can start.
 - **What was done:** the status of all 171 findings was re-checked in the code. `16-status-2026-10-31.md` lists what is fixed,
   partial, owner-only and open, plus ten bugs found outside the register.
-- **Where it stopped:** nothing committed.
-- **Next steps for Claude:**
+- **Where it stopped (2026-11-11):** every engineering part is merged (phases 1–6, the automated retest and the audit leftovers;
+  details in `16-status-2026-10-31.md` and `claude-queue-done.md`). What is left is the owner's browser walk, 12–15 November.
+  Fixes the walk finds are built by the two lanes and merged when green; then this entry moves to claude-queue-done.
+- **Plan it followed:**
   - **Approved plan (owner, 2026-10-31):** `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`.
     Decisions D1–D24 there replace the open questions.
   - **Phases:**
@@ -45,6 +47,9 @@ Thursday 18:00 through to Sunday 08:45).
     fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
 - **Commands it could not run:** none yet.
 
+## Entry template (for new tasks; not a task)
+
+```markdown
 ### [ ] YYYY-MM-DD — <task in one line>
 - **Asked by the owner (verbatim):** "<the request as written>"
 - **Lane / why blocked:** <lane; the rule or limit that stopped it, e.g. "Lane 3 H4 billing math" or "sandbox: no Docker">
