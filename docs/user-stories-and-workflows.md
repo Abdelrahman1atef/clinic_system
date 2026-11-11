@@ -2733,7 +2733,7 @@ The console is a separate app (`admin.<domain>`), reachable only from allowed ne
 ### US-OPS-27: Resetting a Shared Second Factor
 - **User Story:**
   > *As a support operator, I want to reset the authenticator of a person who works in several clinics, after checking who is asking, so that they can sign in again everywhere without any single clinic weakening their account.*
-- **Permissions Required:** `staff:factor_reset` (owner, support); step-up
+- **Permissions Required:** `identities:factor_reset` (owner only, spec §6 rule 31); step-up
 - **UI Route:** `/staff` → **People in several clinics** card
 - **How to Do the Job (Step-by-Step):**
   1. Check who is asking, following the support runbook.

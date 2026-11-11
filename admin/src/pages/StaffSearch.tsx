@@ -77,7 +77,7 @@ export default function StaffSearch() {
                 </div>
                 <span className="inline-flex items-center gap-ds-2">
                   <Badge variant={person.identity.factor ? 'success' : 'secondary'}>{person.identity.factor ? t('staff.factor_on') : t('staff.factor_off')}</Badge>
-                  {person.identity.factor && can('staff:factor_reset') && (
+                  {person.identity.factor && can('identities:factor_reset') && (
                     <Button size="sm" variant="secondary" onClick={() => setResetting(person)}>
                       {t('staff.reset_shared_factor')}
                     </Button>

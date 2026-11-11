@@ -33610,7 +33610,7 @@
             "platformBearer": []
           }
         ],
-        "x-required-permission": "staff:factor_reset",
+        "x-required-permission": "identities:factor_reset",
         "parameters": [
           {
             "name": "id",

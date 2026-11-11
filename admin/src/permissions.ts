@@ -11,7 +11,7 @@ export type PlatformPermission =
   // 028
   | 'plans:read' | 'plans:write' | 'tenants:limits' | 'tenants:activate' | 'tenants:trial' | 'features:write'
   | 'tenants:specialties' | 'registry:read' | 'registry:write' | 'leads:read' | 'leads:write' | 'leads:erase' | 'leads:export'
-  | 'demand:read' | 'announcements:write' | 'support:read_only' | 'support:full' | 'staff:factor_reset' | 'settings:write'
+  | 'demand:read' | 'announcements:write' | 'support:read_only' | 'support:full' | 'staff:factor_reset' | 'settings:write' | 'identities:factor_reset'
   // 032
   | 'billing:read' | 'billing:write' | 'billing:refund' | 'revenue:read'
   // 034 (owner only)
@@ -20,7 +20,7 @@ export type PlatformPermission =
 const ALL: PlatformPermission[] = [
   'overview:read', 'tenants:read', 'tenants:export', 'tenants:create', 'tenants:plan', 'tenants:suspend', 'tenants:cancel',
   'channels:write', 'channels:verify', 'support:act', 'health:read', 'health:drill', 'queues:retry', 'audit:read', 'audit:export', 'admins:manage',
-  'plans:read', 'plans:write', 'tenants:limits', 'tenants:activate', 'tenants:trial', 'features:write', 'tenants:specialties', 'registry:read', 'registry:write', 'leads:read', 'leads:write', 'leads:erase', 'leads:export', 'demand:read', 'announcements:write', 'support:read_only', 'support:full', 'staff:factor_reset', 'settings:write',
+  'plans:read', 'plans:write', 'tenants:limits', 'tenants:activate', 'tenants:trial', 'features:write', 'tenants:specialties', 'registry:read', 'registry:write', 'leads:read', 'leads:write', 'leads:erase', 'leads:export', 'demand:read', 'announcements:write', 'support:read_only', 'support:full', 'staff:factor_reset', 'identities:factor_reset', 'settings:write',
   'billing:read', 'billing:write', 'billing:refund', 'revenue:read',
   'tenants:data_export', 'tenants:delete', 'tenants:domains',
 ];
