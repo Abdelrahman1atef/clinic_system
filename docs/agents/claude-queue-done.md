@@ -3,6 +3,29 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-10 — Audit leftovers (coverage check of the 2026-10-25 audit)
+- **Asked by the owner (verbatim):** "now i want to check if all notes from last audmit is covared", after "ok finish all" (2026-11-09).
+- **Lane / why:** Lanes 1-2 unless marked; the planner checked the four P2 items and four P3 items in the code (2026-11-10).
+- **What was done:** two read-only checks of every finding against master `0b88ac17`: P0-P2 63 fixed, 12 owner, 4 partial, 0 open;
+  P3 74 fixed, 9 partial, 5 open, 1 owner, 1 parked, 2 N/A. The status file's 2026-10-31 sections are stale; its first table overrides them.
+- **Security/ops/docs lane (6b):**
+  - SEC-08 (P2): the `api` service gets its own environment without `DATABASE_MIGRATION_URL`, `DB_APP_PASSWORD`, `DB_BYPASS_PASSWORD` (only `migrate` needs them); `compose.yaml`, `deployment.md:133`.
+  - AUDT-01 (P2): audit durability - an alert on "Audit entry lost" (Grafana rule), failed queue jobs reconciled instead of dropped after 3 attempts, and a runbook note.
+  - OPS-03 (P1) and MSG-09 (P2), docs: `deployment.md` §5 requires bucket versioning; go-live rows for the S3 document bucket versioning, approved WhatsApp template names, SMS sender IDs (incl. promotional) and SPF/DKIM/DMARC.
+  - C2-06: platform `login` counts the attempt before bcrypt; platform `changePassword` counts failures.
+  - C2-09: refresh, logout and switch require the request's own origin; a host check on `logout {all}`; no CORS credentials for custom-domain origins.
+  - C1-17: bind the tenant-export download token to the session that minted it.
+  - C2-11 (planner decision 2026-11-10, amend spec §6 r22): the second factor is required by privileged grants (`users:write`, `roles:write` and the owner-only pairs), not by role slug.
+  - C2-16 (planner decision): the code follows spec r31, so only the platform owner resets a shared factor (drop `staff:factor_reset` from platform_support); fix the `auth.routes.ts:53` comment.
+  - T2-7 (planner decision): keep reading an unsigned callback only to describe the refusal, size-limited; record it in the spec B5 note.
+  - C7-23 resource limits, `read_only` and `cap_drop` on web and backup, api restarted when unhealthy; C7-24 mount only the master-key file into api; C7-26 a boot warning and an alert when production has no `SMTP_HOST`; C7-29 landing tests in `ci.yml`; C7-31 `backup-restore.md` says Redis is not backed up; C7-28 the five wrong doc lines; `status-report.md` 055/060 "NOT merged" lines and `specs/055-dev-clock/tasks.md` ticks; small: C1-11 export builder org check, C2-07 forgot-password timing.
+- **Billing/clinical lane (69):**
+  - C6-11 **merged 2026-11-10** (acbd0fc5): `marketing_sender` on the clinic's own SMS setting, passed in `channel.driver.ts` (the owner registers the ID).
+  - C5-17 follow-up **merged 2026-11-10** (f7cf497c): reverse and re-record is the documented remedy (billing runbook, Help topic `insurer_payments`, regression test).
+- **Waiting on the owner:** C4-15 (do photos uploaded through *Documents* need the dermatology photo consent? Recommended: no, consent stays on lesion photos); C6-16 SMS and e-mail providers; BKP-03 / L-7 landing wording after the S-4 document-encryption decision; the owner items of BKP-02, LEG-01, REL-01, OPS-01/02/04, CLN-07, FIN-15, MSG-05 and OPS-09 (go-live checklist).
+
+- **Finished 2026-11-10 (security/ops/docs lane, 6b):** every engineering item merged after its own tests, each ID ticked in `16-status-2026-10-31.md`: SEC-08, AUDT-01 (reconcile gives up after five rounds), C2-06 (atomic lock step, the code step counted too), C2-09 (host-only comparison; the dev proxy keeps the browser's Host), C1-17, C2-11, C2-16 (OpenAPI regenerated), C1-11 + C2-07, C7-29, C7 hardening (proven on the e2e stack: web `ReadonlyRootfs`, limits, key file only), and the docs fixes; the billing lane's C6-11 and C5-17 are above. The billing lane's review found real defects before merge (an uncompilable test, a racing lock, a scheme comparison); each was fixed with a test that fails without it. Still the owner's: the items under *Waiting on the owner*, and telling custom roles with `users:write` / `roles:write` to set up a second factor (C2-11).
+
 ### [x] 2026-10-31 — Full check of master after the 054–061 merges
 
 - **Asked by the owner (verbatim):** "i ok with all" (the planner's list of 2026-10-31: 058, the early check-in test, a full check of master, then the audit's Wave 2 remainder).
