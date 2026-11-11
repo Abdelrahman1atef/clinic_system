@@ -118,7 +118,7 @@ export const refresh = async (req: Request, res: Response) => {
 export const logout = async (req: Request, res: Response) => {
   const { all } = req.body as { all?: boolean | string };
   const cookieToken = readCookie(req, SESSION_COOKIE_NAME);
-  const revoked = await authService.logout(cookieToken, all === true || all === 'true');
+  const revoked = await authService.logout(cookieToken, all === true || all === 'true', requestOrigin(req));
   clearSessionCookie(res);
   if (revoked) {
     await auditService.record({

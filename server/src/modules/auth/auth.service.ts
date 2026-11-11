@@ -612,10 +612,12 @@ export const revokeIdentity = async (identityId: string): Promise<void> => {
  * and audits nothing. Returns the affected user's id so the controller can record the audit entry (the route has
  * no JWT to resolve an actor from — 026 R2) — `null` when there was nothing to revoke.
  */
-export const logout = async (refreshToken: string | undefined, all: boolean): Promise<{ userId: string; organizationId: string; branchId: string } | null> => {
+export const logout = async (refreshToken: string | undefined, all: boolean, origin?: string | null): Promise<{ userId: string; organizationId: string; branchId: string } | null> => {
   if (!refreshToken) return null;
   const session = await authRepository.peekRefreshToken(refreshToken);
   if (!session) return null;
+  // C2-09: signing out of EVERY device is asked for on the clinic's own address only (a single sign-out only ends the cookie that was sent).
+  if (all && (await isForeignHost(origin, session.organization_id))) throw new AppError(401, 'errors.wrong_host', { code: 'wrong_host' });
   if (all) await revokeUser(session.user_id);
   else await authRepository.revokeRefreshToken(refreshToken);
   if (session.sid) await authRepository.endIdle(session.sid);

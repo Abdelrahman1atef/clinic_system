@@ -27,7 +27,9 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'http://localhost:5000',
-        changeOrigin: true,
+        // C2-09: the API compares a clinic address's Origin with the Host it was addressed to, so the proxy keeps the browser's own Host
+        // (slug.localhost:5173); rewriting it to localhost:5000 made refresh, logout and switch fail on a clinic address in development.
+        changeOrigin: false,
       },
     },
   },
