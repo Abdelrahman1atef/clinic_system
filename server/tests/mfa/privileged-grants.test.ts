@@ -4,10 +4,11 @@ import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, SeededContext, ADMIN_PASSWORD } from '../setup/auth';
 import { env } from '../../src/config/env';
+import { runAsOrganization } from '../../src/shared/request-context';
 import { isRequired } from '../../src/modules/mfa/mfa.service';
 
 /**
- * Audit C2-11 (spec §6 rule 22, v1.63.17): the second factor follows the privilege, not the role's name. A custom role that holds `users:write` or
+ * Audit C2-11 (spec §6 rule 22, v1.63.18): the second factor follows the privilege, not the role's name. A custom role that holds `users:write` or
  * `roles:write` (copied from the Admin role, say) needs a factor like the Admin role does; a role without them does not.
  */
 const login = (email: string) => request(app).post('/api/v1/auth/login').send({ email, password: ADMIN_PASSWORD });
@@ -36,7 +37,8 @@ describe('the factor is required by privileged grants (C2-11)', () => {
     });
     return { id: user.id, email };
   };
-  const required = (id: string) => isRequired({ id, organization: { mfa_required_for_all: false } });
+  // Outside a request the grants are read as the clinic (row-level security), like authenticate does.
+  const required = (id: string) => runAsOrganization(ctx.organizationId, () => isRequired({ id, organization: { mfa_required_for_all: false } }));
 
   it.each([['users', 'write'], ['roles', 'write']])('a custom role holding %s:%s must set up a factor at sign-in', async (resource, action) => {
     const staff = await customUser(`manager-${resource}`, [[resource, action], ['patients', 'read']]);

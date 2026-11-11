@@ -34,7 +34,7 @@ export interface RequestMeta {
 export const REQUIRED_ROLES = ['owner', 'admin'] as const;
 
 /**
- * C2-11 (spec §6 rule 22, v1.63.17): the factor follows the PRIVILEGE, not the role's name - a custom role that can manage staff or roles, or that holds
+ * C2-11 (spec §6 rule 22, v1.63.18): the factor follows the PRIVILEGE, not the role's name - a custom role that can manage staff or roles, or that holds
  * any Owner-only grant, is as dangerous as the Owner or Admin role. Checked against the effective grants (entitlements ignored: a module switched off
  * must not switch a person's second factor off).
  */
