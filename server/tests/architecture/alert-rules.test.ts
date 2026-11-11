@@ -58,13 +58,15 @@ const CONTRACT: Record<string, { windows: string[]; condition: string; severity:
   // 044 (audit OPS-01 full, Wave 1 1.8): certificates the proxy could not obtain or renew, and a job queue that stays backed up.
   'obs-tls-failing': { windows: ['[1h]'], condition: '$A >= 1', severity: 'critical', also: ['service="web"', 'logger=~"tls.*"', 'level="error"'] },
   'obs-queue-backlog': { windows: ['[15m]'], condition: '$A > 500', severity: 'warning', also: ['event="app.heartbeat"', 'unwrap queue_waiting_max'] },
+  // 2026-11-10 (audit AUDT-01): an audit entry that could not be saved, or that stays unsaved after the queue's retries.
+  'obs-audit-lost': { windows: ['[5m]'], condition: '$A >= 1', severity: 'critical', also: ['event=~"audit.entry_lost|audit.write_failed"'] },
 };
 
 /** Rules that read the heartbeat (synthetic by design) or a non-API container that writes no synthetic lines. */
 const READS_SYNTHETIC_OR_BACKUP = new Set(['obs-logs-stopped', 'obs-disk-low', 'obs-backup-failed', 'obs-backup-missing', 'obs-queue-backlog']);
 
 describe('day-one alert rules (029 T052, contracts/alerts.md)', () => {
-  it('provisions exactly the contract rules (seven of 029, four of 043, two of 044), evaluated every minute', () => {
+  it('provisions exactly the contract rules (seven of 029, four of 043, two of 044, one of the 2026-11-10 audit check), evaluated every minute', () => {
     expect(rules.map((r) => r.uid).sort()).toEqual(Object.keys(CONTRACT).sort());
     expect(file.groups.every((g) => g.interval === '1m')).toBe(true);
   });

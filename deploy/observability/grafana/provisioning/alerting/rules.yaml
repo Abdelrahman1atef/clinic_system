@@ -459,3 +459,36 @@ groups:
               type: math
               datasource: { type: __expr__, uid: __expr__ }
               expression: '$A > 500'
+
+      # ---- 2026-11-10 (audit AUDT-01): the audit trail fell behind or lost an entry --------------------------------------------
+      - uid: obs-audit-lost
+        title: Audit entry lost or stuck
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        dashboardUid: errors-last-hour
+        panelId: 1
+        labels:
+          severity: critical
+          service: api
+        annotations:
+          summary: 'An audit entry could not be saved or stayed unsaved after every retry {{ $values.A.Value }} time(s) in the last 5 minutes.'
+          description: 'The audit.entry_lost and audit.write_failed lines name the entity type and action only. Check the database and Redis first; stuck entries are retried every ten minutes.'
+          runbook_url: docs/operations/logging.md#alert-obs-audit-lost
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: loki
+            model:
+              refId: A
+              editorMode: code
+              queryType: instant
+              expr: 'sum(count_over_time({service="api", env="${APP_ENV}"} |= "audit." | json | __error__="" | event=~"audit.entry_lost|audit.write_failed" | synthetic!="true" [5m])) or vector(0)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: math
+              datasource: { type: __expr__, uid: __expr__ }
+              expression: '$A >= 1'

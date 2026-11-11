@@ -1,4 +1,7 @@
+import { randomUUID } from 'crypto';
 import { logger } from '../../config/logger';
+import { logEvent } from '../../shared/log/events';
+import { errorFields } from '../../shared/log/error-fields';
 import { AppError } from '../../shared/errors';
 import { toCsv } from '../../shared/csv';
 import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE, EXCLUDED_FIELDS, type AuditAction } from './audit.constants';
@@ -8,6 +11,8 @@ import { auditQueue } from './audit.queue';
 
 /** One queued audit entry (mirrors the AuditLog columns; the worker persists it as-is). */
 export interface AuditEntry {
+  /** AUDT-01: set by `record` before the entry is queued (the row's primary key), so a retry or the direct fallback never writes it twice. */
+  id?: string;
   organization_id: string;
   branch_id?: string | null;
   /** The clinic user who acted; null when only a platform administrator did (support actions, 027). */
@@ -134,7 +139,8 @@ export const describe = (action: AuditAction, entityType: string, entityId: stri
  * Non-blocking persistence: enqueue for the worker; if Redis refuses, write directly so nothing is
  * lost (research R5). Callers never await this.
  */
-export const record = async (entry: AuditEntry) => {
+export const record = async (given: AuditEntry) => {
+  const entry: AuditEntry = { ...given, id: given.id ?? randomUUID() };
   try {
     await auditQueue().add('audit', entry);
   } catch (err) {
@@ -142,7 +148,8 @@ export const record = async (entry: AuditEntry) => {
     try {
       await auditRepository.create(entry);
     } catch (writeErr) {
-      logger.error('Audit entry lost', { error: (writeErr as Error).message, entry: { ...entry, changes: undefined } });
+      // AUDT-01: the entry itself is not echoed (its changes hold clinical values) - the alert needs only what was lost.
+      logEvent('audit.entry_lost', { entity_type: entry.entity_type, entity_id: entry.entity_id, action: entry.action, ...errorFields(writeErr) });
     }
   }
 };
