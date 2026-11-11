@@ -32,6 +32,13 @@ describe('compose hardening', () => {
     expect(web).toMatch(/tmpfs:\s*\r?\n\s*- \/tmp/);
   });
 
+  it('deploy.sh stops before anything runs when the master key file is missing (the api mounts it with create_host_path: false)', () => {
+    const deploy = fs.readFileSync(path.join(repo, 'deploy/scripts/deploy.sh'), 'utf8');
+    const check = deploy.indexOf('secrets/platform-master-key.json ]');
+    expect(check).toBeGreaterThan(0);
+    expect(check).toBeLessThan(deploy.indexOf('PREV_FILE=.release-previous'));
+  });
+
   it('the API gets the master key file only, never the whole secrets folder, and is labelled for the autoheal overlay', () => {
     const api = service('api');
     expect(api).not.toMatch(/\.\/secrets:\/run\/secrets/);

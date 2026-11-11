@@ -58,6 +58,12 @@ ENV_FILE="${ENV_FILE:-.env}"
   exit 1
 }
 
+# C7-23: the api (and a split worker) bind-mounts ONLY this file, with create_host_path: false, so `up` would stop with an error where it is missing.
+[ -f secrets/platform-master-key.json ] || {
+  echo "missing $DEPLOY_DIR/secrets/platform-master-key.json — create it before deploying (docs/operations/deployment.md, the master key step)" >&2
+  exit 1
+}
+
 PREV_FILE=.release-previous
 CURRENT_TAG="$(grep -E '^IMAGE_TAG=' "$ENV_FILE" | head -1 | cut -d= -f2- || true)"
 
