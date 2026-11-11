@@ -129,4 +129,22 @@ describe('forgot / reset password', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(msg('errors.invalid_reset_token', 'ar'));
   });
+
+  // Audit C2-07: an unknown address and a real account are answered no sooner than the same floor, so their timing does not tell them apart.
+  it('forgot-password answers an unknown address no faster than the timing floor (C2-07)', async () => {
+    const { setForgotPasswordFloor } = await import('../../src/modules/auth/auth.service');
+    setForgotPasswordFloor(150);
+    try {
+      const timed = async (email: string) => {
+        const t0 = Date.now();
+        const res = await request(app).post('/api/v1/auth/forgot-password').send({ email });
+        return { ms: Date.now() - t0, status: res.status };
+      };
+      const unknown = await timed('nobody-at-all@test.clinic');
+      expect(unknown.status).toBe(200);
+      expect(unknown.ms).toBeGreaterThanOrEqual(140);
+    } finally {
+      setForgotPasswordFloor(0);
+    }
+  });
 });

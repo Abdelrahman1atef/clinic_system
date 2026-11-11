@@ -211,6 +211,23 @@ describe('archive details and failure paths (034 review)', () => {
     }
   });
 
+  it('never archives a file another clinic owns, even when a row of this clinic points at it (C1-11)', async () => {
+    const foreignKey = `${otherOrgId}/someone/2026/secret.pdf`;
+    await storage().put(foreignKey, Buffer.from('%PDF-1.4 clinic B secret'), 'application/pdf');
+    const patient = await prisma.patient.findFirstOrThrow({ where: { organization_id: a.organizationId } });
+    await prisma.document.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, uploaded_by: a.userId, file_name: 'pointer.pdf', file_path: foreignKey, mime_type: 'application/pdf', file_size: 24, category: 'xray', title: 'Pointer' } as never });
+    const { row, entries } = await build();
+    expect(row.status).toBe('ready');
+    expect(entries.some((e) => e.data.toString().includes('clinic B secret'))).toBe(false);
+    const manifest = JSON.parse(entries.find((e) => e.path === 'manifest.json')!.data.toString('utf8')) as { missing_files: string[] };
+    // The selection already leaves a foreign key out (never reported, never read); the builder's own check is the second layer: storage refuses the key for this clinic.
+    expect(manifest.missing_files).not.toContain(foreignKey);
+    expect(await storage().open(foreignKey, { organizationId: a.organizationId })).toBeNull();
+    const direct = await storage().open(foreignKey);
+    expect(direct).not.toBeNull();
+    direct?.stream.destroy(); // an open handle would block the next test's write of the same key on Windows
+  });
+
   it('writes money as plain numbers in the CSV files', async () => {
     await prisma.service.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, name: 'Filling', default_price: '150.50' } });
     const csv = (await build()).text('csv/services.csv');
