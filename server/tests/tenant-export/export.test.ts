@@ -220,7 +220,12 @@ describe('archive details and failure paths (034 review)', () => {
     expect(row.status).toBe('ready');
     expect(entries.some((e) => e.data.toString().includes('clinic B secret'))).toBe(false);
     const manifest = JSON.parse(entries.find((e) => e.path === 'manifest.json')!.data.toString('utf8')) as { missing_files: string[] };
-    expect(manifest.missing_files).toContain(foreignKey);
+    // The selection already leaves a foreign key out (never reported, never read); the builder's own check is the second layer: storage refuses the key for this clinic.
+    expect(manifest.missing_files).not.toContain(foreignKey);
+    expect(await storage().open(foreignKey, { organizationId: a.organizationId })).toBeNull();
+    const direct = await storage().open(foreignKey);
+    expect(direct).not.toBeNull();
+    direct?.stream.destroy(); // an open handle would block the next test's write of the same key on Windows
   });
 
   it('writes money as plain numbers in the CSV files', async () => {
