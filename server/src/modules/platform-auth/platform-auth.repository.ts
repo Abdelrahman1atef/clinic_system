@@ -105,15 +105,23 @@ export const hasStepUp = async (sid: string): Promise<boolean> => (await redis.e
 // ---- attempts: one counter shared by password, code and recovery code ---------------------------------------------
 
 /** Locks the account now (15 minutes, doubling per further lock up to 24 hours) and resets the counter; a lock already running is kept as it is. */
-const lockNow = async (adminId: string): Promise<number> => {
-  const running = await redis.ttl(LOCK_KEY(adminId));
-  if (running > 0) return running;
-  const level = (await redis.incr(LOCK_LEVEL_KEY(adminId))) - 1;
-  await redis.expire(LOCK_LEVEL_KEY(adminId), 7 * 24 * 60 * 60);
-  const seconds = Math.min(MAX_LOCK_SECONDS, BASE_LOCK_SECONDS * 2 ** level);
-  await redis.multi().set(LOCK_KEY(adminId), '1', 'EX', seconds).del(FAIL_KEY(adminId)).exec();
-  return seconds;
-};
+const LOCK_NOW_SCRIPT = `
+local running = redis.call('TTL', KEYS[1])
+if running > 0 then return running end
+local level = redis.call('INCR', KEYS[2]) - 1
+redis.call('EXPIRE', KEYS[2], 604800)
+local seconds = math.min(tonumber(ARGV[2]), tonumber(ARGV[1]) * 2 ^ level)
+redis.call('SET', KEYS[1], '1', 'EX', seconds)
+redis.call('DEL', KEYS[3])
+return seconds
+`;
+
+/**
+ * One Redis script, so a burst of parallel attempts past the limit takes ONE lock step: the first sees no lock and sets it (and raises the level once),
+ * every other returns the running lock's time (billing-lane review of C2-06: separate ttl / incr / set calls stacked the level under a burst).
+ */
+const lockNow = async (adminId: string): Promise<number> =>
+  Number(await redis.eval(LOCK_NOW_SCRIPT, 3, LOCK_KEY(adminId), LOCK_LEVEL_KEY(adminId), FAIL_KEY(adminId), BASE_LOCK_SECONDS, MAX_LOCK_SECONDS));
 
 /** Counts a failure; at `max` the account locks for 15 minutes, doubling per further lock up to 24 hours. */
 export const recordFailure = async (adminId: string, max: number): Promise<{ failures: number; lockedForSeconds: number }> => {

@@ -132,6 +132,28 @@ const checkPassword = async (admin: { id: string; password_hash: string }, passw
   return false;
 };
 
+/**
+ * The second step (authenticator code, recovery code) counts its attempt BEFORE the code is compared, like the password does, on the same counter:
+ * the challenge token is not consumed per attempt, so check-then-act would let parallel guesses all pass the lock check. Returns the attempt number.
+ */
+const reserveFactorAttempt = async (adminId: string): Promise<number> => {
+  await assertNotLocked(adminId);
+  const reserved = await repo.reserveAttempt(adminId, MAX_FAILURES);
+  if (reserved.lockedForSeconds > 0) {
+    logEvent('auth.account.locked', { realm: 'platform', seconds: reserved.lockedForSeconds });
+    await assertNotLocked(adminId);
+  }
+  return reserved.attempt;
+};
+
+/** A reserved attempt whose code was wrong stays counted; the attempt that reaches the limit locks the account. */
+const failReservedAttempt = async (adminId: string, attempt: number, key: string, ip: string | null): Promise<never> => {
+  const lockedFor = await repo.settleFailure(adminId, attempt, MAX_FAILURES);
+  if (lockedFor > 0) logEvent('auth.account.locked', { realm: 'platform', seconds: lockedFor });
+  logEvent('auth.login.failed', { realm: 'platform', reason: 'factor_failed', ip });
+  throw new AppError(401, key);
+};
+
 // ---- sign-in ----------------------------------------------------------------------------------------------------------
 
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-platform-password', 10);
@@ -218,8 +240,9 @@ export const confirmFactor = async (challengeToken: string, code: string, ctx: P
   const { challenge, admin } = await challengeOf(challengeToken, 'factor_setup');
   await assertNotLocked(admin.id);
   if (!challenge.pending_secret) throw new AppError(409, 'errors.code_invalid');
+  const attempt = await reserveFactorAttempt(admin.id);
   const step = totp.verify(challenge.pending_secret, code, null);
-  if (step === null) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
+  if (step === null) return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ctx.ip_address ?? null);
 
   const { plain, stored } = generateRecoveryCodes();
   const reEnrolment = admin.factor_enrolled_at !== null;
@@ -246,11 +269,12 @@ export const verifyFactor = async (challengeToken: string, input: { code?: strin
   await assertNotLocked(admin.id);
 
   if (input.recovery_code) {
+    const attempt = await reserveFactorAttempt(admin.id);
     const next = recoveryCodes.consume(admin.recovery_codes, input.recovery_code);
-    if (!next) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
+    if (!next) return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ctx.ip_address ?? null);
     const codes = recoveryCodes.asStored(admin.recovery_codes);
     const swapped = await adminRepository.swapRecoveryCodes(admin.id, codes as unknown as Prisma.InputJsonValue, next as unknown as Prisma.InputJsonValue);
-    if (!swapped) return failAttempt(admin.id, 'errors.code_invalid', ctx.ip_address ?? null);
+    if (!swapped) return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ctx.ip_address ?? null);
     await repo.deleteChallenge(challengeToken);
     await repo.clearFailures(admin.id);
     await adminRepository.touchLogin(admin.id);
@@ -273,13 +297,20 @@ const checkCode = async (admin: Admin, code: string, ip: string | null = null): 
   if (!isSecretBox(admin.totp_secret)) throw new AppError(409, 'errors.code_invalid');
   const secret = open(admin.totp_secret as unknown as SecretBox, totpAad(admin.id));
   const last = admin.totp_last_step === null ? null : Number(admin.totp_last_step);
+  const attempt = await reserveFactorAttempt(admin.id);
   const fresh = totp.verify(secret, code, last);
   if (fresh === null) {
     const anyStep = totp.verify(secret, code, null);
-    if (anyStep !== null) throw new AppError(401, 'errors.code_already_used');
-    return failAttempt(admin.id, 'errors.code_invalid', ip);
+    if (anyStep !== null) {
+      await repo.releaseAttempt(admin.id); // a right code used before is refused, not counted as a wrong guess
+      throw new AppError(401, 'errors.code_already_used');
+    }
+    return failReservedAttempt(admin.id, attempt, 'errors.code_invalid', ip);
   }
-  if (!(await adminRepository.claimTotpStep(admin.id, fresh))) throw new AppError(401, 'errors.code_already_used');
+  if (!(await adminRepository.claimTotpStep(admin.id, fresh))) {
+    await repo.releaseAttempt(admin.id);
+    throw new AppError(401, 'errors.code_already_used');
+  }
 };
 
 // ---- refresh, logout, step-up, me ------------------------------------------------------------------------------------

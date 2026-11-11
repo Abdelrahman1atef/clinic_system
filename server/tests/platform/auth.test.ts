@@ -342,6 +342,31 @@ describe('password attempts are counted before the comparison (C2-06)', () => {
     }
   });
 
+  it('a burst of 20 parallel wrong passwords takes ONE lock step: 15 minutes, level 1, never stacked', async () => {
+    const admin = await createAdmin();
+    await Promise.all(Array.from({ length: 20 }, () => login(admin, 'Wrong-Password1')));
+    const ttl = await redis.ttl(`platform:lock:${admin.id}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(900);
+    expect(await redis.get(`platform:locklevel:${admin.id}`)).toBe('1');
+  });
+
+  it('the code step counts its attempt before the comparison too: 20 parallel wrong codes lock once, on the same counter', async () => {
+    const admin = await createAdmin();
+    const challenge = (await login(admin)).body.data.challenge_token;
+    const verify = jest.spyOn(totp, 'verify');
+    try {
+      const answers = await Promise.all(Array.from({ length: 20 }, () => post('/auth/factor/verify', { challenge_token: challenge, code: '000000' })));
+      expect(answers.every((r) => r.status === 401 || r.status === 423)).toBe(true);
+      expect(verify.mock.calls.length).toBeLessThanOrEqual(10); // each comparison runs verify at most twice; only five attempts reach it
+      expect(await redis.ttl(`platform:lock:${admin.id}`)).toBeLessThanOrEqual(900);
+      expect(await redis.get(`platform:locklevel:${admin.id}`)).toBe('1');
+      expect((await post('/auth/factor/verify', { challenge_token: challenge, code: await currentCode(admin) })).status).toBe(423);
+    } finally {
+      verify.mockRestore();
+    }
+  });
+
   it('a correct password gives its attempt back: ten correct sign-ins never lock', async () => {
     const admin = await createAdmin();
     for (let i = 0; i < 10; i += 1) expect((await login(admin)).status).toBe(200);
