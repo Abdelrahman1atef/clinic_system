@@ -14,6 +14,9 @@ import * as lifecycleQueue from '../../src/modules/lifecycle/lifecycle.queue';
 import * as lifecycleNotices from '../../src/modules/lifecycle/lifecycle.notices';
 import { bustStatus } from '../../src/shared/tenant-status';
 import { createAdmin } from '../setup/platform';
+import jwt from 'jsonwebtoken';
+import * as authRepository from '../../src/modules/auth/auth.repository';
+import { sessionIsLive } from '../../src/modules/auth/auth.service';
 
 /**
  * 034 (T009; MVP v1.30 §25 L1–L4): the whole-clinic export — Owner only, one at a time, three a day, built with every
@@ -141,6 +144,25 @@ describe('building and downloading', () => {
     expect((await request(app).get(link.body.data.url)).status).toBe(404);
     expect((await prisma.tenantExport.findUniqueOrThrow({ where: { id: exportId } })).download_count).toBe(1);
     expect(await exportService.hasDownloaded(a.organizationId)).toBe(true);
+  });
+
+  it('a link dies with the session that minted it (C1-17), and a revocation after the mint kills it too', async () => {
+    // A second sign-in of the Owner is its own session; ending it must not touch the first one the later tests use.
+    const second = await loginAs(app);
+    const ses = (jwt.decode(second) as { ses: string }).ses;
+    const link = await request(app).post(`${API}/${exportId}/download-link`).set(bearer(second));
+    expect(link.status).toBe(200);
+    await authRepository.endIdle(ses);
+    expect((await request(app).get(link.body.data.url)).status).toBe(404);
+    expect((await prisma.tenantExport.findUniqueOrThrow({ where: { id: exportId } })).download_count).toBe(1);
+
+    const revoked = jest.spyOn(authRepository, 'revokedBefore').mockResolvedValue(5000);
+    try {
+      expect(await sessionIsLive('00000000-0000-4000-8000-000000000009', undefined, 4000)).toBe(false);
+      expect(await sessionIsLive('00000000-0000-4000-8000-000000000009', undefined, 6000)).toBe(true);
+    } finally {
+      revoked.mockRestore();
+    }
   });
 
   it('expires links after 24 hours and removes the archive after 7 days', async () => {

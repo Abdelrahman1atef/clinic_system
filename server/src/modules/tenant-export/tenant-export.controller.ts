@@ -7,7 +7,7 @@ import * as service from './tenant-export.service';
 const meta = (req: Request) => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
 const actorOf = (req: Request): service.ExportActor => {
   const user = currentUser(req);
-  return { organization_id: user.organization_id, branch_id: user.branch_id, user_id: user.id };
+  return { organization_id: user.organization_id, branch_id: user.branch_id, user_id: user.id, session_id: user.ses ?? null };
 };
 
 /** `GET /tenant-exports` — the clinic's exports (Tenant Data Export — Owner). */
