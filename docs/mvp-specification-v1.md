@@ -7086,7 +7086,7 @@ kind (*new / expansion / contraction / churn / reactivation*), plan, MRR before 
   payment the gateway confirmed that did not pay its invoice (a stop between the two) is applied — never charged again —
   by the gateway's redelivery, the next charge attempt, *Pay now* or a new checkout (409
   `errors.payment_already_received`), and by the billing run, which looks for such payments first (a month back); one
-  whose invoice another payment paid is refunded once.
+  whose invoice another payment paid is refunded once. *v1.63.18* (audit T2-7, kept on purpose): the body of a callback whose signature failed is read only to describe the refusal - the claimed type (cut at 60 characters) and event id in the recorded rejection, within the raw-body size limit and the refused-callback rate limit - and is never applied.
 - **B6** — Upgrades charge the saved card off-session; a decline changes nothing (402 `errors.payment_declined`).
   *v1.42*: a charge that gets no answer answers 409 `errors.payment_outcome_unknown` and stays pending; the next change
   request or the billing run (after 10 minutes) resumes it under the same idempotency key, amount, card and description

@@ -36,6 +36,7 @@ Legend: ☐ not done · ☑ done.
 | C3 | Restore drill K1 (`docs/operations/backup-restore.md` *Drill K1*) on an isolated VM with the real private-key holder: `restore.sh` printed no `PROBLEM` line from `rls-check` and `verify-restore: OK` (every table, migration and storage key matching); the API started against the restored copy | ☐ | | | RTO: ____  RPO: ____ |
 | C4 | **Patient documents in the backup remote** (audit AUD-10, BKP-03): today `$BACKUP_REMOTE/files/` holds them **unencrypted**. Decided and recorded before real documents are stored — an rclone `crypt` remote, per-file `age`, S3 server-side encryption with its own versioning, or documents kept out of this remote — and the public site's "encrypted backups" wording matches the decision | ☐ | | | Decision: ____ |
 | C5 | Backup bucket with Object Lock or versioning, and credentials on the server that cannot delete locked versions (audit OPS-02) | ☐ | | | |
+| C6 | On the S3 driver: **versioning is on for the document bucket** (non-current versions kept ≥ 30 days; `docs/operations/deployment.md` §5 step 0) and the API's key cannot delete versions (audit OPS-03) | ☐ | | | |
 
 ## D. Monitoring and support
 
@@ -49,6 +50,9 @@ Legend: ☐ not done · ☑ done.
 | D6 | Production log drill run from the console's Health page, found by reference within 60 seconds (`docs/operations/logging.md#the-logging-drill`) | ☐ | | | |
 | D7 | `LOG_RETENTION_DAYS` set deliberately (default 30, 7–90 allowed) | ☐ | | | |
 | D8 | Confirm the D14 budgets under 50 users on the production server (API on its own cores or several processes, dedicated database): `npx tsx scripts/perf-timing.ts` for one user, then `scripts/load-test.ts --users 50 --duration 120`, nothing else running on the machine | ☐ | | | On the development machine (one Node API, the load generator and Postgres sharing 100% CPU) one user was inside every budget and 50 users were not (21.9 requests per second, p95 1.3 to 2.1 s): `docs/operations/phase6-retest.md` §2 |
+| D9 | **WhatsApp**: the message templates the clinics send (reminders, confirmations, prescriptions, invoices) are approved by Meta under the exact names the templates use, in Arabic and English (audit MSG-09) | ☐ | | | Names: ____ |
+| D10 | **SMS**: a registered sender ID per country served, including a separate promotional sender ID where the regulator requires one (Saudi Arabia: CST) - the owner registers it, the clinic's SMS setting carries it (audit MSG-09, C6-11) | ☐ | | | Sender IDs: ____ |
+| D11 | **E-mail**: SPF, DKIM and DMARC published for the sending domain (`EMAIL_FROM`) and a test reset mail lands in an inbox, not spam; `SMTP_HOST` set (alert obs-mail-not-configured) (audit MSG-09, C7-26) | ☐ | | | |
 
 ## E. Clinic set-up (first day)
 
@@ -112,11 +116,11 @@ after a push as an immediate fix-or-revert, not something to leave open.
 
 ## H. Plans, isolation and operator security (feature 028)
 
-- [ ] **Database roles**: `npm run db:roles` (or the deploy `migrate` job) ran, the API connects as `clinic_app` and
+- [ ] **Database roles**: the deploy `migrate` job ran `node dist/cli/db-roles.js` (`npm run db:roles` only works in a development checkout), the API connects as `clinic_app` and
   `DATABASE_BYPASS_URL` as `clinic_bypass`; `node dist/cli/rls-check.js` **exits 0** and prints no `PROBLEM` line (it lists
   the covered and the global tables; a `PROBLEM` line means a clinic table without a forced policy or a role that can
   bypass it).
-- [ ] `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` are set in production secrets (the API refuses to start without them).
+- [ ] `DB_APP_PASSWORD` and `DB_BYPASS_PASSWORD` are set in production secrets (`db-roles` in the `migrate` job refuses to run without them; the API itself no longer receives them, SEC-08).
 - [ ] Every clinic is on the intended plan (the pilot clinic: Enterprise) — **Clinics → the clinic → Plan & limits**.
 - [ ] Each platform administrator registered a **passkey** (My account → Passkeys); consider turning on *Passkey required* in
   **Settings** once every operator has two.
