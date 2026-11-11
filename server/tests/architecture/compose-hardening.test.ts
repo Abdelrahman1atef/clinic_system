@@ -24,15 +24,12 @@ describe('compose hardening', () => {
       expect(service(name)).toMatch(/mem_limit: /);
       expect(service(name)).toContain('no-new-privileges:true');
     }
-    for (const name of ['migrate', 'api', 'backup']) expect(service(name)).toMatch(/cap_drop:\s*
-\s*- ALL/);
+    for (const name of ['migrate', 'api', 'backup']) expect(service(name)).toMatch(/cap_drop:\s*\r?\n\s*- ALL/);
     const web = service('web');
-    expect(web).toMatch(/cap_drop:\s*
-\s*- ALL/);
+    expect(web).toMatch(/cap_drop:\s*\r?\n\s*- ALL/);
     expect(web).toContain('read_only: true');
     expect(web).toContain('- NET_BIND_SERVICE');
-    expect(web).toMatch(/tmpfs:\s*
-\s*- \/tmp/);
+    expect(web).toMatch(/tmpfs:\s*\r?\n\s*- \/tmp/);
   });
 
   it('the API gets the master key file only, never the whole secrets folder, and is labelled for the autoheal overlay', () => {

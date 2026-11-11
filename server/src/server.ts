@@ -83,7 +83,7 @@ const startServer = async () => {
 
     // C7-26: silent non-delivery of the platform's own e-mails - say so once at boot (and the alert counts every dropped mail).
     const mailWarning = platformMailWarning({ production: isProduction, smtpHost: env.SMTP_HOST });
-    if (mailWarning) logger.warn(mailWarning);
+    if (mailWarning) logger.warn('Platform e-mail is not configured', { detail: mailWarning });
 
     logger.info('Process role', { role: env.PROCESS_ROLE, http: runsApi(env.PROCESS_ROLE), workers: runsWorkers(env.PROCESS_ROLE) });
 
