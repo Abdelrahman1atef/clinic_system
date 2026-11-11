@@ -48,6 +48,12 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect(runs).toMatch(/bash deploy\/backup\/rehearse-local\.sh/);
   });
 
+  it('runs the public sites own tests (C7-29)', () => {
+    const runs = workflow.jobs['landing-test'].steps.map((step) => step.run ?? '').join('\n');
+    expect(runs).toContain('npm test -w landing');
+    expect(runs).toContain('npm run lint -w landing');
+  });
+
   it('publishes only after every other job passed — the backup drill included', () => {
     const needs = workflow.jobs.publish.needs;
     const others = Object.keys(workflow.jobs).filter((name) => name !== 'publish');
