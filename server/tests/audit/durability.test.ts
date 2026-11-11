@@ -1,4 +1,4 @@
-import { auditQueue, closeAudit, startAuditWorker, reconcileFailedAudit, AUDIT_JOB_OPTIONS, drainAudit } from '../../src/modules/audit/audit.queue';
+import { auditQueue, closeAudit, startAuditWorker, reconcileFailedAudit, AUDIT_JOB_OPTIONS, MAX_RECONCILE_ROUNDS, drainAudit } from '../../src/modules/audit/audit.queue';
 import * as auditRepository from '../../src/modules/audit/audit.repository';
 import { record, type AuditEntry } from '../../src/modules/audit/audit.service';
 import { captureLogs } from '../setup/log-capture';
@@ -70,6 +70,13 @@ describe('audit durability (AUDT-01)', () => {
     expect(await reconcileFailedAudit()).toEqual({ retried: 2 });
     expect(retry).toHaveBeenCalledWith('failed', { resetAttemptsMade: true });
   });
+
+  it('reconcile gives up on a job that failed through MAX_RECONCILE_ROUNDS rounds (it stays failed for a person, no endless alert)', async () => {
+    const retry = jest.fn().mockResolvedValue(undefined);
+    const rounds = AUDIT_JOB_OPTIONS.attempts * (MAX_RECONCILE_ROUNDS + 1);
+    jest.spyOn(auditQueue(), 'getFailed').mockResolvedValue([{ retry, attemptsStarted: rounds }, { retry, attemptsStarted: rounds - 1 }] as never);
+    expect(await reconcileFailedAudit()).toEqual({ retried: 1 });
+  });
 });
 
 /**
@@ -78,14 +85,26 @@ describe('audit durability (AUDT-01)', () => {
  */
 describe('audit writes are idempotent (AUDT-01)', () => {
   let organizationId: string;
+  let actorId: string;
   beforeAll(async () => {
     await resetDb();
-    organizationId = (await seedOrgBranchAdmin()).organizationId;
+    const seeded = await seedOrgBranchAdmin();
+    organizationId = seeded.organizationId;
+    actorId = seeded.userId;
   });
   afterAll(disconnectDb);
 
   const rows = (id: string) => prisma.auditLog.count({ where: { id } });
-  const real = (over: Partial<AuditEntry> = {}) => entry({ organization_id: organizationId, id: randomUUID(), entity_id: randomUUID(), ...over });
+  /** Waits until the queue has nothing waiting, running or delayed (steadier than a fixed sleep under load). */
+  const idle = async () => {
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const c = await auditQueue().getJobCounts('waiting', 'active', 'delayed', 'prioritized');
+      if (Object.values(c).every((n) => n === 0) || Date.now() > deadline) return;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  const real = (over: Partial<AuditEntry> = {}) => entry({ organization_id: organizationId, user_id: actorId, id: randomUUID(), entity_id: randomUUID(), ...over });
 
   it('writing the same entry twice stores one row, the second answers already written', async () => {
     const e = real();
@@ -118,7 +137,7 @@ describe('audit writes are idempotent (AUDT-01)', () => {
     jest.restoreAllMocks();
     startAuditWorker();
     await auditQueue().add('audit', queuedCopy);
-    await new Promise((r) => setTimeout(r, 1500));
+    await idle();
     expect(await prisma.auditLog.count({ where: { entity_id: e.entity_id } })).toBe(1);
   });
 
@@ -129,7 +148,7 @@ describe('audit writes are idempotent (AUDT-01)', () => {
     await auditQueue().add('audit', e);
     const deadline = Date.now() + 10_000;
     while ((await rows(e.id as string)) === 0 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
-    await new Promise((r) => setTimeout(r, 1000));
+    await idle();
     expect(await rows(e.id as string)).toBe(1);
     expect(await auditQueue().getFailedCount()).toBe(0);
   });

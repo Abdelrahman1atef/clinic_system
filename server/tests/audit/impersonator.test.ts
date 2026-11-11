@@ -49,7 +49,7 @@ describe('audit entries with an impersonator', () => {
 
   it('keeps ordinary entries working: a clinic user alone', async () => {
     const row = await auditRepository.create({ ...base(), user_id: ctx.userId });
-    expect(row.impersonator_id).toBeNull();
+    expect(row?.impersonator_id).toBeNull();
   });
 
   it('shows the platform administrator on GET /audit-logs as { id, name } and nothing else about them', async () => {

@@ -22,6 +22,8 @@ export const AUDIT_JOB_OPTIONS = {
   backoff: { type: 'exponential', delay: 1000 },
 } as const;
 export const RECONCILE_EVERY_MS = 10 * 60 * 1000;
+/** A job that still fails after this many reconcile rounds (a bad payload, a missing organisation) stays in the failed set for a person to look at instead of raising `audit.write_failed` every ten minutes for two weeks. */
+export const MAX_RECONCILE_ROUNDS = 5;
 
 let queue: Queue<AuditEntry> | null = null;
 let worker: Worker<AuditEntry> | null = null;
@@ -67,6 +69,8 @@ export const reconcileFailedAudit = async (limit = 1000): Promise<{ retried: num
   const failed = await auditQueue().getFailed(0, limit - 1);
   let retried = 0;
   for (const job of failed) {
+    // `attemptsStarted` keeps counting through `resetAttemptsMade`: one round = the job's attempts.
+    if (job.attemptsStarted >= AUDIT_JOB_OPTIONS.attempts * (MAX_RECONCILE_ROUNDS + 1)) continue;
     try {
       await job.retry('failed', { resetAttemptsMade: true });
       retried += 1;
