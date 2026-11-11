@@ -1,3 +1,4 @@
+import { isOwnHost } from '../../src/middleware/security.middleware';
 import request from 'supertest';
 import app from '../../src/app';
 import redis from '../../src/config/redis';
@@ -177,6 +178,12 @@ describe('the hand-over', () => {
 describe('a clinic address is only accepted from its own host (C2-09)', () => {
   const ROUTES = ['/api/v1/auth/refresh', '/api/v1/auth/logout'];
 
+  // The describe above deleted the second clinic; this one needs its address live again to tell "another live clinic" from "an unknown origin".
+  beforeAll(async () => {
+    await prisma.organization.update({ where: { id: otherOrgId }, data: { status: 'active' } });
+    await invalidateHosts();
+  });
+
   it.each(ROUTES)('%s refuses another clinic address as the origin (403) and a refresh does not spend the cookie', async (route) => {
     const login = await request(app).post('/api/v1/auth/login').set('Origin', 'http://localhost:5173').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
     const cookie = sessionCookieOf(login);
@@ -186,6 +193,16 @@ describe('a clinic address is only accepted from its own host (C2-09)', () => {
     // Its own origin and the configured one still work, and the session was not touched.
     const own = await request(app).post('/api/v1/auth/refresh').set({ ...sameSite(), Origin: origin('smile-dental'), Host: 'smile-dental.localhost:5173', Cookie: cookie });
     expect(own.status).toBe(200);
+  });
+
+  it('the own-origin check compares the host and port, never the scheme (a wrong TRUST_PROXY hop count must not sign everyone out)', () => {
+    const asked = (host: string) => ({ host }) as never;
+    expect(isOwnHost(asked('bright.localhost:5173'), 'https://bright.localhost:5173')).toBe(true);
+    expect(isOwnHost(asked('bright.localhost:5173'), 'http://bright.localhost:5173')).toBe(true);
+    expect(isOwnHost(asked('BRIGHT.localhost:5173'), 'http://bright.localhost:5173')).toBe(true);
+    expect(isOwnHost(asked('bright.localhost:5173'), 'http://other.localhost:5173')).toBe(false);
+    expect(isOwnHost(asked('bright.localhost:5173'), 'http://bright.localhost:5999')).toBe(false);
+    expect(isOwnHost(asked('bright.localhost:5173'), 'not a url')).toBe(false);
   });
 
   it('logout of every device is refused from a foreign address and ends nothing', async () => {

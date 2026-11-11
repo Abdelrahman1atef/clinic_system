@@ -58,8 +58,17 @@ export const requireSameSiteRequest = (req: Request, res: Response, next: NextFu
   void isAllowedOrigin(candidate).then((ok) => (ok ? next() : errorResponse(res, 403, 'errors.cross_site_request')), next);
 };
 
-/** The origin this request was addressed to (scheme and host as the proxy forwarded them - `TRUST_PROXY` hops only). */
-const ownOriginOf = (req: Request): string | null => originOf(`${req.protocol}://${req.host}`);
+/**
+ * True when the origin names the host (and port) this request was addressed to, as the proxy forwarded it - `TRUST_PROXY` hops only. The SCHEME is not
+ * compared: behind TLS termination Express sees http unless TRUST_PROXY covers every hop, and a wrong hop count must not sign every clinic user out.
+ */
+export const isOwnHost = (req: Request, origin: string): boolean => {
+  try {
+    return new URL(origin).host.toLowerCase() === String(req.host ?? '').toLowerCase();
+  } catch {
+    return false;
+  }
+};
 
 /**
  * C2-09: `requireSameSiteRequest` plus, for a clinic address (a subdomain or custom domain - not the configured `CLIENT_URL` / `CORS_ORIGINS`), the
@@ -70,7 +79,7 @@ export const requireOwnOrigin = (req: Request, res: Response, next: NextFunction
   requireSameSiteRequest(req, res, (err?: unknown) => {
     if (err) return next(err);
     const candidate = originOf(req.get('origin') || req.get('referer') || '');
-    if (candidate && (allowedOrigins().includes(candidate) || candidate === ownOriginOf(req))) return next();
+    if (candidate && (allowedOrigins().includes(candidate) || isOwnHost(req, candidate))) return next();
     return errorResponse(res, 403, 'errors.cross_site_request');
   });
 
