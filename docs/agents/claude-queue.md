@@ -20,6 +20,9 @@ Thursday 18:00 through to Sunday 08:45).
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
 | 4 | Owner feedback implementation plan, 2026-11-12 | **Plan complete locally; Git write blocked** | Reviewed code/spec and wrote `clinic-feedback-plan-2026-11-12.md`; owner chose zero invoices and both settings groups behind a button | Fetch latest source, recheck conflicts, commit/push planning docs; implementation remains a separate next step, with the plan's explicit product decisions |
+| 6 | Refund / return / discount after payment (owner 2026-11-12, 23:23) | **Open — needs spec decision (Lane 3, H4)** | Notes read; the 2026-11-12 plan covers only the return-request visibility (stage 1B) | Spec amendment for the rule below, then build; owner's call on the rule |
+| 7 | Provider not working in the visit's branch (owner 2026-11-13, 21:15) | **Open — Lane 2 or 3, check §6 rule 35** | Notes read, not yet reproduced | Reproduce, then hide or warn; see entry |
+| 8 | Dental services and categories "not activated" (owner 2026-11-12, 23:02) | **Open — needs the owner's material** | The 2026-11-05 catalogue task was discarded on 2026-11-09 (no report or screenshots exist); nothing is built | Owner supplies the real list and says which branch or clinic it should reach |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 
 ## Open tasks (details)
@@ -65,6 +68,19 @@ Thursday 18:00 through to Sunday 08:45).
 - **Where it stopped:** local `master` at `07120e63`; planning file and this queue entry are uncommitted. Local remote-ref conflict check found only `origin/ali/clinic-group-scheduling`, changing its own README; cannot establish freshness until fetch succeeds.
 - **Next steps for Claude:** preserve/read the plan, restore ordinary writable Git access, fetch latest master and repeat conflict check, then save the plan on its own docs branch and commit/push this handoff per AGENTS §0a. Treat the plan as a plan, not completed implementation. Before application work, write Spec Kit docs and spec amendments, resolve the plan's explicit timing/chat decisions, and execute red-to-green gates. Do not ask the owner to repeat the access authorization already given.
 - **Commands it could not run:** `git fetch origin` failed as above. Branch creation, `git add`, `git commit`, merge and push were not attempted because the session marks `.git` read-only; required follow-up includes the isolated `docs(agents): queue clinic feedback plan for Claude` commit and push. No production/secret command was needed.
+
+### [ ] 2026-11-13 - Owner notes added after the 2026-11-12 plan (items 6, 7, 8 above)
+- **Asked by the owner (verbatim):**
+  > لازم يكون فيه الية افضل للاسترداد او المرتجع او الخصم بعد ان يتم الدفع من قبل المريض فالوضع القائم يعطي سنريوهات مختلفة عن التصور المخطط له!! عند عمل الاسترداد يتم رجوع الرصيد في حساب المريض لكن يظل دين عليه في نفس فاتورة الخدمة نفسها. - وعند عمل اشعار مرتجع من قبل الموظف لا يظهر اي شيئ للمسؤل عن موافقة الاسترداد المالي
+  > فتحت زيارة لمريض (في فرع معين) عن طريق الاستقبال وحولتها علي طبيب ثاني في العيادة لكن هناك ملاحظة لا يجب ظهور اسم مقدم الخدمة عند فتح الزيارة اذا لم يكن مقدم الخدمة ليس له صلاحية العمل في ذلك الفرع حتي لا يحدث لخبطة او نعطي تنبيه للاستقبال بذلك
+  > الخدمات والتصنيفات ال كنت رفعتها في برانش عن طريق الكودوكس مش اتفعلت
+- **Lane / why blocked:** item 6 Lane 3 H4 (money rule). Item 7 touches branch access (§6 rule 35, feature 047). Item 8 has no source material.
+- **What was done:** compared the notes with `clinic-feedback-plan-2026-11-12.md`. The plan covers only "the return notice shows nowhere" (stage 1B). Nothing else here is in it. No code changed.
+- **Next steps for Claude:**
+  - **6:** reproduce on a paid invoice: refund -> the patient's balance returns but the same invoice shows a debt again. Decide the rule with the owner: after a paid invoice, a return, refund or discount should reduce what the invoice owes (credit note path), not leave a new debt. Write the spec amendment (§12 rules 33/44) before code. The "nothing shows for the approver" half is plan stage 1B; build it first.
+  - **7:** reproduce: reception opens a visit and picks a provider with no `user_branches` row for that branch. Expected: the picker lists only providers who work in the visit's branch (`branch.service` worksIn / `branchMemberIds`), or reception sees a warning. Ask the owner which (hide or warn); default recommendation: hide, and show a warning when the booked provider no longer works there.
+  - **8:** the 2026-11-05 catalogue task was discarded (see claude-queue-done); the branch the owner remembers does not exist (`ali/dental-service-catalogue` held only a queue note). Ask the owner for the services and categories list; do not invent one.
+- **Commands it could not run:** none run (planning only).
 
 ## Entry template (for new tasks; not a task)
 
