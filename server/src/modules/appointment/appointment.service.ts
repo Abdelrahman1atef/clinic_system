@@ -15,7 +15,7 @@ import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
 import * as onboardingService from '../onboarding/onboarding.service';
 import { detailsIncomplete, invalidatePatient } from '../patient/patient.service';
-import { branchInScope, worksIn } from '../branch/branch.service';
+import { branchInScope, providerWorksIn, worksIn } from '../branch/branch.service';
 import {
   APPOINTMENT_CREATE_FIELDS, APPOINTMENT_UPDATE_FIELDS, AUDIT_ADMITTED_PAID, AUDIT_WALK_IN, AUDIT_WALK_IN_CHECKIN, BLOCKING_STATUSES, CACHE_TTL_SECONDS, CANCELLED_FOR_RESCHEDULE, DEFAULT_DURATION,
   LAST_MINUTE_OF_DAY, NEXT_AVAILABLE_DAYS, NO_SHOW_FLAG_THRESHOLD, PUT_STATUSES, REBOOKABLE_STATUSES, TRANSITIONS, WALK_IN_DEFAULT_TYPE,
@@ -146,6 +146,8 @@ const loadContext = async (input: { branch_id: string; patient_id: string; provi
   const provider = await repo.findProvider(input.provider_id, organization_id);
   if (!provider || !provider.is_provider) throw validationError([{ field: 'provider_id', key: 'errors.provider_not_found' }]);
   if (provider.status !== 'active') throw validationError([{ field: 'provider_id', key: 'errors.provider_inactive' }]);
+  // 2026-11-13 (owner): a booking names only a provider who works in its branch, so reception never picks a doctor the branch cannot use.
+  if (!(await providerWorksIn(provider.id, organization_id, branch.id))) throw validationError([{ field: 'provider_id', key: 'errors.provider_not_in_branch' }]);
 
   let room: BookingContext['room'] = null;
   if (input.room_id) {

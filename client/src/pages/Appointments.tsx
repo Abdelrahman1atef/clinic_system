@@ -131,7 +131,7 @@ export default function Appointments() {
 
   useEffect(() => {
     if (!user?.branch_id) return;
-    Promise.all([providersApi.list(), branchesApi.listRooms(user.branch_id), branchesApi.listWorkingHours(user.branch_id)])
+    Promise.all([providersApi.list(user.branch_id), branchesApi.listRooms(user.branch_id), branchesApi.listWorkingHours(user.branch_id)])
       .then(([p, r, h]) => {
         setProviders(p);
         setRooms(r);

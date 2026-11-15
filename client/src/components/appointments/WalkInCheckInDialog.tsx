@@ -76,7 +76,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     setCollect(true);
     setProvidersLoaded(false);
     providersApi
-      .list()
+      .list(user?.branch_id)
       .then((rows) => {
         setProviders(rows);
         // Reception notes N1 (2026-10-19): with several doctors the first one was picked silently and a patient went to the
@@ -89,7 +89,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
         setProviders([]);
         setError(isApiError(err) ? err.message : t('errors.unexpected'));
       });
-  }, [open, t, presetProvider]);
+  }, [open, t, presetProvider, user?.branch_id]);
 
   // 037: the fee of the visit category for this patient and doctor today (§12 rule 14) — `null` until both are known.
   useEffect(() => {

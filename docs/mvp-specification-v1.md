@@ -1321,6 +1321,10 @@ Accountant    → Billing (full), Reports (financial), Patients (read)
       write, an invoice, payment, refund or credit note, a plan write, a bulk reschedule — answer 404 ("not one of
       yours"); what they create (a booking, a walk-in, a visit, a plan) is in the active branch; a manual or plan
       invoice is filed in the patient's branch when they work there, else in the active branch.
+    - **A provider works in a branch** when it is their default, one of their assigned branches, or a role of theirs holds
+      `branches:access_all` (owner note 2026-11-13). `GET /providers?branch_id=` lists exactly those; a booking, a walk-in or a
+      visit reassignment (`PUT /encounters/:id { provider_id }`) naming a provider who does not work in the branch answers 400
+      on `provider_id` (`errors.provider_not_in_branch`); the booking, walk-in and calendar pickers ask for the active branch.
     - The **patient file stays clinic-wide**: the patient list and search (no home-branch filter), the patient hub,
       summary and timeline, the patient's appointments, visits, documents, invoices, payments and messages, and any
       single record read by id — every branch.
