@@ -19,6 +19,7 @@ Thursday 18:00 through to Sunday 08:45).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
+| 4 | Owner feedback implementation plan, 2026-11-12 | **Plan complete locally; Git write blocked** | Reviewed code/spec and wrote `clinic-feedback-plan-2026-11-12.md`; owner chose zero invoices and both settings groups behind a button | Fetch latest source, recheck conflicts, commit/push planning docs; implementation remains a separate next step, with the plan's explicit product decisions |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 
 ## Open tasks (details)
@@ -46,6 +47,24 @@ Thursday 18:00 through to Sunday 08:45).
   - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
     fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
 - **Commands it could not run:** none yet.
+
+### [ ] 2026-11-12 - Save the owner's clinic feedback plan after Git access is restored
+- **Asked by the owner (verbatim):**
+  > make plan fore this , i am the project manger and owner i give u the full access , this the note need to see and make plan for it to implement it in system
+  > 2- اذا تم عمل بحث بالوسوم لا يتم ظهور المريض عند البحث
+  > البحث برقم الهاتف يجب ان يكون متاح حتي لو بدون مفتاح الدولة او المنطقة
+  > البحث في قائمة الجنس يجب ان يكون ذكر او انثي فقط يبج ازالة اخري
+  > 3- ماليا حتي لو تم تسجيل الطبيب للمتابعة الاولي او الثانية او عدد غير محدد من لمتابعات لازم يتسجل بتحط
+  > بتحصيل مالي حتي لو كقيمة 0 جنية
+  > عمل شات بين الموظفين يمكنهم التواصل مع بعضهم لكن فتح الصلاحيات بيد المالك
+  > عملت اشعار  مرتجع لك مفيش مكان ظهر فيه او مش عارف فين بيظهر عشان نوافق عليه
+  > يجب ان يكون اول شيئ يظهر للطبيب هي قائمة الانتظار
+  > ويمكن جعل اعدادات العيادة التي تظهر للمالك تظهر بواسطة الضغط علي زر
+- **Lane / why blocked:** implementation is Lane 3 (H1/H2/H3/H4/H6); this turn was planning only and the owner explicitly authorized the work. The blocker is Git filesystem access, not a missing repeat authorization. `git fetch origin` failed with `error: cannot open '.git/FETCH_HEAD': Permission denied`.
+- **What was done:** reviewed applicable specs, constitution, rules, code map, queue/current plan, patient search/phone/tag logic, billing/no-charge/returns, notification recipients and dashboard/navigation. Wrote `docs/agents/clinic-feedback-plan-2026-11-12.md`. Owner selected **فاتورة صفرية (Recommended)** (no cash payment) and **الاثنان معًا** (both onboarding cards and administration links behind a button). No application source or data changed; no tests run for the planning-only task.
+- **Where it stopped:** local `master` at `07120e63`; planning file and this queue entry are uncommitted. Local remote-ref conflict check found only `origin/ali/clinic-group-scheduling`, changing its own README; cannot establish freshness until fetch succeeds.
+- **Next steps for Claude:** preserve/read the plan, restore ordinary writable Git access, fetch latest master and repeat conflict check, then save the plan on its own docs branch and commit/push this handoff per AGENTS §0a. Treat the plan as a plan, not completed implementation. Before application work, write Spec Kit docs and spec amendments, resolve the plan's explicit timing/chat decisions, and execute red-to-green gates. Do not ask the owner to repeat the access authorization already given.
+- **Commands it could not run:** `git fetch origin` failed as above. Branch creation, `git add`, `git commit`, merge and push were not attempted because the session marks `.git` read-only; required follow-up includes the isolated `docs(agents): queue clinic feedback plan for Claude` commit and push. No production/secret command was needed.
 
 ## Entry template (for new tasks; not a task)
 
