@@ -7,6 +7,7 @@ import * as branchRepository from './branch.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
+import { copyPriceListToNewBranch } from '../service/service.service';
 
 /** 028 (`org.multibranch`): without the module an organisation keeps one active branch. */
 const assertSecondBranchAllowed = async (organization_id: string) => {
@@ -25,13 +26,16 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
   if (isFirst) data.is_main = true;
   // 028 (P36): an active branch counts against the plan.
   const needs = [{ kind: 'branches' as const, add: data.status === 'inactive' ? 0 : 1 }];
-  return limitService.guard(organization_id, needs, async () => {
+  const created = await limitService.guard(organization_id, needs, async () => {
     if (data.is_main && !isFirst) {
       const created = await branchRepository.create({ ...data, is_main: false });
       return branchRepository.promoteToMain(organization_id, created.id, {});
     }
     return branchRepository.create(data);
   });
+  // Owner note 2026-11-12: a branch made after the first starts with the clinic's price list (the oldest branch's that has one), not an empty one.
+  if (!isFirst) await copyPriceListToNewBranch(created.id, organization_id);
+  return created;
 };
 
 /** 047 (MVP v1.45 §6 rule 35): a member limited to their branches lists those (every branch picker follows). */

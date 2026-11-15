@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as serviceService from './service.service';
+import * as copyService from './service.copy';
+import { clientIp, userAgent } from '../../shared/request-meta';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 
@@ -20,3 +22,12 @@ export const updateService = async (req: Request, res: Response) =>
 
 export const deleteService = async (req: Request, res: Response) =>
   successResponse(res, await serviceService.deactivateService(req.params.id as string, currentUser(req).organization_id), 'messages.service_deactivated');
+
+export const copyFromBranch = async (req: Request, res: Response) => {
+  const user = currentUser(req);
+  return createdResponse(
+    res,
+    await copyService.copyFromBranch(String(req.body.from_branch_id), { id: user.id, organization_id: user.organization_id, branch_id: user.branch_id }, { ip_address: clientIp(req), user_agent: userAgent(req) }),
+    'messages.service_saved'
+  );
+};

@@ -50,3 +50,15 @@ export const findBranchIdsOf = async (organization_id: string): Promise<string[]
   (await prisma.branch.findMany({ where: { organization_id }, select: { id: true } })).map((b) => b.id);
 
 export const categoryInOrganization = (id: string, organization_id: string) => prisma.serviceCategory.findFirst({ where: { id, organization_id }, select: { id: true } });
+
+/** The services of one branch with every field a copy carries (never the code: it is unique per organisation). */
+export const findCopyableOfBranch = (branch_id: string) =>
+  prisma.service.findMany({
+    where: { branch_id },
+    select: { name: true, name_ar: true, description: true, specialty: true, duration: true, default_price: true, status: true, line_kind: true, vat_exempt: true, dental_kind: true, category_id: true },
+    orderBy: { name: 'asc' },
+  });
+
+/** The oldest other branch of the organisation that has a price list — where a new branch's copy comes from. */
+export const findPriceListSource = (organization_id: string, excludeBranchId: string) =>
+  prisma.branch.findFirst({ where: { organization_id, id: { not: excludeBranchId }, services: { some: {} } }, orderBy: { created_at: 'asc' }, select: { id: true } });

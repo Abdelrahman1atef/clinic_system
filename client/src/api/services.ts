@@ -63,3 +63,6 @@ export const createCategory = async (input: ServiceCategoryInput): Promise<Servi
 
 export const updateCategory = async (id: string, input: ServiceCategoryInput): Promise<ServiceCategory> =>
   (await api.put<ServiceCategory>(`/service-categories/${id}`, input)).data;
+
+/** Services Write: fills the active branch's price list from another branch (insert-only by name); answers how many were added. */
+export const copyFromBranch = async (from_branch_id: string): Promise<{ added: number }> => (await api.post<{ added: number }>('/services/copy-from-branch', { from_branch_id })).data;
