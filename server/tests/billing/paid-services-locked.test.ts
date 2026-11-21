@@ -353,6 +353,32 @@ describe('billing: a billed service is locked, and a return request is the way o
       expect((await post(ctx.doctor.token, `planned-procedures/${other.itemId}/complete`, { procedure_id: free.procedureId })).status).toBe(200);
     });
 
+    it('paginates return requests after restricting the queue to the approver’s branches (065)', async () => {
+      const north = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'Other queue branch', code: 'NQ-065' } });
+      const clerk = await createUserWithRoles(app, ctx, ['receptionist']);
+      const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'Queue approver', slug: 'queue_approver' } });
+      const permission = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'invoices', action: 'update' } } });
+      await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: permission.id, scope: 'all' } });
+      await prisma.userRole.create({ data: { user_id: clerk.userId, role_id: role.id } });
+      const main = await billed();
+      const visible = await requestReturn(ctx.receptionist.token, main.procedureId);
+      expect(visible.status).toBe(201);
+      const other = await billed();
+      const hidden = await requestReturn(ctx.receptionist.token, other.procedureId);
+      expect(hidden.status).toBe(201);
+      await prisma.invoice.update({ where: { id: other.invoiceId }, data: { branch_id: north.id } });
+      await prisma.procedureReturnRequest.update({ where: { id: hidden.body.data.id }, data: { created_at: new Date('2099-01-01') } });
+      const queue = await get(clerk.token, 'return-requests?take=1');
+      expect(queue.status).toBe(200);
+      expect(queue.body.data).toEqual([expect.objectContaining({ id: visible.body.data.id })]);
+      const counted = await get(clerk.token, 'return-requests?take=1&with_total=true');
+      expect(counted.status).toBe(200);
+      expect(counted.body.data).toMatchObject({ total: expect.any(Number), items: [expect.objectContaining({ id: visible.body.data.id })] });
+      expect(counted.body.data.total).toBe(await prisma.procedureReturnRequest.count({
+        where: { organization_id: ctx.organizationId, status: 'requested', invoice: { branch_id: ctx.branchId } },
+      }));
+    });
+
     it('the bell goes to the approvers who work in the branch of the invoice (and those with access to every branch), not to one limited to another', async () => {
       const north = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'North', code: 'NRT-PSL' } });
       const role = await prisma.role.create({ data: { organization_id: ctx.organizationId, name: 'North clerk', slug: 'north_clerk' } });

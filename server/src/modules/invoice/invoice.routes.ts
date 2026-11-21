@@ -6,7 +6,7 @@ import {
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
-  validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateStatement, validateListReturns, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
+  validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateStatement, validateListReturns, validateReturnQueue, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
@@ -122,7 +122,7 @@ procedureReturnRoutes.post('/', requirePermission('invoices', 'request_return'),
  */
 export const returnRequestRoutes = Router({ caseSensitive: true });
 returnRequestRoutes.use(authenticate);
-returnRequestRoutes.get('/', requirePermission('invoices', 'update'), validateListReturns, validate422, listReturns);
+returnRequestRoutes.get('/', requirePermission('invoices', 'update'), validateReturnQueue, validate422, listReturns);
 returnRequestRoutes.get('/mine', requirePermission('invoices', 'request_return'), validateListReturns, validate422, listMyReturns);
 returnRequestRoutes.post('/:id/approve', requirePermission('invoices', 'update'), validateApproveReturn, validate422, approveReturn);
 returnRequestRoutes.post('/:id/decline', requirePermission('invoices', 'update'), validateDeclineReturn, validate422, declineReturn);

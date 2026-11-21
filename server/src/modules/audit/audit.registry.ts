@@ -247,6 +247,7 @@ export const ENTITY_TYPES = [
     // 063 (MVP v1.63 §12 rule 43): clinic e-invoicing settings, onboarding, switch and XML downloads (self-audited, never a secret).
     'einvoice',
     'message', 'communication_settings', 'marketing_consent', 'notification',
+    'staff_chat',
     // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
     // clinical-exchange services; on-screen report reads are not recorded.
     'report',

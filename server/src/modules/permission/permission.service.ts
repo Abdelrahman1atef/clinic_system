@@ -55,6 +55,11 @@ const loadGrants = async (userId: string) => {
     const current = best.get(key);
     if (!current || SCOPE_RANK[g.scope] > SCOPE_RANK[current.scope]) best.set(key, { resource: g.resource, action: g.action, scope: g.scope });
   }
+  if (found.staffChatEnabled) {
+    for (const action of ['read', 'send']) {
+      best.set(permissionKey('staff_chat', action), { resource: 'staff_chat', action, scope: 'all' });
+    }
+  }
   return { organizationId: found.organization_id, all: [...best.values()] };
 };
 

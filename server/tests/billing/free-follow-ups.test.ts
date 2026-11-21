@@ -113,6 +113,25 @@ describe('billing: free follow-ups in the window (052)', () => {
     expect(res.body.message).toBe(msg('invoice.no_consultation_fee'));
   });
 
+  it('records a free follow-up on a zero invoice without a payment (065)', async () => {
+    const patientId = await newPatient();
+    await pastVisit(patientId, 6, 'new_consultation');
+    const apt = await createAppointment(ctx, { status: 'checked_in', patientId, startTime: nextStart() });
+    await prisma.appointment.update({ where: { id: apt.id }, data: { visit_category: 'follow_up' } });
+    const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Review' });
+    const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
+    expect(done.status).toBe(200);
+    expect(done.body.data.invoice_id).toEqual(expect.any(String));
+    const id = done.body.data.invoice_id as string;
+    const shown = await request(app).get(`/api/v1/invoices/${id}`).set(bearer(ctx.accountant.token));
+    expect(shown.body.data).toMatchObject({ status: 'draft', total: '0.00', items: [{ line_kind: 'consultation', description: 'Follow-up consultation', unit_price: '0.00' }] });
+    const issued = await post(ctx.accountant.token, `invoices/${id}/issue`);
+    expect(issued.status).toBe(200);
+    expect(issued.body.data).toMatchObject({ status: 'paid', total: '0.00', patient_balance: '0.00' });
+    expect(await prisma.payment.count({ where: { invoice_id: id } })).toBe(0);
+    expect(await prisma.invoice.count({ where: { encounter_id: visit.id } })).toBe(1);
+  });
+
   it('treatment sessions (a service done) never use the allowance: the next visit is still a free follow-up', async () => {
     const patientId = await newPatient();
     await pastVisit(patientId, 9, 'new_consultation', true);

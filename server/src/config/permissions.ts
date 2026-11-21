@@ -45,6 +45,10 @@ const row = (resource: string, action: string, ...cells: Cell[]): MatrixRow => (
 
 // Columns:                                        owner  admin  doctor      assistant  reception  accountant
 export const PERMISSION_MATRIX: readonly MatrixRow[] = [
+  // 065 (MVP §20): the two conversation grants come from the clinic and member settings, never from a role.
+  row('staff_chat', 'read',                        false, false, false,      false,     false,     false),
+  row('staff_chat', 'send',                        false, false, false,      false,     false,     false),
+  row('staff_chat', 'manage',                      true,  false, false,      false,     false,     false),
   row('organization', 'read',                     true,  true,  false,      false,     false,     false),
   row('organization', 'write',                    true,  false, false,      false,     false,     false),
   row('branches', 'read',                         true,  true,  true,       true,      true,      true),
@@ -242,7 +246,7 @@ export const findCatalogueEntry = (resource: string, action: string) =>
  * found on another role (made before this rule) is ignored when permissions are resolved. 034 (v1.30): Clinic data
  * (whole-clinic export, deletion confirmation — §25 L2, L6).
  */
-export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access', 'tenant_data'];
+export const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access', 'tenant_data', 'staff_chat'];
 export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RESOURCES.includes(resource);
 
 /**
@@ -259,6 +263,7 @@ export const isOwnerOnlyGrant = (resource: string, action: string): boolean => i
 export const isReservedGrant = (resource: string, action: string): boolean => isOwnerOnlyGrant(resource, action) || SYSTEM_ROLE_ONLY_PAIRS.includes(`${resource}:${action}`);
 /** Whether a role (by slug) may hold the grant when permissions are resolved. */
 export const roleMayHold = (roleSlug: string, resource: string, action: string): boolean => {
+  if (resource === 'staff_chat' && action !== 'manage') return false;
   if (isOwnerOnlyGrant(resource, action)) return roleSlug === 'owner';
   if (SYSTEM_ROLE_ONLY_PAIRS.includes(`${resource}:${action}`)) return roleSlug === 'owner' || roleSlug === 'admin';
   return true;

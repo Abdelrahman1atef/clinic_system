@@ -194,22 +194,24 @@ export interface ListQuery {
   procedure_id?: string;
   skip?: number;
   take?: number;
+  with_total?: boolean;
 }
 
-/**
- * `GET /return-requests`: a holder of Invoices Update sees the queue of the branches they work in (by default what waits, oldest last); anyone else with Invoices Request
- * return sees their own requests.
- */
+/** 065: the approver’s branches scope the query before pagination and counting. */
 export const list = async (q: ListQuery, actor: Actor, can: { approve: boolean }) => {
-  const rows = await rrepo.findRequests({
+  const branches = branchService.allowedBranchIds();
+  const filters = {
     organization_id: actor.organization_id,
     status: q.status ?? (can.approve ? 'requested' : undefined),
     procedure_id: q.procedure_id,
     ...(can.approve ? {} : { requested_by: actor.id }),
+    branch_ids: branches ? [...branches] : undefined,
     skip: q.skip ?? 0,
     take: Math.min(q.take ?? 50, 200),
-  });
-  return rows.filter((r) => branchService.worksIn(r.invoice.branch_id)).map(present);
+  };
+  if (!q.with_total) return (await rrepo.findRequests(filters)).map(present);
+  const result = await rrepo.findRequestsWithTotal(filters);
+  return { items: result.items.map(present), total: result.total };
 };
 
 /** The open request of each of these procedures, for a visit's service rows (the visit billing answer). */

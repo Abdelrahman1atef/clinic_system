@@ -86,6 +86,15 @@ const readsPracticeReports = (slug: SystemRoleSlug) => ['owner', 'admin', 'docto
 const readsOutstandingReport = (slug: SystemRoleSlug) => ['owner', 'admin', 'accountant'].includes(slug);
 
 const ROUTES: GuardedRoute[] = [
+  { method: 'get', path: () => '/api/v1/staff-chat/settings', permission: 'staff_chat:manage' },
+  { method: 'put', path: () => '/api/v1/staff-chat/settings', permission: 'staff_chat:manage', body: () => ({ enabled: false }) },
+  { method: 'put', path: (c) => `/api/v1/staff-chat/members/${c.userId}`, permission: 'staff_chat:manage', body: () => ({ enabled: false }) },
+  { method: 'get', path: () => '/api/v1/staff-chat/contacts', permission: 'staff_chat:read' },
+  { method: 'get', path: () => '/api/v1/staff-chat/conversations', permission: 'staff_chat:read' },
+  { method: 'post', path: () => '/api/v1/staff-chat/conversations', permission: 'staff_chat:send' },
+  { method: 'get', path: (c) => `/api/v1/staff-chat/conversations/${c.userId}/messages`, permission: 'staff_chat:read' },
+  { method: 'post', path: (c) => `/api/v1/staff-chat/conversations/${c.userId}/messages`, permission: 'staff_chat:send' },
+  { method: 'put', path: (c) => `/api/v1/staff-chat/conversations/${c.userId}/read`, permission: 'staff_chat:read' },
   { method: 'get', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:read' },
   { method: 'put', path: (c) => `/api/v1/organizations/${c.organizationId}`, permission: 'organization:write', body: () => ({ phone: '+966500000009' }) },
   // 027: `POST /organizations` is gone — creating a clinic is a platform action (tests/modules/organization.test.ts).
@@ -912,7 +921,11 @@ describe('spec §20 permission matrix', () => {
   });
 
   it('transcribes §20 faithfully (spot checks on every column)', () => {
-    expect(grants('owner').size).toBe(PERMISSION_CATALOGUE.length);
+    const roleGrants = PERMISSION_CATALOGUE.filter((permission) => permission.resource !== 'staff_chat' || permission.action === 'manage');
+    expect(grants('owner').size).toBe(roleGrants.length);
+    expect(grants('owner').has('staff_chat:manage')).toBe(true);
+    expect(grants('owner').has('staff_chat:read')).toBe(false);
+    expect(grants('owner').has('staff_chat:send')).toBe(false);
     expect(grants('admin').has('organization:write')).toBe(false);
     // Admin lacks `organization:write`, since 028 `support_access:read|manage`, since 032 `subscription:read|manage` (Owner
     // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
@@ -920,7 +933,8 @@ describe('spec §20 permission matrix', () => {
     // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
     // v1.63.14: nor `visit_documents:confirm` (Owner only - confirming the wording of a medical report).
     // v1.63.13: nor `cash_counts:record` / `void` (the Owner and the Accountant count, only the Owner voids; Admin reads and reviews).
-    expect(grants('admin').size).toBe(PERMISSION_CATALOGUE.length - 14);
+    expect(grants('admin').size).toBe(roleGrants.length - 15);
+    expect(grants('admin').has('staff_chat:manage')).toBe(false);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
     expect(grants('admin').has('tenant_data:export')).toBe(false);

@@ -54,7 +54,7 @@ const emptyRole = { name: '', slug: '', description: '', copy_from_role_id: '' }
  * Live walk 2026-10-20 (MVP v1.29 §6 rule 26; mirror of the server's `OWNER_ONLY_RESOURCES`): these grants belong to the
  * Owner role only — another role's table does not offer them (the API refuses them anyway).
  */
-const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access', 'tenant_data'];
+const OWNER_ONLY_RESOURCES: readonly string[] = ['subscription', 'support_access', 'tenant_data', 'staff_chat'];
 
 /**
  * Roles & permissions (spec §6, §20). One role at a time: a resource × action matrix of toggles,

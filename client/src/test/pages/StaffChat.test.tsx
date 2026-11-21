@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import StaffChat from '../../pages/StaffChat';
+import AdminStaffChat from '../../pages/AdminStaffChat';
+import * as api from '../../api/staffChat';
+import { adminUser, makeApiError } from '../mocks/api';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/staffChat', () => ({
+  contacts: vi.fn(), conversations: vi.fn(), open: vi.fn(), messages: vi.fn(), send: vi.fn(), markRead: vi.fn(),
+  settings: vi.fn(), setClinic: vi.fn(), setMember: vi.fn(),
+}));
+
+const colleague = { id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: 'دينا', last_name_ar: 'الطبيبة' };
+const message = { id: 'm1', sender_id: 'u2', body: 'Hello from another branch', created_at: '2026-11-21T12:00:00Z' };
+
+describe('staff chat', () => {
+  beforeEach(async () => {
+    vi.resetAllMocks();
+    await switchLanguage('en');
+    vi.mocked(api.contacts).mockResolvedValue([colleague]);
+    vi.mocked(api.conversations).mockResolvedValue([{ ...colleague, id: 'chat1', peer_id: colleague.id, unread: 1 }]);
+    vi.mocked(api.messages).mockResolvedValue({ items: [message], next_cursor: null });
+  });
+
+  it('opens an unread conversation, marks the latest message read and retries the same send', async () => {
+    const user = userEvent.setup();
+    const outgoing = { ...message, id: 'm2', sender_id: adminUser.id, body: 'I can help' };
+    vi.mocked(api.send).mockRejectedValueOnce(new Error('Connection interrupted')).mockResolvedValueOnce(outgoing);
+    renderPage(<StaffChat />, { route: '/staff-chat', path: '/staff-chat' });
+    await user.click(await screen.findByRole('button', { name: 'Dina Doctor 1 unread' }));
+    expect(await screen.findByText(message.body)).toHaveAttribute('dir', 'auto');
+    await waitFor(() => expect(api.markRead).toHaveBeenCalledWith('chat1', message.id, expect.any(AbortSignal)));
+    const field = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(field, outgoing.body);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('alert');
+    expect(field).toHaveValue(outgoing.body);
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(field).toHaveValue(''));
+    expect(vi.mocked(api.send).mock.calls[1]).toEqual(vi.mocked(api.send).mock.calls[0]);
+  });
+
+  it('removes the conversation and the draft when access is revoked', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.send).mockRejectedValue(makeApiError(403, 'Forbidden'));
+    renderPage(<StaffChat />, { route: '/staff-chat?conversation=chat1', path: '/staff-chat' });
+    expect(await screen.findByText(message.body)).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Private draft');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('This conversation is unavailable.')).toBeVisible();
+    expect(screen.queryByText(message.body)).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
+  });
+
+  it('lets the Owner enable chat and grant access from Arabic settings', async () => {
+    await switchLanguage('ar');
+    vi.mocked(api.settings).mockResolvedValue({ enabled: false, members: [{ ...colleague, staff_chat_enabled: false }] });
+    vi.mocked(api.setClinic).mockResolvedValue({ enabled: true });
+    vi.mocked(api.setMember).mockResolvedValue({ id: colleague.id, enabled: true });
+    const user = userEvent.setup();
+    renderPage(<AdminStaffChat />);
+    await user.click(await screen.findByRole('button', { name: 'تفعيل المحادثات' }));
+    expect(await screen.findByText('محادثات الموظفين مفعّلة للعيادة.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'منح صلاحية المحادثة لـ دينا الطبيبة' }));
+    expect(await screen.findByRole('button', { name: 'إلغاء صلاحية المحادثة لـ دينا الطبيبة' })).toBeVisible();
+  });
+});

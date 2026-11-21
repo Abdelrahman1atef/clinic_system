@@ -11,6 +11,19 @@
     "back": "Back to Help"
   },
   "topics": {
+    "staff_chat": {
+      "title": "Use staff chat",
+      "summary": "Send a private message to an authorised colleague in any branch of your clinic.",
+      "steps": [
+        "The Owner opens Clinic settings and then Staff chat settings, enables chat for the clinic, and grants access to each participating colleague.",
+        "Open Staff chat and select a colleague. Write and send a message.",
+        "Open a staff notification to read the conversation. Opening the conversation marks its messages as read.",
+        "The Owner can revoke a colleague's access from Staff chat settings. The conversation history is retained."
+      ],
+      "related": [
+        "setup_users_roles"
+      ]
+    },
     "finish_setup": {
       "title": "Finish setting up your clinic",
       "summary": "Until the steps needed before work are done, the actions that need them are refused with a link to fix them: a doctor whose consultation fee is not set cannot be checked in while the clinic collects first, and no invoice is issued before the billing settings were saved once.",

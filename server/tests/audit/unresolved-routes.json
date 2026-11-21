@@ -1,4 +1,9 @@
 {
+  "POST /api/v1/staff-chat/conversations": "staff-chat service records conversation creation without message content",
+  "POST /api/v1/staff-chat/conversations/:id/messages": "staff-chat service records sends without message content",
+  "PUT /api/v1/staff-chat/conversations/:id/read": "staff-chat service records read markers without message content",
+  "PUT /api/v1/staff-chat/members/:id": "staff-chat service records access changes",
+  "PUT /api/v1/staff-chat/settings": "staff-chat service records clinic settings changes",
   "DELETE /api/v1/branches/:branchId/displays/:displayId": "recorded by the waiting-display service as `waiting_display`",
   "DELETE /api/v1/derm-lesions/:id/photos/:photoId": "recorded by the dermatology service as `derm_lesion_photo`",
   "DELETE /api/v1/domains/:id": "recorded by the tenant-domain service as `tenant_domain`",

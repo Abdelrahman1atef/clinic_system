@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Inbox, Undo2 } from 'lucide-react';
@@ -36,31 +36,49 @@ export default function ProcedureReturns() {
   const [status, setStatus] = useState<returnsApi.ReturnStatus>('requested');
   const [items, setItems] = useState<returnsApi.ReturnRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const loadVersion = useRef(0);
   const [approving, setApproving] = useState<returnsApi.ReturnRequest | null>(null);
   const [declining, setDeclining] = useState<returnsApi.ReturnRequest | null>(null);
 
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     try {
-      const rows = await returnsApi.queue({ status, take: 200 });
+      const { items: rows, total: count } = await returnsApi.queue({ status, take: 200 });
+      if (version !== loadVersion.current) return;
+      setTotal(count);
       // Waiting requests: the one asked first is decided first; the decided ones read newest first (the server's order).
       setItems(status === 'requested' ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at)) : rows);
       setError(null);
     } catch (err) {
+      if (version !== loadVersion.current) return;
+      setTotal(null);
+      setItems(null);
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }
   }, [status, t]);
 
   useEffect(() => {
     setItems(null);
+    setTotal(null);
+    setError(null);
     void load();
+    return () => { loadVersion.current += 1; };
   }, [load]);
 
   const day = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { dateStyle: 'medium' });
 
   return (
     <div>
-      <PageHeader title={t('procedureReturns.title')} icon={<Undo2 />} subtitle={t('procedureReturns.subtitle')} />
-      {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+      <PageHeader title={t('procedureReturns.title')} icon={<Undo2 />} subtitle={t('procedureReturns.subtitle')}
+        actions={status === 'requested' && total !== null ? <Badge variant="warning">{t('procedureReturns.pending_count', { count: total })}</Badge> : null}
+      />
+      {error && (
+        <Alert variant="error" className="mb-ds-4">
+          {error}
+          <Button variant="secondary" size="sm" className="ms-ds-2" onClick={() => void load()}>{t('procedureReturns.retry')}</Button>
+        </Alert>
+      )}
 
       <FilterBar>
         <FilterBarItem>

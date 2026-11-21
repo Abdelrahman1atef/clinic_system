@@ -72,6 +72,7 @@ import supportAccessRoutes from './modules/support-access/support-access.routes'
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
 import notificationRoutes from './modules/notification/notification.routes';
+import staffChatRoutes from './modules/staff-chat/staff-chat.routes';
 import segmentRoutes from './modules/segment/segment.routes';
 import { campaignRoutes, segmentCampaignRoutes } from './modules/campaign/campaign.routes';
 import webhookRoutes, { webhookRawBody } from './modules/webhook/webhook.routes';
@@ -312,6 +313,7 @@ app.use('/api/v1/communication/channels', channelRoutes);
 app.use('/api/v1/messages', messageRoutes);
 // 023 (MVP v1.18 §13 rule 23): the caller's stored notifications (self-service).
 app.use('/api/v1/notifications', notificationRoutes);
+app.use('/api/v1/staff-chat', staffChatRoutes);
 // 024 (MVP v1.19 §14 rule 12): a campaign's dry run and creation from a saved segment (before the segment router).
 app.use('/api/v1/segments/:id/send-message', segmentCampaignRoutes);
 // 024 (MVP v1.19 §14 *Segmentation Amendment*): segments — preview, known values, saved segments, export.

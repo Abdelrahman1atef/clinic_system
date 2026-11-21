@@ -95,6 +95,7 @@
     "this_screen": "هذه الشاشة"
   },
   "dashboard": {
+    "clinic_settings": "إعدادات العيادة",
     "welcome": {
       "quick_links": "صفحاتك",
       "nothing": "لا يفتح دورك أي صفحة بعد — اطلب الصلاحية من مسؤول النظام."
@@ -900,7 +901,36 @@
     },
     "campaign_chip": "الحملة: {{name}}"
   },
+  "staffChat": {
+    "title": "محادثات الموظفين",
+    "settings": "إعدادات محادثات الموظفين",
+    "error": "تعذّر تحميل محادثات الموظفين. حاول مرة أخرى.",
+    "retry": "إعادة المحاولة",
+    "clinicOn": "محادثات الموظفين مفعّلة للعيادة.",
+    "clinicOff": "محادثات الموظفين متوقفة للعيادة.",
+    "enableClinic": "تفعيل المحادثات",
+    "disableClinic": "إيقاف المحادثات",
+    "memberAccess": "صلاحية الموظفين",
+    "grant": "منح الصلاحية",
+    "revoke": "إلغاء الصلاحية",
+    "grantNamed": "منح صلاحية المحادثة لـ {{name}}",
+    "revokeNamed": "إلغاء صلاحية المحادثة لـ {{name}}",
+    "messages": "الرسائل",
+    "earlier": "عرض رسائل أقدم",
+    "message": "الرسالة",
+    "send": "إرسال",
+    "unavailable": "المحادثة غير متاحة.",
+    "contacts": "الزملاء",
+    "noContacts": "لا يوجد زملاء مفعّلون للمحادثة.",
+    "unread_other": "{{count}} غير مقروءة",
+    "unread_one": "رسالة غير مقروءة",
+    "unread_two": "رسالتان غير مقروءتين",
+    "unread_few": "{{count}} رسائل غير مقروءة",
+    "unread_many": "{{count}} رسالة غير مقروءة",
+    "unread_zero": "لا توجد رسائل غير مقروءة"
+  },
   "resources": {
+    "staff_chat": "محادثات الموظفين",
     "organization": "المنشأة",
     "branches": "الفروع",
     "users": "المستخدمون",
@@ -975,6 +1005,16 @@
     "confirm": "اعتماد صياغة المستندات"
   },
   "audit": {
+    "staff_chat": {
+      "Enabled staff chat": "تفعيل محادثات الموظفين",
+      "Disabled staff chat": "إيقاف محادثات الموظفين",
+      "Granted staff chat access": "منح صلاحية محادثات الموظفين",
+      "Revoked staff chat access": "سحب صلاحية محادثات الموظفين",
+      "Opened a staff conversation": "فتح محادثة موظفين",
+      "Read staff conversation messages": "قراءة رسائل محادثة الموظفين",
+      "Sent a staff message": "إرسال رسالة موظفين",
+      "Marked staff conversation messages as read": "تعليم رسائل المحادثة كمقروءة"
+    },
     "export_csv": "تنزيل CSV",
     "export_xlsx": "تنزيل Excel",
     "title": "سجل التدقيق",
@@ -1005,6 +1045,7 @@
       "print": "طباعة"
     },
     "entities": {
+      "staff_chat": "محادثات الموظفين",
       "support_session": "جلسة دعم",
       "support_access": "وصول الدعم",
       "organization": "المنشأة",
@@ -4802,6 +4843,7 @@
     "manual_invoice_hint": "فاتورة الزيارة تُجهَّز عندما يُكمل الطبيب الزيارة وتُحسب في دخل ذلك الطبيب. استخدم «إنشاء فاتورة» فقط لرسوم خارج الزيارات — فهي لا ترتبط بزيارة ولا بطبيب."
   },
   "invoice": {
+    "zero_follow_up": "متابعة مجانية · لا مبلغ مستحق",
     "title": "الفواتير",
     "draft": "مسودة",
     "status": {
@@ -4998,6 +5040,8 @@
     "insurer_amount": "حصة شركة التأمين"
   },
   "procedureReturns": {
+    "retry": "إعادة المحاولة",
+    "pending_count": "قيد الانتظار: {{count}}",
     "title": "طلبات الإرجاع",
     "subtitle": "خدمات تُسترجع بعد إصدار فاتورتها - وافق لإصدار الإشعار الدائن",
     "empty": "لا توجد طلبات إرجاع هنا",

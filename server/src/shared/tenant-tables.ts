@@ -71,6 +71,7 @@ export const DELETE = [
   // 063 (MVP v1.63 §12 rule 43; planner decision T057): the clinic's e-invoice settings, signing unit, documents and attempts follow the data lifecycle
   // (deleted with the clinic after the retention period). Documents and settings are exported; the unit holds the sealed signing key and is never exported.
   'EInvoiceSettings', 'EInvoiceUnit', 'EInvoiceDocument', 'EInvoiceAttempt',
+  'StaffConversation', 'StaffConversationMember', 'StaffMessage',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */
@@ -80,6 +81,8 @@ export const NOT_EXPORTED = [
   'WaitingDisplay',
   // 063: the unit holds the sealed private key and API secrets; the attempts are operational noise.
   'EInvoiceUnit', 'EInvoiceAttempt',
+  // 065: conversations stay private to their participants, including in clinic-wide exports.
+  'StaffConversation', 'StaffConversationMember', 'StaffMessage',
 ] as const;
 
 /** Columns never written to an export, per model (secrets and token hashes, §25 L1). */

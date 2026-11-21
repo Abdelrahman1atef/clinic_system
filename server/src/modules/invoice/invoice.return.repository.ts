@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 
 /**
@@ -91,23 +91,31 @@ export interface RequestFilters {
   take: number;
 }
 
-export const findRequests = (f: RequestFilters) =>
-  prisma.procedureReturnRequest.findMany({
-    where: {
-      organization_id: f.organization_id,
-      ...(f.status ? { status: f.status } : {}),
-      ...(f.procedure_id ? { procedure_id: f.procedure_id } : {}),
-      ...(f.procedure_ids ? { procedure_id: { in: f.procedure_ids } } : {}),
-      ...(f.requested_by ? { requested_by: f.requested_by } : {}),
-      ...(f.branch_ids ? { invoice: { branch_id: { in: f.branch_ids } } } : {}),
-    },
+const requestWhere = (f: RequestFilters): Prisma.ProcedureReturnRequestWhereInput => ({
+  organization_id: f.organization_id,
+  ...(f.status ? { status: f.status } : {}),
+  ...(f.procedure_id ? { procedure_id: f.procedure_id } : {}),
+  ...(f.procedure_ids ? { procedure_id: { in: f.procedure_ids } } : {}),
+  ...(f.requested_by ? { requested_by: f.requested_by } : {}),
+  ...(f.branch_ids ? { invoice: { branch_id: { in: f.branch_ids } } } : {}),
+});
+
+export const findRequests = (f: RequestFilters, tx: Tx = prisma) =>
+  tx.procedureReturnRequest.findMany({
+    where: requestWhere(f),
     include: REQUEST_INCLUDE,
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     skip: f.skip,
     take: f.take,
   });
 
-/** Compare-and-set: the request moves only while it is still `requested` (false when a decision or a withdrawal got there first). */
+/** 065: apply the same branch scope to the page and its total, using one read snapshot. */
+export const findRequestsWithTotal = (f: RequestFilters) =>
+  prisma.$transaction(async (tx) => {
+    const items = await findRequests(f, tx);
+    return { items, total: await tx.procedureReturnRequest.count({ where: requestWhere(f) }) };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+
 export const decideRequest = async (tx: Tx, id: string, data: Prisma.ProcedureReturnRequestUncheckedUpdateManyInput) =>
   (await tx.procedureReturnRequest.updateMany({ where: { id, status: 'requested' }, data })).count === 1;
 

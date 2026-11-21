@@ -33,12 +33,16 @@ export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; actio
   });
 
 /** Active user → roles → grants. Returns null when the user is missing or not active. */
-export const findEffectiveGrants = async (userId: string): Promise<{ organization_id: string; grants: EffectiveGrant[] } | null> => {
+export const findEffectiveGrants = async (userId: string): Promise<{
+  organization_id: string; staffChatEnabled: boolean; grants: EffectiveGrant[];
+} | null> => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
       status: true,
       organization_id: true,
+      staff_chat_enabled: true,
+      organization: { select: { staff_chat_enabled: true } },
       user_roles: {
         select: {
           role: {
@@ -54,6 +58,7 @@ export const findEffectiveGrants = async (userId: string): Promise<{ organizatio
   if (!user || user.status !== 'active') return null;
   return {
     organization_id: user.organization_id,
+    staffChatEnabled: user.staff_chat_enabled && user.organization.staff_chat_enabled,
     grants: user.user_roles.flatMap((ur) =>
       ur.role.role_permissions.map((rp) => ({ resource: rp.permission.resource, action: rp.permission.action, scope: rp.scope, role_slug: ur.role.slug }))
     ),
@@ -106,7 +111,10 @@ export const createSystemRole = async (
 export const syncOwnerGrants = async (organization_id: string) => {
   const owner = await prisma.role.findUnique({ where: { organization_id_slug: { organization_id, slug: 'owner' } }, select: { id: true } });
   if (!owner) return;
-  const permissions = await prisma.permission.findMany({ select: { id: true } });
+  const permissions = await prisma.permission.findMany({
+    where: { NOT: { resource: 'staff_chat', action: { in: ['read', 'send'] } } },
+    select: { id: true },
+  });
   await prisma.$transaction(async (tx) => {
     for (const p of permissions) {
       await tx.rolePermission.upsert({

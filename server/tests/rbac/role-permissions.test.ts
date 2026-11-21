@@ -33,7 +33,11 @@ describe('roles & permissions endpoints', () => {
     const res = await request(app).get(`/api/v1/roles/${ctx.roles.owner}`).set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.body.data.slug).toBe('owner');
-    expect(res.body.data.permissions).toHaveLength(PERMISSION_CATALOGUE.length);
+    const roleGrants = PERMISSION_CATALOGUE.filter((permission) => permission.resource !== 'staff_chat' || permission.action === 'manage');
+    expect(res.body.data.permissions).toHaveLength(roleGrants.length);
+    expect(res.body.data.permissions.filter((permission: { resource: string }) => permission.resource === 'staff_chat')).toEqual([
+      { resource: 'staff_chat', action: 'manage', scope: 'all' },
+    ]);
     expect(res.body.data.user_count).toBe(1);
   });
 
