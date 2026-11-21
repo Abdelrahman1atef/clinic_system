@@ -4,6 +4,9 @@
 > credit notes become ZATCA e-invoices (Phase 1 / Phase 2) in a clinic that has been onboarded and switched the feature on: one signed document per buyer, one gapless chain per
 > solution unit, Phase 2 QR, reporting within 24 hours, an issued invoice never cancelled (credit note only); §19 four new tenant tables and `einvoice_mode` on invoices and credit
 > notes; §20 the pair E-invoicing Read / Manage; §25 part 3 note that the clinic reuses the platform's `shared/einvoicing`. Spec: `specs/063-clinic-einvoicing/`.)
+> (1.64 — 2026-11-21، الميزة 065: اعتمد المالك تحسين بحث المرضى (§7)، وقائمة الانتظار وإعدادات العيادة (§5 و§8)،
+> وتوثيق المتابعة المجانية بفاتورة صفرية (§12)، ومحادثات الموظفين داخل العيادة (§6 و§13 و§17 و§19 و§20).)
+
 > (1.63.19 — 2026-11-21, owner notes 2026-11-12 and 2026-11-13, Claude queue 7–8: §6 rule 35 scopes provider
 > lists, bookings, walk-ins and visit reassignment to providers who work in the branch. §12 rule 48 copies a price list
 > when a branch is created and lets staff fill an existing branch through Services Write. Concurrent copies add each name once.)
@@ -1733,6 +1736,12 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
 - Invalidate cache on any patient update.
 
 ---
+
+### تعديل 065 — بحث المرضى (§7)
+
+- يشمل البحث العام أجزاء الوسوم العربية والإنجليزية. فلتر الوسوم يطابق أحد الوسوم الكاملة المختارة ويقبل الفاصلتين العربية والإنجليزية.
+- يقبل بحث الهاتف الأرقام العربية والإنجليزية والدولي والمحلي والجزئي من ستة أرقام. يشمل نتائج كل الفروع المسموح بقراءتها دون دمج المطابقات.
+- يعرض فلتر الجنس «الكل» و«ذكر» و«أنثى». تظل قيم المرضى القديمة محفوظة وتظهر عند اختيار «الكل».
 
 ## 8. Module 4 — Appointment Management
 
@@ -6304,6 +6313,16 @@ Even though these are excluded from MVP, the architecture must support future ad
   identity memberships (032) follow. Departments, hospital modules and dedicated databases per tenant stay out.
 
 ---
+
+### تعديل 065 — سير العمل والمحادثة
+
+- **§5 و§8.** تكون قائمة الانتظار أول محتوى عملي للطبيب الذي يستطيع قراءة المواعيد، وفق نطاق صلاحياته. يجمع زر إعدادات العيادة روابط الإدارة المصرح بها وتفاصيل استكمال الإعداد، مع بقاء عوائق التشغيل ظاهرة.
+- **§12.** المتابعة المجانية المستحقة لها سجل زيارة وفاتورة صفرية دون إيصال تحصيل إضافي أو حركة دفع. تنشأ المسودة عند إتمام الزيارة أو إرسال الفاتورة وتصدر بالصلاحية المعتادة. يستخدم السطر الصفري الفاتورة نفسها إن كانت تتضمن خدمات مدفوعة. تظل قواعد الإصدار والضريبة والفوترة الإلكترونية نافذة. لا إعادة فوترة للماضي.
+- **§12 قاعدة 44.** تعرض قائمة طلبات المرتجع وعدد المنتظرة للموافق المخوّل بحسب نطاق الفرع. الوصول إلى القائمة متاح عند تأخر الإشعار. يظل اعتماد المرتجع منفصلًا عن رد النقد.
+- **§6 و§13.** محادثات نصية فردية بين موظفين نشطين ومصرح لهم داخل العيادة عبر فروعها، مع حالة غير مقروء ورابط من إشعار داخلي. لا حذف تلقائي في الإصدار الأول.
+- **§17.** يسجَّل تمكين المحادثة وسحب الإذن والعمليات الحساسة دون نص الرسالة. لا يظهر نصها في معاينة الإشعار.
+- **§19.** جداول المحادثات والعضوية والرسائل تحمل معرّف العيادة وتخضع لعزل الصفوف الإجباري. تمنع القيود ازدواج المحادثة الفردية وتكرار الإرسال عند إعادة المحاولة.
+- **§20.** صلاحيات المحادثة هي `staff_chat:read` و`staff_chat:send` و`staff_chat:manage`. الإدارة للمالك فقط ولا تمنحه حق قراءة محادثة ليس عضوًا فيها. يمنع سحب الإذن أو تبديل العيادة الوصول إلى محادثات النطاق السابق.
 
 ## 24. Phased Execution Plan
 
