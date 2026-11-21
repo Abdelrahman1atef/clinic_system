@@ -4,7 +4,7 @@ import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { parseDate } from '../../src/shared/time';
-import { createAppointment, dayFromToday, seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { createAppointment, dayFromToday, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
 interface Card { appointment: { id: string }; visit_category: string | null; follow_up_basis: { reason: string; used: number; allowed: number | null; anchor: { date: string } | null } | null }
 
@@ -54,6 +54,34 @@ describe('billing: the follow-up policy fixed at the arrival (054)', () => {
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { follow_up_window_days: 14, free_follow_ups: null } });
   });
   afterAll(disconnectDb);
+
+  it('keeps the issued invoice of a historical free follow-up when it is reopened, sent and completed again (065)', async () => {
+    const token = ctx.otherDoctor.token;
+    const visit = await startVisit(app, token, { patient_id: await newPatient(), chief_complaint: 'Review' });
+    await prisma.encounter.update({ where: { id: visit.id }, data: { visit_category: 'new_consultation' } });
+    expect((await post(token, `encounters/${visit.id}/procedures`, { name: 'Filling already billed', unit_price: '100.00' })).status).toBe(201);
+    const first = await post(token, `encounters/${visit.id}/complete`);
+    const invoiceId = first.body.data.invoice_id as string;
+    expect((await post(ctx.accountant.token, `invoices/${invoiceId}/issue`)).status).toBe(200);
+    // Before 065, the issued invoice of a free follow-up contained the paid services only.
+    await prisma.encounter.update({ where: { id: visit.id }, data: { visit_category: 'follow_up' } });
+    const requested = await post(ctx.accountant.token, `encounters/${visit.id}/invoice`);
+    expect(requested.status).toBe(200);
+    expect(requested.body.data.id).toBe(invoiceId);
+    expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Review existing invoice' })).status).toBe(200);
+    const sent = await post(token, `encounters/${visit.id}/bill`, { bill_as: 'cash' });
+    expect(sent.status).toBe(200);
+    expect(sent.body.data.invoice).toMatchObject({ id: invoiceId, status: 'issued' });
+    const completed = await post(token, `encounters/${visit.id}/complete`);
+    expect(completed.body.data.invoice_id).toBe(invoiceId);
+    expect(await prisma.invoice.count({ where: { encounter_id: visit.id } })).toBe(1);
+
+    expect((await post(ctx.ownerToken, `encounters/${visit.id}/reopen`, { reason: 'Add later treatment' })).status).toBe(200);
+    expect((await post(token, `encounters/${visit.id}/procedures`, { name: 'Late polish', unit_price: '20.00' })).status).toBe(201);
+    const withNewWork = await post(token, `encounters/${visit.id}/bill`, { bill_as: 'cash' });
+    expect(withNewWork.status).toBe(201);
+    expect(withNewWork.body.data.invoice.items).toEqual([expect.objectContaining({ description: 'Late polish', line_kind: 'procedure' })]);
+  });
 
   it('US1 / SC-001 (Farida): a paid arrival the doctor never opened anchors the window — the later arrivals are follow-ups, one consultation fee', async () => {
     const patientId = await newPatient();

@@ -220,9 +220,10 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
     repo.hasConsultationOnOther(enc.id, exceptIds, tx),
   ]);
   const checkIn = live ? { id: live.id, status: live.status } : null;
-  // A previously recorded no-charge decision stays in effect unless there is newly billable work.
+  // 065: document only on the first live invoice; an older issued invoice may have only procedure lines.
+  // A saved no-charge decision also stays in effect until there is newly billable work.
   const recordsFreeFollowUp = fee === 0 && enc.visit_category === 'follow_up' &&
-    enc.no_charge_reason === null && !checkIn && !consultationElsewhere;
+    enc.no_charge_reason === null && !checkIn && !consultationElsewhere && !supplementary;
   if (fee !== null && (fee > 0 || recordsFreeFollowUp) && !checkIn && !consultationElsewhere) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
