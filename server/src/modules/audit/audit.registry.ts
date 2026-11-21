@@ -179,7 +179,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // 022 US8: GET /:id/receivables (what the company owes, per invoice) is a financial read of the company.
   { route: 'insurance-companies', entityType: 'insurance_company', model: 'insuranceCompany', sensitiveRead: false, readSubs: ['receivables'] },
   // 022 (R13): the price list — add = create, edit = update with a before-snapshot, DELETE = deactivate (an update, never a row removal).
-  { route: 'services', entityType: 'service', model: 'service', sensitiveRead: false, softDelete: true },
+  { route: 'services', entityType: 'service', model: 'service', sensitiveRead: false, softDelete: true, selfAudited: ['copy-from-branch'] },
   { route: 'service-categories', entityType: 'service_category', model: 'serviceCategory', sensitiveRead: false },
   // 022 (R13): an invoice is never deleted (cancelled instead). POST /invoices = create, PUT / issue / cancel = update with a
   // before-snapshot, POST /:id/items = an invoice_item create; the automatic draft and POST /encounters/:id/invoice are recorded by the

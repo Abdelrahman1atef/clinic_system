@@ -50,3 +50,33 @@ export const findBranchIdsOf = async (organization_id: string): Promise<string[]
   (await prisma.branch.findMany({ where: { organization_id }, select: { id: true } })).map((b) => b.id);
 
 export const categoryInOrganization = (id: string, organization_id: string) => prisma.serviceCategory.findFirst({ where: { id, organization_id }, select: { id: true } });
+
+/** MVP §12 rule 48: lock the target before reading its names so overlapping copies cannot both add the same service. */
+export const copyPriceListWithin = async (
+  tx: Prisma.TransactionClient, from_branch_id: string, to_branch_id: string, organization_id: string
+): Promise<number> => {
+  const key = `service-price-list:${organization_id}:${to_branch_id}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+
+  const existing = await tx.service.findMany({ where: { organization_id, branch_id: to_branch_id }, select: { name: true } });
+  const source = await tx.service.findMany({
+    where: { organization_id, branch_id: from_branch_id, name: { notIn: existing.map((s) => s.name) } },
+    select: {
+      name: true, name_ar: true, description: true, specialty: true, duration: true, default_price: true,
+      status: true, line_kind: true, vat_exempt: true, dental_kind: true, category_id: true,
+    },
+    distinct: ['name'],
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+  });
+  if (source.length === 0) return 0;
+  return (await tx.service.createMany({ data: source.map((s) => ({ ...s, branch_id: to_branch_id, organization_id })) })).count;
+};
+
+export const copyPriceList = (from_branch_id: string, to_branch_id: string, organization_id: string) =>
+  prisma.$transaction((tx) => copyPriceListWithin(tx, from_branch_id, to_branch_id, organization_id), {
+    isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+  });
+
+/** The oldest other branch of the organisation that has a price list — where a new branch's copy comes from. */
+export const findPriceListSource = (organization_id: string, excludeBranchId: string, tx: Prisma.TransactionClient) =>
+  tx.branch.findFirst({ where: { organization_id, id: { not: excludeBranchId }, services: { some: {} } }, orderBy: { created_at: 'asc' }, select: { id: true } });

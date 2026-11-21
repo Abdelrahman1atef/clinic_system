@@ -4,9 +4,11 @@ import { pick } from '../../shared/validation';
 import { currentBranchAccess, type BranchAccess } from '../../shared/request-context';
 import { nowInZone, parseDate } from '../../shared/time';
 import * as branchRepository from './branch.repository';
+import * as providerRepository from '../provider/provider.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
+import { copyPriceListToNewBranch } from '../service/service.service';
 
 /** 028 (`org.multibranch`): without the module an organisation keeps one active branch. */
 const assertSecondBranchAllowed = async (organization_id: string) => {
@@ -21,17 +23,16 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
   const duplicate = await branchRepository.findByOrgAndCode(organization_id, data.code);
   if (duplicate) throw conflict('errors.branch_code_taken');
   if (data.status !== 'inactive') await assertSecondBranchAllowed(organization_id);
-  const isFirst = (await branchRepository.countByOrganization(organization_id)) === 0;
-  if (isFirst) data.is_main = true;
-  // 028 (P36): an active branch counts against the plan.
+  // 028 (P36): an active branch counts against the plan. Rule 48 seeds it in the same write so a copy failure leaves no branch behind.
   const needs = [{ kind: 'branches' as const, add: data.status === 'inactive' ? 0 : 1 }];
-  return limitService.guard(organization_id, needs, async () => {
-    if (data.is_main && !isFirst) {
-      const created = await branchRepository.create({ ...data, is_main: false });
-      return branchRepository.promoteToMain(organization_id, created.id, {});
-    }
-    return branchRepository.create(data);
-  });
+  return limitService.guard(organization_id, needs, () => branchRepository.transaction(async (tx) => {
+    const isFirst = (await branchRepository.countByOrganization(organization_id, tx)) === 0;
+    const promote = !isFirst && data.is_main === true;
+    const branch = await branchRepository.create({ ...data, is_main: isFirst }, tx);
+    const created = promote ? await branchRepository.promoteToMainWithin(tx, organization_id, branch.id, {}) : branch;
+    if (!isFirst) await copyPriceListToNewBranch(created.id, organization_id, tx);
+    return created;
+  }));
 };
 
 /** 047 (MVP v1.45 §6 rule 35): a member limited to their branches lists those (every branch picker follows). */
@@ -67,6 +68,10 @@ export const branchInScope = async (requested: string | null | undefined, actor:
 };
 
 // ---- 047 (MVP v1.45 §6 rule 35; audit 2026-10-25 TEN-02): branch access ----------------------------------------------
+
+/** The owner's note of 2026-11-13: a visit or booking names only a provider who works in its branch (default, assigned, or an all-branches role). */
+export const providerWorksIn = (user_id: string, organization_id: string, branch_id: string): Promise<boolean> =>
+  providerRepository.providerWorksIn(user_id, organization_id, branch_id);
 
 /** Whether the signed-in member works in `branch_id` (always true outside a staff request, and with `branches:access_all`). */
 export const worksIn = (branch_id: string): boolean => {

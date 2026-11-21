@@ -103,6 +103,7 @@
     "quantity_per_tooth": "تُسجَّل الخدمة على السن مرة لكل سن — اجعل الكمية 1",
     "diagnosis_linked_to_service": "هذا التشخيص مرتبط بـ {{services}} — ألغِ هذه الخدمات أولًا",
     "providers_only": "هذا الإجراء متاح لمقدمي الخدمة فقط",
+    "provider_not_in_branch": "مقدم الخدمة هذا لا يعمل في هذا الفرع",
     "discount_exceeds_total": "لا يمكن أن يتجاوز الخصم إجمالي الإجراء",
     "invalid_encounter_transition": "لا يمكن التحول من {{from}} إلى {{to}}",
     "dental_chart_not_found": "لا يوجد مخطط أسنان لهذا المريض بعد",
@@ -1217,6 +1218,7 @@
   "service": {
     "code_taken": "توجد خدمة بهذا الرمز في المنشأة",
     "category_name_taken": "توجد فئة بهذا الاسم",
+    "copy_same_branch": "اختر فرعًا آخر لنسخ قائمة الأسعار منه",
     "category_not_found": "فئة الخدمة غير موجودة",
     "not_found": "الخدمة غير موجودة"
   },

@@ -32,3 +32,5 @@ export const validateUpdateService = [
 ];
 
 export const validateServiceId = [uuidParam('id')];
+
+export const validateCopyFromBranch = [body('from_branch_id').isUUID().withMessage(msg('validation.invalid_uuid', 'from_branch_id'))];

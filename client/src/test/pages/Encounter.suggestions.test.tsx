@@ -98,7 +98,7 @@ describe('<Encounter> text suggestions', () => {
     await userEvent.click(step.getByRole('button', { name: 'Suggestions for Chief complaint' }));
     const dialog = await screen.findByRole('dialog', { name: 'Suggestions — Chief complaint' });
     expect(textSuggestionsApi.list).toHaveBeenCalledWith('chief_complaint');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Insert: Pain on chewing' }));
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Insert: Pain on chewing' }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(step.getByRole('textbox', { name: 'Chief complaint' })).toHaveValue('Toothache\nPain on chewing on the lower left for one week.');

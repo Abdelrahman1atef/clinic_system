@@ -103,6 +103,7 @@
     "quantity_per_tooth": "A service on a tooth is recorded once per tooth — set the quantity to 1",
     "diagnosis_linked_to_service": "This diagnosis is linked to {{services}} — cancel those services first",
     "providers_only": "Only providers can perform this action",
+    "provider_not_in_branch": "This provider does not work in this branch",
     "discount_exceeds_total": "The discount cannot exceed the procedure total",
     "invalid_encounter_transition": "Cannot move from {{from}} to {{to}}",
     "dental_chart_not_found": "This patient does not have a dental chart yet",
@@ -1217,6 +1218,7 @@
   "service": {
     "code_taken": "A service with this code already exists in the organization",
     "category_name_taken": "A category with this name already exists",
+    "copy_same_branch": "Choose another branch to copy the price list from",
     "category_not_found": "Service category not found",
     "not_found": "Service not found"
   },

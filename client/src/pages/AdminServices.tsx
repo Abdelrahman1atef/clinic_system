@@ -5,6 +5,7 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import * as servicesApi from '../api/services';
+import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
 import { formatMoney } from '../utils/money';
 import {
@@ -64,6 +65,9 @@ export default function AdminServices() {
   const [categoryForm, setCategoryForm] = useState<CategoryForm>(emptyCategory);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
+  const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
+  const [copyFrom, setCopyFrom] = useState('');
+  const [copying, setCopying] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const ar = i18n.language === 'ar';
 
@@ -84,6 +88,27 @@ export default function AdminServices() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Owner note 2026-11-12: a branch with no services offers to copy another branch's price list.
+  useEffect(() => {
+    if (!canWrite) return;
+    branchesApi.list().then(setBranches).catch(() => setBranches([]));
+  }, [canWrite]);
+  const otherBranches = branches.filter((b) => b.id !== user?.branch_id);
+
+  const copyPriceList = async () => {
+    if (!copyFrom) return;
+    setCopying(true);
+    try {
+      const { added } = await servicesApi.copyFromBranch(copyFrom);
+      toast.show({ variant: 'success', message: t('services.copy_done', { count: added }) });
+      await load();
+    } catch (err) {
+      setError(isApiError(err) ? err.message : t('errors.unexpected'));
+    } finally {
+      setCopying(false);
+    }
+  };
 
   const nameOf = (x: { name: string; name_ar?: string | null }) => (ar && x.name_ar ? x.name_ar : x.name);
 
@@ -234,6 +259,23 @@ export default function AdminServices() {
       {tab === 'services' ? (
         <>
           <Alert variant="info" className="mb-ds-4">{t('services.hint')}</Alert>
+          {canWrite && !loading && services.length === 0 && otherBranches.length > 0 && (
+            <Alert variant="warning" className="mb-ds-4">
+              <p className="mb-ds-2">{t('services.copy_empty')}</p>
+              <div className="flex flex-wrap items-end gap-ds-3">
+                <Select
+                  name="services-copy-from"
+                  aria-label={t('services.copy_from')}
+                  value={copyFrom}
+                  onChange={(e) => setCopyFrom(e.target.value)}
+                  options={[{ value: '', label: t('services.copy_from') }, ...otherBranches.map((b) => ({ value: b.id, label: nameOf(b) }))]}
+                />
+                <Button onClick={() => void copyPriceList()} disabled={!copyFrom || copying}>
+                  {t('services.copy_button')}
+                </Button>
+              </div>
+            </Alert>
+          )}
           <FilterBar>
             <FilterBarItem>
               <Input name="services-search" aria-label={t('services.search')} placeholder={t('services.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
