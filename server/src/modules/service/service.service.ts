@@ -119,12 +119,8 @@ export const seedOrganizationServiceList = (organization_id: string, list: reado
  * and kinds; the code is not copied (it is unique in the organisation); existing services are never touched. Runs inside the caller's
  * organisation context. Returns how many were added.
  */
-export const copyPriceListIn = async (from_branch_id: string, to_branch_id: string, organization_id: string): Promise<number> => {
-  const have = await repo.findNamesOfBranch(to_branch_id);
-  const missing = (await repo.findCopyableOfBranch(from_branch_id)).filter((s) => !have.has(s.name));
-  if (missing.length > 0) await repo.createMany(missing.map((s) => ({ ...s, branch_id: to_branch_id, organization_id })));
-  return missing.length;
-};
+export const copyPriceListIn = (from_branch_id: string, to_branch_id: string, organization_id: string): Promise<number> =>
+  repo.copyPriceList(from_branch_id, to_branch_id, organization_id);
 
 /** A new branch starts with the price list of the organisation's oldest branch that has one (none yet: nothing is copied). */
 export const copyPriceListToNewBranch = async (to_branch_id: string, organization_id: string): Promise<number> => {

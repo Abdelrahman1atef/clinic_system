@@ -52,6 +52,20 @@ describe('a branch price list (owner note 2026-11-12)', () => {
     expect(await namesOf(empty)).toEqual(['Old service', 'Wisdom tooth removal']);
   });
 
+  it('copies each service once when two requests target the same branch', async () => {
+    const target = await prisma.branch.create({ data: {
+      organization_id: ctx.organizationId, name: 'Concurrent copy', code: 'COPY-RACE',
+    } });
+    const copy = () => request(app).post('/api/v1/services/copy-from-branch')
+      .set(bearer(token)).set('X-Branch-Id', target.id).send({ from_branch_id: ctx.branchId });
+
+    const copies = await Promise.all([copy(), copy()]);
+
+    expect(copies.map(({ status }) => status)).toEqual([201, 201]);
+    expect(copies.map(({ body }) => body.data.added).sort()).toEqual([0, 2]);
+    expect(await namesOf(target.id)).toEqual(['Old service', 'Wisdom tooth removal']);
+  });
+
   it('refuses to copy a branch into itself and a branch of another clinic', async () => {
     const same = await request(app).post('/api/v1/services/copy-from-branch').set(bearer(token)).send({ from_branch_id: ctx.branchId });
     expect(same.status).toBe(409);
