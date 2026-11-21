@@ -52,8 +52,8 @@ export const conversations = async (signal?: AbortSignal) => {
     if (items.length < take) return all;
   }
 };
-export const open = async (member_id: string) =>
-  (await api.post<{ id: string }>(`${base}/conversations`, { member_id })).data;
+export const open = async (member_id: string, signal?: AbortSignal) =>
+  (await api.post<{ id: string }>(`${base}/conversations`, { member_id }, { signal })).data;
 export const messages = async (id: string, before?: string, signal?: AbortSignal) =>
   (await api.get<MessagePage>(`${conversation(id)}/messages`, { params: { before }, signal })).data;
 export const send = async (id: string, body: string, client_id: string) =>

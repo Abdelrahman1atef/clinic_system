@@ -55,6 +55,22 @@ describe('staff chat', () => {
     expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
   });
 
+  it('keeps unsent text in its own conversation when switching colleagues', async () => {
+    const user = userEvent.setup();
+    const other = { ...colleague, id: 'u3', first_name: 'Omar' };
+    vi.mocked(api.contacts).mockResolvedValue([colleague, other]);
+    vi.mocked(api.conversations).mockResolvedValue([
+      { ...colleague, id: 'chat1', peer_id: colleague.id, unread: 0 },
+      { ...other, id: 'chat2', peer_id: other.id, unread: 0 },
+    ]);
+    renderPage(<StaffChat />, { route: '/staff-chat?conversation=chat1', path: '/staff-chat' });
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'A draft for Dina');
+    await user.click(await screen.findByRole('button', { name: 'Omar Doctor' }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Dina Doctor' }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('A draft for Dina');
+  });
+
   it('lets the Owner enable chat and grant access from Arabic settings', async () => {
     await switchLanguage('ar');
     vi.mocked(api.settings).mockResolvedValue({ enabled: false, members: [{ ...colleague, staff_chat_enabled: false }] });

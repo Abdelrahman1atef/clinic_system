@@ -11,6 +11,12 @@ import { personNames } from '../utils/names';
 
 const REFRESH_MS = 15_000;
 
+interface Draft {
+  body: string;
+  clientId?: string;
+}
+const EMPTY_DRAFT: Draft = { body: '' };
+
 function usePolling(load: (signal: AbortSignal) => Promise<void>, revision: number) {
   useEffect(() => {
     let request: AbortController | undefined;
@@ -31,19 +37,23 @@ function usePolling(load: (signal: AbortSignal) => Promise<void>, revision: numb
   }, [load, revision]);
 }
 
-function ConversationPanel({ id, userId, onRead, onUnavailable }: {
-  id: string; userId: string; onRead: () => void; onUnavailable: () => void;
+function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRead, onUnavailable }: {
+  id: string;
+  userId: string;
+  draft: Draft;
+  saveDraft: (id: string, value: Draft) => void;
+  clearSentDraft: (id: string, clientId: string) => void;
+  onRead: () => void;
+  onUnavailable: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [latest, setLatest] = useState<api.Message[] | null>(null);
   const [older, setOlder] = useState<api.Message[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
-  const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const retryId = useRef<string | null>(null);
   const readId = useRef<string | null>(null);
   const firstPageLoaded = useRef(false);
   const active = useRef(false);
@@ -65,7 +75,8 @@ function ConversationPanel({ id, userId, onRead, onUnavailable }: {
     try {
       const page = await api.messages(id, undefined, signal);
       if (signal.aborted) return;
-      setLatest((items) => [...new Map([...(items ?? []), ...page.items].map((item) => [item.id, item])).values()]);
+      const fresh = new Set(page.items.map((item) => item.id));
+      setLatest((items) => [...(items ?? []).filter((item) => !fresh.has(item.id)), ...page.items]);
       if (!firstPageLoaded.current) {
         setCursor(page.next_cursor);
         firstPageLoaded.current = true;
@@ -101,17 +112,17 @@ function ConversationPanel({ id, userId, onRead, onUnavailable }: {
 
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const body = draft.trim();
+    const body = draft.body.trim();
     if (!body || sending) return;
-    retryId.current ??= crypto.randomUUID();
+    const clientId = draft.clientId ?? crypto.randomUUID();
+    saveDraft(id, { ...draft, clientId });
     setSending(true);
     setError(null);
     try {
-      const sent = await api.send(id, body, retryId.current);
+      const sent = await api.send(id, body, clientId);
+      clearSentDraft(id, clientId);
       if (!active.current) return;
       setLatest((items) => [...(items ?? []).filter((item) => item.id !== sent.id), sent]);
-      setDraft('');
-      retryId.current = null;
       setRefresh((value) => value + 1);
     } catch (err) {
       if (active.current) reportError(err);
@@ -141,9 +152,9 @@ function ConversationPanel({ id, userId, onRead, onUnavailable }: {
         </ol>
       )}
       <form className="space-y-ds-2" onSubmit={(event) => void send(event)}>
-        <Textarea name="staff-message" label={t('staffChat.message')} value={draft} dir="auto" rows={3} maxLength={2000} disabled={sending}
-          onChange={(event) => { setDraft(event.target.value); retryId.current = null; }} />
-        <Button type="submit" disabled={sending || !draft.trim()}>{t('staffChat.send')}</Button>
+        <Textarea name="staff-message" label={t('staffChat.message')} value={draft.body} dir="auto" rows={3} maxLength={2000} disabled={sending}
+          onChange={(event) => saveDraft(id, { body: event.target.value })} />
+        <Button type="submit" disabled={sending || !draft.body.trim()}>{t('staffChat.send')}</Button>
       </form>
     </Card>
   );
@@ -158,7 +169,10 @@ function Chat({ userId }: { userId: string }) {
   const [blocked, setBlocked] = useState(false);
   const [opening, setOpening] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [drafts, setDrafts] = useState(() => new Map<string, Draft>());
+  const pendingOpen = useRef<AbortController | null>(null);
   const conversationsByPeer = new Map(data?.conversations.map((item) => [item.peer_id, item]));
+  useEffect(() => () => pendingOpen.current?.abort(), []);
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -169,8 +183,11 @@ function Chat({ userId }: { userId: string }) {
     } catch (err) {
       if (signal.aborted) return;
       if (isApiError(err) && [401, 403].includes(err.status)) {
+        pendingOpen.current?.abort();
+        setOpening(false);
         setBlocked(true);
         setData(null);
+        setDrafts(new Map());
         setError(t('staffChat.unavailable'));
       } else {
         setError(t('staffChat.error'));
@@ -179,6 +196,23 @@ function Chat({ userId }: { userId: string }) {
   }, [t]);
   usePolling(load, refresh);
 
+  const saveDraft = useCallback((id: string, draft: Draft) => {
+    setDrafts((current) => {
+      const next = new Map(current);
+      if (draft.body) next.set(id, draft);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const clearSentDraft = useCallback((id: string, clientId: string) => {
+    setDrafts((current) => {
+      if (current.get(id)?.clientId !== clientId) return current;
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
   const onRead = useCallback(() => {
     setData((current) => current && ({
       ...current, conversations: current.conversations.map((item) => item.id === selected ? { ...item, unread: 0 } : item),
@@ -186,23 +220,32 @@ function Chat({ userId }: { userId: string }) {
   }, [selected]);
 
   const onUnavailable = useCallback(() => {
+    if (selected) saveDraft(selected, EMPTY_DRAFT);
     setParams({});
     setError(t('staffChat.unavailable'));
     setRefresh((value) => value + 1);
-  }, [setParams, t]);
+  }, [saveDraft, selected, setParams, t]);
 
   const show = (id: string) => { setError(null); setParams({ conversation: id }); };
   const selectContact = async (id: string) => {
     const existing = conversationsByPeer.get(id);
     if (existing) { show(existing.id); return; }
+    pendingOpen.current?.abort();
+    const request = new AbortController();
+    pendingOpen.current = request;
     setOpening(true);
     try {
-      show((await api.open(id)).id);
+      const conversation = await api.open(id, request.signal);
+      if (request.signal.aborted) return;
+      show(conversation.id);
       setRefresh((value) => value + 1);
     } catch (err) {
-      setError(isApiError(err) ? err.message : t('staffChat.error'));
+      if (!request.signal.aborted) setError(isApiError(err) ? err.message : t('staffChat.error'));
     } finally {
-      setOpening(false);
+      if (pendingOpen.current === request) {
+        pendingOpen.current = null;
+        if (!request.signal.aborted) setOpening(false);
+      }
     }
   };
 
@@ -235,7 +278,8 @@ function Chat({ userId }: { userId: string }) {
           </ul>
         </Card>
         {selected && !blocked && (
-          <ConversationPanel key={selected} id={selected} userId={userId} onRead={onRead} onUnavailable={onUnavailable} />
+          <ConversationPanel key={selected} id={selected} userId={userId} draft={drafts.get(selected) ?? EMPTY_DRAFT}
+            saveDraft={saveDraft} clearSentDraft={clearSentDraft} onRead={onRead} onUnavailable={onUnavailable} />
         )}
       </div>
     </div>
