@@ -30,7 +30,7 @@ import {
   ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_TRANSITIONS, ENCOUNTER_UPDATE_FIELDS, LINKABLE_DIAGNOSIS_KINDS, MAX_EARLIER_DIAGNOSES, MAX_FINDING_TEETH,
   OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS, PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
 } from './encounter.constants';
-import { worksIn } from '../branch/branch.service';
+import { providerWorksIn, worksIn } from '../branch/branch.service';
 import { COVERED_TEETH_KINDS } from '../../shared/dental-rules';
 
 export interface Actor {
@@ -432,6 +432,8 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
   if (data.provider_id) {
     const target = await repo.findProvider(data.provider_id as string, actor.organization_id);
     if (!target || !target.is_provider) throw validationError([{ field: 'provider_id', key: 'errors.providers_only' }]);
+    // 2026-11-13 (owner): a visit moves only to a provider who works in the visit's branch.
+    if (!(await providerWorksIn(target.id, actor.organization_id, existing.branch_id))) throw validationError([{ field: 'provider_id', key: 'errors.provider_not_in_branch' }]);
   }
 
   const update: Prisma.EncounterUncheckedUpdateInput = {

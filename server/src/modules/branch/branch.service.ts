@@ -4,6 +4,7 @@ import { pick } from '../../shared/validation';
 import { currentBranchAccess, type BranchAccess } from '../../shared/request-context';
 import { nowInZone, parseDate } from '../../shared/time';
 import * as branchRepository from './branch.repository';
+import * as providerRepository from '../provider/provider.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
@@ -67,6 +68,10 @@ export const branchInScope = async (requested: string | null | undefined, actor:
 };
 
 // ---- 047 (MVP v1.45 §6 rule 35; audit 2026-10-25 TEN-02): branch access ----------------------------------------------
+
+/** The owner's note of 2026-11-13: a visit or booking names only a provider who works in its branch (default, assigned, or an all-branches role). */
+export const providerWorksIn = (user_id: string, organization_id: string, branch_id: string): Promise<boolean> =>
+  providerRepository.providerWorksIn(user_id, organization_id, branch_id);
 
 /** Whether the signed-in member works in `branch_id` (always true outside a staff request, and with `branches:access_all`). */
 export const worksIn = (branch_id: string): boolean => {
