@@ -62,10 +62,10 @@ const matchArms = (query: string, phoneNeedles: readonly PatientPhoneNeedle[], m
     { phone: { contains: query } },
     // 026 (D21, FR-048, §7 rule 14): the clinic's old file number — exact, case-insensitive (never a partial match).
     { previous_file_number: { equals: query, mode: 'insensitive' } },
-    ...phoneNeedles.map(({ value, country, prefix }) => {
+    ...phoneNeedles.map<Prisma.PatientWhereInput>(({ value, country, prefix }) => {
       const match = prefix ? { startsWith: value } : { contains: value };
       return {
-        ...(country ? { branch: { country } } : {}),
+        ...(country ? { branch: { country: { equals: country, mode: 'insensitive' } } } : {}),
         OR: [{ phone_normalized: match }, { phone_secondary_normalized: match }, { whatsapp_normalized: match }],
       };
     }),

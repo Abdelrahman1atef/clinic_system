@@ -88,6 +88,11 @@ describe('the patient list filters by tag without regard to case (tester note 20
     const quick = await request(app).get('/api/v1/patients/search').query({ q }).set(bearer(token));
     expect(quick.status).toBe(200);
     expect(quick.body.data).toEqual([expect.objectContaining({ id: patient.id })]);
+
+    await prisma.branch.update({ where: { id: egypt.id }, data: { country: 'eg' } });
+    expect(await search({ q })).toEqual(['Egyptian']);
+    const lowerCaseCountry = await request(app).get('/api/v1/patients/search').query({ q }).set(bearer(token));
+    expect(lowerCaseCountry.body.data).toEqual([expect.objectContaining({ id: patient.id })]);
   });
 
   it('keeps the tags as typed', async () => {

@@ -55,12 +55,16 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const readId = useRef<string | null>(null);
-  const firstPageLoaded = useRef(false);
+  const recent = useRef<api.Message[] | null>(null);
+  const earlierRequest = useRef<AbortController | null>(null);
   const active = useRef(false);
 
   useEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+      earlierRequest.current?.abort();
+    };
   }, []);
 
   const reportError = useCallback((err: unknown) => {
@@ -76,11 +80,18 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
       const page = await api.messages(id, undefined, signal);
       if (signal.aborted) return;
       const fresh = new Set(page.items.map((item) => item.id));
-      setLatest((items) => [...(items ?? []).filter((item) => !fresh.has(item.id)), ...page.items]);
-      if (!firstPageLoaded.current) {
+      const previous = recent.current;
+      const gap = previous && page.next_cursor && !previous.some((item) => fresh.has(item.id));
+      if (!previous || gap) {
+        earlierRequest.current?.abort();
+        setLoadingEarlier(false);
+        setOlder([]);
         setCursor(page.next_cursor);
-        firstPageLoaded.current = true;
+        setLatest(page.items);
+      } else {
+        setLatest((items) => [...(items ?? []).filter((item) => !fresh.has(item.id)), ...page.items]);
       }
+      recent.current = page.items;
       const last = page.items.at(-1);
       if (last && last.id !== readId.current) {
         await api.markRead(id, last.id, signal);
@@ -95,18 +106,23 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
   usePolling(load, refresh);
 
   const earlier = async () => {
-    if (!cursor) return;
+    if (!cursor || loadingEarlier) return;
+    const request = new AbortController();
+    earlierRequest.current = request;
     setLoadingEarlier(true);
     setError(null);
     try {
-      const page = await api.messages(id, cursor);
-      if (!active.current) return;
+      const page = await api.messages(id, cursor, request.signal);
+      if (request.signal.aborted) return;
       setOlder((items) => [...page.items, ...items]);
       setCursor(page.next_cursor);
     } catch (err) {
-      if (active.current) reportError(err);
+      if (!request.signal.aborted) reportError(err);
     } finally {
-      if (active.current) setLoadingEarlier(false);
+      if (earlierRequest.current === request) {
+        earlierRequest.current = null;
+        if (!request.signal.aborted) setLoadingEarlier(false);
+      }
     }
   };
 

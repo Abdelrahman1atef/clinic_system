@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import StaffChat from '../../pages/StaffChat';
 import AdminStaffChat from '../../pages/AdminStaffChat';
@@ -69,6 +69,24 @@ describe('staff chat', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
     await user.click(screen.getByRole('button', { name: 'Dina Doctor' }));
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('A draft for Dina');
+  });
+
+  it('keeps the missing history reachable after a poll returns a completely new page', async () => {
+    const user = userEvent.setup();
+    const recent = { ...message, id: 'recent', body: 'Latest unread message' };
+    const missed = { ...message, id: 'missed', body: 'Message while the tab was hidden' };
+    vi.mocked(api.messages).mockImplementation(async (_id, before) => {
+      if (before === 'new-page') return { items: [message, missed], next_cursor: null };
+      return { items: [message], next_cursor: 'old-page' };
+    });
+    renderPage(<StaffChat />, { route: '/staff-chat?conversation=chat1', path: '/staff-chat' });
+    await screen.findByText(message.body);
+    vi.mocked(api.messages).mockResolvedValueOnce({ items: [recent], next_cursor: 'new-page' });
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText(recent.body);
+    await user.click(screen.getByRole('button', { name: 'Show earlier messages' }));
+    expect(await screen.findByText(missed.body)).toBeVisible();
+    expect(api.messages).toHaveBeenCalledWith('chat1', 'new-page', expect.any(AbortSignal));
   });
 
   it('lets the Owner enable chat and grant access from Arabic settings', async () => {

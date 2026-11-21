@@ -100,11 +100,11 @@ const requestWhere = (f: RequestFilters): Prisma.ProcedureReturnRequestWhereInpu
   ...(f.branch_ids ? { invoice: { branch_id: { in: f.branch_ids } } } : {}),
 });
 
-export const findRequests = (f: RequestFilters, tx: Tx = prisma) =>
+export const findRequests = (f: RequestFilters, tx: Tx = prisma, order: 'asc' | 'desc' = 'desc') =>
   tx.procedureReturnRequest.findMany({
     where: requestWhere(f),
     include: REQUEST_INCLUDE,
-    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    orderBy: [{ created_at: order }, { id: order }],
     skip: f.skip,
     take: f.take,
   });
@@ -112,7 +112,7 @@ export const findRequests = (f: RequestFilters, tx: Tx = prisma) =>
 /** 065: apply the same branch scope to the page and its total, using one read snapshot. */
 export const findRequestsWithTotal = (f: RequestFilters) =>
   prisma.$transaction(async (tx) => {
-    const items = await findRequests(f, tx);
+    const items = await findRequests(f, tx, f.status === 'requested' ? 'asc' : 'desc');
     return { items, total: await tx.procedureReturnRequest.count({ where: requestWhere(f) }) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 

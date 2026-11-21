@@ -371,9 +371,16 @@ describe('billing: a billed service is locked, and a return request is the way o
       const queue = await get(clerk.token, 'return-requests?take=1');
       expect(queue.status).toBe(200);
       expect(queue.body.data).toEqual([expect.objectContaining({ id: visible.body.data.id })]);
+      const older = await billed();
+      const earlier = await requestReturn(ctx.receptionist.token, older.procedureId);
+      expect(earlier.status).toBe(201);
+      await prisma.procedureReturnRequest.update({ where: { id: visible.body.data.id }, data: { created_at: new Date('2000-01-02') } });
+      await prisma.procedureReturnRequest.update({ where: { id: earlier.body.data.id }, data: { created_at: new Date('2000-01-01') } });
       const counted = await get(clerk.token, 'return-requests?take=1&with_total=true');
       expect(counted.status).toBe(200);
-      expect(counted.body.data).toMatchObject({ total: expect.any(Number), items: [expect.objectContaining({ id: visible.body.data.id })] });
+      expect(counted.body.data).toMatchObject({ total: expect.any(Number), items: [expect.objectContaining({ id: earlier.body.data.id })] });
+      const nextPage = await get(clerk.token, 'return-requests?skip=1&take=1&with_total=true');
+      expect(nextPage.body.data).toMatchObject({ total: counted.body.data.total, items: [expect.objectContaining({ id: visible.body.data.id })] });
       expect(counted.body.data.total).toBe(await prisma.procedureReturnRequest.count({
         where: { organization_id: ctx.organizationId, status: 'requested', invoice: { branch_id: ctx.branchId } },
       }));

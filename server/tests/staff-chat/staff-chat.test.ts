@@ -1,7 +1,7 @@
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
-import { bearer, createUserWithRoles, provisionRoles } from '../setup/auth';
+import { ADMIN_PASSWORD, bearer, createUserWithRoles, provisionRoles, sameSite, sessionCookieOf } from '../setup/auth';
 import { seedCycleContext } from '../cycle/fixtures';
 
 /** 065: the Owner grants access, but conversation reads still require active membership within the clinic. */
@@ -22,7 +22,7 @@ describe('staff chat', () => {
 
     const [conversation, reverse] = await Promise.all([
       request(app).post(`${url}/conversations`).set(bearer(ctx.doctor.token)).send({ member_id: ctx.otherDoctor.id }),
-      request(app).post(`${url}/conversations`).set(bearer(ctx.otherDoctor.token)).send({ member_id: ctx.doctor.id }),
+      request(app).post(`${url}/conversations`).set(bearer(ctx.otherDoctor.token)).send({ member_id: ctx.doctor.id.toUpperCase() }),
     ]);
     expect(conversation.status).toBe(201);
     expect(reverse.body.data.id).toBe(conversation.body.data.id);
@@ -57,10 +57,24 @@ describe('staff chat', () => {
     expect((await request(app).get(`${path}/messages`).set(bearer(outsider.token))).status).toBe(404);
     expect((await request(app).post(`${url}/conversations`).set(bearer(outsider.token)).send({ member_id: ctx.doctor.id })).status).toBe(404);
 
+    const doctor = await prisma.user.findUniqueOrThrow({ where: { id: ctx.doctor.id }, select: { email: true } });
+    const signedIn = await request(app).post('/api/v1/auth/login').set(sameSite()).send({ email: doctor.email, password: ADMIN_PASSWORD });
+    expect(signedIn.status).toBe(200);
+    const otherMembership = await prisma.user.create({ data: {
+      organization_id: otherClinic.id, branch_id: otherBranch.id, email: doctor.email, password_hash: 'existing identity',
+      first_name: 'Doctor', last_name: 'Other membership', staff_chat_enabled: true, user_roles: { create: [{ role_id: roles.doctor }] },
+    } });
+    const switched = await request(app).post('/api/v1/auth/switch')
+      .set(bearer(signedIn.body.data.token)).set(sameSite()).set('Cookie', sessionCookieOf(signedIn.headers)).send({ user_id: otherMembership.id });
+    expect(switched.status).toBe(200);
+    const switchedToken = switched.body.data.token as string;
+    expect((await request(app).get(`${url}/conversations`).set(bearer(switchedToken))).body.data.items).toEqual([]);
+    expect((await request(app).get(`${path}/messages`).set(bearer(switchedToken))).status).toBe(404);
+
     expect((await grant(ctx.otherDoctor.id, false)).status).toBe(200);
     expect((await request(app).get(`${path}/messages`).set(bearer(ctx.otherDoctor.token))).status).toBe(403);
     expect((await request(app).put(`${url}/settings`).set(bearer(ctx.ownerToken)).send({ enabled: false })).status).toBe(200);
-    expect((await request(app).get(`${url}/conversations`).set(bearer(ctx.doctor.token))).status).toBe(403);
+    expect((await request(app).get(`${url}/conversations`).set(bearer(ctx.ownerToken))).status).toBe(403);
     expect(await prisma.staffMessage.count({ where: { organization_id: ctx.organizationId } })).toBe(1);
   });
 });
