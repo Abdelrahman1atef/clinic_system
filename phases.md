@@ -315,3 +315,10 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 - [X] Compact visit page — photo or gender figure beside the identity, the financial file type (cash / discount / insurance with a one-click read-only policy) separate from the visit category, one compact intake, complaint / signs and symptoms / diagnosis in one row with the notes below (064 US1-US3) *(client; browser walk pending)*
 - [X] No service before the consultation is recorded — `services_need_record` (Owner, off by default): a new service needs a chief complaint, a sign or symptom and a diagnosis; the seeded sign *No signs or symptoms* is the explicit "nothing found" (064 US4, §9 rule 31)
+
+## Phase 14 — Clinic feedback (065، MVP v1.64)
+
+- [ ] تحسين بحث المرضى وظهور طلبات المرتجع للموافق المخوّل.
+- [ ] تقديم قائمة الانتظار وتبسيط إعدادات المالك.
+- [ ] توثيق المتابعة المجانية بسجل زيارة وفاتورة صفرية.
+- [ ] محادثة الموظفين النصية وفق صلاحيات المالك وعزل العيادات.

@@ -1124,3 +1124,7 @@ For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan
 at specs/062-export-quality/spec.md (the feature in progress; it has no plan.md, so read Amendment A at its end first)
 <!-- SPECKIT END -->
+
+# 065 — ملاحظات العيادة
+
+المرجع هو تعديل 065 من MVP v1.64. ملفات التنفيذ في `specs/065-clinic-feedback/`. يبدأ العمل ببحث المرضى، ثم المرتجعات وترتيب لوحة الطبيب، ثم فاتورة المتابعة الصفرية ومحادثة الموظفين.

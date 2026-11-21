@@ -40,6 +40,14 @@ describe('<PatientsList>', () => {
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
   });
 
+  it('offers male and female filters and keeps all patients available', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await screen.findByText('P-00001');
+    const gender = screen.getByLabelText<HTMLSelectElement>('Gender');
+    expect(Array.from(gender.options, (option) => option.value)).toEqual(['', 'male', 'female']);
+  });
+
   it('filters by gender and status', async () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
