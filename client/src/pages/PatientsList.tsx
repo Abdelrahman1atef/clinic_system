@@ -54,7 +54,7 @@ export default function PatientsList() {
     setError(null);
     try {
       const tags = applied.tags
-        .split(',')
+        .split(/[,،]/)
         .map((tag) => tag.trim())
         .filter(Boolean);
       // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
