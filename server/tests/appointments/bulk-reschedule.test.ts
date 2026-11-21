@@ -6,6 +6,7 @@ import { seedBranchCalendar, seedProvider, nextDate } from '../setup/scheduling'
 import { seedOrganization } from '../../src/modules/communication/communication.service';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { isoDate } from '../../src/shared/time';
+import { settleAppointmentEvents } from '../../src/shared/appointment-events';
 
 interface Item { id: string; result: 'moved' | 'cancelled' | 'skipped'; refusal?: string; message?: 'sent' | 'not_sent' }
 interface Answer { preview: boolean; items: Item[]; moved: number; cancelled: number; skipped: number; messages_sent: number; messages_not_sent: number }
@@ -138,8 +139,10 @@ describe('appointments: bulk reschedule of a doctor\'s day (§8 rule 30)', () =>
 
   it('gives each doctor one notice for the run, not one per appointment', async () => {
     const day = await sickDay();
+    await settleAppointmentEvents();
     const before = { a: await prisma.notification.count({ where: { user_id: drA.id } }), b: await prisma.notification.count({ where: { user_id: drB.id } }) };
-    await bulk({ provider_id: drA.id, date: monday, appointment_ids: day.map((a) => a.id), action: 'move', target_provider_id: drB.id });
+    expect((await bulk({ provider_id: drA.id, date: monday, appointment_ids: day.map((a) => a.id), action: 'move', target_provider_id: drB.id })).status).toBe(200);
+    await settleAppointmentEvents();
     expect(await prisma.notification.count({ where: { user_id: drA.id } })).toBe(before.a + 1);
     expect(await prisma.notification.count({ where: { user_id: drB.id } })).toBe(before.b + 1);
   });
