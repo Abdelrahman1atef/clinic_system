@@ -3,6 +3,22 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-21 — Queue 8 — Branch price-list inheritance and copy
+
+- **Owner request:** "run browser walk as last step and then merge to master" for queue 7 and 8. The owner had asked to discard the uploaded list and check the flow.
+- **Implementation:** `d1d73e7f`, `a4452c73`, `5e37d10d`; combined in `3851e66b`. A new branch starts with the oldest available price list. Services Write can fill an existing empty branch. Concurrent copies insert each name once. A failed initial copy rolls back the branch and its main-branch change.
+- **Server gate:** 38 price-list, branch, branch-settings, multibranch entitlement and limit-guard tests passed. The final five price-list and four OpenAPI tests passed. The 2,070 RBAC, 74 audit and 428 authentication matrix tests passed, as did tenant scope, layering, routing, envelope, transaction and security guards.
+- **Browser:** at 1366 px, creating a branch copied its service and category without its source code. The Services action filled an old empty branch and hid the copy control afterwards.
+- **Follow-up design:** propagating future service edits between branches remains open.
+
+### [x] 2026-11-21 — Queue 7 — Provider branch access
+
+- **Owner request:** "run browser walk as last step and then merge to master" for queue 7 and 8.
+- **Implementation:** `3420089f`, combined in `9960d50d`. Booking, walk-in and visit reassignment require the provider to work in the branch. The calendar and walk-in pickers follow the active branch.
+- **Server gate:** 17 branch, 132 appointment and 154 encounter tests passed. The additional scoped walk-in and reassignment tests passed during branch review. Server and client lint and typechecks passed.
+- **Client gate for both entries:** 3,800 tests passed in 410 files across all four shards, with the existing conditional Cairo PDF renderer skip. The bundle was 234.9 KB against 267 KB. `33cd997b` made the encounter suggestions test wait for the same fetched button before asserting the insert and save.
+- **Browser:** at 1366 px, the booking picker showed the provider assigned to North and omitted the Main-only provider. At 390 px, the walk-in dialog fit the viewport and checked the patient in at North with the assigned provider.
+
 ### [x] 2026-11-10 — Audit leftovers (coverage check of the 2026-10-25 audit)
 - **Asked by the owner (verbatim):** "now i want to check if all notes from last audmit is covared", after "ok finish all" (2026-11-09).
 - **Lane / why:** Lanes 1-2 unless marked; the planner checked the four P2 items and four P3 items in the code (2026-11-10).
