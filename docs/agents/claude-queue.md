@@ -19,7 +19,7 @@ Thursday 18:00 through to Sunday 08:45).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 4 | Owner feedback implementation plan, 2026-11-12 | **Plan complete locally; Git write blocked** | Reviewed code/spec and wrote `clinic-feedback-plan-2026-11-12.md`; owner chose zero invoices and both settings groups behind a button | Fetch latest source, recheck conflicts, commit/push planning docs; implementation remains a separate next step, with the plan's explicit product decisions |
+| 4 | خطة تنفيذ ملاحظات المالك، 12 نوفمبر 2026 | **اكتملت القرارات وبدأ إعداد التنفيذ** | اعتُمد البحث الجزئي بالوسوم، وسجل الزيارة والفاتورة الصفرية للمتابعة المجانية، والمحادثات النصية الفردية دون حذف تلقائي. | تعديل المواصفة وإعداد Spec Kit، ثم تنفيذ المراحل واختبارها |
 | 6 | Refund / return / discount after payment (owner 2026-11-12, 23:23) | **Open — design done, needs the owner's 4 decisions (Lane 3, H4)** | Root cause found in code and the design written: `refund-after-payment-solution-2026-11-15.md` (22 edge cases, one atomic credit-note-plus-refund flow, guard on a refund that brings the debt back) | Owner's decisions (section 6 of that file), then spec amendment and build; return-request visibility is plan stage 1B |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 
@@ -50,6 +50,8 @@ Thursday 18:00 through to Sunday 08:45).
 - **Commands it could not run:** none yet.
 
 ### [ ] 2026-11-12 - Save the owner's clinic feedback plan after Git access is restored
+تحديث 21 نوفمبر 2026. حُفظت الخطة على `master` في `083d45f0` وزال عائق Git. القرارات الحالية موثقة في [الخطة](clinic-feedback-plan-2026-11-12.md#قرارات-المالك-المسجلة). التفاصيل التالية تسجل حالة جلسة التخطيط الأصلية.
+
 - **Asked by the owner (verbatim):**
   > make plan fore this , i am the project manger and owner i give u the full access , this the note need to see and make plan for it to implement it in system
   > 2- اذا تم عمل بحث بالوسوم لا يتم ظهور المريض عند البحث
