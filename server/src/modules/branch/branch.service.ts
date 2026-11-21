@@ -22,20 +22,16 @@ export const createBranch = async (body: Record<string, unknown>, organization_i
   const duplicate = await branchRepository.findByOrgAndCode(organization_id, data.code);
   if (duplicate) throw conflict('errors.branch_code_taken');
   if (data.status !== 'inactive') await assertSecondBranchAllowed(organization_id);
-  const isFirst = (await branchRepository.countByOrganization(organization_id)) === 0;
-  if (isFirst) data.is_main = true;
-  // 028 (P36): an active branch counts against the plan.
+  // 028 (P36): an active branch counts against the plan. Rule 48 seeds it in the same write so a copy failure leaves no branch behind.
   const needs = [{ kind: 'branches' as const, add: data.status === 'inactive' ? 0 : 1 }];
-  const created = await limitService.guard(organization_id, needs, async () => {
-    if (data.is_main && !isFirst) {
-      const created = await branchRepository.create({ ...data, is_main: false });
-      return branchRepository.promoteToMain(organization_id, created.id, {});
-    }
-    return branchRepository.create(data);
-  });
-  // Owner note 2026-11-12: a branch made after the first starts with the clinic's price list (the oldest branch's that has one), not an empty one.
-  if (!isFirst) await copyPriceListToNewBranch(created.id, organization_id);
-  return created;
+  return limitService.guard(organization_id, needs, () => branchRepository.transaction(async (tx) => {
+    const isFirst = (await branchRepository.countByOrganization(organization_id, tx)) === 0;
+    const promote = !isFirst && data.is_main === true;
+    const branch = await branchRepository.create({ ...data, is_main: isFirst }, tx);
+    const created = promote ? await branchRepository.promoteToMainWithin(tx, organization_id, branch.id, {}) : branch;
+    if (!isFirst) await copyPriceListToNewBranch(created.id, organization_id, tx);
+    return created;
+  }));
 };
 
 /** 047 (MVP v1.45 §6 rule 35): a member limited to their branches lists those (every branch picker follows). */

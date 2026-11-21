@@ -123,7 +123,9 @@ export const copyPriceListIn = (from_branch_id: string, to_branch_id: string, or
   repo.copyPriceList(from_branch_id, to_branch_id, organization_id);
 
 /** A new branch starts with the price list of the organisation's oldest branch that has one (none yet: nothing is copied). */
-export const copyPriceListToNewBranch = async (to_branch_id: string, organization_id: string): Promise<number> => {
-  const source = await repo.findPriceListSource(organization_id, to_branch_id);
-  return source ? copyPriceListIn(source.id, to_branch_id, organization_id) : 0;
+export const copyPriceListToNewBranch = async (
+  to_branch_id: string, organization_id: string, tx: Prisma.TransactionClient
+): Promise<number> => {
+  const source = await repo.findPriceListSource(organization_id, to_branch_id, tx);
+  return source ? repo.copyPriceListWithin(tx, source.id, to_branch_id, organization_id) : 0;
 };

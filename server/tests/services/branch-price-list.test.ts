@@ -1,5 +1,6 @@
 import request from 'supertest';
 import app from '../../src/app';
+import * as service from '../../src/modules/service/service.service';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, loginAs, bearer, SeededContext } from '../setup/auth';
 
@@ -39,6 +40,21 @@ describe('a branch price list (owner note 2026-11-12)', () => {
     expect(copy.name_ar).toBe('خلع ضرس العقل');
     expect(copy.code).toBeNull();
     expect((await prisma.service.findFirstOrThrow({ where: { branch_id: branchId, name: 'Old service' } })).status).toBe('inactive');
+  });
+
+  it('rolls back a new main branch when its initial price list cannot be copied', async () => {
+    const copy = jest.spyOn(service, 'copyPriceListToNewBranch').mockRejectedValueOnce(new Error('Forced copy failure'));
+    try {
+      const result = await request(app).post('/api/v1/branches').set(bearer(token))
+        .send({ name: 'Failed main branch', code: 'FAIL-COPY', country: 'SA', is_main: true });
+      expect(result.status).toBe(500);
+      expect(await prisma.branch.findFirst({
+        where: { organization_id: ctx.organizationId, code: 'FAIL-COPY' },
+      })).toBeNull();
+      expect(await prisma.branch.findUniqueOrThrow({ where: { id: ctx.branchId } })).toMatchObject({ is_main: true });
+    } finally {
+      copy.mockRestore();
+    }
   });
 
   it('fills an empty active branch from another one, once, and leaves existing services alone', async () => {
