@@ -4,6 +4,9 @@
 > credit notes become ZATCA e-invoices (Phase 1 / Phase 2) in a clinic that has been onboarded and switched the feature on: one signed document per buyer, one gapless chain per
 > solution unit, Phase 2 QR, reporting within 24 hours, an issued invoice never cancelled (credit note only); §19 four new tenant tables and `einvoice_mode` on invoices and credit
 > notes; §20 the pair E-invoicing Read / Manage; §25 part 3 note that the clinic reuses the platform's `shared/einvoicing`. Spec: `specs/063-clinic-einvoicing/`.)
+> (1.63.19 — 2026-11-21, owner notes 2026-11-12 and 2026-11-13, Claude queue 7–8: §6 rule 35 scopes provider
+> lists, bookings, walk-ins and visit reassignment to providers who work in the branch. §12 rule 48 copies a price list
+> when a branch is created and lets staff fill an existing branch through Services Write. Concurrent copies add each name once.)
 > (1.61.5 — 2026-11-03, production readiness audit C3 (F-004 / D20, F-005 / D20, F-012, F-014, F-019, F-035): §10 X2 — the cohort
 > export carries the chart and the periodontal content (not only tokens), always anonymised, with one pseudonym per patient per file, the month of an event and
 > never its day, filtered by date range and, for the periodontal sets, exam type; §10 P14 — a new exam with no type given follows from the patient's earlier
@@ -4271,7 +4274,7 @@ rule 23).
       expense record exists, such a payment is recorded as **handed over** with the reason in the note; automatic reminders for an open difference; blocking the front desk when a count is missing (a count never blocks a payment).
 
 
-48. *v1.63.17* - **A branch's price list** (owner note 2026-11-12: *the services and categories I uploaded were not activated*). Services belong to a branch; categories belong to the clinic (as before). A branch made after the
+48. *v1.63.19* - **A branch's price list** (owner note 2026-11-12: *the services and categories I uploaded were not activated*). Services belong to a branch; categories belong to the clinic (as before). A branch made after the
     first starts with the **oldest other branch's price list that has one** (every service by name, with its category, price, duration, kind, VAT flag and status; **not its code**, which is unique in the clinic). A branch that
     is already empty can be filled the same way: `POST /services/copy-from-branch { from_branch_id }` (Services Write) copies into the **active** branch. Both are insert-only by name - a service the branch already has, its price and its
     category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`).
@@ -5622,6 +5625,7 @@ migrations/
   self-service (a user reads and marks only their own). The WhatsApp webhook is public and authenticated by the
   provider's signature (§13 rule 22). Automatic messages are created by the system without a grant. Existing
   organisations' Owner and Admin roles receive Message Templates Write once, on upgrade; custom roles receive none.
+- *v1.63.19* (branch price lists): copying services into the active branch requires Services Write (§12 rule 48).
 - *v1.17* (billing): billing settings and provider fees need Services Write (Owner, Admin); drafts from encounters
   and plans, editing a draft and issuing it need Invoices Create; cancelling, credit notes and insurer payments need
   Invoices Update;
