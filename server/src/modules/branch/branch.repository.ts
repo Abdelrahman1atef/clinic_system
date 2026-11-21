@@ -1,7 +1,9 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 
-export const create = (data: Prisma.BranchUncheckedCreateInput) => prisma.branch.create({ data });
+export const transaction = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(run);
+
+export const create = (data: Prisma.BranchUncheckedCreateInput, tx: Prisma.TransactionClient) => tx.branch.create({ data });
 
 export const findMany = (organization_id: string) => prisma.branch.findMany({ where: { organization_id }, orderBy: { created_at: 'asc' } });
 
@@ -14,7 +16,7 @@ export const update = (id: string, data: Prisma.BranchUncheckedUpdateInput) => p
 
 export const softDelete = (id: string) => prisma.branch.update({ where: { id }, data: { status: 'inactive' } });
 
-export const countByOrganization = (organization_id: string) => prisma.branch.count({ where: { organization_id } });
+export const countByOrganization = (organization_id: string, tx: Prisma.TransactionClient) => tx.branch.count({ where: { organization_id } });
 
 export const countActive = (organization_id: string) => prisma.branch.count({ where: { organization_id, status: 'active' } });
 
@@ -22,11 +24,15 @@ export const countMainBranches = (organization_id: string, excludeId?: string) =
   prisma.branch.count({ where: { organization_id, is_main: true, ...(excludeId ? { id: { not: excludeId } } : {}) } });
 
 /** Spec §5 rule 2: exactly one main branch — demote siblings and promote the target in one transaction. */
+export const promoteToMainWithin = async (
+  tx: Prisma.TransactionClient, organization_id: string, id: string, data: Prisma.BranchUncheckedUpdateInput
+) => {
+  await tx.branch.updateMany({ where: { organization_id, id: { not: id }, is_main: true }, data: { is_main: false } });
+  return tx.branch.update({ where: { id }, data: { ...data, is_main: true } });
+};
+
 export const promoteToMain = (organization_id: string, id: string, data: Prisma.BranchUncheckedUpdateInput) =>
-  prisma.$transaction(async (tx) => {
-    await tx.branch.updateMany({ where: { organization_id, id: { not: id }, is_main: true }, data: { is_main: false } });
-    return tx.branch.update({ where: { id }, data: { ...data, is_main: true } });
-  });
+  prisma.$transaction((tx) => promoteToMainWithin(tx, organization_id, id, data));
 
 /** Audit G12: the clinic's time zone, for "today" in the usage check below. */
 export const findOrganizationTimezone = (organization_id: string) => prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } });
