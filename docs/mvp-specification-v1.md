@@ -5596,6 +5596,9 @@ migrations/
 | Documents         | Upload | ✅     | ✅     | ✅      | ✅         | ✅            | ❌          |
 | Messages          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ❌          |
 | Messages          | Send   | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
+| Staff Chat        | Read (member opt-in) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Staff Chat        | Send (member opt-in) | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Staff Chat        | Manage | ✅     | ❌     | ❌      | ❌         | ❌            | ❌          |
 | Message Templates | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Segmentation      | Read   | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Segmentation      | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
@@ -6820,7 +6823,7 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
 | `core.patients` | patients | essential |
 | `core.scheduling` | appointments (incl. waitlist, Today) | essential |
 | `core.encounters` | encounters, clinical_catalog | essential |
-| `core.admin` | organization, branches, users, roles, audit_logs | essential |
+| `core.admin` | organization, branches, users, roles, audit_logs, staff_chat | essential |
 | `core.intake` | encounters *record_intake*, visit intake | records |
 | `core.followups` | follow_ups | tool |
 | `core.documents` | documents | records |

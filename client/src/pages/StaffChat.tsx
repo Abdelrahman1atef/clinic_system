@@ -158,6 +158,7 @@ function Chat({ userId }: { userId: string }) {
   const [blocked, setBlocked] = useState(false);
   const [opening, setOpening] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const conversationsByPeer = new Map(data?.conversations.map((item) => [item.peer_id, item]));
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -192,7 +193,7 @@ function Chat({ userId }: { userId: string }) {
 
   const show = (id: string) => { setError(null); setParams({ conversation: id }); };
   const selectContact = async (id: string) => {
-    const existing = data?.conversations.find((item) => item.peer_id === id);
+    const existing = conversationsByPeer.get(id);
     if (existing) { show(existing.id); return; }
     setOpening(true);
     try {
@@ -217,12 +218,13 @@ function Chat({ userId }: { userId: string }) {
           <h2 className="font-semibold">{t('staffChat.contacts')}</h2>
           {!data && !blocked && !error && <Skeleton />}
           {data?.contacts.length === 0 && <p>{t('staffChat.noContacts')}</p>}
-          <ul className="space-y-ds-1">
+          <ul className="max-h-[40vh] space-y-ds-1 overflow-y-auto">
             {data?.contacts.map((contact) => {
-              const conversation = data.conversations.find((item) => item.peer_id === contact.id);
+              const conversation = conversationsByPeer.get(contact.id);
               return (
                 <li key={contact.id}>
                   <Button variant={conversation?.id === selected ? 'secondary' : 'ghost'} disabled={opening}
+                    aria-pressed={conversation?.id === selected}
                     className="h-auto w-full justify-between whitespace-normal text-start" onClick={() => void selectContact(contact.id)}>
                     <span dir="auto" className="break-words">{personNames(contact, i18n.language).primary}</span>
                     {!!conversation?.unread && <Badge variant="info">{t('staffChat.unread', { count: conversation.unread })}</Badge>}

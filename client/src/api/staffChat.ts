@@ -43,8 +43,15 @@ export const setMember = async (id: string, enabled: boolean) =>
   (await api.put<{ id: string; enabled: boolean }>(`${base}/members/${id}`, { enabled })).data;
 export const contacts = async (signal?: AbortSignal) =>
   (await api.get<{ items: Contact[] }>(`${base}/contacts`, { signal })).data.items;
-export const conversations = async (signal?: AbortSignal) =>
-  (await api.get<{ items: Conversation[] }>(`${base}/conversations`, { signal })).data.items;
+export const conversations = async (signal?: AbortSignal) => {
+  const take = 100;
+  const all: Conversation[] = [];
+  for (let skip = 0; ; skip += take) {
+    const { data: { items } } = await api.get<{ items: Conversation[] }>(`${base}/conversations`, { params: { skip, take }, signal });
+    all.push(...items);
+    if (items.length < take) return all;
+  }
+};
 export const open = async (member_id: string) =>
   (await api.post<{ id: string }>(`${base}/conversations`, { member_id })).data;
 export const messages = async (id: string, before?: string, signal?: AbortSignal) =>

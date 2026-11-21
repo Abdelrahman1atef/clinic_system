@@ -30,7 +30,7 @@ import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTexta
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { toothLabelOf } from '../components/dental/teeth';
 import { useCurrency } from '../hooks/useCurrency';
-import { PERCENT_STEP } from '../utils/currencyUnits';
+import { PERCENT_STEP, toMinor } from '../utils/currencyUnits';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -126,8 +126,8 @@ export default function Invoice() {
 
   const money = (value: string) => formatMoney(value, invoice.currency, i18n.language);
   const isDraft = invoice.status === 'draft';
-  const isZeroFollowUp = invoice.encounter?.visit_category === 'follow_up' && Number(invoice.total) === 0 &&
-    invoice.items.some((item) => item.line_kind === 'consultation' && Number(item.unit_price) === 0);
+  const isZeroFollowUp = invoice.encounter?.visit_category === 'follow_up' && toMinor(invoice.total, units.digits) === 0 &&
+    invoice.items.some((item) => item.line_kind === 'consultation' && toMinor(item.unit_price, units.digits) === 0);
   const mayUpdate = can('invoices', 'update');
   // Preparing and issuing a draft (lines, discount, refresh, Issue) is Invoices Create — the user who reviewed it issues it.
   const canEdit = isDraft && can('invoices', 'create');

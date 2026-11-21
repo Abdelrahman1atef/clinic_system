@@ -92,7 +92,7 @@
         "Sign in — the dashboard is the first page you see.",
         "Today at a Glance lists today's appointments, new patients and who has checked in.",
         "The finance cards show today's revenue and what is still owed.",
-        "Use Quick links to jump straight to the page you use most."
+        "A provider sees the waiting room first. The Owner opens Clinic settings for the setup details and administration links."
       ],
       "related": [
         "read_reports",
@@ -236,6 +236,7 @@
         "Open Invoices, or the patient's Billing tab, and find the draft for the visit.",
         "Check the lines and the total, adding or removing a line if something is missing.",
         "Choose Issue — the invoice gets its number and can no longer be edited, only cancelled or credited.",
+        "An eligible free follow-up has a zero consultation line. Issue the invoice through the usual screen. There is no payment to record.",
         "A visit with nothing billable can be marked No charge instead of issuing an empty invoice."
       ],
       "related": [
@@ -578,7 +579,7 @@
       "steps": [
         "Doctor or front desk: in the visit's Services list, the billed service shows the invoice it is on. Choose Request return.",
         "Say what comes back - the whole line, or a part with the amount - and give the reason. The service then shows Return requested.",
-        "Owner, Admin or Accountant: open Billing → Return requests. Choose Approve (as asked, or approve less with the amount) or Decline (a decline needs a reason). Approving issues the credit note.",
+        "Owner, Admin or Accountant: open Billing → Return requests. The pending count covers the branches you can act in. Choose Approve (as asked, or approve less with the amount) or Decline (a decline needs a reason). Approving issues the credit note.",
         "The requester gets a notice with the answer. A request nobody has decided can be withdrawn by the person who made it."
       ],
       "related": [

@@ -32,7 +32,8 @@ export const MODULES: readonly ModuleDefinition[] = [
   mod('core.scheduling', 'essential', 'core', ['appointments']),
   // 040 (MVP v1.36 §3 S10): text suggestions are a writing aid of every screen — essential, never plan-gated.
   mod('core.encounters', 'essential', 'core', ['encounters', 'clinical_catalog', 'text_suggestions', 'visit_documents']),
-  mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan', 'subscription', 'tenant_data', 'data_requests', 'domains']),
+  // 065 (§20): access to staff chat is controlled by the clinic and individual opt-in.
+  mod('core.admin', 'essential', 'core', ['organization', 'branches', 'users', 'roles', 'audit_logs', 'support_access', 'plan', 'subscription', 'tenant_data', 'data_requests', 'domains', 'staff_chat']),
   mod('core.intake', 'records', 'core'),
   mod('core.followups', 'tool', 'core', ['follow_ups']),
   mod('core.documents', 'records', 'core', ['documents']),
