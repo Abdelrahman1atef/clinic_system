@@ -4270,6 +4270,12 @@ rule 23).
     - **Not built (limits of this feature)**: reconciling card, transfer or insurance money against the bank or the card terminal; counting by banknote denomination; several drawers for one cashier; **cash paid out of the drawer for clinic expenses** - until an
       expense record exists, such a payment is recorded as **handed over** with the reason in the note; automatic reminders for an open difference; blocking the front desk when a count is missing (a count never blocks a payment).
 
+
+48. *v1.63.17* - **A branch's price list** (owner note 2026-11-12: *the services and categories I uploaded were not activated*). Services belong to a branch; categories belong to the clinic (as before). A branch made after the
+    first starts with the **oldest other branch's price list that has one** (every service by name, with its category, price, duration, kind, VAT flag and status; **not its code**, which is unique in the clinic). A branch that
+    is already empty can be filled the same way: `POST /services/copy-from-branch { from_branch_id }` (Services Write) copies into the **active** branch. Both are insert-only by name - a service the branch already has, its price and its
+    category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`).
+    *Services* shows a *Copy price list* control while the active branch has no services.
 ---
 
 ## 13. Module 9 — Communication Center

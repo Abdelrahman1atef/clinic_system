@@ -112,3 +112,18 @@ export const seedOrganizationServiceList = (organization_id: string, list: reado
     for (const branch_id of await repo.findBranchIdsOf(organization_id)) added += await seedBranchServicesIn(branch_id, organization_id, list);
     return added;
   });
+
+/**
+ * Owner note 2026-11-12 (MVP §12 *Services*): a branch has its own price list, and a branch made after the clinic was set up used to start
+ * empty. The services of `from_branch_id` the target branch does not have yet (by name, any status) are copied with their prices, categories
+ * and kinds; the code is not copied (it is unique in the organisation); existing services are never touched. Runs inside the caller's
+ * organisation context. Returns how many were added.
+ */
+export const copyPriceListIn = (from_branch_id: string, to_branch_id: string, organization_id: string): Promise<number> =>
+  repo.copyPriceList(from_branch_id, to_branch_id, organization_id);
+
+/** A new branch starts with the price list of the organisation's oldest branch that has one (none yet: nothing is copied). */
+export const copyPriceListToNewBranch = async (to_branch_id: string, organization_id: string): Promise<number> => {
+  const source = await repo.findPriceListSource(organization_id, to_branch_id);
+  return source ? copyPriceListIn(source.id, to_branch_id, organization_id) : 0;
+};

@@ -223,6 +223,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/services', permission: 'services:read' },
   // 022 US1 (MVP v1.17 §20 *Services*): the price list, its categories, the billing settings and provider fees.
   { method: 'post', path: () => '/api/v1/services', permission: 'services:write', body: () => ({ name: `Probe service ${Math.random().toString(36).slice(2, 8)}`, default_price: 10 }) },
+  { method: 'post', path: () => '/api/v1/services/copy-from-branch', permission: 'services:write', body: () => ({ from_branch_id: '00000000-0000-4000-8000-000000000000' }) },
   { method: 'put', path: (c) => `/api/v1/services/${(c as MatrixCtx).serviceId}`, permission: 'services:write', body: () => ({ description: 'probe' }) },
   { method: 'delete', path: (c) => `/api/v1/services/${(c as MatrixCtx).serviceId}`, permission: 'services:write' },
   { method: 'get', path: () => '/api/v1/service-categories', permission: 'services:read' },

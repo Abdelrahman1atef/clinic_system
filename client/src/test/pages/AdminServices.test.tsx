@@ -3,12 +3,14 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminServices from '../../pages/AdminServices';
 import * as servicesApi from '../../api/services';
+import * as branchesApi from '../../api/branches';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError, receptionistUser } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 
 vi.mock('../../api/services');
+vi.mock('../../api/branches');
 
 const service = (over: Partial<servicesApi.Service> = {}): servicesApi.Service => ({
   id: 's1', name: 'Zirconia crown', name_ar: 'تاج زركون', code: 'CRN-01', duration: 60, default_price: '1500.00', status: 'active', dental_kind: 'crown',
@@ -31,6 +33,8 @@ describe('<AdminServices>', () => {
     vi.mocked(servicesApi.update).mockReset();
     vi.mocked(servicesApi.createCategory).mockReset();
     vi.mocked(servicesApi.updateCategory).mockReset();
+    vi.mocked(servicesApi.copyFromBranch).mockReset();
+    vi.mocked(branchesApi.list).mockReset().mockResolvedValue([]);
   });
 
   it('lists every service, inactive ones included, with code, category, price, kind, VAT flag and status', async () => {
@@ -45,6 +49,24 @@ describe('<AdminServices>', () => {
     expect(within(rows[1]).getByText('Exempt')).toBeInTheDocument();
     expect(within(rows[1]).getByRole('checkbox', { name: 'Active: Old filling' })).not.toBeChecked();
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull();
+  });
+
+  it('offers to copy the price list of another branch when this one has no services (owner note 2026-11-12)', async () => {
+    vi.mocked(servicesApi.list).mockReset().mockResolvedValueOnce({ items: [] }).mockResolvedValue({ items: [crown] });
+    vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'b-other', name: 'North', name_ar: null } as branchesApi.Branch]);
+    vi.mocked(servicesApi.copyFromBranch).mockResolvedValue({ added: 1 });
+    renderAdmin();
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Copy from branch' }), 'b-other');
+    await userEvent.click(screen.getByRole('button', { name: 'Copy price list' }));
+    await waitFor(() => expect(servicesApi.copyFromBranch).toHaveBeenCalledWith('b-other'));
+    expect(await screen.findByText('Zirconia crown')).toBeInTheDocument();
+  });
+
+  it('does not offer the copy when the branch already has services', async () => {
+    vi.mocked(branchesApi.list).mockResolvedValue([{ id: 'b-other', name: 'North', name_ar: null } as branchesApi.Branch]);
+    renderAdmin();
+    await screen.findByText('Zirconia crown');
+    expect(screen.queryByRole('combobox', { name: 'Copy from branch' })).toBeNull();
   });
 
   it('filters by text and by category on the page', async () => {

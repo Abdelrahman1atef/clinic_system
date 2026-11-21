@@ -246,6 +246,7 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/services' },
   // 022 US1: price list writes, categories, billing settings, provider fees
   { method: 'post', path: '/api/v1/services' },
+  { method: 'post', path: '/api/v1/services/copy-from-branch' },
   { method: 'put', path: '/api/v1/services/:id' },
   { method: 'delete', path: '/api/v1/services/:id' },
   { method: 'get', path: '/api/v1/service-categories' },

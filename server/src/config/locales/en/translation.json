@@ -1218,6 +1218,7 @@
   "service": {
     "code_taken": "A service with this code already exists in the organization",
     "category_name_taken": "A category with this name already exists",
+    "copy_same_branch": "Choose another branch to copy the price list from",
     "category_not_found": "Service category not found",
     "not_found": "Service not found"
   },
