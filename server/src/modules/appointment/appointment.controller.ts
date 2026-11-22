@@ -74,7 +74,7 @@ const action = (to: 'in_progress' | 'completed' | 'no_show', messageKey: string)
 export const checkIn = async (req: Request, res: Response) => {
   // 046 (MVP v1.44 §8 rule 28): `{ early: true }` — the desk confirmed an arrival on another day (moved to today).
   const warnings: string[] = [];
-  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req), { early: req.body?.early === true, warnings });
+  const appointment = await appointmentService.transition(req.params.id as string, 'checked_in', actorOf(req), scopeOf(req), { early: req.body?.early === true, confirm_second_arrival: req.body?.confirm_second_arrival === true, warnings });
   const messageKey = appointment.status === 'awaiting_payment' ? 'messages.appointment_awaiting_payment' : 'messages.appointment_checked_in';
   return successResponse(res, { ...(await presenterOf(req))(appointment), warnings }, messageKey);
 };

@@ -17,6 +17,8 @@ export const validateAppointmentId = [uuidParam('id')];
 
 /** 046 (MVP v1.44 §8 rules 28–29): check-in on another day and no-show before its time need `{ early: true }`. */
 export const validateEarlyAction = [uuidParam('id'), optionalBoolean('early')];
+/** 067 (MVP v1.66 §8 rule 33): the check-in also takes `confirm_second_arrival`. */
+export const validateCheckIn = [...validateEarlyAction, optionalBoolean('confirm_second_arrival')];
 
 const BULK_ACTIONS = ['move', 'cancel'] as const;
 
@@ -74,6 +76,8 @@ export const validateWalkInCheckIn = [
   optionalString('chief_complaint', 2000),
   // 056: the desk's walk-in dialog - *This is a session of TP-...*.
   uuidBody('treatment_plan_id', true),
+  // 067 (rule 33): the desk confirmed a second arrival of a patient already checked in today.
+  optionalBoolean('confirm_second_arrival'),
 ];
 
 export const validateUpdateAppointment = [

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { AppError } from '../../shared/errors';
+import { PERSON_SELECT } from '../../shared/person';
 import { nextSequence, nextSequenceTx, padSequence } from '../../shared/sequence';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
@@ -97,6 +98,24 @@ export const findProviderBookings = (provider_id: string, date: Date, excludeId?
     where: { provider_id, date, status: { in: [...BLOCKING_STATUSES] }, ...(excludeId ? { id: { not: excludeId } } : {}) },
     select: { id: true, start_time: true, end_time: true },
   });
+
+/** 067 (MVP v1.66 §8 rule 33): the patient's open arrivals of a day in a branch - at the desk, waiting or in the chair. */
+export const findOpenArrivals = (patient_id: string, branch_id: string, date: Date, excludeId?: string, db: Db = prisma) =>
+  db.appointment.findMany({
+    where: {
+      patient_id, branch_id, date, status: { in: ['awaiting_payment', 'checked_in', 'in_progress'] },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: {
+      id: true, ticket_number: true, status: true, check_in_time: true, checked_in_by: true,
+      provider: { select: PERSON_SELECT },
+    },
+    orderBy: [{ check_in_time: 'asc' }, { id: 'asc' }],
+  });
+
+/** The people named on those arrivals (who checked them in). */
+export const findPeople = (ids: string[], db: Db = prisma) =>
+  ids.length ? db.user.findMany({ where: { id: { in: ids } }, select: { ...PERSON_SELECT, employee_number: true } }) : Promise.resolve([]);
 
 export const findRoomBookings = (room_id: string, date: Date, excludeId?: string, db: Db = prisma) =>
   db.appointment.findMany({

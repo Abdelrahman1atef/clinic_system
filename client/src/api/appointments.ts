@@ -205,8 +205,27 @@ const action = (name: string) => async (id: string): Promise<Appointment> => (aw
  * Check in. 046 (MVP v1.44 §8 rule 28): on another day than booked the server answers 409 `appointment.not_today` unless `early` —
  * the desk confirmed: the appointment moves to today and is paid before the visit. `warnings` may name a clash today.
  */
-export const checkIn = async (id: string, opts: { early?: boolean } = {}): Promise<Appointment & { warnings?: string[] }> =>
-  (await api.post<Appointment & { warnings?: string[] }>(`/appointments/${id}/check-in`, opts.early ? { early: true } : {})).data;
+export const checkIn = async (id: string, opts: { early?: boolean; confirmSecondArrival?: boolean } = {}): Promise<Appointment & { warnings?: string[] }> =>
+  (await api.post<Appointment & { warnings?: string[] }>(`/appointments/${id}/check-in`, {
+    ...(opts.early ? { early: true } : {}), ...(opts.confirmSecondArrival ? { confirm_second_arrival: true } : {}),
+  })).data;
+
+/** 067 (MVP v1.66 §8 rule 33): an open arrival of the patient today, listed when the desk tries to check them in again. */
+export interface OpenArrival {
+  appointment_id: string;
+  ticket_number: number | null;
+  status: AppointmentStatus;
+  check_in_time: string | null;
+  provider: { id: string; name: string; name_ar: string | null };
+  checked_in_by: StaffRef | null;
+}
+
+/** 067 (rule 33): the arrivals of a 409 `appointment.patient_already_arrived`, else null (any other refusal). */
+export const secondArrivalsOf = (details: unknown): OpenArrival[] | null => {
+  if (!details || typeof details !== 'object') return null;
+  const { code, arrivals } = details as { code?: unknown; arrivals?: unknown };
+  return code === 'appointment.patient_already_arrived' && Array.isArray(arrivals) ? (arrivals as OpenArrival[]) : null;
+};
 /** 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient is marked called (time, caller, count). */
 export const call = action('call');
 
@@ -226,7 +245,7 @@ export const calls = async (q: { branch_id?: string; date?: string } = {}): Prom
   (await api.get<{ call_mode: CallMode; calls: CallEntry[] }>('/appointments/calls', { params: clean(q) })).data;
 
 /** Owner 2026-10-23 (MVP v1.37 §8 rule 23): book the clinic's current minute and check in — never refused by hours or slots. */
-export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string; treatment_plan_id?: string }): Promise<Appointment & { warnings: string[] }> =>
+export const walkIn = async (input: { patient_id: string; provider_id: string; chief_complaint?: string; type?: string; treatment_plan_id?: string; confirm_second_arrival?: boolean }): Promise<Appointment & { warnings: string[] }> =>
   (await api.post<Appointment & { warnings: string[] }>('/appointments/walk-in', input)).data;
 export const start = action('start');
 /** Audit CLN-13 (D9): an appointment with no visit is completed only by an Owner or Admin, with a `reason` (3-300 characters). */
