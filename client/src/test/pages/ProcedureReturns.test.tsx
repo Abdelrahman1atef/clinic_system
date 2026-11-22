@@ -185,7 +185,7 @@ describe('<ProcedureReturns>', () => {
     expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('requested');
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'approved');
-    await waitFor(() => expect(returnsApi.queue).toHaveBeenLastCalledWith({ status: 'approved', take: 200 }));
+    await waitFor(() => expect(returnsApi.queue).toHaveBeenLastCalledWith({ status: 'approved', skip: 0, take: 50 }));
     const approved = within(await screen.findByTestId('return-request'));
     expect(approved.getByText('Approved')).toBeInTheDocument();
     expect(approved.getByText('CN-2026-00001')).toBeInTheDocument();
