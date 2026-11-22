@@ -39,8 +39,8 @@ describe('v1.65 rule 49: post-payment discounts', () => {
     source: { kind: 'post_payment_discount', amount, reason: 'Approved price adjustment' }, disposition,
   });
 
-  const settle = (id: string, key: string, body: Record<string, unknown>) =>
-    post(`invoices/${id}/settlements`, body).set('Idempotency-Key', key);
+  const settle = (id: string, key: string, body: Record<string, unknown>, token = ctx.accountant.token) =>
+    post(`invoices/${id}/settlements`, body, token).set('Idempotency-Key', key);
 
   it('creates one credit note and refunds the original receipts by method, including on retry', async () => {
     const invoice = await paidInvoice();
@@ -98,6 +98,31 @@ describe('v1.65 rule 49: post-payment discounts', () => {
     expect(await prisma.creditNote.count({ where: { invoice_id: atCap.id } })).toBe(1);
     const over = await settle(atCap.id, 'discount-at-cap-02', discount('1.15'));
     expect(over.body.data.discount_request).toMatchObject({ status: 'requested' });
+  });
+
+  it('checks a queued request before it waits, counts invoice-level notes, and keeps the decision with another user', async () => {
+    const invoice = await paidInvoice();
+    // An invoice-level credit note is a prior discount toward the ceiling.
+    expect((await post(`invoices/${invoice.id}/credit-notes`, { reason: 'Price correction', patient_amount: '11.50' })).status).toBe(201);
+    // 13.80 adds to the 11.50 already credited: 25.30 of credit, less than the 30.00 asked back.
+    const overRefund = await settle(invoice.id, 'discount-check-01', discount('13.80', {
+      kind: 'refund', allocations: [{ payment_id: invoice.cashId, amount: '30.00' }],
+    }));
+    expect(overRefund.status).toBe(409);
+    expect(await prisma.invoiceDiscountRequest.count({ where: { invoice_id: invoice.id } })).toBe(0);
+
+    const queued = await settle(invoice.id, 'discount-check-02', discount('13.80', {
+      kind: 'refund', allocations: [{ payment_id: invoice.cashId, amount: '13.80' }],
+    }), ctx.ownerToken);
+    expect(queued.status).toBe(201);
+    const id = queued.body.data.discount_request.id as string;
+    expect((await post(`invoice-discount-requests/${id}/decline`, { reason: 'Not mine to decide' }, ctx.ownerToken)).status).toBe(403);
+    expect((await prisma.invoiceDiscountRequest.findUniqueOrThrow({ where: { id } })).status).toBe('requested');
+
+    const kept = await post(`invoices/${invoice.id}/settlements`, {
+      source: { kind: 'existing_credit' }, disposition: { kind: 'retain' },
+    }).set('Idempotency-Key', 'discount-check-03');
+    expect(kept.status).toBe(422);
   });
 
   it('keeps the insurer share unchanged when refunding a discount on the patient share', async () => {

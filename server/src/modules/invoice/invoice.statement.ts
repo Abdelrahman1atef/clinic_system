@@ -43,11 +43,15 @@ const money = (n: number) => fromUnits(n);
 
 type ApplicationRow = Awaited<ReturnType<typeof applicationsFor>>[number];
 
-export const presentApplication = (row: ApplicationRow) => ({
-  id: row.id, amount: money(units(row.amount)), date: isoDate(row.applied_date),
-  source: { id: row.source_invoice_id, invoice_number: row.source_invoice.invoice_number },
-  target: { id: row.target_invoice_id, invoice_number: row.target_invoice.invoice_number },
-});
+/** The movement always shows on the invoice it touches (rule 49 (e)); the other invoice's number only to a reader of its branch. */
+export const presentApplication = (row: ApplicationRow, branches?: readonly string[]) => {
+  const seen = (branchId: string) => !branches || branches.includes(branchId);
+  return {
+    id: row.id, amount: money(units(row.amount)), date: isoDate(row.applied_date),
+    source: { id: row.source_invoice_id, invoice_number: seen(row.source_branch_id) ? row.source_invoice.invoice_number : null },
+    target: { id: row.target_invoice_id, invoice_number: seen(row.target_branch_id) ? row.target_invoice.invoice_number : null },
+  };
+};
 
 export interface StatementRowOut {
   invoice_id: string;
@@ -104,11 +108,13 @@ const totalsOf = (rows: StatementRowOut[], scope: StatementScope): StatementTota
 type Ordered = { key: string; tie: number; row: StatementRowOut };
 const byWhen = (a: Ordered, b: Ordered): number => a.key.localeCompare(b.key) || a.tie - b.tie || (a.row.invoice_number ?? '').localeCompare(b.row.invoice_number ?? '');
 
-export const buildStatement = (rows: StatementRow[], scope: StatementScope, timezone: string, applications: ApplicationRow[] = []) => {
+export const buildStatement = (
+  rows: StatementRow[], scope: StatementScope, timezone: string, applications: ApplicationRow[] = [], branches?: readonly string[],
+) => {
   const all = scope === 'all';
   const creditMovements = new Map<string, Array<ReturnType<typeof presentApplication>>>();
   for (const movement of applications) {
-    const data = presentApplication(movement);
+    const data = presentApplication(movement, branches);
     for (const invoiceId of [data.source.id, data.target.id]) {
       const items = creditMovements.get(invoiceId) ?? [];
       items.push(data);

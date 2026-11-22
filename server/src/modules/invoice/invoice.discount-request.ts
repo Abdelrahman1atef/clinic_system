@@ -6,7 +6,7 @@ import * as repo from './invoice.repository';
 import type { Actor, RequestMeta } from './invoice.service';
 import { organizationToday } from './invoice.service';
 import {
-  auditConfirmation, discountFigures, finishConfirmation, issueDiscount, lockInvoices, movementGrants, requireGrants,
+  assertPaid, auditConfirmation, discountFigures, finishConfirmation, issueDiscount, lockInvoices, movementGrants, requireGrants,
   type Disposition,
 } from './invoice.settlement';
 import * as settlements from './invoice.settlement.repository';
@@ -70,6 +70,7 @@ export const approve = async (id: string, reason: string | undefined, actor: Act
       return { result: row.settlement.result };
     }
     if (row.status !== 'requested') throw conflict('billing.discount_stale');
+    await assertPaid(tx, invoices.source);
     const { amount: confirmed } = await discountFigures(tx, invoices.source, {
       kind: 'post_payment_discount', reason: row.reason,
       ...(row.discount_type === 'fixed' ? { amount: row.discount_value.toString() } : { percentage: row.discount_value.toString() }),
@@ -95,6 +96,8 @@ export const close = async (
 ) => {
   const row = await load(actor, id);
   if (status === 'withdrawn' && row.requested_by !== actor.id) throw notFound('billing.discount_request_not_found');
+  // The requester withdraws; only another user declines (rule 49 (b)).
+  if (status === 'declined' && row.requested_by === actor.id) throw forbidden('billing.discount_independent_approval');
   const result = await repo.transaction(async (tx) => {
     const changed = await settlements.decideDiscountRequest(tx, actor.organization_id, id, {
       status, decided_by: actor.id, decided_at: new Date(), decision_reason: reason || null,

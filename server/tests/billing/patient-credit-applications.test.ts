@@ -79,6 +79,12 @@ describe('v1.65 rule 49: patient credit applications', () => {
     expect(outstanding.status).toBe(200);
     expect(outstanding.body.data.items).not.toContainEqual(expect.objectContaining({ id: target }));
     expect((await apply(ctx.accountant.token)).status).toBe(201);
+    // The clerk still sees the movement on their own invoice, without the number of the other branch's invoice.
+    const detail = await request(app).get(`/api/v1/invoices/${source}`).set(bearer(clerk.token));
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.credit_applications).toEqual([expect.objectContaining({
+      amount: '25.00', source: expect.objectContaining({ id: source }), target: { id: target, invoice_number: null },
+    })]);
   });
 
   it('shares the credit limit with a competing refund', async () => {

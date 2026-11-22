@@ -672,9 +672,11 @@ export default function Invoice() {
             return (
               <DetailRow key={movement.id} label={
                 t(outgoing ? 'settlement.application_to' : 'settlement.application_from', { invoice: other.invoice_number ?? '—' })
-              } value={<Link className="text-primary underline" to={`/billing/invoices/${other.id}`}>
-                {`${money(movement.amount)} · ${formatDay(movement.date, i18n.language)}`}
-              </Link>} />
+              } value={other.invoice_number ? (
+                <Link className="text-primary underline" to={`/billing/invoices/${other.id}`}>
+                  {`${money(movement.amount)} · ${formatDay(movement.date, i18n.language)}`}
+                </Link>
+              ) : `${money(movement.amount)} · ${formatDay(movement.date, i18n.language)}`} />
             );
           })}
         </DetailCard>

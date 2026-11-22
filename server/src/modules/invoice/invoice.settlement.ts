@@ -6,7 +6,7 @@ import { parseDate } from '../../shared/time';
 import { worksIn } from '../branch/branch.service';
 import * as audit from '../audit/audit.service';
 import { effectivePermissions } from '../permission/permission.service';
-import { findPayment } from '../payment/payment.repository';
+import { findPayment, sumRefunded } from '../payment/payment.repository';
 import { refundWithin } from '../payment/payment.service';
 import * as credit from './invoice.credit';
 import * as invoice from './invoice.service';
@@ -94,6 +94,14 @@ const validInvoice = (source: LockedInvoices['source']) => {
   if (!CREDITABLE_STATUSES.includes(source.status)) throw conflict('billing.credit_not_allowed');
 };
 
+/** Rule 49 (b): a discount after payment needs money received on the invoice, as receipts or applied credit. */
+export const assertPaid = async (tx: repo.Tx, source: LockedInvoices['source']) => {
+  const [, applied] = await settlements.findAppliedCredit(tx, source.organization_id, source.id);
+  if (toUnits(source.patient_paid.toString()) + toUnits(applied._sum.amount?.toString() ?? '0') <= 0) {
+    throw conflict('billing.credit_not_allowed');
+  }
+};
+
 export const fingerprint = (value: object) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export const lockConfirmation = (tx: repo.Tx, actor: Actor, key: string) =>
@@ -112,6 +120,37 @@ const balanceOf = (row: { id: string; status: string; patient_balance: { toStrin
   patient_balance: moneyString(row.patient_balance.toString()),
 });
 
+/**
+ * The checks of a refund or an application against `available` credit, without writing anything: run before the movement
+ * itself, and when a discount waits for approval so that a request that could never be carried out is refused at once.
+ */
+export const checkMovement = async (tx: repo.Tx, invoices: LockedInvoices, disposition: Disposition, available: number, actor: Actor) => {
+  const originals: { original: NonNullable<Awaited<ReturnType<typeof findPayment>>>; allocation: { payment_id: string; amount: Amount } }[] = [];
+  if (disposition.kind === 'refund') {
+    let total = 0;
+    for (const allocation of disposition.allocations) {
+      const original = await findPayment(allocation.payment_id, actor.organization_id, tx);
+      if (!original || original.invoice_id !== invoices.source.id) throw notFound('billing.payment_not_found');
+      if (original.kind !== 'payment' || original.status !== 'completed') throw conflict('billing.payment_not_refundable');
+      const amount = toUnits(allocation.amount);
+      if (amount > toUnits(original.amount.toString()) - toUnits(await sumRefunded(tx, original.id))) {
+        throw new AppError(422, 'billing.refund_exceeds', [{ field: 'disposition.allocations', key: 'billing.refund_exceeds' }]);
+      }
+      total += amount;
+      originals.push({ original, allocation });
+    }
+    if (total > available) throw conflict('billing.settlement_credit_unavailable');
+  }
+  if (disposition.kind === 'apply' && invoices.target) {
+    validInvoice(invoices.target);
+    const amount = toUnits(disposition.amount);
+    if (amount > available || amount > toUnits(invoices.target.patient_balance.toString())) {
+      throw conflict('billing.settlement_credit_unavailable');
+    }
+  }
+  return originals;
+};
+
 /** All movements, before the credit note takes the e-invoicing unit lock. */
 export const useCredit = async (
   tx: repo.Tx, invoices: LockedInvoices, settlement: Settlement, disposition: Disposition, actor: Actor, today: string,
@@ -119,16 +158,14 @@ export const useCredit = async (
   const source = await repo.findPlain(tx, invoices.source.id);
   const available = Math.max(0, -toUnits(source.patient_balance.toString()));
   const refunds: Pick<Payment, 'id' | 'payment_number' | 'refund_of_payment_id' | 'payment_method'>[] = [];
-  let amount = available;
+  // `retain` moves nothing: the credit stays on the invoice.
+  let amount = 0;
   let applicationId: string | null = null;
-  const target = invoices.target;
+  const target = invoices.target ? await repo.findPlain(tx, invoices.target.id) : null;
+  const originals = await checkMovement(tx, { source, target }, disposition, available, actor);
   if (disposition.kind === 'refund') {
-    amount = disposition.allocations.reduce((sum, row) => sum + toUnits(row.amount), 0);
-    if (amount > available) throw conflict('billing.settlement_credit_unavailable');
-    for (const allocation of disposition.allocations) {
-      const original = await findPayment(allocation.payment_id, actor.organization_id, tx);
-      if (!original || original.invoice_id !== source.id) throw notFound('billing.payment_not_found');
-      if (original.kind !== 'payment' || original.status !== 'completed') throw conflict('billing.payment_not_refundable');
+    for (const { original, allocation } of originals) {
+      amount += toUnits(allocation.amount);
       const { created } = await refundWithin(tx, original, {
         amount: allocation.amount, reason: settlement.reason ?? 'patient_credit',
       }, actor, today, source.branch_id, settlement.id);
@@ -139,11 +176,7 @@ export const useCredit = async (
     }
   }
   if (disposition.kind === 'apply' && target) {
-    validInvoice(target);
     amount = toUnits(disposition.amount);
-    if (amount > available || amount > toUnits(target.patient_balance.toString())) {
-      throw conflict('billing.settlement_credit_unavailable');
-    }
     const application = await settlements.createApplication(tx, {
       organization_id: actor.organization_id,
       source_invoice_id: source.id,
@@ -231,6 +264,10 @@ export const finishConfirmation = async (invoices: LockedInvoices, actor: Actor,
 export const confirm = async (id: string, key: string, input: Input, actor: Actor, meta: Meta) => {
   const invoiceId = id.toLowerCase();
   const disposition = normalizeDisposition(input.disposition);
+  // Keeping credit that is already kept is not a settlement.
+  if (input.source.kind === 'existing_credit' && disposition.kind === 'retain') {
+    throw new AppError(422, 'validation.invalid_value', [{ field: 'disposition.kind', key: 'validation.invalid_value' }]);
+  }
   const source = input.source.kind === 'existing_credit' && disposition.kind !== 'refund'
     ? { kind: 'existing_credit' as const, reason: undefined }
     : normalizeSource(input.source);
@@ -251,12 +288,7 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
     if (source.kind === 'existing_credit' && toUnits(invoices.source.patient_balance.toString()) >= 0) {
       throw conflict('billing.settlement_credit_unavailable');
     }
-    if (source.kind === 'post_payment_discount') {
-      const [, applied] = await settlements.findAppliedCredit(tx, actor.organization_id, invoiceId);
-      if (toUnits(invoices.source.patient_paid.toString()) + toUnits(applied._sum.amount?.toString() ?? '0') <= 0) {
-        throw conflict('billing.credit_not_allowed');
-      }
-    }
+    if (source.kind === 'post_payment_discount') await assertPaid(tx, invoices.source);
     const settlement = await settlements.createSettlement(tx, {
       organization_id: actor.organization_id,
       invoice_id: invoiceId,
@@ -274,7 +306,11 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
       return { result, invoices, settlement };
     }
     const { amount, overCap } = await discountFigures(tx, invoices.source, source);
-    if (overCap) {
+    // Above the ceiling, or asked by someone who may not issue the note: a second user decides (rule 49 (b)). What the
+    // request would do with the new credit is checked now, so that an approval can carry it out.
+    if (overCap || !canIssue) {
+      const credit = Math.max(0, toUnits(amount) - toUnits(invoices.source.patient_balance.toString()));
+      await checkMovement(tx, invoices, disposition, credit, actor);
       const pending = await settlements.createDiscountRequest(tx, {
         organization_id: actor.organization_id,
         branch_id: invoices.source.branch_id,
@@ -290,7 +326,6 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
       await settlements.finishSettlement(tx, actor.organization_id, settlement.id, result, amount);
       return { result, pending };
     }
-    if (!canIssue) throw forbidden();
     const result = await issueDiscount(tx, invoices, settlement, disposition, amount, actor, today);
     return { result, invoices, settlement };
   });

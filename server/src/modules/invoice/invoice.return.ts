@@ -331,7 +331,7 @@ export const approve = async (id: string, input: ApproveInput, actor: Actor, met
         ...result, request: { ...result.request, created_at: result.request.created_at.toISOString(),
           decided_at: result.request.decided_at?.toISOString() ?? null },
         credit_note: { ...result.credit_note, created_at: result.credit_note.created_at.toISOString(), einvoice_phase1: null },
-      }, movement.amount);
+      }, invoiceService.moneyString(credited.created.patient_amount));
     }
     await credit.issueCreditNoteIn(tx, credited, actor);
     return { credited, cancelled, updated, result, invoices, entry };

@@ -20,12 +20,12 @@ export const findAppliedCredit = (tx: Tx | undefined, organization_id: string, i
     (tx ?? prisma).patientCreditApplication.aggregate({ where: { organization_id, target_invoice_id: invoiceId }, _sum: { amount: true } }),
   ]);
 
-export const applicationsFor = (organization_id: string, ids: string[], branches?: readonly string[]) =>
+/** The applications of invoices the reader already sees; the other invoice's number is masked by the presenter when out of branch. */
+export const applicationsFor = (organization_id: string, ids: string[]) =>
   prisma.patientCreditApplication.findMany({
     where: {
       organization_id,
       OR: [{ source_invoice_id: { in: ids } }, { target_invoice_id: { in: ids } }],
-      ...(branches ? { source_branch_id: { in: [...branches] }, target_branch_id: { in: [...branches] } } : {}),
     },
     include: {
       source_invoice: { select: { invoice_number: true } },
@@ -39,7 +39,9 @@ export const createApplication = (tx: Tx, data: Prisma.PatientCreditApplicationU
 
 export const issuedDiscount = (tx: Tx, organization_id: string, invoice_id: string) =>
   tx.creditNote.aggregate({
-    where: { organization_id, invoice_id, settlement: { source: 'post_payment_discount' } },
+    // Every patient note not tied to a line counts as a discount toward the ceiling: the settlement's own notes and the
+    // invoice-level notes of POST /invoices/:id/credit-notes (rule 49 (b): prior discounts are part of the cap check).
+    where: { organization_id, invoice_id, invoice_item_id: null, procedure_id: null },
     _sum: { patient_amount: true, patient_tax: true },
   });
 

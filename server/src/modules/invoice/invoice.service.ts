@@ -1238,7 +1238,8 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   const detail = presentDetail(row, scope);
   // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
   if (scope !== 'all') return { ...detail, credit_applications: [], einvoice: null };
-  const credit_applications = (await applicationsFor(organization_id, [id], allowedBranchIds())).map(presentApplication);
+  const branches = allowedBranchIds();
+  const credit_applications = (await applicationsFor(organization_id, [id])).map((row) => presentApplication(row, branches));
   // A Phase 1 invoice has no signed document: its own seller and basic QR, fixed at issue, are what its print draws.
   const phase1 = row.einvoice_seller && row.einvoice_qr ? { seller: row.einvoice_seller as unknown as EInvoiceSeller, qr: row.einvoice_qr } : null;
   return { ...detail, credit_applications, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id), phase1 } };
@@ -2116,9 +2117,9 @@ export const patientStatement = async (patient_id: string, actor: Actor, scope: 
   const truncated = rows.length > limit;
   const presented = rows.slice(0, limit);
   const applications = scope === 'all' && presented.length
-    ? await applicationsFor(actor.organization_id, presented.map((row) => row.id), allowedBranchIds())
+    ? await applicationsFor(actor.organization_id, presented.map((row) => row.id))
     : [];
-  const built = buildStatement(presented, scope, settings.timezone, applications);
+  const built = buildStatement(presented, scope, settings.timezone, applications, allowedBranchIds());
   return {
     patient: patientRef(patient),
     currency: await repo.organizationCurrency(actor.organization_id),
