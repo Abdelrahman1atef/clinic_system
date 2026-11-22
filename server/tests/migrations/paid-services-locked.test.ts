@@ -43,7 +43,11 @@ const runDataSteps = async () => {
   for (const statement of dataStepStatements()) await prisma.$executeRawUnsafe(statement);
 };
 
-const ROLLBACK = fs.readFileSync(path.resolve(__dirname, '../../prisma/rollback/20261106100000_paid_services_locked.sql'), 'utf8');
+// 066: invoice_settlements points at procedure_return_requests, so its rollback runs first (the later migration is undone first).
+const ROLLBACK = [
+  fs.readFileSync(path.resolve(__dirname, '../../prisma/rollback/20261122110000_invoice_settlements.sql'), 'utf8'),
+  fs.readFileSync(path.resolve(__dirname, '../../prisma/rollback/20261106100000_paid_services_locked.sql'), 'utf8'),
+].join('\n');
 const rollbackStatements = ROLLBACK.split('\n')
   .filter((line) => !line.trimStart().startsWith('--'))
   .join('\n')

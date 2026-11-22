@@ -45,7 +45,7 @@ describe('migration money_three_decimals: clinic money columns carry three decim
   });
   afterAll(disconnectDb);
 
-  it('widens the 55 clinic money columns to numeric(13,3)', () => {
+  it('widens the 59 clinic money columns to numeric(13,3)', () => {
     const widened = columns.filter((c) => c.size === '13,3').map((c) => c.name);
     // 054 (owner review 2026-10-31): follow_up_entitlements.fee_snapshot is the 43rd clinic money column - the consultation fee of the arrival's day.
     // 057 (MVP v1.57): plan_agreements.agreed_total is the 44th - the agreed price of a fixed plan.
@@ -53,9 +53,12 @@ describe('migration money_three_decimals: clinic money columns carry three decim
     // v1.63.8 (paid services locked): procedure_return_requests.insurer_amount / patient_amount are the 46th and 47th.
     // v1.63.13 (cash count): cash_counts.{opening,cash_received,cash_refunded,expected,counted,difference,handed_over,float}_amount are the 48th to the 55th
     // (found by the Phase 6 retest 2026-11-09: the count had stayed at 45 after those two merges).
-    expect(widened).toHaveLength(55);
+    // 066 (MVP v1.65 §12 rule 49): invoice_settlements.amount, invoice_discount_requests.{discount_value,patient_amount} and
+    // patient_credit_applications.amount are the 56th to the 59th (discount_value holds a percentage at the same scale).
+    expect(widened).toHaveLength(59);
     expect(widened).toEqual(expect.arrayContaining([
       'procedure_return_requests.patient_amount', 'procedure_return_requests.insurer_amount', 'cash_counts.counted_amount', 'cash_counts.expected_amount',
+      'invoice_settlements.amount', 'invoice_discount_requests.discount_value', 'invoice_discount_requests.patient_amount', 'patient_credit_applications.amount',
       'organizations.default_new_consultation_fee', 'users.new_consultation_fee', 'services.default_price', 'procedures.total_price',
       'treatment_plans.total_final', 'planned_procedures.final_price', 'invoices.patient_balance', 'invoice_items.patient_tax',
       'payments.amount', 'credit_notes.patient_amount', 'insurer_payments.amount', 'insurer_payment_allocations.amount',
