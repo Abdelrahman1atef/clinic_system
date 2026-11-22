@@ -62,7 +62,7 @@ export const findMany = (f: ListFilters, skip: number, take: number) =>
 export const count = (f: ListFilters) => prisma.payment.count({ where: whereOf(f) });
 
 /** A payment row of the organisation (a refund row is one too — the service tells them apart by `kind`). */
-export const findPayment = (id: string, organization_id: string) => prisma.payment.findFirst({ where: { id, organization_id } });
+export const findPayment = (id: string, organization_id: string, tx?: Tx) => (tx ?? prisma).payment.findFirst({ where: { id, organization_id } });
 
 /** What has been refunded of a payment so far, in decimals (inside the refund's transaction). */
 export const sumRefunded = async (tx: Tx, payment_id: string) => {
@@ -103,6 +103,8 @@ const TICKET_INCLUDE = {
       // what the account stood at when this payment was taken is worked out from the rows up to it (the answer never follows later ones)
       payments: { select: { id: true, kind: true, amount: true, created_at: true }, orderBy: [{ created_at: 'asc' as const }, { id: 'asc' as const }] },
       credit_notes: { select: { patient_amount: true, created_at: true } },
+      credit_received: { select: { amount: true, created_at: true } },
+      credit_sent: { select: { amount: true, created_at: true } },
     },
   },
 } satisfies Prisma.PaymentInclude;

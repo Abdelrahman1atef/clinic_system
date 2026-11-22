@@ -93,7 +93,7 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     const later = (await ticket(ctx.accountant.token, second.id)).body.data;
     expect(later.standing).toEqual({ paid_so_far: '80.00', remaining: '35.00' });
     // a refund of part of the first payment: the refund's own ticket reads net of it; the first one still reads as it did
-    const refund = await post(ctx.accountant.token, `payments/${first.id}/refund`, { amount: '10.00', reason: 'Overcharged' });
+    const refund = await post(ctx.accountant.token, `payments/${first.id}/refund`, { amount: '10.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
     expect(refund.status).toBe(201);
     const refundTicket = (await ticket(ctx.accountant.token, refund.body.data.id as string)).body.data;
     expect(refundTicket.kind).toBe('refund');

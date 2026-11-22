@@ -75,7 +75,7 @@ describe('billing: the account statement by doctor (§12 rule 45)', () => {
     await pay(first.invoiceId, '115.00');
     second = await visitBilled(ctx.otherDoctor.token, patientId, 'Crown', '200.00');
     const part = await pay(second.invoiceId, '100.00');
-    expect((await post(ctx.accountant.token, `payments/${part.id}/refund`, { amount: '20.00', reason: 'Overcharged' })).status).toBe(201);
+    expect((await post(ctx.accountant.token, `payments/${part.id}/refund`, { amount: '20.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' })).status).toBe(201);
     const draft = await post(ctx.accountant.token, 'invoices', { patient_id: patientId, items: [{ description: 'Mouth guard', unit_price: 50 }] });
     manualInvoice = draft.body.data.id as string;
     expect((await post(ctx.accountant.token, `invoices/${manualInvoice}/issue`)).status).toBe(200);

@@ -126,7 +126,7 @@ export const billingWrites = (app: Express, token: string) => {
       return id;
     },
     async refund(paymentId: string, amount: string, day?: string): Promise<string> {
-      const res = expectStatus(await api.post(token, `payments/${paymentId}/refund`, { amount, reason: 'Adjusted' }), 201, 'refund');
+      const res = expectStatus(await api.post(token, `payments/${paymentId}/refund`, { amount, refund_kind: 'payment_error', reason: 'Receipt entered in error' }), 201, 'refund');
       const id = res.body.data.id as string;
       if (day) await prisma.payment.update({ where: { id }, data: { payment_date: parseDate(day) } });
       return id;

@@ -10,7 +10,8 @@ import { usePermissions } from '../hooks/usePermissions';
 import { localToday } from '../utils/date';
 import { personNames } from '../utils/names';
 import { personName } from '../components/billing/status';
-import { EmptyState, PageHeader, TabPanel, Tabs } from '../components/ui';
+import { Button, EmptyState, PageHeader, TabPanel, Tabs } from '../components/ui';
+import { HistoricalRefunds } from '../components/reports/HistoricalRefunds';
 import { GeneratedAt } from '../components/reports/GeneratedAt';
 import { PrintReportButton } from '../components/reports/PrintReportButton';
 import { AppointmentsTab } from '../components/reports/AppointmentsTab';
@@ -48,7 +49,7 @@ interface Generated {
 export default function Reports() {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
-  const { can, canFully, scopeOf } = usePermissions();
+  const { can, canFully, roles, scopeOf } = usePermissions();
   const grant = scopeOf('reports', 'read');
   const scope = reportScopeOf(grant) ?? 'summary';
   const tabs = useMemo(() => tabsFor(grant), [grant]);
@@ -67,6 +68,7 @@ export default function Reports() {
 
   const [generated, setGenerated] = useState<Generated>({ at: null, refresh: null });
   const [error, setError] = useState<unknown>(null);
+  const [historicalOpen, setHistoricalOpen] = useState(false);
   // US7: the open tab's figures for *Print* (set by the tab once it has loaded).
   const [printSource, setPrintSource] = useState<PrintSource | null>(null);
 
@@ -164,10 +166,14 @@ export default function Reports() {
         actions={
           <>
             {Body && <PrintReportButton tab={tab} source={printSource} filters={printFilters} />}
+            {roles.includes('owner') && (scope === 'all' || scope === 'financial') && (
+              <Button variant="secondary" onClick={() => setHistoricalOpen(true)}>{t('settlement.historical_title')}</Button>
+            )}
             <GeneratedAt generatedAt={generated.at} onRefresh={generated.refresh} />
           </>
         }
       />
+      {historicalOpen && <HistoricalRefunds from={filters.from} to={filters.to} branches={branches} onClose={() => setHistoricalOpen(false)} />}
 
       <Tabs id={TABS_ID} label={t('reports.page.tabs_label')} items={tabs.map((id) => ({ id, label: t(`reports.tabs.${id}`) }))} value={tab} onChange={changeTab} />
 

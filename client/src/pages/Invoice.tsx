@@ -15,6 +15,7 @@ import EInvoiceBanner from '../components/einvoicing/EInvoiceBanner';
 import EInvoiceChip from '../components/einvoicing/EInvoiceChip';
 import * as einvoicingApi from '../api/einvoicing';
 import { RefundDialog } from '../components/billing/RefundDialog';
+import { SettlementDialog } from '../components/billing/SettlementDialog';
 import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
 import { loadOrganizationHeader, patientHeaderOf } from '../components/billing/reportHeaders';
@@ -31,6 +32,7 @@ import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { toothLabelOf } from '../components/dental/teeth';
 import { useCurrency } from '../hooks/useCurrency';
 import { PERCENT_STEP, toMinor } from '../utils/currencyUnits';
+import { formatDay } from '../utils/date';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -54,6 +56,7 @@ export default function Invoice() {
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [refunding, setRefunding] = useState<{ id: string; payment_number: string; refundable: string } | null>(null);
   const [creditOpen, setCreditOpen] = useState(false);
+  const [settlement, setSettlement] = useState<{ mode: 'discount' | 'credit'; initial?: { amount: string; reason: string } } | null>(null);
   const [remindOpen, setRemindOpen] = useState(false);
   const [invoice, setInvoice] = useState<invoicesApi.Invoice | null>(null);
   const [loading, setLoading] = useState(true);
@@ -139,6 +142,10 @@ export default function Invoice() {
   // 022 US7: credit notes on an issued, not closed invoice (Invoices Update); refunds per payment row (Payments Refund).
   const canCredit = mayUpdate && ['issued', 'partially_paid', 'overdue', 'paid'].includes(invoice.status);
   const canRefund = can('payments', 'refund');
+  const paidForDiscount = toMinor(invoice.patient_total, units.digits) - toMinor(invoice.credit_patient, units.digits) -
+    toMinor(invoice.patient_balance, units.digits);
+  const canSettleDiscount = canDiscount && paidForDiscount > 0 && ['paid', 'partially_paid', 'overdue'].includes(invoice.status);
+  const canUseCredit = canCredit && Number(invoice.patient_balance) < 0;
   const rtl = i18n.language === 'ar';
   const buildInvoicePdf = async () => {
     const [{ buildInvoiceReportBlob }, organization] = await Promise.all([
@@ -324,6 +331,16 @@ export default function Invoice() {
             {canCredit && (
               <Button size="sm" variant="secondary" onClick={() => setCreditOpen(true)}>
                 {t('creditNote.action')}
+              </Button>
+            )}
+            {canSettleDiscount && (
+              <Button size="sm" variant="secondary" onClick={() => setSettlement({ mode: 'discount' })}>
+                {t('settlement.discount')}
+              </Button>
+            )}
+            {canUseCredit && (
+              <Button size="sm" variant="secondary" onClick={() => setSettlement({ mode: 'credit' })}>
+                {t('settlement.use_credit')}
               </Button>
             )}
             {canPrint && (
@@ -563,7 +580,10 @@ export default function Invoice() {
                     <TableCell><span dir="ltr">{p.payment_number}</span></TableCell>
                     <TableCell><span dir="ltr">{p.payment_date}</span></TableCell>
                     <TableCell>{t(`payment.method.${p.payment_method}`)}</TableCell>
-                    <TableCell>{p.kind === 'refund' ? `− ${money(p.amount)}` : money(p.amount)}</TableCell>
+                    <TableCell>
+                      {p.kind === 'refund' ? `− ${money(p.amount)}` : money(p.amount)}
+                      {p.refund_kind === 'payment_error' && <span className="block text-sm text-text-secondary">{t('refund.payment_error_recorded')}</span>}
+                    </TableCell>
                     <TableCell data-testid="received-by">{p.received_by_user ? personName(p.received_by_user, i18n.language) : '—'}</TableCell>
                     <TableCell>
                       {p.kind === 'payment' && canRefund && Number(paymentsApi.refundableOf(p, units.digits)) > 0 && (
@@ -644,10 +664,30 @@ export default function Invoice() {
         </section>
       )}
 
+      {Boolean(invoice.credit_applications?.length) && (
+        <DetailCard title={t('settlement.applications')}>
+          {invoice.credit_applications?.map((movement) => {
+            const outgoing = movement.source.id === invoice.id;
+            const other = outgoing ? movement.target : movement.source;
+            return (
+              <DetailRow key={movement.id} label={
+                t(outgoing ? 'settlement.application_to' : 'settlement.application_from', { invoice: other.invoice_number ?? '—' })
+              } value={<Link className="text-primary underline" to={`/billing/invoices/${other.id}`}>
+                {`${money(movement.amount)} · ${formatDay(movement.date, i18n.language)}`}
+              </Link>} />
+            );
+          })}
+        </DetailCard>
+      )}
+
       <RefundDialog
         open={!!refunding}
         payment={refunding}
         currency={invoice.currency}
+        onSettlement={canSettleDiscount ? (initial) => {
+          setRefunding(null);
+          setSettlement({ mode: 'discount', initial });
+        } : undefined}
         onClose={() => setRefunding(null)}
         onSaved={() => {
           setRefunding(null);
@@ -655,6 +695,16 @@ export default function Invoice() {
           void load();
         }}
       />
+      {settlement && (
+        <SettlementDialog invoice={invoice} mode={settlement.mode} initial={settlement.initial}
+          canRefund={canRefund} canApply={mayUpdate && can('payments', 'create')}
+          onClose={() => setSettlement(null)}
+          onSaved={(pending) => {
+            setSettlement(null);
+            toast.show({ variant: 'success', message: t(pending ? 'settlement.pending' : 'settlement.saved') });
+            void load();
+          }} />
+      )}
       <CreditNoteDialog
         open={creditOpen}
         invoice={invoice}

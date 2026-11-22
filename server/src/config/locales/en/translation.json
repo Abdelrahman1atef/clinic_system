@@ -1236,6 +1236,14 @@
     "idempotency_key_reused": "The same Idempotency-Key was already used for another payment request",
     "payment_not_allowed": "This invoice cannot take a payment in its current status",
     "refund_exceeds": "The refund is more than the remaining refundable amount",
+    "settlement_duplicate_payment": "Each receipt can appear only once in a refund.",
+    "settlement_same_invoice": "Choose a different invoice for the credit application.",
+    "settlement_key_conflict": "This confirmation key was already used for a different settlement.",
+    "settlement_credit_unavailable": "The available credit or outstanding amount changed. Review the amounts and try again.",
+    "discount_stale": "This discount request changed. Reload it before deciding.",
+    "discount_request_not_found": "The discount request was not found.",
+    "discount_independent_approval": "Another authorized staff member must approve this discount.",
+    "refund_creates_debt": "This refund exceeds the available patient credit. Use invoice settlement for a return or discount.",
     "credit_exceeds": "The credit note is more than what remains of the invoice",
     "credit_nothing": "There is nothing to credit: the line was worth nothing",
     "allocation_exceeds": "The allocations are more than the payment or the insurer balance",
@@ -1587,6 +1595,9 @@
       "title": "The e-invoicing certificate expires soon",
       "body": "The clinic certificate expires in {{days}} day(s). Renew it in E-invoicing before it stops signing invoices."
     },
+    "invoice_discount_requested": {"title":"Invoice discount awaiting approval","body":"Review the discount request in Billing."},
+    "invoice_discount_approved": {"title":"Invoice discount approved","body":"The approved discount is recorded on the invoice."},
+    "invoice_discount_declined": {"title":"Invoice discount declined","body":"Review the discount request in Billing."},
     "procedure_return_requested": {
       "title": "A billed service is waiting to be taken back",
       "body": "{{user}} asks to return {{service}} for {{patient}} (invoice {{number}})"

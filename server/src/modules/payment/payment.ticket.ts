@@ -36,7 +36,10 @@ export const buildTicket = (row: TicketRow, source: InvoiceQrSource) => {
   const roomed = invoice.encounter?.appointment ?? invoice.appointment ?? null;
 
   // the account as it stood with this payment: its own row and the rows before it, the credit notes made by then (shared/payment-standing.ts, shared with the invoice detail's balance_after)
-  const { netPaid, remaining } = standingWith({ patientTotal: invoice.patient_total, payments: invoice.payments, credits: invoice.credit_notes, paymentId: row.id, at: row.created_at });
+  const { netPaid, remaining } = standingWith({
+    patientTotal: invoice.patient_total, payments: invoice.payments, credits: invoice.credit_notes, paymentId: row.id, at: row.created_at,
+    applications: { received: invoice.credit_received, sent: invoice.credit_sent },
+  });
 
   const discountValue = units(invoice.discount_amount);
   const filePct = invoice.discount_pct ? Number(invoice.discount_pct.toString()) : 0;

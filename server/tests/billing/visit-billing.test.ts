@@ -63,7 +63,7 @@ describe('billing: the visit\'s services and their collection (rule 35)', () => 
     expect((await post(ctx.receptionist.token, `invoices/${visitInvoiceId}/issue`)).status).toBe(200);
     const deskPayment = await post(ctx.receptionist.token, `invoices/${visitInvoiceId}/payments`, { amount: '60.00', payment_method: 'cash' });
     expect((await post(ctx.accountant.token, `invoices/${visitInvoiceId}/payments`, { amount: '55.00', payment_method: 'card' })).status).toBe(201);
-    expect((await post(ctx.accountant.token, `payments/${deskPayment.body.data.id}/refund`, { amount: '10.00', reason: 'Overcharged' })).status).toBe(201);
+    expect((await post(ctx.accountant.token, `payments/${deskPayment.body.data.id}/refund`, { amount: '10.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' })).status).toBe(201);
     const xray = (await post(ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'X-ray', unit_price: '50.00' })).body.data.id as string;
 
     // A cancelled invoice that once named the X-ray bills nothing.

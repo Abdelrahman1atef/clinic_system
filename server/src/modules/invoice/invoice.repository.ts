@@ -29,6 +29,8 @@ const DETAIL_INCLUDE = {
     include: { refunds: { select: { amount: true } }, receiver: { select: { ...PERSON_SELECT, employee_number: true } } },
   },
   credit_notes: { orderBy: [{ created_at: 'asc' }, { id: 'asc' }] },
+  credit_received: { select: { amount: true, created_at: true } },
+  credit_sent: { select: { amount: true, created_at: true } },
 } satisfies Prisma.InvoiceInclude;
 
 const LIST_INCLUDE = {
@@ -540,13 +542,14 @@ export const sumPatientBalance = async (patient_id: string, organization_id: str
 };
 
 /** Issued, partially paid and overdue invoices of a patient that still carry a patient balance, oldest first. */
-export const findOutstanding = (patient_id: string, organization_id: string, own_provider_id?: string) =>
+export const findOutstanding = (patient_id: string, organization_id: string, own_provider_id?: string, branchIds?: readonly string[]) =>
   prisma.invoice.findMany({
     where: {
       organization_id,
       patient_id,
       status: { in: [...OPEN_STATUSES] },
       patient_balance: { gt: 0 },
+      ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}),
       ...(own_provider_id ? attributedTo(own_provider_id) : {}),
     },
     include: LIST_INCLUDE,

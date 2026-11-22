@@ -13,6 +13,7 @@ import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import { addDays, dateInZone, isoDate, nowInZone, parseDate } from '../../shared/time';
+import { applicationsFor, findAppliedCredit } from './invoice.settlement.repository';
 import * as auditService from '../audit/audit.service';
 import * as coverageService from '../patient/patient.coverage.service';
 import * as treatmentPlanService from '../treatment-plan/treatment-plan.service';
@@ -20,7 +21,7 @@ import { sessionLabels } from '../treatment-plan/treatment-plan.sessions';
 import { visitCategoryOf } from '../encounter/encounter.visit-category';
 import * as appointmentService from '../appointment/appointment.service';
 import * as repo from './invoice.repository';
-import { buildStatement, statementLimit } from './invoice.statement';
+import { buildStatement, presentApplication, statementLimit } from './invoice.statement';
 import { runBeforeIssue, runDocumentsOf, runOnIssued, type EInvoiceSeller } from '../../shared/einvoice-hooks';
 import { markOverdue } from '../billing/billing.service';
 import { lineColumns, priceLine, totalColumns, type PricingHeader } from './invoice.calc';
@@ -595,11 +596,11 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
 // ---- payment before the waiting room (039, MVP v1.35 §8 rule 22, §12 rule 33) ----------------------------------------
 
 /** Rule 33 on a stored invoice row (decimal columns). */
-const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string; patient_balance: { toString(): string }; patient_paid: { toString(): string } }) =>
+const admitsPatient = (rule: CheckinPaymentRuleValue, invoice: { status: string; patient_balance: { toString(): string }; patient_paid: { toString(): string } }, applied = 0) =>
   checkInPaymentSatisfied(rule, {
     status: invoice.status as InvoiceStatusValue,
     patient_balance: toUnits(invoice.patient_balance.toString()),
-    patient_paid: toUnits(invoice.patient_paid.toString()),
+    patient_paid: toUnits(invoice.patient_paid.toString()) + applied,
   });
 
 /**
@@ -620,6 +621,10 @@ export const checkInPaymentDue = async ({ appointment_id, actor, force = false, 
   if (!force && isoDate(apt.date) !== day) return false;
   const live = await repo.findLiveByAppointment(apt.id, tx);
   if (live && admitsPatient(settings.checkin_payment_rule, live)) return false;
+  if (live && settings.checkin_payment_rule === 'any_amount') {
+    const [, incoming] = await findAppliedCredit(tx, actor.organization_id, live.id);
+    if (admitsPatient(settings.checkin_payment_rule, live, toUnits(incoming._sum.amount?.toString() ?? '0'))) return false;
+  }
   let fee: number | null;
   try {
     ({ fee } = await checkInFee(apt, settings, day, actor, category));
@@ -685,7 +690,11 @@ export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: Request
     const invoice = await repo.findCheckInState(invoiceId, actor.organization_id);
     if (!invoice?.appointment_id) return;
     const settings = await settingsOrThrow(actor.organization_id);
-    if (!admitsPatient(settings.checkin_payment_rule, invoice)) return;
+    if (!admitsPatient(settings.checkin_payment_rule, invoice)) {
+      if (settings.checkin_payment_rule !== 'any_amount') return;
+      const [, incoming] = await findAppliedCredit(undefined, actor.organization_id, invoiceId);
+      if (!admitsPatient(settings.checkin_payment_rule, invoice, toUnits(incoming._sum.amount?.toString() ?? '0'))) return;
+    }
     await appointmentService.admitAfterPayment(invoice.appointment_id, invoice.invoice_number, actor, meta);
   } catch (error) {
     logger.error('billing: admission after payment failed', { invoice_id: invoiceId, ...errorFields(error) });
@@ -1137,6 +1146,8 @@ export const presentCreditNote = (c: repo.CreditNoteRow) => ({
   credit_number: c.credit_number,
   reason: c.reason,
   procedure_id: c.procedure_id,
+  invoice_item_id: c.invoice_item_id,
+  settlement_id: c.settlement_id,
   patient_amount: moneyOf(c.patient_amount),
   insurer_amount: moneyOf(c.insurer_amount),
   patient_tax: moneyOf(c.patient_tax),
@@ -1196,10 +1207,15 @@ const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
       ? []
       : r.payments.map((p) => ({
           id: p.id, payment_number: p.payment_number, kind: p.kind, refund_of_payment_id: p.refund_of_payment_id, amount: moneyOf(p.amount), payment_method: p.payment_method,
-          payment_date: isoDate(p.payment_date), reference_number: p.reference_number, notes: p.notes, refund_reason: p.refund_reason, status: p.status, received_by: p.received_by, created_at: p.created_at,
+          payment_date: isoDate(p.payment_date), reference_number: p.reference_number, notes: p.notes,
+          refund_reason: p.refund_reason, refund_kind: p.refund_kind, settlement_id: p.settlement_id,
+          status: p.status, received_by: p.received_by, created_at: p.created_at,
           refunded: refundedOf(p.refunds),
           // 062 FR-011: what the patient owed right after THIS payment - the ticket's own figure (shared/payment-standing.ts), so a receipt reprint matches the ticket and never moves
-          balance_after: fromUnits(standingWith({ patientTotal: r.patient_total, payments: r.payments, credits: r.credit_notes, paymentId: p.id, at: p.created_at }).remaining),
+          balance_after: fromUnits(standingWith({
+            patientTotal: r.patient_total, payments: r.payments, credits: r.credit_notes, paymentId: p.id, at: p.created_at,
+            applications: { received: r.credit_received, sent: r.credit_sent },
+          }).remaining),
           // 052 (MVP v1.50 §12 rule 35): *Received by* — who recorded it, by name and employee number.
           received_by_user: { ...personRef(p.receiver), employee_number: p.receiver.employee_number },
         })),
@@ -1221,10 +1237,11 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   if (scope === 'summary' && (!actor || attributed !== actor.id)) throw notFound('billing.invoice_not_found');
   const detail = presentDetail(row, scope);
   // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
-  if (scope !== 'all') return { ...detail, einvoice: null };
+  if (scope !== 'all') return { ...detail, credit_applications: [], einvoice: null };
+  const credit_applications = (await applicationsFor(organization_id, [id], allowedBranchIds())).map(presentApplication);
   // A Phase 1 invoice has no signed document: its own seller and basic QR, fixed at issue, are what its print draws.
   const phase1 = row.einvoice_seller && row.einvoice_qr ? { seller: row.einvoice_seller as unknown as EInvoiceSeller, qr: row.einvoice_qr } : null;
-  return { ...detail, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id), phase1 } };
+  return { ...detail, credit_applications, einvoice: { mode: row.einvoice_mode, documents: await runDocumentsOf(organization_id, id), phase1 } };
 };
 
 /** `GET /invoices/:id`. */
@@ -2019,20 +2036,25 @@ export const settle = async (tx: repo.Tx, id: string) => {
   const invoice = await repo.findPlain(tx, id);
   // Audit 2026-10-19 (AUD-14): read inside the caller's transaction — on the app client it held a second connection.
   const org = await settingsOrThrow(invoice.organization_id, tx);
-  const moved = await repo.sumMoney(tx, id);
+  const [moved, [sent, receivedCredit]] = await Promise.all([
+    repo.sumMoney(tx, id),
+    findAppliedCredit(tx, invoice.organization_id, id),
+  ]);
+  const applied = toUnits(receivedCredit._sum.amount?.toString() ?? '0') - toUnits(sent._sum.amount?.toString() ?? '0');
   const received = toUnits(moved.received);
   const refunded = toUnits(moved.refunded);
   const insurerPaid = toUnits(moved.insurer_paid);
   const patientTotal = toUnits(invoice.patient_total.toString());
   const insurerTotal = toUnits(invoice.insurer_total.toString());
   const patientPaid = received - refunded;
-  const patientBalance = patientTotal - patientPaid - toUnits(invoice.credit_patient.toString());
+  const patientBalance = patientTotal - patientPaid - toUnits(invoice.credit_patient.toString()) - applied;
   const insurerBalance = insurerTotal - insurerPaid - toUnits(invoice.credit_insurer.toString());
   const status = statusOf({
     patient_total: patientTotal,
     insurer_total: insurerTotal,
     patient_received: received,
     patient_refunded: refunded,
+    patient_credit_applied: applied,
     insurer_paid: insurerPaid,
     credit_patient: toUnits(invoice.credit_patient.toString()),
     credit_insurer: toUnits(invoice.credit_insurer.toString()),
@@ -2092,7 +2114,11 @@ export const patientStatement = async (patient_id: string, actor: Actor, scope: 
     take: limit,
   });
   const truncated = rows.length > limit;
-  const built = buildStatement(rows.slice(0, limit), scope, settings.timezone);
+  const presented = rows.slice(0, limit);
+  const applications = scope === 'all' && presented.length
+    ? await applicationsFor(actor.organization_id, presented.map((row) => row.id), allowedBranchIds())
+    : [];
+  const built = buildStatement(presented, scope, settings.timezone, applications);
   return {
     patient: patientRef(patient),
     currency: await repo.organizationCurrency(actor.organization_id),
@@ -2108,11 +2134,12 @@ export const patientStatement = async (patient_id: string, actor: Actor, scope: 
 };
 
 /** `GET /patients/:id/outstanding`: the invoices that still owe money (a doctor sees their own visits' invoices). */
-export const patientOutstanding = async (patient_id: string, actor: Actor, scope: Scope) => {
+export const patientOutstanding = async (patient_id: string, actor: Actor, scope: Scope, settlementTarget = false) => {
   await markOverdue(actor.organization_id);
   const patient = await repo.findPatient(patient_id, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
-  const rows = await repo.findOutstanding(patient_id, actor.organization_id, scope === 'summary' ? actor.id : undefined);
+  const rows = await repo.findOutstanding(patient_id, actor.organization_id, scope === 'summary' ? actor.id : undefined,
+    settlementTarget ? allowedBranchIds() : undefined);
   return { items: rows.map(summaryOf), total: rows.length };
 };
 

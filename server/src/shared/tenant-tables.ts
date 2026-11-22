@@ -62,6 +62,8 @@ export const DELETE = [
   'AdditionalCostRequest',
   // v1.63.8 (MVP §12 rule 44): the return requests of billed services - a money record next to its credit notes: exported, and it leaves with the clinic.
   'ProcedureReturnRequest',
+  // 066 (MVP v1.65 §12 rule 49): settlement records leave with the other clinic billing records.
+  'InvoiceSettlement', 'InvoiceDiscountRequest', 'PatientCreditApplication',
   // v1.63.13 (MVP §12 rule 47): the cash counts and the reviews of their differences - exported, and they leave with the clinic.
   'CashCount',
   // v1.63.14 (MVP §29 VD13): the issued medical reports and the clinic's wording of them and of the review notice - exported, and they leave with the clinic.

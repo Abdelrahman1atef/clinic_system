@@ -278,7 +278,7 @@ default) and the visit's fee is above 0, a check-in stops at the desk:
    │                   ├──────────────────────┴────────────────► [Overdue]
    │                   │
    └───────────────────┴──► [Cancelled]
-*(Post-payment refund: Paid -> Partially Paid / Issued / Refunded)*
+*(A credit note adjusts the issued charge. A payment-error reversal can reopen the balance.)*
 ```
 
 ### 5. Clinic (Tenant) Status Lifecycle *(v1.22–v1.30)*
@@ -1180,14 +1180,15 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   1. Find the payment in **Billing → Payments** (filter by dates or method), or in the invoice's **Payments** table.
   2. Click **Refund** on the payment's row. The *Refund payment* dialog shows how much can still be refunded.
   3. The **Amount** is filled with all of it — lower it for a part refund. Enter the **Reason** (required).
-  4. Click **Refund**.
-  5. To lower what is owed without paying money back (e.g. a cancelled procedure on an issued invoice): open the invoice → **Credit note**.
-  6. Choose *A procedure* (pick its line) or *An amount* (*Patient share* / *Insurer share*), enter the **Reason** and click **Save credit note**.
+  4. Choose **Correct a payment entry error** only if the receipt was entered as received by mistake, then confirm the refund.
+  5. Use **Return requests** for a billed service return or **Discount after payment** from the invoice for a discount. A discount above the cumulative ceiling needs another authorized person in **Invoice discount requests**.
+  6. Review the change to the balance and choose to keep the patient credit, refund it to the original receipts, or apply it to another outstanding invoice for the same patient.
 - **Expected Outcome & System Side Effects:**
-  - The refund goes back by the original payment's method. There is no choice of destination and no credit kept on file for later treatment.
-  - A refund never exceeds the payment less its earlier refunds. The invoice status is recalculated (e.g. *Paid* → *Partially paid*; *Refunded* when every payment was refunded and the balance cleared by credit notes).
+  - An ordinary refund is limited to the available credit and the eligible original receipt amount. It uses the original payment method.
+  - Applying credit updates both invoices and appears on the patient statement. The cash summary reflects actual receipts and refunds.
   - A credit note is numbered `CN-YYYY-00001` and listed under the invoice's **Credit notes**, printable from its **Credit note** button. Crediting an amount already paid leaves a *Credit due*, returned with **Refund**.
   - Refunds show as negative amounts in the Cash summary (US-ACC-06); refunds and credit notes are in the audit log.
+  - The owner can review past refunds under **Reports → Review historical refunds**, filtering by branch and date.
 
 ---
 

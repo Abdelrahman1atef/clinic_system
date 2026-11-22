@@ -1,4 +1,6 @@
+import request from 'supertest';
 import app from '../../src/app';
+import { bearer } from '../setup/auth';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
 import { apiOf, issueFor, onboard } from './fixtures';
@@ -68,5 +70,33 @@ describe('clinic e-invoicing: the credit-note gate follows the invoice (063 hard
       await api('put', ctx.ownerToken, 'einvoicing/emergency', { on: false, reason: 'Renewed' });
       await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: unit.certificate_expires_at } });
     }
+  });
+
+  it('leaves the paid invoice unchanged when the certificate blocks a settlement and lets the same key retry (066)', async () => {
+    const invoice = await issueFor(app, ctx);
+    const current = await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } });
+    const payment = await api('post', ctx.accountant.token, `invoices/${invoice.id}/payments`, {
+      amount: current.patient_balance.toString(), payment_method: 'cash',
+    });
+    expect(payment.status).toBe(201);
+    const confirm = () => request(app).post(`/api/v1/invoices/${invoice.id}/settlements`)
+      .set(bearer(ctx.accountant.token)).set('Idempotency-Key', 'cert-expired-settlement-066')
+      .send({
+        source: { kind: 'post_payment_discount', amount: '10.00', reason: 'Price correction' },
+        disposition: { kind: 'refund', allocations: [{ payment_id: payment.body.data.id, amount: '10.00' }] },
+      });
+    const unit = await prisma.eInvoiceUnit.findFirstOrThrow({ where: { organization_id: ctx.organizationId, status: 'onboarded' } });
+    await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: new Date(Date.now() - 86_400_000) } });
+    try {
+      expect((await confirm()).status).toBe(409);
+      expect(await prisma.invoiceSettlement.count({ where: { invoice_id: invoice.id } })).toBe(0);
+      expect(await prisma.creditNote.count({ where: { invoice_id: invoice.id } })).toBe(0);
+      expect(await prisma.payment.count({ where: { invoice_id: invoice.id, kind: 'refund' } })).toBe(0);
+    } finally {
+      await prisma.eInvoiceUnit.update({ where: { id: unit.id }, data: { certificate_expires_at: unit.certificate_expires_at } });
+    }
+    const result = await confirm();
+    expect(result.status).toBe(201);
+    expect(await documentsOfNote(result.body.data.credit_note.id)).toBe(1);
   });
 });

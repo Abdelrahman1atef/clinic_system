@@ -1,6 +1,40 @@
 import api from './client';
 import type { InvoiceStatus, NoChargeReason } from './invoices';
 
+export type CreditDisposition =
+  | { kind: 'retain' }
+  | { kind: 'refund'; allocations: { payment_id: string; amount: string }[] }
+  | { kind: 'apply'; invoice_id: string; amount: string };
+
+export type SettlementSource =
+  | { kind: 'existing_credit'; reason?: string }
+  | ({ kind: 'post_payment_discount'; reason: string } & ({ amount: string } | { percentage: string }));
+
+export const settleInvoice = async (
+  invoiceId: string, key: string, source: SettlementSource, disposition: CreditDisposition,
+): Promise<{ id: string; discount_request?: { id: string; status: string } }> =>
+  (await api.post<{ id: string; discount_request?: { id: string; status: string } }>(
+    `/invoices/${invoiceId}/settlements`, { source, disposition }, { headers: { 'Idempotency-Key': key } },
+  )).data;
+
+export interface InvoiceDiscountRequest {
+  id: string;
+  invoice_id: string;
+  invoice_number?: string | null;
+  requested_by: string;
+  patient_amount: string;
+  reason: string;
+  status: 'requested' | 'approved' | 'declined' | 'withdrawn';
+}
+
+export const invoiceDiscountRequests = async (mine: boolean, skip: number, take: number) =>
+  (await api.get<{ items: InvoiceDiscountRequest[]; total: number }>(
+    mine ? '/invoice-discount-requests/mine' : '/invoice-discount-requests', { params: { skip, take } },
+  )).data;
+
+export const decideInvoiceDiscount = async (id: string, action: 'approve' | 'decline' | 'withdraw', reason?: string) =>
+  (await api.post(`/invoice-discount-requests/${id}/${action}`, { reason })).data;
+
 /** 022 US9-US10 (contracts/endpoints.md *Billing*): the daily cash summary and a provider's income. Money as 2-decimal strings. */
 export interface PersonRef {
   id: string;
@@ -49,6 +83,8 @@ export interface ProviderIncome {
   to: string;
   currency: string | null;
   billed: string;
+  credit_notes?: string;
+  net_billed?: string;
   collected: string;
   by_day: { date: string; billed: string; collected: string }[];
   /** `visit_category` is set on the consultation rows (no service): the row is named in the interface language from it. */

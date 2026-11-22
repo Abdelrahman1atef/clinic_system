@@ -10,6 +10,8 @@ import * as credit from './invoice.credit';
 import * as invoiceService from './invoice.service';
 import * as repo from './invoice.repository';
 import * as rrepo from './invoice.return.repository';
+import * as settlement from './invoice.settlement';
+import * as settlementRepo from './invoice.settlement.repository';
 
 /**
  * v1.63.8 (MVP §12 rule 44): a billed service is locked, and the way out is a return request. A procedure is *billed* while it is on a line of an issued invoice that still has
@@ -257,14 +259,19 @@ export interface ApproveInput {
   patient_amount?: string | number | null;
   insurer_amount?: string | number | null;
   note?: string | null;
+  disposition?: settlement.Disposition;
 }
 
 /**
  * `POST /return-requests/:id/approve` (Invoices Update): one transaction - the certificate gate and the credit note (rule 20), the request set to `approved` and, for the whole
  * line, the procedure cancelled. A whole-line request approved with stated amounts, or a part request, issues a part note and leaves the procedure billed.
  */
-export const approve = async (id: string, input: ApproveInput, actor: Actor, meta: Meta) => {
-  const request = await loadOpen(id, actor);
+export const approve = async (id: string, input: ApproveInput, actor: Actor, meta: Meta, key?: string) => {
+  const options = input.disposition ? settlement.normalizeDisposition(input.disposition) : null;
+  if (options && !key) throw new AppError(422, 'validation.required');
+  if (options) await settlement.requireGrants(actor, settlement.movementGrants(options));
+  const request = options ? await rrepo.findRequest(id, actor.organization_id) : await loadOpen(id, actor);
+  if (!request || !branchService.worksIn(request.invoice.branch_id)) throw notFound('billing.return_not_found');
   const stated = Boolean(input.patient_amount) || Boolean(input.insurer_amount);
   const wholeLine = request.kind === 'whole' && !stated;
   let patientAmount: string | number | null = null;
@@ -282,33 +289,67 @@ export const approve = async (id: string, input: ApproveInput, actor: Actor, met
   // the procedure's checks and derivations run before the transaction opens, exactly as for a cancel through its own save; nothing is written yet
   const cancelling = wholeLine && request.procedure.status !== 'cancelled';
   const prepared = cancelling ? await encounterService.prepareProcedureCancel(request.procedure_id, actor) : null;
+  const hash = settlement.fingerprint({ id, patientAmount, insurerAmount, note: input.note ?? null, options });
 
   const done = await repo.transaction(async (tx) => {
+    if (key && options) await settlement.lockConfirmation(tx, actor, key);
+    const invoices = options ? await settlement.lockInvoices(tx, request.invoice_id, options, actor) : null;
+    if (key && options) {
+      const replay = await settlement.replayOf(tx, actor, key, hash);
+      if (replay) return { replay };
+    }
+    const line = (await billedLinesOf(tx, actor.organization_id,
+      { id: request.procedure_id, planned_procedure_id: request.procedure.planned_procedure_id }, !invoices))
+      .find((l) => l.item_id === request.invoice_item_id && l.invoice_id === request.invoice_id);
     const locked = await rrepo.lockRequest(tx, id, actor.organization_id);
     if (!locked[0] || locked[0].status !== 'requested') throw conflict('billing.return_not_open');
-    const line = (await billedLinesOf(tx, actor.organization_id, { id: request.procedure_id, planned_procedure_id: request.procedure.planned_procedure_id })).find((l) => l.item_id === request.invoice_item_id);
     if (!line) throw conflict('billing.return_nothing_billed');
     const noteInput: credit.CreditNoteInput = wholeLine
       ? { reason: request.reason, procedure_id: request.procedure_id, invoice_item_id: line.item_id, whole_line: true, except_request_id: request.id }
       : { reason: request.reason, invoice_item_id: line.item_id, whole_line: false, patient_amount: patientAmount, insurer_amount: insurerAmount, except_request_id: request.id };
-    const credited = await credit.createCreditNoteIn(tx, line.invoice_id, noteInput, actor, today);
+    const entry = options && key ? await settlementRepo.createSettlement(tx, {
+      organization_id: actor.organization_id, invoice_id: line.invoice_id, branch_id: request.invoice.branch_id,
+      actor_id: actor.id, idempotency_key: key, request_hash: hash, disposition: options,
+      source: 'procedure_return', reason: request.reason, return_request_id: request.id,
+    }) : null;
+    const credited = await credit.writeCreditNoteIn(tx, line.invoice_id, { ...noteInput, settlement_id: entry?.id }, actor, today);
+    const movement = entry && invoices && options ? await settlement.useCredit(tx, invoices, entry, options, actor, today) : null;
     const decided = await rrepo.decideRequest(tx, id, { status: 'approved', decided_by: actor.id, decided_at: new Date(), decision_reason: input.note ?? null, credit_note_id: credited.created.id });
     if (!decided) throw conflict('billing.return_not_open');
     const cancelled = prepared ? await encounterService.cancelPreparedWithin(tx, prepared) : null;
-    return { credited, cancelled, line };
+    const updated = await rrepo.findRequest(id, actor.organization_id, tx);
+    if (!updated) throw conflict('billing.return_not_open');
+    const after = await repo.findPlain(tx, line.invoice_id);
+    const result = {
+      request: present(updated),
+      credit_note: credit.creditResultData(line.invoice_id, { ...credited, after }),
+      ...(movement ? { settlement: movement } : {}),
+    };
+    if (entry && movement) {
+      // Prisma JSON stores wire dates; the normal response also serializes these Date values to ISO strings.
+      await settlementRepo.finishSettlement(tx, actor.organization_id, entry.id, {
+        ...result, request: { ...result.request, created_at: result.request.created_at.toISOString(),
+          decided_at: result.request.decided_at?.toISOString() ?? null },
+        credit_note: { ...result.credit_note, created_at: result.credit_note.created_at.toISOString(), einvoice_phase1: null },
+      }, movement.amount);
+    }
+    await credit.issueCreditNoteIn(tx, credited, actor);
+    return { credited, cancelled, updated, result, invoices, entry };
   });
 
+  if ('replay' in done) return done.replay;
   // after the commit: the chart and plan-item reactions of the cancel (best-effort, as for any cancel), the dashboard cache, the audit entry and the bell
   if (prepared && done.cancelled) await encounterService.finishPreparedCancel(prepared, done.cancelled);
-  const note = await credit.presentCreditResult(actor.organization_id, done.line.invoice_id, done.credited);
-  const after = (await rrepo.findRequest(id, actor.organization_id)) as rrepo.RequestRow;
+  if (done.invoices && done.entry) await settlement.finishConfirmation(done.invoices, actor, done.entry.id, meta);
+  else await credit.presentCreditResult(actor.organization_id, request.invoice_id, done.credited);
+  const after = done.updated;
   await recordEvent(after, 'approved', actor, meta, {
     credit_note: { before: null, after: done.credited.created.credit_number },
     whole_line: { before: null, after: wholeLine },
     ...(input.note ? { note: { before: null, after: input.note } } : {}),
   });
   await notify(after, 'approved', [after.requested_by], byOf(after, 'decider'));
-  return { request: present(after), credit_note: note };
+  return done.result;
 };
 
 /** `POST /return-requests/:id/decline` (Invoices Update): with a reason; nothing else changes. */

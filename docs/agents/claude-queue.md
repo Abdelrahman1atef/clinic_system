@@ -19,7 +19,7 @@ Thursday 18:00 through to Sunday 08:45).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 6 | Refund / return / discount after payment (owner 2026-11-12, 23:23) | **Open — design done, needs the owner's 4 decisions (Lane 3, H4)** | Root cause found in code and the design written: `refund-after-payment-solution-2026-11-15.md` (22 edge cases, one atomic credit-note-plus-refund flow, guard on a refund that brings the debt back) | Owner's decisions (section 6 of that file), then spec amendment and build; return-request visibility is plan stage 1B |
+| 6 | Refund / return / discount after payment (owner 2026-11-12, 23:23) | **Open — approved, awaiting the first red test (Lane 3, H1/H4)** | Owner approved the four recommendations on 2026-11-22. MVP v1.65, Spec Kit artifacts and initial refund regression tests are in the local `066-post-payment-settlement` worktree. | Run the refund tests in the Cairo test window, then implement 066. Branch-scoped return visibility shipped in 065. |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 
 ## Open tasks (details)
@@ -53,11 +53,13 @@ Thursday 18:00 through to Sunday 08:45).
   > لازم يكون فيه الية افضل للاسترداد او المرتجع او الخصم بعد ان يتم الدفع من قبل المريض فالوضع القائم يعطي سنريوهات مختلفة عن التصور المخطط له!! عند عمل الاسترداد يتم رجوع الرصيد في حساب المريض لكن يظل دين عليه في نفس فاتورة الخدمة نفسها. - وعند عمل اشعار مرتجع من قبل الموظف لا يظهر اي شيئ للمسؤل عن موافقة الاسترداد المالي
   > فتحت زيارة لمريض (في فرع معين) عن طريق الاستقبال وحولتها علي طبيب ثاني في العيادة لكن هناك ملاحظة لا يجب ظهور اسم مقدم الخدمة عند فتح الزيارة اذا لم يكن مقدم الخدمة ليس له صلاحية العمل في ذلك الفرع حتي لا يحدث لخبطة او نعطي تنبيه للاستقبال بذلك
   > الخدمات والتصنيفات ال كنت رفعتها في برانش عن طريق الكودوكس مش اتفعلت
-- **Lane / why blocked:** item 6 Lane 3 H4 (money rule). Item 7 touches branch access (§6 rule 35, feature 047). Item 8 has no source material.
-- **What was done:** compared the notes with `clinic-feedback-plan-2026-11-12.md`. The plan covers only "the return notice shows nowhere" (stage 1B). Nothing else here is in it. No code changed.
+- **Implementation invocation (verbatim):** `[$speckit-implement](D:\Programing\Projects\clinic_system\\.agents\skills\speckit-implement\SKILL.md)`
+- **Lane / why blocked:** item 6 is Lane 3 H1/H4. The owner gave go on 2026-11-22. AGENTS.md §3 closes the test window until 18:00 Cairo on Sunday, and T001–T002 require the first red test before the billing code changes. Items 7 and 8 are recorded in claude-queue-done.md.
+- **What was done:** prerequisites passed, all 5 requirements checklist items were checked, and the open remote branch touches only its own README. Drafted the paid and partially paid refund guard, credit-backed refund and payment-error regressions in `server/tests/billing/refunds-credits.test.ts` and the explicit correction test in `client/src/test/pages/Invoice.refund-credit.test.tsx`. The staged and unstaged diffs passed `git diff --check`.
+- **Where it stopped:** local branch `066-post-payment-settlement` at `893758be`. The plan and test changes remain uncommitted. The first test command was deferred under §3 before launch, so there is no runner error or test result.
 - **Next steps for Claude:**
-  - **6:** reproduce on a paid invoice: refund -> the patient's balance returns but the same invoice shows a debt again. Decide the rule with the owner: after a paid invoice, a return, refund or discount should reduce what the invoice owes (credit note path), not leave a new debt. Write the spec amendment (§12 rules 33/44) before code. The approver’s branch-scoped return queue (stage 1B) shipped in 065. Items 7 and 8 are recorded in claude-queue-done.md.
-- **Commands it could not run:** none run (planning only).
+  - Use the existing feature worktree and follow `specs/066-post-payment-settlement/tasks.md`. Establish the isolated test database, Redis index 7 and a dedicated upload folder, run the two regression files, then carry on with the tests and implementation for all four stories. The MVP amendment is in §12 rule 49. Record the implementation gate and planner review before closing this item.
+- **Commands it could not run:** from `server/`, `node --max-old-space-size=3072 node_modules/jest/bin/jest.js --maxWorkers=1 --forceExit tests/billing/refunds-credits.test.ts`; from `client/`, `npx vitest run --maxWorkers=1 src/test/pages/Invoice.refund-credit.test.tsx`. The full gate in the feature's `quickstart.md` remains pending.
 
 ## Entry template (for new tasks; not a task)
 

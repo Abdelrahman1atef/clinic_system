@@ -44,7 +44,7 @@ describe('waiting room: who took the fee (rule 25)', () => {
     const first = await post(ctx.receptionist.token, `invoices/${invoiceId}/payments`, { amount: '100.00', payment_method: 'cash' });
     expect(first.status).toBe(201);
     expect((await post(ctx.accountant.token, `invoices/${invoiceId}/payments`, { amount: '50.00', payment_method: 'card' })).status).toBe(201);
-    expect((await post(ctx.accountant.token, `payments/${first.body.data.id}/refund`, { amount: '20.00', reason: 'Charged twice' })).status).toBe(201);
+    expect((await post(ctx.accountant.token, `payments/${first.body.data.id}/refund`, { amount: '20.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' })).status).toBe(201);
 
     const card = await cardOf(ctx.ownerToken, apt.id);
     expect(card.fee_payments).toHaveLength(3);

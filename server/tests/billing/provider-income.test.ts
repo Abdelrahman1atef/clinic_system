@@ -64,7 +64,7 @@ describe('billing: provider income', () => {
     const after = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
     expect(after.collected).toBe('60.00');
 
-    const refund = await post(ctx.accountant.token, `payments/${paid.body.data.id}/refund`, { amount: '10.00', reason: 'Adjusted' });
+    const refund = await post(ctx.accountant.token, `payments/${paid.body.data.id}/refund`, { amount: '10.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
     expect(refund.status).toBe(201);
     expect(((await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income).collected).toBe('50.00');
   });
@@ -73,11 +73,15 @@ describe('billing: provider income', () => {
     const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: mine } });
     const yesterday = dayFromToday(-1);
     await prisma.invoice.update({ where: { id: mine }, data: { issued_at: new Date(`${yesterday}T09:00:00.000Z`), invoice_date: parseDate(yesterday) } });
+    const credit = await post(ctx.accountant.token, `invoices/${mine}/credit-notes`, { patient_amount: '20.00', reason: 'Price adjustment' });
+    expect(credit.status).toBe(201);
     const todayOnly = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${today()}&to=${today()}`)).body.data as Income;
     expect(todayOnly.billed).toBe('0.00');
     expect(todayOnly.collected).toBe('50.00');
+    expect(todayOnly).toMatchObject({ credit_notes: '20.00', net_billed: '-20.00' });
     const wide = (await income(ctx.accountant.token, `provider_id=${ctx.doctor.id}&from=${yesterday}&to=${today()}`)).body.data as Income;
     expect(wide.billed).toBe('115.00');
+    expect(wide).toMatchObject({ credit_notes: '20.00', net_billed: '95.00' });
     expect(wide.by_day.find((d) => d.date === yesterday)).toMatchObject({ billed: '115.00', collected: '0.00' });
     expect(wide.by_day.find((d) => d.date === today())).toMatchObject({ billed: '0.00', collected: '50.00' });
     await prisma.invoice.update({ where: { id: mine }, data: { issued_at: invoice.issued_at, invoice_date: invoice.invoice_date } });

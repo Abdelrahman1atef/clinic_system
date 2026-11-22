@@ -6,12 +6,15 @@ import Payments from '../../pages/Payments';
 import * as invoicesApi from '../../api/invoices';
 import * as servicesApi from '../../api/services';
 import * as paymentsApi from '../../api/payments';
+import * as billingApi from '../../api/billing';
+import { ApiError } from '../../api/client';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, receptionistUser } from '../mocks/api';
 
 vi.mock('../../api/invoices');
 vi.mock('../../api/services');
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), settleInvoice: vi.fn() }));
 vi.mock('../../api/payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/payments')>()), create: vi.fn(), list: vi.fn(), refund: vi.fn() }));
 vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), search: vi.fn().mockResolvedValue([]) }));
 vi.mock('../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue(new Error('no logo')) }));
@@ -46,6 +49,7 @@ describe('refund and credit note entry points', () => {
     vi.mocked(invoicesApi.get).mockReset().mockResolvedValue(invoice());
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] } as never);
     vi.mocked(paymentsApi.refund).mockReset().mockResolvedValue({ id: 'r1' } as paymentsApi.RecordedPayment);
+    vi.mocked(billingApi.settleInvoice).mockReset().mockResolvedValue({ id: 'settlement1' });
     vi.mocked(invoicesApi.createCreditNote).mockReset().mockResolvedValue({ id: 'c1', credit_number: 'CN-2026-00001' } as invoicesApi.RecordedCreditNote);
   });
 
@@ -69,6 +73,62 @@ describe('refund and credit note entry points', () => {
     await screen.findByText('PAY-00001');
     await u.click(screen.getByRole('button', { name: 'Refund' }));
     expect(within(await screen.findByRole('dialog')).getByLabelText(/Amount/)).toHaveValue(75);
+  });
+
+  it('sends an explicit payment error classification with the reason on a paid invoice', async () => {
+    const u = userEvent.setup();
+    renderInvoice(grants('payments:refund') as typeof adminUser);
+    await u.click(await screen.findByRole('button', { name: 'Refund' }));
+    const dialog = within(await screen.findByRole('dialog'));
+
+    await u.click(dialog.getByRole('checkbox', { name: 'Correct a payment entry error' }));
+    await u.type(dialog.getByLabelText(/Reason/), 'Receipt entered twice');
+    await u.click(dialog.getByRole('button', { name: 'Refund' }));
+
+    await waitFor(() => expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', {
+      amount: '115.00', refund_kind: 'payment_error', reason: 'Receipt entered twice',
+    }));
+  });
+
+  it('keeps the amount and reason when a refund would reopen debt and carries them to settlement', async () => {
+    const u = userEvent.setup();
+    vi.mocked(paymentsApi.refund).mockRejectedValueOnce(new ApiError(409, 'Use invoice settlement', {}, {
+      code: 'billing.refund_creates_debt',
+    }));
+    renderInvoice(grants('payments:refund', 'invoices:discount') as typeof adminUser);
+    await u.click(await screen.findByRole('button', { name: 'Refund' }));
+    const refundDialog = within(await screen.findByRole('dialog'));
+    const amount = refundDialog.getByLabelText(/Amount/);
+    await u.clear(amount);
+    await u.type(amount, '20');
+    await u.type(refundDialog.getByLabelText(/Reason/), 'Treatment adjustment');
+    await u.click(refundDialog.getByRole('button', { name: 'Refund' }));
+    await u.click(await refundDialog.findByRole('button', { name: 'Discount after payment' }));
+    const settlementDialog = within(await screen.findByRole('dialog', { name: 'Discount after payment' }));
+    expect(settlementDialog.getByRole('spinbutton', { name: 'Discount' })).toHaveValue(20);
+    expect(settlementDialog.getByRole('textbox', { name: 'Reason' })).toHaveValue('Treatment adjustment');
+  });
+
+  it('reuses the confirmation key when retrying the same discount and refund', async () => {
+    const u = userEvent.setup();
+    vi.mocked(billingApi.settleInvoice).mockRejectedValueOnce(new ApiError(503, 'Retry the same settlement'));
+    renderInvoice(grants('payments:refund', 'invoices:discount') as typeof adminUser);
+    await u.click(await screen.findByRole('button', { name: 'Discount after payment' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Discount after payment' }));
+    await u.type(dialog.getByRole('spinbutton', { name: 'Discount' }), '20');
+    await u.type(dialog.getByRole('textbox', { name: 'Reason' }), 'Treatment adjustment');
+    await u.selectOptions(dialog.getByRole('combobox', { name: 'Use of patient credit' }), 'refund');
+    await u.type(dialog.getByRole('spinbutton', { name: 'Refund from PAY-00001' }), '20');
+    await u.click(dialog.getByRole('button', { name: 'Confirm settlement' }));
+    await dialog.findByText('Retry the same settlement');
+    await u.click(dialog.getByRole('button', { name: 'Confirm settlement' }));
+
+    const confirmation = [
+      'inv1', expect.any(String), { kind: 'post_payment_discount', amount: '20', reason: 'Treatment adjustment' },
+      { kind: 'refund', allocations: [{ payment_id: 'pay1', amount: '20' }] },
+    ];
+    expect(billingApi.settleInvoice).toHaveBeenNthCalledWith(1, ...confirmation);
+    expect(vi.mocked(billingApi.settleInvoice).mock.calls[1]).toEqual(vi.mocked(billingApi.settleInvoice).mock.calls[0]);
   });
 
   it('a refunded-in-full payment shows no Refund; without Payments Refund there is none either', async () => {

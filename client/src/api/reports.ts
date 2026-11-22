@@ -9,6 +9,23 @@ import { fileNameFrom } from './segments';
  */
 
 export type ReportScope = 'all' | 'summary' | 'financial';
+
+export interface HistoricalRefund {
+  invoice_id: string;
+  invoice_number: string | null;
+  refund_id: string;
+  refund_number: string;
+  refund_date: string;
+  amount: string;
+  finding: 'reopened_debt' | 'inconclusive';
+  patient_balance_before: string | null;
+  patient_balance_after: string | null;
+  current_outstanding: string;
+}
+
+export const historicalRefunds = async (params: {
+  from: string; to: string; branch_id?: string; skip: number; take: number;
+}) => (await api.get<{ items: HistoricalRefund[]; total: number; currency: string }>('/reports/historical-refund-debt', { params })).data;
 export type GroupBy = 'day' | 'week' | 'month';
 export type ServiceGroup = 'service' | 'category';
 export type AgeBucket = 'not_due' | 'd1_30' | 'd31_60' | 'd61_90' | 'over_90';

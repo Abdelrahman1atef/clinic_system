@@ -1,13 +1,14 @@
 import { Router, type RequestHandler } from 'express';
 import type { ValidationChain } from 'express-validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission } from '../../middleware/role.middleware';
+import { requirePermission, requireRoles } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 import { reportHandler } from './report.controller';
 import * as reportService from './report.service';
+import { reviewHistoricalRefunds } from './report.historical-refunds';
 import {
   validateAppointments, validateDashboard, validateNoShows, validateOutstanding, validatePatients, validateRevenue, validateRevenueByDoctor,
-  validateRevenueByService,
+  validateRevenueByService, validateHistoricalRefunds,
 } from './report.validator';
 
 /**
@@ -34,6 +35,7 @@ router.get('/revenue/by-doctor', ...reportGuard(validateRevenueByDoctor), report
 router.get('/revenue/by-service', ...reportGuard(validateRevenueByService), reportHandler(reportService.getRevenueByService));
 // US3 — rule 11: who owes the clinic money (`all`, `financial`; the doctor's summary scope is refused).
 router.get('/outstanding', ...reportGuard(validateOutstanding), reportHandler(reportService.getOutstanding));
+router.get('/historical-refund-debt', requireRoles(['owner']), ...reportGuard(validateHistoricalRefunds), reportHandler(reviewHistoricalRefunds));
 // US4 — rules 8–9: appointments and no-shows (`all`, the doctor's own; the accountant is refused).
 router.get('/appointments', ...reportGuard(validateAppointments), reportHandler(reportService.getAppointments));
 router.get('/no-shows', ...reportGuard(validateNoShows), reportHandler(reportService.getNoShows));

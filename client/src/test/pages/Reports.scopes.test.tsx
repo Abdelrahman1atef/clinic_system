@@ -160,6 +160,7 @@ describe('<Reports> by role', () => {
 
   it('gives the owner every tab and the provider filter', async () => {
     renderReports(ownerWithReports);
+    expect(screen.getByRole('button', { name: 'Review historical refunds' })).toBeInTheDocument();
     expect(tabNames()).toEqual(['Revenue', 'Patients', 'Appointments', 'Outstanding']);
     expect(await screen.findByRole('option', { name: 'Sara Ali' })).toBeInTheDocument();
   });

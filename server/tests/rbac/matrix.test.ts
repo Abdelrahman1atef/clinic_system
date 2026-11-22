@@ -288,7 +288,7 @@ const ROUTES: GuardedRoute[] = [
   // 022 US6-US8: plan invoices (a draft plan answers 409 to an allowed role), refunds, credit notes (draft invoice: 409), insurer receivables and payments
   { method: 'get', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:read' },
   { method: 'post', path: (c) => `/api/v1/treatment-plans/${(c as MatrixCtx).planId}/invoices`, permission: 'invoices:create', body: () => ({ scope: 'plan' }) },
-  { method: 'post', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/refund`, permission: 'payments:refund', body: () => ({ amount: '1.00', reason: 'matrix probe' }) },
+  { method: 'post', path: (c) => `/api/v1/payments/${(c as MatrixCtx).paymentId}/refund`, permission: 'payments:refund', body: () => ({ amount: '1.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' }) },
   { method: 'get', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:read' },
   { method: 'post', path: (c) => `/api/v1/invoices/${(c as MatrixCtx).invoiceId}/credit-notes`, permission: 'invoices:update', body: () => ({ reason: 'matrix probe', patient_amount: '1.00' }) },
   // 063: credit what remains and reissue - Invoices Update and Invoices Create together (the fixture invoice is a draft, so an allowed role gets a 409, never a 403).
@@ -300,6 +300,12 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/approve', permission: 'invoices:update', body: () => ({}) },
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/decline', permission: 'invoices:update', body: () => ({ reason: 'matrix probe' }) },
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:request_return', body: () => ({}) },
+  { method: 'post', path: (c) => `/api/v1/invoices/${c.invoiceId}/settlements`, permission: ['invoices:update', 'invoices:discount'], any: true },
+  { method: 'get', path: () => '/api/v1/invoice-discount-requests', permission: ['invoices:update', 'invoices:discount', 'services:write'] },
+  { method: 'get', path: () => '/api/v1/invoice-discount-requests/mine', permission: 'invoices:discount' },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/approve', permission: ['invoices:update', 'invoices:discount', 'services:write'] },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/decline', permission: ['invoices:update', 'invoices:discount', 'services:write'], body: () => ({ reason: 'matrix probe' }) },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:discount' },
   // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
   { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },
   { method: 'get', path: () => '/api/v1/insurer-payments', permission: 'income:read' },
@@ -318,6 +324,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => '/api/v1/reports/revenue/by-service', permission: 'reports:read', allowed: readsRevenueReports },
   // 025 US3: the outstanding list — `all` and the accountant's `financial`; the doctor's `summary` is refused.
   { method: 'get', path: () => '/api/v1/reports/outstanding', permission: 'reports:read', allowed: readsOutstandingReport },
+  { method: 'get', path: () => '/api/v1/reports/historical-refund-debt', permission: 'reports:read', allowed: (slug) => slug === 'owner' },
   // 025 US4: appointments and no-shows — `all` and the doctor's own `summary`; the accountant's `financial` is refused.
   { method: 'get', path: () => '/api/v1/reports/appointments', permission: 'reports:read', allowed: readsPracticeReports },
   { method: 'get', path: () => '/api/v1/reports/no-shows', permission: 'reports:read', allowed: readsPracticeReports },

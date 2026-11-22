@@ -8,6 +8,10 @@ const optionalDateBody = (field: string) => body(field).optional({ values: 'null
 
 export const validateInvoiceId = [uuidParam('id')];
 export const validatePatientBilling = [uuidParam('id')];
+export const validatePatientOutstanding = [
+  ...validatePatientBilling,
+  query('settlement_target').optional().isBoolean().withMessage(msg('validation.invalid_value', 'settlement_target')).toBoolean(true),
+];
 export const validateEncounterInvoice = [uuidParam('encounterId')];
 /** 037 (MVP v1.33 §12 rule 28): the appointment's check-in invoice. */
 export const validateAppointmentInvoice = [uuidParam('appointmentId')];
@@ -132,6 +136,7 @@ export const validateReturnQueue = [
 /** `POST /return-requests/:id/approve`: optional stated amounts (a part of a whole-line request, or less of a part request) and a note. */
 export const validateApproveReturn = [
   uuidParam('id'),
+  body('disposition').optional().isObject().withMessage(msg('validation.invalid_value', 'disposition')),
   clinicMoney('patient_amount'),
   clinicMoney('insurer_amount'),
   body('note').optional({ values: 'null' }).isString().withMessage(msg('validation.invalid_value', 'note')).bail().trim().isLength({ max: 500 }).withMessage(msg('validation.max_length', 'note', { max: 500 })),

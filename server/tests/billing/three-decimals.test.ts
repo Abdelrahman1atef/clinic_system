@@ -77,7 +77,7 @@ describe('billing: three-decimal currencies (§12 rule 36)', () => {
       const paid = await post(ctx.accountant.token, `invoices/${draft.id}/payments`, { amount: '1.125', payment_method: 'cash' });
       expect(paid.status).toBe(201);
       expect(paid.body.data).toMatchObject({ amount: '1.125', invoice: { patient_balance: '9.375' } });
-      const refund = await post(ctx.accountant.token, `payments/${paid.body.data.id}/refund`, { amount: '0.005', reason: 'Change' });
+      const refund = await post(ctx.accountant.token, `payments/${paid.body.data.id}/refund`, { amount: '0.005', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
       expect(refund.status).toBe(201);
       expect(refund.body.data).toMatchObject({ amount: '0.005', invoice: { patient_balance: '9.380' } });
       const credit = await post(ctx.accountant.token, `invoices/${draft.id}/credit-notes`, { reason: 'Correction', patient_amount: '1.155' });

@@ -580,12 +580,24 @@
         "Doctor or front desk: in the visit's Services list, the billed service shows the invoice it is on. Choose Request return.",
         "Say what comes back - the whole line, or a part with the amount - and give the reason. The service then shows Return requested.",
         "Owner, Admin or Accountant: open Billing → Return requests. The pending count covers the branches you can act in. Choose Approve (as asked, or approve less with the amount) or Decline (a decline needs a reason). Approving issues the credit note.",
+        "For a paid service, review the reduction in outstanding and the available credit. Confirm whether to keep it, refund it through the original receipts, or apply it to another invoice for this patient.",
         "The requester gets a notice with the answer. A request nobody has decided can be withdrawn by the person who made it."
       ],
       "related": [
         "complete_visit",
-        "issue_invoice"
+        "issue_invoice",
+        "post_payment_settlement"
       ]
+    },
+    "post_payment_settlement": {
+      "title": "Settle a paid invoice",
+      "summary": "Issue a discount or use available patient credit from the invoice.",
+      "steps": [
+        "Choose Discount after payment to enter an amount or percentage. A discount above the clinic's ceiling waits in Invoice discount requests for another authorized person.",
+        "Choose how to use the credit. You can keep it, refund against the original receipts, or apply it to an outstanding invoice for the same patient.",
+        "Choose Settle patient credit on the source invoice to use credit that was kept earlier. For money entered as received by mistake, open the original payment and choose Correct a payment entry error."
+      ],
+      "related": ["issue_invoice", "billed_service_return"]
     },
     "hand_over_prescription": {
       "title": "Hand the prescription over at the desk",

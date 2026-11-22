@@ -100,6 +100,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 058 | additional cost approval (built on branch `058-additional-cost-approval`; MVP v1.58) — table `additional_cost_requests` (request → consent → financial decision, compare-and-set transitions, 30-day expiry job), `additional_costs` permission pairs (request / record_consent / approve / read), approval writes a planned item or agreement version n+1, emergency procedures held off the visit invoice until approved, plan *Additional costs* card and *Pending approvals* page |
 | 064 | compact diagnosis (branch `064-compact-diagnosis`; MVP v1.63.10) - the visit page's compact top (photo or figure, file type, policy details), compact Diagnosis, and the required-entries rule: with `services_need_record` on (Owner, off by default) a new service needs a complaint, a sign or symptom and a diagnosis; one additive column, no table |
 | 065 | [ملاحظات العيادة](065-clinic-feedback/spec.md) ✅ نُفذت ودُمجت في `952a660c` | تعديل 065 من MVP v1.64 | المرحلة 14 |
+| 066 | [تسوية الفواتير بعد الدفع](066-post-payment-settlement/spec.md) — الخطة جاهزة | MVP v1.65، §12 القاعدة 49 و§15 و§17–§20 | المرحلة 15 |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is the final MVP feature, `026-pilot-readiness`. Phases
 7–11 (features 027–038, with 029 observability, 030 dark mode, 033 landing experience, 036 body figure, 037 reception decisions and 039 payment before the waiting room interleaved) are the SaaS platform.

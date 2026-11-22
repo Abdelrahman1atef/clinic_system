@@ -111,6 +111,7 @@ export default function MyIncome() {
         <>
           <StatsGrid>
             <StatCard label={t('income.billed')} value={money(data.billed)} />
+            {data.net_billed !== undefined && <StatCard label={t('settlement.net_billed')} value={money(data.net_billed)} />}
             <StatCard label={t('income.collected')} value={money(data.collected)} />
           </StatsGrid>
 
