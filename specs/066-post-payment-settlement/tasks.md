@@ -42,7 +42,7 @@
 - [X] T018 سجّل مسارات التدقيق والحركات والقراءة الحساسة وأضف حالات السماح والرفض في `server/src/modules/audit/audit.registry.ts` و`server/tests/rbac/matrix.test.ts` و`server/tests/architecture/auth-matrix.test.ts`. تحقق من عدم تكرار الحركة أو حدثها المالي عند إعادة الإرسال (FR-003، FR-008).
 - [X] T019 حدّث إجراءات المستخدم بالعربية والإنجليزية في `docs/user-stories-and-workflows.ar.md` و`docs/user-stories-and-workflows.md` ومواضيع المساعدة، وحدّث تشغيل الفوترة في `docs/operations/billing.md`.
 - [X] T020 شغّل كل بوابات الخادم والترحيل والعميل المحددة في `quickstart.md` ضمن النافذة. سجّل الاختبارات الحمراء والخضراء وفحص الواجهات ونتيجة مراجعة المخطط.
-- [ ] T021 بعد اكتمال الاختبارات ومراجعة المخطط، حدّث `phases.md` و`specs/README.md`، ثم انقل بند 6 من `docs/agents/claude-queue.md` إلى `docs/agents/claude-queue-done.md` مع مرجع الدمج.
+- [X] T021 بعد اكتمال الاختبارات ومراجعة المخطط، حدّث `phases.md` و`specs/README.md`، ثم انقل بند 6 من `docs/agents/claude-queue.md` إلى `docs/agents/claude-queue-done.md` مع مرجع الدمج.
 
 ## ترتيب الاعتماد
 
