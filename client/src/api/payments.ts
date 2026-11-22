@@ -6,6 +6,7 @@ import { fromMinor, toMinor } from '../utils/currencyUnits';
  * Insurer money is not a payment method here (MVP v1.17 §12 rule 18) — it goes through insurer payments.
  */
 export type PaymentMethod = 'cash' | 'card' | 'bank_transfer' | 'other';
+export type RefundKind = 'credit_due' | 'payment_error';
 export const PAYMENT_METHODS: readonly PaymentMethod[] = ['cash', 'card', 'bank_transfer', 'other'];
 
 export interface PaymentPerson {
@@ -27,6 +28,7 @@ export interface Payment {
   reference_number: string | null;
   notes: string | null;
   refund_reason: string | null;
+  refund_kind?: RefundKind | null;
   status: string;
   received_by: string;
   created_at: string;
@@ -85,6 +87,7 @@ export const create = async (invoiceId: string, input: PaymentInput, idempotency
 export interface RefundInput {
   amount: string | number;
   reason: string;
+  refund_kind?: RefundKind;
 }
 
 /** Payments Refund (022 US7): a refund row against one payment, at most what was not refunded of it yet. */

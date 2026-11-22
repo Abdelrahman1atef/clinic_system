@@ -39,6 +39,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'book_follow_up', roles: ['receptionist', 'doctor', 'owner', 'admin'], screens: ['follow-ups'] },
   { id: 'issue_invoice', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/invoices', 'billing/invoices/:id'] },
   { id: 'take_payment', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: ['billing/payments'] },
+  { id: 'post_payment_settlement', roles: ['accountant', 'owner', 'admin'], screens: [] },
   { id: 'send_payment_reminder', roles: ['receptionist', 'accountant', 'owner', 'admin'], screens: [] },
 
   { id: 'open_visit', roles: ['doctor', 'owner', 'admin'], screens: ['encounters'] },

@@ -4,6 +4,18 @@ How clinics pay for the platform: subscriptions, the payment gateway, the hourly
 refunds and the operator's own ZATCA e-invoices. Authoritative rules: MVP spec §25 part 3 (rules B1–B20), §18 state
 machines. Feature folder: `specs/032-subscription-billing/`.
 
+## Clinic invoice settlements (066)
+
+Use the source invoice, settlement ID and linked credit note, refund or application IDs when investigating a clinic
+settlement. A retried confirmation must reuse its original idempotency key. A failed local e-invoice issuance rolls
+back the clinical settlement. A document that fails asynchronous reporting is handled through the existing clinic
+e-invoice workflow. Owners can review legacy refunds by date and branch in **Reports → Review historical refunds**.
+The report keeps the original movements and shows when the amount at the time cannot be established.
+A queued discount request is checked when it is made (refund allocations and the target invoice must fit the new
+credit), so an approval fails only when the invoice changed in between; the approver then declines it. A credit
+application shows on both invoices; a reader outside the other invoice's branch sees the amount without that invoice's
+number.
+
 ## Configuration
 
 | Variable | Default | Meaning |

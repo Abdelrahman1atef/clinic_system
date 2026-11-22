@@ -1,6 +1,6 @@
 import { body, header, query } from 'express-validator';
 import { enumIn, clinicMoney, msg, pagination, reasonText, uuidParam } from '../../shared/validation';
-import { PAYMENT_METHODS } from './payment.constants';
+import { PAYMENT_METHODS, REFUND_KINDS } from './payment.constants';
 
 const optionalUuidQuery = (field: string) => query(field).optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', field));
 const optionalDateQuery = (field: string) => query(field).optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', field));
@@ -37,6 +37,7 @@ export const validateRefundPayment = [
   clinicMoney('amount', { optional: false }),
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   reasonText('reason'),
+  enumIn('refund_kind', REFUND_KINDS),
 ];
 
 /** `GET /payments/:id/ticket`: the payment id only. */

@@ -104,7 +104,7 @@ describe('billing: own collections', () => {
     await pay(colleague.token, b, '15.00');
     await pay(ctx.accountant.token, c, '40.00');
     // A refund of her payment by the accountant counts in the accountant's collections (the cash left that drawer), not hers.
-    const refund = await post(ctx.accountant.token, `payments/${first}/refund`, { amount: '5.00', reason: 'Overcharged' });
+    const refund = await post(ctx.accountant.token, `payments/${first}/refund`, { amount: '5.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
     expect(refund.status).toBe(201);
 
     const mine = await collections(ctx.receptionist.token);

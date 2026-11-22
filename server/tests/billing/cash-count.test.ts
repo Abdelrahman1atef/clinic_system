@@ -153,7 +153,7 @@ describe('billing: the cash count (§12 rule 47)', () => {
     const original = await pay(collector.token, '40.00');
     await counted(ctx.accountant.token, collector.userId, '0.00', '0.00');
     await counted(ctx.ownerToken, refunder.userId, '0.00', '0.00');
-    const refund = await post(refunder.token, `payments/${original.id}/refund`, { amount: '10.00', reason: 'Wrong service' });
+    const refund = await post(refunder.token, `payments/${original.id}/refund`, { amount: '10.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
     expect(refund.status).toBe(201);
     expect(await position(ctx.ownerToken, refunder.userId)).toMatchObject({ cash_received: '0.00', cash_refunded: '10.00', expected_amount: '-10.00' });
     expect(await position(ctx.ownerToken, collector.userId)).toMatchObject({ cash_refunded: '0.00', expected_amount: '0.00' });
@@ -162,6 +162,28 @@ describe('billing: the cash count (§12 rule 47)', () => {
     expect(c).toMatchObject({ state: 'open', expected_amount: '-10.00', difference: '10.00', cash_refunded: '10.00' });
     // The counted period is never recalculated and the refund does not move into the next one.
     expect(await position(ctx.ownerToken, refunder.userId)).toMatchObject({ cash_refunded: '0.00', expected_amount: '0.00' });
+  });
+
+  it('applying patient credit changes the destination balance without moving cash custody (v1.65 rule 49)', async () => {
+    const clerk = await cashier('accountant');
+    await counted(ctx.ownerToken, clerk.userId, '0.00', '0.00');
+    const target = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    const created = await post(clerk.token, 'invoices', {
+      patient_id: target.patient_id, items: [{ description: 'Separate treatment', unit_price: '100.00' }],
+    });
+    expect(created.status).toBe(201);
+    const source = created.body.data.id as string;
+    expect((await post(clerk.token, `invoices/${source}/issue`)).status).toBe(200);
+    expect((await post(clerk.token, `invoices/${source}/payments`, { amount: '115.00', payment_method: 'cash' })).status).toBe(201);
+    expect((await post(clerk.token, `invoices/${source}/credit-notes`, {
+      reason: 'Treatment returned', patient_amount: '30.00',
+    })).status).toBe(201);
+    const before = await position(ctx.ownerToken, clerk.userId);
+    const applied = await post(clerk.token, `invoices/${source}/settlements`, {
+      source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target.id, amount: '25.00' },
+    }).set('Idempotency-Key', 'cash-application-066');
+    expect(applied.status).toBe(201);
+    expect(await position(ctx.ownerToken, clerk.userId)).toEqual(before);
   });
 
   it('a payment recorded while the count runs falls in this period or the next - never in neither, never in both', async () => {

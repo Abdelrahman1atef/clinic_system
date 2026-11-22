@@ -2,6 +2,7 @@ import { fromUnits, toUnits } from '../../shared/currency-context';
 import { personRef, type PersonRef } from '../../shared/person';
 import { fromMinutes, isoDate, zonedDateTime } from '../../shared/time';
 import type { StatementRow } from './invoice.repository';
+import type { applicationsFor } from './invoice.settlement.repository';
 
 /**
  * v1.63.11 (MVP §12 rule 45): the account statement by doctor - the patient's issued invoices grouped into numbered tables, one per doctor, each row an invoice by the
@@ -40,6 +41,18 @@ const localOf = (instant: Date, timeZone: string): { date: string; time: string 
 
 const money = (n: number) => fromUnits(n);
 
+type ApplicationRow = Awaited<ReturnType<typeof applicationsFor>>[number];
+
+/** The movement always shows on the invoice it touches (rule 49 (e)); the other invoice's number only to a reader of its branch. */
+export const presentApplication = (row: ApplicationRow, branches?: readonly string[]) => {
+  const seen = (branchId: string) => !branches || branches.includes(branchId);
+  return {
+    id: row.id, amount: money(units(row.amount)), date: isoDate(row.applied_date),
+    source: { id: row.source_invoice_id, invoice_number: seen(row.source_branch_id) ? row.source_invoice.invoice_number : null },
+    target: { id: row.target_invoice_id, invoice_number: seen(row.target_branch_id) ? row.target_invoice.invoice_number : null },
+  };
+};
+
 export interface StatementRowOut {
   invoice_id: string;
   invoice_number: string | null;
@@ -59,6 +72,7 @@ export interface StatementRowOut {
   insurer: { billed: string; balance: string };
   payments: Array<{ payment_number: string; kind: string; amount: string; payment_method: string; date: string; time: string; received_by: PersonRef; status: string }>;
   credit_notes: Array<{ id: string; credit_number: string; date: string; amount: string }>;
+  credit_applications: Array<ReturnType<typeof presentApplication>>;
   /** Lines with a return request still open (rule 44) - no amount, no reason, no requester. */
   return_requested: string[];
 }
@@ -94,8 +108,19 @@ const totalsOf = (rows: StatementRowOut[], scope: StatementScope): StatementTota
 type Ordered = { key: string; tie: number; row: StatementRowOut };
 const byWhen = (a: Ordered, b: Ordered): number => a.key.localeCompare(b.key) || a.tie - b.tie || (a.row.invoice_number ?? '').localeCompare(b.row.invoice_number ?? '');
 
-export const buildStatement = (rows: StatementRow[], scope: StatementScope, timezone: string) => {
+export const buildStatement = (
+  rows: StatementRow[], scope: StatementScope, timezone: string, applications: ApplicationRow[] = [], branches?: readonly string[],
+) => {
   const all = scope === 'all';
+  const creditMovements = new Map<string, Array<ReturnType<typeof presentApplication>>>();
+  for (const movement of applications) {
+    const data = presentApplication(movement, branches);
+    for (const invoiceId of [data.source.id, data.target.id]) {
+      const items = creditMovements.get(invoiceId) ?? [];
+      items.push(data);
+      creditMovements.set(invoiceId, items);
+    }
+  }
   const built = rows.map((r) => {
     const when = whenOf(r, timezone);
     const balance = units(r.patient_balance);
@@ -130,6 +155,7 @@ export const buildStatement = (rows: StatementRow[], scope: StatementScope, time
           })
         : [],
       credit_notes: all ? r.credit_notes.map((c) => ({ id: c.id, credit_number: c.credit_number, date: localOf(c.created_at, timezone).date, amount: money(units(c.patient_amount)) })) : [],
+      credit_applications: all ? creditMovements.get(r.id) ?? [] : [],
       return_requested: all ? r.items.filter((i) => requested.has(i.id)).map((i) => i.description) : [],
     };
     // the clock minute orders the rows; the instant itself (when the row has one) breaks a tie inside the same minute

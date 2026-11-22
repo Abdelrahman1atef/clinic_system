@@ -40,7 +40,7 @@ export default function Payments() {
   const [to, setTo] = useState('');
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
   const toast = useToast();
-  const [refunding, setRefunding] = useState<{ id: string; payment_number: string; refundable: string } | null>(null);
+  const [refunding, setRefunding] = useState<{ id: string; invoice_id: string; payment_number: string; refundable: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -144,7 +144,7 @@ export default function Payments() {
                           size="sm"
                           variant="ghost"
                           aria-label={t('refund.action_named', { number: p.payment_number })}
-                          onClick={() => setRefunding({ id: p.id, payment_number: p.payment_number, refundable: paymentsApi.refundableOf(p, units.digits) })}
+                          onClick={() => setRefunding({ id: p.id, invoice_id: p.invoice_id, payment_number: p.payment_number, refundable: paymentsApi.refundableOf(p, units.digits) })}
                         >
                           {t('refund.action')}
                         </Button>
@@ -162,6 +162,7 @@ export default function Payments() {
         <RefundDialog
           open={!!refunding}
           payment={refunding}
+          invoicePath={refunding ? `/billing/invoices/${refunding.invoice_id}` : undefined}
           currency={currency}
           onClose={() => setRefunding(null)}
           onSaved={() => {

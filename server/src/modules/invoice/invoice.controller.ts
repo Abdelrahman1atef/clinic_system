@@ -4,6 +4,8 @@ import { matchedData } from 'express-validator';
 import * as invoiceService from './invoice.service';
 import * as creditService from './invoice.credit';
 import * as returnService from './invoice.return';
+import * as settlementService from './invoice.settlement';
+import * as discountRequests from './invoice.discount-request';
 import type { BillAs } from './invoice.constants';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
@@ -30,6 +32,27 @@ export const creditAndReissue = async (req: Request, res: Response) =>
   createdResponse(res, await creditService.creditAndReissue(req.params.id as string, { reason: String(req.body.reason) }, actorOf(req), requestMeta(req)), 'messages.credit_and_reissue');
 
 export const getInvoice = async (req: Request, res: Response) => successResponse(res, await invoiceService.getInvoice(req.params.id as string, actorOf(req), scopeOf(req)));
+
+export const settleInvoice = async (req: Request, res: Response) => createdResponse(res, await settlementService.confirm(
+  req.params.id as string, req.get('Idempotency-Key')?.trim() ?? '',
+  matchedData<settlementService.Input>(req, { locations: ['body'] }), actorOf(req), requestMeta(req),
+));
+
+const listDiscounts = (mine: boolean) => async (req: Request, res: Response) => {
+  const { status, skip = 0, take = 25 } = queryOf<{
+    status?: Parameters<typeof discountRequests.list>[2]; skip?: number; take?: number;
+  }>(req);
+  return successResponse(res, await discountRequests.list(actorOf(req), mine, status, skip, take));
+};
+export const listInvoiceDiscounts = listDiscounts(false);
+export const listMyInvoiceDiscounts = listDiscounts(true);
+
+export const approveInvoiceDiscount = async (req: Request, res: Response) => successResponse(res,
+  await discountRequests.approve(req.params.id as string, req.body?.reason, actorOf(req), requestMeta(req)));
+const closeDiscount = (status: 'declined' | 'withdrawn') => async (req: Request, res: Response) => successResponse(res,
+  await discountRequests.close(req.params.id as string, status, req.body?.reason, actorOf(req), requestMeta(req)));
+export const declineInvoiceDiscount = closeDiscount('declined');
+export const withdrawInvoiceDiscount = closeDiscount('withdrawn');
 
 export const createInvoice = async (req: Request, res: Response) => createdResponse(res, await invoiceService.createManual(req.body, actorOf(req)), 'messages.invoice_created');
 
@@ -94,7 +117,8 @@ export const getPatientBalance = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.patientBalance(req.params.id as string, currentUser(req).organization_id));
 
 export const getPatientOutstanding = async (req: Request, res: Response) =>
-  successResponse(res, await invoiceService.patientOutstanding(req.params.id as string, actorOf(req), scopeOf(req)));
+  successResponse(res, await invoiceService.patientOutstanding(req.params.id as string, actorOf(req), scopeOf(req),
+    queryOf<{ settlement_target?: boolean }>(req).settlement_target));
 
 export const getPatientCreditNotes = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.patientCreditNotes(req.params.id as string, actorOf(req), scopeOf(req)));
@@ -145,7 +169,8 @@ export const listMyReturns = async (req: Request, res: Response) => successRespo
 export const approveReturn = async (req: Request, res: Response) =>
   successResponse(
     res,
-    await returnService.approve(req.params.id as string, { patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount, note: req.body.note }, actorOf(req), requestMeta(req)),
+    await returnService.approve(req.params.id as string, matchedData<returnService.ApproveInput>(req, { locations: ['body'] }),
+      actorOf(req), requestMeta(req), req.get('Idempotency-Key')?.trim()),
     'messages.return_approved'
   );
 

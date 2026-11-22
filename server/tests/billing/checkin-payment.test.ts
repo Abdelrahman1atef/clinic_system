@@ -64,6 +64,33 @@ describe('billing: payment before the waiting room (§8 rule 22, §12 rule 33)',
   });
   afterAll(disconnectDb);
 
+  it('admits a patient when an application satisfies the any-amount rule without a cash receipt (v1.65 rule 49)', async () => {
+    await setRule({ checkin_payment_required: true, checkin_payment_rule: 'any_amount' });
+    try {
+      const appointment = await atTheDesk();
+      const target = await issuedInvoice(appointment.id);
+      const made = await post(ctx.accountant.token, 'invoices', {
+        patient_id: appointment.patient_id, items: [{ description: 'Treatment', unit_price: '100.00' }],
+      });
+      expect(made.status).toBe(201);
+      const source = made.body.data.id as string;
+      expect((await post(ctx.accountant.token, `invoices/${source}/issue`)).status).toBe(200);
+      expect((await pay(source, '115.00')).status).toBe(201);
+      expect((await post(ctx.accountant.token, `invoices/${source}/credit-notes`, {
+        patient_amount: '30.00', reason: 'Price correction',
+      })).status).toBe(201);
+
+      const applied = await post(ctx.accountant.token, `invoices/${source}/settlements`, {
+        source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target.id, amount: '25.00' },
+      }).set('Idempotency-Key', 'waiting-credit-01');
+      expect(applied.status).toBe(201);
+      expect(await statusOf(appointment.id)).toBe('checked_in');
+      expect(await prisma.payment.count({ where: { invoice_id: target.id } })).toBe(0);
+    } finally {
+      await setRule({ checkin_payment_rule: 'full_share' });
+    }
+  });
+
   describe('the check-in', () => {
     it.each(['scheduled', 'confirmed'] as const)('of a %s appointment waits at the desk while the consultation is due, from the arrival time', async (status) => {
       const apt = await appointment({ status });

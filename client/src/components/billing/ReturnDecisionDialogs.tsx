@@ -1,10 +1,15 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as returnsApi from '../../api/returns';
+import type { CreditDisposition } from '../../api/billing';
+import { outstandingFor, type InvoiceSummary } from '../../api/invoices';
+import { refundableOf } from '../../api/payments';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { useCurrency } from '../../hooks/useCurrency';
+import { usePermissions } from '../../hooks/usePermissions';
+import { fromMinor, toMinor } from '../../utils/currencyUnits';
 import { formatMoney } from '../../utils/money';
-import { Alert, Button, Input, Modal, SegmentedControl } from '../ui';
+import { Alert, Button, Input, Modal, SegmentedControl, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { useReturnLine } from './useReturnLine';
 import type { Translate } from './status';
@@ -36,14 +41,59 @@ type Mode = 'as_asked' | 'less';
 export function ApproveReturnDialog({ open, request, onClose, onApproved }: ApproveReturnDialogProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
+  const { can } = usePermissions();
+  const mayRefund = can('payments', 'refund');
+  const mayApply = can('payments', 'create');
   const [mode, setMode] = useState<Mode>('as_asked');
   const [patientAmount, setPatientAmount] = useState('');
   const [insurerAmount, setInsurerAmount] = useState('');
   const [note, setNote] = useState('');
   const [localErrors, setLocalErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [target, setTarget] = useState('');
+  const [applyAmount, setApplyAmount] = useState('');
+  const [refunds, setRefunds] = useState<Record<string, string>>({});
+  const [targets, setTargets] = useState<InvoiceSummary[]>([]);
+  const intent = useRef<{ request: string; key: string } | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
-  const { insurerShown } = useReturnLine(open && mode === 'less' && request?.kind === 'whole', request?.invoice.id, 'item', request?.line.id);
+  const { invoice, line, insurerShown, loading } = useReturnLine(open && (mayApply || mayRefund || (mode === 'less' && request?.kind === 'whole')),
+    request?.invoice.id, 'item', request?.line.id);
+
+  const minor = (value: string | undefined | null) => toMinor(value || '0', units.digits);
+  const monetary = (value: number) => formatMoney(fromMinor(value, units.digits), units.currency, i18n.language);
+  const remaining = invoice ? Math.max(0, minor(invoice.patient_total) - minor(invoice.credit_patient)) : 0;
+  const whole = request?.kind === 'whole' && mode === 'as_asked';
+  const base = invoice?.items.reduce((sum, item) => sum + minor(item.patient_share), 0) ?? 0;
+  const tax = minor(invoice?.tax_amount) - (invoice?.items.reduce((sum, item) => sum + minor(item.insurer_tax), 0) ?? 0);
+  const scale = (value: number) => base > 0 ? Math.round(value * (minor(invoice?.patient_total) - tax) / base) : 0;
+  const lineCredit = invoice?.credit_notes?.filter((note) => note.invoice_item_id === line?.id ||
+    (line?.procedure_id && note.procedure_id === line.procedure_id)).reduce((sum, note) => sum + minor(note.patient_amount), 0) ?? 0;
+  const adjustment = whole && line
+    ? Math.min(remaining, Math.max(0, scale(minor(line.patient_share)) + scale(minor(line.patient_tax)) - lineCredit))
+    : minor(mode === 'less' ? patientAmount : request?.patient_amount);
+  const before = minor(invoice?.patient_balance);
+  const available = Math.max(0, adjustment - before);
+  const payments = (invoice?.payments ?? []).filter((payment) => payment.kind === 'payment' && minor(refundableOf(payment, units.digits)) > 0);
+  let toRefund = available;
+  const defaults = Object.fromEntries(payments.map((payment) => {
+    const amount = Math.min(toRefund, minor(refundableOf(payment, units.digits)));
+    toRefund -= amount;
+    return [payment.id, fromMinor(amount, units.digits)];
+  }));
+  const disposition = choice ?? (mayRefund && whole && available > 0 && payments.length ? 'refund' : 'retain');
+  const waitingForRefund = mayRefund && whole && loading;
+  const patientId = request?.invoice.patient.id;
+  const sourceId = invoice?.id;
+
+  useEffect(() => {
+    if (!open || disposition !== 'apply' || !patientId) return;
+    let current = true;
+    void outstandingFor(patientId, true).then(({ items }) => {
+      if (current) setTargets(items.filter((item) => item.id !== sourceId));
+    }, (failure: unknown) => { if (current) setFromError(failure); });
+    return () => { current = false; };
+  }, [open, disposition, patientId, sourceId, setFromError]);
 
   useEffect(() => {
     if (!open) return;
@@ -52,6 +102,11 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
     setPatientAmount('');
     setInsurerAmount('');
     setNote('');
+    setChoice(null);
+    setTarget('');
+    setApplyAmount('');
+    setRefunds({});
+    intent.current = null;
     setLocalErrors({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, request?.id]);
@@ -72,10 +127,29 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (saving || !request) return;
+    if (saving || waitingForRefund || !request) return;
     if (mode === 'less' && !(Number(patientAmount) > 0) && !(showInsurer && Number(insurerAmount) > 0)) {
       setLocalErrors({ patient_amount: t('procedureReturns.amount_required') });
       return;
+    }
+    let movement: CreditDisposition | null = null;
+    if (disposition === 'refund') {
+      const allocations = payments.flatMap((payment) => {
+        const amount = refunds[payment.id] ?? defaults[payment.id];
+        return minor(amount) > 0 ? [{ payment_id: payment.id, amount }] : [];
+      });
+      if (!allocations.length) {
+        setLocalErrors({ disposition: t('procedureReturns.amount_required') });
+        return;
+      }
+      movement = { kind: 'refund', allocations };
+    }
+    if (disposition === 'apply') {
+      if (!target || !(minor(applyAmount) > 0)) {
+        setLocalErrors({ disposition: t('settlement.select_target') });
+        return;
+      }
+      movement = { kind: 'apply', invoice_id: target, amount: applyAmount };
     }
     setSaving(true);
     reset();
@@ -84,8 +158,15 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
         ...(mode === 'less' && patientAmount ? { patient_amount: patientAmount } : {}),
         ...(mode === 'less' && showInsurer && insurerAmount ? { insurer_amount: insurerAmount } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(movement ? { disposition: movement } : {}),
       };
-      onApproved(await returnsApi.approve(request.id, body));
+      if (movement) {
+        const fingerprint = JSON.stringify(body);
+        if (intent.current?.request !== fingerprint) intent.current = { request: fingerprint, key: crypto.randomUUID() };
+        onApproved(await returnsApi.approve(request.id, body, intent.current.key));
+      } else {
+        onApproved(await returnsApi.approve(request.id, body));
+      }
     } catch (err) {
       setFromError(err);
     } finally {
@@ -101,7 +182,9 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" form="approve-return-form" isLoading={saving} disabled={!request}>{t('procedureReturns.approve')}</Button>
+          <Button type="submit" form="approve-return-form" isLoading={saving || waitingForRefund} disabled={!request}>
+            {t(disposition === 'refund' ? 'settlement.approve_refund' : 'procedureReturns.approve')}
+          </Button>
         </>
       }
     >
@@ -161,6 +244,35 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
                 }}
               />
             )}
+          </>
+        )}
+        {invoice && available > 0 && (mayApply || (mayRefund && payments.length > 0)) && (
+          <>
+            <p>{t('settlement.debt_reduction', { amount: monetary(Math.max(0, Math.min(adjustment, before))) })}</p>
+            <p>{t('settlement.available', { amount: monetary(available) })}</p>
+            <Select name="return_disposition" label={t('settlement.disposition')} error={errorOf('disposition')} value={disposition}
+              onChange={(event) => { setChoice(event.target.value); clear('disposition'); }}
+              options={[{ value: 'retain', label: t('settlement.retain') },
+                ...(mayRefund && payments.length ? [{ value: 'refund', label: t('refund.action') }] : []),
+                ...(mayApply ? [{ value: 'apply', label: t('settlement.apply') }] : [])]} />
+            {disposition === 'refund' && payments.map((payment) => (
+              <Input key={payment.id} name={`return_refund_${payment.id}`} type="number" min="0" dir="ltr" step={units.step}
+                label={t('settlement.refund_payment', { number: payment.payment_number })}
+                value={refunds[payment.id] ?? defaults[payment.id]} max={refundableOf(payment, units.digits)}
+                onChange={(event) => setRefunds((values) => ({ ...values, [payment.id]: event.target.value }))} />
+            ))}
+            {disposition === 'apply' && <>
+              <Select name="return_target" value={target} label={t('settlement.target')} placeholder={t('settlement.select_target')}
+                options={targets.map((item) => ({ value: item.id, label: item.invoice_number ?? '' }))}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setTarget(id);
+                  const found = targets.find((item) => item.id === id);
+                  setApplyAmount(fromMinor(Math.min(available, minor(found?.patient_balance)), units.digits));
+                }} />
+              <Input name="return_apply_amount" type="number" min={units.step} max={fromMinor(available, units.digits)}
+                dir="ltr" step={units.step} label={t('invoice.amount')} value={applyAmount} onChange={(event) => setApplyAmount(event.target.value)} />
+            </>}
           </>
         )}
         <SuggestedTextarea

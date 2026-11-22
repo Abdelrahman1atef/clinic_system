@@ -135,6 +135,26 @@ describe('billing: a billed service is locked, and a return request is the way o
   });
 
   describe('approving a return', () => {
+    it('settles a paid return with one linked refund and replays the confirmation (v1.65 rule 49)', async () => {
+      const bill = await billed();
+      const payment = await post(ctx.accountant.token, `invoices/${bill.invoiceId}/payments`, {
+        amount: '115.00', payment_method: 'cash',
+      });
+      expect(payment.status).toBe(201);
+      const asked = await requestReturn(ctx.receptionist.token, bill.procedureId);
+      expect(asked.status).toBe(201);
+      const confirm = () => approve(asked.body.data.id, {
+        disposition: { kind: 'refund', allocations: [{ payment_id: payment.body.data.id, amount: '115.00' }] },
+      }).set('Idempotency-Key', 'paid-service-return-01');
+      const outcome = await confirm();
+      expect(outcome.status).toBe(200);
+      expect(outcome.body.data.request.status).toBe('approved');
+      expect((await confirm()).body.data).toEqual(outcome.body.data);
+      const refunds = await prisma.payment.findMany({ where: { invoice_id: bill.invoiceId, kind: 'refund' } });
+      expect(refunds).toMatchObject([{ settlement_id: outcome.body.data.settlement.id, refund_of_payment_id: payment.body.data.id }]);
+      expect(await invoiceOf(bill.invoiceId)).toMatchObject({ status: 'refunded', patient_balance: '0.00' });
+    });
+
     it('in full: the credit note and the cancel are one step, the request is approved, and the line is credited', async () => {
       const b = await billed();
       const asked = await requestReturn(ctx.receptionist.token, b.procedureId);

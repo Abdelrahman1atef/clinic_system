@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Inbox, Undo2 } from 'lucide-react';
 import * as returnsApi from '../api/returns';
@@ -9,6 +9,8 @@ import { useCurrency } from '../hooks/useCurrency';
 import { dateLocale } from '../utils/date';
 import { invoicePath, personName } from '../components/billing/status';
 import { ApproveReturnDialog, DeclineReturnDialog, askedText } from '../components/billing/ReturnDecisionDialogs';
+import { DiscountRequestsDialog } from '../components/billing/DiscountRequestsDialog';
+import { useAuth } from '../context/AuthContext';
 import {
   Alert, Badge, Button, FilterBar, FilterBarItem, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
   type BadgeVariant,
@@ -34,6 +36,15 @@ export default function ProcedureReturns() {
   const units = useCurrency();
   const toast = useToast();
   const { can } = usePermissions();
+  const { user } = useAuth();
+  const [search, setSearch] = useSearchParams();
+  const discountsOpen = can('invoices', 'discount') && search.get('discounts') === '1';
+  const setDiscountsOpen = (open: boolean) => setSearch((current) => {
+    const next = new URLSearchParams(current);
+    if (open) next.set('discounts', '1');
+    else next.delete('discounts');
+    return next;
+  }, { replace: true });
   const [status, setStatus] = useState<returnsApi.ReturnStatus>('requested');
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<returnsApi.ReturnRequest[] | null>(null);
@@ -76,8 +87,13 @@ export default function ProcedureReturns() {
   return (
     <div>
       <PageHeader title={t('procedureReturns.title')} icon={<Undo2 />} subtitle={t('procedureReturns.subtitle')}
-        actions={status === 'requested' && total !== null ? <Badge variant="warning">{t('procedureReturns.pending_count', { count: total })}</Badge> : null}
+        actions={<>
+          {status === 'requested' && total !== null && <Badge variant="warning">{t('procedureReturns.pending_count', { count: total })}</Badge>}
+          {can('invoices', 'discount') && <Button variant="secondary" onClick={() => setDiscountsOpen(true)}>{t('settlement.discount_requests')}</Button>}
+        </>}
       />
+      {discountsOpen && user && <DiscountRequestsDialog userId={user.id} canApprove={can('services', 'write')}
+        onClose={() => setDiscountsOpen(false)} />}
       {error && (
         <Alert variant="error" className="mb-ds-4">
           {error}

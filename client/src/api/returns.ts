@@ -49,6 +49,7 @@ export interface ApproveInput {
   patient_amount?: string;
   insurer_amount?: string;
   note?: string;
+  disposition?: import('./billing').CreditDisposition;
 }
 
 export interface ApprovedReturn {
@@ -74,7 +75,8 @@ export const queue = async (params: ReturnQuery = {}): Promise<{ items: ReturnRe
 /** Invoices Request return: the caller's own requests. */
 export const mine = async (params: ReturnQuery = {}): Promise<ReturnRequest[]> => (await api.get<ReturnRequest[]>('/return-requests/mine', { params })).data;
 
-export const approve = async (id: string, input: ApproveInput = {}): Promise<ApprovedReturn> => (await api.post<ApprovedReturn>(`/return-requests/${id}/approve`, input)).data;
+export const approve = async (id: string, input: ApproveInput = {}, key?: string): Promise<ApprovedReturn> =>
+  (await api.post<ApprovedReturn>(`/return-requests/${id}/approve`, input, key ? { headers: { 'Idempotency-Key': key } } : undefined)).data;
 
 export const decline = async (id: string, reason: string): Promise<ReturnRequest> => (await api.post<ReturnRequest>(`/return-requests/${id}/decline`, { reason })).data;
 

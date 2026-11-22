@@ -145,6 +145,7 @@ export const invoiceTotals = (lines: LineShares[], discount: InvoiceDiscount | n
 };
 
 export interface StatusInput {
+  patient_credit_applied?: number;
   patient_total: number;
   insurer_total: number;
   /** Sum of the invoice's payment rows. */
@@ -168,14 +169,15 @@ export const isPastDue = (due_date: string | null, today: string): boolean => du
  */
 export const statusOf = (i: StatusInput): InvoiceStatusValue => {
   const patient_paid = i.patient_received - i.patient_refunded;
-  const patient_balance = i.patient_total - patient_paid - i.credit_patient;
+  const applied = i.patient_credit_applied ?? 0;
+  const patient_balance = i.patient_total - patient_paid - i.credit_patient - applied;
   const insurer_balance = i.insurer_total - i.insurer_paid - i.credit_insurer;
 
   if (patient_balance <= 0 && insurer_balance <= 0) {
-    return i.patient_received > 0 && patient_paid === 0 ? 'refunded' : 'paid';
+    return i.patient_received > 0 && patient_paid === 0 && applied <= 0 ? 'refunded' : 'paid';
   }
   if (patient_balance > 0 && isPastDue(i.due_date, i.today)) return 'overdue';
-  return patient_paid > 0 ? 'partially_paid' : 'issued';
+  return patient_paid + applied > 0 ? 'partially_paid' : 'issued';
 };
 
 export interface ConsultationFeeInput {

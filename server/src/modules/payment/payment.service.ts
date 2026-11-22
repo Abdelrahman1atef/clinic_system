@@ -12,7 +12,7 @@ import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './payment.repository';
 import { buildTicket } from './payment.ticket';
 import { runDocumentsOf } from '../../shared/einvoice-hooks';
-import { BACKDATE_FREE_DAYS, IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREFIX } from './payment.constants';
+import { BACKDATE_FREE_DAYS, IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREFIX, REFUND_KINDS } from './payment.constants';
 import { createHash } from 'node:crypto';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
@@ -41,6 +41,8 @@ export const presentPayment = (p: repo.PaymentRow) => ({
   reference_number: p.reference_number,
   notes: p.notes,
   refund_reason: p.refund_reason,
+  refund_kind: p.refund_kind,
+  settlement_id: p.settlement_id,
   status: p.status,
   received_by: p.received_by,
   created_at: p.created_at,
@@ -214,7 +216,47 @@ export const listPayments = async (q: ListQuery, actor: Actor, scope: ListScope)
 export interface RefundInput {
   amount: number | string;
   reason: string;
+  refund_kind?: (typeof REFUND_KINDS)[number] | null;
 }
+
+/** 066: also used by a settlement, after the caller has locked its source invoice. */
+export const refundWithin = async (
+  tx: repo.Tx, original: repo.PaymentRow, input: RefundInput, actor: Actor, today: string, branchId: string,
+  settlementId?: string,
+) => {
+  const amount = toUnits(input.amount);
+  const refundKind = input.refund_kind ?? 'credit_due';
+  // v1.63.13 (§12 rule 47): the refunder's custody owns the movement, using the recording instant.
+  const recordedAt = await lockCustody(tx, actor.organization_id, actor.id, branchId);
+  const refundable = toUnits(original.amount.toString()) - toUnits(await repo.sumRefunded(tx, original.id));
+  if (amount > refundable) throw new AppError(422, 'billing.refund_exceeds', [{ field: 'amount', key: 'billing.refund_exceeds' }]);
+  // 066 (§12 rule 49): only an explicit payment correction may leave the patient owing more.
+  if (refundKind === 'credit_due') {
+    const invoice = await invoiceRepo.findPlain(tx, original.invoice_id);
+    if (amount > -toUnits(invoice.patient_balance.toString())) {
+      throw new AppError(409, 'billing.refund_creates_debt', { code: 'billing.refund_creates_debt' });
+    }
+  }
+  const sequence = await nextSequenceTx(tx, actor.organization_id, 'payment');
+  const created = await repo.createPayment(tx, {
+    organization_id: actor.organization_id,
+    invoice_id: original.invoice_id,
+    patient_id: original.patient_id,
+    payment_number: `${PAYMENT_PREFIX}-${padSequence(sequence)}`,
+    kind: 'refund',
+    refund_of_payment_id: original.id,
+    amount: money(input.amount),
+    payment_method: original.payment_method,
+    payment_date: parseDate(today),
+    refund_reason: input.reason,
+    refund_kind: refundKind,
+    settlement_id: settlementId,
+    received_by: actor.id,
+    created_at: recordedAt,
+  });
+  const settled = await invoiceService.settle(tx, original.invoice_id);
+  return { created, settled };
+};
 
 /**
  * `POST /payments/:id/refund` (rule 19, §21 Billing 2): a refund row against one payment, up to what was not refunded of it
@@ -231,27 +273,7 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
-    // v1.63.13 (§12 rule 47): a refund belongs to the custody of the user who records it, in the period it is recorded in.
-    const recordedAt = await lockCustody(tx, actor.organization_id, actor.id, locked.branch_id);
-    const refundable = toUnits(original.amount.toString()) - toUnits(await repo.sumRefunded(tx, original.id));
-    if (toUnits(input.amount) > refundable) throw new AppError(422, 'billing.refund_exceeds', [{ field: 'amount', key: 'billing.refund_exceeds' }]);
-    const sequence = await nextSequenceTx(tx, actor.organization_id, 'payment');
-    const created = await repo.createPayment(tx, {
-      organization_id: actor.organization_id,
-      invoice_id: original.invoice_id,
-      patient_id: original.patient_id,
-      payment_number: `${PAYMENT_PREFIX}-${padSequence(sequence)}`,
-      kind: 'refund',
-      refund_of_payment_id: original.id,
-      amount: money(input.amount),
-      payment_method: original.payment_method,
-      payment_date: parseDate(today),
-      refund_reason: input.reason,
-      received_by: actor.id,
-      created_at: recordedAt,
-    });
-    const settled = await invoiceService.settle(tx, original.invoice_id);
-    return { created, settled, branch_id: locked.branch_id };
+    return { ...(await refundWithin(tx, original, input, actor, today, locked.branch_id)), branch_id: locked.branch_id };
   });
   await invalidateDashboard(actor.organization_id, result.branch_id);
   return { ...presentPayment(result.created), invoice: { id: original.invoice_id, status: result.settled.status, patient_balance: result.settled.patient_balance } };

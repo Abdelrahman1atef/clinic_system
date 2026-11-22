@@ -12,3 +12,4 @@ export const BACKDATE_FREE_DAYS = 7;
 
 /** Payment numbers: `PAY-00001`, one running counter per organisation (no yearly restart, rule 20). */
 export const PAYMENT_PREFIX = 'PAY';
+export const REFUND_KINDS = ['credit_due', 'payment_error'] as const;

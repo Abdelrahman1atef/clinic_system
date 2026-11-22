@@ -5,6 +5,7 @@ import { personRef } from '../../shared/person';
 import { addDays, dateInZone, fromMinutes, isoDate, nowInZone, parseDate, startOfDayInZone, zonedDateTime } from '../../shared/time';
 import { JOB_STATUSES } from '../../shared/tenant-status';
 import * as invoiceRepo from '../invoice/invoice.repository';
+import { creditNoteRows } from '../report/report.repository';
 import { BILLING_MIGRATION, BILLING_MIGRATION_FALLBACK, STALE_DRAFT_DAYS, type NoChargeReason, type VisitListState } from '../invoice/invoice.constants';
 import * as repo from './billing.repository';
 import { asOrganization } from '../../shared/jobs';
@@ -252,6 +253,8 @@ const emptyIncome = (providers: Parameters<typeof personRef>[0][], from: string,
   collected: zero(),
   by_day: [],
   by_service: [],
+  credit_notes: zero(),
+  net_billed: zero(),
 });
 
 const monthStart = (day: string) => `${day.slice(0, 8)}01`;
@@ -277,15 +280,16 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
   if (!provider_id || !provider) return emptyIncome(providers, from, to, await invoiceRepo.organizationCurrency(actor.organization_id));
 
   // The issue instant is narrowed to the organisation's local days after a one-day margin either side.
-  const [billedRows, paymentRows, currency] = await Promise.all([
+  const [billedRows, paymentRows, credits, currency] = await Promise.all([
     repo.findBilled(actor.organization_id, provider_id, parseDate(addDays(from, -1)), new Date(parseDate(addDays(to, 2)).getTime())),
     repo.findCollected(actor.organization_id, provider_id, from, to),
+    creditNoteRows({ organization_id: actor.organization_id, provider_id, branch_id: null }, { from, to, timezone }),
     invoiceRepo.organizationCurrency(actor.organization_id),
   ]);
 
-  const days = new Map<string, { billed: number; collected: number }>();
+  const days = new Map<string, { billed: number; collected: number; credited: number }>();
   const day = (d: string) => {
-    const e = days.get(d) ?? { billed: 0, collected: 0 };
+    const e = days.get(d) ?? { billed: 0, collected: 0, credited: 0 };
     days.set(d, e);
     return e;
   };
@@ -293,6 +297,7 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
   const services = new Map<string, { description: string; quantity: number; amount: number; visit_category: string | null }>();
   let billed = 0;
   let collected = 0;
+  let credited = 0;
 
   for (const inv of billedRows) {
     const d = dateInZone(inv.issued_at as Date, timezone);
@@ -314,6 +319,11 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
     collected += cents;
     day(isoDate(p.payment_date)).collected += cents;
   }
+  for (const note of credits) {
+    const value = toUnits(note.amount);
+    credited += value;
+    day(note.day).credited += value;
+  }
 
   return {
     provider: personRef(provider),
@@ -323,8 +333,13 @@ export const providerIncome = async (q: IncomeQuery, actor: Actor, scope: Scope)
     to,
     currency,
     billed: fromUnits(billed),
+    credit_notes: fromUnits(credited),
+    net_billed: fromUnits(billed - credited),
     collected: fromUnits(collected),
-    by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date, billed: fromUnits(v.billed), collected: fromUnits(v.collected) })),
+    by_day: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({
+      date, billed: fromUnits(v.billed), credit_notes: fromUnits(v.credited),
+      net_billed: fromUnits(v.billed - v.credited), collected: fromUnits(v.collected),
+    })),
     by_service: [...services.values()].sort((a, b) => b.amount - a.amount || a.description.localeCompare(b.description)).map((s) => ({ ...s, amount: fromUnits(s.amount) })),
   };
 };

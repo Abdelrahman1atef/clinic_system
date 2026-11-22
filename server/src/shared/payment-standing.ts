@@ -19,12 +19,27 @@ export interface StandingCredit {
   patient_amount: { toString(): string };
 }
 
+interface StandingApplication {
+  created_at: Date;
+  amount: { toString(): string };
+}
+
 /** `payments` oldest first (created order); `at` is the payment's own `created_at`. */
-export const standingWith = (input: { patientTotal: { toString(): string }; payments: readonly StandingPayment[]; credits: readonly StandingCredit[]; paymentId: string; at: Date }) => {
+export const standingWith = (input: {
+  patientTotal: { toString(): string };
+  payments: readonly StandingPayment[];
+  credits: readonly StandingCredit[];
+  applications?: { received: readonly StandingApplication[]; sent: readonly StandingApplication[] };
+  paymentId: string;
+  at: Date;
+}) => {
   const index = input.payments.findIndex((p) => p.id === input.paymentId);
   const upTo = index >= 0 ? input.payments.slice(0, index + 1) : input.payments;
   const netPaid = sum(upTo.map((p) => (p.kind === 'refund' ? -units(p.amount) : units(p.amount))));
   const credited = sum(input.credits.filter((c) => c.created_at.getTime() <= input.at.getTime()).map((c) => units(c.patient_amount)));
-  const remaining = Math.max(0, units(input.patientTotal) - credited - netPaid);
+  const appliedBy = (rows: readonly StandingApplication[] = []) =>
+    sum(rows.filter((row) => row.created_at.getTime() <= input.at.getTime()).map((row) => units(row.amount)));
+  const applied = appliedBy(input.applications?.received) - appliedBy(input.applications?.sent);
+  const remaining = Math.max(0, units(input.patientTotal) - credited - netPaid - applied);
   return { netPaid, credited, remaining };
 };

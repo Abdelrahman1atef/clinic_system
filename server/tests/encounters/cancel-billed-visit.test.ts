@@ -89,8 +89,8 @@ describe('encounters: cancelling a billed visit (rule 19)', () => {
     expect((await post(ctx.accountant.token, `invoices/${v.invoiceId}/credit-notes`, { reason: 'Part', patient_amount: '15.00' })).status).toBe(201);
     expect((await cancel(v.id)).status).toBe(409);
 
-    expect((await post(ctx.accountant.token, `payments/${paid.body.data.id}/refund`, { amount: issued.patient_balance, reason: 'Visit annulled' })).status).toBe(201);
     expect((await post(ctx.accountant.token, `invoices/${v.invoiceId}/credit-notes`, { reason: 'Visit annulled', patient_amount: '100.00' })).status).toBe(201);
+    expect((await post(ctx.accountant.token, `payments/${paid.body.data.id}/refund`, { amount: issued.patient_balance, reason: 'Visit annulled' })).status).toBe(201);
     const res = await cancel(v.id);
     expect(res.status).toBe(200);
     expect((await prisma.encounter.findUniqueOrThrow({ where: { id: v.id } })).status).toBe('cancelled');

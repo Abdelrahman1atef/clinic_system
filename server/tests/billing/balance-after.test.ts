@@ -70,7 +70,7 @@ describe('billing: the balance after a payment (one calculation for the receipt 
     it('equals the ticket of the same payment for a payment, a later payment, a later refund and a later credit note - and does not move', async () => {
       const first = await pay('50.00');
       const second = await pay('30.00');
-      const refund = await post(ctx.accountant.token, `payments/${first.id}/refund`, { amount: '10.00', reason: 'Overcharged' });
+      const refund = await post(ctx.accountant.token, `payments/${first.id}/refund`, { amount: '10.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
       expect(refund.status).toBe(201);
       const before = await rows();
       expect(before.map((r) => r.balance_after)).toEqual(['65.00', '35.00', '45.00']);

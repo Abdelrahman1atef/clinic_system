@@ -91,3 +91,5 @@ export const validatePatients = [...period(), oneOf('group_by', GROUP_BY), uuidQ
 
 /** `GET /reports/outstanding` — rule 11 (no period: balances as they stand today). */
 export const validateOutstanding = [uuidQuery('branch_id'), minBalance(), ...pagination(), fresh(), ...csv('outstanding')];
+
+export const validateHistoricalRefunds = [...period(), uuidQuery('branch_id'), ...pagination()];

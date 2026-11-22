@@ -3,13 +3,18 @@ import './invoice.hooks';
 import {
   addItem, cancelInvoice, createCreditNote, createInvoice, createPlanInvoice, deleteItem, getInvoice, getPatientBalance, getPatientCreditNotes, getPlanInvoices, getPatientOutstanding, invoiceForAppointment, invoiceForEncounter, issueInvoice, listCreditNotes, listInvoices, refreshInvoice, updateInvoice, updateItem, visitConsultation,
   sendVisitBill, visitBilling, waiveVisit, creditAndReissue, requestReturn, getStatement, listReturns, listMyReturns, approveReturn, declineReturn, withdrawReturn,
+  settleInvoice, listInvoiceDiscounts, listMyInvoiceDiscounts, approveInvoiceDiscount, declineInvoiceDiscount, withdrawInvoiceDiscount,
 } from './invoice.controller';
 import {
   validateAddItem, validateCancelInvoice, validateCreateCreditNote, validateCreateInvoice, validatePlanInvoice, validatePlanInvoices, validateAppointmentInvoice, validateEncounterInvoice, validateInvoiceId, validatePatientBilling, validateListInvoices, validateUpdateInvoice, validateUpdateItem,
   validateSendBill, validateWaiveVisit, validateCreditAndReissue, validateRequestReturn, validateStatement, validateListReturns, validateReturnQueue, validateApproveReturn, validateDeclineReturn, validateWithdrawReturn,
+  validatePatientOutstanding,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
+import { requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
+import {
+  validateSettlement, validateDiscountQueue, validateDiscountApproval, validateDiscountDecline, validateDiscountWithdrawal, validateReturnSettlement,
+} from './invoice.settlement.validator';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 
 /** The contract names 422 for field errors. */
@@ -32,6 +37,7 @@ router.post('/:id/issue', requirePermission('invoices', 'create'), validateInvoi
 router.post('/:id/cancel', requirePermission('invoices', 'update'), validateCancelInvoice, validate422, cancelInvoice);
 router.get('/:id/credit-notes', requirePermission('invoices', 'read'), validateInvoiceId, validate422, listCreditNotes);
 router.post('/:id/credit-notes', requirePermission('invoices', 'update'), validateCreateCreditNote, validate422, createCreditNote);
+router.post('/:id/settlements', requireAnyPermission(['invoices', 'update'], ['invoices', 'discount']), validateSettlement, validate422, settleInvoice);
 // 063: credit what remains and make a new draft with the same lines (the way out of a wrong or ZATCA-refused invoice).
 router.post('/:id/credit-and-reissue', requirePermissions(['invoices', 'update'], ['invoices', 'create']), validateCreditAndReissue, validate422, creditAndReissue);
 
@@ -93,7 +99,7 @@ encounterNoChargeRoutes.post('/', requirePermission('invoices', 'update'), valid
  */
 export const patientBillingRoutes = Router({ mergeParams: true, caseSensitive: true });
 patientBillingRoutes.get('/balance', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientBalance);
-patientBillingRoutes.get('/outstanding', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientOutstanding);
+patientBillingRoutes.get('/outstanding', authenticate, requirePermission('invoices', 'read'), validatePatientOutstanding, validate422, getPatientOutstanding);
 // 022 review (contracts/ui.md *Hub tab billing*): the credit notes of the patient's invoices.
 patientBillingRoutes.get('/credit-notes', authenticate, requirePermission('invoices', 'read'), validatePatientBilling, validate422, getPatientCreditNotes);
 // v1.63.11 (MVP §12 rule 45): the account statement by doctor - Invoices Read; a doctor's summary scope gets their own tables only.
@@ -124,8 +130,17 @@ export const returnRequestRoutes = Router({ caseSensitive: true });
 returnRequestRoutes.use(authenticate);
 returnRequestRoutes.get('/', requirePermission('invoices', 'update'), validateReturnQueue, validate422, listReturns);
 returnRequestRoutes.get('/mine', requirePermission('invoices', 'request_return'), validateListReturns, validate422, listMyReturns);
-returnRequestRoutes.post('/:id/approve', requirePermission('invoices', 'update'), validateApproveReturn, validate422, approveReturn);
+returnRequestRoutes.post('/:id/approve', requirePermission('invoices', 'update'), validateApproveReturn, validateReturnSettlement, validate422, approveReturn);
 returnRequestRoutes.post('/:id/decline', requirePermission('invoices', 'update'), validateDeclineReturn, validate422, declineReturn);
 returnRequestRoutes.post('/:id/withdraw', requirePermission('invoices', 'request_return'), validateWithdrawReturn, validate422, withdrawReturn);
+
+export const invoiceDiscountRequestRoutes = Router({ caseSensitive: true });
+invoiceDiscountRequestRoutes.use(authenticate);
+const discountApprover = requirePermissions(['invoices', 'update'], ['invoices', 'discount'], ['services', 'write']);
+invoiceDiscountRequestRoutes.get('/', discountApprover, validateDiscountQueue, validate422, listInvoiceDiscounts);
+invoiceDiscountRequestRoutes.get('/mine', requirePermission('invoices', 'discount'), validateDiscountQueue, validate422, listMyInvoiceDiscounts);
+invoiceDiscountRequestRoutes.post('/:id/approve', discountApprover, validateDiscountApproval, validate422, approveInvoiceDiscount);
+invoiceDiscountRequestRoutes.post('/:id/decline', discountApprover, validateDiscountDecline, validate422, declineInvoiceDiscount);
+invoiceDiscountRequestRoutes.post('/:id/withdraw', requirePermission('invoices', 'discount'), validateDiscountWithdrawal, validate422, withdrawInvoiceDiscount);
 
 export default router;

@@ -355,7 +355,7 @@ describe('billing: review fixes', () => {
       const id = await issuedFor((await newPatient()).id);
       const pay = await post(ctx.accountant.token, `invoices/${id}/payments`, { amount: '115.00', payment_method: 'cash' });
       expect(pay.status).toBe(201);
-      expect((await post(ctx.accountant.token, `payments/${pay.body.data.id}/refund`, { amount: '40.00', reason: 'Overcharged' })).status).toBe(201);
+      expect((await post(ctx.accountant.token, `payments/${pay.body.data.id}/refund`, { amount: '40.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' })).status).toBe(201);
       const list = await get(ctx.accountant.token, `payments?invoice_id=${id}`);
       const row = (list.body.data.items as { id: string; refunded: string }[]).find((p) => p.id === pay.body.data.id);
       expect(row?.refunded).toBe('40.00');

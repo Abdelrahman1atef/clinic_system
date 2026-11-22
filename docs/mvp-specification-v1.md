@@ -1,6 +1,9 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.63 (1.63 — 2026-11-03, feature 063 clinic e-invoicing (finish plan D2, D3, D18; planner decisions 2026-11-03): §12 rule 43 — the clinic's own invoices and
+> **Document Version:** 1.65
+> (1.65 — 2026-11-22, feature 066, Claude queue item 6: §12 rules 18, 20, 44 and 49 cover post-payment settlement,
+> debt-reopening refunds, discount approval and patient credit; §18–§20 cover states, settlement records and permissions.)
+> (1.63 — 2026-11-03, feature 063 clinic e-invoicing (finish plan D2, D3, D18; planner decisions 2026-11-03): §12 rule 43 — the clinic's own invoices and
 > credit notes become ZATCA e-invoices (Phase 1 / Phase 2) in a clinic that has been onboarded and switched the feature on: one signed document per buyer, one gapless chain per
 > solution unit, Phase 2 QR, reporting within 24 hours, an issued invoice never cancelled (credit note only); §19 four new tenant tables and `einvoice_mode` on invoices and credit
 > notes; §20 the pair E-invoicing Read / Manage; §25 part 3 note that the clinic reuses the platform's `shared/einvoicing`. Spec: `specs/063-clinic-einvoicing/`.)
@@ -3770,7 +3773,8 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     above `patient_balance`; methods `cash` / `card` / `bank_transfer` / `other` (`insurance` is recorded through
     insurer payments). Each gets `PAY-00001` (per organisation). A refund (Payments Refund) is a `refund` row linked to
     one payment, with a reason, never above that payment's amount minus earlier refunds; `patient_paid` = payments −
-    refunds. Status after any payment, refund or credit: `patient_balance` = 0 and `insurer_balance` = 0 → `paid`
+    refunds. Rule 49 guards refunds and accounts separately for non-cash patient credit applications.
+    Status after any payment, refund or credit: `patient_balance` = 0 and `insurer_balance` = 0 → `paid`
     (or `refunded` when every payment was refunded and the balance was cleared by credit notes); some patient money
     paid → `partially_paid`; none → `issued`; past `due_date` with a patient balance → `overdue` (rule 23).
 19. **Cancel**: drafts can be cancelled with a reason (Invoices Update). *Audit FIN-14, owner decision D2 (2026-10-31)*: an **issued
@@ -3788,7 +3792,8 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
     amount; never above what remains of each share (and, for a line, of the line - rule 44); reduces the
     balances; `CN-YYYY-00001`. Cancelling a procedure that is on an issued invoice is refused until a credit note covers its line - a return request is the way
     (rule 44; §21 Billing #5, #32-#33). *2026-10-08*: crediting a share already paid leaves its balance below zero — a **credit due** back
-    to the patient or insurer, shown as a positive amount labelled *Credit due*; the invoice is `paid` once both balances
+    to the patient or insurer, shown as a positive amount labelled *Credit due*. Rule 49 governs settlement of the patient's share.
+    The invoice is `paid` once both balances
     are ≤ 0 (rule 18) and never `overdue` (rule 23); it appears in the patient balance (rule 24) and receivables (rule 22).
 21. **Plan invoices**: from an accepted, in-progress or completed plan (Invoices Create) — whole plan, one phase or
     chosen items — at the accepted `final_price` of each planned procedure (`planned_procedure_id` on the line);
@@ -4172,7 +4177,7 @@ rule 23).
     approval: with no valid certificate and no emergency switch, approving is refused with the certificate message (409), the request stays `requested` and nothing changes
     (a return never writes outside the chain); with the Owner's emergency switch the note is Phase 1. Declining and withdrawing never touch the chain. A return on an issued
     but **unpaid** invoice lowers its balance and nothing is refunded; a return of a **paid** line leaves a *credit due* (rule 20) and the money goes back only through a
-    refund (Payments Refund), as before.
+    refund (Payments Refund) under rule 49. The existing branch-scoped approval remains available when the approver cannot refund.
     (e) *Locking.* Every procedure save that changes a locked field or the status, and every approval, takes the visit's invoices (and the plan invoice of its planned item)
     `FOR UPDATE`, by id, before it reads the billed state and writes; `issue` already locks its invoice row (rule 43's order - invoice, patient billing, unit - is kept). An
     edit racing an issue therefore either lands first (the issue bills what was saved) or finds the invoice issued and is refused; there is no moment in which an issued line
@@ -4288,6 +4293,39 @@ rule 23).
     is already empty can be filled the same way: `POST /services/copy-from-branch { from_branch_id }` (Services Write) copies into the **active** branch. Both are insert-only by name - a service the branch already has, its price and its
     category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`).
     *Services* shows a *Copy price list* control while the active branch has no services.
+
+49. *v1.65* — **Settlement after payment** (owner approval 2026-11-22, queue item 6).
+    (a) A standalone refund is allowed only if its amount is covered by the patient's unconsumed credit due on that invoice.
+    An explicitly classified `payment_error` with a recorded reason may reverse money entered as received in error and reopen
+    the invoice balance. Other refunds that would create or increase debt return 409 `billing.refund_creates_debt`; existing
+    payment limits, invoice scope, currency and cash custody rules apply. Approved cancellations that reduce what was charged
+    use a credit note, including service returns and post-payment discounts.
+    (b) Staff enter a discount as an amount or percentage of the invoice's patient share before invoice-level discount. Use the
+    rule 30 organisation ceiling and include prior discounts in the cap check so splitting requests cannot bypass it.
+    Invoices Discount is required to request it. Issuing the discount note also needs Invoices Update. Above the ceiling,
+    a different user with Invoices Update,
+    Invoices Discount and Services Write must approve. Pending or declined requests move no money. An approved discount
+    issues a reasoned credit note, leaves the original issued lines intact and cannot exceed the uncredited patient share.
+    The cap compares shares before tax; a percentage discount's credit note carries the tax of that share. Invoice-level
+    patient credit notes count as prior discounts. A request from a user without Invoices Update always waits for that
+    approval. What the request will do with the new credit is checked when it is made, and the paid condition again at
+    approval. The requester may withdraw a pending request but never decline it.
+    (c) For a return or discount on a paid or partly paid invoice, show the part of the adjustment that lowers outstanding debt
+    and the newly available patient credit separately. Staff choose to refund, retain, or apply that credit to another open
+    invoice. A full return defaults to refund for a user who can refund, with confirmation. A choice may use part of the credit,
+    with the remainder retained. Insurer credit stays separate. A return approval follows rule 44 and can retain credit for a
+    separately authorised staff member to settle later. Cash out requires Payments Refund and stays linked to eligible original
+    receipts and their methods. Applying credit requires Payments Create and Invoices Update and access to both invoices for the
+    same clinic, patient and currency. It cannot exceed the source credit or destination debt. It affects invoice balances and
+    waiting-room settlement under rule 33. It does not enter custody or cash collection totals.
+    (d) When one operation issues a note and settles its new credit, the note, refund or application, relevant approval decision,
+    and resulting balances commit together under invoice locks. Required credit-note issuance under rule 43 must succeed before
+    the local operation commits. Later asynchronous reporting follows rule 43. A retry of the same confirmed settlement
+    must not issue another note, refund or application. Keep the note, payment, decision and application linked and auditable.
+    (e) Invoice detail and the patient statement distinguish receipts, refunds, credit notes, credit applied and credit remaining.
+    Net billed reports use the original invoice's provider attribution and the credit note's date. Collection totals include
+    actual refunds on the refund date. An Owner-only financial report flags historical refunds with evidence of invoice debt
+    reopening, shows current outstanding and identifies inconclusive history. The report makes no changes to old records.
 ---
 
 ## 13. Module 9 — Communication Center
@@ -5294,6 +5332,8 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | Invoice        | Draft -> Issued -> Partially Paid -> Paid                    |
 |                | Draft/Issued -> Cancelled; Issued -> Overdue                  |
 |                | *v1.17*: Overdue -> Partially Paid / Paid; Paid -> Partially Paid / Issued / Overdue after a refund; Paid -> Refunded (all money refunded, balance credited); Draft -> Paid when the total is 0 (§12 rules 17–18) |
+|                | *v1.65*: A standalone refund can reopen debt only for a recorded payment error; applications settle both invoices under §12 rule 49. |
+| Post-payment discount request | Requested -> Approved / Declined / Withdrawn (§12 rule 49). |
 | Message        | Queued -> Sent -> Delivered -> Read; Queued -> Failed          |
 |                | *v1.18*: Queued -> Skipped (patient-level reason at sending time, §13 rule 17); Sent -> Read (no delivered report); Sent / Delivered -> Failed (later provider report, §13 rule 22) |
 | Campaign       | *v1.19*: Scheduled -> Sending -> Completed; Scheduled / Sending -> Cancelled (§14 rules 15–18) |
@@ -5342,6 +5382,9 @@ GET    /api/v1/audit-logs/user/:id                    # Logs for a specific user
 | additional_cost_requests | (treatment_plan_id, status), (organization_id, status, expires_at) | B-Tree (*v1.58*) |
 | procedure_return_requests | (organization_id, status, created_at), (procedure_id) unique WHERE status = 'requested' | B-Tree + partial unique (*v1.63.8*) |
 | credit_notes    | (invoice_item_id)                              | B-Tree (*v1.63.8*) |
+| invoice_discount_requests | (organization_id, branch_id, status, created_at) | B-Tree (*v1.65*, §12 rule 49) |
+| patient_credit_applications | (organization_id, source_invoice_id), (organization_id, target_invoice_id) | B-Tree (*v1.65*, §12 rule 49) |
+| invoice_settlements | (organization_id, actor_id, idempotency_key) | Unique (*v1.65*, §12 rule 49) |
 | invoice_items   | (plan_agreement_id), (treatment_phase_id)      | B-Tree (*v1.57*) |
 | treatment_plans | (patient_id, status)                           | B-Tree (*v1.3*) |
 | treatment_plans | (branch_id, status, created_at)                | B-Tree (*v1.3*) |
@@ -5638,6 +5681,11 @@ migrations/
   provider's signature (§13 rule 22). Automatic messages are created by the system without a grant. Existing
   organisations' Owner and Admin roles receive Message Templates Write once, on upgrade; custom roles receive none.
 - *v1.63.19* (branch price lists): copying services into the active branch requires Services Write (§12 rule 48).
+- *v1.65* (post-payment settlement, §12 rule 49): the existing grants above apply to their respective steps.
+  Discount request and application need Invoices Discount. Above-cap approval needs Invoices Discount, Invoices Update
+  and Services Write, and a different actor. Issuing a note needs Invoices Update, refunding needs Payments Refund,
+  and applying patient credit needs Payments Create and Invoices Update. The historical refund review needs Reports Read
+  with financial access and the clinic Owner role. Existing branch and own-record restrictions still apply.
 - *v1.17* (billing): billing settings and provider fees need Services Write (Owner, Admin); drafts from encounters
   and plans, editing a draft and issuing it need Invoices Create; cancelling, credit notes and insurer payments need
   Invoices Update;

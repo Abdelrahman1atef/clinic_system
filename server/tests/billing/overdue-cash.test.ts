@@ -117,7 +117,7 @@ describe('billing: overdue and the daily cash summary', () => {
       expect(cash.status).toBe(201);
       expect((await pay(ctx.accountant.token, b, { amount: '20.00', payment_method: 'card' })).status).toBe(201);
       expect((await pay(ctx.receptionist.token, b, { amount: '10.00' })).status).toBe(201);
-      const refund = await post(ctx.accountant.token, `payments/${cash.body.data.id}/refund`, { amount: '5.00', reason: 'Overcharged' });
+      const refund = await post(ctx.accountant.token, `payments/${cash.body.data.id}/refund`, { amount: '5.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
       expect(refund.status).toBe(201);
 
       const res = await summary();

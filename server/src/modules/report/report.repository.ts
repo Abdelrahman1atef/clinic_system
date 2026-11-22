@@ -74,6 +74,81 @@ export interface MoneyScope {
   provider_id: string | null;
 }
 
+interface HistoricalRefundRow {
+  invoice_id: string;
+  invoice_number: string | null;
+  refund_id: string;
+  refund_number: string;
+  branch_id: string;
+  refund_date: string;
+  amount: string;
+  finding: 'reopened_debt' | 'inconclusive';
+  patient_balance_before: string | null;
+  patient_balance_after: string | null;
+  current_outstanding: string;
+}
+
+/** 066: only unclassified legacy refunds. A tie or missing receipt makes event ordering inconclusive. */
+export const historicalRefunds = async (
+  organizationId: string, branches: readonly string[] | undefined, period: Period, skip: number, take: number,
+) => {
+  const scopedBranches = branches === undefined ? Prisma.empty : branches.length
+    ? Prisma.sql`AND i.branch_id::text IN (${list(branches)})`
+    : Prisma.sql`AND false`;
+  const [result] = await prisma.$queryRaw<{ items: HistoricalRefundRow[]; total: number }[]>`
+    WITH legacy AS (
+      SELECT i.id AS invoice_id, i.invoice_number, i.branch_id, p.id AS refund_id, p.payment_number AS refund_number,
+             p.created_at AS recorded_at, ${localDay(Prisma.sql`p.created_at`, period.timezone)}::text AS refund_date,
+             p.amount, GREATEST(i.patient_balance, 0) AS current_outstanding,
+             i.patient_total - COALESCE(history.net, 0) AS balance_before,
+             (i.issued_at IS NULL OR i.issued_at > p.created_at OR receipt.id IS NULL OR COALESCE(history.tied, false)) AS uncertain
+      FROM payments p
+      JOIN invoices i ON i.id = p.invoice_id AND i.organization_id = p.organization_id
+      LEFT JOIN payments receipt ON receipt.id = p.refund_of_payment_id AND receipt.invoice_id = i.id
+        AND receipt.organization_id = p.organization_id AND receipt.kind = 'payment'
+        AND receipt.status = 'completed' AND receipt.created_at < p.created_at
+      LEFT JOIN LATERAL (
+        SELECT sum(value) FILTER (WHERE happened_at < p.created_at) AS net,
+               bool_or(happened_at = p.created_at) AS tied
+        FROM (
+          SELECT q.created_at AS happened_at, CASE WHEN q.kind = 'refund' THEN -q.amount ELSE q.amount END AS value
+          FROM payments q
+          WHERE q.invoice_id = i.id AND q.organization_id = i.organization_id AND q.id <> p.id
+            AND q.status = 'completed' AND q.created_at <= p.created_at
+          UNION ALL
+          SELECT n.created_at, n.patient_amount FROM credit_notes n
+          WHERE n.invoice_id = i.id AND n.organization_id = i.organization_id AND n.created_at <= p.created_at
+          UNION ALL
+          SELECT a.created_at, a.amount FROM patient_credit_applications a
+          WHERE a.target_invoice_id = i.id AND a.organization_id = i.organization_id AND a.created_at <= p.created_at
+          UNION ALL
+          SELECT a.created_at, -a.amount FROM patient_credit_applications a
+          WHERE a.source_invoice_id = i.id AND a.organization_id = i.organization_id AND a.created_at <= p.created_at
+        ) events
+      ) history ON true
+      WHERE p.organization_id = ${organizationId}::uuid AND p.kind = 'refund' AND p.status = 'completed'
+        AND p.refund_kind IS NULL AND ${instantIn(Prisma.sql`p.created_at`, period)}
+        ${scopedBranches}
+    ), findings AS (
+      SELECT invoice_id, invoice_number, branch_id, refund_id, refund_number, refund_date, recorded_at,
+             amount::text, current_outstanding::text,
+             CASE WHEN uncertain THEN 'inconclusive' ELSE 'reopened_debt' END AS finding,
+             CASE WHEN NOT uncertain THEN balance_before::text END AS patient_balance_before,
+             CASE WHEN NOT uncertain THEN (balance_before + amount)::text END AS patient_balance_after
+      FROM legacy
+      WHERE uncertain OR balance_before + amount > GREATEST(balance_before, 0)
+    ), page AS (
+      SELECT invoice_id, invoice_number, branch_id, refund_id, refund_number, refund_date, recorded_at, amount,
+             current_outstanding, finding, patient_balance_before, patient_balance_after
+      FROM findings ORDER BY recorded_at DESC, refund_id DESC OFFSET ${skip} LIMIT ${take}
+    )
+    SELECT (SELECT count(*)::int FROM findings) AS total,
+           COALESCE(jsonb_agg(to_jsonb(page) - 'recorded_at' ORDER BY recorded_at DESC, refund_id DESC), '[]'::jsonb) AS items
+    FROM page
+  `;
+  return result ?? { items: [], total: 0 };
+};
+
 // ---- money (rules 1, 5, 6, 7) ---------------------------------------------------------------------------------------
 
 export interface BilledRow {

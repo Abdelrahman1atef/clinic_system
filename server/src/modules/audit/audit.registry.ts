@@ -192,8 +192,10 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     sensitiveRead: true,
     nested: { items: 'invoice-items', payments: 'payments' },
     readSubs: ['credit-notes'],
-    selfAudited: ['refresh', 'issue', 'credit-and-reissue'],
+    selfAudited: ['refresh', 'issue', 'credit-and-reissue', 'settlements'],
   },
+  // 066: discount decisions audit the related invoice through the discount request service.
+  { route: 'invoice-discount-requests', entityType: 'invoice', model: 'invoice', sensitiveRead: false, selfAudited: ['approve', 'decline', 'withdraw'] },
   // A draft's line is removed for good: the entry keeps the removed line.
   { route: 'invoice-items', entityType: 'invoice_item', model: 'invoiceItem', sensitiveRead: false, hardDelete: true },
   // 022 US3: POST /invoices/:id/payments = a `payment` create (nested above); a refund is `POST /payments/:id/refund` — an update of the payment.
@@ -249,7 +251,7 @@ export const ENTITY_TYPES = [
     'message', 'communication_settings', 'marketing_consent', 'notification',
     'staff_chat',
     // 025 (MVP v1.20 §15 rule 15): report CSV downloads (`export`) and prints (`print`) — recorded by the report and
-    // clinical-exchange services; on-screen report reads are not recorded.
+    // clinical-exchange services. 066 records reads of the Owner's historical refund review in its service.
     'report',
     // 026 US5 (R32, FR-047, FR-049): a patient import's every write — apply's per-patient `create` entries and its
     // own completion `update`, undo's per-patient `delete` entries and its own `update` — is recorded by

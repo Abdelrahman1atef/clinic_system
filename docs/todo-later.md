@@ -763,6 +763,11 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
   ministry's technical conditions); (3) for the other countries the product supports (UAE, Kuwait, Qatar, Bahrain, Oman, Egypt, Jordan), which of them accept a clinic certificate and with what content. Until answered, a doctor who needs to give a sick leave uses the official service outside this
   system. The medical report that *is* built carries no leave and prints a fixed line saying so.
 
+## Settlement after payment - two owner decisions (066 review, 2026-11-22)
+
+- [ ] **Should the plain *Credit note* button obey the discount ceiling?** `POST /invoices/:id/credit-notes` (Invoices Update) still issues an invoice-level credit note of any amount with no second approver, as it did before 066. 066 now counts those notes toward the ceiling of later *Discount after payment* requests, but the button itself can still give a large discount alone. Options: (a) keep it for corrections by trusted staff (today); (b) send every invoice-level patient note on an issued invoice through the discount request when it passes the ceiling; (c) remove the button and use *Discount after payment* only.
+- [ ] **How should an invoice-wide discount share across lines when one line is returned later?** A whole-line return credits the line's full price; an earlier invoice-level discount is not taken off it. Example: lines A 500 + B 500 paid, a 10 % discount (100) refunded, then line A returned: the patient gets 500 back and has paid 400 for B, which was worth 450 after the discount. Options: (a) keep (the invoice total still caps every credit); (b) take a share of earlier invoice-level discounts off each line's returnable amount, in proportion to the line. Rule 44 / 049 code: `invoice.credit.ts` `lineFigures`, mirrored in `ReturnDecisionDialogs`.
+
 ## Parked - only if a partner or operator asks
 
 Wishes and rare cases that the pilot does not need (decided 2026-11-06). Nothing here is blocking; pick an item up when a partner clinic or an operator asks for it.

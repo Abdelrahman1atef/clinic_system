@@ -29,10 +29,11 @@ export interface CreditNoteInput {
   whole_line?: boolean;
   /** The request this approval is deciding itself: the close-on-credit below leaves it alone. */
   except_request_id?: string | null;
+  settlement_id?: string;
 }
 
 /** round-half-up of a x b / d in integer cents (non-negative); 0 when there is nothing to divide by. */
-const scale = (a: number, b: number, d: number): number => (d > 0 ? Math.floor((2 * a * b + d) / (2 * d)) : 0);
+export const scale = (a: number, b: number, d: number): number => (d > 0 ? Math.floor((2 * a * b + d) / (2 * d)) : 0);
 
 const cents = (d: { toString(): string }) => toUnits(d.toString());
 
@@ -40,7 +41,7 @@ const cents = (d: { toString(): string }) => toUnits(d.toString());
  * What an issued invoice charged per share, from its frozen totals and lines (review fixes 3, 6): the patient's tax after the
  * invoice discount, the discounted patient share, the sum of the lines' patient shares, and the insurer's tax.
  */
-const chargedOf = (invoice: repo.InvoiceRow, items: repo.InvoiceItemRow[]) => {
+export const chargedOf = (invoice: repo.InvoiceRow, items: repo.InvoiceItemRow[]) => {
   const insurerTax = items.reduce((sum, i) => sum + cents(i.insurer_tax), 0);
   const patientTax = cents(invoice.tax_amount) - insurerTax;
   return {
@@ -87,7 +88,7 @@ export const lineFigures = (invoice: repo.InvoiceRow, items: repo.InvoiceItemRow
  * The body of a credit note, inside the caller's transaction (the invoice's lock is taken here). `POST /invoices/:id/credit-notes` wraps it in its own transaction; the return
  * approval (rule 44) runs it in the same transaction as the procedure's cancel and the request's decision.
  */
-export const createCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor, today: string) => {
+export const writeCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor, today: string) => {
   const locked = await repo.lock(tx, invoiceId, actor.organization_id);
   // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
   if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
@@ -163,15 +164,13 @@ export const createCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: 
     patient_tax: fromUnits(Math.min(patientTax, patient)),
     insurer_tax: fromUnits(Math.min(insurerTax, insurer)),
     created_by: actor.id,
+    settlement_id: input.settlement_id,
   });
   await repo.updateInvoice(tx, invoiceId, {
     credit_patient: fromUnits(toUnits(invoice.credit_patient.toString()) + patient),
     credit_insurer: fromUnits(toUnits(invoice.credit_insurer.toString()) + insurer),
   });
   await invoiceService.settle(tx, invoiceId);
-  // 063: LAST in the transaction - the credit note's e-invoice document (a Phase 1 credit note when its invoice has no signed document).
-  const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'credit_note', record_id: created.id, issued_at: created.created_at });
-  if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoice(tx, created.id, einvoice);
   // v1.63.8 (rule 44 (b)): a note that leaves a line with nothing to credit closes the open request on that procedure as approved by this note.
   if (line) {
     const left = lineFigures(invoice, items, line, [...(await repo.findCreditNotes(invoiceId, tx))]);
@@ -180,15 +179,35 @@ export const createCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: 
   return { created, after: await repo.findPlain(tx, invoiceId) };
 };
 
+type WrittenCreditNote = Awaited<ReturnType<typeof writeCreditNoteIn>>;
+
+/** 063/066: the caller finishes its invoice, request and custody writes before taking the e-invoice chain lock. */
+export const issueCreditNoteIn = async (tx: repo.Tx, result: WrittenCreditNote, actor: invoiceService.Actor) => {
+  const { created, after } = result;
+  const einvoice = await runOnIssued({
+    tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: after.branch_id,
+    kind: 'credit_note', record_id: created.id, issued_at: created.created_at,
+  });
+  if (einvoice.mode !== 'none') await repo.setCreditNoteEInvoice(tx, created.id, einvoice);
+};
+
+export const createCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor, today: string) => {
+  const result = await writeCreditNoteIn(tx, invoiceId, input, actor, today);
+  await issueCreditNoteIn(tx, result, actor);
+  return result;
+};
+
 /** What a committed credit note changes outside its transaction: the dashboard cache, and the answer's shape. */
 export const presentCreditResult = async (organization_id: string, invoiceId: string, result: Awaited<ReturnType<typeof createCreditNoteIn>>) => {
   // 025 (research R7, FR-032): the branch's dashboard shows the credit note at its next read.
   await invalidateDashboard(organization_id, result.after.branch_id);
-  return {
+  return creditResultData(invoiceId, result);
+};
+
+export const creditResultData = (invoiceId: string, result: WrittenCreditNote) => ({
     ...invoiceService.presentCreditNote(result.created),
     invoice: { id: invoiceId, status: result.after.status, patient_balance: invoiceService.moneyString(result.after.patient_balance), insurer_balance: invoiceService.moneyString(result.after.insurer_balance) },
-  };
-};
+});
 
 /** `POST /invoices/:id/credit-notes`. */
 export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor) => {

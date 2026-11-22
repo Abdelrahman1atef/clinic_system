@@ -148,6 +148,14 @@ export const creditNoteLine = (note: StatementRow['credit_notes'][number], ctx: 
 export const subLines = (row: StatementRow, ctx: StatementContext): string[] => [
   ...row.payments.map((p) => paymentLine(p, ctx)),
   ...row.credit_notes.map((c) => creditNoteLine(c, ctx)),
+  ...(row.credit_applications ?? []).map((movement) => {
+    const outgoing = movement.source.id === row.invoice_id;
+    const other = outgoing ? movement.target : movement.source;
+    return ctx.t(outgoing ? 'settlement.application_out' : 'settlement.application_in', {
+      invoice: other.invoice_number ?? '—', amount: formatMoney(movement.amount, ctx.currency, ctx.language),
+      date: formatLongDay(movement.date, ctx.language),
+    });
+  }),
   ...(row.return_requested.length > 0 ? [ctx.t('reports.statement.return_requested', { service: row.return_requested.join(ctx.language === 'ar' ? '، ' : ', ') })] : []),
 ];
 

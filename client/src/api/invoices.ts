@@ -84,6 +84,7 @@ export interface InvoicePayment {
   reference_number: string | null;
   notes: string | null;
   refund_reason: string | null;
+  refund_kind?: import('./payments').RefundKind | null;
   status: string;
   /** What was refunded of this payment so far (0.00 on a refund row) — the refundable amount is `amount − refunded`. */
   refunded: string;
@@ -101,6 +102,7 @@ export interface InvoiceCreditNote {
   credit_number: string;
   reason: string;
   procedure_id: string | null;
+  invoice_item_id?: string | null;
   patient_amount: string;
   insurer_amount: string;
   patient_tax: string;
@@ -141,6 +143,15 @@ export interface Invoice extends InvoiceSummary {
   warnings: string[];
   payments: InvoicePayment[];
   credit_notes: InvoiceCreditNote[];
+  credit_applications?: CreditApplication[];
+}
+
+export interface CreditApplication {
+  id: string;
+  amount: string;
+  date: string;
+  source: { id: string; invoice_number: string | null };
+  target: { id: string; invoice_number: string | null };
 }
 
 export interface InvoiceQuery {
@@ -347,8 +358,9 @@ export const issue = async (id: string): Promise<Invoice> => (await api.post<Inv
 export const cancel = async (id: string, reason: string): Promise<Invoice> => (await api.post<Invoice>(`/invoices/${id}/cancel`, { reason })).data;
 
 /** 022 US5: the invoices that still owe money for a patient (a doctor sees their own visits' invoices). */
-export const outstandingFor = async (patientId: string): Promise<{ items: InvoiceSummary[]; total: number }> =>
-  (await api.get<{ items: InvoiceSummary[]; total: number }>(`/patients/${patientId}/outstanding`)).data;
+export const outstandingFor = async (patientId: string, settlementTarget = false): Promise<{ items: InvoiceSummary[]; total: number }> =>
+  (await api.get<{ items: InvoiceSummary[]; total: number }>(`/patients/${patientId}/outstanding`,
+    settlementTarget ? { params: { settlement_target: true } } : undefined)).data;
 
 export interface CreditNoteInput {
   reason: string;
@@ -456,6 +468,7 @@ export interface StatementRow {
   insurer: { billed: string; balance: string };
   payments: StatementPayment[];
   credit_notes: StatementCreditNote[];
+  credit_applications?: CreditApplication[];
   return_requested: string[];
 }
 

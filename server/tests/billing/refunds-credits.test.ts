@@ -57,35 +57,58 @@ describe('billing: refunds and credit notes', () => {
   afterAll(disconnectDb);
 
   describe('refunds', () => {
+    it.each([
+      ['115.00', 'paid', '0.00'],
+      ['100.00', 'partially_paid', '15.00'],
+    ])('refuses an ordinary refund after a receipt of %s would increase debt (v1.65 rule 49)', async (amount, status, balance) => {
+      const inv = await issued();
+      const payment = await pay(inv.id, amount);
+      const res = await refund(ctx.accountant.token, payment.id, { amount: '20.00', reason: 'Service returned' });
+
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(msg('billing.refund_creates_debt'));
+      expect(await invoiceOf(inv.id)).toMatchObject({
+        status, patient_paid: amount, patient_balance: balance, payments: [{ id: payment.id, kind: 'payment' }],
+      });
+    });
+
     it('refunds part of a payment: a refund row linked to it, the invoice follows', async () => {
       const inv = await issued();
       const payment = await pay(inv.id, '115.00');
-      const res = await refund(ctx.accountant.token, payment.id, { amount: '40.00', reason: 'Overcharged' });
+      const res = await refund(ctx.accountant.token, payment.id, { amount: '40.00', refund_kind: 'payment_error', reason: 'Receipt entered in error' });
       expect(res.status).toBe(201);
       expect(res.body.message).toBe(msg('messages.refund_recorded'));
-      expect(res.body.data).toMatchObject({ kind: 'refund', amount: '40.00', refund_of_payment_id: payment.id, refund_reason: 'Overcharged', payment_method: 'cash', invoice: { id: inv.id, status: 'partially_paid', patient_balance: '40.00' } });
+      expect(res.body.data).toMatchObject({
+        kind: 'refund', refund_kind: 'payment_error', amount: '40.00', refund_of_payment_id: payment.id,
+        refund_reason: 'Receipt entered in error', payment_method: 'cash',
+        invoice: { id: inv.id, status: 'partially_paid', patient_balance: '40.00' },
+      });
       expect(res.body.data.payment_number).toMatch(/^PAY-\d{5}$/);
       expect(await invoiceOf(inv.id)).toMatchObject({ status: 'partially_paid', patient_paid: '75.00', patient_balance: '40.00' });
+      expect(await prisma.payment.findUnique({ where: { id: res.body.data.id }, select: { refund_kind: true } }))
+        .toEqual({ refund_kind: 'payment_error' });
     });
 
     it('refuses more than the remaining refundable amount of that payment (422), counting earlier refunds (§21 Billing 2)', async () => {
       const inv = await issued();
       const payment = await pay(inv.id, '100.00');
-      await refund(ctx.accountant.token, payment.id, { amount: '30.00', reason: 'First' });
+      await refund(ctx.accountant.token, payment.id, { amount: '30.00', refund_kind: 'payment_error', reason: 'First correction' });
       const over = await refund(ctx.accountant.token, payment.id, { amount: '70.01', reason: 'Too much' });
       expect(over.status).toBe(422);
       expect(over.body.message).toBe(msg('billing.refund_exceeds'));
-      expect((await refund(ctx.accountant.token, payment.id, { amount: '70.00', reason: 'The rest' })).status).toBe(201);
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '70.00', refund_kind: 'payment_error', reason: 'The rest' })).status).toBe(201);
       expect((await refund(ctx.accountant.token, payment.id, { amount: '0.01', reason: 'Nothing left' })).status).toBe(422);
     });
 
     it('a refunded-in-full payment returns the invoice to issued; two refunds at once cannot exceed the payment', async () => {
       const inv = await issued();
       const payment = await pay(inv.id, '115.00');
-      const results = await Promise.all([1, 2, 3].map(() => refund(ctx.accountant.token, payment.id, { amount: '100.00', reason: 'Race' })));
+      const results = await Promise.all([1, 2, 3].map(() => refund(ctx.accountant.token, payment.id, {
+        amount: '100.00', refund_kind: 'payment_error', reason: 'Duplicate entry',
+      })));
       expect(results.filter((r) => r.status === 201)).toHaveLength(1);
       expect(await invoiceOf(inv.id)).toMatchObject({ status: 'partially_paid', patient_paid: '15.00' });
-      expect((await refund(ctx.accountant.token, payment.id, { amount: '15.00', reason: 'Rest' })).status).toBe(201);
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '15.00', refund_kind: 'payment_error', reason: 'Rest' })).status).toBe(201);
       expect(await invoiceOf(inv.id)).toMatchObject({ status: 'issued', patient_paid: '0.00', patient_balance: '115.00' });
     });
 
@@ -93,9 +116,10 @@ describe('billing: refunds and credit notes', () => {
       const inv = await issued();
       const payment = await pay(inv.id, '50.00');
       expect((await refund(ctx.accountant.token, payment.id, { amount: '0', reason: 'Zero' })).status).toBe(422);
-      expect((await refund(ctx.accountant.token, payment.id, { amount: '5' })).status).toBe(422);
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '5', refund_kind: 'payment_error' })).status).toBe(422);
       expect((await refund(ctx.accountant.token, payment.id, { reason: 'No amount' })).status).toBe(422);
-      const made = await refund(ctx.accountant.token, payment.id, { amount: '5', reason: 'Fine' });
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '5', refund_kind: 'other', reason: 'Invalid kind' })).status).toBe(422);
+      const made = await refund(ctx.accountant.token, payment.id, { amount: '5', refund_kind: 'payment_error', reason: 'Wrong amount' });
       expect(made.status).toBe(201);
       expect((await refund(ctx.accountant.token, made.body.data.id, { amount: '1', reason: 'Refund of a refund' })).status).toBe(409);
       expect((await refund(ctx.accountant.token, '6f1d2c3b-0000-4000-8000-000000000000', { amount: '1', reason: 'Unknown' })).status).toBe(404);
@@ -113,14 +137,14 @@ describe('billing: refunds and credit notes', () => {
       expect(insurerPaid.status).toBe(201);
       expect(await invoiceOf(inv.id)).toMatchObject({ status: 'paid', patient_balance: '0.00', insurer_balance: '0.00' });
 
-      expect((await refund(ctx.accountant.token, payment.id, { amount: '10.00', reason: 'Partial' })).status).toBe(201);
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '10.00', refund_kind: 'payment_error', reason: 'Wrong amount' })).status).toBe(201);
       expect(await invoiceOf(inv.id)).toMatchObject({ status: 'partially_paid', patient_paid: '13.00', patient_balance: '10.00', insurer_paid: '92.00', insurer_balance: '0.00' });
     });
 
     it('records the refund in the audit trail with the person who made it', async () => {
       const inv = await issued();
       const payment = await pay(inv.id, '20.00');
-      const res = await refund(ctx.accountant.token, payment.id, { amount: '5.00', reason: 'Audit' });
+      const res = await refund(ctx.accountant.token, payment.id, { amount: '5.00', refund_kind: 'payment_error', reason: 'Wrong amount' });
       const row = await waitForAudit({ entity_type: 'payment', entity_id: res.body.data.id, action: 'create' });
       expect(row.user_id).toBe(ctx.accountant.id);
     });
@@ -131,7 +155,7 @@ describe('billing: refunds and credit notes', () => {
       expect((await refund(ctx.receptionist.token, payment.id, { amount: '1', reason: 'No' })).status).toBe(403);
       expect((await refund(ctx.doctor.token, payment.id, { amount: '1', reason: 'No' })).status).toBe(403);
       expect((await refund(assistant.token, payment.id, { amount: '1', reason: 'No' })).status).toBe(403);
-      expect((await refund(ctx.ownerToken, payment.id, { amount: '1', reason: 'Yes' })).status).toBe(201);
+      expect((await refund(ctx.ownerToken, payment.id, { amount: '1', refund_kind: 'payment_error', reason: 'Wrong amount' })).status).toBe(201);
     });
   });
 
@@ -177,11 +201,23 @@ describe('billing: refunds and credit notes', () => {
     it('the status becomes refunded once all the money is refunded and the balance is cleared by credit', async () => {
       const inv = await issued();
       const payment = await pay(inv.id, '115.00');
-      expect((await refund(ctx.accountant.token, payment.id, { amount: '115.00', reason: 'Service not given' })).status).toBe(201);
-      expect((await invoiceOf(inv.id)).status).toBe('issued');
       expect((await credit(ctx.accountant.token, inv.id, { reason: 'Cancelled treatment', patient_amount: '115.00' })).status).toBe(201);
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '115.00', reason: 'Service not given' })).status).toBe(201);
       expect(await invoiceOf(inv.id)).toMatchObject({ status: 'refunded', patient_balance: '0.00' });
       expect((await credit(ctx.accountant.token, inv.id, { reason: 'More', patient_amount: '1' })).status).toBe(409);
+    });
+
+    it('caps ordinary refunds at unconsumed patient credit under the invoice lock (v1.65 rule 49)', async () => {
+      const inv = await issued();
+      const payment = await pay(inv.id, '115.00');
+      expect((await credit(ctx.accountant.token, inv.id, { reason: 'Price correction', patient_amount: '20.00' })).status).toBe(201);
+      expect((await refund(ctx.accountant.token, payment.id, { amount: '20.01', reason: 'Above credit' })).status).toBe(409);
+      const results = await Promise.all([
+        refund(ctx.accountant.token, payment.id, { amount: '20.00', reason: 'Return credit' }),
+        refund(ctx.accountant.token, payment.id, { amount: '20.00', reason: 'Return credit again' }),
+      ]);
+      expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+      expect(await invoiceOf(inv.id)).toMatchObject({ status: 'paid', patient_paid: '95.00', patient_balance: '0.00' });
     });
 
     it('a draft or a cancelled invoice takes no credit note (409)', async () => {

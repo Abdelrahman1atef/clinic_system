@@ -577,6 +577,9 @@ model Organization {
   payments                    Payment[]
   credit_notes                CreditNote[]
   procedure_return_requests   ProcedureReturnRequest[]
+  invoice_settlements         InvoiceSettlement[]
+  invoice_discount_requests   InvoiceDiscountRequest[]
+  patient_credit_applications PatientCreditApplication[]
   insurer_payments            InsurerPayment[]
   branches                    Branch[]
   users                       User[]
@@ -712,6 +715,10 @@ model Branch {
   clinical_imports   ClinicalImport[]
   invoices           Invoice[]
   insurer_payments   InsurerPayment[]
+  invoice_settlements InvoiceSettlement[]
+  invoice_discount_requests InvoiceDiscountRequest[]
+  credit_applications_sent PatientCreditApplication[] @relation("CreditApplicationSourceBranch")
+  credit_applications_received PatientCreditApplication[] @relation("CreditApplicationTargetBranch")
   messages           Message[]
   patient_imports    PatientImport[]
 
@@ -866,6 +873,10 @@ model User {
   credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
   return_requests_made      ProcedureReturnRequest[] @relation("ReturnRequestedBy")
   return_requests_decided   ProcedureReturnRequest[] @relation("ReturnDecidedBy")
+  invoice_settlements       InvoiceSettlement[]
+  discount_requests_made    InvoiceDiscountRequest[] @relation("InvoiceDiscountRequestedBy")
+  discount_requests_decided InvoiceDiscountRequest[] @relation("InvoiceDiscountDecidedBy")
+  patient_credit_applications PatientCreditApplication[]
   insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
   insurer_payments_reversed InsurerPayment[] @relation("InsurerPaymentReversedBy")
 
@@ -2421,6 +2432,24 @@ enum PaymentKind {
   refund
 }
 
+enum PaymentRefundKind {
+  credit_due
+  payment_error
+}
+
+enum InvoiceSettlementSource {
+  existing_credit
+  post_payment_discount
+  procedure_return
+}
+
+enum InvoiceDiscountRequestStatus {
+  requested
+  approved
+  declined
+  withdrawn
+}
+
 /// v1.63.13 (MVP s12 rule 47): what a reviewer decided about a cash count's shortage or surplus - the decision, never money.
 enum CashCountResolution {
   explained
@@ -2552,6 +2581,10 @@ model Invoice {
   payments          Payment[]
   credit_notes      CreditNote[]
   return_requests   ProcedureReturnRequest[]
+  settlements       InvoiceSettlement[]
+  discount_requests InvoiceDiscountRequest[]
+  credit_sent       PatientCreditApplication[] @relation("CreditApplicationSource")
+  credit_received   PatientCreditApplication[] @relation("CreditApplicationTarget")
   allocations       InsurerPaymentAllocation[]
 
   @@unique([organization_id, invoice_number])
@@ -2628,6 +2661,8 @@ model Payment {
   reference_number     String?       @db.VarChar(100)
   notes                String?       @db.Text
   refund_reason        String?       @db.Text
+  refund_kind          PaymentRefundKind?
+  settlement_id        String?       @db.Uuid
   status               PaymentStatus @default(completed)
   received_by          String        @db.Uuid
   /// Audit FIN-13 (owner decision D6): the `Idempotency-Key` of the request that recorded a patient payment, kept 24 h (then cleared on the next use).
@@ -2643,11 +2678,13 @@ model Payment {
   refund_of    Payment?     @relation("PaymentRefund", fields: [refund_of_payment_id], references: [id])
   refunds      Payment[]    @relation("PaymentRefund")
   receiver     User         @relation("PaymentReceivedBy", fields: [received_by], references: [id])
+  settlement   InvoiceSettlement? @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, payment_number])
   @@unique([organization_id, idempotency_key])
   @@index([patient_id, payment_date])
   @@index([invoice_id])
+  @@index([settlement_id])
   /// Spec §19 (v1.20): collected by payment day (reports)
   @@index([organization_id, payment_date])
   /// Spec §19 (v1.48): one person's collections by the recorded instant (§12 rule 37)
@@ -2675,6 +2712,7 @@ model CreditNote {
   patient_tax     Decimal  @default(0) @db.Decimal(13, 3)
   insurer_tax     Decimal  @default(0) @db.Decimal(13, 3)
   created_by      String   @db.Uuid
+  settlement_id   String?  @unique @db.Uuid
   created_at      DateTime @default(now())
   updated_at      DateTime @default(now()) @updatedAt
 
@@ -2684,6 +2722,7 @@ model CreditNote {
   invoice_item InvoiceItem? @relation(fields: [invoice_item_id], references: [id], onDelete: SetNull)
   return_requests ProcedureReturnRequest[]
   creator      User         @relation("CreditNoteCreatedBy", fields: [created_by], references: [id])
+  settlement   InvoiceSettlement? @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, credit_number])
   @@index([invoice_id])
@@ -2691,6 +2730,93 @@ model CreditNote {
   /// Spec §19 (v1.20): credit notes by day (reports)
   @@index([organization_id, created_at])
   @@map("credit_notes")
+}
+
+/// 066 (MVP v1.65 §12 rule 49): the confirmed, idempotent use of a patient's credit or a new credit note.
+model InvoiceSettlement {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organization_id   String                  @db.Uuid
+  branch_id         String                  @db.Uuid
+  invoice_id        String                  @db.Uuid
+  actor_id          String                  @db.Uuid
+  return_request_id String?                 @unique @db.Uuid
+  idempotency_key   String                  @db.VarChar(128)
+  request_hash      String                  @db.VarChar(64)
+  source            InvoiceSettlementSource
+  disposition       Json
+  amount            Decimal                 @default(0) @db.Decimal(13, 3)
+  reason            String?                 @db.Text
+  result            Json?
+  created_at        DateTime                @default(now())
+
+  organization   Organization          @relation(fields: [organization_id], references: [id])
+  branch         Branch                @relation(fields: [branch_id], references: [id])
+  invoice        Invoice               @relation(fields: [invoice_id], references: [id])
+  actor          User                  @relation(fields: [actor_id], references: [id])
+  return_request ProcedureReturnRequest? @relation(fields: [return_request_id], references: [id], onDelete: SetNull)
+  discount_request InvoiceDiscountRequest?
+  credit_note      CreditNote?
+  payments         Payment[]
+  application      PatientCreditApplication?
+
+  @@unique([organization_id, actor_id, idempotency_key], map: "invoice_settlements_org_actor_key")
+  @@index([organization_id, invoice_id])
+  @@map("invoice_settlements")
+}
+
+model InvoiceDiscountRequest {
+  id              String                       @id @default(uuid()) @db.Uuid
+  organization_id String                      @db.Uuid
+  branch_id       String                       @db.Uuid
+  invoice_id      String                       @db.Uuid
+  settlement_id   String                       @unique @db.Uuid
+  requested_by    String                       @db.Uuid
+  discount_type   DiscountType
+  discount_value  Decimal                      @db.Decimal(13, 3)
+  patient_amount  Decimal                      @db.Decimal(13, 3)
+  reason          String                       @db.Text
+  status          InvoiceDiscountRequestStatus @default(requested)
+  decided_by      String?                      @db.Uuid
+  decision_reason String?                      @db.Text
+  decided_at      DateTime?
+  created_at      DateTime                     @default(now())
+
+  organization Organization      @relation(fields: [organization_id], references: [id])
+  branch       Branch            @relation(fields: [branch_id], references: [id])
+  invoice      Invoice           @relation(fields: [invoice_id], references: [id])
+  settlement   InvoiceSettlement @relation(fields: [settlement_id], references: [id])
+  requester    User              @relation("InvoiceDiscountRequestedBy", fields: [requested_by], references: [id])
+  decider      User?             @relation("InvoiceDiscountDecidedBy", fields: [decided_by], references: [id])
+
+  @@index([organization_id, branch_id, status, created_at], map: "invoice_discount_requests_org_branch_status_idx")
+  @@index([organization_id, requested_by, created_at], map: "invoice_discount_requests_org_requester_idx")
+  @@map("invoice_discount_requests")
+}
+
+model PatientCreditApplication {
+  id                String   @id @default(uuid()) @db.Uuid
+  organization_id   String   @db.Uuid
+  source_invoice_id String   @db.Uuid
+  target_invoice_id String   @db.Uuid
+  source_branch_id  String   @db.Uuid
+  target_branch_id  String   @db.Uuid
+  settlement_id     String   @unique @db.Uuid
+  actor_id          String   @db.Uuid
+  amount            Decimal  @db.Decimal(13, 3)
+  applied_date      DateTime @db.Date
+  created_at        DateTime @default(now())
+
+  organization   Organization      @relation(fields: [organization_id], references: [id])
+  source_invoice Invoice           @relation("CreditApplicationSource", fields: [source_invoice_id], references: [id])
+  target_invoice Invoice           @relation("CreditApplicationTarget", fields: [target_invoice_id], references: [id])
+  source_branch  Branch            @relation("CreditApplicationSourceBranch", fields: [source_branch_id], references: [id])
+  target_branch  Branch            @relation("CreditApplicationTargetBranch", fields: [target_branch_id], references: [id])
+  settlement     InvoiceSettlement @relation(fields: [settlement_id], references: [id])
+  actor          User              @relation(fields: [actor_id], references: [id])
+
+  @@index([organization_id, source_invoice_id])
+  @@index([organization_id, target_invoice_id])
+  @@map("patient_credit_applications")
 }
 
 model InsurerPayment {
@@ -5557,6 +5683,8 @@ model ProcedureReturnRequest {
   @@index([organization_id, status, created_at])
   @@index([procedure_id])
   @@index([invoice_id])
+  settlement InvoiceSettlement?
+
   @@map("procedure_return_requests")
 }
 
