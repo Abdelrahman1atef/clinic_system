@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { ADMIN_PASSWORD, bearer, createUserWithRoles, provisionRoles, sameSite, sessionCookieOf } from '../setup/auth';
+import { addMembership } from '../setup/identity';
 import { seedCycleContext } from '../cycle/fixtures';
 
 /** 065: the Owner grants access, but conversation reads still require active membership within the clinic. */
@@ -57,13 +58,13 @@ describe('staff chat', () => {
     expect((await request(app).get(`${path}/messages`).set(bearer(outsider.token))).status).toBe(404);
     expect((await request(app).post(`${url}/conversations`).set(bearer(outsider.token)).send({ member_id: ctx.doctor.id })).status).toBe(404);
 
-    const doctor = await prisma.user.findUniqueOrThrow({ where: { id: ctx.doctor.id }, select: { email: true } });
+    const doctor = await prisma.user.findUniqueOrThrow({ where: { id: ctx.doctor.id }, select: { email: true, identity_id: true } });
     const signedIn = await request(app).post('/api/v1/auth/login').set(sameSite()).send({ email: doctor.email, password: ADMIN_PASSWORD });
     expect(signedIn.status).toBe(200);
-    const otherMembership = await prisma.user.create({ data: {
-      organization_id: otherClinic.id, branch_id: otherBranch.id, email: doctor.email, password_hash: 'existing identity',
-      first_name: 'Doctor', last_name: 'Other membership', staff_chat_enabled: true, user_roles: { create: [{ role_id: roles.doctor }] },
-    } });
+    const otherMembership = await addMembership(doctor.identity_id, {
+      organizationId: otherClinic.id, branchId: otherBranch.id, roles,
+    }, ['doctor']);
+    await prisma.user.update({ where: { id: otherMembership.id }, data: { staff_chat_enabled: true } });
     const switched = await request(app).post('/api/v1/auth/switch')
       .set(bearer(signedIn.body.data.token)).set(sameSite()).set('Cookie', sessionCookieOf(signedIn)).send({ user_id: otherMembership.id });
     expect(switched.status).toBe(200);
