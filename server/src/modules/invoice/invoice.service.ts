@@ -455,7 +455,7 @@ const createForEncounter = async (
  */
 export const invoiceForEncounter = async (encounterId: string, actor: Actor, meta: RequestMeta) => {
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
-  if (!enc) throw notFound('errors.encounter_not_found');
+  if (!enc || !worksIn(enc.branch_id)) throw notFound('errors.encounter_not_found');
   if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
   const invoices = await repo.findVisitInvoices(enc.id);
   const draft = invoices.find((i) => i.status === 'draft');

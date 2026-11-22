@@ -75,6 +75,25 @@ describe('billing: the visit\'s services and their collection (rule 35)', () => 
   });
   afterAll(disconnectDb);
 
+  it('documents a free follow-up only in a branch the receptionist can work in (065)', async () => {
+    const branch = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'North', code: 'VB-NORTH' } });
+    const patient = await prisma.patient.create({ data: {
+      branch_id: branch.id, patient_number: 'P-VB-NORTH', first_name: 'Branch', last_name: 'Follow-up', phone: '+966500005251',
+    } });
+    const visit = await prisma.encounter.create({ data: {
+      organization_id: ctx.organizationId, branch_id: branch.id, patient_id: patient.id, provider_id: ctx.otherDoctor.id,
+      created_by: ctx.userId, encounter_number: 'E-VB-NORTH', encounter_date: new Date(),
+      status: 'completed', end_time: new Date(), visit_category: 'follow_up',
+    } });
+    const path = `encounters/${visit.id}/invoice`;
+    expect((await post(ctx.receptionist.token, path)).status).toBe(404);
+    expect(await prisma.invoice.count({ where: { encounter_id: visit.id } })).toBe(0);
+    await prisma.userBranch.create({ data: { organization_id: ctx.organizationId, user_id: ctx.receptionist.id, branch_id: branch.id } });
+    const allowed = await post(ctx.receptionist.token, path);
+    expect(allowed.status).toBe(201);
+    expect(allowed.body.data).toMatchObject({ status: 'draft', total: '0.00', items: [{ line_kind: 'consultation', unit_price: '0.00' }] });
+  });
+
   it('maps each service to the invoice that bills it: its own line, a plan invoice, or none (a cancelled one does not count)', async () => {
     const res = await billingOf(ctx.accountant.token, data.visitId);
     expect(res.status).toBe(200);
