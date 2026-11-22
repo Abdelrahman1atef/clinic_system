@@ -2479,7 +2479,7 @@
     "signed_form": "Signed form",
     "signed_file": "Signed form file (optional)",
     "retry_accept": "Retry",
-  "report": {
+    "report": {
       "title": "Treatment plan",
       "summary": "Plan",
       "plan_number": "Plan number",
@@ -5200,7 +5200,9 @@
     "subtitle": "The cash counted in each cashier's drawer against what they should hold",
     "count_cash": "Count cash",
     "count_cash_named": "Count cash of {{name}}",
-    "dialog": { "title": "Count cash — {{name}}" },
+    "dialog": {
+      "title": "Count cash — {{name}}"
+    },
     "save": "Save count",
     "saved": "The count is saved.",
     "print_slip": "Print hand-over slip",
@@ -5252,7 +5254,9 @@
     "empty_open": "No open differences",
     "open": "Details",
     "open_named": "Open the count of {{name}}",
-    "detail": { "title": "Cash count" },
+    "detail": {
+      "title": "Cash count"
+    },
     "review": {
       "action": "Review",
       "save": "Record review",
@@ -5270,7 +5274,9 @@
       "reason": "Reason",
       "hint": "Only the latest count of this cashier in this branch can be voided. The next count then covers both periods."
     },
-    "latest": { "title": "Latest cash counts" },
+    "latest": {
+      "title": "Latest cash counts"
+    },
     "slip": {
       "counted_at": "Counted at",
       "counted_by": "Counted by",
@@ -7545,5 +7551,39 @@
       "buyer_id": "{{name}} ({{number}}) is a citizen without a citizen national ID on file.",
       "fix_patient": "Fix the patient file"
     }
+  },
+  "secondArrival": {
+    "title": "This patient is already checked in today",
+    "title_named": "{{name}} is already checked in today",
+    "dialog_title": "Already checked in",
+    "ticket": "Ticket {{number}}",
+    "arrived": "arrived {{time}}",
+    "by": "checked in by {{name}}",
+    "hint": "Keep the existing check-in, unless the patient is here for another visit today.",
+    "keep": "Keep the existing check-in",
+    "check_in_again": "Check in again"
+  },
+  "doctorQueue": {
+    "label": "My patients today",
+    "tabs": {
+      "waiting": "Waiting",
+      "in_chair": "In chair",
+      "done": "Done"
+    },
+    "empty": {
+      "waiting": "No one is waiting.",
+      "in_chair": "No patient in the chair.",
+      "done": "No visits closed yet."
+    },
+    "waiting_for": "waiting {{count}} min",
+    "in_chair_for": "in chair {{count}} min",
+    "at_desk": "At the desk — paying",
+    "call": "Call",
+    "start": "Start visit",
+    "continue": "Continue visit",
+    "open": "Open visit",
+    "twice": "Checked in twice",
+    "twice_hint": "This patient has two open check-ins today. Ask reception which one to keep.",
+    "more": "More actions"
   }
 }

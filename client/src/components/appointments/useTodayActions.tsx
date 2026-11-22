@@ -23,6 +23,7 @@ import { billingChip } from '../billing/visitBilling';
 import { followUpChipOf } from './FollowUpBasisNote';
 import { cardPatientName } from './todayGroups';
 import { checkedInMessageKey } from './checkIn';
+import { useSecondArrival } from './useSecondArrival';
 import { EarlyActionConfirm } from './EarlyActionConfirm';
 
 // 039: opened rarely — its own chunk keeps the clinic's first download within its budget.
@@ -209,9 +210,17 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     }
   };
 
-  const checkIn = () =>
+  // 067 (MVP v1.66 §8 rule 33): a patient already checked in today is checked in again only once the desk confirms it.
+  const second = useSecondArrival();
+  const checkIn = (confirmSecondArrival = false) =>
     act('check_in', async () => {
-      const updated = await appointmentsApi.checkIn(appointment.id);
+      let updated: Awaited<ReturnType<typeof appointmentsApi.checkIn>>;
+      try {
+        updated = await appointmentsApi.checkIn(appointment.id, confirmSecondArrival ? { confirmSecondArrival } : {});
+      } catch (err) {
+        if (second.intercept(err, () => void checkIn(true), name)) return;
+        throw err;
+      }
       // 039: the answer says whether the patient went to the waiting room or waits at the desk to pay.
       toast.show({ variant: 'success', message: t(checkedInMessageKey(updated.status), { name }) });
       onChanged();
@@ -223,9 +232,14 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       setPayingId(checkInInvoice?.id ?? (await appointmentsApi.checkInInvoice(appointment.id)).invoice.id);
     });
 
-  const checkInAndPay = () =>
+  const checkInAndPay = (confirmSecondArrival = false) =>
     act('check_in_pay', async () => {
-      await appointmentsApi.checkIn(appointment.id);
+      try {
+        await appointmentsApi.checkIn(appointment.id, confirmSecondArrival ? { confirmSecondArrival } : {});
+      } catch (err) {
+        if (second.intercept(err, () => void checkInAndPay(true), name)) return;
+        throw err;
+      }
       // The patient is checked in whatever happens next: a closed dialog leaves a draft the card offers to *Take payment* for.
       // 039: the board reloads when the dialog closes — reloading now would move the card to another group (a new card) and lose
       // the dialog that is about to open.
@@ -359,6 +373,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
 
   const dialogs: ReactNode = (
     <>
+      {second.dialog}
       <EarlyActionConfirm
         open={confirmNoShow}
         message={t('appointments.early.no_show_warning', { date: boardDate, time: appointment.start_time })}
