@@ -329,3 +329,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] **15.2** تسوية المرتجع والخصم بموافقة حسب السقف وبإشعار دائن (§12 قاعدة 49ب–د).
 - [x] **15.3** إبقاء رصيد المريض أو تطبيقه على فاتورة أخرى وعرضه في الكشف (§12 قاعدة 49ج–هـ).
 - [x] **15.4** التحقق من التقارير المالية وإتاحة مراجعة الاستردادات السابقة للمالك (§12 قاعدة 49هـ).
+
+## Phase 16 — Doctor queue and second arrival (067, MVP v1.66)
+
+- [ ] **16.1** The doctor's waiting room as a simple list with one main button per row (§8 rule 32).
+- [ ] **16.2** A second check-in of a patient already checked in today is confirmed first (§8 rule 33).
