@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MessagesSquare } from 'lucide-react';
@@ -37,9 +37,10 @@ function usePolling(load: (signal: AbortSignal) => Promise<void>, revision: numb
   }, [load, revision]);
 }
 
-function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRead, onUnavailable }: {
+function ConversationPanel({ id, userId, peerName, draft, saveDraft, clearSentDraft, onRead, onUnavailable }: {
   id: string;
   userId: string;
+  peerName?: string;
   draft: Draft;
   saveDraft: (id: string, value: Draft) => void;
   clearSentDraft: (id: string, clientId: string) => void;
@@ -57,6 +58,8 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
   const readId = useRef<string | null>(null);
   const recent = useRef<api.Message[] | null>(null);
   const earlierRequest = useRef<AbortController | null>(null);
+  const timeline = useRef<HTMLOListElement>(null);
+  const followNewest = useRef(true);
   const active = useRef(false);
 
   useEffect(() => {
@@ -74,6 +77,11 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
     }
     setError(isApiError(err) ? err.message : t('staffChat.error'));
   }, [onUnavailable, t]);
+
+  useLayoutEffect(() => {
+    const list = timeline.current;
+    if (list && followNewest.current) list.scrollTop = list.scrollHeight;
+  }, [latest]);
 
   const load = useCallback(async (signal: AbortSignal) => {
     try {
@@ -138,6 +146,7 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
       const sent = await api.send(id, body, clientId);
       clearSentDraft(id, clientId);
       if (!active.current) return;
+      followNewest.current = true;
       setLatest((items) => [...(items ?? []).filter((item) => item.id !== sent.id), sent]);
       setRefresh((value) => value + 1);
     } catch (err) {
@@ -150,12 +159,16 @@ function ConversationPanel({ id, userId, draft, saveDraft, clearSentDraft, onRea
   const items = [...new Map([...older, ...(latest ?? [])].map((item) => [item.id, item])).values()];
   return (
     <Card className="min-w-0 space-y-ds-3 p-ds-4 md:col-span-2">
+      {peerName && <h2 className="break-words font-semibold" dir="auto">{peerName}</h2>}
       {error && <Alert variant="error">{error} <Button variant="secondary" size="sm" onClick={() => {
         setError(null);
         setRefresh((value) => value + 1);
       }}>{t('staffChat.retry')}</Button></Alert>}
       {latest === null ? <Skeleton /> : (
-        <ol className="max-h-[55vh] space-y-ds-2 overflow-y-auto" aria-label={t('staffChat.messages')}>
+        <ol ref={timeline} className="max-h-[55vh] space-y-ds-2 overflow-y-auto" aria-label={t('staffChat.messages')} onScroll={(event) => {
+          const list = event.currentTarget;
+          followNewest.current = list.scrollHeight - list.clientHeight - list.scrollTop <= 32;
+        }}>
           {cursor && <li><Button variant="secondary" size="sm" disabled={loadingEarlier} onClick={() => void earlier()}>{t('staffChat.earlier')}</Button></li>}
           {items.map((item) => (
             <li key={item.id} className={item.sender_id === userId ? 'ms-auto w-fit max-w-full rounded-md bg-surface-subtle p-ds-2' : 'me-auto w-fit max-w-full rounded-md border border-border p-ds-2'}>
@@ -188,6 +201,7 @@ function Chat({ userId }: { userId: string }) {
   const [drafts, setDrafts] = useState(() => new Map<string, Draft>());
   const pendingOpen = useRef<AbortController | null>(null);
   const conversationsByPeer = new Map(data?.conversations.map((item) => [item.peer_id, item]));
+  const peer = data?.conversations.find((item) => item.id === selected);
   useEffect(() => () => pendingOpen.current?.abort(), []);
 
   const load = useCallback(async (signal: AbortSignal) => {
@@ -294,7 +308,8 @@ function Chat({ userId }: { userId: string }) {
           </ul>
         </Card>
         {selected && !blocked && (
-          <ConversationPanel key={selected} id={selected} userId={userId} draft={drafts.get(selected) ?? EMPTY_DRAFT}
+          <ConversationPanel key={selected} id={selected} userId={userId} peerName={peer && personNames(peer, i18n.language).primary}
+            draft={drafts.get(selected) ?? EMPTY_DRAFT}
             saveDraft={saveDraft} clearSentDraft={clearSentDraft} onRead={onRead} onUnavailable={onUnavailable} />
         )}
       </div>
