@@ -131,6 +131,24 @@ describe('refund and credit note entry points', () => {
     expect(vi.mocked(billingApi.settleInvoice).mock.calls[1]).toEqual(vi.mocked(billingApi.settleInvoice).mock.calls[0]);
   });
 
+  it('previews a percentage of the share before tax with its tax as the new credit (rule 49 (b))', async () => {
+    const u = userEvent.setup();
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice({
+      items: [{
+        id: 'l1', invoice_id: 'inv1', service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'service',
+        description: 'Filling', quantity: 1, unit_price: '100.00', discount: '0.00', total: '115.00', tooth_number: null, vat_exempt: false,
+        patient_share: '100.00', insurer_share: '0.00', patient_tax: '15.00', insurer_tax: '0.00',
+      }] as invoicesApi.Invoice['items'],
+    }));
+    renderInvoice(grants('payments:refund', 'invoices:discount') as typeof adminUser);
+    await u.click(await screen.findByRole('button', { name: 'Discount after payment' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Discount after payment' }));
+    await u.selectOptions(dialog.getByRole('combobox', { name: 'Discount type' }), 'percentage');
+    await u.type(dialog.getByRole('spinbutton', { name: 'Discount' }), '10');
+    expect(dialog.getByText(/^Available credit/)).toHaveTextContent('11.50');
+    expect(dialog.getByText(/^Reduces outstanding by/)).toHaveTextContent('0.00');
+  });
+
   it('a refunded-in-full payment shows no Refund; without Payments Refund there is none either', async () => {
     vi.mocked(invoicesApi.get).mockResolvedValue(
       invoice({ payments: [payment({ refunded: '115.00' }), payment({ id: 'pay2', payment_number: 'PAY-00002', kind: 'refund', refund_of_payment_id: 'pay1' })] })
