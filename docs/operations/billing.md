@@ -11,6 +11,10 @@ settlement. A retried confirmation must reuse its original idempotency key. A fa
 back the clinical settlement. A document that fails asynchronous reporting is handled through the existing clinic
 e-invoice workflow. Owners can review legacy refunds by date and branch in **Reports → Review historical refunds**.
 The report keeps the original movements and shows when the amount at the time cannot be established.
+A queued discount request is checked when it is made (refund allocations and the target invoice must fit the new
+credit), so an approval fails only when the invoice changed in between; the approver then declines it. A credit
+application shows on both invoices; a reader outside the other invoice's branch sees the amount without that invoice's
+number.
 
 ## Configuration
 

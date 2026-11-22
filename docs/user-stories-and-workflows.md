@@ -1181,7 +1181,7 @@ Any status ──(cancel)──► [Cancelled] ──(reactivate, platform owner
   2. Click **Refund** on the payment's row. The *Refund payment* dialog shows how much can still be refunded.
   3. The **Amount** is filled with all of it — lower it for a part refund. Enter the **Reason** (required).
   4. Choose **Correct a payment entry error** only if the receipt was entered as received by mistake, then confirm the refund.
-  5. Use **Return requests** for a billed service return or **Discount after payment** from the invoice for a discount. A discount above the cumulative ceiling needs another authorized person in **Invoice discount requests**.
+  5. Use **Return requests** for a billed service return or **Discount after payment** from the invoice for a discount. A percentage is of the patient share before tax, and the credit note carries its tax. Earlier invoice-level credit notes count toward the cumulative ceiling. A discount above the ceiling, or one asked by someone who cannot issue credit notes, waits for another authorized person in **Invoice discount requests**; the requester can withdraw it but not decline it.
   6. Review the change to the balance and choose to keep the patient credit, refund it to the original receipts, or apply it to another outstanding invoice for the same patient.
 - **Expected Outcome & System Side Effects:**
   - An ordinary refund is limited to the available credit and the eligible original receipt amount. It uses the original payment method.

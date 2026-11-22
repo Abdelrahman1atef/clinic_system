@@ -4306,6 +4306,10 @@ rule 23).
     a different user with Invoices Update,
     Invoices Discount and Services Write must approve. Pending or declined requests move no money. An approved discount
     issues a reasoned credit note, leaves the original issued lines intact and cannot exceed the uncredited patient share.
+    The cap compares shares before tax; a percentage discount's credit note carries the tax of that share. Invoice-level
+    patient credit notes count as prior discounts. A request from a user without Invoices Update always waits for that
+    approval. What the request will do with the new credit is checked when it is made, and the paid condition again at
+    approval. The requester may withdraw a pending request but never decline it.
     (c) For a return or discount on a paid or partly paid invoice, show the part of the adjustment that lowers outstanding debt
     and the newly available patient credit separately. Staff choose to refund, retain, or apply that credit to another open
     invoice. A full return defaults to refund for a user who can refund, with confirmation. A choice may use part of the credit,
