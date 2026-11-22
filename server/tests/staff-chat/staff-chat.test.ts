@@ -65,7 +65,7 @@ describe('staff chat', () => {
       first_name: 'Doctor', last_name: 'Other membership', staff_chat_enabled: true, user_roles: { create: [{ role_id: roles.doctor }] },
     } });
     const switched = await request(app).post('/api/v1/auth/switch')
-      .set(bearer(signedIn.body.data.token)).set(sameSite()).set('Cookie', sessionCookieOf(signedIn.headers)).send({ user_id: otherMembership.id });
+      .set(bearer(signedIn.body.data.token)).set(sameSite()).set('Cookie', sessionCookieOf(signedIn)).send({ user_id: otherMembership.id });
     expect(switched.status).toBe(200);
     const switchedToken = switched.body.data.token as string;
     expect((await request(app).get(`${url}/conversations`).set(bearer(switchedToken))).body.data.items).toEqual([]);
