@@ -3,6 +3,23 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-22 — البند 4 — تنفيذ ملاحظات العيادة (065)
+
+- **طلب المالك كما ورد**
+  > make plan fore this , i am the project manger and owner i give u the full access , this the note need to see and make plan for it to implement it in system
+  > 2- اذا تم عمل بحث بالوسوم لا يتم ظهور المريض عند البحث
+  > البحث برقم الهاتف يجب ان يكون متاح حتي لو بدون مفتاح الدولة او المنطقة
+  > البحث في قائمة الجنس يجب ان يكون ذكر او انثي فقط يبج ازالة اخري
+  > 3- ماليا حتي لو تم تسجيل الطبيب للمتابعة الاولي او الثانية او عدد غير محدد من لمتابعات لازم يتسجل بتحط
+  > بتحصيل مالي حتي لو كقيمة 0 جنية
+  > عمل شات بين الموظفين يمكنهم التواصل مع بعضهم لكن فتح الصلاحيات بيد المالك
+  > عملت اشعار  مرتجع لك مفيش مكان ظهر فيه او مش عارف فين بيظهر عشان نوافق عليه
+  > يجب ان يكون اول شيئ يظهر للطبيب هي قائمة الانتظار
+  > ويمكن جعل اعدادات العيادة التي تظهر للمالك تظهر بواسطة الضغط علي زر
+- **التنفيذ** دُمج الفرع `065-clinic-feedback` في `master` عبر `952a660c`. يشمل البحث، وقائمة المرتجعات، والانتظار وإعدادات المالك، وسجل المتابعة بفاتورة صفرية، ومحادثات الموظفين الخاصة.
+- **التحقق** نجح 5,552 اختبارًا في 327 مجموعة للخادم. ونجح 3,811 اختبارًا في 411 ملفًا للعميل، مع تخطٍّ مشروط واحد موجود مسبقًا لعارض PDF. نجح فحص الأنواع والتدقيق في الخادم والعميل، وبلغت حزمة العميل الأولية 234.2 KB ضمن حد 267 KB.
+- **المتصفح** نجحت الجولة على 1366 و390 بكسل بالعربية والإنجليزية قبل الدمج. راجع المخطط الاختبارات والكود. [التفاصيل](../../specs/065-clinic-feedback/quickstart.md).
+
 ### [x] 2026-11-21 — Queue 8 — Branch price-list inheritance and copy
 
 - **Owner request:** "run browser walk as last step and then merge to master" for queue 7 and 8. The owner had asked to discard the uploaded list and check the flow.
