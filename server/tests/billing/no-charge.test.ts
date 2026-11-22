@@ -6,7 +6,7 @@ import { startAudit, waitForAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { createAppointment, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
-interface Line { description: string; unit_price: string; procedure_id: string | null }
+interface Line { description: string; unit_price: string; line_kind: string; procedure_id: string | null }
 interface InvoiceBody { id: string; status: string; cancellation_reason: string | null; items: Line[] }
 interface VisitRow {
   encounter_id: string; encounter_number: string; state: string; reason: string | null; note: string | null; patient: { id: string };
@@ -66,6 +66,16 @@ describe('billing: no-charge visits (rule 27)', () => {
     return { id: started.id, patientId, procedureIds, done };
   };
 
+  // A visit completed before 065 already has its saved no-charge reason and no invoice.
+  const legacyFreeFollowUp = async () => {
+    const v = await visit({ category: 'follow_up', complete: false });
+    await prisma.encounter.update({ where: { id: v.id }, data: {
+      status: 'completed', end_time: new Date(), no_charge_reason: 'free_follow_up',
+      no_charge_at: new Date(), no_charge_by: ctx.otherDoctor.id,
+    } });
+    return v;
+  };
+
   const reopen = async (id: string) => expect((await post(ctx.ownerToken, `encounters/${id}/reopen`, { reason: 'Reopened for the test' })).status).toBe(200);
   const complete = async (id: string) => {
     const res = await post(ctx.otherDoctor.token, `encounters/${id}/complete`);
@@ -82,38 +92,34 @@ describe('billing: no-charge visits (rule 27)', () => {
   afterAll(disconnectDb);
 
   describe('completion with nothing to bill (R1-R2)', () => {
-    it('(1) a free follow-up without procedures gets no invoice, the reason free_follow_up and one audit entry with it', async () => {
+    it('(1) a completed free follow-up gets a zero consultation draft and no no-charge reason', async () => {
       const v = await visit({ category: 'follow_up' });
       const body = v.done?.body.data;
-      expect(body.invoice_id).toBeUndefined();
-      expect(body).toMatchObject({ status: 'completed', no_charge_reason: 'free_follow_up', billing_state: { state: 'no_charge', reason: 'free_follow_up' } });
-      expect(await prisma.invoice.count({ where: { encounter_id: v.id } })).toBe(0);
-      expect(await encounterRow(v.id)).toMatchObject({ no_charge_reason: 'free_follow_up', no_charge_note: null, no_charge_by: ctx.otherDoctor.id });
-
-      const entries = await reasonEntries(v.id);
-      expect(entries).toHaveLength(1);
-      expect(entries[0].user_id).toBe(ctx.otherDoctor.id);
-      expect((entries[0].changes as Record<string, { before: unknown; after: unknown }>).no_charge_reason).toEqual({ before: null, after: 'free_follow_up' });
-      // The completion is that same entry (status in_progress -> completed), not a second one.
-      expect((entries[0].changes as Record<string, unknown>).status).toEqual({ before: 'in_progress', after: 'completed' });
+      expect(body).toMatchObject({ status: 'completed', no_charge_reason: null, billing_state: { state: 'invoiced', invoice_status: 'draft' } });
+      expect(await prisma.invoice.count({ where: { encounter_id: v.id } })).toBe(1);
+      expect(await invoiceOf(body.invoice_id)).toMatchObject({ items: [{ line_kind: 'consultation', unit_price: '0.00' }] });
+      expect(await encounterRow(v.id)).toMatchObject({ no_charge_reason: null, no_charge_note: null, no_charge_by: null });
     });
 
-    it('(2) a follow-up with a 300 filling gets a draft with one 300 line and no reason', async () => {
+    it('(2) a follow-up with a 300 filling records both lines in one draft', async () => {
       const v = await visit({ category: 'follow_up', procedures: [{ name: 'Filling', unit_price: '300.00' }] });
       const id = v.done?.body.data.invoice_id as string;
       expect(id).toEqual(expect.any(String));
       expect(v.done?.body.data).toMatchObject({ no_charge_reason: null, billing_state: { state: 'invoiced', invoice_id: id, invoice_status: 'draft' } });
-      expect((await invoiceOf(id)).items.map((i) => [i.description, i.unit_price])).toEqual([['Filling', '300.00']]);
+      expect((await invoiceOf(id)).items.map((i) => [i.line_kind, i.unit_price])).toEqual([['consultation', '0.00'], ['procedure', '300.00']]);
       expect((await encounterRow(v.id)).no_charge_reason).toBeNull();
     });
 
     it('(2b) a priced line fully discounted is still billable: the draft records the waiver', async () => {
       const v = await visit({ category: 'follow_up', procedures: [{ name: 'Courtesy polish', unit_price: '80.00', discount: '80.00' }] });
       const id = v.done?.body.data.invoice_id as string;
-      expect((await invoiceOf(id)).items).toEqual([expect.objectContaining({ description: 'Courtesy polish', unit_price: '80.00' })]);
+      expect((await invoiceOf(id)).items).toEqual([
+        expect.objectContaining({ line_kind: 'consultation', unit_price: '0.00' }),
+        expect.objectContaining({ description: 'Courtesy polish', unit_price: '80.00' }),
+      ]);
     });
 
-    it('(3) a follow-up whose only procedure is already on a plan invoice gets no draft and the reason covered_by_plan', async () => {
+    it('(3) a no-fee new consultation whose only procedure is already on a plan invoice gets no draft and the reason covered_by_plan', async () => {
       const patient = await newPatient();
       const plan = await post(ctx.ownerToken, 'treatment-plans', { patient_id: patient.id, title: 'Crown plan' });
       const phase = await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/phases`, { name: 'Phase 1' });
@@ -123,7 +129,7 @@ describe('billing: no-charge visits (rule 27)', () => {
       const planInvoice = await post(ctx.accountant.token, `treatment-plans/${plan.body.data.id}/invoices`, { scope: 'plan' });
       expect(planInvoice.status).toBe(201);
 
-      const v = await visit({ category: 'follow_up', patientId: patient.id, procedures: [{ name: 'Crown seated', unit_price: '300.00', planned_procedure_id: item.body.data.id }] });
+      const v = await visit({ category: 'new_consultation', patientId: patient.id, procedures: [{ name: 'Crown seated', unit_price: '300.00', planned_procedure_id: item.body.data.id }] });
       expect(v.done?.body.data.invoice_id).toBeUndefined();
       expect(v.done?.body.data.billing_state).toEqual({ state: 'no_charge', reason: 'covered_by_plan' });
       expect(await prisma.invoice.count({ where: { encounter_id: v.id } })).toBe(0);
@@ -143,8 +149,8 @@ describe('billing: no-charge visits (rule 27)', () => {
   });
 
   describe('re-completion recomputes (R5)', () => {
-    it('(5) a no-charge visit reopened, given a procedure and completed again gets its draft; the reason is cleared (audited)', async () => {
-      const v = await visit({ category: 'follow_up' });
+    it('(5) a historical no-charge visit reopened, given a procedure and completed again gets its draft; the reason is cleared (audited)', async () => {
+      const v = await legacyFreeFollowUp();
       expect((await encounterRow(v.id)).no_charge_reason).toBe('free_follow_up');
       await reopen(v.id);
       expect((await post(ctx.otherDoctor.token, `encounters/${v.id}/procedures`, { name: 'Late filling', unit_price: '120.00' })).status).toBe(201);
@@ -157,27 +163,19 @@ describe('billing: no-charge visits (rule 27)', () => {
 
       const entries = await reasonEntries(v.id);
       expect(entries.map((e) => (e.changes as Record<string, { before: unknown; after: unknown }>).no_charge_reason)).toEqual([
-        { before: null, after: 'free_follow_up' },
         { before: 'free_follow_up', after: null },
       ]);
     });
 
-    it('(6) a draft holding only the visit procedure is cancelled (nothing_to_bill) once that procedure is cancelled and the visit completed again', async () => {
+    it('(6) cancellation of the only procedure keeps a free follow-up draft and cancels a no-fee consultation draft', async () => {
       const followUp = await visit({ category: 'follow_up', procedures: [{ name: 'Filling', unit_price: '300.00' }] });
       const draftId = followUp.done?.body.data.invoice_id as string;
       await reopen(followUp.id);
       expect((await put(ctx.otherDoctor.token, `procedures/${followUp.procedureIds[0]}`, { status: 'cancelled' })).status).toBe(200);
       const again = await complete(followUp.id);
-      expect(again.body.data.invoice_id).toBeUndefined();
-      expect(again.body.data.billing_state).toEqual({ state: 'no_charge', reason: 'free_follow_up' });
-      expect(await invoiceOf(draftId)).toMatchObject({ status: 'cancelled', cancellation_reason: 'invoice.nothing_to_bill' });
-      // No number was taken by the cancelled draft.
-      expect((await prisma.invoice.findUniqueOrThrow({ where: { id: draftId } })).invoice_number).toBeNull();
-      const cancelEntry = await waitForAudit({ entity_type: 'invoice', entity_id: draftId, action: 'update' });
-      expect(cancelEntry.changes).toMatchObject({ status: { before: 'draft', after: 'cancelled' }, cancellation_reason: { after: 'invoice.nothing_to_bill' } });
-      expect(await prisma.auditLog.count({ where: { entity_type: 'invoice', entity_id: draftId, action: 'update' } })).toBe(1);
+      expect(again.body.data.invoice_id).toBe(draftId);
+      expect(await invoiceOf(draftId)).toMatchObject({ status: 'draft', items: [{ line_kind: 'consultation', unit_price: '0.00' }] });
 
-      // A new consultation in the same situation is left *Not invoiced* (no reason).
       const consult = await visit({ category: 'new_consultation', procedures: [{ name: 'Filling', unit_price: '300.00' }] });
       const consultDraft = consult.done?.body.data.invoice_id as string;
       await reopen(consult.id);
@@ -186,6 +184,10 @@ describe('billing: no-charge visits (rule 27)', () => {
       expect(consultAgain.body.data.billing_state).toEqual({ state: 'not_invoiced', reason: null });
       expect((await invoiceOf(consultDraft)).status).toBe('cancelled');
       expect((await visits(ctx.accountant.token)).map((r) => r.encounter_id)).toContain(consult.id);
+      expect((await prisma.invoice.findUniqueOrThrow({ where: { id: consultDraft } })).invoice_number).toBeNull();
+      const cancelEntry = await waitForAudit({ entity_type: 'invoice', entity_id: consultDraft, action: 'update' });
+      expect(cancelEntry.changes).toMatchObject({ status: { before: 'draft', after: 'cancelled' }, cancellation_reason: { after: 'invoice.nothing_to_bill' } });
+      expect(await prisma.auditLog.count({ where: { entity_type: 'invoice', entity_id: consultDraft, action: 'update' } })).toBe(1);
     });
 
     it('a draft with a line added by hand is refreshed and kept, never cancelled', async () => {
@@ -198,7 +200,11 @@ describe('billing: no-charge visits (rule 27)', () => {
       expect(again.body.data.invoice_id).toBe(draftId);
       const draft = await invoiceOf(draftId);
       expect(draft.status).toBe('draft');
-      expect(draft.items.map((i) => i.description)).toEqual(['Night guard']);
+      expect(draft.items).toHaveLength(2);
+      expect(draft.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ description: 'Night guard', unit_price: '150.00' }),
+        expect.objectContaining({ line_kind: 'consultation', unit_price: '0.00' }),
+      ]));
     });
 
     it('an issued invoice is left alone on re-completion', async () => {
@@ -215,7 +221,7 @@ describe('billing: no-charge visits (rule 27)', () => {
 
   describe('charging anyway and waiving (R6-R7)', () => {
     it('(7) Create invoice charges a no-charge visit (the receptionist); cancelling that invoice brings the visit back to no charge', async () => {
-      const v = await visit({ category: 'follow_up' });
+      const v = await legacyFreeFollowUp();
       const created = await post(ctx.receptionist.token, `encounters/${v.id}/invoice`);
       expect(created.status).toBe(201);
       expect(created.body.data).toMatchObject({ status: 'draft', items: [] });
@@ -272,11 +278,12 @@ describe('billing: no-charge visits (rule 27)', () => {
     });
 
     it('(9) a follow-up fee set later never changes a past free follow-up', async () => {
-      const v = await visit({ category: 'follow_up' });
+      const v = await legacyFreeFollowUp();
       await prisma.organization.update({ where: { id: ctx.organizationId }, data: { default_follow_up_fee: 50 } });
       try {
         expect((await encounterRow(v.id)).no_charge_reason).toBe('free_follow_up');
         expect((await visits(ctx.accountant.token, 'state=no_charge&reason=free_follow_up')).map((r) => r.encounter_id)).toContain(v.id);
+        expect(await prisma.invoice.count({ where: { encounter_id: v.id } })).toBe(0);
         // A follow-up completed now has the fee to bill.
         const charged = await visit({ category: 'follow_up' });
         expect(charged.done?.body.data.invoice_id).toEqual(expect.any(String));
@@ -340,8 +347,7 @@ describe('billing: no-charge visits (rule 27)', () => {
       const free = await newPatient();
       const appt = await createAppointment(ctx, { status: 'checked_in', patientId: free.id, providerId: ctx.otherDoctor.id, startTime: '13:00' });
       const v = await visit({ category: 'follow_up', appointmentId: appt.id });
-      expect(v.done?.body.data.invoice_id).toBeUndefined();
-      expect(await cardOf(ctx.receptionist.token, appt.id)).toMatchObject({ invoice: null, billing_state: { state: 'no_charge', reason: 'free_follow_up' } });
+      expect(await cardOf(ctx.receptionist.token, appt.id)).toMatchObject({ billing_state: { state: 'invoiced', invoice_id: v.done?.body.data.invoice_id, invoice_status: 'draft' } });
 
       const charged = await newPatient();
       const apptCharged = await createAppointment(ctx, { status: 'checked_in', patientId: charged.id, providerId: ctx.otherDoctor.id, startTime: '13:30' });
@@ -357,7 +363,7 @@ describe('billing: no-charge visits (rule 27)', () => {
       await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/accept`, { acknowledgment_method: 'verbal' });
       const planInvoice = await post(ctx.accountant.token, `treatment-plans/${plan.body.data.id}/invoices`, { scope: 'plan' });
       const apptCovered = await createAppointment(ctx, { status: 'checked_in', patientId: covered.id, providerId: ctx.otherDoctor.id, startTime: '14:00' });
-      await visit({ appointmentId: apptCovered.id, procedures: [{ name: 'Crown seated', unit_price: '300.00', planned_procedure_id: item.body.data.id }] });
+      await visit({ category: 'new_consultation', appointmentId: apptCovered.id, procedures: [{ name: 'Crown seated', unit_price: '300.00', planned_procedure_id: item.body.data.id }] });
       expect((await cardOf(ctx.ownerToken, apptCovered.id))?.billing_state).toEqual({ state: 'no_charge', reason: 'covered_by_plan', plan_invoice_id: planInvoice.body.data.id });
     });
 

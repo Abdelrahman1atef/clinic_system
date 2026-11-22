@@ -40,6 +40,7 @@ export const NAV_SECTIONS: NavSection[] = [
       // 023 US3 (contracts/ui.md *Navigation*): the branch's message log — Messages Read at full scope (Owner, Admin,
       // Receptionist); a doctor's summary scope reads only their own patients' history in the patient hub.
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
+      { to: '/staff-chat', labelKey: 'staffChat.title', icon: MessagesSquare, permissions: ['staff_chat:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
       { to: '/admin/clinical-catalog', labelKey: 'nav.clinical_catalog', icon: BookMarked, permissions: ['clinical_catalog:read'] },
     ],
@@ -84,6 +85,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/users', labelKey: 'common.users_management', icon: UserCog, permissions: ['users:read'] },
       { to: '/admin/roles', labelKey: 'common.roles_management', icon: ShieldCheck, permissions: ['roles:read'] },
       { to: '/admin/org', labelKey: 'common.settings', icon: Settings, permissions: ['organization:read'] },
+      { to: '/admin/staff-chat', labelKey: 'staffChat.settings', icon: MessagesSquare, permissions: ['staff_chat:manage'] },
       { to: '/admin/branch', labelKey: 'common.branch_settings', icon: Building2, permissions: ['branches:write'] },
       // 021 US19 (MVP v1.16 §20): the list is maintained by Owner, Admin and Accountant; everyone else only picks from it.
       { to: '/admin/insurance-companies', labelKey: 'nav.insurance_companies', icon: Umbrella, permissions: ['insurance_companies:write'] },

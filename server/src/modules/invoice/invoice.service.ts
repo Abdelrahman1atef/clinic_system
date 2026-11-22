@@ -186,6 +186,8 @@ const headerOf = (s: Snapshot, discount: { type: 'fixed' | 'percentage' | null; 
 /** What a visit's own lines come to: the lines, and how many of its completed procedures were left out as billed elsewhere. */
 interface VisitLines {
   lines: NewLine[];
+  /** 065: an eligible free follow-up gets a documentation line with no charge. */
+  recordsFreeFollowUp: boolean;
   /** Completed procedures of the visit. */
   completed: number;
   /** Of those, the ones already on another live invoice (directly or through a plan invoice). */
@@ -199,7 +201,7 @@ interface VisitLines {
 }
 
 /**
- * Rule 14: the consultation line (none when the fee is 0 or — 049 — not set) and the visit's completed procedures not yet on
+ * Rule 14: the consultation line (065 also records a confirmed free follow-up) and the visit's completed procedures not yet on
  * another invoice — directly, or through a plan invoice of their planned item or of any item it was amended from. Runs inside the
  * caller's transaction (`tx`), after `repo.lockPatientBilling`, so what it reads as billed cannot change before the lines are written.
  * `except`: the invoice(s) whose own lines do not count as billed elsewhere (the draft being rebuilt; 052 — a visit's own invoices
@@ -218,7 +220,11 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
     repo.hasConsultationOnOther(enc.id, exceptIds, tx),
   ]);
   const checkIn = live ? { id: live.id, status: live.status } : null;
-  if (fee !== null && fee > 0 && !checkIn && !consultationElsewhere) {
+  // 065: document only on the first live invoice; an older issued invoice may have only procedure lines.
+  // A saved no-charge decision also stays in effect until there is newly billable work.
+  const recordsFreeFollowUp = fee === 0 && enc.visit_category === 'follow_up' &&
+    enc.no_charge_reason === null && !checkIn && !consultationElsewhere && !supplementary;
+  if (fee !== null && (fee > 0 || recordsFreeFollowUp) && !checkIn && !consultationElsewhere) {
     lines.push({
       service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'consultation', description: CONSULTATION_DESCRIPTION[enc.visit_category],
       quantity: 1, unit_price: fromUnits(fee), discount: zero(), tooth_number: null, vat_exempt: false,
@@ -243,7 +249,7 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
       quantity: p.quantity, unit_price: money(p.unit_price.toString()), discount: money(p.discount.toString()), tooth_number: p.tooth_number, vat_exempt: p.service?.vat_exempt ?? false,
     });
   }
-  return { lines, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !consultationElsewhere, supplementary };
+  return { lines, recordsFreeFollowUp, completed: enc.procedures.length, billedElsewhere, checkIn, feeUnset: fee === null && !checkIn && !consultationElsewhere, supplementary };
 };
 
 /**
@@ -251,7 +257,8 @@ const encounterLines = async (enc: repo.BillingEncounter, settings: BillingSetti
  * the consultation fee, or a completed procedure not billed elsewhere. A priced line fully discounted still counts (the invoice
  * records the waiver).
  */
-const isBillable = (lines: Pick<NewLine, 'unit_price' | 'quantity'>[]) => lines.some((l) => toUnits(l.unit_price) * l.quantity > 0);
+const hasInvoiceLines = (built: VisitLines) =>
+  built.recordsFreeFollowUp || built.lines.some((line) => toUnits(line.unit_price) * line.quantity > 0);
 
 /**
  * Rule 27 (R2): the system reason of a visit with nothing to bill — `covered_by_plan` when it had completed procedures and every one
@@ -425,7 +432,7 @@ const createForEncounter = async (
     const made = await repo.transaction(async (tx) => {
       await repo.lockPatientBilling(tx, enc.patient_id);
       const built = await encounterLines(enc, settings, undefined, tx);
-      if (onlyBillable && !isBillable(built.lines)) return null;
+      if (onlyBillable && !hasInvoiceLines(built)) return null;
       return { invoice: await writeDraft(tx, base, snapshot, built.lines), supplementary: built.supplementary };
     });
     if (!made) return null;
@@ -448,7 +455,7 @@ const createForEncounter = async (
  */
 export const invoiceForEncounter = async (encounterId: string, actor: Actor, meta: RequestMeta) => {
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
-  if (!enc) throw notFound('errors.encounter_not_found');
+  if (!enc || !worksIn(enc.branch_id)) throw notFound('errors.encounter_not_found');
   if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
   const invoices = await repo.findVisitInvoices(enc.id);
   const draft = invoices.find((i) => i.status === 'draft');
@@ -736,7 +743,7 @@ const fieldsOf = (r: NoChargeFields): NoChargeFields => ({ no_charge_reason: r.n
  */
 const targetReason = (enc: repo.BillingEncounter, built: VisitLines): NoChargeReason | null => {
   // 037 (rule 29): a visit paid at check-in is invoiced (by that invoice), never *No charge*.
-  if (isBillable(built.lines) || built.checkIn) return null;
+  if (hasInvoiceLines(built) || built.checkIn) return null;
   return enc.no_charge_reason === 'waived' ? 'waived' : systemReasonOf(enc, built);
 };
 
@@ -793,7 +800,7 @@ const draftOrReason = async (enc: repo.BillingEncounter, actor: Actor): Promise<
       const built = await encounterLines(enc, settings, undefined, tx);
       const fields = await applyReason(tx, enc, targetReason(enc, built), actor);
       // R1-R2 (owner decision 2026-10-08): nothing to bill → no draft (no empty invoice waits to be issued or cancelled).
-      const invoice = isBillable(built.lines) ? await writeDraft(tx, base, snapshot, built.lines) : null;
+      const invoice = hasInvoiceLines(built) ? await writeDraft(tx, base, snapshot, built.lines) : null;
       const none: repo.VisitInvoice[] = [];
       return { appeared: none, invoice, fields, checkIn: built.checkIn };
     });
@@ -830,7 +837,7 @@ const redoDraft = async (enc: repo.BillingEncounter, draft: { id: string; branch
     const others = (await repo.findVisitInvoices(enc.id, tx)).filter((i) => i.id !== draft.id);
     const ownBuilt = others.length > 0 ? await encounterLines(enc, settings, [draft.id, ...others.map((i) => i.id)], tx) : built;
     const fields = await applyReason(tx, enc, targetReason(enc, ownBuilt), actor);
-    if (!isBillable(built.lines) && items.every(isVisitOwnLine)) {
+    if (!hasInvoiceLines(built) && items.every(isVisitOwnLine)) {
       await repo.updateInvoice(tx, draft.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: NOTHING_TO_BILL_REASON });
       return { cancelled: true, live: false, fields, checkIn: built.checkIn, others };
     }
@@ -879,7 +886,7 @@ const supplementOnCompletion = async (enc: repo.BillingEncounter, invoices: repo
       const fields = await applyReason(tx, enc, targetReason(enc, await encounterLines(enc, settings, invoices.map((i) => i.id), tx)), actor);
       if (!snapshot) return { invoice: null, fields };
       const built = await encounterLines(enc, settings, undefined, tx);
-      return { invoice: isBillable(built.lines) ? await writeDraft(tx, base, snapshot, built.lines) : null, fields };
+      return { invoice: hasInvoiceLines(built) ? await writeDraft(tx, base, snapshot, built.lines) : null, fields };
     });
     if (outcome.invoice) await recordCreate(outcome.invoice, actor, NO_META, { supplementary: { before: null, after: true } });
     return completionOf(outcome.fields, outcome.invoice ?? shownInvoice(invoices));
@@ -1698,7 +1705,7 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
       if (draft) {
         const items = await repo.findItems(tx, draft.id);
         const built = await encounterLines(enc, settings, draft.id, tx);
-        if (!isBillable(built.lines) && items.every(isVisitOwnLine)) {
+        if (!hasInvoiceLines(built) && items.every(isVisitOwnLine)) {
           await repo.updateInvoice(tx, draft.id, { status: 'cancelled', cancelled_at: new Date(), cancelled_by: actor.id, cancellation_reason: NOTHING_TO_BILL_REASON });
           return { kind: 'cancelled', id: draft.id, branch_id: draft.branch_id };
         }
@@ -1709,7 +1716,7 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
         return { kind: 'rebuilt', id: draft.id, branch_id: draft.branch_id, before: { row, items } };
       }
       const built = await encounterLines(enc, settings, undefined, tx);
-      if (isBillable(built.lines)) return { kind: 'created', invoice: await writeDraft(tx, base, snapshot, built.lines), supplementary: built.supplementary };
+      if (hasInvoiceLines(built)) return { kind: 'created', invoice: await writeDraft(tx, base, snapshot, built.lines), supplementary: built.supplementary };
       const newest = invoices[0];
       if (newest) return { kind: 'unchanged', id: newest.id, branch_id: newest.branch_id, bill_as: newest.bill_as };
       // 049 (MVP v1.47 §5 SR4): a consultation whose fee was never chosen is undecided — the link to it, not "nothing to bill".

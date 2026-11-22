@@ -68,7 +68,10 @@ describe('billing: the discount grant and the maximum discount (rule 30)', () =>
       expect((await send('post', ctx.doctor.token, `encounters/${visit.id}/procedures`, { name: 'Polish', unit_price: '80.00', discount: '20.00' })).status).toBe(201);
       const done = await send('post', ctx.doctor.token, `encounters/${visit.id}/complete`);
       const invoice = await send('get', ctx.receptionist.token, `invoices/${done.body.data.invoice_id}`);
-      expect(invoice.body.data.items).toEqual([expect.objectContaining({ description: 'Polish', discount: '20.00' })]);
+      expect(invoice.body.data.items).toEqual([
+        expect.objectContaining({ line_kind: 'consultation', unit_price: '0.00', discount: '0.00' }),
+        expect.objectContaining({ description: 'Polish', discount: '20.00' }),
+      ]);
     });
   });
 

@@ -118,31 +118,36 @@ export const unreadCount = (organization_id: string, user_id: string): Promise<n
   remember(countKey(organization_id, user_id), COUNT_TTL_SECONDS, () => notificationRepository.countUnread(user_id));
 
 /** Clears the cached counts of these users (never throws — a cache failure only delays the count by a minute). */
-const invalidateCounts = async (organization_id: string, user_ids: readonly string[]) => {
+export const invalidateCounts = async (organization_id: string, user_ids: readonly string[]) => {
   await Promise.all([...new Set(user_ids)].map((id) => invalidatePrefix(countKey(organization_id, id))));
 };
 
 // ---- creating (system) ------------------------------------------------------------------------------------------
 
+const notificationRows = (userIds: readonly string[], input: NotificationInput): Prisma.NotificationCreateManyInput[] =>
+  userIds.map((user_id) => ({
+    organization_id: input.organization_id,
+    user_id,
+    type: input.type,
+    title_key: input.title_key,
+    body_key: input.body_key,
+    params: input.params as unknown as Prisma.InputJsonValue,
+    action_url: input.action_url,
+    event_key: input.event_key ?? null,
+  }));
+
+/** The caller already verified the recipient is active and holds their row lock in this transaction. */
+export const createForLockedUser = (tx: Prisma.TransactionClient, userId: string, input: NotificationInput) =>
+  notificationRepository.createMany(notificationRows([userId], input), tx);
+
 /**
- * Creates the same notification for each of these users that is an active member of the organisation; a user who has
- * one with the same `event_key` already gets none (rule 23 (c)). Returns how many were created; their counts are cleared.
+ * Creates the same notification for each active member specified; a user with the same `event_key` already gets none.
+ * Returns how many were created and clears their cached counts (rule 23 (c)).
  */
 export const createForUsers = async (user_ids: readonly string[], input: NotificationInput): Promise<number> => {
   const recipients = await notificationRepository.findActiveUserIds(input.organization_id, [...new Set(user_ids)]);
   if (recipients.length === 0) return 0;
-  const created = await notificationRepository.createMany(
-    recipients.map((user_id) => ({
-      organization_id: input.organization_id,
-      user_id,
-      type: input.type,
-      title_key: input.title_key,
-      body_key: input.body_key,
-      params: input.params as unknown as Prisma.InputJsonValue,
-      action_url: input.action_url,
-      event_key: input.event_key ?? null,
-    }))
-  );
+  const created = await notificationRepository.createMany(notificationRows(recipients, input));
   if (created > 0) await invalidateCounts(input.organization_id, recipients);
   return created;
 };

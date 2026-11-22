@@ -66,6 +66,35 @@ describe('the patient list filters by tag without regard to case (tester note 20
     expect(await search({ tags: ['VIP'], gender: 'male' })).toEqual([]);
   });
 
+  it('matches partial bilingual tags in quick and advanced search (065)', async () => {
+    const bilingual = await register(['Orthodontics / تقويم الأسنان'], 'Bilingual');
+    expect(await search({ q: 'Orthodomatch-not-found' })).toEqual([]);
+    expect(await search({ q: 'orthodon' })).toEqual(['Bilingual']);
+    expect(await search({ q: 'تقويم', tags: ['VIP'] })).toEqual([]);
+    expect(await search({ q: 'تقويم' })).toEqual(['Bilingual']);
+    const quick = await request(app).get('/api/v1/patients/search').query({ q: 'تقويم' }).set(bearer(token));
+    expect(quick.status).toBe(200);
+    expect(quick.body.data).toEqual([expect.objectContaining({ id: bilingual.id })]);
+  });
+
+  it('finds an Arabic-digit local number across branch countries in both searches (065)', async () => {
+    const egypt = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'Egypt', code: 'EGY', country: 'EG' } });
+    const patient = await prisma.patient.create({ data: {
+      branch_id: egypt.id, patient_number: 'T-EG', first_name: 'Egyptian', last_name: 'Patient',
+      phone: '+201012345678', phone_normalized: '+201012345678',
+    } });
+    const q = '٠١٠-١٢٣٤٥٦٧٨';
+    expect(await search({ q })).toEqual(['Egyptian']);
+    const quick = await request(app).get('/api/v1/patients/search').query({ q }).set(bearer(token));
+    expect(quick.status).toBe(200);
+    expect(quick.body.data).toEqual([expect.objectContaining({ id: patient.id })]);
+
+    await prisma.branch.update({ where: { id: egypt.id }, data: { country: 'eg' } });
+    expect(await search({ q })).toEqual(['Egyptian']);
+    const lowerCaseCountry = await request(app).get('/api/v1/patients/search').query({ q }).set(bearer(token));
+    expect(lowerCaseCountry.body.data).toEqual([expect.objectContaining({ id: patient.id })]);
+  });
+
   it('keeps the tags as typed', async () => {
     const res = await request(app).post('/api/v1/patients/search').set(bearer(token)).send({ tags: ['vip'], take: 100 });
     const items = res.body.data.items as Record<string, unknown>[];

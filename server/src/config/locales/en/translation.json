@@ -1367,7 +1367,15 @@
     "link_taken": "Another procedure is already recorded for that request",
     "link_quantity": "Work recorded for an additional cost is one unit - quantity must be 1"
   },
+  "staff_chat": {
+    "self_conversation": "Choose another staff member.",
+    "retry_conflict": "This message was already sent with different text."
+  },
   "notification": {
+    "staff_chat": {
+      "title": "New staff message",
+      "body": "Open the conversation to read your message."
+    },
     "bill_sent": {
       "title": "New bill to collect",
       "body": "Dr {{user}} sent {{patient}}'s bill — {{amount}} {{currency}}"

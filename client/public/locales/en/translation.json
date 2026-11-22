@@ -95,6 +95,7 @@
     "this_screen": "This screen"
   },
   "dashboard": {
+    "clinic_settings": "Clinic settings",
     "welcome": {
       "quick_links": "Your pages",
       "nothing": "Your role does not open any page yet — ask your administrator for access."
@@ -884,7 +885,32 @@
     },
     "campaign_chip": "Campaign: {{name}}"
   },
+  "staffChat": {
+    "title": "Staff chat",
+    "settings": "Staff chat settings",
+    "error": "Could not load staff chat. Try again.",
+    "retry": "Try again",
+    "clinicOn": "Staff chat is enabled for this clinic.",
+    "clinicOff": "Staff chat is disabled for this clinic.",
+    "enableClinic": "Enable chat",
+    "disableClinic": "Disable chat",
+    "memberAccess": "Staff access",
+    "grant": "Grant access",
+    "revoke": "Revoke access",
+    "grantNamed": "Grant chat access to {{name}}",
+    "revokeNamed": "Revoke chat access for {{name}}",
+    "messages": "Messages",
+    "earlier": "Show earlier messages",
+    "message": "Message",
+    "send": "Send",
+    "unavailable": "This conversation is unavailable.",
+    "contacts": "Colleagues",
+    "noContacts": "No colleagues have chat access.",
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread"
+  },
   "resources": {
+    "staff_chat": "Staff chat",
     "organization": "Organization",
     "einvoicing": "E-invoicing",
     "branches": "Branches",
@@ -959,6 +985,16 @@
     "confirm": "Confirm document wording"
   },
   "audit": {
+    "staff_chat": {
+      "Enabled staff chat": "Enabled staff chat",
+      "Disabled staff chat": "Disabled staff chat",
+      "Granted staff chat access": "Granted staff chat access",
+      "Revoked staff chat access": "Revoked staff chat access",
+      "Opened a staff conversation": "Opened a staff conversation",
+      "Read staff conversation messages": "Read staff conversation messages",
+      "Sent a staff message": "Sent a staff message",
+      "Marked staff conversation messages as read": "Marked staff conversation messages as read"
+    },
     "export_csv": "Download CSV",
     "export_xlsx": "Download Excel",
     "title": "Audit log",
@@ -989,6 +1025,7 @@
       "print": "Printed"
     },
     "entities": {
+      "staff_chat": "Staff chat",
       "support_session": "Support session",
       "support_access": "Support access",
       "organization": "Organization",
@@ -4718,6 +4755,7 @@
     "manual_invoice_hint": "A visit's invoice is prepared when the doctor completes the visit and counts in that doctor's income. Use Create invoice only for charges outside a visit — it is linked to no visit and no doctor."
   },
   "invoice": {
+    "zero_follow_up": "Free follow-up · no payment due",
     "title": "Invoices",
     "draft": "Draft",
     "status": {
@@ -4906,6 +4944,8 @@
     "insurer_amount": "Insurer share"
   },
   "procedureReturns": {
+    "retry": "Retry",
+    "pending_count": "{{count}} pending",
     "title": "Return requests",
     "subtitle": "Services taken back after their invoice was issued - approve to issue the credit note",
     "empty": "No return requests here",

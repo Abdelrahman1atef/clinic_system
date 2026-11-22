@@ -73,6 +73,8 @@ const MyIncome = lazy(() => import('./pages/MyIncome'));
 const MyCollections = lazy(() => import('./pages/MyCollections'));
 const AdditionalCostApprovals = lazy(() => import('./pages/AdditionalCostApprovals'));
 const ProcedureReturns = lazy(() => import('./pages/ProcedureReturns'));
+const StaffChat = lazy(() => import('./pages/StaffChat'));
+const AdminStaffChat = lazy(() => import('./pages/AdminStaffChat'));
 // 025 (MVP v1.20 §15): the reports — Reports Read (Owner, Admin, Doctor own practice, Accountant money only).
 const Reports = lazy(() => import('./pages/Reports'));
 // 024 US1–US3: patient segments (Segmentation Read — Owner, Admin) — the list and the builder (new or saved).
@@ -199,6 +201,8 @@ export function AppRoutes() {
         <Route path="treatment-plans/:id" element={<RequirePermission permission="treatment_plans:read"><LazyPage><TreatmentPlan /></LazyPage></RequirePermission>} />
         <Route path="admin/users" element={<RequirePermission permission="users:read"><LazyPage><AdminUsers /></LazyPage></RequirePermission>} />
         <Route path="admin/roles" element={<RequirePermission permission="roles:read"><LazyPage><AdminRoles /></LazyPage></RequirePermission>} />
+        <Route path="admin/staff-chat" element={<RequirePermission permission="staff_chat:manage"><LazyPage><AdminStaffChat /></LazyPage></RequirePermission>} />
+        <Route path="staff-chat" element={<RequirePermission permission="staff_chat:read"><LazyPage><StaffChat /></LazyPage></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><LazyPage><AdminOrg /></LazyPage></RequirePermission>} />
         <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><LazyPage><AdminClinicalCatalog /></LazyPage></RequirePermission>} />
         <Route path="admin/text-suggestions" element={<RequirePermission permission="text_suggestions:write"><LazyPage><AdminTextSuggestions /></LazyPage></RequirePermission>} />

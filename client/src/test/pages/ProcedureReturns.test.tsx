@@ -49,7 +49,7 @@ const rowOf = (name: string) => within(screen.getByRole('row', { name: new RegEx
 describe('<ProcedureReturns>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
-    vi.mocked(returnsApi.queue).mockReset().mockResolvedValue([FILLING, SCALING]);
+    vi.mocked(returnsApi.queue).mockReset().mockResolvedValue({ items: [SCALING, FILLING], total: 2 });
     vi.mocked(returnsApi.approve).mockReset().mockResolvedValue({ request: { ...FILLING, status: 'approved' }, credit_note: { credit_number: 'CN-2026-00003' } });
     vi.mocked(returnsApi.decline).mockReset().mockResolvedValue({ ...FILLING, status: 'declined' });
     vi.mocked(invoicesApi.get).mockReset().mockResolvedValue({
@@ -61,7 +61,8 @@ describe('<ProcedureReturns>', () => {
     renderQueue();
     const rows = await screen.findAllByTestId('return-request');
     expect(rows).toHaveLength(2);
-    expect(returnsApi.queue).toHaveBeenCalledWith({ status: 'requested', take: 200 });
+    expect(screen.getByText('2 pending')).toBeInTheDocument();
+    expect(returnsApi.queue).toHaveBeenCalledWith({ status: 'requested', skip: 0, take: 50 });
     // Scaling was asked a day earlier than Filling.
     expect(within(rows[0]).getByText('Omar Hassan')).toBeInTheDocument();
     expect(within(rows[0]).getByText('P-00002')).toBeInTheDocument();
@@ -74,6 +75,19 @@ describe('<ProcedureReturns>', () => {
     expect(within(rows[1]).getByText('Whole line')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Wrong tooth')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Rana Reception')).toBeInTheDocument();
+  });
+
+  it('opens later pages of the queue while keeping the full pending count', async () => {
+    vi.mocked(returnsApi.queue)
+      .mockResolvedValueOnce({ items: [SCALING], total: 51 })
+      .mockResolvedValueOnce({ items: [FILLING], total: 51 });
+    renderQueue();
+    await screen.findByText('51 pending');
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Wrong tooth')).toBeInTheDocument();
+    expect(screen.queryByText('Only half was done')).not.toBeInTheDocument();
+    expect(screen.getByText('51 pending')).toBeInTheDocument();
+    expect(returnsApi.queue).toHaveBeenLastCalledWith({ status: 'requested', skip: 50, take: 50 });
   });
 
   it('shows the patient\'s Arabic name in Arabic', async () => {
@@ -158,19 +172,20 @@ describe('<ProcedureReturns>', () => {
 
   it('filters by status; a decided request shows its outcome, credit note and reason and has no actions', async () => {
     const user = userEvent.setup();
-    vi.mocked(returnsApi.queue).mockImplementation(async (params) =>
-      params?.status === 'declined'
+    vi.mocked(returnsApi.queue).mockImplementation(async (params) => {
+      const items = params?.status === 'declined'
         ? [request({ id: 'r3', status: 'declined', decision_reason: 'Work was done as agreed' })]
         : params?.status === 'approved'
           ? [request({ id: 'r4', status: 'approved', credit_note: { id: 'cn1', credit_number: 'CN-2026-00001' } })]
-          : [FILLING, SCALING]
-    );
+          : [FILLING, SCALING];
+      return { items, total: items.length };
+    });
     renderQueue();
     await screen.findAllByTestId('return-request');
     expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('requested');
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'approved');
-    await waitFor(() => expect(returnsApi.queue).toHaveBeenLastCalledWith({ status: 'approved', take: 200 }));
+    await waitFor(() => expect(returnsApi.queue).toHaveBeenLastCalledWith({ status: 'approved', skip: 0, take: 50 }));
     const approved = within(await screen.findByTestId('return-request'));
     expect(approved.getByText('Approved')).toBeInTheDocument();
     expect(approved.getByText('CN-2026-00001')).toBeInTheDocument();
@@ -182,7 +197,7 @@ describe('<ProcedureReturns>', () => {
   });
 
   it('says so when nothing waits', async () => {
-    vi.mocked(returnsApi.queue).mockResolvedValue([]);
+    vi.mocked(returnsApi.queue).mockResolvedValue({ items: [], total: 0 });
     renderQueue();
     expect(await screen.findByText('No return requests here')).toBeInTheDocument();
   });
@@ -192,6 +207,9 @@ describe('<ProcedureReturns>', () => {
     renderQueue();
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument();
     expect(screen.queryByText('No return requests here')).toBeNull();
+    vi.mocked(returnsApi.queue).mockResolvedValue({ items: [FILLING], total: 1 });
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
   });
 
   it('is behind Invoices Update: without it the route goes to the dashboard', async () => {

@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../../context/AuthContext';
 import { ToastProvider } from '../../components/ui';
 import AppShell from '../../layout/AppShell';
-import { NAV_SECTIONS } from '../../layout/navigation';
 import { adminUser, doctorUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import * as authApi from '../../api/auth';
@@ -68,16 +67,24 @@ describe('<AppShell>', () => {
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));
   });
 
-  it('renders every configured nav item under its section label and highlights the current route', async () => {
+  it('groups the Owner’s administration links under Clinic settings and highlights the current route', async () => {
     await renderShell('/patients');
-    for (const section of NAV_SECTIONS) {
-      expect(screen.getByText(section.labelKey === 'nav.main' ? 'Main' : 'Administration')).toBeInTheDocument();
-    }
+    expect(screen.getByText('Main')).toBeInTheDocument();
+    expect(screen.queryByText('Administration')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
     const active = screen.getByRole('link', { name: /Patients/ });
     expect(active).toHaveAttribute('aria-current', 'page');
     expect(active.className).toContain('inset-bar-start');
     expect(screen.getByRole('link', { name: /Dashboard/ })).not.toHaveAttribute('aria-current');
     expect(screen.getByText('patients page')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clinic settings' }));
+    expect(await screen.findByText('dash')).toBeInTheDocument();
+  });
+
+  it('keeps the Administration links in the sidebar for an Admin with access', async () => {
+    await renderShell('/patients', { ...adminUser, roles: ['admin'] });
+    expect(screen.getByText('Administration')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
   });
 
   it('shows the signed-in user and role in the user menu and offers logout (revoking the session on the API)', async () => {

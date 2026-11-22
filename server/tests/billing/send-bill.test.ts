@@ -147,15 +147,23 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       expect(sent.invoice.items.map((i) => i.line_kind)).toEqual(['procedure']);
     });
 
-    it.each([
-      ['free_follow_up', { category: 'follow_up' as const }],
-      ['no_fee', { category: 'new_consultation' as const, other: true }],
-    ])('nothing billable → 409 naming the reason %s; nothing is stored', async (reason, o) => {
-      const v = await openVisit({ provider: 'other' in o ? ctx.otherDoctor : ctx.doctor, category: o.category });
-      const res = await send('other' in o ? ctx.otherDoctor.token : ctx.doctor.token, v.id, 'coverage');
+    it('a free follow-up sends a zero consultation draft while the visit stays open', async () => {
+      const v = await openVisit({ category: 'follow_up' });
+      const res = await send(ctx.doctor.token, v.id, 'coverage');
+      expect(res.status).toBe(201);
+      expect(res.body.data.invoice).toMatchObject({ status: 'draft', total: '0.00' });
+      expect(await prisma.invoiceItem.findMany({ where: { invoice_id: res.body.data.invoice.id } })).toEqual([
+        expect.objectContaining({ line_kind: 'consultation' }),
+      ]);
+      expect((await prisma.encounter.findUniqueOrThrow({ where: { id: v.id } })).status).toBe('in_progress');
+    });
+
+    it('a no-fee new consultation with no services answers 409 and stores nothing', async () => {
+      const v = await openVisit({ provider: ctx.otherDoctor, category: 'new_consultation' });
+      const res = await send(ctx.otherDoctor.token, v.id, 'coverage');
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(msg(`invoice.nothing_to_bill_reason.${reason}`));
-      expect(res.body.error).toEqual({ code: 'nothing_to_bill', reason });
+      expect(res.body.message).toBe(msg('invoice.nothing_to_bill_reason.no_fee'));
+      expect(res.body.error).toEqual({ code: 'nothing_to_bill', reason: 'no_fee' });
       expect(await prisma.invoice.count({ where: { encounter_id: v.id } })).toBe(0);
       expect((await prisma.encounter.findUniqueOrThrow({ where: { id: v.id } })).no_charge_reason).toBeNull();
     });
@@ -170,7 +178,7 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
       expect((await post(ctx.ownerToken, `treatment-plans/${plan.body.data.id}/accept`, { acknowledgment_method: 'verbal' })).status).toBe(200);
       expect((await post(ctx.accountant.token, `treatment-plans/${plan.body.data.id}/invoices`, { scope: 'plan' })).status).toBe(201);
 
-      const v = await openVisit({ provider: ctx.otherDoctor, patientId, category: 'follow_up', procedures: [{ name: 'Crown seated', unit_price: '300.00', planned_procedure_id: item.body.data.id }] });
+      const v = await openVisit({ provider: ctx.otherDoctor, patientId, category: 'new_consultation', procedures: [{ name: 'Crown seated', unit_price: '300.00', planned_procedure_id: item.body.data.id }] });
       const res = await send(ctx.otherDoctor.token, v.id, 'coverage');
       expect(res.status).toBe(409);
       expect(res.body.error).toEqual({ code: 'nothing_to_bill', reason: 'covered_by_plan' });
@@ -221,10 +229,10 @@ describe('billing: send the bill while the visit is open (rule 38)', () => {
     });
 
     it('withdraws a sent draft whose only service was cancelled (rule 27: invoice.nothing_to_bill)', async () => {
-      const v = await openVisit({ category: 'follow_up', procedures: [{ name: 'Filling', unit_price: '100.00' }] });
-      const first = (await send(ctx.doctor.token, v.id, 'coverage')).body.data as Sent;
-      expect((await request(app).put(`/api/v1/procedures/${v.procedureIds[0]}`).set(bearer(ctx.doctor.token)).send({ status: 'cancelled' })).status).toBe(200);
-      const again = await send(ctx.doctor.token, v.id, 'coverage');
+      const v = await openVisit({ provider: ctx.otherDoctor, category: 'new_consultation', procedures: [{ name: 'Filling', unit_price: '100.00' }] });
+      const first = (await send(ctx.otherDoctor.token, v.id, 'coverage')).body.data as Sent;
+      expect((await request(app).put(`/api/v1/procedures/${v.procedureIds[0]}`).set(bearer(ctx.otherDoctor.token)).send({ status: 'cancelled' })).status).toBe(200);
+      const again = await send(ctx.otherDoctor.token, v.id, 'coverage');
       expect(again.status).toBe(200);
       expect(again.body.message).toBe(msg('messages.bill_withdrawn'));
       expect(again.body.data).toMatchObject({ cancelled: true, invoice: { id: first.invoice.id, status: 'cancelled', cancellation_reason: 'invoice.nothing_to_bill' } });

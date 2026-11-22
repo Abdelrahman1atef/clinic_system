@@ -409,6 +409,15 @@ const CONTRACT: Route[] = [
   { method: 'post', path: '/api/v1/messages/:id/resend' },
   // 023 US7 — MVP v1.18 §13 rule 23: the caller's stored notifications (self-service).
   { method: 'get', path: '/api/v1/notifications' },
+  { method: 'get', path: '/api/v1/staff-chat/settings' },
+  { method: 'put', path: '/api/v1/staff-chat/settings' },
+  { method: 'put', path: '/api/v1/staff-chat/members/:id' },
+  { method: 'get', path: '/api/v1/staff-chat/contacts' },
+  { method: 'get', path: '/api/v1/staff-chat/conversations' },
+  { method: 'post', path: '/api/v1/staff-chat/conversations' },
+  { method: 'get', path: '/api/v1/staff-chat/conversations/:id/messages' },
+  { method: 'post', path: '/api/v1/staff-chat/conversations/:id/messages' },
+  { method: 'put', path: '/api/v1/staff-chat/conversations/:id/read' },
   { method: 'put', path: '/api/v1/notifications/read-all' },
   { method: 'put', path: '/api/v1/notifications/:id/read' },
   // 024 US1 — MVP v1.19 §14 rules 8 and 10: the segment preview and the builder's known values.

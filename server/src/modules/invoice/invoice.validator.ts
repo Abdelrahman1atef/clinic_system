@@ -116,12 +116,17 @@ export const validateRequestReturn = [
   clinicMoney('insurer_amount'),
 ];
 
-/** `GET /return-requests`. */
+/** Filters shared by the approver's queue and the requester's own list. */
 export const validateListReturns = [
   query('status').optional({ values: 'null' }).isIn(['requested', 'approved', 'declined', 'withdrawn']).withMessage(msg('validation.invalid_value', 'status')),
   optionalUuidQuery('procedure_id'),
   query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
   query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),
+];
+
+export const validateReturnQueue = [
+  ...validateListReturns,
+  query('with_total').optional().isBoolean().withMessage(msg('validation.invalid_value', 'with_total')).toBoolean(),
 ];
 
 /** `POST /return-requests/:id/approve`: optional stated amounts (a part of a whole-line request, or less of a part request) and a note. */

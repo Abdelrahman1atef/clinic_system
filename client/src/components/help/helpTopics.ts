@@ -27,6 +27,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   { id: 'treatment_sessions', roles: ['doctor', 'receptionist', 'owner', 'admin'], screens: [] },
   { id: 'setup_rooms_hours', roles: ['owner', 'admin'], screens: ['admin/branch'] },
   { id: 'setup_users_roles', roles: ['owner', 'admin'], screens: ['admin/users', 'admin/roles'] },
+  { id: 'staff_chat', roles: [], screens: ['staff-chat', 'admin/staff-chat'] },
   { id: 'setup_services', roles: ['owner', 'admin'], screens: ['admin/services'] },
   { id: 'read_dashboard', roles: ['owner', 'admin'], screens: ['dashboard'] },
   { id: 'review_audit_log', roles: ['owner', 'admin'], screens: ['admin/audit-logs'] },

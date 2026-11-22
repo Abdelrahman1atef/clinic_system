@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Inbox, Undo2 } from 'lucide-react';
@@ -10,7 +10,7 @@ import { dateLocale } from '../utils/date';
 import { invoicePath, personName } from '../components/billing/status';
 import { ApproveReturnDialog, DeclineReturnDialog, askedText } from '../components/billing/ReturnDecisionDialogs';
 import {
-  Alert, Badge, Button, FilterBar, FilterBarItem, PageHeader, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
+  Alert, Badge, Button, FilterBar, FilterBarItem, PageHeader, Pagination, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, useToast,
   type BadgeVariant,
 } from '../components/ui';
 
@@ -22,6 +22,7 @@ const STATUS_VARIANT: Record<returnsApi.ReturnStatus, BadgeVariant> = {
 };
 
 const COLUMNS = 8;
+const PAGE_SIZE = 50;
 
 /**
  * MVP v1.63.8 §12 rule 44: *Return requests* - the approvers' queue (Invoices Update: Owner, Admin, Accountant). Reception and the
@@ -34,33 +35,55 @@ export default function ProcedureReturns() {
   const toast = useToast();
   const { can } = usePermissions();
   const [status, setStatus] = useState<returnsApi.ReturnStatus>('requested');
+  const [page, setPage] = useState(1);
   const [items, setItems] = useState<returnsApi.ReturnRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const loadVersion = useRef(0);
   const [approving, setApproving] = useState<returnsApi.ReturnRequest | null>(null);
   const [declining, setDeclining] = useState<returnsApi.ReturnRequest | null>(null);
 
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     try {
-      const rows = await returnsApi.queue({ status, take: 200 });
-      // Waiting requests: the one asked first is decided first; the decided ones read newest first (the server's order).
-      setItems(status === 'requested' ? [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at)) : rows);
+      const { items: rows, total: count } = await returnsApi.queue({ status, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE });
+      if (version !== loadVersion.current) return;
+      setTotal(count);
+      const lastPage = Math.max(1, Math.ceil(count / PAGE_SIZE));
+      if (page > lastPage) {
+        setPage(lastPage);
+        return;
+      }
+      setItems(rows);
       setError(null);
     } catch (err) {
+      if (version !== loadVersion.current) return;
+      setTotal(null);
+      setItems(null);
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }
-  }, [status, t]);
+  }, [page, status, t]);
 
   useEffect(() => {
     setItems(null);
+    setError(null);
     void load();
+    return () => { loadVersion.current += 1; };
   }, [load]);
 
   const day = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { dateStyle: 'medium' });
 
   return (
     <div>
-      <PageHeader title={t('procedureReturns.title')} icon={<Undo2 />} subtitle={t('procedureReturns.subtitle')} />
-      {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
+      <PageHeader title={t('procedureReturns.title')} icon={<Undo2 />} subtitle={t('procedureReturns.subtitle')}
+        actions={status === 'requested' && total !== null ? <Badge variant="warning">{t('procedureReturns.pending_count', { count: total })}</Badge> : null}
+      />
+      {error && (
+        <Alert variant="error" className="mb-ds-4">
+          {error}
+          <Button variant="secondary" size="sm" className="ms-ds-2" onClick={() => void load()}>{t('procedureReturns.retry')}</Button>
+        </Alert>
+      )}
 
       <FilterBar>
         <FilterBarItem>
@@ -68,7 +91,11 @@ export default function ProcedureReturns() {
             name="return-status-filter"
             aria-label={t('procedureReturns.status_filter')}
             value={status}
-            onChange={(e) => setStatus(e.target.value as returnsApi.ReturnStatus)}
+            onChange={(e) => {
+              setStatus(e.target.value as returnsApi.ReturnStatus);
+              setPage(1);
+              setTotal(null);
+            }}
             options={returnsApi.RETURN_STATUSES.map((s) => ({ value: s, label: t(`procedureReturns.status.${s}`) }))}
           />
         </FilterBarItem>
@@ -138,6 +165,8 @@ export default function ProcedureReturns() {
           </TableBody>
         </Table>
       </TableCard>
+
+      <Pagination page={page} pageCount={Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE))} onChange={setPage} />
 
       <ApproveReturnDialog
         open={!!approving}

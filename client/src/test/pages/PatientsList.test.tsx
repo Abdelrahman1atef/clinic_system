@@ -40,6 +40,25 @@ describe('<PatientsList>', () => {
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
   });
 
+  it('offers male and female filters and keeps all patients available', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await screen.findByText('P-00001');
+    const gender = screen.getByLabelText<HTMLSelectElement>('Gender');
+    expect(Array.from(gender.options, (option) => option.value)).toEqual(['', 'male', 'female']);
+  });
+
+  it('splits whole tags separated by Arabic and English commas', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    await screen.findByText('P-00001');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Tags' }), 'VIP، تقويم, Ortho');
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tags: ['VIP', 'تقويم', 'Ortho'] })
+    ));
+  });
+
   it('filters by gender and status', async () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });

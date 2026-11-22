@@ -1,6 +1,7 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Modal, cn } from '../components/ui';
+import { Settings } from 'lucide-react';
+import { Button, Modal, cn } from '../components/ui';
 import { isUnder, visibleSections } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBillAlerts } from '../components/billing/BillAlerts';
@@ -8,7 +9,8 @@ import { useBillAlerts } from '../components/billing/BillAlerts';
 /** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
 function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
-  const { canAny, canFullyAny } = usePermissions();
+  const { canAny, canFullyAny, roles } = usePermissions();
+  const navigate = useNavigate();
   const { pathname } = useLocation();
   // 060 (MVP v1.60 §12 rule 40): the Invoices entry carries the number of bills to collect in the active branch.
   const { eligible, count } = useBillAlerts();
@@ -16,7 +18,15 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
 
   return (
     <nav className={cn('flex-1 overflow-y-auto overscroll-contain py-ds-4', rail ? 'px-ds-2' : 'px-[14px]')}>
-      {sections.map((section) => (
+      {sections.map((section) => section.labelKey === 'nav.administration' && roles.includes('owner') ? (
+        <Button key={section.labelKey} variant="ghost" className="w-full justify-start" aria-label={t('dashboard.clinic_settings')} onClick={() => {
+          onNavigate?.();
+          navigate('/dashboard#setup');
+        }}>
+          <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {!rail && t('dashboard.clinic_settings')}
+        </Button>
+      ) : (
         <div key={section.labelKey}>
           {rail ? (
             // The section names stay for screen readers; a rule separates the groups on screen.

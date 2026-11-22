@@ -114,7 +114,7 @@ describe('<Sidebar> — rail and drawer (021 US17)', () => {
     expect(drawer).toHaveAttribute('data-variant', 'sheet');
     expect(drawer).toHaveAttribute('data-side', 'start');
     // The drawer always shows the labels, whatever the rail preference.
-    expect(within(drawer).getByText('Administration')).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Clinic settings' })).toBeInTheDocument();
     await userEvent.click(within(drawer).getByRole('link', { name: 'Patients' }));
     expect(await screen.findByText('patients page')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Main menu' })).toBeNull());

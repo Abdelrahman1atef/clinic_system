@@ -92,7 +92,7 @@ const MissingList = ({ item }: { item: onboardingApi.OnboardingItem }) => {
  * card comes back by itself when a required step is undone. §5 SR10 (2026-10-29): recommended steps list their branches and
  * members too, and the card also comes back for a branch or member added after *Hide* that still needs setup.
  */
-export const OnboardingChecklist = () => {
+export const OnboardingChecklist = ({ compact = false }: { compact?: boolean } = {}) => {
   const { t } = useTranslation();
   const toast = useToast();
   const { hash } = useLocation();
@@ -113,6 +113,7 @@ export const OnboardingChecklist = () => {
   const required = state.items.filter((item) => item.required);
   const recommended = state.items.filter((item) => !item.required);
   const ready = state.ready ?? required.every((item) => item.done);
+  const visibleRequired = compact ? required.filter((item) => !item.done) : required;
   const doneCount = state.items.filter((item) => item.done).length;
 
   const hide = async () => {
@@ -153,7 +154,7 @@ export const OnboardingChecklist = () => {
       className="mb-ds-6"
       title={t('onboarding.title')}
       actions={
-        ready && (
+        ready && !compact && (
           <Button variant="ghost" size="sm" isLoading={hiding} onClick={hide}>
             {t('onboarding.hide')}
           </Button>
@@ -165,11 +166,11 @@ export const OnboardingChecklist = () => {
       <p className="mb-ds-1 text-sm text-text-secondary">{t('onboarding.progress', { done: doneCount, total: state.items.length })}</p>
       <ProgressBar value={doneCount} max={state.items.length} />
 
-      {required.length > 0 && (
+      {visibleRequired.length > 0 && (
         <section aria-labelledby="setup-required-title" className="mt-ds-4">
           <h3 id="setup-required-title" className="mb-ds-2 text-md font-semibold text-text">{t('onboarding.required_title')}</h3>
           <ul className="grid grid-cols-1 gap-ds-2 lg:grid-cols-2">
-            {required.map((item) => (
+            {visibleRequired.map((item) => (
               <li key={item.key} className="rounded-md border border-border p-ds-2" data-testid={`setup-step-${item.key}`}>
                 <Link to={item.path} className={STEP_LINK}>
                   {mark(item.done)}
@@ -205,7 +206,7 @@ export const OnboardingChecklist = () => {
         </section>
       )}
 
-      {recommended.length > 0 && (
+      {!compact && recommended.length > 0 && (
         <section aria-labelledby="setup-recommended-title" className="mt-ds-4">
           <h3 id="setup-recommended-title" className="mb-ds-2 text-md font-semibold text-text">{t('onboarding.recommended_title')}</h3>
           <ul className="grid grid-cols-1 gap-ds-2 sm:grid-cols-2 xl:grid-cols-3">

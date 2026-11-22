@@ -30,7 +30,7 @@ import { SuggestedTextarea } from '../components/text-suggestions/SuggestedTexta
 import { useToothLabelMode } from '../hooks/useToothLabelMode';
 import { toothLabelOf } from '../components/dental/teeth';
 import { useCurrency } from '../hooks/useCurrency';
-import { PERCENT_STEP } from '../utils/currencyUnits';
+import { PERCENT_STEP, toMinor } from '../utils/currencyUnits';
 
 /**
  * 022 US2 + US4 (contracts/ui.md *Invoice*): one invoice — its status, the coverage snapshot, the lines with the patient
@@ -126,6 +126,8 @@ export default function Invoice() {
 
   const money = (value: string) => formatMoney(value, invoice.currency, i18n.language);
   const isDraft = invoice.status === 'draft';
+  const isZeroFollowUp = invoice.encounter?.visit_category === 'follow_up' && toMinor(invoice.total, units.digits) === 0 &&
+    invoice.items.some((item) => item.line_kind === 'consultation' && toMinor(item.unit_price, units.digits) === 0);
   const mayUpdate = can('invoices', 'update');
   // Preparing and issuing a draft (lines, discount, refresh, Issue) is Invoices Create — the user who reviewed it issues it.
   const canEdit = isDraft && can('invoices', 'create');
@@ -274,6 +276,7 @@ export default function Invoice() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={INVOICE_STATUS_VARIANT[invoice.status]} size="lg">{t(`invoice.status.${invoice.status}`)}</Badge>
+            {isZeroFollowUp && <Badge variant="neutral">{t('invoice.zero_follow_up')}</Badge>}
             <EInvoiceChip einvoice={invoice.einvoice} />
             {canEdit && (
               <Button size="sm" isLoading={busy === 'issue'} onClick={() => void run('issue', () => invoicesApi.issue(invoice.id), t('invoice.issued'))}>

@@ -453,6 +453,11 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  staff_chat_enabled Boolean @default(false)
+  staff_conversations StaffConversation[]
+  staff_conversation_members StaffConversationMember[]
+  staff_messages StaffMessage[]
+
   visit_documents               VisitDocument[]
   visit_document_templates      VisitDocumentTemplate[]
   cash_counts                   CashCount[]
@@ -742,6 +747,12 @@ model Identity {
 }
 
 model User {
+  staff_chat_enabled Boolean @default(false)
+  staff_conversations_a StaffConversation[] @relation("StaffChatParticipantA")
+  staff_conversations_b StaffConversation[] @relation("StaffChatParticipantB")
+  staff_conversation_members StaffConversationMember[]
+  staff_messages StaffMessage[]
+
   visit_documents_issued      VisitDocument[]         @relation("VisitDocumentIssuer")
   visit_documents_cancelled   VisitDocument[]         @relation("VisitDocumentCanceller")
   visit_document_templates_confirmed VisitDocumentTemplate[] @relation("VisitDocumentTemplateConfirmer")
@@ -5668,4 +5679,58 @@ model VisitDocumentTemplate {
 
   @@unique([organization_id, kind])
   @@map("visit_document_templates")
+}
+
+/// 065 (MVP §13): a private, one-to-one staff conversation. A and B are stored in UUID order.
+model StaffConversation {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  participant_a_id String  @db.Uuid
+  participant_b_id String  @db.Uuid
+  created_at       DateTime @default(now())
+  updated_at       DateTime @default(now()) @updatedAt
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  participant_a User @relation("StaffChatParticipantA", fields: [participant_a_id], references: [id])
+  participant_b User @relation("StaffChatParticipantB", fields: [participant_b_id], references: [id])
+  members       StaffConversationMember[]
+  messages      StaffMessage[]
+
+  @@unique([organization_id, participant_a_id, participant_b_id], map: "staff_conversations_org_participants_key")
+  @@index([organization_id, updated_at, id], map: "staff_conversations_org_updated_idx")
+  @@map("staff_conversations")
+}
+
+model StaffConversationMember {
+  conversation_id    String @db.Uuid
+  user_id            String @db.Uuid
+  organization_id    String @db.Uuid
+  last_read_sequence BigInt @default(0)
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  conversation StaffConversation @relation(fields: [conversation_id], references: [id])
+  user User @relation(fields: [user_id], references: [id])
+
+  @@id([conversation_id, user_id])
+  @@index([organization_id, user_id], map: "staff_conversation_members_org_user_idx")
+  @@map("staff_conversation_members")
+}
+
+model StaffMessage {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  conversation_id String   @db.Uuid
+  sender_id       String   @db.Uuid
+  client_id       String   @db.Uuid
+  sequence       BigInt   @unique @default(autoincrement())
+  body           String   @db.Text
+  created_at     DateTime @default(now())
+
+  organization Organization @relation(fields: [organization_id], references: [id])
+  conversation StaffConversation @relation(fields: [conversation_id], references: [id])
+  sender User @relation(fields: [sender_id], references: [id])
+
+  @@unique([conversation_id, sender_id, client_id], map: "staff_messages_conversation_sender_client_key")
+  @@index([conversation_id, sequence], map: "staff_messages_conversation_sequence_idx")
+  @@map("staff_messages")
 }

@@ -54,7 +54,7 @@ export default function PatientsList() {
     setError(null);
     try {
       const tags = applied.tags
-        .split(',')
+        .split(/[,،]/)
         .map((tag) => tag.trim())
         .filter(Boolean);
       // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
@@ -157,7 +157,6 @@ export default function PatientsList() {
                 { value: '', label: t('patients.all') },
                 { value: 'male', label: t('add_patient.male') },
                 { value: 'female', label: t('add_patient.female') },
-                { value: 'other', label: t('add_patient.other') },
               ]}
             />
           </FilterBarItem>

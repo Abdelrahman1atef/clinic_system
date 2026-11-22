@@ -1,5 +1,6 @@
 import { $Enums, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import type { PatientPhoneNeedle } from '../../shared/phone';
 import { beforeDateAndTime, beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 
 const APPOINTMENT_SELECT = {
@@ -47,7 +48,7 @@ const MAX_NAME_WORDS = 4;
  * `phone_secondary_normalized` / `whatsapp_normalized` cover the other two — the raw `phone` arm stays for rows
  * without a canonical form), and the exact date of birth when the query is a `YYYY-MM-DD` date.
  */
-const matchArms = (query: string, phoneNeedle: string | null | undefined): Prisma.PatientWhereInput[] => {
+const matchArms = (query: string, phoneNeedles: readonly PatientPhoneNeedle[], matchingTags: string[]): Prisma.PatientWhereInput[] => {
   const arms: Prisma.PatientWhereInput[] = [
     { first_name: { contains: query, mode: 'insensitive' } },
     { last_name: { contains: query, mode: 'insensitive' } },
@@ -61,13 +62,14 @@ const matchArms = (query: string, phoneNeedle: string | null | undefined): Prism
     { phone: { contains: query } },
     // 026 (D21, FR-048, §7 rule 14): the clinic's old file number — exact, case-insensitive (never a partial match).
     { previous_file_number: { equals: query, mode: 'insensitive' } },
-    ...(phoneNeedle
-      ? [
-          { phone_normalized: { contains: phoneNeedle } },
-          { phone_secondary_normalized: { contains: phoneNeedle } },
-          { whatsapp_normalized: { contains: phoneNeedle } },
-        ]
-      : []),
+    ...phoneNeedles.map<Prisma.PatientWhereInput>(({ value, country, prefix }) => {
+      const match = prefix ? { startsWith: value } : { contains: value };
+      return {
+        ...(country ? { branch: { country: { equals: country, mode: 'insensitive' } } } : {}),
+        OR: [{ phone_normalized: match }, { phone_secondary_normalized: match }, { whatsapp_normalized: match }],
+      };
+    }),
+    ...(matchingTags.length ? [{ tags: { hasSome: matchingTags } }] : []),
   ];
   if (BIRTH_DATE_RE.test(query)) {
     const dob = new Date(`${query}T00:00:00.000Z`);
@@ -93,13 +95,22 @@ const matchArms = (query: string, phoneNeedle: string | null | undefined): Prism
   return arms;
 };
 
+/** 065: free-text searches consider a literal fragment of a tag. The explicit tag filter still matches whole tags. */
+const partialTagSpellings = async (organization_id: string, query: string): Promise<string[]> => {
+  if (!query.trim()) return [];
+  const rows = await prisma.$queryRaw<{ tag: string }[]>`
+    SELECT DISTINCT t.tag FROM patients p CROSS JOIN LATERAL unnest(p.tags) AS t(tag)
+    WHERE p.organization_id = ${organization_id}::uuid AND strpos(lower(t.tag), lower(${query.trim()})) > 0`;
+  return rows.map((row) => row.tag);
+};
+
 /** Quick search: names use ILIKE (served by the §19 trigram index), identifiers use prefix/contains. */
-export const search = (branch_id: string | null, organization_id: string, query: string, phoneNeedle?: string | null, take = 10) =>
+export const search = async (branch_id: string | null, organization_id: string, query: string, phoneNeedles: readonly PatientPhoneNeedle[], take = 10) =>
   prisma.patient.findMany({
     where: {
       ...inBranch(branch_id, organization_id),
       status: 'active',
-      OR: matchArms(query, phoneNeedle),
+      OR: matchArms(query, phoneNeedles, await partialTagSpellings(organization_id, query)),
     },
     take,
   });
@@ -114,7 +125,7 @@ export interface AdvancedFilters {
   /** A status, or `all` (013 B008-4); omitted means active. */
   status?: $Enums.PatientStatus | 'all';
   /** Canonical phone needle for `q` (013 B008-1). */
-  phone_needle?: string | null;
+  phone_needles?: readonly PatientPhoneNeedle[];
   city?: string;
   referral_source?: Prisma.PatientWhereInput['referral_source'];
   /** Date-of-birth bounds derived from an age range. */
@@ -144,7 +155,7 @@ const storedSpellingsOf = async (asked: string[]): Promise<string[]> => {
 };
 
 /** `spellings`: the stored spellings that match the tags asked for (`undefined` when no tag filter was asked). */
-const advancedWhere = (f: AdvancedFilters, spellings?: string[]): Prisma.PatientWhereInput => ({
+const advancedWhere = (f: AdvancedFilters, matchingTags: string[], spellings?: string[]): Prisma.PatientWhereInput => ({
   ...inBranch(f.branch_id, f.organization_id),
   ...(f.status === 'all' ? {} : { status: f.status ?? 'active' }),
   ...(f.gender ? { gender: f.gender } : {}),
@@ -169,14 +180,15 @@ const advancedWhere = (f: AdvancedFilters, spellings?: string[]): Prisma.Patient
         },
       }
     : {}),
-  ...(f.q ? { OR: matchArms(f.q, f.phone_needle) } : {}),
+  ...(f.q ? { OR: matchArms(f.q, f.phone_needles ?? [], matchingTags) } : {}),
 });
 
 export const advancedSearch = async (f: AdvancedFilters, skip: number, take: number) => {
   const spellings = f.tags && f.tags.length ? await storedSpellingsOf(f.tags) : undefined;
   // No patient carries any of the tags asked for: nothing matches, and the list is not run.
   if (spellings && spellings.length === 0) return { items: [], total: 0 };
-  const where = advancedWhere(f, spellings);
+  const matchingTags = f.q ? await partialTagSpellings(f.organization_id, f.q) : [];
+  const where = advancedWhere(f, matchingTags, spellings);
   const [items, total] = await Promise.all([
     prisma.patient.findMany({ where, skip, take, orderBy: [{ last_name: 'asc' }, { first_name: 'asc' }] }),
     prisma.patient.count({ where }),

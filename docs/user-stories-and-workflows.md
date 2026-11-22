@@ -3434,3 +3434,11 @@ Feature 042 was the production readiness audit of 2026-10-25 (`docs/audits/2026-
 6. **Accountable Operators:** Every operator request, reads included, is written to an immutable platform audit log, and risky actions need a fresh second-factor confirmation.
 7. **Nothing Deleted for Non-Payment:** A past-due, suspended or cancelled clinic keeps every record readable and exportable; paying, or an operator's reactivation, restores full access. A clinic's data is deleted only after it is cancelled, the retention period has passed, the platform owner has scheduled the deletion and an Owner has confirmed it; the clinic then becomes *deleted*, which is final *(v1.30)*.
 8. **One Person, One Sign-In:** A person who works in several clinics has one e-mail, one password and one authenticator; each clinic keeps its own roles, data, sessions and audit log, a session belongs to one clinic only, and no single clinic can change or weaken the person's sign-in in the others *(v1.31)*.
+
+## 065 — Clinic feedback
+
+- **Reception searches for a patient.** Open Patients and enter part of a tag or at least six phone digits, with or without the country code. In the tag filter, separate complete tags with an English or Arabic comma. The gender filter offers All, Male, and Female.
+- **A provider sees who is waiting.** Open the dashboard. The waiting room comes before the other work lists. The Owner can open Clinic settings for setup details and administration links.
+- **An approver acts on a service return.** Open Billing → Return requests to see the pending items in your authorised branches. Approve to issue the credit note, or decline with a reason. Cash refunds follow the separate payment workflow.
+- **The desk documents a free follow-up.** Complete the visit or send its bill to create a draft with the zero consultation line. Review and issue it through the ordinary invoice screen. The visit and invoice remain on record without a payment.
+- **The Owner enables staff chat.** Open Clinic settings → Staff chat settings, enable chat for the clinic, and grant access to each colleague. Staff chat lists eligible colleagues across branches. Only the two participants can read their messages. Revoking either member's access stops access to that conversation and keeps its history.

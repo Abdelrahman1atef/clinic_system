@@ -22,8 +22,8 @@ const NOTIFICATION_SELECT = {
 export type NotificationRow = Prisma.NotificationGetPayload<{ select: typeof NOTIFICATION_SELECT }>;
 
 /** Several at once; a row whose `(user_id, event_key)` exists already is skipped (the partial UNIQUE — rule 23 (c)). */
-export const createMany = async (data: Prisma.NotificationCreateManyInput[]): Promise<number> =>
-  data.length ? (await prisma.notification.createMany({ data, skipDuplicates: true })).count : 0;
+export const createMany = async (data: Prisma.NotificationCreateManyInput[], client: Prisma.TransactionClient = prisma): Promise<number> =>
+  data.length ? (await client.notification.createMany({ data, skipDuplicates: true })).count : 0;
 
 /** Which of these users are active members of the organisation (only they are notified). */
 export const findActiveUserIds = async (organization_id: string, ids: readonly string[]): Promise<string[]> =>

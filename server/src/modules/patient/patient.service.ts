@@ -7,7 +7,7 @@ import { pick } from '../../shared/validation';
 import * as rules from './patient.rules';
 import { organizationToday } from './patient.coverage.service';
 import { invalidateDashboard, invalidatePrefix, remember, patientProfileKey, patientPrefix, patientSearchPrefix, patientSearchKey } from '../../shared/cache';
-import { canonicalPhone, MIN_PHONE_SEARCH_DIGITS, phoneSearchNeedle } from '../../shared/phone';
+import { canonicalPhone, patientPhoneSearchNeedles } from '../../shared/phone';
 import * as patientRepository from './patient.repository';
 import * as branchService from '../branch/branch.service';
 import { nextSequence } from '../../shared/sequence';
@@ -340,16 +340,11 @@ export const deletePatient = async (id: string, organization_id: string) => {
   return serialize(removed);
 };
 
-/** The canonical-phone needle for a free-text query, in the searching branch's country (013 B008-1). */
-const needleFor = async (branch_id: string, query: string | undefined) =>
-  query && query.replace(/\D/g, '').length >= MIN_PHONE_SEARCH_DIGITS ? phoneSearchNeedle(query, await countryOfBranch(branch_id)) : null;
-
 export const searchPatients = async (actor: branchService.BranchActor, requested: string | undefined, query: string) => {
   const branch_id = await patientBranch(requested, actor);
   const digest = crypto.createHash('sha1').update(`q:${query.toLowerCase()}`).digest('hex').slice(0, 16);
-  // A phone number is read in the country of the branch searched, else of the member's active branch.
   return remember(patientSearchKey(actor.organization_id, branch_id ?? ALL_BRANCHES, digest), SEARCH_TTL, async () =>
-    (await patientRepository.search(branch_id, actor.organization_id, query, await needleFor(branch_id ?? actor.branch_id, query))).map(serialize),
+    (await patientRepository.search(branch_id, actor.organization_id, query, patientPhoneSearchNeedles(query))).map(serialize),
   );
 };
 
@@ -395,7 +390,7 @@ export const advancedSearch = async (actor: branchService.BranchActor, requested
   };
   const digest = crypto.createHash('sha1').update(JSON.stringify({ ...filters, skip, take })).digest('hex').slice(0, 16);
   return remember(patientSearchKey(actor.organization_id, branch_id ?? ALL_BRANCHES, digest), SEARCH_TTL, async () => {
-    const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needle: await needleFor(branch_id ?? actor.branch_id, input.q) }, skip, take);
+    const { items, total } = await patientRepository.advancedSearch({ ...filters, phone_needles: input.q ? patientPhoneSearchNeedles(input.q) : [] }, skip, take);
     return { items: items.map(serialize), total, skip, take };
   });
 };

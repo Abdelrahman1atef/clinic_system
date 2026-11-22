@@ -141,6 +141,23 @@ describe('<ClinicDashboard>', () => {
     vi.useRealTimers();
   });
 
+  it('places the provider’s waiting room before their card in the document', async () => {
+    renderDashboard(doctor);
+    const waiting = await screen.findByRole('button', { name: /waiting room/i });
+    const mine = await region('My card');
+    expect(waiting.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens the owner’s administration links from Clinic settings', async () => {
+    renderDashboard(adminUser);
+    const settings = await screen.findByRole('button', { name: 'Clinic settings' });
+    expect(settings).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Branches' })).not.toBeInTheDocument();
+    await userEvent.click(settings);
+    expect(settings).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Branch settings' })).toHaveAttribute('href', '/admin/branch');
+  });
+
   describe('My card (FR-104)', () => {
     it('shows a provider their photo, name, role, employee number, room and specialty — and no My income without Income Read', async () => {
       renderDashboard(doctor);

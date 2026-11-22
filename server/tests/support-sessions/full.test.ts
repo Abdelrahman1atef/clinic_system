@@ -148,6 +148,30 @@ describe('pending, approve, decline', () => {
     expect(opened.status).toBe(409);
   });
 
+  it('keeps a participating member’s staff messages out of a full support session (065)', async () => {
+    const base = `${API}/staff-chat`;
+    const peer = await createUserWithRoles(app, ctx, ['assistant']);
+    expect((await request(app).put(`${base}/settings`).set(bearer(ownerToken)).send({ enabled: true })).status).toBe(200);
+    for (const member of [receptionist.userId, peer.userId]) {
+      expect((await request(app).put(`${base}/members/${member}`).set(bearer(ownerToken)).send({ enabled: true })).status).toBe(200);
+    }
+    const openedChat = await request(app).post(`${base}/conversations`).set(bearer(receptionist.token)).send({ member_id: peer.userId });
+    expect(openedChat.status).toBe(201);
+    const messages = `${base}/conversations/${openedChat.body.data.id}/messages`;
+    expect((await request(app).get(messages).set(bearer(receptionist.token))).status).toBe(200);
+
+    const started = await start(platformOwner);
+    expect(started.status).toBe(201);
+    const id = started.body.data.id as string;
+    expect((await approve(id)).status).toBe(200);
+    const opened = await request(app).post(`${PLATFORM_API}/support-sessions/${id}/open`).set(platformBearer(platformOwner.token));
+    const swapped = await request(app).post(`${API}/auth/support-session`).send({ code: codeOf(opened.body.data.url) });
+    expect(swapped.status).toBe(200);
+    const denied = await request(app).get(messages).set(bearer(swapped.body.data.token));
+    expect(denied.status).toBe(403);
+    expect(denied.body.error).toMatchObject({ code: 'support_session_forbidden' });
+  });
+
   it('the daily run expires a request left unanswered for 30 minutes', async () => {
     const id = (await start(platformOwner)).body.data.id as string;
     await prisma.supportSession.update({ where: { id }, data: { requested_at: new Date(Date.now() - 31 * 60_000) } });

@@ -8,6 +8,8 @@
  * two in step (parity asserted by tests/patients/phone.test.ts).
  */
 
+import { foldSearchText } from './arabic';
+
 interface DialPlan {
   /** Country calling code, digits only. */
   code: string;
@@ -65,4 +67,21 @@ export const phoneSearchNeedle = (query: string, countryIso?: string | null): st
   const plan = planFor(countryIso);
   if (plan?.trunk && digits.startsWith('0')) return `+${plan.code}${digits.slice(1)}`;
   return digits;
+};
+
+export interface PatientPhoneNeedle {
+  value: string;
+  country?: string;
+  prefix?: boolean;
+};
+
+/** 065: match a local trunk prefix in each patient’s branch country, even when searching across branches. */
+export const patientPhoneSearchNeedles = (query: string): PatientPhoneNeedle[] => {
+  const value = phoneSearchNeedle(foldSearchText(query));
+  if (!value) return [];
+  if (!value.startsWith('0')) return [{ value }];
+  const local = value.slice(1);
+  return [{ value, prefix: true }, ...Object.entries(COUNTRY_PHONE)
+    .filter(([, plan]) => plan.trunk)
+    .map(([country, plan]) => ({ value: `+${plan.code}${local}`, country }))];
 };

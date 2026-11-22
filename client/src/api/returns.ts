@@ -67,8 +67,9 @@ export interface ReturnQuery {
 export const request = async (procedureId: string, input: ReturnRequestInput): Promise<ReturnRequest> =>
   (await api.post<ReturnRequest>(`/procedures/${procedureId}/return-requests`, input)).data;
 
-/** Invoices Update: the approver's queue (default status `requested`; the server answers newest first). */
-export const queue = async (params: ReturnQuery = {}): Promise<ReturnRequest[]> => (await api.get<ReturnRequest[]>('/return-requests', { params })).data;
+/** Invoices Update: the approver's queue (default status `requested`, with the oldest pending requests first). */
+export const queue = async (params: ReturnQuery = {}): Promise<{ items: ReturnRequest[]; total: number }> =>
+  (await api.get<{ items: ReturnRequest[]; total: number }>('/return-requests', { params: { ...params, with_total: true } })).data;
 
 /** Invoices Request return: the caller's own requests. */
 export const mine = async (params: ReturnQuery = {}): Promise<ReturnRequest[]> => (await api.get<ReturnRequest[]>('/return-requests/mine', { params })).data;

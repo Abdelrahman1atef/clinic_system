@@ -316,6 +316,9 @@ export default function AdminAuditLog() {
               data.items.flatMap((entry) => {
                 const open = expanded === entry.id;
                 const changes = entry.changes ? Object.entries(entry.changes) : [];
+                const description = entry.entity_type === 'staff_chat'
+                  ? t(`audit.staff_chat.${entry.description}`, { defaultValue: entry.description })
+                  : entry.description;
                 const rows = [
                   <TableRow key={entry.id}>
                     <TableCell className="whitespace-nowrap tabular-nums text-text-secondary" dir="ltr">
@@ -341,8 +344,8 @@ export default function AdminAuditLog() {
                       </span>
                     </TableCell>
                     <TableCell className="max-w-[320px] text-sm text-text-secondary">
-                      <span className="line-clamp-2 break-words" title={entry.description}>
-                        {entry.description}
+                      <span className="line-clamp-2 break-words" title={description}>
+                        {description}
                       </span>
                     </TableCell>
                     <TableCell className="text-sm text-text-secondary" dir="ltr">
