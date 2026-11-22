@@ -135,7 +135,7 @@ describe('refund and credit note entry points', () => {
     const u = userEvent.setup();
     vi.mocked(invoicesApi.get).mockResolvedValue(invoice({
       items: [{
-        id: 'l1', invoice_id: 'inv1', service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'service',
+        id: 'l1', invoice_id: 'inv1', service_id: null, procedure_id: null, planned_procedure_id: null, line_kind: 'procedure',
         description: 'Filling', quantity: 1, unit_price: '100.00', discount: '0.00', total: '115.00', tooth_number: null, vat_exempt: false,
         patient_share: '100.00', insurer_share: '0.00', patient_tax: '15.00', insurer_tax: '0.00',
       }] as invoicesApi.Invoice['items'],
