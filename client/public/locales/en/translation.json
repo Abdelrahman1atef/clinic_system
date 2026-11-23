@@ -7367,7 +7367,11 @@
   },
   "waiting_display": {
     "title": "Waiting hall",
-    "start": "Start",
+    "sound_needed_hint": "Press the button once so this screen can play a chime for every call.",
+    "sound_needed": "Sound is off",
+    "test_sound": "Test sound",
+    "sound_on": "Sound on",
+    "start": "Turn on screen and sound",
     "now_calling": "Now calling",
     "previous": "Called before",
     "no_calls": "No patient has been called yet today.",

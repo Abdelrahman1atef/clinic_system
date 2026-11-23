@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Megaphone, Volume2 } from 'lucide-react';
+import { Megaphone, Volume2, VolumeX } from 'lucide-react';
 import type { CallMode } from '../api/appointments';
 import * as waitingDisplayApi from '../api/waitingDisplay';
 import { isApiError } from '../api/client';
@@ -79,7 +79,7 @@ export default function WaitingDisplay() {
         const newest = answer.calls[0]?.called_at ?? null;
         const known = latest.current;
         latest.current = newest;
-        if (known !== undefined && newest !== null && newest !== known && sound.current) playChime();
+        if (known !== undefined && newest !== null && newest !== known && sound.current) playChime({ loud: true });
       } catch (err) {
         if (stopped) return;
         if (isApiError(err) && (err.status === 401 || err.status === 403)) {
@@ -105,6 +105,8 @@ export default function WaitingDisplay() {
     unlockSound();
     sound.current = true;
     setStarted(true);
+    // The click that unlocks sound plays it once, so whoever starts the screen hears that it works.
+    playChime({ loud: true });
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
 
@@ -119,13 +121,30 @@ export default function WaitingDisplay() {
           <Megaphone className="h-8 w-8 text-primary" aria-hidden="true" />
           {t('waiting_display.title')}
         </h1>
-        {!started && key && mode === 'display' && (
-          <Button onClick={start}>
-            <Volume2 className="h-5 w-5" aria-hidden="true" />
-            {t('waiting_display.start')}
-          </Button>
+        {started && key && mode === 'display' && (
+          <div className="flex items-center gap-ds-3">
+            <span className="inline-flex items-center gap-ds-2 text-md font-semibold text-success" data-testid="sound-on">
+              <Volume2 className="h-5 w-5" aria-hidden="true" />
+              {t('waiting_display.sound_on')}
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => playChime({ loud: true })}>{t('waiting_display.test_sound')}</Button>
+          </div>
         )}
       </header>
+
+      {/* Owner's request 2026-11-23: the screen must chime on each call. Browsers play sound only after a click on the page, so
+          until someone presses the button the screen says so in large type (also after the TV reloads). */}
+      {!started && key && mode === 'display' && (
+        <section className="flex flex-col items-center gap-ds-4 rounded-lg border-2 border-warning bg-warning-bg p-ds-7 text-center" data-testid="sound-needed">
+          <VolumeX className="h-12 w-12 text-warning-text" aria-hidden="true" />
+          <p className="text-h2 font-bold text-text">{t('waiting_display.sound_needed')}</p>
+          <p className="text-h3 text-text-secondary">{t('waiting_display.sound_needed_hint')}</p>
+          <Button onClick={start} className="px-ds-7 text-h3">
+            <Volume2 className="h-6 w-6" aria-hidden="true" />
+            {t('waiting_display.start')}
+          </Button>
+        </section>
+      )}
 
       {revoked ? (
         <Alert variant="warning">

@@ -46,13 +46,22 @@ describe('<WaitingDisplay>', () => {
     expect(waitingDisplayApi.calls).toHaveBeenCalledWith(KEY);
     expect(localStorage.getItem(waitingDisplayApi.DISPLAY_KEY_STORAGE)).toBe(KEY);
 
-    await user.click(screen.getByRole('button', { name: 'Start' }));
+    // Owner's request 2026-11-23: until the button is pressed the screen says in large type that the sound is off.
+    expect(screen.getByTestId('sound-needed')).toHaveTextContent('Sound is off');
+    await user.click(screen.getByRole('button', { name: 'Turn on screen and sound' }));
+    // The click plays the chime once, so whoever starts the screen hears it works; then the screen shows Sound on and Test sound.
+    expect(callSound.playChime).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('sound-needed')).toBeNull();
+    expect(screen.getByTestId('sound-on')).toHaveTextContent('Sound on');
     vi.mocked(waitingDisplayApi.calls).mockResolvedValue({ call_mode: 'display', calls: [callOf(7, '2026-10-24T07:30:00.000Z'), ...older] });
     await act(async () => {
       vi.advanceTimersByTime(5_000);
     });
     expect(await screen.findByText('7')).toBeInTheDocument();
-    expect(callSound.playChime).toHaveBeenCalledTimes(1);
+    expect(callSound.playChime).toHaveBeenCalledTimes(2);
+    expect(callSound.playChime).toHaveBeenLastCalledWith({ loud: true });
+    await user.click(screen.getByRole('button', { name: 'Test sound' }));
+    expect(callSound.playChime).toHaveBeenCalledTimes(3);
   });
 
   it('starts again from the kept key when the TV reloads without the link', async () => {
@@ -90,6 +99,6 @@ describe('<WaitingDisplay>', () => {
     await switchLanguage('ar');
     vi.mocked(waitingDisplayApi.calls).mockResolvedValue({ call_mode: 'display', calls: [callOf(3, '2026-10-24T07:00:00.000Z')] });
     open();
-    expect(await screen.findByRole('button', { name: 'ابدأ' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'تشغيل الشاشة والصوت' })).toBeInTheDocument();
   });
 });
