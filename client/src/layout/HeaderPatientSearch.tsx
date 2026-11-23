@@ -7,7 +7,8 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../context/AuthContext';
 import { Badge, Button, Input, cn } from '../components/ui';
 import { ImageAvatar } from '../components/ImageAvatar';
-import { Highlight, prefillFromSearch, recentPatients, rememberPatient, type RecentPatient, type RegisterPrefillState } from '../components/patients/searchHelpers';
+import { prefillFromSearch, recentPatients, rememberPatient, type RecentPatient, type RegisterPrefillState } from '../components/patients/searchHelpers';
+import { Highlight } from '../components/patients/SearchHighlight';
 
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
@@ -229,7 +230,7 @@ export default function HeaderPatientSearch() {
             </ul>
           )}
           {noMatch && <p className="px-ds-4 py-ds-3 text-sm text-text-secondary">{t('header_search.none')}</p>}
-          {searching && results !== null && (
+          {searching && results !== null && (canRegister || !noMatch) && (
             <div className="flex flex-wrap items-center justify-end gap-ds-2 border-t border-border bg-surface-subtle px-ds-3 py-ds-2">
               {canRegister && (
                 <Button size="sm" variant={noMatch ? 'primary' : 'ghost'} onClick={register}>

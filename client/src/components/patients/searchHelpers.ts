@@ -3,24 +3,9 @@ import type { PatientFormValues } from './form-values';
 
 /**
  * Owner's request 2026-11-23 (a better search flow in the header and on the dashboard): small pieces both patient
- * searches share — the matched part of a result marked, the patients opened from a search in this session, and the
- * typed text carried into *Register new patient* when nothing matched.
+ * searches share — the patients opened from a search in this session and the typed text carried into *Register new
+ * patient* when nothing matched (the matched text is marked by SearchHighlight).
  */
-
-/** The text with the first case-insensitive occurrence of the search term marked; the text as it is otherwise. */
-export function Highlight({ text, term }: { text: string | null | undefined; term: string }) {
-  if (!text) return null;
-  const q = term.trim();
-  const at = q.length >= 2 ? text.toLocaleLowerCase().indexOf(q.toLocaleLowerCase()) : -1;
-  if (at < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, at)}
-      <mark className="rounded-sm bg-warning-bg px-px text-text">{text.slice(at, at + q.length)}</mark>
-      {text.slice(at + q.length)}
-    </>
-  );
-}
 
 /** What a recent-patient row needs - no clinical data. */
 export type RecentPatient = Pick<Patient, 'id' | 'patient_number' | 'phone' | 'first_name' | 'last_name' | 'first_name_ar' | 'last_name_ar' | 'gender' | 'photo_url'>;
