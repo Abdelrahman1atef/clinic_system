@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
@@ -42,8 +42,12 @@ export default function PatientsList() {
   const navigate = useNavigate();
   const { can } = usePermissions();
   const { t, i18n } = useTranslation();
-  const [draft, setDraft] = useState<Filters>(EMPTY);
-  const [applied, setApplied] = useState<Filters>(EMPTY);
+  // Owner's request 2026-11-23: the header search's *Show all results* opens this list on the same text (navigation
+  // state, not the address - the text may be a name or a phone number).
+  const location = useLocation();
+  const handedQ = (location.state as { q?: string } | null)?.q ?? '';
+  const [draft, setDraft] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
+  const [applied, setApplied] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<patientsApi.Page<patientsApi.Patient> | null>(null);
   const [loading, setLoading] = useState(false);
@@ -77,6 +81,17 @@ export default function PatientsList() {
   useEffect(() => {
     void fetchPatients();
   }, [fetchPatients]);
+
+  // A second *Show all results* while the list is already open (state adjusted during render, keyed by the navigation).
+  const [seenNavigation, setSeenNavigation] = useState(location.key);
+  if (seenNavigation !== location.key) {
+    setSeenNavigation(location.key);
+    if (handedQ) {
+      setDraft((prev) => ({ ...prev, q: handedQ }));
+      setApplied((prev) => ({ ...prev, q: handedQ }));
+      setPage(1);
+    }
+  }
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();

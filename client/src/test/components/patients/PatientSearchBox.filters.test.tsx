@@ -5,6 +5,12 @@ import { PatientSearchBox } from '../../../components/patients/PatientSearchBox'
 import * as patientsApi from '../../../api/patients';
 import * as insuranceCompaniesApi from '../../../api/insurance-companies';
 import { renderPage } from '../../render';
+import { Route, useLocation } from 'react-router-dom';
+
+const RegistrationProbe = () => {
+  const location = useLocation();
+  return <p>Registration page {JSON.stringify(location.state)}</p>;
+};
 
 vi.mock('../../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/patients')>();
@@ -71,6 +77,35 @@ describe('<PatientSearchBox> — 021 US21 filters', () => {
     await userEvent.click(screen.getByRole('button', { name: '2' }));
     await screen.findByText('P-00002');
     expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ skip: 8, take: 8 }));
+  });
+
+  // Owner's request 2026-11-23: a better search flow on the dashboard.
+  it('opens the first match with Enter and marks the matched text', async () => {
+    const onSelect = vi.fn();
+    renderPage(<PatientSearchBox onSelect={onSelect} />);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patients' }), 'sar');
+    await screen.findByRole('button', { name: /Sara Ali/ });
+    expect(document.querySelector('mark')).toHaveTextContent('Sar');
+    await userEvent.keyboard('{Enter}');
+    expect(onSelect).toHaveBeenCalledWith(SARA);
+  });
+
+  it('says it is searching while the answer is on its way', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockImplementation(() => new Promise(() => undefined));
+    renderBox();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patients' }), 'sa');
+    expect(await screen.findByText('Searching…')).toBeInTheDocument();
+  });
+
+  it('offers Register new patient when nothing matches, with the typed phone carried to the form', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([]));
+    renderPage(<PatientSearchBox onSelect={vi.fn()} />, {
+      extraRoutes: <Route path="/patients/new" element={<RegistrationProbe />} />,
+    });
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search patients' }), '0501234567');
+    expect(await screen.findByText('No matching patients')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Register new patient' }));
+    expect(await screen.findByText(/Registration page/)).toHaveTextContent('{"prefill":{"phone":"0501234567"}}');
   });
 
   it("opens the pre-visit panel (the caller's onSelect) for a chosen result", async () => {

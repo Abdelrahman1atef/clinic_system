@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FolderOpen, Search, SlidersHorizontal, X } from 'lucide-react';
+import { FolderOpen, Search, SlidersHorizontal, UserPlus, X } from 'lucide-react';
 import * as patientsApi from '../../api/patients';
 import * as insuranceCompaniesApi from '../../api/insurance-companies';
-import { Button, Card, Chip, Input, Pagination, Popover, Select, buttonClassName } from '../ui';
+import { Button, Card, Chip, Input, Pagination, Popover, Select, buttonClassName, cn } from '../ui';
 import { ImageAvatar } from '../ImageAvatar';
 import { CountryField } from './CountryField';
 import { companyName } from './coverage';
 import { countryName } from '../../utils/countries';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useAuth } from '../../context/AuthContext';
+import { Highlight, prefillFromSearch, rememberPatient, type RegisterPrefillState } from './searchHelpers';
 
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;
@@ -23,7 +26,8 @@ export interface PatientSearchBoxProps {
   onSelect: (patient: patientsApi.Patient) => void;
 }
 
-type SearchState = { kind: 'idle' } | { kind: 'results'; page: patientsApi.Page<patientsApi.Patient> } | { kind: 'failed' };
+/** `key` = the term, filters and page the answer is for - a different key means a newer search is on its way. */
+type SearchState = { kind: 'idle' } | { kind: 'results'; key: string; page: patientsApi.Page<patientsApi.Patient> } | { kind: 'failed'; key: string };
 
 /** 021 US21 (R36): the *More filters* values, on top of the free-text term. */
 interface Filters {
@@ -40,11 +44,16 @@ const EMPTY_FILTERS: Filters = { nationality: '', file_type: '', insurance_compa
  * (name, file number, national ID, email or phone) through the full search (`POST /patients/search`), results as
  * compact patient cards. 021 US21 adds a *More filters* popover (nationality, file type, insurance company, last
  * visit range), active-filter chips and paging. Choosing a card opens the pre-visit panel; *Open file* goes to the
- * patient hub.
+ * patient hub. Owner's request 2026-11-23 (a better search flow): *Searching…* while an answer is on its way, the
+ * matched text marked, Enter opens the first result, and *Register new patient* (the typed name or phone filled in)
+ * when nothing matches.
  */
 export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
   const { t, i18n } = useTranslation();
   const arabic = i18n.language.startsWith('ar');
+  const navigate = useNavigate();
+  const { can } = usePermissions();
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [state, setState] = useState<SearchState>({ kind: 'idle' });
   const [page, setPage] = useState(1);
@@ -65,9 +74,12 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
 
   useEffect(() => setPage(1), [term, filters]);
 
+  const searchKey = JSON.stringify([term, filters, page]);
+
   useEffect(() => {
     const seq = ++sequence.current; // a newer request owns the list
     if (term.length < MIN_CHARS) return;
+    const key = JSON.stringify([term, filters, page]);
     const timer = setTimeout(() => {
       patientsApi
         .advancedSearch({
@@ -80,13 +92,24 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
           skip: (page - 1) * RESULT_LIMIT,
           take: RESULT_LIMIT,
         })
-        .then((result) => seq === sequence.current && setState({ kind: 'results', page: result }))
-        .catch(() => seq === sequence.current && setState({ kind: 'failed' }));
+        .then((result) => seq === sequence.current && setState({ kind: 'results', key, page: result }))
+        .catch(() => seq === sequence.current && setState({ kind: 'failed', key }));
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [term, filters, page]);
 
   const shown: SearchState = term.length >= MIN_CHARS ? state : { kind: 'idle' };
+  const pending = term.length >= MIN_CHARS && (state.kind === 'idle' || state.key !== searchKey);
+  const canRegister = can('patients', 'create');
+
+  const choose = (patient: patientsApi.Patient) => {
+    rememberPatient(user?.id, patient);
+    onSelect(patient);
+  };
+  const register = () => {
+    const navState: RegisterPrefillState = { prefill: prefillFromSearch(term) };
+    navigate('/patients/new', { state: navState });
+  };
   const companyOf = (id: string) => companies.find((c) => c.id === id);
 
   const applyFilters = () => {
@@ -133,6 +156,12 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
             placeholder={t('dashboard.search.placeholder')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter opens the first match (the pre-visit panel), as clicking it would.
+              if (e.key !== 'Enter' || pending || !resultPage?.items.length) return;
+              e.preventDefault();
+              choose(resultPage.items[0]);
+            }}
             className="ps-ds-8"
           />
         </div>
@@ -190,31 +219,48 @@ export function PatientSearchBox({ onSelect }: PatientSearchBoxProps) {
 
       <div aria-live="polite" className="mt-ds-3 empty:mt-0">
         {term.length > 0 && term.length < MIN_CHARS && <p className="text-sm text-text-secondary">{t('dashboard.search.hint')}</p>}
-        {shown.kind === 'failed' && <p className="text-sm text-danger-text">{t('dashboard.search.failed')}</p>}
-        {shown.kind === 'results' && shown.page.items.length === 0 && <p className="text-sm text-text-secondary">{t('dashboard.search.none')}</p>}
+        {pending && <p className="text-sm text-text-secondary">{t('dashboard.search.searching')}</p>}
+        {!pending && shown.kind === 'failed' && <p className="text-sm text-danger-text">{t('dashboard.search.failed')}</p>}
+        {!pending && shown.kind === 'results' && shown.page.items.length === 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-ds-2">
+            <p className="text-sm text-text-secondary">{t('dashboard.search.none')}</p>
+            {canRegister && (
+              <Button size="sm" onClick={register}>
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                {t('dashboard.search.register')}
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       {resultPage && resultPage.items.length > 0 && (
         <>
-          <ul aria-label={t('dashboard.search.results')} className="mt-ds-3 max-h-[320px] space-y-ds-2 overflow-y-auto">
+          <ul aria-label={t('dashboard.search.results')} className={cn('mt-ds-3 max-h-[320px] space-y-ds-2 overflow-y-auto', pending && 'opacity-60')}>
             {resultPage.items.map((patient) => {
               const name = displayName(patient, i18n.language);
               return (
                 <li key={patient.id} className="flex items-center gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-2">
-                  <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-ds-3 px-ds-2 py-ds-1 text-start font-normal" onClick={() => onSelect(patient)}>
+                  <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-ds-3 px-ds-2 py-ds-1 text-start font-normal" onClick={() => choose(patient)}>
                     <ImageAvatar size="md" name={name} gender={patient.gender} src={patient.photo_url} />
                     <span className="min-w-0">
                       <span className="flex items-baseline gap-ds-2">
-                        <span className="block truncate font-semibold text-text">{name}</span>
+                        <span className="block truncate font-semibold text-text">
+                          <Highlight text={name} term={term} />
+                        </span>
                         {typeof patient.age === 'number' && <span className="text-sm text-text-secondary">{t('search.age_years', { age: patient.age })}</span>}
                       </span>
                       <span className="flex flex-wrap gap-x-ds-2 text-sm text-text-secondary tabular-nums">
-                        <span dir="ltr">{patient.patient_number}</span>
-                        <span dir="ltr">{patient.phone}</span>
+                        <span dir="ltr">
+                          <Highlight text={patient.patient_number} term={term} />
+                        </span>
+                        <span dir="ltr">
+                          <Highlight text={patient.phone} term={term} />
+                        </span>
                         {patient.national_id && <span dir="ltr">{t('hub.header.national_id', { value: patient.national_id })}</span>}
                       </span>
                     </span>
                   </Button>
-                  <Link to={`/patients/${patient.id}`} className={buttonClassName({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}>
+                  <Link to={`/patients/${patient.id}`} onClick={() => rememberPatient(user?.id, patient)} className={buttonClassName({ variant: 'secondary', size: 'sm', className: 'shrink-0' })}>
                     <FolderOpen className="h-4 w-4" aria-hidden="true" />
                     {t('dashboard.search.open_file')}
                   </Link>
