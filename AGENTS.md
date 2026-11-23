@@ -128,12 +128,9 @@ same database server, give both development roles that same password (`DB_APP_PA
 'node.exe' -and $_.CommandLine -match 'jest|vitest|playwright' }`). Never wrap Jest in `timeout`; a killed run can leave
 its jest/bash behind — find and stop only your own.
 
-**Test window (owner schedule 2026-11-01).** Sunday to Thursday, 09:00–18:00 Cairo time, the owner works in Android Studio and
-needs the memory. In those hours **run nothing heavy**: no jest, vitest, tsc, build, Playwright, browser walk or dev server.
-Coding, reviewing, docs and git are fine. Do not start a new test file after 08:45 on those days. The window opens again at
-18:00, and Friday and Saturday are open all day. Batch scripts check before each file and wait while it is closed:
-`closed() { d=$(date +%u); t=$((10#$(date +%H%M))); { [ "$d" = 7 ] || [ "$d" -le 4 ]; } && [ "$t" -ge 845 ] && [ "$t" -lt 1800 ]; }`
-then `while closed; do sleep 300; done`.
+**No test window (owner, 2026-11-23).** The 2026-11-01 rule that kept jest, vitest, tsc, builds, Playwright and dev servers
+out of Sunday–Thursday 09:00–18:00 is removed: tests and builds may run at any hour. One test process at a time and the
+memory limits above still apply.
 
 | Workspace | Gate |
 |---|---|

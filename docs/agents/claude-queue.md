@@ -14,8 +14,7 @@ spec and the code disagree; the agent ran out of time or context.
 
 ## Status at a glance (updated 2026-11-22, after 066)
 
-Nothing merges before its tests pass. Tests run only in the owner's test window (Sunday to Thursday 18:00 to 08:45, and
-Thursday 18:00 through to Sunday 08:45).
+Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
