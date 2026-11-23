@@ -64,7 +64,7 @@ const pageDescription = fill(description, lang);
     <main id="main">
       <slot />
     </main>
-    <Footer lang={lang} />
+    <Footer lang={lang} path={path} />
     <script>
       // 031 (G20): static CTAs and page views marked with data-track / data-track-view (bundled as a module file — CSP self).
       import { trackMarkedElements } from '../islands/track';

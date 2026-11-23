@@ -44,13 +44,13 @@ const whatsapp = whatsappLink();
 
 <section class="wrap grid items-center gap-ds-8 py-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-24" aria-labelledby="hero-title">
   <div>
-    <h1 id="hero-title" class="display text-text">{t.home.hero_title}</h1>
-    <p class="lede mt-ds-5 max-w-xl text-text-secondary">{t.home.hero_text}</p>
-    <div class="mt-ds-7 flex flex-wrap gap-ds-3">
+    <h1 id="hero-title" class="display enter text-text" style="--d:0">{t.home.hero_title}</h1>
+    <p class="lede enter mt-ds-5 max-w-xl text-text-secondary" style="--d:1">{t.home.hero_text}</p>
+    <div class="enter mt-ds-7 flex flex-wrap gap-ds-3" style="--d:2">
       {signupEnabled() && <a href={signupUrl(lang, 'dentistry')} class={buttonClassName({ className: 'px-ds-6 py-ds-3' })} data-track="signup_started" data-track-location="hero" data-track-specialty="dentistry">{t.nav.start_trial}</a>}
       <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary', className: 'px-ds-6 py-ds-3' })}>{t.nav.book_demo}</a>
     </div>
-    <ul class="mt-ds-6 flex flex-wrap gap-x-ds-6 gap-y-ds-2 text-md text-text-secondary">
+    <ul class="enter mt-ds-6 flex flex-wrap gap-x-ds-6 gap-y-ds-2 text-md text-text-secondary" style="--d:3">
       {reassure.map((line) => <li class="flex items-center gap-ds-2"><Check className="h-4 w-4 text-success" aria-hidden="true" />{line}</li>)}
     </ul>
   </div>
@@ -61,7 +61,7 @@ const whatsapp = whatsappLink();
   <h2 id="values-title" class="section-title text-text">{t.home.value_title}</h2>
   <ul class="grid gap-ds-6 md:grid-cols-3 md:gap-0">
     {values.map((v) => (
-      <li class="md:border-s md:border-border md:px-ds-6 md:first:border-s-0 md:first:ps-0">
+      <li class="reveal md:border-s md:border-border md:px-ds-6 md:first:border-s-0 md:first:ps-0">
         <h3 class="text-h3 text-text">{v.title}</h3>
         <p class="mt-ds-2 text-md text-text-secondary">{v.text}</p>
       </li>
@@ -90,7 +90,7 @@ const whatsapp = whatsappLink();
   <h2 id="features-title" class="section-title text-text">{t.home.features_title}</h2>
   <dl class="grid gap-x-ds-8 md:grid-cols-2">
     {ledger.map((f) => (
-      <div class="border-b border-border py-ds-4">
+      <div class="reveal border-b border-border py-ds-4">
         <dt class="text-lg font-semibold text-text">{f.title}</dt>
         <dd class="mt-1 text-md text-text-secondary">{f.text}</dd>
       </div>
@@ -121,7 +121,7 @@ const whatsapp = whatsappLink();
     <p class="lede max-w-2xl text-text-secondary">{t.home.security_text}</p>
     <ul class="mt-ds-5 grid gap-x-ds-8 md:grid-cols-2">
       {trustPoints.map((point) => (
-        <li class="flex gap-ds-3 border-b border-border py-ds-4">
+        <li class="reveal flex gap-ds-3 border-b border-border py-ds-4">
           <Check className="mt-1 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
           <div>
             <p class="text-lg font-semibold text-text">{point.title}</p>
@@ -146,7 +146,9 @@ const whatsapp = whatsappLink();
 
 <section class="wrap border-t border-border py-16 lg:py-24" aria-labelledby="final-title">
   <h2 id="final-title" class="display max-w-3xl text-text">{t.home.final_title}</h2>
-  <p class="lede mt-ds-4 text-text-secondary">{reassure.join(lang === 'ar' ? '، ' : ', ')}.</p>
+  <ul class="mt-ds-4 flex flex-wrap gap-x-ds-6 gap-y-ds-2 text-md text-text-secondary">
+    {reassure.map((line) => <li class="flex items-center gap-ds-2"><Check className="h-4 w-4 text-success" aria-hidden="true" />{line}</li>)}
+  </ul>
   <div class="mt-ds-6 flex flex-wrap gap-ds-3">
     {signupEnabled() && <a href={signupUrl(lang)} class={buttonClassName({ className: 'px-ds-6 py-ds-3' })} data-track="signup_started" data-track-location="final_cta">{t.nav.start_trial}</a>}
     <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary', className: 'px-ds-6 py-ds-3' })}>{t.nav.book_demo}</a>
