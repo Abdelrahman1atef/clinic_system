@@ -11,7 +11,8 @@ import { companyName } from './coverage';
 import { countryName } from '../../utils/countries';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../context/AuthContext';
-import { Highlight, prefillFromSearch, rememberPatient, type RegisterPrefillState } from './searchHelpers';
+import { prefillFromSearch, rememberPatient, type RegisterPrefillState } from './searchHelpers';
+import { Highlight } from './SearchHighlight';
 
 const MIN_CHARS = 2;
 const DEBOUNCE_MS = 250;

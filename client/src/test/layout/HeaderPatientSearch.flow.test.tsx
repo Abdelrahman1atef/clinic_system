@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import HeaderPatientSearch from '../../layout/HeaderPatientSearch';
@@ -64,6 +64,7 @@ describe('<HeaderPatientSearch> — search flow', () => {
     renderSearch();
     await userEvent.type(box(), 'sar');
     expect(await screen.findByText('Searching…')).toBeInTheDocument();
+    await waitFor(() => expect(patientsApi.search).toHaveBeenCalledWith('sar'));
     answer([SARA]);
     expect(await screen.findByRole('option', { name: /Sara Patient/ })).toBeInTheDocument();
     expect(screen.queryByText('Searching…')).toBeNull();
