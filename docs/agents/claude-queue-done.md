@@ -3,6 +3,13 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-23 — Visual refresh, deep teal (068)
+
+- **Owner request (verbatim, in chat):** "i need skill to redign the apps it look very very ai design install skills to use it to make it ui desgin better", then "start the implementaion in worktree and then merge" and "keep the skiliton of ui the current it the bones keep it as it just chenge in desgin from out side keep the layout as it". Decisions 2026-11-23: *Deep teal* colours, *Keep Cairo*, layouts unchanged.
+- **Done:** branch `068-visual-refresh` merged into `master` as `4ea1477f` (worktree `clinic_system_wt_visual`, removed after the merge). Tokens (deep-teal palette in both themes, rail tokens for the side menu, 6/8/10 px corners, floating-only shadows), kit components (stat cards, badges, chips, inputs, toasts, empty states, initials, labels), the clinic app's side menu and both sign-in screens, the console's menu. Design record: `specs/068-visual-refresh/design.md`. The Impeccable design skill was installed for Claude in `~/.claude/skills/impeccable` (its helper binary did not run; the skill's guidance was used directly).
+- **Checked:** kit 33 files / 237 tests, admin 30 / 259, clinic 4 shards 411 files / 3,815 tests, landing 15 / 105, all three builds within budget; after merging 067 the appointments, dashboard and layout tests again (52 / 359). Browser: light/English and dark/Arabic at 1366 px, phone at 390 px (`quickstart.md`). The console was not opened in a browser.
+- **Owner check:** open the clinic app and the console and look at the new colours; ask for any change.
+
 ### [x] 2026-11-23 — Doctor queue and second arrival (067)
 
 - **Owner request (verbatim, in chat):** "redesign the visti time table to make it more simple for doc who need quick easy way to use for the visits ,and also need to handel this sentio the pation if come one for resption 1 and saved in system but not yet start the visit and re come in shift of other reseption 2 and signed in sytem new one for the doc will see 2 visits for same pationa fix this". Decisions 2026-11-23: *Simple list* for the doctor; *Warn only* for a second check-in. Then "remove the rule cont work in day time" and "if all good merge to master".
