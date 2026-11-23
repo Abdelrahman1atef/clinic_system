@@ -13,9 +13,8 @@ first step that is not ticked. Tick a step with its merge commit when it is done
   else reviews with `git show` / `git diff <ref>` / `git log <ref>`, which change nothing. Hand the folder over by message.
 - The worktrees left from before (`clinic_system_wt_batch`, `_wt_exp062`, `_wt_rxe2e`, `_wt_walk`) are removed as soon
   as their branch is merged. Delete their junctions first, then `git worktree remove`; never delete a junction's target.
-- **Test window:** Sunday to Thursday 18:00 to 08:45, and from Thursday 18:00 straight through to Sunday 08:45. Outside
-  it, write and review code only (no jest, vitest, tsc, build, Playwright or dev server).
-- **The PC must stay awake on test nights.** Nothing ran on Friday or Sunday night because it was in sleep or standby.
+- **No test window (owner, 2026-11-23):** tests, builds, Playwright and dev servers may run at any hour.
+- **The PC must stay awake while tests run.** Nothing ran on Friday or Sunday night because it was in sleep or standby.
 - **Tests:** one test process at a time; at least 2 GB free per file and 3 GB for e2e. Use the disposable database
   (`clinic_w0_pg`, port 5434), never the owner's 5433. A file reporting `Tests: 0 total` or no summary has failed.
 - **Sessions are named by lane, not by tab name** (a resumed session gets a new name, and can even take another session's): the

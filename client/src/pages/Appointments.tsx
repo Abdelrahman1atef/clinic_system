@@ -13,6 +13,7 @@ import { Alert, Badge, Button, Card, FilterBarItem, Input, PageHeader, Select, S
 import CalendarGrid, { STATUS_VARIANT, toMinutes } from '../components/appointments/CalendarGrid';
 import BookAppointmentDialog, { type BookingInitial } from '../components/appointments/BookAppointmentDialog';
 import WaitlistEntryDialog, { type WaitlistPrefill } from '../components/appointments/WaitlistEntryDialog';
+import { useSecondArrival } from '../components/appointments/useSecondArrival';
 import RescheduleConfirmDialog from '../components/appointments/RescheduleConfirmDialog';
 import type { MoveTarget } from '../components/appointments/CalendarGrid';
 import AppointmentDialog from '../components/appointments/AppointmentDialog';
@@ -185,12 +186,20 @@ export default function Appointments() {
     appointmentsApi.offersCheckIn(a.status) &&
     can('appointments', 'update') &&
     (canFully('appointments', 'update') || a.provider?.id === user?.id);
-  const checkIn = async (a: appointmentsApi.Appointment) => {
+  // 067 (MVP v1.66 §8 rule 33): a patient already checked in today is checked in again only once the desk confirms it.
+  const second = useSecondArrival();
+  const checkIn = async (a: appointmentsApi.Appointment, confirmSecondArrival = false) => {
     if (checkingInNow.current.has(a.id)) return;
     checkingInNow.current.add(a.id);
     setCheckingIn((ids) => [...ids, a.id]);
     try {
-      const updated = await appointmentsApi.checkIn(a.id);
+      let updated: Awaited<ReturnType<typeof appointmentsApi.checkIn>>;
+      try {
+        updated = await (confirmSecondArrival ? appointmentsApi.checkIn(a.id, { confirmSecondArrival }) : appointmentsApi.checkIn(a.id));
+      } catch (err) {
+        if (second.intercept(err, () => void checkIn(a, true), `${a.patient.first_name} ${a.patient.last_name}`)) return;
+        throw err;
+      }
       // 039 (MVP v1.35 §8 rule 22): the answer says whether the patient waits at the desk to pay; its block opens the payment.
       toast.show({ variant: 'success', message: t(checkedInMessageKey(updated.status), { name: `${a.patient.first_name} ${a.patient.last_name}` }) });
       setListVersion((v) => v + 1);
@@ -227,6 +236,7 @@ export default function Appointments() {
 
   return (
     <div>
+      {second.dialog}
       <PageHeader
         title={t('appointments.title')}
         icon={<CalendarDays />}

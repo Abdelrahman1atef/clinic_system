@@ -22,6 +22,7 @@ import { IncompleteBadge } from '../patients/IncompleteBadge';
 import { PaymentDialog } from '../billing/PaymentDialog';
 import { TimeRange } from '../TimeRange';
 import { EarlyActionConfirm } from './EarlyActionConfirm';
+import { useSecondArrival } from './useSecondArrival';
 import { PrescriptionReadyActions } from '../prescriptions/PrescriptionReadyActions';
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
@@ -73,6 +74,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   const form = useFieldErrors();
   const [mode, setMode] = useState<Mode>('view');
   const [busy, setBusy] = useState(false);
+  // 067 (MVP v1.66 §8 rule 33): the second-arrival confirmation of a check-in.
+  const second = useSecondArrival();
   const [startingVisit, setStartingVisit] = useState(false);
   const [rebooking, setRebooking] = useState(false);
   // 021 R7 (MVP v1.16 §8 rule 16): *Complete* refused while the visit is open — the reason and the visit to open.
@@ -129,7 +132,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   const canDelete = can('appointments', 'delete');
   const patientLabel = i18n.language === 'ar' && a.patient.first_name_ar ? `${a.patient.first_name_ar} ${a.patient.last_name_ar ?? ''}` : `${a.patient.first_name} ${a.patient.last_name}`;
 
-  const run = async (fn: () => Promise<appointmentsApi.Appointment & { warnings?: string[] }>, early?: 'check_in' | 'no_show') => {
+  type Run = () => Promise<appointmentsApi.Appointment & { warnings?: string[] }>;
+  const run = async (fn: Run, early?: 'check_in' | 'no_show', confirmSecond?: Run) => {
     setBusy(true);
     form.reset();
     setVisitOpen(null);
@@ -141,6 +145,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
       onChanged(updated);
       setMode('view');
     } catch (err) {
+      // 067 (MVP v1.66 §8 rule 33): already checked in today — the desk confirms a second arrival (the same check-in, confirmed).
+      if (confirmSecond && second.intercept(err, () => void run(confirmSecond), patientLabel)) return;
       // 046: the server's clock says another day / not started yet — ask the desk, as the button would have.
       if (early && isApiError(err) && err.status === 409 && appointmentsApi.needsEarlyConfirm(err.details)) {
         setConfirming(early);
@@ -199,7 +205,8 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
   const confirmEarly = () => {
     const kind = confirming;
     setConfirming(null);
-    void run(() => (kind === 'check_in' ? appointmentsApi.checkIn(a.id, { early: true }) : appointmentsApi.noShow(a.id, { early: true })));
+    if (kind === 'check_in') void run(() => appointmentsApi.checkIn(a.id, { early: true }), undefined, () => appointmentsApi.checkIn(a.id, { early: true, confirmSecondArrival: true }));
+    else void run(() => appointmentsApi.noShow(a.id, { early: true }));
   };
   const canReadVisits = can('encounters', 'read');
   const visit = a.encounter;
@@ -243,7 +250,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         </Button>
       )}
       {canUpdate && appointmentsApi.offersCheckIn(next) && (
-        <Button size="sm" isLoading={busy} onClick={() => (otherDay ? setConfirming('check_in') : void run(() => appointmentsApi.checkIn(a.id), 'check_in'))}>
+        <Button size="sm" isLoading={busy} onClick={() => (otherDay ? setConfirming('check_in') : void run(() => appointmentsApi.checkIn(a.id), 'check_in', () => appointmentsApi.checkIn(a.id, { confirmSecondArrival: true })))}>
           <LogIn className="h-4 w-4" aria-hidden="true" />
           {t('appointments.actions.check_in')}
         </Button>
@@ -350,6 +357,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
       <div className="space-y-ds-5">
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {notice && <Alert variant="warning">{notice}</Alert>}
+        {second.dialog}
         <EarlyActionConfirm
           open={confirming !== null}
           message={confirming === 'check_in' ? t('appointments.early.check_in_warning', { date: formatDay(a.date, i18n.language) }) : t('appointments.early.no_show_warning', { date: formatDay(a.date, i18n.language), time: fmt(a.start_time) })}

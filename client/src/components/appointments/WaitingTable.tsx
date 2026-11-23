@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, HeartPulse, Megaphone, MoreHorizontal, Pill, ShieldAlert, UserX } from 'lucide-react';
+import { CheckCircle2, Megaphone, MoreHorizontal } from 'lucide-react';
 import type * as appointmentsApi from '../../api/appointments';
 import { useFormatTime } from '../../utils/time';
 import { dateLocale } from '../../utils/date';
@@ -15,6 +15,7 @@ import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
 import { cardPatientName, cardProviderName, groupOf, isDoctorBoard, timerOf, type TodayGroup } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
+import { ALERTS, byTicket } from './waitingShared';
 
 /** 041 (MVP v1.40 §8 rule 27): the arrivals the table lists; *Not arrived* and *No-show / Cancelled* stay as cards. */
 export const ARRIVED_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair', 'done'];
@@ -38,26 +39,11 @@ const inFilter = (filter: Filter, group: TodayGroup) => {
 /** How many action icons a row shows before the rest go under *More* (the patient file is always an icon). */
 const VISIBLE_ICONS = 3;
 
-const ALERTS = [
-  { key: 'allergies', icon: ShieldAlert },
-  { key: 'chronic', icon: HeartPulse },
-  { key: 'medications', icon: Pill },
-  { key: 'no_show', icon: UserX },
-] as const;
 
 const STATUS_VARIANT: Record<TodayGroup, 'warning' | 'info' | 'success' | 'neutral' | 'secondary'> = {
   not_arrived: 'secondary', awaiting_payment: 'warning', waiting: 'info', in_chair: 'success', done: 'neutral', closed: 'neutral',
 };
 
-/** By ticket; arrivals without one (before v1.40) after them, by arrival time. */
-const byTicket = (a: appointmentsApi.TodayCard, b: appointmentsApi.TodayCard) => {
-  const ta = a.appointment.ticket_number ?? null;
-  const tb = b.appointment.ticket_number ?? null;
-  if (ta !== null && tb !== null) return ta - tb;
-  if (ta !== null) return -1;
-  if (tb !== null) return 1;
-  return (a.appointment.check_in_time ?? '').localeCompare(b.appointment.check_in_time ?? '');
-};
 
 const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language: string) => {
   if (!staff) return null;
@@ -302,7 +288,7 @@ function ActionIcon({ action }: { action: TodayAction }) {
 }
 
 /** *More*: the row's remaining actions in a menu. */
-function MoreActions({ actions }: { actions: TodayAction[] }) {
+export function MoreActions({ actions }: { actions: TodayAction[] }) {
   const { t } = useTranslation();
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);

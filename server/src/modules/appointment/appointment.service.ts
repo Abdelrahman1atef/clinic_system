@@ -9,6 +9,7 @@ import { decideArrival } from '../../shared/arrival-category';
 import { assertSessionPlan, sessionLabelsOfAppointments } from '../../shared/session-plan';
 import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
+import { personRef } from '../../shared/person';
 import * as availability from './appointment.availability';
 import * as permissionService from '../permission/permission.service';
 import * as auditService from '../audit/audit.service';
@@ -716,6 +717,32 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
   return serialize(updated);
 };
 
+/**
+ * 067 (MVP v1.66 §8 rule 33): a patient who already has an open arrival this clinic day in this branch (at the desk, waiting or
+ * in the chair, any doctor) is checked in again only once the desk confirmed it - 409 with those arrivals otherwise, nothing
+ * written. Confirmed, the answer carries the warning `appointment.second_arrival`.
+ */
+const assertSecondArrivalConfirmed = async (
+  patient_id: string, branch_id: string, day: string, excludeId: string | undefined, confirmed: boolean | undefined, warnings?: string[],
+) => {
+  const open = await repo.findOpenArrivals(patient_id, branch_id, parseDate(day), excludeId);
+  if (open.length === 0) return;
+  if (confirmed) {
+    warnings?.push('appointment.second_arrival');
+    return;
+  }
+  const people = new Map((await repo.findPeople([...new Set(open.flatMap((a) => (a.checked_in_by ? [a.checked_in_by] : [])))])).map((p) => [p.id, p]));
+  const arrivals = open.map((a) => {
+    const by = a.checked_in_by ? people.get(a.checked_in_by) : undefined;
+    return {
+      appointment_id: a.id, ticket_number: a.ticket_number, status: a.status, check_in_time: a.check_in_time,
+      provider: personRef(a.provider),
+      checked_in_by: by ? { ...personRef(by), employee_number: by.employee_number } : null,
+    };
+  });
+  throw new AppError(409, 'appointment.patient_already_arrived', { code: 'appointment.patient_already_arrived', arrivals }, { ticket: arrivals[0].ticket_number ?? '—' });
+};
+
 /** One action endpoint = one transition with its spec §8 side effects (rules 4–7). */
 export const transition = async (
   id: string,
@@ -725,6 +752,8 @@ export const transition = async (
   extra: {
     cancellation_reason?: string;
     early?: boolean;
+    /** 067 (rule 33): the desk confirmed checking in a patient who already has an open arrival today. */
+    confirm_second_arrival?: boolean;
     /** CLN-13 (D9): why an Owner or Admin closes an appointment that has no visit. */
     complete_reason?: string;
     warnings?: string[];
@@ -768,6 +797,9 @@ export const transition = async (
   // the (organisation, patient, provider) lock, with the status write in the same transaction, so two arrivals at once cannot both
   // take the last free follow-up. Nothing registered (a tool without encounters) = no decision, the status write as before.
   const arrives = to === 'checked_in' && (existing.status === 'scheduled' || existing.status === 'confirmed' || (existing.status === 'awaiting_payment' && moveToToday !== null));
+  if (arrives && !extra.keepDay) {
+    await assertSecondArrivalConfirmed(existing.patient_id, existing.branch_id, arrivalDay, existing.id, extra.confirm_second_arrival, extra.warnings);
+  }
   // 039 / 060: the status the arrival ends in (the desk, or the waiting room) - read after the transaction by the desk alert.
   let target = to;
   const updated = await repo.inTransaction(async (tx) => {
@@ -1101,6 +1133,9 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
   // 049 (MVP v1.47 §8 rule 23, §5 SR5 a): a consultation fee never chosen while the clinic collects first is refused here,
   // before the appointment is made (`setup_required`) — never a walk-in left behind by the check-in that follows.
   await assertWalkInFeeSet({ patient_id: ctx.patient.id, provider_id: ctx.provider.id, actor });
+  // 067 (rule 33): already checked in today by another desk - the desk confirms before a second arrival is made.
+  const warnings: string[] = overlap ? ['appointment.walk_in_overlap'] : [];
+  await assertSecondArrivalConfirmed(ctx.patient.id, ctx.branch.id, now.date, undefined, body.confirm_second_arrival === true, warnings);
 
   // 056 (MVP v1.56 §8): the desk may say the walk-in is a session of an open treatment plan of the patient.
   const walkInPlan = typeof body.treatment_plan_id === 'string' ? (await assertSessionPlan(body.treatment_plan_id, ctx.patient.id, actor.organization_id)).id : null;
@@ -1127,7 +1162,7 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
   );
   announce('created', created, actor);
   await onboardingService.markFirstAppointment(actor.organization_id);
-  const checkedIn = await transition(created.id, 'checked_in', actor, 'all');
+  const checkedIn = await transition(created.id, 'checked_in', actor, 'all', { confirm_second_arrival: true });
   for (const [action, changes] of [
     ['create', null],
     ['update', { status: { before: 'scheduled', after: checkedIn.status } }],
@@ -1145,7 +1180,7 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
       user_agent: meta.user_agent,
     });
   }
-  return { appointment: checkedIn, warnings: overlap ? ['appointment.walk_in_overlap'] : [] };
+  return { appointment: checkedIn, warnings };
 };
 
 /** After the visit's transaction committed: the walk-in appointment's create is audited and the day's caches cleared. */
