@@ -2,6 +2,15 @@
 @layer base {
   html {
     font-family: var(--font-sans);
+    /* 068: the parts the browser draws carry the palette too — native check boxes, radios and ranges, the caret, scroll bars. */
+    accent-color: var(--color-primary);
+    caret-color: var(--color-primary);
+    scrollbar-color: var(--color-control-border) transparent;
+  }
+
+  /* 068: figures in tables line up in columns. */
+  table {
+    font-variant-numeric: tabular-nums;
   }
 
   /* 030: focus-ring offsets take the surface colour, not Tailwind's white default, so they disappear on dark surfaces too. */
@@ -26,6 +35,7 @@
 
   a {
     color: var(--color-primary);
+    text-underline-offset: 3px;
   }
 
   ::selection {

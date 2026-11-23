@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, Ref } from 'react';
 import { cn } from './cn';
 
-type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'rail';
 type Size = 'md' | 'sm';
 
 interface BaseProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -24,10 +24,12 @@ const base =
   'disabled:opacity-50 disabled:cursor-not-allowed';
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-primary text-on-primary shadow-primary hover:bg-primary-hover',
-  secondary: 'bg-surface text-text border border-border hover:bg-table-header',
+  primary: 'bg-primary text-on-primary shadow-primary hover:bg-primary-hover active:bg-primary-strong',
+  secondary: 'bg-surface text-text border border-border hover:border-control-border hover:bg-surface-subtle',
   danger: 'bg-transparent text-danger border border-transparent hover:bg-danger-bg hover:text-danger-text',
   ghost: 'bg-transparent text-text-secondary hover:bg-table-header hover:text-text',
+  // 068: an action on the teal side menu (the Owner's *Clinic settings*), styled like the menu's own links
+  rail: 'bg-transparent text-rail-text hover:bg-rail-hover focus-visible:ring-rail-text focus-visible:ring-offset-rail',
 };
 
 const sizes: Record<Size, string> = {

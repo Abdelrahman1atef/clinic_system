@@ -268,7 +268,7 @@ function HistoryBody({ patientId, toothNumber, labelMode, onClose, onOpenDocumen
       <li key={`${entry.kind}:${entry.source.id}:${entry.occurred_at}:${index}`} data-kind={entry.kind} className="flex gap-ds-3 rounded-md border border-border bg-surface p-ds-3">
         <Icon className="mt-[2px] h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-ds-1">
-          <p className="flex flex-wrap items-center gap-ds-2 text-[12px] font-semibold uppercase tracking-wide text-text-secondary">
+          <p className="flex flex-wrap items-center gap-ds-2 text-sm font-medium text-text-secondary">
             <span>{t(`toothHistory.kinds.${entry.kind}`)}</span>
             {other && <Badge variant="primary">{t('toothHistory.tooth_badge', { label: tooth(entry.data.tooth_number) })}</Badge>}
           </p>

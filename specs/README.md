@@ -102,6 +102,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 065 | [ملاحظات العيادة](065-clinic-feedback/spec.md) ✅ نُفذت ودُمجت في `952a660c` | تعديل 065 من MVP v1.64 | المرحلة 14 |
 | 066 | [تسوية الفواتير بعد الدفع](066-post-payment-settlement/spec.md) — مدمجة 2026-11-22 | MVP v1.65، §12 القاعدة 49 و§15 و§17–§20 | المرحلة 15 |
 | 067 | [Doctor queue and second arrival](067-doctor-queue/spec.md) — merged 2026-11-23 | MVP v1.66, §8 rules 32–33 | Phase 16 |
+| 068 | [Visual refresh — deep teal](068-visual-refresh/spec.md) — the kit's look only (tokens, components, side menu, sign-in), layouts unchanged; [design record](068-visual-refresh/design.md) | owner request 2026-11-23 (no behaviour change) | Phase 17 |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is the final MVP feature, `026-pilot-readiness`. Phases
 7–11 (features 027–038, with 029 observability, 030 dark mode, 033 landing experience, 036 body figure, 037 reception decisions and 039 payment before the waiting room interleaved) are the SaaS platform.

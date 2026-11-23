@@ -129,7 +129,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
           <dl className="space-y-ds-3">
             {alerts.map((a) => (
               <div key={a.key}>
-                <dt className="text-[12px] font-semibold uppercase tracking-wide text-danger-text">{a.label}</dt>
+                <dt className="text-sm font-medium text-danger-text">{a.label}</dt>
                 <dd className="mt-1 text-md text-text">{a.items.join(', ')}</dd>
               </div>
             ))}
@@ -288,7 +288,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                   const change = trendOf(now, perio.previous_exam?.summary?.[f.key] as number | null | undefined);
                   return (
                     <div key={f.key} className="min-w-0">
-                      <dt className="text-[12px] font-semibold uppercase tracking-wide text-text-secondary">{f.label}</dt>
+                      <dt className="text-sm font-medium text-text-secondary">{f.label}</dt>
                       <dd className="mt-1 text-lg font-semibold text-text tabular-nums" dir="ltr">
                         {now == null ? '—' : `${now}${f.unit}`}
                       </dd>

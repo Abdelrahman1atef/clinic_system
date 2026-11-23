@@ -23,7 +23,7 @@ const variants: Record<BadgeVariant, string> = {
 export const Badge = ({ variant = 'neutral', size = 'md', className = '', children, ...props }: BadgeProps) => (
   <span
     className={cn(
-      'inline-block whitespace-nowrap rounded-pill border font-semibold leading-[1.55]',
+      'inline-block whitespace-nowrap rounded-sm border font-semibold leading-[1.55]',
       size === 'lg' ? 'px-ds-4 py-[6px] text-md' : 'px-[11px] py-[3px] text-[12px]',
       variants[variant],
       className
