@@ -1,19 +1,11 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { worksInBranch } from '../../shared/provider-branch';
 
 const PROVIDER_SELECT = {
   id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, email: true, specialty: true, branch_id: true, status: true,
 } as const;
 
-/**
- * 047 (MVP v1.45 §6 rule 35) + the owner's note of 2026-11-13: a provider works in a branch when it is their default, one of their
- * assigned branches (`user_branches`), or a role of theirs grants `branches:access_all`. Never the default column alone.
- */
-export const worksInBranch = (branch_id: string): Prisma.UserWhereInput[] => [
-  { branch_id },
-  { branches: { some: { branch_id } } },
-  { user_roles: { some: { role: { role_permissions: { some: { permission: { resource: 'branches', action: 'access_all' } } } } } } },
-];
 
 export const findProviders = (organization_id: string, branch_id?: string) =>
   prisma.user.findMany({
