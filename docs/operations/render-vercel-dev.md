@@ -11,7 +11,7 @@ decision D3 is still open; see `hosting.md`). Production stays `deployment.md` (
 
 The sign-in cookie is `SameSite=Strict` and the API checks the request's `Origin`, so the browser must see the app and the
 API on one address: each Vercel project forwards `/api/*` (landing: `/api/public/*`) to the Render service. Change the
-Render address in the three `vercel.json` files if the service is not `https://clinic-api.onrender.com`.
+Render address in the three `vercel.json` files if the service is not `https://clinic-api-clbo.onrender.com`.
 
 ## Free-plan limits
 
@@ -41,13 +41,13 @@ Render address in the three `vercel.json` files if the service is not `https://c
    `DATABASE_BYPASS_URL` as `clinic_app` / `clinic_bypass` on the external host, `REDIS_URL=<redis external>`,
    `DEMO_PASSWORD`. Check with `npx tsx src/cli/rls-check.ts`.
 5. **Vercel**: three projects from this repository, Root Directory `client`, `admin`, `landing` (the `vercel.json` in each
-   sets install, build and output). Landing environment: `PUBLIC_API_URL=https://clinic-api.onrender.com`,
+   sets install, build and output). Landing environment: `PUBLIC_API_URL=https://clinic-api-clbo.onrender.com`,
    `PUBLIC_API_SAME_ORIGIN=true`, `PUBLIC_SITE_URL` / `PUBLIC_APP_URL` = the landing / clinic-app Vercel addresses.
    Clinic app: `VITE_PUBLIC_SITE_URL` = the landing address.
 6. **API environment** (`clinic-api` → *Environment*): `DATABASE_URL` / `DATABASE_MIGRATION_URL` =
    `postgresql://clinic_app:<DB_APP_PASSWORD>@<internal host>/clinic_system?schema=public`, `DATABASE_BYPASS_URL` the
    same with `clinic_bypass`, `CLIENT_URL` / `ADMIN_URL` / `PUBLIC_SITE_URL` = the three Vercel addresses,
    `PLATFORM_ALLOWED_IPS` from `deploy/.env.render`. Then *Manual Deploy*.
-7. **Check**: `https://clinic-api.onrender.com/health/ready`, then sign in on the clinic app with a demo account.
+7. **Check**: `https://clinic-api-clbo.onrender.com/health/ready`, then sign in on the clinic app with a demo account.
 
 Deploys are by hand (`autoDeployTrigger: off`) to save free build minutes; Vercel builds on every push to `master`.
