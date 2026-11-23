@@ -468,14 +468,30 @@ describe('<PatientHub>', () => {
       }
     });
 
-    it('shows empty states', async () => {
+    // Owner's request 2026-11-23: an empty part has no card; nothing recorded at all = one line.
+    it('hides the cards with nothing in them', async () => {
       vi.mocked(patientsApi.summary).mockResolvedValue(
         summaryFor({ next_appointment: null, upcoming_appointments: [], recent_encounters: [], open_findings: [], conditions_by_type: {}, perio: null, active_plans: [], recent_documents: [], intake: null })
       );
       renderHub();
-      for (const text of ['No open findings', 'No active conditions on the chart', 'No intake recorded', 'No active plans', 'No completed periodontal exam', 'No visits yet', 'No upcoming appointments', 'No documents']) {
-        expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Patient details' })).toBeInTheDocument();
+      for (const name of ['Clinical alerts', 'Open findings', 'Conditions by type', 'Latest intake', 'Active plans', 'Periodontal', 'Recent visits', 'Upcoming appointments', 'Recent documents']) {
+        expect(screen.queryByRole('heading', { name })).toBeNull();
       }
+      for (const text of ['No clinical alerts', 'No open findings', 'No intake recorded', 'No visits yet', 'No documents']) expect(screen.queryByText(text)).toBeNull();
+      expect(screen.queryByText('Nothing recorded for this patient yet')).toBeNull();
+    });
+
+    it('shows one line for a patient with nothing recorded yet', async () => {
+      vi.mocked(patientsApi.summary).mockResolvedValue(
+        summaryFor({
+          patient: { ...PATIENT, email: null, date_of_birth: null, last_visit_date: null, tags: [] },
+          next_appointment: null, upcoming_appointments: [], recent_encounters: [], open_findings: [], conditions_by_type: {}, perio: null, active_plans: [], recent_documents: [], intake: null,
+        })
+      );
+      renderHub();
+      expect(await screen.findByText('Nothing recorded for this patient yet')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Patient details' })).toBeNull();
     });
   });
 

@@ -3494,6 +3494,7 @@
       "appointments": "Upcoming appointments",
       "documents": "Recent documents",
       "details": "Patient details",
+      "empty_all": "Nothing recorded for this patient yet",
       "empty_alerts": "No clinical alerts",
       "empty_findings": "No open findings",
       "empty_conditions": "No active conditions on the chart",
