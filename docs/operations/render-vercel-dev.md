@@ -13,6 +13,13 @@ The sign-in cookie is `SameSite=Strict` and the API checks the request's `Origin
 API on one address: each Vercel project forwards `/api/*` (landing: `/api/public/*`) to the Render service. Change the
 Render address in the three `vercel.json` files if the service is not `https://clinic-api-clbo.onrender.com`.
 
+## Current mode (owner 2026-11-24): development
+
+`render.yaml` runs the API with `NODE_ENV=development`, `APP_ENV=development`, `MFA_ENFORCE_PRIVILEGED=false` and the
+database owner's internal connection (filled by Render) for all three database URLs: no master-key file, no pasted
+passwords, but no row-level separation between clinics (the owner bypasses it). One-click sign-in stays off. Steps 2
+and 6 below apply only when switching back to `NODE_ENV=production` + `APP_ENV=staging`.
+
 ## Free-plan limits
 
 - The API sleeps after 15 minutes without traffic: background jobs (reminders, campaigns, billing, e-invoicing) stop and

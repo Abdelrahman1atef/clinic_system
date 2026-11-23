@@ -39,11 +39,15 @@ services:
     # Deploy by hand (Manual Deploy) - every push to master would otherwise spend free build minutes.
     autoDeployTrigger: "off"
     envVars:
+      # Owner 2026-11-24: development mode for now - no master-key file (the development key is used), no second factor
+      # for Owners/Admins, the database role check only warns. One-click sign-in stays OFF (DEV_QUICK_LOGIN is not set):
+      # this address is on the internet. Back to NODE_ENV=production + APP_ENV=staging before anyone else uses it.
       - key: NODE_ENV
-        value: production
-      # staging: the production refusals for backups, seller details and secret strength are off; developer switches stay refused.
+        value: development
       - key: APP_ENV
-        value: staging
+        value: development
+      - key: MFA_ENFORCE_PRIVILEGED
+        value: "false"
       # Two proxies sit in front of the API (Vercel's rewrite, then Render's balancer), so Express trusts two hops.
       - key: TRUST_PROXY
         value: "2"
@@ -64,19 +68,23 @@ services:
         generateValue: true
       - key: PUBLIC_CHALLENGE_SECRET
         generateValue: true
-      - key: PLATFORM_MASTER_KEY_FILE
-        value: /etc/secrets/platform-master-key.json
-      - key: PLATFORM_MASTER_KEY_ID
-        value: k1
       - key: ALLOW_SANDBOX_EINVOICING
         value: "true"
-      # Filled after the roles exist (render-vercel-dev.md): clinic_app / clinic_bypass on the database's internal host.
+      # Development mode: the database owner's internal connection, filled by Render. The owner is a member of
+      # clinic_rls_bypass, so row-level security does not separate clinics here (one test clinic). For tenant isolation,
+      # switch DATABASE_URL / DATABASE_BYPASS_URL to clinic_app / clinic_bypass (render-vercel-dev.md step 6).
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: clinic-db
+          property: connectionString
       - key: DATABASE_BYPASS_URL
-        sync: false
+        fromDatabase:
+          name: clinic-db
+          property: connectionString
       - key: DATABASE_MIGRATION_URL
-        sync: false
+        fromDatabase:
+          name: clinic-db
+          property: connectionString
       # The Vercel addresses and the console's allowed addresses.
       - key: CLIENT_URL
         sync: false
