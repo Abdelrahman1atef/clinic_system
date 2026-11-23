@@ -1,19 +1,21 @@
 ---
 /**
- * 031 (LANDING §7) rebuilt in 069: the classic page below the journey — hero with a real screen, three reasons,
- * a showcase of four product screens, the rest of the features, the specialties grid, security, pricing, FAQ and the
- * final call to action. Every word comes from the dictionaries; no claim the product cannot back (the build's claims
- * check). Colours come from tokens only, so every section follows the light / dark theme.
+ * 031 (LANDING §7) rebuilt in 069 as an editorial page: a hero built around a live day board, the three reasons, one
+ * patient's day as a real sequence (role at each step, a real screen), the remaining features as a plain ledger, the
+ * specialty index with honest statuses, security, pricing, FAQ and a closing call. Titles sit at the start edge with
+ * their content beside them. Every word comes from the dictionaries; no claim the product cannot back (the build's
+ * claims check). Tokens only, so every section follows the light / dark theme.
  */
 import { buttonClassName } from '@clinic/ui';
-import { Activity, BellRing, Building2, CalendarCheck, Check, ClipboardList, History, Images, Languages, MousePointerClick, ShieldCheck, UserRound } from 'lucide-react';
 import { dict, localePath } from '../../i18n';
-import { signupEnabled, signupUrl } from '../../data/config';
-import { specialties, type Lang } from '../../data/site';
+import { signupEnabled, signupUrl, whatsappLink } from '../../data/config';
+import { nameOf, PUBLISHED, specialties, type Lang } from '../../data/site';
+import { Check } from 'lucide-react';
 import PricingTable from './PricingTable.astro';
 import Faq from './Faq.astro';
-import SpecialtyCard from './SpecialtyCard.astro';
+import SpecialtyRow from './SpecialtyRow.astro';
 import ScreenShot from './ScreenShot.astro';
+import DayBoard from './DayBoard.astro';
 
 interface Props {
   lang: Lang;
@@ -21,132 +23,133 @@ interface Props {
 
 const { lang } = Astro.props;
 const t = dict(lang);
-const values = [
-  { ...t.home.values.arabic, icon: Languages },
-  { ...t.home.values.fewer_steps, icon: MousePointerClick },
-  { ...t.home.values.one_place, icon: Building2 },
+const values = Object.values(t.home.values);
+// One patient's day: the tour's screens in the order a visit happens, with who is at the keyboard.
+const day = [
+  { step: 'today', role: t.flow.roles.front_desk, copy: t.tour.steps.today },
+  { step: 'hub', role: t.flow.roles.front_desk, copy: t.tour.steps.hub },
+  { step: 'visit', role: t.flow.roles.doctor, copy: t.tour.steps.visit },
+  { step: 'chart', role: t.flow.roles.doctor, copy: t.tour.steps.chart },
+  { step: 'plan', role: t.flow.roles.doctor, copy: t.tour.steps.plan },
+  { step: 'invoice', role: t.flow.roles.billing, copy: t.tour.steps.invoice },
 ];
-// The four features that have a real screen (tour step) — shown large; the others sit in the grid below.
-const showcase = [
-  { step: 'today', copy: t.home.features.board },
-  { step: 'visit', copy: t.home.features.visit },
-  { step: 'chart', copy: t.home.features.chart },
-  { step: 'invoice', copy: t.home.features.insurance },
-];
-const more = [
-  { copy: t.home.features.calendar, icon: CalendarCheck },
-  { copy: t.home.features.patient, icon: UserRound },
-  { copy: t.home.features.perio, icon: Activity },
-  { copy: t.home.features.plans, icon: ClipboardList },
-  { copy: t.home.features.reminders, icon: BellRing },
-  { copy: t.home.features.audit, icon: History },
-  { copy: t.home.features.images, icon: Images },
-];
-const featured = specialties().filter((s) => !s.parent);
+const ledger = [t.home.features.calendar, t.home.features.perio, t.home.features.reminders, t.home.features.audit, t.home.features.images];
+const topLevel = specialties().filter((s) => !s.parent);
+const ready = topLevel.filter((s) => PUBLISHED.includes(s.status));
+const others = topLevel.filter((s) => !PUBLISHED.includes(s.status)).map((s) => nameOf(s, lang));
+const trustPoints = Object.values(t.home.trust.points);
+const reassure = Object.values(t.home.reassure);
+const whatsapp = whatsappLink();
 ---
 
-<section class="hero-backdrop" aria-labelledby="hero-title">
-  <div class="wrap grid items-center gap-ds-8 py-12 lg:grid-cols-[1fr_1.05fr] lg:py-20">
-    <div>
-      <p class="eyebrow"><ShieldCheck className="h-4 w-4" aria-hidden="true" />{t.journey.one_system}</p>
-      <h1 id="hero-title" class="display mt-ds-4 text-text">{t.home.hero_title}</h1>
-      <p class="lede mt-ds-4 max-w-xl text-text-secondary">{t.home.hero_text}</p>
-      <div class="mt-ds-6 flex flex-wrap gap-ds-3">
-        {signupEnabled() && <a href={signupUrl(lang, 'dentistry')} class={buttonClassName({ className: 'px-ds-6 py-ds-3' })} data-track="signup_started" data-track-location="hero" data-track-specialty="dentistry">{t.nav.start_trial}</a>}
-        <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary', className: 'px-ds-6 py-ds-3' })}>{t.nav.book_demo}</a>
-      </div>
-      <ul class="mt-ds-6 flex flex-wrap gap-x-ds-5 gap-y-ds-2 text-md text-text-secondary">
-        {values.map((v) => <li class="flex items-center gap-ds-2"><Check className="h-4 w-4 text-success" aria-hidden="true" />{v.title}</li>)}
-      </ul>
+<section class="wrap grid items-center gap-ds-8 py-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-24" aria-labelledby="hero-title">
+  <div>
+    <h1 id="hero-title" class="display text-text">{t.home.hero_title}</h1>
+    <p class="lede mt-ds-5 max-w-xl text-text-secondary">{t.home.hero_text}</p>
+    <div class="mt-ds-7 flex flex-wrap gap-ds-3">
+      {signupEnabled() && <a href={signupUrl(lang, 'dentistry')} class={buttonClassName({ className: 'px-ds-6 py-ds-3' })} data-track="signup_started" data-track-location="hero" data-track-specialty="dentistry">{t.nav.start_trial}</a>}
+      <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary', className: 'px-ds-6 py-ds-3' })}>{t.nav.book_demo}</a>
     </div>
-    <ScreenShot step="today" lang={lang} alt={t.home.features.board.title} />
-  </div>
-</section>
-
-<section class="band" aria-labelledby="values-title">
-  <div class="wrap py-12 lg:py-16">
-    <h2 id="values-title" class="section-title text-text">{t.home.value_title}</h2>
-    <ul class="mt-ds-6 grid gap-ds-5 md:grid-cols-3">
-      {values.map((v) => (
-        <li class="card-lift rounded-lg border border-border bg-surface p-ds-6">
-          <span class="icon-tile"><v.icon className="h-5 w-5" aria-hidden="true" /></span>
-          <h3 class="text-h3 mt-ds-4 text-text">{v.title}</h3>
-          <p class="mt-ds-2 text-md text-text-secondary">{v.text}</p>
-        </li>
-      ))}
+    <ul class="mt-ds-6 flex flex-wrap gap-x-ds-6 gap-y-ds-2 text-md text-text-secondary">
+      {reassure.map((line) => <li class="flex items-center gap-ds-2"><Check className="h-4 w-4 text-success" aria-hidden="true" />{line}</li>)}
     </ul>
   </div>
+  <DayBoard lang={lang} />
 </section>
 
-<section class="wrap py-12 lg:py-20" aria-labelledby="features-title">
-  <h2 id="features-title" class="section-title text-text">{t.home.features_title}</h2>
-  <div class="mt-ds-8 space-y-16 lg:space-y-24">
-    {showcase.map((item, index) => (
-      <div class="grid items-center gap-ds-7 lg:grid-cols-2 lg:gap-16">
-        <div class={index % 2 === 1 ? 'lg:order-2' : ''}>
-          <span class="eyebrow">{String(index + 1).padStart(2, '0')}</span>
-          <h3 class="mt-ds-3 text-h2 text-text">{item.copy.title}</h3>
-          <p class="lede mt-ds-3 text-text-secondary">{item.copy.text}</p>
-        </div>
-        <div class={index % 2 === 1 ? 'lg:order-1' : ''}>
-          <ScreenShot step={item.step} lang={lang} alt={item.copy.title} />
-        </div>
-      </div>
-    ))}
-  </div>
-  <ul class="mt-16 grid gap-ds-4 sm:grid-cols-2 lg:mt-24 lg:grid-cols-3 xl:grid-cols-4">
-    {more.map((f) => (
-      <li class="card-lift rounded-lg border border-border bg-surface p-ds-5">
-        <span class="icon-tile"><f.icon className="h-5 w-5" aria-hidden="true" /></span>
-        <h3 class="mt-ds-3 text-lg font-semibold text-text">{f.copy.title}</h3>
-        <p class="mt-ds-1 text-md text-text-secondary">{f.copy.text}</p>
+<section class="wrap split border-t border-border py-12 lg:py-20" aria-labelledby="values-title">
+  <h2 id="values-title" class="section-title text-text">{t.home.value_title}</h2>
+  <ul class="grid gap-ds-6 md:grid-cols-3 md:gap-0">
+    {values.map((v) => (
+      <li class="md:border-s md:border-border md:px-ds-6 md:first:border-s-0 md:first:ps-0">
+        <h3 class="text-h3 text-text">{v.title}</h3>
+        <p class="mt-ds-2 text-md text-text-secondary">{v.text}</p>
       </li>
     ))}
   </ul>
 </section>
 
-<section class="band" aria-labelledby="specialties-title">
-  <div class="wrap py-12 lg:py-20">
+<section class="wrap split border-t border-border py-12 lg:py-20" aria-labelledby="day-title">
+  <div class="split-head">
+    <h2 id="day-title" class="section-title text-text">{t.flow.title}</h2>
+    <p class="mt-ds-3 text-md text-text-secondary">{t.flow.intro}</p>
+  </div>
+  <ol class="timeline">
+    {day.map((item, i) => (
+      <li class="timeline-step">
+        <p class="text-sm font-semibold text-primary">{i + 1}. {item.role}</p>
+        <h3 class="text-h2 mt-1 text-text">{item.copy.title}</h3>
+        <p class="lede mt-ds-2 max-w-2xl text-text-secondary">{item.copy.text}</p>
+        <div class="mt-ds-5 max-w-3xl"><ScreenShot step={item.step} lang={lang} alt={item.copy.title} /></div>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<section class="wrap split border-t border-border py-12 lg:py-20" aria-labelledby="features-title">
+  <h2 id="features-title" class="section-title text-text">{t.home.features_title}</h2>
+  <dl class="grid gap-x-ds-8 md:grid-cols-2">
+    {ledger.map((f) => (
+      <div class="border-b border-border py-ds-4">
+        <dt class="text-lg font-semibold text-text">{f.title}</dt>
+        <dd class="mt-1 text-md text-text-secondary">{f.text}</dd>
+      </div>
+    ))}
+  </dl>
+</section>
+
+<section class="wrap split border-t border-border py-12 lg:py-20" aria-labelledby="specialties-title">
+  <div class="split-head">
     <h2 id="specialties-title" class="section-title text-text">{t.home.specialties_title}</h2>
-    <ul class="mt-ds-6 grid gap-ds-4 sm:grid-cols-2 lg:grid-cols-4">
-      {featured.map((s) => <li><SpecialtyCard specialty={s} lang={lang} /></li>)}
+    <p class="mt-ds-3 text-md"><a href={localePath('/specialties/request/', lang)} class="font-semibold text-primary underline">{t.home.specialties_cta}</a></p>
+  </div>
+  <div>
+    <ul class="grid gap-x-ds-8 md:grid-cols-2">
+      {ready.map((s) => <li><SpecialtyRow specialty={s} lang={lang} /></li>)}
     </ul>
-    <p class="mt-ds-6 text-md">
-      <a href={localePath('/specialties/request/', lang)} class="font-semibold text-primary underline">{t.home.specialties_cta}</a>
-    </p>
+    {others.length > 0 && (
+      <p class="mt-ds-5 max-w-3xl text-md text-text-secondary">
+        <span class="font-semibold text-text">{t.home.specialties_more}:</span> {others.join(lang === 'ar' ? '، ' : ', ')}.
+      </p>
+    )}
   </div>
 </section>
 
-<section class="wrap py-12 lg:py-20" aria-labelledby="security-title">
-  <div class="grid items-center gap-ds-6 rounded-xl border border-border bg-surface p-ds-7 md:grid-cols-[auto_1fr] md:p-10">
-    <span class="icon-tile h-16 w-16"><ShieldCheck className="h-8 w-8" aria-hidden="true" /></span>
-    <div>
-      <h2 id="security-title" class="section-title text-text">{t.home.security_title}</h2>
-      <p class="lede mt-ds-3 max-w-3xl text-text-secondary">{t.home.security_text}</p>
-      <a href={localePath('/security/', lang)} class="mt-ds-3 inline-block font-semibold text-primary underline">{t.home.security_link}</a>
-    </div>
+<section class="wrap split border-t border-border py-12 lg:py-20" aria-labelledby="security-title">
+  <h2 id="security-title" class="section-title text-text">{t.home.trust.title}</h2>
+  <div>
+    <p class="lede max-w-2xl text-text-secondary">{t.home.security_text}</p>
+    <ul class="mt-ds-5 grid gap-x-ds-8 md:grid-cols-2">
+      {trustPoints.map((point) => (
+        <li class="flex gap-ds-3 border-b border-border py-ds-4">
+          <Check className="mt-1 h-5 w-5 shrink-0 text-success" aria-hidden="true" />
+          <div>
+            <p class="text-lg font-semibold text-text">{point.title}</p>
+            <p class="mt-1 text-md text-text-secondary">{point.text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+    <a href={localePath('/security/', lang)} class="mt-ds-5 inline-block font-semibold text-primary underline">{t.home.trust.link}</a>
   </div>
 </section>
 
-<section id="pricing" class="band" aria-labelledby="pricing-title">
-  <div class="wrap py-12 lg:py-20">
-    <h2 id="pricing-title" class="section-title text-text">{t.home.pricing_title}</h2>
-    <PricingTable lang={lang} />
-  </div>
+<section id="pricing" class="wrap border-t border-border py-12 lg:py-20" aria-labelledby="pricing-title">
+  <h2 id="pricing-title" class="section-title text-text">{t.home.pricing_title}</h2>
+  <PricingTable lang={lang} />
 </section>
 
-<section id="faq" class="wrap py-12 lg:py-20" aria-labelledby="faq-title">
+<section id="faq" class="wrap split border-t border-border py-12 lg:py-20" aria-labelledby="faq-title">
   <h2 id="faq-title" class="section-title text-text">{t.home.faq_title}</h2>
   <Faq lang={lang} />
 </section>
 
-<section class="wrap pb-12 lg:pb-20" aria-labelledby="final-title">
-  <div class="cta-panel px-ds-5 py-12 text-center lg:py-16">
-    <h2 id="final-title" class="section-title text-text">{t.home.final_title}</h2>
-    <p class="lede mt-ds-3 text-text-secondary">{t.convert.trust}</p>
-    <div class="mt-ds-6 flex flex-wrap justify-center gap-ds-3">
-      {signupEnabled() && <a href={signupUrl(lang)} class={buttonClassName({ className: 'px-ds-6 py-ds-3' })} data-track="signup_started" data-track-location="final_cta">{t.nav.start_trial}</a>}
-      <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary', className: 'px-ds-6 py-ds-3' })}>{t.nav.book_demo}</a>
-    </div>
+<section class="wrap border-t border-border py-16 lg:py-24" aria-labelledby="final-title">
+  <h2 id="final-title" class="display max-w-3xl text-text">{t.home.final_title}</h2>
+  <p class="lede mt-ds-4 text-text-secondary">{reassure.join(lang === 'ar' ? '، ' : ', ')}.</p>
+  <div class="mt-ds-6 flex flex-wrap gap-ds-3">
+    {signupEnabled() && <a href={signupUrl(lang)} class={buttonClassName({ className: 'px-ds-6 py-ds-3' })} data-track="signup_started" data-track-location="final_cta">{t.nav.start_trial}</a>}
+    <a href={localePath('/demo/', lang)} class={buttonClassName({ variant: 'secondary', className: 'px-ds-6 py-ds-3' })}>{t.nav.book_demo}</a>
+    {whatsapp && <a href={whatsapp} class={buttonClassName({ variant: 'ghost', className: 'px-ds-6 py-ds-3' })}>{t.convert.whatsapp}</a>}
   </div>
 </section>

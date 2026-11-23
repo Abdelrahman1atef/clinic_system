@@ -150,6 +150,36 @@ export const en = {
     pricing_title: 'Pricing',
     faq_title: 'Frequently asked questions',
     final_title: 'Start with your own clinic today.',
+    specialties_more: 'Also on our list',
+    reassure: { card: 'No credit card for the trial', support: 'Support in Arabic', data: 'Your data stays yours' },
+    trust: {
+      title: 'Built to be trusted with patient records',
+      link: 'How we protect your data',
+      points: {
+        apart: { title: 'Kept apart', text: 'Each clinic’s data is separate from every other clinic.' },
+        second_factor: { title: 'Protected sign-in', text: 'Owners sign in with a second factor.' },
+        backups: { title: 'Daily encrypted backups', text: 'A copy of your data is made and encrypted every day.' },
+        audit: { title: 'A record of every change', text: 'See who did what, and when.' },
+        export: { title: 'Yours to take', text: 'You can export your data whenever you want.' },
+      },
+    },
+  },
+  board: {
+    title: 'Today',
+    caption: 'An illustration of one morning in a fictional clinic.',
+    states: { booked: 'Booked', arrived: 'Arrived', waiting: 'Waiting', chair: 'In the chair', paid: 'Paid' },
+    rows: {
+      one: { time: '09:00', name: 'Layla', what: 'Check-up', from: 'chair', to: 'paid' },
+      two: { time: '09:30', name: 'Omar', what: 'Filling', from: 'waiting', to: 'chair' },
+      three: { time: '10:00', name: 'Huda', what: 'Cleaning', from: 'arrived', to: 'waiting' },
+      four: { time: '10:30', name: 'Sami', what: 'Root canal', from: 'booked', to: 'arrived' },
+      five: { time: '11:00', name: 'Reem', what: 'Crown fitting', from: 'booked', to: 'booked' },
+    },
+  },
+  flow: {
+    title: 'One patient, one day',
+    intro: 'From the first booking to the last payment, each person sees what they need.',
+    roles: { front_desk: 'Front desk', doctor: 'Doctor', billing: 'Billing' },
   },
   pricing: {
     monthly: 'Monthly',

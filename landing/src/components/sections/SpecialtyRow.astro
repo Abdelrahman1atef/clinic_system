@@ -1,0 +1,23 @@
+---
+/** 069: one line of the home page's specialty index — name, its honest status, a short summary; published ones link to their page. */
+import { Badge, type BadgeVariant } from '@clinic/ui';
+import { dict, localePath } from '../../i18n';
+import { nameOf, pagePath, PUBLISHED, type Lang, type Specialty } from '../../data/site';
+
+interface Props {
+  specialty: Specialty;
+  lang: Lang;
+}
+
+const { specialty, lang } = Astro.props;
+const t = dict(lang);
+const variant: Record<Specialty['status'], BadgeVariant> = { available: 'success', partial: 'info', beta: 'primary', planned: 'warning', in_development: 'warning', requested: 'neutral' };
+const href = PUBLISHED.includes(specialty.status) ? pagePath(specialty, lang) : `${localePath('/specialties/request/', lang)}?s=${specialty.slug}`;
+const summary = lang === 'ar' ? specialty.summary_ar : specialty.summary;
+---
+
+<a href={href} class="grid grid-cols-[1fr_auto] items-baseline gap-x-ds-3 gap-y-1 border-b border-border py-ds-3 no-underline hover:bg-surface-subtle">
+  <span class="text-lg font-semibold text-text">{nameOf(specialty, lang)}</span>
+  <Badge variant={variant[specialty.status]}>{t.status[specialty.status]}</Badge>
+  {summary && <span class="col-span-2 line-clamp-2 text-sm text-text-secondary">{summary}</span>}
+</a>

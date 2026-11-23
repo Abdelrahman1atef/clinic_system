@@ -70,7 +70,7 @@
 }
 
 .site-header {
-  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
   backdrop-filter: saturate(1.4) blur(14px);
 }
 
@@ -86,7 +86,7 @@
 }
 
 .display {
-  font-size: clamp(2rem, 1.2rem + 3vw, 3.5rem);
+  font-size: clamp(2.125rem, 1.2rem + 3.4vw, 3.75rem);
   line-height: 1.25;
   font-weight: 700;
 }
@@ -102,104 +102,63 @@
   font-weight: 700;
 }
 
-.hero-backdrop {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse 55% 70% at 85% 0%, color-mix(in srgb, var(--color-primary) 18%, transparent), transparent 70%),
-    radial-gradient(ellipse 45% 55% at 0% 100%, color-mix(in srgb, var(--color-info) 12%, transparent), transparent 70%);
+/* A title at the start edge with its content beside it; stacked on phones and tablets. */
+.split {
+  display: grid;
+  gap: var(--spacing-ds-6);
 }
-.hero-backdrop::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--color-border) 70%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--color-border) 70%, transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 70% 80% at 50% 40%, black 10%, transparent 75%);
+@media (min-width: 1024px) {
+  .split {
+    grid-template-columns: 17rem 1fr;
+    gap: 4rem;
+  }
+  .split > :first-child {
+    align-self: start;
+    position: sticky;
+    top: calc(var(--spacing-header) + 2rem);
+  }
 }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-ds-2);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 30%, transparent);
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-  border-radius: var(--radius-pill);
-  padding: 4px 14px;
-  font-size: var(--text-sm);
-  font-weight: 600;
+/* One patient's day: a rail at the start edge with a marker per step. */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.timeline-step {
+  position: relative;
+  padding-inline-start: var(--spacing-ds-6);
+  padding-bottom: 3.5rem;
+  border-inline-start: 2px solid var(--color-border);
+}
+.timeline-step:last-child {
+  padding-bottom: 0;
+  border-color: transparent;
+}
+.timeline-step::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -7px;
+  top: 4px;
+  height: 12px;
+  width: 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  box-shadow: 0 0 0 4px var(--color-bg);
 }
 
 .shot-frame {
+  margin: 0;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
-  box-shadow: var(--shadow-xl);
+  box-shadow: var(--shadow-md);
   overflow: hidden;
-}
-.shot-bar {
-  display: flex;
-  gap: 6px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-table-header);
-}
-.shot-bar span {
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius-full);
-  background: var(--color-control-border);
-  opacity: 0.55;
 }
 .shot-frame img {
   display: block;
   width: 100%;
   height: auto;
-}
-
-.card-lift {
-  transition: transform var(--duration-base) var(--ease-ds), border-color var(--duration-base) var(--ease-ds), box-shadow var(--duration-base) var(--ease-ds);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .card-lift:hover {
-    transform: translateY(-3px);
-  }
-}
-.card-lift:hover {
-  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
-  box-shadow: var(--shadow-md);
-}
-
-.icon-tile {
-  display: inline-flex;
-  height: 44px;
-  width: 44px;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  background: var(--color-primary-light);
-  color: var(--color-primary);
-}
-
-.band {
-  background: var(--color-surface-subtle);
-  border-block: 1px solid var(--color-border);
-}
-
-.cta-panel {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
-  border-radius: var(--radius-xl);
-  background:
-    radial-gradient(ellipse 60% 90% at 50% 0%, color-mix(in srgb, var(--color-primary) 22%, transparent), transparent 75%),
-    var(--color-surface);
 }
 
 .faq-item summary::-webkit-details-marker {
@@ -210,4 +169,147 @@
 }
 .faq-item[open] .faq-chevron {
   transform: rotate(180deg);
+}
+
+/* ---------- the hero's day board ---------- */
+
+.board {
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-ds-2);
+  padding: var(--spacing-ds-4) var(--spacing-ds-5);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-table-header);
+}
+.board-title {
+  font-size: var(--text-h3);
+  font-weight: 700;
+  color: var(--color-text);
+}
+.board-note {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+.board-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.board-row {
+  display: grid;
+  grid-template-columns: 4.25rem 1fr auto;
+  align-items: center;
+  gap: var(--spacing-ds-3);
+  padding: var(--spacing-ds-4) var(--spacing-ds-5);
+  border-bottom: 1px solid var(--color-border);
+}
+.board-row:last-child {
+  border-bottom: 0;
+}
+.board-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.board-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.board-name {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.board-what {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+/* Both chips of a row sit in the same cell; the animation hands over from one to the other. */
+.board-state {
+  display: grid;
+  justify-items: end;
+}
+.board-chip {
+  grid-area: 1 / 1;
+  border-radius: var(--radius-pill);
+  padding: 2px 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.board-chip.is-from {
+  opacity: 0;
+}
+.chip-booked {
+  background: var(--color-table-header);
+  color: var(--color-text-secondary);
+}
+.chip-arrived {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+}
+.chip-waiting {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+.chip-chair {
+  background: var(--color-primary-light);
+  color: var(--color-primary);
+}
+.chip-paid {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+/* One orchestrated moment: the morning plays once from its start, a row at a time, and rests at its end. */
+@media (prefers-reduced-motion: no-preference) {
+  .board-row[data-moves='true'] {
+    animation: board-flash 1.4s var(--ease-ds) both;
+    animation-delay: calc(1.1s + var(--i) * 0.8s);
+  }
+  .board-row[data-moves='true'] .board-chip.is-from {
+    opacity: 1;
+    animation: board-out 0.35s var(--ease-ds) both;
+    animation-delay: calc(1.1s + var(--i) * 0.8s);
+  }
+  .board-row[data-moves='true'] .board-chip.is-to {
+    opacity: 0;
+    animation: board-in 0.35s var(--ease-ds) both;
+    animation-delay: calc(1.1s + var(--i) * 0.8s);
+  }
+}
+@keyframes board-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes board-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes board-flash {
+  0%,
+  100% {
+    background: transparent;
+  }
+  20% {
+    background: var(--color-primary-light);
+  }
 }
