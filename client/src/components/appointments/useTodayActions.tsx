@@ -216,7 +216,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     act('check_in', async () => {
       let updated: Awaited<ReturnType<typeof appointmentsApi.checkIn>>;
       try {
-        updated = await appointmentsApi.checkIn(appointment.id, confirmSecondArrival ? { confirmSecondArrival } : {});
+        updated = await (confirmSecondArrival ? appointmentsApi.checkIn(appointment.id, { confirmSecondArrival }) : appointmentsApi.checkIn(appointment.id));
       } catch (err) {
         if (second.intercept(err, () => void checkIn(true), name)) return;
         throw err;
@@ -235,7 +235,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const checkInAndPay = (confirmSecondArrival = false) =>
     act('check_in_pay', async () => {
       try {
-        await appointmentsApi.checkIn(appointment.id, confirmSecondArrival ? { confirmSecondArrival } : {});
+        await (confirmSecondArrival ? appointmentsApi.checkIn(appointment.id, { confirmSecondArrival }) : appointmentsApi.checkIn(appointment.id));
       } catch (err) {
         if (second.intercept(err, () => void checkInAndPay(true), name)) return;
         throw err;

@@ -195,7 +195,7 @@ export default function Appointments() {
     try {
       let updated: Awaited<ReturnType<typeof appointmentsApi.checkIn>>;
       try {
-        updated = await appointmentsApi.checkIn(a.id, confirmSecondArrival ? { confirmSecondArrival } : {});
+        updated = await (confirmSecondArrival ? appointmentsApi.checkIn(a.id, { confirmSecondArrival }) : appointmentsApi.checkIn(a.id));
       } catch (err) {
         if (second.intercept(err, () => void checkIn(a, true), `${a.patient.first_name} ${a.patient.last_name}`)) return;
         throw err;

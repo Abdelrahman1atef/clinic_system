@@ -332,5 +332,5 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 16 — Doctor queue and second arrival (067, MVP v1.66)
 
-- [ ] **16.1** The doctor's waiting room as a simple list with one main button per row (§8 rule 32).
-- [ ] **16.2** A second check-in of a patient already checked in today is confirmed first (§8 rule 33).
+- [x] **16.1** The doctor's waiting room as a simple list with one main button per row (§8 rule 32).
+- [x] **16.2** A second check-in of a patient already checked in today is confirmed first (§8 rule 33).
