@@ -387,6 +387,7 @@
       "patient": "Patient",
       "fee": "Consultation fee: {{amount}}",
       "collect": "Take the consultation fee now",
+      "nothing_to_collect": "Nothing to collect for this visit.",
       "collect_required": "The consultation is paid before the waiting room (Billing settings)."
     }
   },

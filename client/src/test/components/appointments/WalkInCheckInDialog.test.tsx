@@ -87,7 +87,12 @@ describe('<WalkInCheckInDialog> — 037', () => {
     const second = renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: desk as typeof adminUser });
     await chooseDoctor(user, 'Dina Doctor');
     await waitFor(() => expect(appointmentsApi.visitCategory).toHaveBeenCalled());
-    expect(screen.queryByRole('checkbox', { name: 'Take the consultation fee now' })).toBeNull();
+    // Owner's request 2026-11-23: a free follow-up shows the fee as zero and the collect box off - nothing to take.
+    expect(await screen.findByTestId('walk-in-fee')).toHaveTextContent('0.00');
+    const off = screen.getByRole('checkbox', { name: 'Take the consultation fee now' });
+    expect(off).toBeDisabled();
+    expect(off).not.toBeChecked();
+    expect(screen.getByText('Nothing to collect for this visit.')).toBeInTheDocument();
     second.unmount();
 
     renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: grants([]) as typeof adminUser });

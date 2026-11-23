@@ -225,10 +225,18 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
             )}
           </Alert>
         )}
-        {fee !== null && Number(fee) > 0 && (
+        {/* Owner's request 2026-11-23: a free visit (a follow-up in its window, a treatment session) shows its fee as zero like any
+            other, and the collect box stays in place, off - there is nothing to take (MVP §12: the zero invoice has no payment). */}
+        {fee !== null && (
           <p className="text-md text-text" data-testid="walk-in-fee">
             {t('patient_profile.walk_in_checkin.fee', { amount: formatMoney(fee, user?.organization?.currency ?? 'SAR', i18n.language) })}
           </p>
+        )}
+        {mayCollect && fee !== null && !offerCollect && (
+          <div>
+            <Checkbox name="walk_in_collect" label={t('patient_profile.walk_in_checkin.collect')} checked={false} disabled onChange={() => undefined} />
+            <p className="mt-ds-1 text-sm text-text-secondary">{t('patient_profile.walk_in_checkin.nothing_to_collect')}</p>
+          </div>
         )}
         {offerCollect && (
           <div>
