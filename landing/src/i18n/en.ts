@@ -33,6 +33,8 @@ export const en = {
     language_switch: 'العربية',
     language_switch_label: 'العربية — Read this page in Arabic',
     menu: 'Main menu',
+    theme_to_dark: 'Switch to dark mode',
+    theme_to_light: 'Switch to light mode',
   },
   journey: {
     hi: 'Hi, Doc.',
