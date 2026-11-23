@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from './cn';
+import { IconWrapper } from './IconWrapper';
 
 export interface EmptyStateProps {
   icon?: ReactNode;
@@ -12,11 +13,7 @@ export interface EmptyStateProps {
 // Centered "nothing here yet" block (reference: .table-empty and friends).
 export const EmptyState = ({ icon, title, description, action, className = '' }: EmptyStateProps) => (
   <div className={cn('flex flex-col items-center gap-ds-3 py-ds-8 text-center', className)}>
-    {icon && (
-      <span aria-hidden="true" className="text-text-faint [&>svg]:h-8 [&>svg]:w-8">
-        {icon}
-      </span>
-    )}
+    {icon && <IconWrapper variant="neutral">{icon}</IconWrapper>}
     <p className="text-lg font-semibold text-text">{title}</p>
     {description && <p className="max-w-md text-md text-text-secondary">{description}</p>}
     {action}

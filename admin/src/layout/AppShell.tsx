@@ -46,20 +46,19 @@ export default function AppShell() {
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* 068: the console's menu is the same teal field as the clinic app's side menu. */}
-        <nav aria-label={t('nav.menu')} className="flex shrink-0 gap-ds-1 overflow-x-auto bg-rail p-ds-2 text-rail-text md:w-sidebar md:flex-col md:overflow-y-auto">
+        <nav aria-label={t('nav.menu')} className="flex shrink-0 gap-ds-1 overflow-x-auto border-b border-border bg-surface p-ds-2 md:w-sidebar md:flex-col md:overflow-y-auto md:border-b-0 md:border-e">
           {items.map((item, index) => (
             <Fragment key={item.to}>
               {item.group && item.group !== items[index - 1]?.group && (
-                <span className="hidden px-ds-4 pt-ds-3 text-sm font-semibold text-rail-muted md:block">{t(`nav.groups.${item.group}`)}</span>
+                <span className="hidden px-ds-4 pt-ds-3 text-sm font-semibold text-text-faint md:block">{t(`nav.groups.${item.group}`)}</span>
               )}
             <NavLink
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
                 cn(
-                  'flex items-center gap-ds-3 whitespace-nowrap rounded-sm px-ds-4 py-ds-3 text-md transition focus-visible:outline-rail-text',
-                  isActive ? 'bg-rail-active font-bold text-rail-active-text' : 'font-medium text-rail-text hover:bg-rail-hover'
+                  'flex items-center gap-ds-3 whitespace-nowrap rounded-md px-ds-4 py-ds-3 text-md font-medium transition',
+                  isActive ? 'bg-primary-light text-primary' : 'text-text-secondary hover:bg-table-header hover:text-text'
                 )
               }
             >

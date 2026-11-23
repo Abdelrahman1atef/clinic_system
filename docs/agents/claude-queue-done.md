@@ -4,6 +4,7 @@ Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
 ### [x] 2026-11-23 — Visual refresh, deep teal (068)
+- **Reverted 2026-11-23** at the owner's request ("i want to resotor the old color dicard the new color chenges"): the merge `4ea1477f` was reverted, so the colours, kit components, side menu and sign-in screens are back to how they were before 068 (code identical to `83f9a8f3`).
 
 - **Owner request (verbatim, in chat):** "i need skill to redign the apps it look very very ai design install skills to use it to make it ui desgin better", then "start the implementaion in worktree and then merge" and "keep the skiliton of ui the current it the bones keep it as it just chenge in desgin from out side keep the layout as it". Decisions 2026-11-23: *Deep teal* colours, *Keep Cairo*, layouts unchanged.
 - **Done:** branch `068-visual-refresh` merged into `master` as `4ea1477f` (worktree `clinic_system_wt_visual`, removed after the merge). Tokens (deep-teal palette in both themes, rail tokens for the side menu, 6/8/10 px corners, floating-only shadows), kit components (stat cards, badges, chips, inputs, toasts, empty states, initials, labels), the clinic app's side menu and both sign-in screens, the console's menu. Design record: `specs/068-visual-refresh/design.md`. The Impeccable design skill was installed for Claude in `~/.claude/skills/impeccable` (its helper binary did not run; the skill's guidance was used directly).

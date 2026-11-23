@@ -57,8 +57,7 @@ describe('dashboard workspace', () => {
     renderPage(<Sidebar collapsed={false} wide drawerOpen={false} onDrawerClose={() => {}} />, { route: '/follow-ups', path: '/follow-ups' });
     const nav = screen.getByRole('complementary', { name: 'Main menu' });
     for (const gone of ['Appointments', 'Waitlist', 'Follow-ups', 'Visits']) expect(within(nav).queryByRole('link', { name: gone })).not.toBeInTheDocument();
-    // 068: the current entry takes the rail's own fill.
-    expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveClass('bg-rail-active');
+    expect(within(nav).getByRole('link', { name: 'Dashboard' })).toHaveClass('text-primary');
   });
 
   it('the waiting room links to the appointment waitlist with its count', async () => {

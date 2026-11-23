@@ -25,7 +25,7 @@ export interface DetailRowProps {
 
 export const DetailRow = ({ label, value, icon, full = false }: DetailRowProps) => (
   <div className={cn('min-w-0', full && 'md:col-span-2')}>
-    <dt className="flex items-center gap-ds-1 text-sm font-medium text-text-secondary">
+    <dt className="flex items-center gap-ds-1 text-[12px] font-semibold uppercase tracking-wide text-text-secondary">
       {icon && <span className="inline-flex text-primary [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">{icon}</span>}
       {label}
     </dt>

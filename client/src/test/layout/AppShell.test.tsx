@@ -74,7 +74,7 @@ describe('<AppShell>', () => {
     expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
     const active = screen.getByRole('link', { name: /Patients/ });
     expect(active).toHaveAttribute('aria-current', 'page');
-    expect(active.className).toContain('bg-rail-active');
+    expect(active.className).toContain('inset-bar-start');
     expect(screen.getByRole('link', { name: /Dashboard/ })).not.toHaveAttribute('aria-current');
     expect(screen.getByText('patients page')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clinic settings' }));

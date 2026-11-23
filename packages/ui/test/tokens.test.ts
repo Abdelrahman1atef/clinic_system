@@ -29,8 +29,6 @@ describe('tokens.css defines the full token set', () => {
     'primary', 'primary-hover', 'primary-strong', 'primary-light', 'primary-soft', 'primary-deep', 'accent', 'accent-soft', 'ring',
     'bg', 'surface', 'surface-subtle', 'border', 'text', 'text-secondary', 'text-faint', 'table-header', 'sidebar-hover',
     ...['success', 'warning', 'info', 'danger'].flatMap((s) => [s, `${s}-bg`, `${s}-text`]),
-    // 068: the side menu's own field
-    'rail', 'rail-text', 'rail-muted', 'rail-hover', 'rail-active', 'rail-active-text',
   ].map((c) => `color-${c}`);
   const expectedText = ['h1', 'h2', 'h3', 'lg', 'md', 'sm'].flatMap((t) => [`text-${t}`, `text-${t}--line-height`, `text-${t}--font-weight`]);
   const expectedSpacing = Array.from({ length: 10 }, (_, i) => `spacing-ds-${i + 1}`).concat(['spacing-sidebar', 'spacing-sidebar-rail', 'spacing-header']);

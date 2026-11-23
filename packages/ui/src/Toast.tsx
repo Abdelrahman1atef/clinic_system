@@ -48,10 +48,10 @@ const iconFor: Record<ToastVariant, { icon: ReactNode; variant: IconWrapperVaria
 };
 
 const accentFor: Record<ToastVariant, string> = {
-  success: 'border-success',
-  error: 'border-danger',
-  info: 'border-info',
-  warning: 'border-warning',
+  success: 'border-s-success',
+  error: 'border-s-danger',
+  info: 'border-s-info',
+  warning: 'border-s-warning',
 };
 
 /**
@@ -149,7 +149,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resume(item.id, 'focused');
           }}
           className={cn(
-            'flex items-start gap-ds-3 rounded-md border bg-surface p-ds-4 shadow-lg',
+            'flex items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
             'motion-safe:animate-[toast-in_0.22s_var(--ease-ds)]',
             accentFor[item.variant]
           )}

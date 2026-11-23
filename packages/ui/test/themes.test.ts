@@ -72,10 +72,6 @@ const TEXT_PAIRS: [string, string][] = [
   ['accent', 'surface'],
   ['text', 'accent-soft'],
   ['text-secondary', 'accent-soft'],
-  // 068: the teal rail (side menu) — its labels, group names and the selected item's own fill.
-  ['rail-text', 'rail'],
-  ['rail-muted', 'rail'],
-  ['rail-active-text', 'rail-active'],
 ];
 const UI_PAIRS: [string, string][] = [
   ['ring', 'surface'],
@@ -117,8 +113,6 @@ describe('two themes of one token set (030)', () => {
     expect(failing).toEqual([]);
     const tint = over(palette.get('color-primary-light') ?? '', palette.get('color-surface') ?? '');
     expect(ratio(colour(palette, 'primary'), tint)).toBeGreaterThanOrEqual(4.5);
-    const railHover = over(palette.get('color-rail-hover') ?? '', palette.get('color-rail') ?? '');
-    expect(ratio(colour(palette, 'rail-text'), railHover)).toBeGreaterThanOrEqual(4.5);
   });
 
   // The tooth chart follows the theme: every material, pulp, bone and gum ink reads against the dark page surface (the light set was validated on white).

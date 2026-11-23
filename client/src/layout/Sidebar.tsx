@@ -6,30 +6,8 @@ import { isUnder, visibleSections } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBillAlerts } from '../components/billing/BillAlerts';
 
-/**
- * 068: two tones of one menu — `field` on the teal side menu of wide screens, `sheet` inside the narrow-screen drawer, which
- * is a white panel. The selected item takes its own fill in both (no bar down one side).
- */
-const TONES = {
-  field: {
-    group: 'text-rail-muted',
-    rule: 'border-rail-hover',
-    link: 'text-rail-text hover:bg-rail-hover focus-visible:outline-rail-text',
-    active: 'bg-rail-active font-bold text-rail-active-text hover:bg-rail-active',
-    settings: 'rail',
-  },
-  sheet: {
-    group: 'text-text-faint',
-    rule: 'border-border',
-    link: 'text-text hover:bg-sidebar-hover',
-    active: 'bg-primary-soft font-bold text-primary-strong hover:bg-primary-soft',
-    settings: 'ghost',
-  },
-} as const;
-
-/** The navigation itself: grouped links, the current one filled (reference: .sidebar*); `rail` = icons only. */
-function SidebarNav({ rail, tone, onNavigate }: { rail: boolean; tone: keyof typeof TONES; onNavigate?: () => void }) {
-  const look = TONES[tone];
+/** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
+function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny, roles } = usePermissions();
   const navigate = useNavigate();
@@ -41,7 +19,7 @@ function SidebarNav({ rail, tone, onNavigate }: { rail: boolean; tone: keyof typ
   return (
     <nav className={cn('flex-1 overflow-y-auto overscroll-contain py-ds-4', rail ? 'px-ds-2' : 'px-[14px]')}>
       {sections.map((section) => section.labelKey === 'nav.administration' && roles.includes('owner') ? (
-        <Button key={section.labelKey} variant={look.settings} className="w-full justify-start" aria-label={t('dashboard.clinic_settings')} onClick={() => {
+        <Button key={section.labelKey} variant="ghost" className="w-full justify-start" aria-label={t('dashboard.clinic_settings')} onClick={() => {
           onNavigate?.();
           navigate('/dashboard#setup');
         }}>
@@ -52,11 +30,11 @@ function SidebarNav({ rail, tone, onNavigate }: { rail: boolean; tone: keyof typ
         <div key={section.labelKey}>
           {rail ? (
             // The section names stay for screen readers; a rule separates the groups on screen.
-            <div className={cn('mb-ds-2 mt-ds-3 border-t first:mt-0 first:border-t-0', look.rule)}>
+            <div className="mb-ds-2 mt-ds-3 border-t border-border first:mt-0 first:border-t-0">
               <span className="sr-only">{t(section.labelKey)}</span>
             </div>
           ) : (
-            <div className={cn('mb-[10px] mt-ds-5 px-[14px] text-[12px] font-semibold first:mt-0', look.group)}>
+            <div className="mb-[10px] mt-ds-5 px-[14px] text-[11px] font-bold uppercase tracking-[0.8px] text-text-faint first:mt-0">
               {t(section.labelKey)}
             </div>
           )}
@@ -74,9 +52,9 @@ function SidebarNav({ rail, tone, onNavigate }: { rail: boolean; tone: keyof typ
                 onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'relative mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md transition-colors duration-base ease-ds',
+                    'relative mb-[2px] flex items-center gap-ds-3 rounded-sm py-ds-3 text-md font-medium text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover',
                     rail ? 'justify-center px-0' : 'px-[14px]',
-                    isActive || alsoActive ? look.active : cn('font-medium', look.link)
+                    (isActive || alsoActive) && 'inset-bar-start bg-primary-light font-bold text-primary'
                   )
                 }
               >
@@ -126,7 +104,7 @@ export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: 
   if (!wide) {
     return (
       <Modal open={drawerOpen} onClose={onDrawerClose} variant="sheet" side="start" size="sm" title={t('topbar.menu')}>
-        <SidebarNav rail={false} tone="sheet" onNavigate={onDrawerClose} />
+        <SidebarNav rail={false} onNavigate={onDrawerClose} />
       </Modal>
     );
   }
@@ -135,14 +113,13 @@ export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: 
     <aside
       data-app-chrome
       className={cn(
-        // 068: the side menu is the teal field of the palette.
-        'flex h-full shrink-0 flex-col bg-rail text-rail-text transition-[width] duration-base ease-ds',
+        'flex h-full shrink-0 flex-col border-e border-border bg-surface transition-[width] duration-base ease-ds',
         collapsed ? 'w-sidebar-rail' : 'w-sidebar'
       )}
       aria-label={t('topbar.menu')}
       data-collapsed={collapsed ? 'true' : 'false'}
     >
-      <SidebarNav rail={collapsed} tone="field" />
+      <SidebarNav rail={collapsed} />
     </aside>
   );
 }
