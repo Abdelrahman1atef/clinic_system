@@ -8,51 +8,62 @@
   (and repeats the light ones for light islands); `<html data-theme>` picks the set. A colour token used only
   inside light islands (clinical charts) is listed as same-in-both in test/themes.test.ts.
 
-  Palette: project blue as primary, neutral cool greys, status colours from the reference kit.
-  Scales (type, spacing, radii, shadows, layout) mirror the reference design system.
+  068 (owner 2026-11-23, "deep teal"): the palette is taken from bilingual medicine packaging — a deep pine-teal
+  that owns the side menu (the rail) and the primary actions, green-tinted neutrals for the work areas, small corners,
+  hairline borders in place of soft shadows (shadows stay only on layers that float: menus, dialogs, toasts).
+  Status colours keep their meaning; success moved to a leaf green so it never reads as the teal primary.
 */
 @theme {
   /* === Colour — brand === */
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-primary-strong: #1e40af;
-  --color-primary-light: rgba(37, 99, 235, 0.08);
-  --color-primary-soft: #dbeafe;
-  --color-primary-deep: #172554;
-  --color-accent: #64748b;
-  --color-accent-soft: #f1f5f9;
-  --color-ring: #2563eb;
+  --color-primary: #0d6b63;
+  --color-primary-hover: #0a5a53;
+  --color-primary-strong: #084a44;
+  --color-primary-light: rgba(13, 107, 99, 0.09);
+  --color-primary-soft: #d6ebe7;
+  --color-primary-deep: #05332e;
+  --color-accent: #5b6c68;
+  --color-accent-soft: #ecf1ef;
+  --color-ring: #0d6b63;
   /* 030: text and icons on a primary fill (white here, dark on the dark theme's light primary) */
   --color-on-primary: #ffffff;
 
   /* === Colour — surfaces & text === */
-  --color-bg: #f5f7fa;
+  --color-bg: #f1f4f3;
   --color-surface: #ffffff;
-  --color-surface-subtle: #fafbfc;
-  --color-border: #e2e8f0;
+  --color-surface-subtle: #f7f9f8;
+  --color-border: #dae1df;
   /* 030 (WCAG 1.4.11): the visible boundary of inputs, selects and check boxes — ≥ 3:1 on bg and surface */
-  --color-control-border: #7d8ba0;
-  --color-text: #0f172a;
-  --color-text-secondary: #475569;
-  --color-text-faint: #5d6b80;
-  --color-table-header: #f1f5f9;
-  --color-sidebar-hover: #f1f5f9;
+  --color-control-border: #788985;
+  --color-text: #122220;
+  --color-text-secondary: #43524e;
+  --color-text-faint: #566561;
+  --color-table-header: #ecf1ef;
+  --color-sidebar-hover: #ecf1ef;
   /* 030: behind an open dialog */
-  --color-backdrop: rgba(15, 23, 42, 0.45);
+  --color-backdrop: rgba(10, 28, 26, 0.48);
+
+  /* === Colour — the rail (068): the side menu of the clinic app and the console, a committed teal field ===
+     rail-text ≥ 4.5:1 on rail and on rail-hover; rail-active is the selected item's own fill (no side bar). */
+  --color-rail: #0b3c37;
+  --color-rail-text: #e4f2ef;
+  --color-rail-muted: #9dc4bc;
+  --color-rail-hover: rgba(255, 255, 255, 0.08);
+  --color-rail-active: #d2eae4;
+  --color-rail-active-text: #06332e;
 
   /* === Colour — status ===  030: success / warning darkened so they read as text (≥ 4.5:1) as well as icons */
-  --color-success: #187a4e;
-  --color-success-bg: #e4f4eb;
-  --color-success-text: #116b44;
-  --color-warning: #a35f0c;
-  --color-warning-bg: #faf0df;
-  --color-warning-text: #8a5a10;
-  --color-info: #2f6fb2;
-  --color-info-bg: #e7f0f9;
-  --color-info-text: #1f5285;
-  --color-danger: #b13b32;
-  --color-danger-bg: #f9e9e7;
-  --color-danger-text: #922b24;
+  --color-success: #2b7623;
+  --color-success-bg: #e5f1de;
+  --color-success-text: #24661c;
+  --color-warning: #995a0b;
+  --color-warning-bg: #f8eedc;
+  --color-warning-text: #824f10;
+  --color-info: #2a67ab;
+  --color-info-bg: #e4edf7;
+  --color-info-text: #1d4e84;
+  --color-danger: #ae3a31;
+  --color-danger-bg: #f8e7e4;
+  --color-danger-text: #902b24;
 
   /* === Colour — dental materials (021 R16) ===
      One colour per DentalMaterial, drawn on the tooth chart. Thirteen colours cannot all be told apart by colour
@@ -85,9 +96,9 @@
   --color-heatmap-5: #0d366b;
 
   /* === Colour — exam comparison classes (021): always shown with an arrow or a label === */
-  --color-compare-improved: #187a4e;
-  --color-compare-stable: #5d6b80;
-  --color-compare-worse: #b13b32;
+  --color-compare-improved: #2b7623;
+  --color-compare-stable: #566561;
+  --color-compare-worse: #ae3a31;
 
   /* === Colour — research chart series (021): fixed order, at most three series per chart === */
   --color-research-1: #2a78d6;
@@ -106,12 +117,12 @@
   /* === Colour — visit category (021 US16, FR-107): waiting-list rows, legend and labels ===
      A strong colour (row edge, legend dot, label text and border) and a soft background per category. Every label
      also names its category, so colour is never the only signal; each strong colour reads at ≥ 4.5:1 on its soft one. */
-  --color-visit-new: #1d5fc4;
-  --color-visit-new-bg: #e7effc;
-  --color-visit-followup: #6d3fc0;
-  --color-visit-followup-bg: #efe9fa;
-  --color-visit-emergency: #b9461a;
-  --color-visit-emergency-bg: #fcebe3;
+  --color-visit-new: #1f5ebd;
+  --color-visit-new-bg: #e6eefa;
+  --color-visit-followup: #693ebc;
+  --color-visit-followup-bg: #eee8f9;
+  --color-visit-emergency: #b2451b;
+  --color-visit-emergency-bg: #fbeae2;
 
   /* === Typography === */
   --font-sans: 'Cairo', ui-sans-serif, system-ui, 'Segoe UI', Tahoma, sans-serif;
@@ -157,23 +168,24 @@
   --container-content: 1560px;
   --container-filter: 160px;
 
-  /* === Radii === */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  /* === Radii === 068: small, packaging-like corners (controls 6px, panels 8px, dialogs 10px) */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
   --radius-pill: 999px;
   --radius-full: 50%;
   /* 025: the data end of a chart bar (rounded-t-bar / rounded-e-bar) */
-  --radius-bar: 4px;
+  --radius-bar: 3px;
 
-  /* === Shadows (layered, neutral-tinted) === */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06), 0 2px 4px rgba(15, 23, 42, 0.03);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.08), 0 4px 10px rgba(15, 23, 42, 0.04);
-  --shadow-xl: 0 20px 48px rgba(15, 23, 42, 0.12), 0 8px 16px rgba(15, 23, 42, 0.05);
-  --shadow-primary: 0 4px 14px rgba(37, 99, 235, 0.22);
+  /* === Shadows === 068: panels sit on hairline borders; xs/sm are a bare edge, md–xl lift only floating layers
+     (menus, popovers, dialogs, toasts) with a real offset. No coloured halo under the primary button. */
+  --shadow-xs: 0 1px 0 rgba(18, 34, 32, 0.04);
+  --shadow-sm: 0 1px 2px rgba(18, 34, 32, 0.06);
+  --shadow-md: 0 4px 12px rgba(18, 34, 32, 0.08), 0 1px 2px rgba(18, 34, 32, 0.05);
+  --shadow-lg: 0 10px 28px rgba(18, 34, 32, 0.12), 0 2px 6px rgba(18, 34, 32, 0.06);
+  --shadow-xl: 0 18px 44px rgba(18, 34, 32, 0.16), 0 4px 10px rgba(18, 34, 32, 0.06);
+  --shadow-primary: 0 1px 0 rgba(5, 51, 46, 0.22);
 
   /* === Motion === */
   --ease-ds: cubic-bezier(0.16, 1, 0.3, 1);

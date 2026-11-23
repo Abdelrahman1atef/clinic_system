@@ -80,7 +80,7 @@ export function IntakeValues({ intake, compact = false }: IntakeValuesProps) {
       <dl className={compact ? 'grid grid-cols-2 gap-x-ds-4 gap-y-ds-2 sm:grid-cols-3 lg:grid-cols-5' : 'grid grid-cols-2 gap-x-ds-4 gap-y-ds-3 md:grid-cols-3'}>
         {items.map((item) => (
           <div key={item.key} className={item.wide ? 'col-span-2 min-w-0 md:col-span-3' : 'min-w-0'}>
-            <dt className="text-[12px] font-semibold uppercase tracking-wide text-text-secondary">{item.label}</dt>
+            <dt className="text-sm font-medium text-text-secondary">{item.label}</dt>
             <dd className="mt-1 break-words text-md text-text">{item.value}</dd>
           </div>
         ))}
@@ -95,7 +95,7 @@ export function IntakeValues({ intake, compact = false }: IntakeValuesProps) {
             <div id={detailsId} className="mt-ds-2 space-y-ds-2">
               {intake.notes && (
                 <dl>
-                  <dt className="text-[12px] font-semibold uppercase tracking-wide text-text-secondary">{t('intake.fields.notes')}</dt>
+                  <dt className="text-sm font-medium text-text-secondary">{t('intake.fields.notes')}</dt>
                   <dd className="mt-1 break-words text-md text-text">{intake.notes}</dd>
                 </dl>
               )}

@@ -39,7 +39,7 @@ export const TableHeaderCell = ({ align = 'start', className = '', children, ...
   <th
     scope="col"
     className={cn(
-      'whitespace-nowrap border-b border-border px-ds-5 py-ds-3 text-[12px] font-semibold tracking-[0.2px] text-text-secondary',
+      'whitespace-nowrap border-b border-border px-ds-5 py-ds-3 text-[12px] font-bold text-text-secondary',
       align === 'end' ? 'text-end' : 'text-start',
       className
     )}
@@ -116,7 +116,7 @@ export interface TableCardProps {
 
 // Card wrapper with a header bar and horizontal scroll (reference: .table-card, .table-card-header).
 export const TableCard = ({ title, actions, footer, className = '', children }: TableCardProps) => (
-  <section className={cn('overflow-hidden rounded-lg border border-border bg-surface shadow-xs', className)}>
+  <section className={cn('overflow-hidden rounded-md border border-border bg-surface', className)}>
     {(title || actions) && (
       <header className="flex h-[44px] items-center gap-ds-2 border-b border-border bg-table-header px-ds-5">
         {title && <h2 className="m-0 text-sm font-bold text-text">{title}</h2>}

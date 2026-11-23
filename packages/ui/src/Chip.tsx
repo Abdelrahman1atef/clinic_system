@@ -25,7 +25,7 @@ export const Chip = ({ pressed, size = 'sm', tone, className, type = 'button', c
     type={type}
     aria-pressed={pressed}
     className={cn(
-      'inline-flex items-center gap-ds-1 rounded-pill border font-medium leading-[1.35] transition duration-base ease-ds',
+      'inline-flex items-center gap-ds-1 rounded-sm border font-medium leading-[1.35] transition duration-base ease-ds',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
       'disabled:cursor-not-allowed disabled:opacity-50',
       sizes[size],
