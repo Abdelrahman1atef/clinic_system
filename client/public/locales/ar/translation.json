@@ -1473,6 +1473,7 @@
       "search_placeholder": "ابحث بالرمز أو الاسم…",
       "add_free_text": "إضافة \"{{text}}\" كنص حر",
       "on_this_visit": "في هذه الزيارة",
+      "full_list": "اختر من القائمة الكاملة ({{count}})",
       "groups": {
         "diagnosis": "التشخيصات",
         "symptom": "الأعراض",

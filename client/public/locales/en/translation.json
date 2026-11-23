@@ -1453,6 +1453,7 @@
       "search_placeholder": "Search by code or name…",
       "add_free_text": "Add \"{{text}}\" as free text",
       "on_this_visit": "On this visit",
+      "full_list": "Choose from the full list ({{count}})",
       "groups": {
         "diagnosis": "Diagnoses",
         "symptom": "Symptoms",
