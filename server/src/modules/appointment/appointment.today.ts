@@ -117,7 +117,11 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>, staff: Map<s
       ...personRef(row.provider),
       photo_url: imageUrl(`/users/${row.provider.id}/avatar`, row.provider.avatar),
       specialty: row.provider.specialty,
-      default_room: row.provider.default_room,
+      // Owner's report 2026-11-23: the usual room only when it is in this appointment's branch (a doctor of two branches has one
+      // usual room; on the other branch's board it would name a room the patient is not in).
+      default_room: row.provider.default_room && row.provider.default_room.branch_id === row.branch_id
+        ? { id: row.provider.default_room.id, name: row.provider.default_room.name }
+        : null,
     },
     room: row.room ? { id: row.room.id, name: row.room.name } : null,
     // The visit's status and start drive the *In chair* timer; the follow-up flag offers *Book follow-up* on done cards.
