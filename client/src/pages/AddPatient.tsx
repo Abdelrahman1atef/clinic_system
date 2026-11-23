@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CalendarPlus, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../context/AuthContext';
@@ -12,6 +12,7 @@ import PatientForm, { type PatientFormExtras } from '../components/patients/Pati
 import { EMPTY_PATIENT_FORM, toCreateInput, type PatientFormValues } from '../components/patients/form-values';
 import { useSavePatientPhoto } from '../components/patients/useSavePatientPhoto';
 import { registrationConsentInput } from '../components/messages/consent';
+import type { RegisterPrefillState } from '../components/patients/searchHelpers';
 
 const DUPLICATE_DEBOUNCE_MS = 500;
 const DUPLICATE_FIELDS = new Set(['phone', 'first_name', 'last_name', 'national_id', 'first_name_ar', 'last_name_ar', 'date_of_birth']);
@@ -24,6 +25,10 @@ export default function AddPatient() {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
+  // Owner's request 2026-11-23: *Register new patient* from a search with no match brings the typed name or phone.
+  const location = useLocation();
+  const prefill = (location.state as RegisterPrefillState | null)?.prefill;
+  const initialValues = useMemo(() => ({ ...EMPTY_PATIENT_FORM, ...prefill }), [prefill]);
   const canBook = can('appointments', 'create');
   const [duplicates, setDuplicates] = useState<patientsApi.DuplicateMatch[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -149,7 +154,7 @@ export default function AddPatient() {
 
       <Card>
         <PatientForm
-          initialValues={EMPTY_PATIENT_FORM}
+          initialValues={initialValues}
           submitLabel={t('add_patient.submit')}
           onSubmit={submit}
           photo={{ currentUrl: null }}

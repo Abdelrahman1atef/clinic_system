@@ -141,6 +141,8 @@
       "results": "Matching patients",
       "none": "No matching patients",
       "failed": "The search could not be completed.",
+      "searching": "Searching…",
+      "register": "Register new patient",
       "open_file": "Open file"
     },
     "waiting_list": {
@@ -2880,7 +2882,13 @@
     "label": "Find a patient",
     "placeholder": "Find a patient by name, number or phone",
     "results": "Matching patients",
-    "none": "No patients found"
+    "none": "No patients found",
+    "hint": "Type at least 2 characters",
+    "searching": "Searching…",
+    "recent": "Recently opened",
+    "show_all": "Show all results",
+    "register": "Register new patient",
+    "shortcut": "Press / or Ctrl+K to search"
   },
   "catalog": {
     "title": "Clinical catalogue",

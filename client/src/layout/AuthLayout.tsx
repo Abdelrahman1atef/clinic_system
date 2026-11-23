@@ -12,10 +12,12 @@ export interface AuthLayoutProps {
   below?: ReactNode;
   /** 034 (§25 L13): on a clinic's own address, its name and logo replace the product's. */
   brand?: { name: string; logoUrl: string | null } | null;
+  /** A roomier card (560 px) for the longer forms, e.g. sign-up. */
+  wide?: boolean;
 }
 
 /** Centered "ticket" card on a tinted backdrop (reference: .auth-wrapper, .auth-card with perforation). */
-export default function AuthLayout({ title, children, footer, below, brand }: AuthLayoutProps) {
+export default function AuthLayout({ title, children, footer, below, brand, wide = false }: AuthLayoutProps) {
   const { t, i18n } = useTranslation();
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export default function AuthLayout({ title, children, footer, below, brand }: Au
 
   return (
     <div className="auth-backdrop flex min-h-dvh flex-col items-center justify-center gap-ds-5 p-ds-5">
-      <div className="perforated-top ticket-print relative w-full max-w-[420px] overflow-hidden rounded-lg border border-border bg-surface p-ds-8 shadow-lg">
+      <div className={`perforated-top ticket-print relative w-full ${wide ? 'max-w-[560px]' : 'max-w-[420px]'} overflow-hidden rounded-lg border border-border bg-surface p-ds-8 shadow-lg`}>
         <LanguageToggle className="absolute end-ds-4 top-ds-4" />
         <div className="mb-ds-7 flex flex-col items-center gap-ds-3">
           {brand?.logoUrl ? (

@@ -153,7 +153,7 @@ export default function Signup() {
 
   if (phase.kind === 'loading') {
     return (
-      <AuthLayout title={t('signup.title')}>
+      <AuthLayout wide title={t('signup.title')}>
         <Skeleton variant="block" />
       </AuthLayout>
     );
@@ -161,7 +161,7 @@ export default function Signup() {
 
   if (phase.kind === 'closed') {
     return (
-      <AuthLayout title={t('signup.title')} footer={signInLink}>
+      <AuthLayout wide title={t('signup.title')} footer={signInLink}>
         <Alert variant="info">{t('signup.closed')}</Alert>
       </AuthLayout>
     );
@@ -169,7 +169,7 @@ export default function Signup() {
 
   if (phase.kind === 'sign_in_instead') {
     return (
-      <AuthLayout title={t('signup.title')}>
+      <AuthLayout wide title={t('signup.title')}>
         <Alert variant="info">{t('signup.sign_in_instead')}</Alert>
         <Link to="/login" state={{ email: phase.email }} className="mt-ds-5 block text-center font-semibold text-primary hover:underline">
           {t('login.sign_in')}
@@ -181,6 +181,7 @@ export default function Signup() {
   if (phase.kind === 'check_email') {
     return (
       <AuthLayout
+        wide
         title={t('signup.check_title')}
         footer={
           <Button type="button" variant="ghost" size="sm" onClick={() => setPhase({ kind: 'form' })}>
@@ -201,7 +202,7 @@ export default function Signup() {
   }
 
   return (
-    <AuthLayout title={t('signup.title')} footer={signInLink}>
+    <AuthLayout wide title={t('signup.title')} footer={signInLink}>
       <form className="space-y-ds-4" onSubmit={handleSubmit} noValidate>
         <p className="text-md text-text-secondary">{t('signup.intro')}</p>
         {notReady && (

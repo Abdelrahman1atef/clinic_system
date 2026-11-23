@@ -139,7 +139,8 @@ export const ClinicDashboard = () => {
       />
 
       {/* 031 (MVP v1.26 §26 G22): a self-service clinic's first steps, until the Owner or Admin hides them. */}
-      {isProvider && waiting}
+      {/* Owner's request 2026-11-23: space between the doctor's waiting list and the cards below it. */}
+      {isProvider && <div className="mb-ds-5">{waiting}</div>}
       {roles.includes('owner') ? <ClinicSettings key={settingsRequested ? location.key : 'dashboard'} initiallyOpen={settingsRequested} /> : <OnboardingChecklist />}
       {/* 060 (MVP v1.60 §12 rule 40): the desk's bills to collect, above the waiting room. */}
       <BillsToCollect />
