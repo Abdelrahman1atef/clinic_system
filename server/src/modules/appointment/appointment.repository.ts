@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { AppError } from '../../shared/errors';
 import { PERSON_SELECT } from '../../shared/person';
+import { worksInBranch } from '../../shared/provider-branch';
 import { nextSequence, nextSequenceTx, padSequence } from '../../shared/sequence';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
@@ -339,7 +340,8 @@ export const findActiveProviders = (organization_id: string, branch_id: string) 
   prisma.user.findMany({
     where: {
       organization_id, is_provider: true, status: 'active',
-      OR: [{ branch_id }, { provider_schedules: { some: { branch_id } } }],
+      // The branch's providers by the one rule (shared/provider-branch.ts), and anyone with a schedule there.
+      OR: [...worksInBranch(branch_id), { provider_schedules: { some: { branch_id } } }],
     },
     select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true },
     orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }],
@@ -368,7 +370,7 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
     where: { branch_id, branch: { organization_id }, date, ...(provider_id ? { provider_id } : {}) },
     select: {
       id: true, appointment_number: true, status: true, date: true, start_time: true, end_time: true, type: true, check_in_time: true,
-      patient_id: true, provider_id: true,
+      patient_id: true, provider_id: true, branch_id: true,
       // 041 (MVP v1.40 §8 rules 24–26): the ticket, who made the arrival, the last call.
       ticket_number: true, checked_in_by: true, called_at: true, call_count: true,
       // 046 (MVP v1.44 §8 rule 28): an arrival on another day — never let in without payment.
@@ -383,7 +385,7 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
         },
       },
       // 021 US18: the treating doctor's card — photo, specialty and usual room.
-      provider: { select: { ...NAME_SELECT, avatar: true, specialty: true, default_room: { select: { id: true, name: true } } } },
+      provider: { select: { ...NAME_SELECT, avatar: true, specialty: true, default_room: { select: { id: true, name: true, branch_id: true } } } },
       room: { select: { id: true, name: true } },
       encounters: {
         where: { status: { not: 'cancelled' } },
@@ -435,7 +437,7 @@ export const findBoardProviders = (organization_id: string, branch_id: string, i
   prisma.user.findMany({
     where: {
       organization_id, is_provider: true,
-      ...(ids ? { id: { in: ids } } : { status: 'active', OR: [{ branch_id }, { provider_schedules: { some: { branch_id } } }] }),
+      ...(ids ? { id: { in: ids } } : { status: 'active', OR: [...worksInBranch(branch_id), { provider_schedules: { some: { branch_id } } }] }),
     },
     select: NAME_SELECT,
     orderBy: [{ first_name: 'asc' }, { last_name: 'asc' }],
