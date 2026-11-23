@@ -12,7 +12,7 @@ export function VisitCategoryBadge({ category, className }: { category: RowCateg
     <span
       data-category={category}
       className={cn(
-        'inline-flex items-center gap-ds-1 whitespace-nowrap rounded-sm border px-[11px] py-[3px] text-[12px] font-semibold leading-[1.55]',
+        'inline-flex items-center gap-ds-1 whitespace-nowrap rounded-pill border px-[11px] py-[3px] text-[12px] font-semibold leading-[1.55]',
         CATEGORY_TONE[category].label,
         className
       )}

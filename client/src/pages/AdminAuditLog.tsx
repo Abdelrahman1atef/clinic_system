@@ -383,11 +383,11 @@ export default function AdminAuditLog() {
                               <dt className="text-sm font-semibold text-text">{t(`fields.${field}`, { defaultValue: field })}</dt>
                               <dd className="mt-ds-1 grid grid-cols-2 gap-ds-2 text-sm">
                                 <span>
-                                  <span className="block text-[12px] font-medium text-text-faint">{t('audit.before')}</span>
+                                  <span className="block text-[11px] uppercase tracking-[0.6px] text-text-faint">{t('audit.before')}</span>
                                   <span className="break-all text-danger-text">{formatValue(change.before)}</span>
                                 </span>
                                 <span>
-                                  <span className="block text-[12px] font-medium text-text-faint">{t('audit.after')}</span>
+                                  <span className="block text-[11px] uppercase tracking-[0.6px] text-text-faint">{t('audit.after')}</span>
                                   <span className="break-all text-success-text">{formatValue(change.after)}</span>
                                 </span>
                               </dd>

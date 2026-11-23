@@ -20,8 +20,8 @@ export default function AuthLayout({ title, children, footer }: AuthLayoutProps)
   }, [i18n.language]);
 
   return (
-    <div className="auth-ground flex min-h-dvh flex-col items-center justify-center gap-ds-5 p-ds-5">
-      <div className="relative w-full max-w-[440px] overflow-hidden rounded-lg border border-border bg-surface p-ds-8 shadow-lg">
+    <div className="auth-backdrop flex min-h-dvh flex-col items-center justify-center gap-ds-5 p-ds-5">
+      <div className="perforated-top relative w-full max-w-[440px] overflow-hidden rounded-lg border border-border bg-surface p-ds-8 shadow-lg">
         <LanguageToggle className="absolute end-ds-4 top-ds-4" />
         <div className="mb-ds-7 flex flex-col items-center gap-ds-3">
           <IconWrapper label={t('common.app_name')}>
