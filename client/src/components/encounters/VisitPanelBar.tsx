@@ -37,16 +37,15 @@ export function VisitPanelBar({ panels, active, onSelect, className }: { panels:
                 data-step={panel.id}
                 data-done={panel.done ? 'true' : undefined}
                 onClick={() => onSelect(panel.id)}
-                className={cn('h-full w-full flex-col justify-center gap-ds-1 py-ds-3 text-center', pressed && 'shadow-sm')}
+                className={cn('h-full w-full justify-center gap-ds-2 px-ds-3 py-ds-2 text-center', pressed && 'shadow-sm')}
               >
-                <span className="flex items-center gap-ds-1" aria-hidden="true">
+                {/* Owner's request 2026-11-23: one line - icon, name and count - instead of a tall tile. */}
+                <span className="flex shrink-0 items-center gap-ds-1 [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
                   {panel.icon}
                   {panel.done && <CheckCircle2 className={cn('h-4 w-4', pressed ? 'text-on-primary' : 'text-success')} />}
                 </span>
-                <span className="flex min-h-[2lh] items-center text-sm font-semibold leading-tight">{panel.label}</span>
-                <span className={cn('text-sm tabular-nums opacity-80', !panel.count && 'invisible')} aria-hidden={!panel.count || undefined}>
-                  {panel.count || 0}
-                </span>
+                <span className="text-sm font-semibold leading-tight">{panel.label}</span>
+                {panel.count ? <span className="text-sm tabular-nums opacity-80">{panel.count}</span> : null}
                 {panel.done && <span className="sr-only">{t('stepbar.completed')}</span>}
               </Button>
             </li>

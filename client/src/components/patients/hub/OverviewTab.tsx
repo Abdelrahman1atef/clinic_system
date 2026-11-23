@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Activity, AlertTriangle, Calendar, ClipboardList, FileText, Wallet, HeartPulse, Search, Stethoscope, User } from 'lucide-react';
+import { Calendar, ClipboardList, Wallet, User } from 'lucide-react';
 import type * as patientsApi from '../../../api/patients';
 import type { PerioSummaryFigures } from '../../../api/perio';
 import { usePermissions } from '../../../hooks/usePermissions';
@@ -52,8 +52,6 @@ const RowLink = ({ to, children }: { to: string | null; children: ReactNode }) =
     <div className={rowStatic}>{children}</div>
   );
 
-const Empty = ({ icon, title }: { icon: ReactNode; title: string }) => <EmptyState icon={icon} title={title} className="py-ds-4" />;
-
 type Trend = 'improved' | 'stable' | 'worse';
 
 /** Lower is better for every figure shown (bleeding, deep sites, mean depth). */
@@ -67,7 +65,8 @@ const TREND_CLASS: Record<Trend, string> = { improved: 'text-compare-improved', 
 
 /**
  * 021 contracts/ui.md §2 (FR-004): the clinical snapshot — one card per part of the summary the user may read, each
- * item opening its source. Parts the user may not read are absent from the summary and have no card.
+ * item opening its source. Parts the user may not read are absent from the summary and have no card; since 2026-11-23 an
+ * empty part has no card either.
  */
 export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocument }: OverviewTabProps) {
   const { t, i18n } = useTranslation();
@@ -120,12 +119,34 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
         : null;
   const intakeText = intake ? summaryLine(intake, t) || t('hub.overview.intake_note_only') : '';
 
+  // Owner's request 2026-11-23: show only the cards that have something in them; an empty card is hidden, and a patient with
+  // nothing recorded yet sees one line instead of a wall of empty cards.
+  const rx = summary.prescriptions;
+  const showPrescriptions = has('prescriptions') && !!(rx?.recent.length || rx?.on_course.length);
+  const balance = summary.balance;
+  const showBalance = !!balance && [balance.outstanding, balance.billed, balance.paid, balance.insurer_pending, balance.credit_due].some((v) => Number(v ?? 0) !== 0);
+  const showDetails = !!(patient.email || patient.date_of_birth || patient.last_visit_date || patient.tags?.length);
+  const anyShown = [
+    alerts.length > 0,
+    showPrescriptions,
+    !!summary.open_findings?.length,
+    conditions.length > 0,
+    intake != null,
+    !!summary.active_plans?.length,
+    perio != null,
+    !!summary.recent_encounters?.length,
+    !!summary.upcoming_appointments?.length,
+    !!summary.recent_documents?.length,
+    showBalance,
+    showDetails,
+  ].some(Boolean);
+
   return (
-    <div className="grid grid-cols-1 gap-ds-5 lg:grid-cols-2">
-      <Card title={t('hub.overview.alerts')}>
-        {alerts.length === 0 ? (
-          <Empty icon={<AlertTriangle />} title={t('hub.overview.empty_alerts')} />
-        ) : (
+    <div className="grid grid-cols-1 items-start gap-ds-5 lg:grid-cols-2">
+      {anyShown ? null : <EmptyState icon={<ClipboardList />} title={t('hub.overview.empty_all')} className="py-ds-6 lg:col-span-2" />}
+
+      {alerts.length > 0 && (
+        <Card title={t('hub.overview.alerts')}>
           <dl className="space-y-ds-3">
             {alerts.map((a) => (
               <div key={a.key}>
@@ -134,17 +155,17 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
               </div>
             ))}
           </dl>
-        )}
-        {/* 053 phase 1b (RX21): what the patient said about allergies when none are listed. */}
-        {!patient.allergies?.length && (
-          <p className="mt-ds-3 text-sm text-text-secondary" data-testid="allergy-status-line">
-            {t('prescriptions.panel.allergies')}: {t(patient.allergy_status === 'none_known' ? 'patients.allergy_status.none_known' : 'patients.allergy_status.unknown')}
-          </p>
-        )}
-      </Card>
+          {/* 053 phase 1b (RX21): what the patient said about allergies when none are listed. */}
+          {!patient.allergies?.length && (
+            <p className="mt-ds-3 text-sm text-text-secondary" data-testid="allergy-status-line">
+              {t('prescriptions.panel.allergies')}: {t(patient.allergy_status === 'none_known' ? 'patients.allergy_status.none_known' : 'patients.allergy_status.unknown')}
+            </p>
+          )}
+        </Card>
+      )}
 
       {/* 053 phase 1b (MVP v1.51 §28 RX19–RX20): the last prescriptions with *Print* and *Repeat* (Prescriptions Read). */}
-      {has('prescriptions') && (
+      {showPrescriptions && (
         <RecentPrescriptionsCard
           summary={summary.prescriptions ?? null}
           canPrint={can('prescriptions', 'print')}
@@ -152,235 +173,203 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
         />
       )}
 
-      {has('open_findings') && (
+      {!!summary.open_findings?.length && (
         <Card title={t('hub.overview.findings')}>
-          {!summary.open_findings?.length ? (
-            <Empty icon={<Search />} title={t('hub.overview.empty_findings')} />
-          ) : (
-            <ul className="space-y-ds-1">
-              {summary.open_findings.map((f) => (
-                <li key={f.id}>
-                  <Link to={visitLink(f.encounter_id)} className={rowLink}>
-                    <span className="font-medium">{arabic && f.name_ar ? f.name_ar : f.name}</span>
-                    {f.code && <span className="text-sm text-text-secondary" dir="ltr">{f.code}</span>}
-                    <Badge variant={f.certainty === 'suspected' ? 'warning' : 'info'}>{t(`encounter.findings.certainty.${f.certainty}`)}</Badge>
-                    {f.tooth_numbers.length > 0 && <span className="text-sm text-text-secondary">{t('hub.overview.teeth', { teeth: f.tooth_numbers.map((n) => toothLabelOf(n, labelMode)).join(', ') })}</span>}
-                    {/* 021 US7 (FR-048): the side of a finding without teeth. */}
-                    {f.laterality && <span className="text-sm text-text-secondary">{t(`encounter.findings.side_named.${f.laterality}`)}</span>}
+          <ul className="space-y-ds-1">
+            {summary.open_findings.map((f) => (
+              <li key={f.id}>
+                <Link to={visitLink(f.encounter_id)} className={rowLink}>
+                  <span className="font-medium">{arabic && f.name_ar ? f.name_ar : f.name}</span>
+                  {f.code && <span className="text-sm text-text-secondary" dir="ltr">{f.code}</span>}
+                  <Badge variant={f.certainty === 'suspected' ? 'warning' : 'info'}>{t(`encounter.findings.certainty.${f.certainty}`)}</Badge>
+                  {f.tooth_numbers.length > 0 && <span className="text-sm text-text-secondary">{t('hub.overview.teeth', { teeth: f.tooth_numbers.map((n) => toothLabelOf(n, labelMode)).join(', ') })}</span>}
+                  {/* 021 US7 (FR-048): the side of a finding without teeth. */}
+                  {f.laterality && <span className="text-sm text-text-secondary">{t(`encounter.findings.side_named.${f.laterality}`)}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {conditions.length > 0 && (
+        <Card title={t('hub.overview.conditions')}>
+          <ul className="space-y-ds-1">
+            {conditions.map(([type, count]) => (
+              <li key={type} className="flex flex-wrap items-center gap-x-ds-2">
+                <div className="min-w-0 flex-1">
+                  <RowButton onClick={() => onOpenTab('chart')}>
+                    <span className="font-medium">{t(`dental.condition_type.${type}`)}</span>
+                    <span className="text-sm text-text-secondary">{t('hub.overview.teeth_count', { count })}</span>
+                  </RowButton>
+                </div>
+                {/* 021 US2 (FR-012): each tooth opens its history. */}
+                {conditionTeeth(type).length > 0 && (
+                  <span className="flex flex-wrap gap-ds-1 pe-ds-2">
+                    {conditionTeeth(type).map((n) => {
+                      const label = toothLabelOf(n, labelMode);
+                      return (
+                        <Chip key={n} size="sm" aria-label={t('toothHistory.open_for', { label })} title={t('toothHistory.open_for', { label })} onClick={() => setHistoryTooth(n)}>
+                          {label}
+                        </Chip>
+                      );
+                    })}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {intake != null && (
+        <Card title={t('hub.overview.intake')}>
+          <div className="space-y-ds-2">
+            {intakeSource?.kind === 'appointment' ? (
+              <RowButton onClick={() => onOpenAppointment(intakeSource.id)}>
+                <span dir="auto">{intakeText}</span>
+              </RowButton>
+            ) : intakeSource?.kind === 'encounter' ? (
+              <Link to={visitLink(intakeSource.id)} className={rowLink}>
+                <span dir="auto">{intakeText}</span>
+              </Link>
+            ) : (
+              <p className="px-ds-2 text-md text-text" dir="auto">
+                {intakeText}
+              </p>
+            )}
+            <p className="px-ds-2 text-sm text-text-secondary">{t('hub.overview.intake_recorded', { date: stampFmt(intake.created_at), name: intake.recorded_by.name })}</p>
+          </div>
+        </Card>
+      )}
+
+      {!!summary.active_plans?.length && (
+        <Card title={t('hub.overview.plans')}>
+          <ul className="space-y-ds-1">
+            {summary.active_plans.map((plan) => {
+              const pct = plan.total_items > 0 ? Math.round((plan.completed_items / plan.total_items) * 100) : 0;
+              return (
+                <li key={plan.id}>
+                  <Link to={`/treatment-plans/${plan.id}?from=overview`} className={cn(rowLink, 'flex-col items-stretch')}>
+                    <span className="flex flex-wrap items-center gap-ds-2">
+                      <span className="font-medium">{plan.title}</span>
+                      <span className="text-sm text-text-secondary" dir="ltr">{plan.plan_number}</span>
+                      <Badge variant="info">{t(`treatment_plan.status.${plan.status}`)}</Badge>
+                    </span>
+                    <span className="flex items-center gap-ds-3">
+                      <span
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={plan.total_items}
+                        aria-valuenow={plan.completed_items}
+                        aria-label={t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}
+                        className="h-1.5 flex-1 overflow-hidden rounded-pill bg-table-header"
+                      >
+                        <span className="block h-full rounded-pill bg-primary" style={{ width: `${pct}%` }} />
+                      </span>
+                      <span className="text-sm text-text-secondary">{t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}</span>
+                    </span>
                   </Link>
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
         </Card>
       )}
 
-      {has('conditions_by_type') && (
-        <Card title={t('hub.overview.conditions')}>
-          {conditions.length === 0 ? (
-            <Empty icon={<Activity />} title={t('hub.overview.empty_conditions')} />
-          ) : (
-            <ul className="space-y-ds-1">
-              {conditions.map(([type, count]) => (
-                <li key={type} className="flex flex-wrap items-center gap-x-ds-2">
-                  <div className="min-w-0 flex-1">
-                    <RowButton onClick={() => onOpenTab('chart')}>
-                      <span className="font-medium">{t(`dental.condition_type.${type}`)}</span>
-                      <span className="text-sm text-text-secondary">{t('hub.overview.teeth_count', { count })}</span>
-                    </RowButton>
-                  </div>
-                  {/* 021 US2 (FR-012): each tooth opens its history. */}
-                  {conditionTeeth(type).length > 0 && (
-                    <span className="flex flex-wrap gap-ds-1 pe-ds-2">
-                      {conditionTeeth(type).map((n) => {
-                        const label = toothLabelOf(n, labelMode);
-                        return (
-                          <Chip key={n} size="sm" aria-label={t('toothHistory.open_for', { label })} title={t('toothHistory.open_for', { label })} onClick={() => setHistoryTooth(n)}>
-                            {label}
-                          </Chip>
-                        );
-                      })}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-      )}
-
-      {has('intake') && (
-        <Card title={t('hub.overview.intake')}>
-          {!intake ? (
-            <Empty icon={<HeartPulse />} title={t('hub.overview.empty_intake')} />
-          ) : (
-            <div className="space-y-ds-2">
-              {intakeSource?.kind === 'appointment' ? (
-                <RowButton onClick={() => onOpenAppointment(intakeSource.id)}>
-                  <span dir="auto">{intakeText}</span>
-                </RowButton>
-              ) : intakeSource?.kind === 'encounter' ? (
-                <Link to={visitLink(intakeSource.id)} className={rowLink}>
-                  <span dir="auto">{intakeText}</span>
-                </Link>
-              ) : (
-                <p className="px-ds-2 text-md text-text" dir="auto">
-                  {intakeText}
-                </p>
-              )}
-              <p className="px-ds-2 text-sm text-text-secondary">{t('hub.overview.intake_recorded', { date: stampFmt(intake.created_at), name: intake.recorded_by.name })}</p>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {has('active_plans') && (
-        <Card title={t('hub.overview.plans')}>
-          {!summary.active_plans?.length ? (
-            <Empty icon={<ClipboardList />} title={t('hub.overview.empty_plans')} />
-          ) : (
-            <ul className="space-y-ds-1">
-              {summary.active_plans.map((plan) => {
-                const pct = plan.total_items > 0 ? Math.round((plan.completed_items / plan.total_items) * 100) : 0;
+      {perio != null && (
+        <Card title={t('hub.overview.perio')}>
+          <div className="space-y-ds-3">
+            <Link to={`/patients/${patient.id}/perio/${perio.last_exam.id}?from=overview`} className={rowLink}>
+              <span className="font-medium">{t('hub.overview.perio_last', { date: dayFmt(perio.last_exam.exam_date) })}</span>
+              <span className="text-sm text-text-secondary">{person(perio.last_exam.examiner)}</span>
+            </Link>
+            <dl className="grid grid-cols-3 gap-ds-3 px-ds-2">
+              {figures.map((f) => {
+                const now = perio.last_exam.summary?.[f.key] as number | null | undefined;
+                const change = trendOf(now, perio.previous_exam?.summary?.[f.key] as number | null | undefined);
                 return (
-                  <li key={plan.id}>
-                    <Link to={`/treatment-plans/${plan.id}?from=overview`} className={cn(rowLink, 'flex-col items-stretch')}>
-                      <span className="flex flex-wrap items-center gap-ds-2">
-                        <span className="font-medium">{plan.title}</span>
-                        <span className="text-sm text-text-secondary" dir="ltr">{plan.plan_number}</span>
-                        <Badge variant="info">{t(`treatment_plan.status.${plan.status}`)}</Badge>
-                      </span>
-                      <span className="flex items-center gap-ds-3">
-                        <span
-                          role="progressbar"
-                          aria-valuemin={0}
-                          aria-valuemax={plan.total_items}
-                          aria-valuenow={plan.completed_items}
-                          aria-label={t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}
-                          className="h-1.5 flex-1 overflow-hidden rounded-pill bg-table-header"
-                        >
-                          <span className="block h-full rounded-pill bg-primary" style={{ width: `${pct}%` }} />
-                        </span>
-                        <span className="text-sm text-text-secondary">{t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}</span>
-                      </span>
-                    </Link>
-                  </li>
+                  <div key={f.key} className="min-w-0">
+                    <dt className="text-[12px] font-semibold uppercase tracking-wide text-text-secondary">{f.label}</dt>
+                    <dd className="mt-1 text-lg font-semibold text-text tabular-nums" dir="ltr">
+                      {now == null ? '—' : `${now}${f.unit}`}
+                    </dd>
+                    {change && (
+                      <dd className={cn('text-sm', TREND_CLASS[change.trend])}>
+                        <span dir="ltr" className="tabular-nums">
+                          {change.delta > 0 ? `+${change.delta}` : change.delta < 0 ? `−${Math.abs(change.delta)}` : '±0'}
+                        </span>{' '}
+                        <span>{t(`hub.overview.trend.${change.trend}`)}</span>
+                      </dd>
+                    )}
+                  </div>
                 );
               })}
-            </ul>
-          )}
+            </dl>
+            {perio.previous_exam && <p className="px-ds-2 text-sm text-text-secondary">{t('hub.overview.perio_since', { date: dayFmt(perio.previous_exam.exam_date) })}</p>}
+            {perio.assessment?.stage && (
+              <p className="px-ds-2">
+                <Badge variant="info">{t('hub.header.stage_grade', { stage: perio.assessment.stage, grade: perio.assessment.grade ?? '—' })}</Badge>
+              </p>
+            )}
+          </div>
         </Card>
       )}
 
-      {has('perio') && (
-        <Card title={t('hub.overview.perio')}>
-          {!perio ? (
-            <Empty icon={<Stethoscope />} title={t('hub.overview.empty_perio')} />
-          ) : (
-            <div className="space-y-ds-3">
-              <Link to={`/patients/${patient.id}/perio/${perio.last_exam.id}?from=overview`} className={rowLink}>
-                <span className="font-medium">{t('hub.overview.perio_last', { date: dayFmt(perio.last_exam.exam_date) })}</span>
-                <span className="text-sm text-text-secondary">{person(perio.last_exam.examiner)}</span>
-              </Link>
-              <dl className="grid grid-cols-3 gap-ds-3 px-ds-2">
-                {figures.map((f) => {
-                  const now = perio.last_exam.summary?.[f.key] as number | null | undefined;
-                  const change = trendOf(now, perio.previous_exam?.summary?.[f.key] as number | null | undefined);
-                  return (
-                    <div key={f.key} className="min-w-0">
-                      <dt className="text-[12px] font-semibold uppercase tracking-wide text-text-secondary">{f.label}</dt>
-                      <dd className="mt-1 text-lg font-semibold text-text tabular-nums" dir="ltr">
-                        {now == null ? '—' : `${now}${f.unit}`}
-                      </dd>
-                      {change && (
-                        <dd className={cn('text-sm', TREND_CLASS[change.trend])}>
-                          <span dir="ltr" className="tabular-nums">
-                            {change.delta > 0 ? `+${change.delta}` : change.delta < 0 ? `−${Math.abs(change.delta)}` : '±0'}
-                          </span>{' '}
-                          <span>{t(`hub.overview.trend.${change.trend}`)}</span>
-                        </dd>
-                      )}
-                    </div>
-                  );
-                })}
-              </dl>
-              {perio.previous_exam && <p className="px-ds-2 text-sm text-text-secondary">{t('hub.overview.perio_since', { date: dayFmt(perio.previous_exam.exam_date) })}</p>}
-              {perio.assessment?.stage && (
-                <p className="px-ds-2">
-                  <Badge variant="info">{t('hub.header.stage_grade', { stage: perio.assessment.stage, grade: perio.assessment.grade ?? '—' })}</Badge>
-                </p>
-              )}
-            </div>
-          )}
-        </Card>
-      )}
-
-      {has('recent_encounters') && (
+      {!!summary.recent_encounters?.length && (
         <Card title={t('hub.overview.visits')}>
-          {!summary.recent_encounters?.length ? (
-            <Empty icon={<Stethoscope />} title={t('hub.overview.empty_visits')} />
-          ) : (
-            <ul className="space-y-ds-1">
-              {summary.recent_encounters.map((e) => (
-                <li key={e.id}>
-                  <RowLink to={opensVisit(e.provider, e.status) ? visitLink(e.id) : null}>
-                    <span className="font-medium" dir="ltr">{e.encounter_number}</span>
-                    <span className="text-sm text-text-secondary">{dayFmt(e.date)}</span>
-                    <span className="text-sm text-text-secondary">{person(e.provider)}</span>
-                    <Badge variant={VISIT_VARIANT[e.status] ?? 'neutral'}>{t(`encounters.statuses.${e.status}`)}</Badge>
-                    {e.chief_complaint && <span className="w-full truncate text-sm text-text-secondary">{e.chief_complaint}</span>}
-                  </RowLink>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="space-y-ds-1">
+            {summary.recent_encounters.map((e) => (
+              <li key={e.id}>
+                <RowLink to={opensVisit(e.provider, e.status) ? visitLink(e.id) : null}>
+                  <span className="font-medium" dir="ltr">{e.encounter_number}</span>
+                  <span className="text-sm text-text-secondary">{dayFmt(e.date)}</span>
+                  <span className="text-sm text-text-secondary">{person(e.provider)}</span>
+                  <Badge variant={VISIT_VARIANT[e.status] ?? 'neutral'}>{t(`encounters.statuses.${e.status}`)}</Badge>
+                  {e.chief_complaint && <span className="w-full truncate text-sm text-text-secondary">{e.chief_complaint}</span>}
+                </RowLink>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
-      {has('upcoming_appointments') && (
+      {!!summary.upcoming_appointments?.length && (
         <Card title={t('hub.overview.appointments')}>
-          {!summary.upcoming_appointments?.length ? (
-            <Empty icon={<Calendar />} title={t('hub.overview.empty_appointments')} />
-          ) : (
-            <ul className="space-y-ds-1">
-              {summary.upcoming_appointments.map((a) => (
-                <li key={a.id}>
-                  <RowButton onClick={opensAppointment(a.provider) ? () => onOpenAppointment(a.id) : null}>
-                    <span className="font-medium">
-                      {dayFmt(a.date)} <span dir="ltr">{fmt(a.start_time)}</span>
-                    </span>
-                    <span className="text-sm text-text-secondary">{person(a.provider)}</span>
-                    <Badge variant={APPOINTMENT_VARIANT[a.status] ?? 'neutral'}>{t(`appointments.statuses.${a.status}`)}</Badge>
-                  </RowButton>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="space-y-ds-1">
+            {summary.upcoming_appointments.map((a) => (
+              <li key={a.id}>
+                <RowButton onClick={opensAppointment(a.provider) ? () => onOpenAppointment(a.id) : null}>
+                  <span className="font-medium">
+                    {dayFmt(a.date)} <span dir="ltr">{fmt(a.start_time)}</span>
+                  </span>
+                  <span className="text-sm text-text-secondary">{person(a.provider)}</span>
+                  <Badge variant={APPOINTMENT_VARIANT[a.status] ?? 'neutral'}>{t(`appointments.statuses.${a.status}`)}</Badge>
+                </RowButton>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
-      {has('recent_documents') && (
+      {!!summary.recent_documents?.length && (
         <Card title={t('hub.overview.documents')}>
-          {!summary.recent_documents?.length ? (
-            <Empty icon={<FileText />} title={t('hub.overview.empty_documents')} />
-          ) : (
-            <ul className="space-y-ds-1">
-              {summary.recent_documents.map((d) => (
-                <li key={d.id}>
-                  <RowButton onClick={() => onOpenDocument(d.id)}>
-                    <span className="font-medium">{d.title || d.file_name}</span>
-                    <span className="text-sm text-text-secondary">{t(`documents.categories.${d.category}`, { defaultValue: d.category })}</span>
-                    <span className="text-sm text-text-secondary">{stampFmt(d.created_at)}</span>
-                  </RowButton>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="space-y-ds-1">
+            {summary.recent_documents.map((d) => (
+              <li key={d.id}>
+                <RowButton onClick={() => onOpenDocument(d.id)}>
+                  <span className="font-medium">{d.title || d.file_name}</span>
+                  <span className="text-sm text-text-secondary">{t(`documents.categories.${d.category}`, { defaultValue: d.category })}</span>
+                  <span className="text-sm text-text-secondary">{stampFmt(d.created_at)}</span>
+                </RowButton>
+              </li>
+            ))}
+          </ul>
         </Card>
       )}
 
       {/* 022 US5 (FR-010): what the patient owes — the card exists only where the summary carries the balance (Invoices Read). */}
-      {summary.balance && (
+      {summary.balance && showBalance && (
         <Card title={t('hub.overview.billing')}>
           <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
             {([
@@ -411,26 +400,26 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
         </Card>
       )}
 
-      <DetailCard title={t('hub.overview.details')}>
-        <DetailRow label={t('add_patient.email')} icon={<User />} value={patient.email || t('patient_profile.na')} />
-        <DetailRow label={t('add_patient.dob')} icon={<Calendar />} value={patient.date_of_birth ? dayFmt(patient.date_of_birth) : t('patient_profile.na')} />
-        <DetailRow label={t('patient_profile.last_visit')} icon={<Calendar />} value={patient.last_visit_date ? dayFmt(patient.last_visit_date) : t('patient_profile.na')} />
-        <DetailRow
-          label={t('patient_profile.tags')}
-          full
-          value={
-            patient.tags?.length ? (
-              <span className="flex flex-wrap gap-ds-1">
-                {patient.tags.map((tag) => (
-                  <Badge key={tag}>{tag}</Badge>
-                ))}
-              </span>
-            ) : (
-              <span className="text-text-faint">{t('patient_profile.no_tags')}</span>
-            )
-          }
-        />
-      </DetailCard>
+      {showDetails && (
+        <DetailCard title={t('hub.overview.details')}>
+          {patient.email && <DetailRow label={t('add_patient.email')} icon={<User />} value={patient.email} />}
+          {patient.date_of_birth && <DetailRow label={t('add_patient.dob')} icon={<Calendar />} value={dayFmt(patient.date_of_birth)} />}
+          {patient.last_visit_date && <DetailRow label={t('patient_profile.last_visit')} icon={<Calendar />} value={dayFmt(patient.last_visit_date)} />}
+          {!!patient.tags?.length && (
+            <DetailRow
+              label={t('patient_profile.tags')}
+              full
+              value={
+                <span className="flex flex-wrap gap-ds-1">
+                  {patient.tags.map((tag) => (
+                    <Badge key={tag}>{tag}</Badge>
+                  ))}
+                </span>
+              }
+            />
+          )}
+        </DetailCard>
+      )}
 
       <ToothHistoryDrawer open={historyTooth !== null} patientId={patient.id} toothNumber={historyTooth} onClose={() => setHistoryTooth(null)} />
     </div>
