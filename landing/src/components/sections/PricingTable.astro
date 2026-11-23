@@ -38,7 +38,7 @@ const limit = (value: number | null | undefined, key: 'users' | 'providers' | 'b
         const ink = hi ? 'text-bg' : 'text-text';
         const soft = hi ? 'text-bg opacity-80' : 'text-text-secondary';
         return (
-        <li class={`flex flex-col rounded-md border p-ds-6 ${hi ? 'border-text bg-text' : 'border-border bg-surface'}`}>
+        <li class={`reveal flex flex-col rounded-md border p-ds-6 ${hi ? 'border-text bg-text' : 'border-border bg-surface'}`}>
           <h3 class={`text-h3 ${ink}`}>{nameOf(plan, lang)}</h3>
           <p class={`mt-ds-3 text-[2rem] font-bold leading-tight tabular-nums ${ink}`}>
             {money(plan.price_monthly, plan.currency)} <span class={`text-md font-normal ${soft}`}>{t.per_month}</span>

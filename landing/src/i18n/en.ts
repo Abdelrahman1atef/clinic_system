@@ -299,6 +299,7 @@ export const en = {
   },
   footer: {
     rights: 'All rights reserved.',
+    product: 'The site',
     legal: 'Legal',
     contact: 'Contact',
   },

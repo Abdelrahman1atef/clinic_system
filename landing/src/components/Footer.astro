@@ -1,42 +1,74 @@
 ---
-/** 031 (LANDING §13): legal links and the support contacts from configuration. */
-import { brand, dict, localePath } from '../i18n';
-import { support, whatsappLink } from '../data/config';
+/**
+ * 031 (LANDING §11): legal links and the support contacts from configuration — redesigned in 069 as the page's closing
+ * band: brand and one line about it, the pages a visitor may want, legal, contact, and the language switch. It is dark in
+ * both themes (like the journey stage at the top of the home page), so the page opens and closes on the same note.
+ */
+import { buttonClassName } from '@clinic/ui';
+import { brand, dict, localePath, switchPath } from '../i18n';
+import { appUrl, support, whatsappLink } from '../data/config';
 import type { Lang } from '../data/site';
 
 interface Props {
   lang: Lang;
+  /** The page's path without the language prefix, for the language switch. */
+  path: string;
 }
 
-const { lang } = Astro.props;
+const { lang, path } = Astro.props;
 const t = dict(lang);
 const legal = (['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'] as const).map((page) => ({ href: localePath(`/legal/${page}/`, lang), label: t.legal.pages[page].title }));
+const product = [
+  { href: localePath('/specialties/', lang), label: t.nav.specialties },
+  { href: localePath('/pricing/', lang), label: t.nav.pricing },
+  { href: localePath('/security/', lang), label: t.home.security_title },
+  { href: `${localePath('/', lang)}#faq`, label: t.nav.faq },
+  { href: localePath('/demo/', lang), label: t.nav.book_demo },
+  { href: `${appUrl()}/login`, label: t.nav.sign_in },
+];
 const contacts = support();
 const whatsapp = whatsappLink();
+const hasContact = Boolean(contacts.phone || contacts.email || whatsapp);
+const other = switchPath(localePath(path, lang), lang);
 const year = new Date().getFullYear();
 ---
 
-<footer class="border-t border-border bg-surface-subtle">
-  <div class="wrap grid gap-ds-6 py-ds-8 md:grid-cols-3">
+<footer data-theme="dark" class="site-footer border-t border-border bg-bg text-text">
+  <div class="wrap grid gap-ds-8 py-12 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:py-16">
     <div>
-      <p class="text-lg font-bold text-text">{brand(lang)}</p>
-      <p class="mt-ds-2 text-sm text-text-secondary">© {year} {brand(lang)}. {t.footer.rights}</p>
+      <a href={localePath('/', lang)} class="inline-flex items-center gap-ds-2 text-h3 font-bold text-text no-underline">
+        <svg viewBox="0 0 24 24" class="h-8 w-8 text-primary" aria-hidden="true" fill="currentColor"><path d="M12 2c-3 0-5 1.5-6.5 1.5S3 3 3 6c0 4 1.5 6 2.5 10 .5 2 1 6 3 6s2-4 3.5-4 1.5 4 3.5 4 2.5-4 3-6c1-4 2.5-6 2.5-10 0-3-1-2.5-2.5-2.5S15 2 12 2z" /></svg>
+        {brand(lang)}
+      </a>
+      <p class="mt-ds-3 max-w-xs text-md text-text-secondary">{t.journey.one_system}</p>
+      <a href={other} hreflang={lang === 'ar' ? 'en' : 'ar'} lang={lang === 'ar' ? 'en' : 'ar'} aria-label={t.nav.language_switch_label} class={buttonClassName({ variant: 'secondary', size: 'sm', className: 'mt-ds-5' })}>
+        {t.nav.language_switch}
+      </a>
     </div>
-    <nav aria-label={t.footer.legal}>
-      <p class="mb-ds-2 text-sm font-semibold text-text">{t.footer.legal}</p>
-      <ul class="space-y-ds-1">
-        {legal.map((link) => <li><a href={link.href} class="text-sm text-text-secondary hover:text-text">{link.label}</a></li>)}
+    <nav aria-label={t.footer.product}>
+      <p class="footer-heading">{t.footer.product}</p>
+      <ul class="footer-links">
+        {product.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
       </ul>
     </nav>
-    {(contacts.phone || contacts.email || whatsapp) && (
+    <nav aria-label={t.footer.legal}>
+      <p class="footer-heading">{t.footer.legal}</p>
+      <ul class="footer-links">
+        {legal.map((link) => <li><a href={link.href}>{link.label}</a></li>)}
+      </ul>
+    </nav>
+    {hasContact && (
       <div>
-        <p class="mb-ds-2 text-sm font-semibold text-text">{t.footer.contact}</p>
-        <ul class="space-y-ds-1 text-sm text-text-secondary">
-          {contacts.phone && <li><a href={`tel:${contacts.phone}`} dir="ltr" class="hover:text-text">{contacts.phone}</a></li>}
-          {whatsapp && <li><a href={whatsapp} class="hover:text-text">{t.convert.whatsapp}</a></li>}
-          {contacts.email && <li><a href={`mailto:${contacts.email}`} dir="ltr" class="hover:text-text">{contacts.email}</a></li>}
+        <p class="footer-heading">{t.footer.contact}</p>
+        <ul class="footer-links">
+          {contacts.phone && <li><a href={`tel:${contacts.phone}`} dir="ltr">{contacts.phone}</a></li>}
+          {whatsapp && <li><a href={whatsapp}>{t.convert.whatsapp}</a></li>}
+          {contacts.email && <li><a href={`mailto:${contacts.email}`} dir="ltr">{contacts.email}</a></li>}
         </ul>
       </div>
     )}
+  </div>
+  <div class="border-t border-border">
+    <p class="wrap py-ds-5 text-sm text-text-secondary">© {year} {brand(lang)}. {t.footer.rights}</p>
   </div>
 </footer>

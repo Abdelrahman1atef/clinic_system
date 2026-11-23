@@ -297,6 +297,7 @@ export const ar = {
   },
   footer: {
     rights: 'جميع الحقوق محفوظة.',
+    product: 'الموقع',
     legal: 'قانوني',
     contact: 'تواصل',
   },
