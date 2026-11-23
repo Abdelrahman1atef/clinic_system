@@ -1,0 +1,88 @@
+# Dev-stage hosting on Render's free plan (owner request 2026-11-23): the API, its Postgres and its Redis (Key Value).
+# The three web apps (client, admin, landing) are on Vercel and forward /api/* here (client/vercel.json, admin/vercel.json).
+# Runbook: docs/operations/render-vercel-dev.md. Test data only - never real patients (hosting decision D3 still open).
+#
+# Free-plan limits that matter: the API sleeps after 15 minutes without traffic (background jobs stop, the first request
+# takes up to a minute); 512 MB of memory; uploaded files live on a disk that is wiped on every restart; the free
+# Postgres expires 30 days after it is created; the free Key Value keeps nothing across a restart (everyone signs in again).
+
+databases:
+  - name: clinic-db
+    plan: free
+    region: frankfurt
+    databaseName: clinic_system
+    user: clinic
+    postgresMajorVersion: "16"
+    # No ipAllowList: the external address is open to any source with the password (TLS required) - the roles and
+    # migrations are run from a developer machine (render-vercel-dev.md step 4).
+
+services:
+  - type: keyvalue
+    name: clinic-redis
+    plan: free
+    region: frankfurt
+    # BullMQ needs keys never evicted.
+    maxmemoryPolicy: noeviction
+    # The external address (password + TLS) is used by the one-off CLIs run from a developer machine.
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: dev stage - external CLIs need the password
+
+  - type: web
+    name: clinic-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /health
+    # Deploy by hand (Manual Deploy) - every push to master would otherwise spend free build minutes.
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # staging: the production refusals for backups, seller details and secret strength are off; developer switches stay refused.
+      - key: APP_ENV
+        value: staging
+      # Two proxies sit in front of the API (Vercel's rewrite, then Render's balancer), so Express trusts two hops.
+      - key: TRUST_PROXY
+        value: "2"
+      - key: EDGE_MODE
+        value: proxy
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=320
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: clinic-redis
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PLATFORM_JWT_SECRET
+        generateValue: true
+      - key: PUBLIC_CHALLENGE_SECRET
+        generateValue: true
+      - key: PLATFORM_MASTER_KEY_FILE
+        value: /etc/secrets/platform-master-key.json
+      - key: PLATFORM_MASTER_KEY_ID
+        value: k1
+      - key: ALLOW_SANDBOX_EINVOICING
+        value: "true"
+      # Filled after the roles exist (render-vercel-dev.md): clinic_app / clinic_bypass on the database's internal host.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_BYPASS_URL
+        sync: false
+      - key: DATABASE_MIGRATION_URL
+        sync: false
+      # The Vercel addresses and the console's allowed addresses.
+      - key: CLIENT_URL
+        sync: false
+      - key: ADMIN_URL
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: PLATFORM_ALLOWED_IPS
+        sync: false
