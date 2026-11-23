@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LayoutDashboard, Settings, UserPlus } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, Settings, UserPlus } from 'lucide-react';
 import type { TodayCard } from '../../api/appointments';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -20,6 +20,24 @@ import { TodayAtAGlance } from './TodayAtAGlance';
 import { TodayStats } from './TodayStats';
 import { WaitingList } from './WaitingList';
 
+/** Owner's request 2026-11-23: the clinic settings links in groups (a link not named here goes to *Other*). */
+const SETTINGS_GROUPS: readonly { key: string; routes: readonly string[] }[] = [
+  { key: 'team', routes: ['/admin/users', '/admin/roles', '/admin/staff-chat', '/admin/support-access'] },
+  { key: 'clinic', routes: ['/admin/org', '/admin/branch', '/admin/address', '/admin/communication'] },
+  { key: 'billing', routes: ['/admin/services', '/admin/insurance-companies', '/admin/billing', '/admin/einvoicing'] },
+  { key: 'clinical', routes: ['/admin/text-suggestions', '/admin/drugs', '/admin/prescription-sets', '/admin/document-wording'] },
+  { key: 'account', routes: ['/admin/plan', '/admin/subscription'] },
+  { key: 'data', routes: ['/admin/clinic-data', '/admin/data-requests', '/admin/clinical-export', '/admin/audit-logs'] },
+];
+
+const groupLinks = <T extends { to: string }>(links: readonly T[]) => {
+  const named = new Set(SETTINGS_GROUPS.flatMap((group) => group.routes));
+  return [
+    ...SETTINGS_GROUPS.map((group) => ({ key: group.key, items: group.routes.flatMap((route) => links.filter((link) => link.to === route)) })),
+    { key: 'other', items: links.filter((link) => !named.has(link.to)) },
+  ].filter((group) => group.items.length > 0);
+};
+
 /** 065: the Owner opens one section for clinic administration links and setup details. */
 const ClinicSettings = ({ initiallyOpen }: { initiallyOpen: boolean }) => {
   const { t } = useTranslation();
@@ -31,15 +49,35 @@ const ClinicSettings = ({ initiallyOpen }: { initiallyOpen: boolean }) => {
     if (initiallyOpen) section.current?.scrollIntoView?.({ block: 'start' });
   }, [initiallyOpen]);
   return (
-    <section ref={section} id="setup" className="mb-ds-4">
+    <section ref={section} id="setup" className="mb-ds-4 pt-ds-4">
       <Button variant="secondary" className="mb-ds-3" aria-expanded={open} aria-controls="clinic-settings-links" onClick={() => setOpen(!open)}>
         <Settings className="h-4 w-4" aria-hidden="true" />
         {t('dashboard.clinic_settings')}
+        <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </Button>
-      <div id="clinic-settings-links" hidden={!open}>
-        <ul className="mb-ds-4 grid grid-cols-1 gap-ds-2 md:grid-cols-2">
-          {links.map((item) => <li key={item.to}><Link className="text-primary underline" to={item.to}>{t(item.labelKey)}</Link></li>)}
-        </ul>
+      {/* Owner's request 2026-11-23: a framed panel with room at the top, the links in groups, each a compact button with its menu
+          icon (one line high). */}
+      <div id="clinic-settings-links" hidden={!open} className="mb-ds-4 rounded-md border border-border bg-surface px-ds-4 pb-ds-4 pt-ds-5 shadow-xs">
+        <div className="grid grid-cols-1 gap-x-ds-5 gap-y-ds-4 md:grid-cols-2 xl:grid-cols-3">
+          {groupLinks(links).map(({ key, items }) => (
+            <section key={key} aria-labelledby={`settings-group-${key}`}>
+              <h3 id={`settings-group-${key}`} className="mb-ds-2 text-sm font-semibold text-text-secondary">{t(`dashboard.settings_groups.${key}`)}</h3>
+              <ul className="space-y-ds-1">
+                {items.map(({ to, labelKey, icon: Icon }) => (
+                  <li key={to}>
+                    <Link
+                      to={to}
+                      className="flex items-center gap-ds-2 rounded-md border border-border px-ds-3 py-ds-1 text-md text-text transition-colors hover:border-primary hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="truncate">{t(labelKey)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
       </div>
       <OnboardingChecklist compact={!open} />
     </section>

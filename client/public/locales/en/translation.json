@@ -96,6 +96,15 @@
   },
   "dashboard": {
     "clinic_settings": "Clinic settings",
+    "settings_groups": {
+      "team": "Team and access",
+      "clinic": "Clinic and branches",
+      "billing": "Billing and insurance",
+      "clinical": "Clinical content",
+      "account": "Plan and subscription",
+      "data": "Data and records",
+      "other": "Other"
+    },
     "welcome": {
       "quick_links": "Your pages",
       "nothing": "Your role does not open any page yet — ask your administrator for access."
