@@ -1,5 +1,6 @@
 ---
 /** 031 (LANDING §7 *FAQ*): native disclosure widgets — keyboard friendly, no JavaScript. */
+import { ChevronDown } from 'lucide-react';
 import { dict } from '../../i18n';
 import type { Lang } from '../../data/site';
 
@@ -11,11 +12,14 @@ const { lang } = Astro.props;
 const items = Object.values(dict(lang).faq.items);
 ---
 
-<div class="mt-ds-5 divide-y divide-border rounded-md border border-border bg-surface">
+<div class="mt-ds-6 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
   {items.map((item) => (
-    <details class="group p-ds-4">
-      <summary class="cursor-pointer list-none text-lg font-semibold text-text">{item.q}</summary>
-      <p class="mt-ds-2 text-md text-text-secondary">{item.a}</p>
+    <details class="faq-item group">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-ds-4 p-ds-5 text-lg font-semibold text-text hover:bg-surface-subtle">
+        {item.q}
+        <ChevronDown className="faq-chevron h-5 w-5 shrink-0 text-text-faint" aria-hidden="true" />
+      </summary>
+      <p class="px-ds-5 pb-ds-5 text-md text-text-secondary">{item.a}</p>
     </details>
   ))}
 </div>

@@ -31,6 +31,8 @@ export const ar = {
     language_switch: 'English',
     language_switch_label: 'English — اقرأ هذه الصفحة بالإنجليزية',
     menu: 'القائمة الرئيسية',
+    theme_to_dark: 'التبديل إلى الوضع الداكن',
+    theme_to_light: 'التبديل إلى الوضع الفاتح',
   },
   journey: {
     hi: 'أهلًا دكتور.',

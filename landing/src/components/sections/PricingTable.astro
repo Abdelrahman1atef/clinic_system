@@ -4,6 +4,7 @@
  * the limits that matter; placeholders until decision D4 (said under the table). No public plan → "pricing on request".
  */
 import { buttonClassName } from '@clinic/ui';
+import { Check } from 'lucide-react';
 import { dict, fill, localePath } from '../../i18n';
 import { signupEnabled, signupUrl } from '../../data/config';
 import { nameOf, plans, type Lang } from '../../data/site';
@@ -31,21 +32,21 @@ const limit = (value: number | null | undefined, key: 'users' | 'providers' | 'b
   </p>
 ) : (
   <>
-    <ul class="mt-ds-5 grid gap-ds-5 md:grid-cols-3">
-      {list.map((plan) => (
-        <li class="flex flex-col rounded-md border border-border bg-surface-subtle p-ds-5">
+    <ul class="mt-ds-6 grid gap-ds-5 md:grid-cols-3">
+      {list.map((plan, index) => (
+        <li class={`card-lift flex flex-col rounded-xl border bg-surface p-ds-6 ${list.length === 3 && index === 1 ? 'border-primary shadow-lg' : 'border-border'}`}>
           <h3 class="text-h3 text-text">{nameOf(plan, lang)}</h3>
-          <p class="mt-ds-2 text-h2 font-bold text-text">
+          <p class="mt-ds-3 text-[2rem] font-bold leading-tight text-text">
             {money(plan.price_monthly, plan.currency)} <span class="text-md font-normal text-text-secondary">{t.per_month}</span>
           </p>
           <p class="text-sm text-text-secondary">{money(plan.price_yearly, plan.currency)} {t.per_year}</p>
-          <ul class="mt-ds-4 flex-1 space-y-ds-1 text-md text-text">
+          <ul class="mt-ds-5 flex-1 space-y-ds-2 border-t border-border pt-ds-5 text-md text-text">
             {[limit(plan.limits.users, 'users'), limit(plan.limits.providers, 'providers'), limit(plan.limits.branches, 'branches'), limit(plan.limits.messages_per_month, 'messages'), limit(plan.limits.storage_bytes, 'storage')]
               .filter(Boolean)
-              .map((line) => <li>{line}</li>)}
+              .map((line) => <li class="flex items-start gap-ds-2"><Check className="mt-1 h-4 w-4 shrink-0 text-success" aria-hidden="true" />{line}</li>)}
           </ul>
           {signupEnabled() && (
-            <a href={signupUrl(lang)} class={buttonClassName({ variant: 'secondary', className: 'mt-ds-5' })} data-track="plan_selected" data-track-plan={plan.code}>{fill(t.choose, lang, { plan: nameOf(plan, lang) })}</a>
+            <a href={signupUrl(lang)} class={buttonClassName({ variant: list.length === 3 && index === 1 ? 'primary' : 'secondary', className: 'mt-ds-5' })} data-track="plan_selected" data-track-plan={plan.code}>{fill(t.choose, lang, { plan: nameOf(plan, lang) })}</a>
           )}
         </li>
       ))}

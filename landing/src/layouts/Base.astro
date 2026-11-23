@@ -35,6 +35,7 @@ const pageDescription = fill(description, lang);
 <html lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
   <head>
     <meta charset="utf-8" />
+    <script is:inline src="/site-theme.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={pageDescription} />
@@ -55,7 +56,7 @@ const pageDescription = fill(description, lang);
     <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/cairo/Cairo-Bold.woff2" />
     {structuredData.map((data) => <script type="application/ld+json" set:html={jsonLd(data)} />)}
   </head>
-  <body class="min-h-dvh bg-bg text-text">
+  <body class="min-h-dvh bg-bg text-text antialiased">
     <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:start-ds-3 focus:top-ds-3 focus:z-50 focus:rounded-sm focus:bg-surface focus:p-ds-3">
       {t.nav.skip_to_content}
     </a>
