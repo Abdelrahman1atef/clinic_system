@@ -91,17 +91,18 @@ export function VisitContextCards({ encounter, category, dateText, onOpenAppoint
 
   return (
     <>
-    <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-      <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 p-ds-4">
-        <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.patient')}</h2>
-        <div className="flex items-start gap-ds-3">
+    <div className="mb-ds-3 grid grid-cols-1 gap-ds-3 md:grid-cols-2">
+      {/* Owner's request 2026-11-23: compact cards - a small photo, no heading line (the card keeps its name for screen readers). */}
+      <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 px-ds-3 py-ds-2">
+        <h2 className="sr-only">{t('encounter.patient')}</h2>
+        <div className="flex items-center gap-ds-3">
           {/* The stored photo through the authorized image loader; the gender figure without a readable one (initials for other / unknown). */}
-          <ImageAvatar name={name} size="lg" gender={patient.gender} src={photo.status === 'ready' ? photo.value : null} />
+          <ImageAvatar name={name} size="md" gender={patient.gender} src={photo.status === 'ready' ? photo.value : null} />
           <div className="min-w-0 flex-1">
             <Link to={hubPath(patient.id, 'visits')} className="block truncate text-md font-semibold text-primary hover:underline">
               {name}
             </Link>
-            <dl className="mt-ds-1 flex flex-wrap gap-x-ds-4 gap-y-ds-1 text-sm">
+            <dl className="flex flex-wrap gap-x-ds-4 gap-y-ds-1 text-sm">
               <Fact label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{patient.patient_number}</span>} />
               <Fact label={t('add_patient.phone')} value={<span dir="ltr">{patient.phone}</span>} />
               {age && <Fact label={t('encounter.age')} value={t('patient_profile.age_years', { count: age.years })} />}
@@ -111,8 +112,8 @@ export function VisitContextCards({ encounter, category, dateText, onOpenAppoint
         </div>
       </Card>
 
-      <Card aria-label={t('encounter.visit_card')} padding="none" className="min-w-0 p-ds-4">
-        <h2 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t('encounter.visit_card')}</h2>
+      <Card aria-label={t('encounter.visit_card')} padding="none" className="min-w-0 px-ds-3 py-ds-2">
+        <h2 className="sr-only">{t('encounter.visit_card')}</h2>
         <dl className="flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-sm">
           <Fact label={t('encounters.date')} value={<span dir="ltr">{dateText}</span>} />
           <Fact label={t('encounter.file_type')} value={category ?? '—'} />
@@ -140,7 +141,7 @@ export function VisitContextCards({ encounter, category, dateText, onOpenAppoint
         </dl>
         {/* The financial file type is the patient's recorded coverage (§7) - separate from the consultation category above. */}
         {fileType && (
-          <div className="mt-ds-2 flex flex-wrap items-center gap-x-ds-2 gap-y-ds-1 text-sm" data-testid="visit-file-type" data-state={coverage.status}>
+          <div className="mt-ds-1 flex flex-wrap items-center gap-x-ds-2 gap-y-ds-1 text-sm" data-testid="visit-file-type" data-state={coverage.status}>
             <span className="text-text-secondary">{t('coverage.fields.file_type')}</span>
             {fileType}
           </div>

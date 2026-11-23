@@ -1281,7 +1281,7 @@ describe('<Encounter>', () => {
     const warnings = () => (screen.queryByTestId('summary-warnings') ? within(screen.getByTestId('summary-warnings')).queryAllByRole('listitem').map((li) => li.textContent ?? '') : []);
     const intakeRow = () => step('summary').getByRole('button', { name: 'Go to step: Intake' }).parentElement as HTMLElement;
 
-    it('shows the intake card inside the Diagnosis section (051), above the complaint, loaded with the page', async () => {
+    it('shows the intake card inside the Diagnosis section (051), beside the complaint, loaded with the page', async () => {
       vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
@@ -1289,8 +1289,9 @@ describe('<Encounter>', () => {
       // No click: the values are there as soon as the page has loaded (SC-002).
       expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
       const headings = step('diagnosis').getAllByRole('heading').map((h) => h.textContent);
-      expect(headings.indexOf('Intake')).toBe(0);
-      expect(headings.indexOf('Chief complaint')).toBeGreaterThan(0);
+      // Owner's request 2026-11-23: the chief complaint first, the intake beside it.
+      expect(headings.indexOf('Chief complaint')).toBe(0);
+      expect(headings.indexOf('Intake')).toBeGreaterThan(0);
       expect(step('diagnosis').getByRole('button', { name: 'Edit intake' })).toBeInTheDocument();
       expect(intakeRow()).toHaveTextContent('BP 120/80 · Pulse 72');
     });

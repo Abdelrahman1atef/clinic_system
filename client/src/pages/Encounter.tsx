@@ -1074,7 +1074,7 @@ export default function Encounter() {
         onOpenAppointment={canReadAppointments ? openAppointment : undefined}
       >
           {canUpdate && (
-            <div className="mt-ds-3 flex flex-wrap items-center gap-ds-3 border-t border-border pt-ds-3" data-testid="visit-actions">
+            <div className="mt-ds-2 flex flex-wrap items-center gap-ds-3 border-t border-border pt-ds-2" data-testid="visit-actions">
               {isOpen && (
                 <Button size="sm" variant="danger" onClick={() => setCancelOpen(true)}>
                   <XCircle className="h-4 w-4" aria-hidden="true" />
@@ -1090,7 +1090,7 @@ export default function Encounter() {
               )}
               {/* 021 US20 (FR-125, MVP v1.16 §9 rule 24): providers close the case on an in-progress or completed visit. */}
               {isProvider && encounter.status !== 'cancelled' && (
-                <div className="min-w-0">
+                <div className="min-w-0" title={t('visitCategory.treatment_finished_hint')}>
                   <Toggle
                     name="case_closed"
                     label={t('visitCategory.treatment_finished')}
@@ -1098,7 +1098,8 @@ export default function Encounter() {
                     disabled={caseBusy}
                     onChange={(closed) => void setCaseClosed(closed)}
                   />
-                  <p className="text-sm text-text-secondary">{t('visitCategory.treatment_finished_hint')}</p>
+                  {/* Owner's request 2026-11-23: the explanation as a hover tip, not a second line (screen readers still read it). */}
+                  <p className="sr-only">{t('visitCategory.treatment_finished_hint')}</p>
                 </div>
               )}
             </div>
@@ -1132,19 +1133,22 @@ export default function Encounter() {
               symptoms, the clinical and examination notes (one *Save notes* for the complaint and both notes), then the diagnoses
               with the chart's suggestions. Assistants record signs and symptoms only (§9 rule 14). */}
           <section {...sectionProps('diagnosis')}>
-            {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit — it ticks no step and raises no warning. */}
-            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
-
-            {/* 064 (MVP v1.63.10 §9 rule 16): on a wide screen the chief complaint, signs and symptoms and the diagnoses share one
-                row (stacked, in this order, on a narrow one); the clinical and examination notes follow in their own row. */}
-            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
+            {/* Owner's request 2026-11-23: the chief complaint beside the intake first, then signs and symptoms beside the diagnoses
+                (two wide columns for the full catalogue lists), then the notes; stacked in this order on a narrow screen. */}
+            <div data-layout="complaint-row" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-2">
               <div className="min-w-0">
               <Card title={t('encounter.chief_complaint')}>
                 {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
                 <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
               </Card>
               </div>
+              <div className="min-w-0">
+                {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit - it ticks no step and raises no warning. */}
+                <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
+              </div>
+            </div>
 
+            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-2">
               {/* 017: symptoms and signs — catalogue search, teeth. */}
               <div className="min-w-0">
               <EncounterFindingsCard
