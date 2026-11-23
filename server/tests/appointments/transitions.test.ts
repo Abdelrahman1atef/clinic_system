@@ -28,8 +28,12 @@ describe('appointments: state machine', () => {
     return res.body.data as { id: string; status: string; updated_at: string; start_time: string; date: string };
   };
   // 046 (MVP v1.44 §8 rules 28–29): these appointments are booked on later days — check-in and no-show confirm the early action.
+  // 067 (MVP v1.66 §8 rule 33): each early check-in moves one patient to today, so the next one is a second arrival — confirmed here
+  // (this file is about the state machine; tests/appointments/second-arrival.test.ts covers the confirmation itself).
   const act = (id: string, action: string, body: Record<string, unknown> = {}) =>
-    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(['check-in', 'no-show'].includes(action) ? { early: true, ...body } : body);
+    request(app).post(`/api/v1/appointments/${id}/${action}`).set(bearer(token)).send(
+      action === 'check-in' ? { early: true, confirm_second_arrival: true, ...body } : action === 'no-show' ? { early: true, ...body } : body,
+    );
 
   beforeAll(async () => {
     await resetDb();

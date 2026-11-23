@@ -1,6 +1,9 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.65
+> **Document Version:** 1.66
+> (1.66 — 2026-11-23, feature 067, owner request and decisions 2026-11-23: §8 rule 32 — a doctor's waiting room is a simple
+> list (Waiting / In chair / Done, one main button per row); rule 33 — a second check-in of a patient who is already checked in
+> today warns the desk and goes ahead only once confirmed.)
 > (1.65 — 2026-11-22, feature 066, Claude queue item 6: §12 rules 18, 20, 44 and 49 cover post-payment settlement,
 > debt-reopening refunds, discount approval and patient credit; §18–§20 cover states, settlement records and permissions.)
 > (1.63 — 2026-11-03, feature 063 clinic e-invoicing (finish plan D2, D3, D18; planner decisions 2026-11-03): §12 rule 43 — the clinic's own invoices and
@@ -2119,6 +2122,32 @@ Production readiness audit 2026-10-25 (Wave 2: CLN-03 / W-05, CLN-14) and the ow
     check-in (rule 28) or a bulk move (rule 30) — clears its `ticket_number` (and an early arrival's `early_from_date`,
     also cleared by a re-book); its next arrival gets the new day's number, and an appointment that already arrived is
     numbered on its new day at once. A number is still never given twice for a branch and day.
+
+### Doctor Queue and Second Arrival Amendment (*v1.66*, feature 067)
+
+Owner request and decisions of 2026-11-23: the doctor needs a quick, simple way through the day's visits, and a patient
+checked in by one receptionist must not silently get a second check-in from the next shift.
+
+32. **The doctor's queue** (amends rule 27 for a doctor's board — a provider whose Appointments Read is *own*, v1.49). The
+    waiting room is a simple list of the doctor's own arrivals, not the table: tabs *Waiting* (Awaiting payment and
+    Checked-in), *In chair* and *Done*, each with its count, opening on *Waiting*; rows in ticket order. A row shows the
+    ticket, the patient's name (opening the pre-visit panel, rule 18), file number, alert icons and the intake mark, the
+    visit category (§9 rule 23), the minutes waiting (the warning colour after 20) or in the chair, and *Called hh:mm*.
+    Each row has **one main button** for the next step: Checked-in — *Call* while the patient has not been called and
+    the doctor may call (rule 26), else *Start visit*; In chair — *Continue visit*; Done — *Open visit* (read-only).
+    Awaiting payment shows *At the desk — paying* and no button (rule 22). Every other action of the row (rule 27) is
+    under *More*. There are no doctor, payment, *Checked in by* or *Fee taken by* columns, and no *Table / Cards*
+    switch; *Not arrived* and *No-show / Cancelled* stay below as cards. When the same patient has two open arrivals on
+    the list, both rows say *Checked in twice*. Past days keep the v1.52 read-only actions. Other users keep rule 27.
+33. **A second arrival is confirmed first.** A check-in that is an arrival (`POST /appointments/:id/check-in`, rule 4) or a
+    walk-in check-in (`POST /appointments/walk-in`, rule 23) of a patient who already has an **open arrival** the same
+    clinic day in the same branch — an appointment Awaiting payment, Checked-in or In progress, with any doctor — answers
+    409 `appointment.patient_already_arrived`. The answer lists those arrivals: ticket, doctor, status, arrival time and
+    *Checked in by* (rule 25). Nothing is written. The desk shows it and offers *Keep the existing check-in* (the default,
+    which closes the dialog) or *Check in again*, which repeats the request with `confirm_second_arrival: true`. The
+    check-in then goes ahead and its answer carries the warning `appointment.second_arrival`. An earlier arrival that is
+    Done, a No-show or Cancelled does not count. This is a warning, not a refusal (owner, 2026-11-23): the patient may
+    see a second doctor. The demo data's made-up history (`keepDay`) is not checked.
 
 ### Calendar Views
 

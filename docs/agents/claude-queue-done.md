@@ -3,6 +3,13 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-23 — Doctor queue and second arrival (067)
+
+- **Owner request (verbatim, in chat):** "redesign the visti time table to make it more simple for doc who need quick easy way to use for the visits ,and also need to handel this sentio the pation if come one for resption 1 and saved in system but not yet start the visit and re come in shift of other reseption 2 and signed in sytem new one for the doc will see 2 visits for same pationa fix this". Decisions 2026-11-23: *Simple list* for the doctor; *Warn only* for a second check-in. Then "remove the rule cont work in day time" and "if all good merge to master".
+- **Implementation:** branch `067-doctor-queue`, merged in `9078dc0e` (MVP v1.66 §8 rules 32–33). Doctor's dashboard: tabs Waiting / In chair / Done, one main button per row (Call → Start visit → Continue → Open), *Checked in twice* mark. Check-in and walk-in answer 409 `appointment.patient_already_arrived` with the open arrivals until the desk confirms (`confirm_second_arrival`); the warning is on the walk-in dialog, Today cards, the appointment dialog and the calendar. The daytime test window was removed from AGENTS.md, the plan and the queue.
+- **Verification:** server 106 files with check-ins, 3,811 of 3,819 (the 8 were deliberate repeat check-ins in three files, fixed and rerun green); client 411 files across four shards (memory-starved failures rerun alone, all green); bundle 234.9 KB. [Details](../../specs/067-doctor-queue/quickstart.md).
+- **Not checked in a browser** (the owner's dev servers hold the ports on the owner's clinic data).
+
 ### [x] 2026-11-22 — البند 6 — تسوية الفواتير بعد الدفع (066)
 
 - **طلب المالك كما ورد**

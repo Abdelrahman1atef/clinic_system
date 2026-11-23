@@ -15,6 +15,7 @@ import * as treatmentPlansApi from '../../api/treatment-plans';
 import { Alert, Button, Checkbox, Input, Modal, Select } from '../ui';
 import PatientPicker from '../patients/PatientPicker';
 import { NoProvidersNotice } from './NoProvidersNotice';
+import { SecondArrivalNotice } from './SecondArrival';
 
 export interface WalkInCheckInDialogProps {
   open: boolean;
@@ -54,6 +55,8 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   const [collect, setCollect] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 067 (MVP v1.66 §8 rule 33): the patient's open arrivals today when this check-in would be a second one.
+  const [arrivals, setArrivals] = useState<appointmentsApi.OpenArrival[] | null>(null);
 
   const patient = patientId ?? picked?.id ?? null;
   const feeKey = open && patient && providerId ? `${patient}:${providerId}` : '';
@@ -71,6 +74,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setArrivals(null);
     setComplaint('');
     setPicked(null);
     setCollect(true);
@@ -133,7 +137,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     };
   }, [open, patient]);
 
-  const submit = async () => {
+  const submit = async (confirmSecondArrival = false) => {
     if (!providerId || !patient || busy) return;
     setBusy(true);
     setError(null);
@@ -142,6 +146,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
         patient_id: patient,
         provider_id: providerId,
         type: 'new',
+        ...(confirmSecondArrival ? { confirm_second_arrival: true } : {}),
         ...(planId ? { treatment_plan_id: planId } : {}),
         ...(complaint.trim() ? { chief_complaint: complaint.trim() } : {}),
       });
@@ -154,6 +159,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     } catch (err) {
       // 049 (MVP v1.47 §5 SR4): a setup refusal has its own toast (with *Fix it*); the dialog shows the notice below again.
       if (isSetupRefusal(err)) setFeeOf({ key: feeKey, fee: null, required: true });
+      else if (isApiError(err) && err.status === 409 && appointmentsApi.secondArrivalsOf(err.details)) setArrivals(appointmentsApi.secondArrivalsOf(err.details));
       else setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {
       setBusy(false);
@@ -168,21 +174,31 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
       size="sm"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button isLoading={busy} disabled={!providerId || !patient || feeMissing} onClick={submit}>{t('patient_profile.walk_in_checkin.confirm')}</Button>
+          {arrivals ? (
+            <>
+              <Button variant="secondary" isLoading={busy} onClick={() => void submit(true)}>{t('secondArrival.check_in_again')}</Button>
+              <Button onClick={onClose}>{t('secondArrival.keep')}</Button>
+            </>
+          ) : (
+            <>
+              <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+              <Button isLoading={busy} disabled={!providerId || !patient || feeMissing} onClick={() => void submit()}>{t('patient_profile.walk_in_checkin.confirm')}</Button>
+            </>
+          )}
         </>
       }
     >
       <div className="space-y-ds-4">
         <p className="text-md text-text-secondary">{t('patient_profile.walk_in_checkin.hint')}</p>
         {error && <Alert variant="error">{error}</Alert>}
-        {!patientId && <PatientPicker value={picked} onChange={setPicked} label={t('patient_profile.walk_in_checkin.patient')} />}
+        {arrivals && <SecondArrivalNotice arrivals={arrivals} />}
+        {!patientId && <PatientPicker value={picked} onChange={(next) => { setPicked(next); setArrivals(null); }} label={t('patient_profile.walk_in_checkin.patient')} />}
         {providersLoaded && providers.length === 0 && <NoProvidersNotice />}
         <Select
           name="walk_in_provider"
           label={t('appointments.provider')}
           value={providerId}
-          onChange={(e) => setProviderId(e.target.value)}
+          onChange={(e) => { setProviderId(e.target.value); setArrivals(null); }}
           placeholder={providers.length > 1 ? t('patient_profile.walk_in_checkin.choose_provider') : undefined}
           options={providers.map((p) => ({ value: p.id, label: providersApi.providerName(p, i18n.language) }))}
         />

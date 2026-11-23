@@ -4,7 +4,7 @@ import './appointment.alerts';
 import * as c from './appointment.controller';
 import {
   validateAdmitUnpaid, validateAppointmentId, validateBulkReschedule, validateEarlyAction, validateCalendar, validateCancel, validateCreateAppointment, validateListAppointments, validateNextAvailable, validateReschedule, validateSlots,
-  validateCalls, validateToday, validateUpdateAppointment, validateWalkInCheckIn,
+  validateCalls, validateCheckIn, validateToday, validateUpdateAppointment, validateWalkInCheckIn,
 } from './appointment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
@@ -39,7 +39,7 @@ router.post('/bulk-reschedule', requirePermission('appointments', 'update'), val
 router.get('/:id', requirePermission('appointments', 'read'), validateAppointmentId, validateRequest, c.getAppointment);
 router.put('/:id', requirePermission('appointments', 'update'), validateUpdateAppointment, validateRequest, c.updateAppointment);
 router.delete('/:id', requirePermission('appointments', 'delete'), validateCancel, validateRequest, c.cancelAppointment);
-router.post('/:id/check-in', requirePermission('appointments', 'update'), validateEarlyAction, validateRequest, c.checkIn);
+router.post('/:id/check-in', requirePermission('appointments', 'update'), validateCheckIn, validateRequest, c.checkIn);
 // 039 (MVP v1.35 §8 rule 22, §20 v1.35 note): *Let in without payment* — Appointments Update, like the check-in.
 // 041 (MVP v1.40 §8 rule 26): *Call patient* — Appointments Update with its scope (a doctor's own patients).
 router.post('/:id/call', requirePermission('appointments', 'update'), validateAppointmentId, validateRequest, c.callPatient);

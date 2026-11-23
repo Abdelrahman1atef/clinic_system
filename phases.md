@@ -330,6 +330,11 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 - [x] **15.3** إبقاء رصيد المريض أو تطبيقه على فاتورة أخرى وعرضه في الكشف (§12 قاعدة 49ج–هـ).
 - [x] **15.4** التحقق من التقارير المالية وإتاحة مراجعة الاستردادات السابقة للمالك (§12 قاعدة 49هـ).
 
+## Phase 16 — Doctor queue and second arrival (067, MVP v1.66)
+
+- [x] **16.1** The doctor's waiting room as a simple list with one main button per row (§8 rule 32).
+- [x] **16.2** A second check-in of a patient already checked in today is confirmed first (§8 rule 33).
+
 ## Phase 17 — Visual refresh (068, owner request 2026-11-23, no spec amendment)
 
 - [x] **17.1** Deep-teal palette in both themes, a teal side menu (rail tokens), small corners, hairline panels, floating-only shadows.
