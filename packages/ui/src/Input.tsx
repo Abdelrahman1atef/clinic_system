@@ -16,9 +16,9 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 /** Shared control styling (reference: .form-input / .form-select / .form-textarea). */
 export const controlClasses =
   'block w-full rounded-sm border bg-surface px-[14px] py-[10px] text-md text-text placeholder:text-text-faint ' +
-  'transition duration-base ease-ds focus:outline-none focus:ring-1 ' +
-  'border-control-border hover:border-text-faint focus:border-primary focus:ring-primary ' +
-  'aria-invalid:border-danger aria-invalid:focus:ring-danger disabled:opacity-60 disabled:bg-surface-subtle';
+  'transition duration-base ease-ds focus:outline-none focus:ring-4 ' +
+  'border-control-border focus:border-primary focus:ring-primary-light ' +
+  'aria-invalid:border-danger aria-invalid:focus:ring-danger-bg disabled:opacity-60 disabled:bg-surface-subtle';
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ label, hint, error, className = '', required, id, name, onInput, revealable = false, type, ...props }, ref) => {
@@ -63,7 +63,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               aria-pressed={shown}
               aria-controls={inputId}
               onClick={() => setShown((value) => !value)}
-              className="absolute inset-y-0 end-0 flex items-center rounded-sm px-ds-3 text-text-secondary transition duration-base ease-ds hover:text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="absolute inset-y-0 end-0 flex items-center rounded-sm px-ds-3 text-text-secondary transition duration-base ease-ds hover:text-text focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-light"
             >
               {shown ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
             </button>

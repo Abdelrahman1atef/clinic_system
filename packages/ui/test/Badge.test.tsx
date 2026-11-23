@@ -23,6 +23,6 @@ describe('<Badge>', () => {
     const el = screen.getByText('Big');
     expect(el.className).toContain('bg-accent-soft');
     expect(el.className).toContain('text-md');
-    expect(el.className).toContain('rounded-sm');
+    expect(el.className).toContain('rounded-pill');
   });
 });

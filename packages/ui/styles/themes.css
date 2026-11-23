@@ -9,44 +9,36 @@
     page, or the gallery's light column, is light again.
   - Both blocks are screen-only: printing always uses the :root light values (FR-019).
   Contrast of the documented pairs is checked for both sets (WCAG 2.2 AA, test/themes.test.ts).
-  068: the deep-teal palette — the dark set keeps the teal hue (a light teal primary, green-black grounds, a deeper teal rail).
 */
 @media screen {
   [data-theme='dark'] {
     /* Brand */
-    --color-primary: #55c4b5;
-    --color-primary-hover: #80d6cb;
-    --color-primary-strong: #ade7de;
-    --color-primary-light: rgba(85, 196, 181, 0.14);
-    --color-primary-soft: #143b37;
-    --color-primary-deep: #d6f3ee;
-    --color-accent: #94a8a3;
-    --color-accent-soft: #182927;
-    --color-ring: #55c4b5;
-    --color-on-primary: #03201d;
+    --color-primary: #6aa8ff;
+    --color-primary-hover: #94c0ff;
+    --color-primary-strong: #b9d5ff;
+    --color-primary-light: rgba(106, 168, 255, 0.14);
+    --color-primary-soft: #1c3358;
+    --color-primary-deep: #dbe8ff;
+    --color-accent: #94a3b8;
+    --color-accent-soft: #1b263b;
+    --color-ring: #6aa8ff;
+    --color-on-primary: #08101f;
     /* Surfaces & text */
-    --color-bg: #0b1413;
-    --color-surface: #111d1b;
-    --color-surface-subtle: #152220;
-    --color-border: #253936;
-    --color-control-border: #5f7773;
-    --color-text: #e3eeec;
-    --color-text-secondary: #acbfbb;
-    --color-text-faint: #8aa09b;
-    --color-table-header: #182927;
-    --color-sidebar-hover: #182927;
-    --color-backdrop: rgba(2, 8, 7, 0.68);
-    /* Rail (068) */
-    --color-rail: #11302c;
-    --color-rail-text: #dcece8;
-    --color-rail-muted: #8eb3ab;
-    --color-rail-hover: rgba(255, 255, 255, 0.06);
-    --color-rail-active: #235650;
-    --color-rail-active-text: #f0fbf8;
+    --color-bg: #0b1220;
+    --color-surface: #131c2e;
+    --color-surface-subtle: #172236;
+    --color-border: #2a3852;
+    --color-control-border: #5f7090;
+    --color-text: #e6ebf2;
+    --color-text-secondary: #b0bccd;
+    --color-text-faint: #8d9bb0;
+    --color-table-header: #1b263b;
+    --color-sidebar-hover: #1b263b;
+    --color-backdrop: rgba(2, 6, 16, 0.66);
     /* Status */
-    --color-success: #72cf5f;
-    --color-success-bg: #16301a;
-    --color-success-text: #a2e093;
+    --color-success: #3ccf8e;
+    --color-success-bg: #12301f;
+    --color-success-text: #7fe0b1;
     --color-warning: #f0b44c;
     --color-warning-bg: #36260c;
     --color-warning-text: #f6cd85;
@@ -57,8 +49,8 @@
     --color-danger-bg: #3a1513;
     --color-danger-text: #ffaba2;
     /* Exam comparison (shown as text outside charts) */
-    --color-compare-improved: #72cf5f;
-    --color-compare-stable: #8aa09b;
+    --color-compare-improved: #3ccf8e;
+    --color-compare-stable: #8d9bb0;
     --color-compare-worse: #ff7b6e;
     /* Visit category */
     --color-visit-new: #8ab4ff;
@@ -73,81 +65,74 @@
     --color-material-metal-ceramic: #8f82ee;
     --color-material-metal-framework: #8393ad;
     /* Shadows (black, deeper — light shadows vanish on dark surfaces) */
-    --shadow-xs: 0 1px 0 rgba(0, 0, 0, 0.3);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-lg: 0 10px 28px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
-    --shadow-xl: 0 18px 44px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.4);
-    --shadow-primary: 0 1px 0 rgba(0, 0, 0, 0.35);
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.35);
+    --shadow-xl: 0 20px 48px rgba(0, 0, 0, 0.55), 0 8px 16px rgba(0, 0, 0, 0.4);
+    --shadow-primary: 0 4px 14px rgba(106, 168, 255, 0.25);
     color-scheme: dark;
   }
 
   [data-theme='light'] {
     /* Brand */
-    --color-primary: #0d6b63;
-    --color-primary-hover: #0a5a53;
-    --color-primary-strong: #084a44;
-    --color-primary-light: rgba(13, 107, 99, 0.09);
-    --color-primary-soft: #d6ebe7;
-    --color-primary-deep: #05332e;
-    --color-accent: #5b6c68;
-    --color-accent-soft: #ecf1ef;
-    --color-ring: #0d6b63;
+    --color-primary: #2563eb;
+    --color-primary-hover: #1d4ed8;
+    --color-primary-strong: #1e40af;
+    --color-primary-light: rgba(37, 99, 235, 0.08);
+    --color-primary-soft: #dbeafe;
+    --color-primary-deep: #172554;
+    --color-accent: #64748b;
+    --color-accent-soft: #f1f5f9;
+    --color-ring: #2563eb;
     --color-on-primary: #ffffff;
     /* Surfaces & text */
-    --color-bg: #f1f4f3;
+    --color-bg: #f5f7fa;
     --color-surface: #ffffff;
-    --color-surface-subtle: #f7f9f8;
-    --color-border: #dae1df;
-    --color-control-border: #788985;
-    --color-text: #122220;
-    --color-text-secondary: #43524e;
-    --color-text-faint: #566561;
-    --color-table-header: #ecf1ef;
-    --color-sidebar-hover: #ecf1ef;
-    --color-backdrop: rgba(10, 28, 26, 0.48);
-    /* Rail (068) */
-    --color-rail: #0b3c37;
-    --color-rail-text: #e4f2ef;
-    --color-rail-muted: #9dc4bc;
-    --color-rail-hover: rgba(255, 255, 255, 0.08);
-    --color-rail-active: #d2eae4;
-    --color-rail-active-text: #06332e;
+    --color-surface-subtle: #fafbfc;
+    --color-border: #e2e8f0;
+    --color-control-border: #7d8ba0;
+    --color-text: #0f172a;
+    --color-text-secondary: #475569;
+    --color-text-faint: #5d6b80;
+    --color-table-header: #f1f5f9;
+    --color-sidebar-hover: #f1f5f9;
+    --color-backdrop: rgba(15, 23, 42, 0.45);
     /* Status */
-    --color-success: #2b7623;
-    --color-success-bg: #e5f1de;
-    --color-success-text: #24661c;
-    --color-warning: #995a0b;
-    --color-warning-bg: #f8eedc;
-    --color-warning-text: #824f10;
-    --color-info: #2a67ab;
-    --color-info-bg: #e4edf7;
-    --color-info-text: #1d4e84;
-    --color-danger: #ae3a31;
-    --color-danger-bg: #f8e7e4;
-    --color-danger-text: #902b24;
+    --color-success: #187a4e;
+    --color-success-bg: #e4f4eb;
+    --color-success-text: #116b44;
+    --color-warning: #a35f0c;
+    --color-warning-bg: #faf0df;
+    --color-warning-text: #8a5a10;
+    --color-info: #2f6fb2;
+    --color-info-bg: #e7f0f9;
+    --color-info-text: #1f5285;
+    --color-danger: #b13b32;
+    --color-danger-bg: #f9e9e7;
+    --color-danger-text: #922b24;
     /* Exam comparison (shown as text outside charts) */
-    --color-compare-improved: #2b7623;
-    --color-compare-stable: #566561;
-    --color-compare-worse: #ae3a31;
+    --color-compare-improved: #187a4e;
+    --color-compare-stable: #5d6b80;
+    --color-compare-worse: #b13b32;
     /* Visit category */
-    --color-visit-new: #1f5ebd;
-    --color-visit-new-bg: #e6eefa;
-    --color-visit-followup: #693ebc;
-    --color-visit-followup-bg: #eee8f9;
-    --color-visit-emergency: #b2451b;
-    --color-visit-emergency-bg: #fbeae2;
+    --color-visit-new: #1d5fc4;
+    --color-visit-new-bg: #e7effc;
+    --color-visit-followup: #6d3fc0;
+    --color-visit-followup-bg: #efe9fa;
+    --color-visit-emergency: #b9461a;
+    --color-visit-emergency-bg: #fcebe3;
     --color-material-amalgam: #525f73;
     --color-material-metal: #334155;
     --color-material-metal-ceramic: #5b4bc4;
     --color-material-metal-framework: #283548;
-    /* Shadows */
-    --shadow-xs: 0 1px 0 rgba(18, 34, 32, 0.04);
-    --shadow-sm: 0 1px 2px rgba(18, 34, 32, 0.06);
-    --shadow-md: 0 4px 12px rgba(18, 34, 32, 0.08), 0 1px 2px rgba(18, 34, 32, 0.05);
-    --shadow-lg: 0 10px 28px rgba(18, 34, 32, 0.12), 0 2px 6px rgba(18, 34, 32, 0.06);
-    --shadow-xl: 0 18px 44px rgba(18, 34, 32, 0.16), 0 4px 10px rgba(18, 34, 32, 0.06);
-    --shadow-primary: 0 1px 0 rgba(5, 51, 46, 0.22);
+    /* Shadows (black, deeper — light shadows vanish on dark surfaces) */
+    --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.06), 0 2px 4px rgba(15, 23, 42, 0.03);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.08), 0 4px 10px rgba(15, 23, 42, 0.04);
+    --shadow-xl: 0 20px 48px rgba(15, 23, 42, 0.12), 0 8px 16px rgba(15, 23, 42, 0.05);
+    --shadow-primary: 0 4px 14px rgba(37, 99, 235, 0.22);
     color-scheme: light;
   }
 }

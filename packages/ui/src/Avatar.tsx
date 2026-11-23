@@ -66,7 +66,7 @@ export const Avatar = ({ name, src, alt, size = 'md', shape = 'circle', gender, 
       role="img"
       aria-label={name}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center bg-primary-soft font-bold leading-none text-primary-strong',
+        'inline-flex shrink-0 select-none items-center justify-center bg-gradient-to-br from-primary to-primary-strong font-bold leading-none text-on-primary',
         sizes[size],
         radius,
         className
