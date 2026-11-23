@@ -7,17 +7,20 @@ import { providerName } from '../../api/providers';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ageParts, localToday } from '../../utils/date';
 import { personNames } from '../../utils/names';
-import { Badge, Button, Card, Skeleton } from '../ui';
+import { Badge, Button, Skeleton } from '../ui';
 import { ImageAvatar } from '../ImageAvatar';
 import { hubPath } from '../patients/hub/hubTabs';
 import { fileTypeLabel } from '../patients/coverage';
 import { InsurancePolicyModal } from './InsurancePolicyModal';
 import { useVisitContext } from './useVisitContext';
 
-/** Reception notes N5: one label and its value on a single line, in the visit's compact patient and visit cards. */
-const Fact =({ label, value }: { label: string; value: ReactNode }) => (
-  <div className="flex min-w-0 items-baseline gap-ds-1">
-    <dt className="text-text-secondary">{label}</dt>
+/**
+ * Reception notes N5: one label and its value on a single line. Owner's request 2026-11-23: in the merged visit header the label
+ * is read by screen readers but not shown (the value speaks for itself), and `quiet` facts (phone, date) are not shown at all.
+ */
+const Fact = ({ label, value, quiet = false }: { label: string; value: ReactNode; quiet?: boolean }) => (
+  <div className={quiet ? 'sr-only' : 'flex min-w-0 items-baseline gap-ds-1'}>
+    <dt className="sr-only">{label}</dt>
     <dd className="min-w-0 truncate text-text">{value}</dd>
   </div>
 );
@@ -91,31 +94,28 @@ export function VisitContextCards({ encounter, category, dateText, onOpenAppoint
 
   return (
     <>
-    <div className="mb-ds-3 grid grid-cols-1 gap-ds-3 md:grid-cols-2">
-      {/* Owner's request 2026-11-23: compact cards - a small photo, no heading line (the card keeps its name for screen readers). */}
-      <Card aria-label={t('encounter.patient')} padding="none" className="min-w-0 px-ds-3 py-ds-2">
+    {/* Owner's request 2026-11-23: the patient and the visit in one compact row of the visit header (no cards), the less important
+        facts read by screen readers only, the visit's actions at the end of the row. */}
+    <div className="flex flex-wrap items-center gap-x-ds-5 gap-y-ds-1 border-t border-border py-ds-2 text-sm" data-testid="visit-context">
+      <section aria-label={t('encounter.patient')} className="flex min-w-0 items-center gap-ds-2">
         <h2 className="sr-only">{t('encounter.patient')}</h2>
-        <div className="flex items-center gap-ds-3">
-          {/* The stored photo through the authorized image loader; the gender figure without a readable one (initials for other / unknown). */}
-          <ImageAvatar name={name} size="md" gender={patient.gender} src={photo.status === 'ready' ? photo.value : null} />
-          <div className="min-w-0 flex-1">
-            <Link to={hubPath(patient.id, 'visits')} className="block truncate text-md font-semibold text-primary hover:underline">
-              {name}
-            </Link>
-            <dl className="flex flex-wrap gap-x-ds-4 gap-y-ds-1 text-sm">
-              <Fact label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{patient.patient_number}</span>} />
-              <Fact label={t('add_patient.phone')} value={<span dir="ltr">{patient.phone}</span>} />
-              {age && <Fact label={t('encounter.age')} value={t('patient_profile.age_years', { count: age.years })} />}
-              {patient.gender && <Fact label={t('add_patient.gender')} value={t(`add_patient.${patient.gender}`)} />}
-            </dl>
-          </div>
-        </div>
-      </Card>
+        {/* The stored photo through the authorized image loader; the gender figure without a readable one (initials for other / unknown). */}
+        <ImageAvatar name={name} size="sm" gender={patient.gender} src={photo.status === 'ready' ? photo.value : null} />
+        <Link to={hubPath(patient.id, 'visits')} className="truncate text-md font-semibold text-primary hover:underline" title={patient.phone ?? undefined}>
+          {name}
+        </Link>
+        <dl className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1 text-text-secondary">
+          <Fact label={t('encounter.file_number')} value={<span className="tabular-nums" dir="ltr">{patient.patient_number}</span>} />
+          {age && <Fact label={t('encounter.age')} value={t('patient_profile.age_years', { count: age.years })} />}
+          {patient.gender && <Fact label={t('add_patient.gender')} value={t(`add_patient.${patient.gender}`)} />}
+          <Fact quiet label={t('add_patient.phone')} value={<span dir="ltr">{patient.phone}</span>} />
+        </dl>
+      </section>
 
-      <Card aria-label={t('encounter.visit_card')} padding="none" className="min-w-0 px-ds-3 py-ds-2">
+      <section aria-label={t('encounter.visit_card')} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
         <h2 className="sr-only">{t('encounter.visit_card')}</h2>
-        <dl className="flex flex-wrap items-center gap-x-ds-4 gap-y-ds-1 text-sm">
-          <Fact label={t('encounters.date')} value={<span dir="ltr">{dateText}</span>} />
+        <dl className="flex flex-wrap items-center gap-x-ds-3 gap-y-ds-1">
+          <Fact quiet label={t('encounters.date')} value={<span dir="ltr">{dateText}</span>} />
           <Fact label={t('encounter.file_type')} value={category ?? '—'} />
           <Fact label={t('encounter.provider')} value={providerName(provider, i18n.language)} />
           <Fact
@@ -141,13 +141,13 @@ export function VisitContextCards({ encounter, category, dateText, onOpenAppoint
         </dl>
         {/* The financial file type is the patient's recorded coverage (§7) - separate from the consultation category above. */}
         {fileType && (
-          <div className="mt-ds-1 flex flex-wrap items-center gap-x-ds-2 gap-y-ds-1 text-sm" data-testid="visit-file-type" data-state={coverage.status}>
-            <span className="text-text-secondary">{t('coverage.fields.file_type')}</span>
+          <div className="flex flex-wrap items-center gap-x-ds-2 gap-y-ds-1" data-testid="visit-file-type" data-state={coverage.status}>
+            <span className="sr-only">{t('coverage.fields.file_type')}</span>
             {fileType}
           </div>
         )}
         {children}
-      </Card>
+      </section>
     </div>
     {insurance && <InsurancePolicyModal open={policyOpen} onClose={() => setPolicyOpen(false)} coverage={insurance} />}
     </>

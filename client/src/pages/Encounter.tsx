@@ -1021,6 +1021,50 @@ export default function Encounter() {
           </div>
         }
       />
+      {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
+      {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
+          visit's actions in a row — so the section buttons come up without scrolling. */}
+      {/* 064 (MVP v1.63.10 §9 rule 16): the patient card (photo or gender figure, identity once) and the visit card (date, provider,
+          appointment, category, the recorded financial file type with its policy details) live in VisitContextCards; the visit's
+          actions below are passed in as they were. */}
+      <VisitContextCards
+        encounter={encounter}
+        category={categoryBadge}
+        dateText={dateFmt(encounter.encounter_date)}
+        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
+      >
+          {canUpdate && (
+            <div className="ms-auto flex flex-wrap items-center gap-ds-3" data-testid="visit-actions">
+              {isOpen && (
+                <Button size="sm" variant="danger" onClick={() => setCancelOpen(true)}>
+                  <XCircle className="h-4 w-4" aria-hidden="true" />
+                  {t('encounter.actions.cancel')}
+                </Button>
+              )}
+              {/* 059 (§9 rule 25): Owner/Admin reopen any visit; a doctor with Encounters Update reopens their own. */}
+              {encounter.status === 'completed' && (canFully('encounters', 'update') || (can('encounters', 'update') && encounter.provider?.id === user?.id)) && (
+                <Button size="sm" variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  {t('encounter.actions.reopen')}
+                </Button>
+              )}
+              {/* 021 US20 (FR-125, MVP v1.16 §9 rule 24): providers close the case on an in-progress or completed visit. */}
+              {isProvider && encounter.status !== 'cancelled' && (
+                <div className="min-w-0" title={t('visitCategory.treatment_finished_hint')}>
+                  <Toggle
+                    name="case_closed"
+                    label={t('visitCategory.treatment_finished')}
+                    checked={!!encounter.case_closed}
+                    disabled={caseBusy}
+                    onChange={(closed) => void setCaseClosed(closed)}
+                  />
+                  {/* Owner's request 2026-11-23: the explanation as a hover tip, not a second line (screen readers still read it). */}
+                  <p className="sr-only">{t('visitCategory.treatment_finished_hint')}</p>
+                </div>
+              )}
+            </div>
+          )}
+      </VisitContextCards>
       {/* 021 FR-026 (MVP v1.16 §9 rule 16): the clinical context stays in view — alerts, courses, read-only notice. 064: who the patient is, the appointment and the category are in the cards below, not repeated here. */}
       <PatientStrip
         className="mt-ds-1 border-t border-border"
@@ -1061,50 +1105,6 @@ export default function Encounter() {
         onBookFollowUp={canBookFollowUp ? bookFollowUp : undefined}
       />
 
-      {/* Reception walk 2026-10-19: the patient and the visit side by side, then one button per section (the earlier visits are a section since 2026-10-23). */}
-      {/* Reception notes N5 (2026-10-21): both cards compact — a small heading, each label and value on one line, the
-          visit's actions in a row — so the section buttons come up without scrolling. */}
-      {/* 064 (MVP v1.63.10 §9 rule 16): the patient card (photo or gender figure, identity once) and the visit card (date, provider,
-          appointment, category, the recorded financial file type with its policy details) live in VisitContextCards; the visit's
-          actions below are passed in as they were. */}
-      <VisitContextCards
-        encounter={encounter}
-        category={categoryBadge}
-        dateText={dateFmt(encounter.encounter_date)}
-        onOpenAppointment={canReadAppointments ? openAppointment : undefined}
-      >
-          {canUpdate && (
-            <div className="mt-ds-2 flex flex-wrap items-center gap-ds-3 border-t border-border pt-ds-2" data-testid="visit-actions">
-              {isOpen && (
-                <Button size="sm" variant="danger" onClick={() => setCancelOpen(true)}>
-                  <XCircle className="h-4 w-4" aria-hidden="true" />
-                  {t('encounter.actions.cancel')}
-                </Button>
-              )}
-              {/* 059 (§9 rule 25): Owner/Admin reopen any visit; a doctor with Encounters Update reopens their own. */}
-              {encounter.status === 'completed' && (canFully('encounters', 'update') || (can('encounters', 'update') && encounter.provider?.id === user?.id)) && (
-                <Button size="sm" variant="secondary" isLoading={busy} onClick={() => setConfirmAction('reopen')}>
-                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                  {t('encounter.actions.reopen')}
-                </Button>
-              )}
-              {/* 021 US20 (FR-125, MVP v1.16 §9 rule 24): providers close the case on an in-progress or completed visit. */}
-              {isProvider && encounter.status !== 'cancelled' && (
-                <div className="min-w-0" title={t('visitCategory.treatment_finished_hint')}>
-                  <Toggle
-                    name="case_closed"
-                    label={t('visitCategory.treatment_finished')}
-                    checked={!!encounter.case_closed}
-                    disabled={caseBusy}
-                    onChange={(closed) => void setCaseClosed(closed)}
-                  />
-                  {/* Owner's request 2026-11-23: the explanation as a hover tip, not a second line (screen readers still read it). */}
-                  <p className="sr-only">{t('visitCategory.treatment_finished_hint')}</p>
-                </div>
-              )}
-            </div>
-          )}
-      </VisitContextCards>
 
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
       {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
