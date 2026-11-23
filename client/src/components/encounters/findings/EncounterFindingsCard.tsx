@@ -13,6 +13,7 @@ import { FileText } from 'lucide-react';
 import { FindingDialog } from '../FindingDialog';
 import { TeethNotOnChartError, addToChart } from './addToChart';
 import { FindingRow, KIND_VARIANT, namesOf } from './FindingRow';
+import { CatalogChecklist } from './CatalogChecklist';
 
 const KIND_ORDER: readonly encountersApi.FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
 type KindFilter = 'all' | encountersApi.FindingKind;
@@ -293,6 +294,8 @@ export function EncounterFindingsCard({
                 );
               }}
             />
+            {/* Owner's request 2026-11-23: the whole list under the search, to choose from without typing. */}
+            <CatalogChecklist kinds={kindsToSearch} onThisVisit={onThisVisit} onPick={pick} />
           </div>
         )}
 
