@@ -13,10 +13,12 @@ interface Props {
 
 const { lang, path } = Astro.props;
 const t = dict(lang);
+// The tabs slide to their section of the home page (from any page); the separate Specialties and Pricing pages stay reachable from the sections and the footer.
+const home = localePath('/', lang);
 const links = [
-  { href: localePath('/specialties/', lang), label: t.nav.specialties },
-  { href: localePath('/pricing/', lang), label: t.nav.pricing },
-  { href: `${localePath('/', lang)}#faq`, label: t.nav.faq },
+  { href: `${home}#specialties`, section: 'specialties', label: t.nav.specialties },
+  { href: `${home}#pricing`, section: 'pricing', label: t.nav.pricing },
+  { href: `${home}#faq`, section: 'faq', label: t.nav.faq },
 ];
 const other = switchPath(localePath(path, lang), lang);
 ---
@@ -28,7 +30,7 @@ const other = switchPath(localePath(path, lang), lang);
       {brand(lang)}
     </a>
     <nav aria-label={t.nav.menu} class="hidden items-center gap-ds-5 md:flex">
-      {links.map((link) => <a href={link.href} class="text-md font-medium text-text-secondary no-underline hover:text-text">{link.label}</a>)}
+      {links.map((link) => <a href={link.href} data-section={link.section} class="nav-tab text-md font-medium text-text-secondary no-underline hover:text-text">{link.label}</a>)}
     </nav>
     <div class="flex items-center gap-ds-2">
       <ThemeToggle client:load toDark={t.nav.theme_to_dark} toLight={t.nav.theme_to_light} />
@@ -44,6 +46,26 @@ const other = switchPath(localePath(path, lang), lang);
     </div>
   </div>
   <nav aria-label={t.nav.menu} class="flex justify-center gap-ds-5 border-t border-border px-ds-5 py-ds-2 md:hidden">
-    {links.map((link) => <a href={link.href} class="text-sm font-medium text-text-secondary no-underline">{link.label}</a>)}
+    {links.map((link) => <a href={link.href} data-section={link.section} class="nav-tab text-sm font-medium text-text-secondary no-underline">{link.label}</a>)}
   </nav>
 </header>
+
+<script>
+  // The tab of the section being read is marked; sliding itself is plain CSS (`scroll-behavior` in site.css).
+  const tabs = Array.from(document.querySelectorAll<HTMLAnchorElement>('.site-header a[data-section]'));
+  const sections = Array.from(new Set(tabs.map((tab) => tab.dataset.section ?? '')))
+    .map((id) => document.getElementById(id))
+    .filter((el): el is HTMLElement => el !== null);
+  if (sections.length > 0) {
+    // The section being read is the last one whose top has passed 40% of the window (none above the first section).
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const line = window.innerHeight * 0.4;
+      const current = sections.filter((section) => section.getBoundingClientRect().top <= line).pop();
+      tabs.forEach((tab) => tab.toggleAttribute('data-active', current !== undefined && tab.dataset.section === current.id));
+    };
+    window.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+    update();
+  }
+</script>
