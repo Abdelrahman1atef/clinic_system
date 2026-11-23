@@ -12,14 +12,14 @@ const { lang } = Astro.props;
 const items = Object.values(dict(lang).faq.items);
 ---
 
-<div class="mt-ds-6 divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+<div class="border-t border-border">
   {items.map((item) => (
-    <details class="faq-item group">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-ds-4 p-ds-5 text-lg font-semibold text-text hover:bg-surface-subtle">
+    <details class="faq-item border-b border-border">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-ds-4 py-ds-4 text-lg font-semibold text-text">
         {item.q}
         <ChevronDown className="faq-chevron h-5 w-5 shrink-0 text-text-faint" aria-hidden="true" />
       </summary>
-      <p class="px-ds-5 pb-ds-5 text-md text-text-secondary">{item.a}</p>
+      <p class="max-w-2xl pb-ds-4 text-md text-text-secondary">{item.a}</p>
     </details>
   ))}
 </div>

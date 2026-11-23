@@ -1,0 +1,40 @@
+---
+/**
+ * 069: the hero's live day board — drawn in HTML, not a screenshot, so it is bilingual, follows the theme and stays
+ * sharp. Five fictional patients move through the day once on load (site.css `.board-*`); with reduced motion, or
+ * without CSS animation, the board simply shows where the morning ended. Illustration only — it says so.
+ */
+import { dict } from '../../i18n';
+import type { Lang } from '../../data/site';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = dict(lang).board;
+const rows = Object.values(t.rows);
+const label = (key: string) => t.states[key as keyof typeof t.states];
+---
+
+<figure class="board">
+  <figcaption class="board-head">
+    <span class="board-title">{t.title}</span>
+    <span class="board-note">{t.caption}</span>
+  </figcaption>
+  <ol class="board-rows">
+    {rows.map((row, i) => (
+      <li class="board-row" style={`--i:${i}`} data-moves={row.from !== row.to ? 'true' : 'false'}>
+        <span class="board-time">{row.time}</span>
+        <span class="board-who">
+          <span class="board-name">{row.name}</span>
+          <span class="board-what">{row.what}</span>
+        </span>
+        <span class="board-state">
+          <span class={`board-chip chip-${row.to} is-to`}>{label(row.to)}</span>
+          {row.from !== row.to && <span class={`board-chip chip-${row.from} is-from`} aria-hidden="true">{label(row.from)}</span>}
+        </span>
+      </li>
+    ))}
+  </ol>
+</figure>

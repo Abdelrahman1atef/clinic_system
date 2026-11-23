@@ -148,6 +148,36 @@ export const ar = {
     pricing_title: 'الأسعار',
     faq_title: 'الأسئلة الشائعة',
     final_title: 'ابدأ بعيادتك اليوم.',
+    specialties_more: 'أيضًا في قائمتنا',
+    reassure: { card: 'دون بطاقة ائتمان للتجربة', support: 'دعم باللغة العربية', data: 'بياناتك ملكك' },
+    trust: {
+      title: 'مصمَّم ليُؤتمن على ملفات المرضى',
+      link: 'كيف نحمي بياناتك',
+      points: {
+        apart: { title: 'بيانات منفصلة', text: 'بيانات كل عيادة منفصلة عن غيرها من العيادات.' },
+        second_factor: { title: 'دخول محمي', text: 'يسجّل المالكون الدخول بعامل ثانٍ.' },
+        backups: { title: 'نسخ احتياطية مشفّرة يوميًا', text: 'تُؤخذ نسخة من بياناتك وتُشفَّر كل يوم.' },
+        audit: { title: 'سجل لكل تغيير', text: 'اعرف من فعل ماذا ومتى.' },
+        export: { title: 'بياناتك ملكك', text: 'يمكنك تصدير بياناتك متى شئت.' },
+      },
+    },
+  },
+  board: {
+    title: 'اليوم',
+    caption: 'صورة توضيحية لصباح واحد في عيادة افتراضية.',
+    states: { booked: 'محجوز', arrived: 'وصل', waiting: 'ينتظر', chair: 'على الكرسي', paid: 'مدفوع' },
+    rows: {
+      one: { time: '٩:٠٠', name: 'ليلى', what: 'كشف', from: 'chair', to: 'paid' },
+      two: { time: '٩:٣٠', name: 'عمر', what: 'حشوة', from: 'waiting', to: 'chair' },
+      three: { time: '١٠:٠٠', name: 'هدى', what: 'تنظيف', from: 'arrived', to: 'waiting' },
+      four: { time: '١٠:٣٠', name: 'سامي', what: 'علاج عصب', from: 'booked', to: 'arrived' },
+      five: { time: '١١:٠٠', name: 'ريم', what: 'تركيب تاج', from: 'booked', to: 'booked' },
+    },
+  },
+  flow: {
+    title: 'مريض واحد، يوم واحد',
+    intro: 'من أول حجز إلى آخر دفعة، يرى كل شخص ما يحتاجه.',
+    roles: { front_desk: 'الاستقبال', doctor: 'الطبيب', billing: 'الحسابات' },
   },
   pricing: {
     monthly: 'شهريًا',

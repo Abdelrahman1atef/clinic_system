@@ -21,7 +21,6 @@ const fallback = entry ? fallbackOf(entry) : undefined;
 
 {entry && fallback && (
   <figure class="shot-frame">
-    <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
     <picture>
       <source type="image/avif" srcset={srcsetOf(entry, 'avif')} sizes="(min-width: 1024px) 600px, 92vw" width={entry.width} height={entry.height} />
       <source type="image/webp" srcset={srcsetOf(entry, 'webp')} sizes="(min-width: 1024px) 600px, 92vw" width={entry.width} height={entry.height} />
