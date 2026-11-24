@@ -44,6 +44,7 @@ export const LOG_EVENTS = {
   'audit.entry_lost': { level: 'error', fields: ['entity_type', 'entity_id', 'action'], errors: true, description: 'An audit entry could not be saved or queued (alert)', alert: 'obs-audit-lost' },
   'audit.write_failed': { level: 'error', fields: ['entity_type', 'entity_id', 'action', 'attempts'], errors: true, description: 'An audit entry stays unsaved after every retry, kept for the reconcile run', alert: 'obs-audit-lost' },
   'drill.error': { level: 'error', fields: ['requested_by'], synthetic: true, description: 'Logging drill test error (harmless)' },
+  'visit_activity.notification_failed': { level: 'warn', fields: [], description: 'Staff visit activity notification failed' },
   'job.started': { level: 'debug', fields: ['queue', 'job_name', 'job_id', 'attempt'], description: 'Job started' },
   'job.succeeded': { level: 'info', fields: ['queue', 'job_name', 'job_id', 'attempt', 'ms'], description: 'Job succeeded' },
   'job.failed': { level: 'error', fields: ['queue', 'job_name', 'job_id', 'attempt', 'ms', 'will_retry'], errors: true, description: 'Job failed', alert: 'obs-error-spike' },

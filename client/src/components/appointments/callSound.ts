@@ -31,13 +31,13 @@ export const unlockSound = () => {
  * A short two-tone chime (high, then lower), or nothing before the page was used or without Web Audio. Owner's request
  * 2026-11-23: the hall screen's chime is `loud` — three tones, louder, played twice — so a waiting room hears it from a TV.
  */
-export const playChime = (options: { loud?: boolean } = {}) => {
+export const playChime = (options: { loud?: boolean; quiet?: boolean } = {}) => {
   if (!interacted) return;
   const ctx = audio();
   if (!ctx) return;
   void ctx.resume();
   const tones = options.loud ? [988, 784, 659] : [880, 660];
-  const volume = options.loud ? 0.6 : 0.25;
+  const volume = options.loud ? 0.6 : options.quiet ? 0.08 : 0.25;
   const rounds = options.loud ? 2 : 1;
   const step = 0.28;
   const round = tones.length * step + 0.35;

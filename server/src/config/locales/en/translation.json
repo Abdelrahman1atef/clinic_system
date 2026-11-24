@@ -1382,6 +1382,23 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
+    "activity": {
+      "scheduled": "Appointment returned to scheduled",
+      "confirmed": "Appointment confirmed",
+      "awaiting_payment": "Patient arrived and is awaiting payment",
+      "checked_in": "Patient checked in",
+      "in_progress": "Appointment in progress",
+      "completed": "Appointment completed",
+      "cancelled": "Appointment cancelled",
+      "no_show": "Patient marked as no-show",
+      "visit_started": "Visit opened",
+      "visit_completed": "Visit completed",
+      "visit_cancelled": "Visit cancelled",
+      "visit_reopened": "Visit reopened",
+      "payment": "Payment recorded",
+      "refund": "Refund recorded",
+      "body": "Patient: {{patient}}"
+    },
     "staff_chat": {
       "title": "New staff message",
       "body": "Open the conversation to read your message."

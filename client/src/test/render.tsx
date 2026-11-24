@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
-import { ToastProvider } from '../components/ui/Toast';
+import { ToastProvider } from '../components/ui';
 import { adminUser } from './mocks/api';
 import type { SupportContact } from '../api/auth';
 

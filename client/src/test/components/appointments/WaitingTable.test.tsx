@@ -57,7 +57,8 @@ describe('<WaitingTable>', () => {
     renderTable(four());
     await user.click(screen.getByRole('radio', { name: /^Waiting/ }));
     expect(rows()).toHaveLength(1);
-    expect(screen.getByRole('radio', { name: /^Waiting/ })).toHaveTextContent('1');
+    const waiting = screen.getByRole('radio', { name: /^Waiting/, checked: true });
+    expect(within(waiting).getByText('1')).not.toHaveClass('text-text-secondary');
     await user.click(screen.getByRole('radio', { name: /^All/ }));
     expect(rows()).toHaveLength(4);
   });
@@ -80,23 +81,21 @@ describe('<WaitingTable>', () => {
     expect(screen.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
   });
 
-  // 051 (MVP v1.49 §8 rule 27; spec FR-003): the doctor's table opens on the visits still open; reception keeps every status.
-  it("a doctor's table opens on Open, beside Closed visits (n) and All; a closed visit opens from there", async () => {
+  it("gives the doctor the standard filters and can open a completed visit", async () => {
     const user = userEvent.setup();
     renderTable(four(), { user: doctorUser });
-    expect(screen.getByRole('radio', { name: /^Open/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: /^Open/ })).toHaveTextContent('3');
-    expect(screen.getByRole('radio', { name: /^Closed visits/ })).toHaveTextContent('1');
-    expect(screen.queryByRole('radio', { name: /^Waiting/ })).toBeNull();
-    expect(rows()).toHaveLength(3);
-    expect(screen.queryByText('Patient b', { selector: 'span' })).toBeNull();
-
-    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
+    expect(screen.getByRole('radio', { name: /^All/, checked: true })).toBeInTheDocument();
+    expect(rows()).toHaveLength(4);
+    await user.click(screen.getByRole('radio', { name: /^Done/ }));
     expect(rows()).toHaveLength(1);
     expect(within(rows()[0]).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
-    expect(within(rows()[0]).queryByRole('button', { name: 'Close visit' })).toBeNull();
-    await user.click(screen.getByRole('radio', { name: /^All/ }));
-    expect(rows()).toHaveLength(4);
+    expect(within(rows()[0]).queryByRole('button', { name: 'Take payment' })).toBeNull();
+  });
+
+  it('flags both open arrivals of the same patient in the shared table', () => {
+    const [first, second] = four();
+    renderTable([first, { ...second, patient: first.patient }], { user: doctorUser });
+    expect(screen.getAllByText('Checked in twice')).toHaveLength(2);
   });
 
   it('reception keeps All and the per-status filters (its payment actions live on Done rows)', () => {

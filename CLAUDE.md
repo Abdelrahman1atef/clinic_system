@@ -1153,3 +1153,9 @@ claims org:user:support, keys add branch + language; tags, volatile, LRU 300 / ~
 `clinic-data-cache`, tags only), http.ts (the clinic `api` instance's adapter, under the interceptors; raw text kept, each caller
 parses its own copy). `hooks/useCachedQuery.ts` (+ `prefetchQuery`); `api.get(url, { cache })` per call. Forgotten in
 `clearSession` and AuthContext sign-out / expiry / support end; `test/setup.ts` resets after each test. Recipe: docs/agents/recipes.md.
+
+# 072 — Waiting room and staff activity
+
+MVP v1.70 §8 rule 32 uses the common Table / Cards waiting views and existing role scopes. §13 rule 23 routes committed
+arrivals, appointment and visit states, and patient payments to authorized staff through the existing notification bell.
+Staff chat adds a recipient cue and sidebar message count. See `specs/072-visit-activity/`.

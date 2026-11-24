@@ -348,3 +348,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 ## Phase 20 — Open record details from rows (071)
 
 - [ ] **20.1** Wire existing clinic and console detail destinations to the shared row interaction and verify access and independent actions.
+
+## Phase 21 — Shared waiting view and audible staff activity (072)
+
+- [ ] **21.1** Common waiting-room layout for scoped staff.
+- [ ] **21.2** Scoped notifications for operational events and staff chat, with an unread-chat count.

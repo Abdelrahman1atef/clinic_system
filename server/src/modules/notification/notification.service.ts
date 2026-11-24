@@ -102,6 +102,7 @@ export interface Notification {
   id: string;
   type: NotificationType;
   title: string;
+  audible?: true;
   body: string;
   action_url: string | null;
   is_read: boolean;
@@ -248,6 +249,7 @@ export const present = (row: notificationRepository.NotificationRow, reader: Rea
     id: row.id,
     type: row.type,
     title: reader.t(row.title_key, options),
+    ...(row.title_key.startsWith('notification.activity.') || row.type === 'appointment' ? { audible: true as const } : {}),
     body: reader.t(row.body_key, options),
     action_url: row.action_url,
     is_read: row.is_read,

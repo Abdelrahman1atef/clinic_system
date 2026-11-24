@@ -52,6 +52,24 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
     await prisma.branch.update({ where: { id: ctx.branchId }, data: { call_mode: 'table' } });
   });
 
+  it('sends an audible check-in notice to the assigned doctor and leaves the actor and unrelated doctor out', async () => {
+    const apt = await arrived();
+    const list = (token: string) => request(app).get('/api/v1/notifications').set(bearer(token));
+    const [doctor, desk, unrelated] = await Promise.all([list(ctx.doctor.token), list(ctx.receptionist.token), list(ctx.otherDoctor.token)]);
+    const matches = (response: { body: { data: { items: Array<{ action_url: string; title: string }> } } }) =>
+      response.body.data.items.filter((item) => item.action_url?.includes(apt.id) && item.title === 'Patient checked in');
+    expect(matches(doctor)).toEqual([expect.objectContaining({ audible: true, type: 'appointment' })]);
+    expect(matches(desk)).toEqual([]);
+    expect(matches(unrelated)).toEqual([]);
+
+    const opened = await post(ctx.doctor.token, 'encounters', { appointment_id: apt.id, chief_complaint: 'Checkup' });
+    expect(opened.status).toBe(201);
+    const receptionistNotes = await list(ctx.receptionist.token);
+    expect(receptionistNotes.body.data.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ audible: true, title: 'Visit opened', action_url: expect.stringContaining(apt.id) }),
+    ]));
+  });
+
   it('Call marks a waiting patient — time, caller, count — and calling again counts; the patient stays Waiting; audited', async () => {
     const apt = await arrived();
     const first = await call(ctx.doctor.token, apt.id);

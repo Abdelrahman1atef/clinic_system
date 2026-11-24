@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, CalendarCheck, Check, Clock, Megaphone, RotateCcw, ShieldAlert, X, type LucideIcon } from 'lucide-react';
 import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
-import { RecordListItem, Button, Popover, cn } from '../components/ui';
+import { RecordListItem, Button, Popover, cn, useToast } from '../components/ui';
+import { noteInteraction, playChime } from '../components/appointments/callSound';
+import { usePreference } from '../preferences/store';
 import { timeAgo, dateLocale } from '../utils/date';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -38,6 +40,10 @@ const LINK_ROW = `${ROW} transition-colors duration-base ease-ds hover:bg-sideba
  */
 export default function AlertsBell() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const chatSound = usePreference('staff_chat_sound');
+  const seen = useRef<Set<string> | null>(null);
   const [alerts, setAlerts] = useState<Alerts | null>(null);
   const [notifications, setNotifications] = useState<NotificationPage | null>(null);
   const [open, setOpen] = useState(false);
@@ -79,11 +85,22 @@ export default function AlertsBell() {
       if (visible()) load();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
     };
   }, [load]);
+
+  useEffect(() => {
+    window.addEventListener('pointerdown', noteInteraction, { once: true });
+    window.addEventListener('keydown', noteInteraction, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', noteInteraction);
+      window.removeEventListener('keydown', noteInteraction);
+    };
+  }, []);
 
   const arabic = i18n.language.startsWith('ar');
   const formatDate = (date: string) =>
@@ -128,7 +145,7 @@ export default function AlertsBell() {
   };
 
   /** Read at once on screen; the server is told in the background and a refusal (not the caller's any more) reloads. */
-  const markRead = async (note: NotificationItem) => {
+  const markRead = useCallback(async (note: NotificationItem) => {
     if (note.is_read) return;
     notificationsSequence.current += 1; // a poll already on its way must not bring the old state back
     setNotifications((prev) =>
@@ -145,7 +162,33 @@ export default function AlertsBell() {
     } catch {
       void loadNotifications();
     }
-  };
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!notifications) return;
+    const previous = seen.current;
+    if (previous && (!visible() || !document.hasFocus())) return;
+    const arrivals = previous ? notifications.items.filter((note) => !note.is_read && !previous.has(note.id)) : [];
+    seen.current = new Set([...(previous ?? []), ...notifications.items.map((note) => note.id)].slice(-250));
+
+    const chat = arrivals.find((note) => note.type === 'system' && note.action_url?.startsWith('/staff-chat?conversation='));
+    const href = chat?.action_url;
+    if (chat && href) {
+      toast.show({
+        variant: 'info',
+        message: chat.title,
+        action: {
+          label: t('staffChat.openConversation'),
+          onClick: () => {
+            setOpen(false);
+            void markRead(chat);
+            navigate(href);
+          },
+        },
+      });
+    }
+    if ((chat && chatSound) || arrivals.some((note) => note.audible)) playChime({ quiet: true });
+  }, [chatSound, markRead, navigate, notifications, t, toast]);
 
   const markAllRead = async () => {
     notificationsSequence.current += 1;

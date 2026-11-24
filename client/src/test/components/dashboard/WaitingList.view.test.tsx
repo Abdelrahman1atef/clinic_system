@@ -6,6 +6,7 @@ import type { TodayBoardState } from '../../../components/appointments/useTodayB
 import { getPreference, resetPreferences } from '../../../preferences/store';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
+import { doctorUser } from '../../mocks/api';
 import { deskUser, waitingBoard, waitingCard } from '../appointments/waitingFixtures';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/appointments')>()), calls: vi.fn().mockResolvedValue({ call_mode: 'table', calls: [] }) }));
@@ -28,6 +29,16 @@ describe('<WaitingList> — Table / Cards', () => {
     expect(screen.getByRole('radio', { name: 'Table' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('article', { name: /Patient s/ })).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: /Patient a/ })).toBeNull();
+  });
+
+  it('gives the doctor the shared table, status filters and cards', async () => {
+    const user = userEvent.setup();
+    renderPage(<WaitingList board={stateOf()} onOpen={vi.fn()} />, { user: doctorUser });
+    expect(await screen.findByRole('table', { name: 'Waiting room' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^All/, checked: true })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Waiting/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Cards' }));
+    expect(screen.getByRole('article', { name: /Patient a/ })).toBeInTheDocument();
   });
 
   it('switching to Cards shows today\'s cards and is remembered as the user\'s preference', async () => {

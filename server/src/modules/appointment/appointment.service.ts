@@ -3,6 +3,7 @@ import { announceArrival } from '../../shared/billing-events';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
+import { announceVisitActivity, type ActivityKind } from '../../shared/visit-activity';
 import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventPrevious } from '../../shared/appointment-events';
 import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
 import { decideArrival } from '../../shared/arrival-category';
@@ -124,6 +125,13 @@ const announce = (kind: AppointmentEventKind, row: AnnouncedRow, actor: Actor, p
     ...(previous ? { previous } : {}),
   });
 };
+
+const announceStatus = (row: AnnouncedRow, actor: Actor, kind: ActivityKind, providerAlreadyNotified = false) =>
+  announceVisitActivity({
+    kind, organization_id: actor.organization_id, branch_id: row.branch_id, patient_id: row.patient_id,
+    provider_id: providerAlreadyNotified ? null : row.provider_id, actor_id: actor.id,
+    appointment_id: row.id, day: isoDate(row.date),
+  });
 
 // ---- context loading ---------------------------------------------------------------------------
 
@@ -714,6 +722,7 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
   const moved =
     isoDate(updated.date) !== isoDate(existing.date) || updated.start_time !== existing.start_time || updated.provider_id !== existing.provider_id;
   if (moved) announce('updated', updated, actor, previousOf(existing));
+  if (updated.status !== existing.status) await announceStatus(updated, actor, updated.status, moved);
   return serialize(updated);
 };
 
@@ -859,6 +868,7 @@ export const transition = async (
   }
   // §13 rule 23 (a): the provider hears that the appointment moved to today.
   if (moveToToday) announce('updated', updated, actor, previousOf(existing));
+  await announceStatus(updated, actor, updated.status, to === 'cancelled' || moveToToday !== null);
   return serialize(updated);
 };
 
@@ -901,6 +911,7 @@ export const undoNoShow = async (id: string, actor: Actor, scope: Scope) => {
   if (availability.clashes(bookings, { start: toMinutes(existing.start_time), end: toMinutes(existing.end_time) })) warnings.push('appointment.undo_overlap');
   const updated = await repo.undoNoShow(id, existing.patient_id);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
+  await announceStatus(updated, actor, updated.status);
   return { appointment: serialize(updated), warnings };
 };
 
@@ -936,6 +947,7 @@ export const admitUnpaid = async (id: string, reason: string, actor: Actor, scop
   if (day !== nowInZone(await organizationTimeZone(existing.branch_id, actor.organization_id)).date) throw new AppError(409, 'appointment.not_today', { date: day }, { date: day });
   const updated = await repo.updateFromStatus(id, 'awaiting_payment', { status: 'checked_in', unpaid_admission_reason: reason.trim() }, null);
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
+  await announceStatus(updated, actor, updated.status);
   return serialize(updated);
 };
 
@@ -945,7 +957,9 @@ export const admitUnpaid = async (id: string, reason: string, actor: Actor, scop
  * Not a public endpoint. Anything else (already admitted or let in, cancelled, no-show) is left alone, and a move that loses a
  * race with a let-in changes nothing (§21 Appointment 10): the payment that led here never fails because of it.
  */
-export const admitAfterPayment = async (appointment_id: string, invoiceNumber: string | null, actor: Actor, meta: RequestMeta = NO_META) => {
+export const admitAfterPayment = async (
+  appointment_id: string, invoiceNumber: string | null, actor: Actor, meta: RequestMeta = NO_META, paymentNotifies = false,
+) => {
   const existing = await repo.findById(appointment_id, actor.organization_id);
   if (!existing || existing.status !== 'awaiting_payment') return null;
   let updated: AppointmentRow;
@@ -968,6 +982,7 @@ export const admitAfterPayment = async (appointment_id: string, invoiceNumber: s
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
   });
+  if (!paymentNotifies) await announceStatus(updated, actor, updated.status);
   return serialize(updated);
 };
 

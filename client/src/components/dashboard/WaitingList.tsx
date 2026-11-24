@@ -26,8 +26,7 @@ const CARD_GROUPS = ['not_arrived', 'closed'] as const;
 const TICK_MS = 30_000;
 import { addDays, dateLocale, localToday } from '../../utils/date';
 import { Alert, Button, Input, SegmentedControl, Skeleton, cn } from '../ui';
-import { groupOf, isDoctorBoard } from '../appointments/todayGroups';
-import { DoctorQueue } from '../appointments/DoctorQueue';
+import { groupOf } from '../appointments/todayGroups';
 
 /**
  * Reception walk (owner request 2026-10-19): today's waiting room and the appointment waitlist were both called «قائمة
@@ -109,9 +108,7 @@ function DayPicker({ date, onChange }: { date: string; onChange: (date: string) 
  */
 export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListProps) {
   const { t, i18n } = useTranslation();
-  const { can, isProvider, canFully } = usePermissions();
-  // 067 (MVP v1.66 §8 rule 32): a doctor's own board is the simple list, without the table / cards switch.
-  const doctorBoard = isDoctorBoard(isProvider, canFully('appointments', 'read'));
+  const { can } = usePermissions();
   const otherDay = !!date && date !== localToday();
   const fmt = useFormatTime();
   const titleId = useId();
@@ -173,7 +170,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
               {t('dashboard.waiting_list.walk_in')}
             </Button>
           )}
-          {!doctorBoard && <SegmentedControl<WaitingView>
+          <SegmentedControl<WaitingView>
             name="waiting_view"
             aria-label={t('waiting.view_label')}
             size="sm"
@@ -183,7 +180,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
               { value: 'cards', label: t('waiting.view.cards'), icon: <LayoutGrid className="h-4 w-4" aria-hidden="true" /> },
             ]}
             onChange={(next) => next && setPreference('waiting_view', next)}
-          />}
+          />
           {date && onDateChange && <DayPicker date={date} onChange={onDateChange} />}
           <WaitlistLink reloadKey={board.updatedAt?.getTime()} />
           <p id={updatedId} className={cn('text-sm text-text-secondary', !updated && 'sr-only')}>
@@ -216,13 +213,6 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
           <Skeleton variant="block" />
           <Skeleton variant="block" />
         </div>
-      ) : board.data && doctorBoard ? (
-        <div className="space-y-ds-5">
-          <DoctorQueue cards={board.data.cards} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
-          {board.data.cards.some((c) => (CARD_GROUPS as readonly string[]).includes(groupOf(c.appointment.status))) && (
-            <TodayBoard compact readOnly={otherDay} data={board.data} groups={CARD_GROUPS} onChanged={() => void board.refresh()} onOpen={onOpen} />
-          )}
-        </div>
       ) : board.data && view === 'table' ? (
         <div className="space-y-ds-5">
           <WaitingTable cards={board.data.cards} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
@@ -231,7 +221,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
           )}
         </div>
       ) : board.data ? (
-        <TodayBoard compact readOnly={otherDay} data={board.data} onChanged={() => void board.refresh()} onOpen={onOpen} />
+        <TodayBoard compact sharedWaitingView readOnly={otherDay} data={board.data} onChanged={() => void board.refresh()} onOpen={onOpen} />
       ) : null}
 
       {walkIn && (

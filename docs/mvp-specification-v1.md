@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.69
+> **Document Version:** 1.70
+> (1.70 — 2026-11-24, feature 072, owner approved: shared waiting-room views and sounds for staff chat and patient activity, §8 rule 32 and §13 rule 23.)
 > (1.69 — 2026-11-24, feature 071: record rows open their existing details across the clinic app and operator console.)
 > (1.67 — 2026-11-24, feature 068, owner request and explicit "go": development/staging owner-only database snapshots;
 > §24 P24/P58 amendment below covers sealed fields, migration compatibility and managed PostgreSQL role inheritance.)
@@ -2135,17 +2136,11 @@ Production readiness audit 2026-10-25 (Wave 2: CLN-03 / W-05, CLN-14) and the ow
 Owner request and decisions of 2026-11-23: the doctor needs a quick, simple way through the day's visits, and a patient
 checked in by one receptionist must not silently get a second check-in from the next shift.
 
-32. **The doctor's queue** (amends rule 27 for a doctor's board — a provider whose Appointments Read is *own*, v1.49). The
-    waiting room is a simple list of the doctor's own arrivals, not the table: tabs *Waiting* (Awaiting payment and
-    Checked-in), *In chair* and *Done*, each with its count, opening on *Waiting*; rows in ticket order. A row shows the
-    ticket, the patient's name (opening the pre-visit panel, rule 18), file number, alert icons and the intake mark, the
-    visit category (§9 rule 23), the minutes waiting (the warning colour after 20) or in the chair, and *Called hh:mm*.
-    Each row has **one main button** for the next step: Checked-in — *Call* while the patient has not been called and
-    the doctor may call (rule 26), else *Start visit*; In chair — *Continue visit*; Done — *Open visit* (read-only).
-    Awaiting payment shows *At the desk — paying* and no button (rule 22). Every other action of the row (rule 27) is
-    under *More*. There are no doctor, payment, *Checked in by* or *Fee taken by* columns, and no *Table / Cards*
-    switch; *Not arrived* and *No-show / Cancelled* stay below as cards. When the same patient has two open arrivals on
-    the list, both rows say *Checked in twice*. Past days keep the v1.52 read-only actions. Other users keep rule 27.
+32. **The waiting room uses the same views for every role** (amends rule 27). Table is the default, with the same
+    status filters and Table / Cards switch for the doctor and reception. The existing appointment scopes, branch
+    access, fee visibility and action grants determine what each user can see and do. In the table, both open rows
+    show the duplicate arrival warning when the same patient is checked in twice (rule 33). The filter count uses
+    the same text colour as its label.
 33. **A second arrival is confirmed first.** A check-in that is an arrival (`POST /appointments/:id/check-in`, rule 4) or a
     walk-in check-in (`POST /appointments/walk-in`, rule 23) of a patient who already has an **open arrival** the same
     clinic day in the same branch — an appointment Awaiting payment, Checked-in or In progress, with any doctor — answers
@@ -4603,6 +4598,12 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     manual message that finally failed (type `alert`, to its sender); (c) once a day at the window's start, the
     number of automatic messages that failed the day before (type `system`, to Message Templates Write holders,
     `event_key` = date). Each has a link. The reader sees only their own; `read-all` marks every unread one.
+    (e) A new staff chat message sounds for its recipient. A committed arrival, appointment status change, visit
+    status change or payment/refund alerts the assigned provider and authorized reception staff in its branch,
+    excluding the actor. Payment notifications contain no amount or method. Authorized reception staff have branch
+    access and full appointment read with an appointment update grant. Retry of the same recorded payment does
+    not repeat the notice. The bell sounds once per newly noticed batch after the first successful read and user
+    interaction. The staff-chat sidebar badge counts unread messages. Existing permission pairs and scopes (§20) apply.
     The unread count is cached per user for one minute and cleared when the user's notifications change. Read
     notifications older than 90 days are deleted by a daily job (they are not medical records).
     *v1.60* (d): a bill for the desk to collect (§12 rule 40) — type `payment`, to the active members who work in the branch and

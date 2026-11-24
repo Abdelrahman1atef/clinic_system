@@ -1382,6 +1382,23 @@
     "retry_conflict": "سبق إرسال هذه الرسالة بنص مختلف."
   },
   "notification": {
+    "activity": {
+      "scheduled": "أُعيد الموعد إلى مجدول",
+      "confirmed": "تم تأكيد الموعد",
+      "awaiting_payment": "وصل المريض وينتظر الدفع",
+      "checked_in": "تم تسجيل حضور المريض",
+      "in_progress": "الموعد قيد التنفيذ",
+      "completed": "اكتمل الموعد",
+      "cancelled": "أُلغي الموعد",
+      "no_show": "تم تسجيل عدم حضور المريض",
+      "visit_started": "تم فتح الزيارة",
+      "visit_completed": "اكتملت الزيارة",
+      "visit_cancelled": "أُلغيت الزيارة",
+      "visit_reopened": "أُعيد فتح الزيارة",
+      "payment": "تم تسجيل الدفع",
+      "refund": "تم تسجيل الاسترداد",
+      "body": "المريض: {{patient}}"
+    },
     "staff_chat": {
       "title": "رسالة جديدة من زميل",
       "body": "افتح المحادثة لقراءة الرسالة."
