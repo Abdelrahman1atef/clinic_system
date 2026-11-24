@@ -13,6 +13,14 @@ afterAll(disconnectDb); // the fixtures client of the audit-trail describe (one 
  * connection whose role is a superuser or bypasses row-level security.
  */
 describe('db-roles statements', () => {
+  it('repairs inherited access on PostgreSQL16 even when the owner is already a member', () => {
+    const sql = roleStatements({}).join(';\n');
+    expect(sql).toContain('server_version_num');
+    expect(sql).toContain('WITH INHERIT TRUE');
+    expect(sql).not.toContain("IF NOT pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER')");
+    const mirrored = fs.readFileSync(path.resolve(__dirname, '../../prisma/roles.sql'), 'utf8');
+    expect(mirrored).toContain('WITH INHERIT TRUE');
+  });
   it('creates both roles idempotently and grants tables and sequences, with default privileges for later tables', () => {
     const sql = roleStatements({ app: "pa'ss", bypass: 'pb' }).join(';\n');
     expect(sql).toContain('NOSUPERUSER NOBYPASSRLS');
@@ -38,7 +46,7 @@ describe('db-roles without the BYPASSRLS attribute (D3 P1)', () => {
     expect(sql).toContain(`CREATE ROLE ${BYPASS_GROUP} NOLOGIN NOCREATEDB NOCREATEROLE`);
     expect(sql).toContain(`GRANT ${BYPASS_GROUP} TO clinic_bypass`);
     expect(sql).toContain(`REVOKE ${BYPASS_GROUP} FROM clinic_app`);
-    expect(sql).toContain(`pg_has_role(current_user, '${BYPASS_GROUP}', 'MEMBER')`);
+    expect(sql).toContain(`format('GRANT ${BYPASS_GROUP} TO %I WITH INHERIT TRUE', current_user)`);
     expect(sql).not.toContain('CREATE POLICY');
   });
 

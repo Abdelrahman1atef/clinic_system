@@ -28,6 +28,7 @@ const ownerUrl = urlFor(OWNER, OWNER_PASSWORD, DATABASE);
 const owner = new PrismaClient({ datasources: { db: { url: ownerUrl } } });
 const bypass = new PrismaClient({ datasources: { db: { url: urlFor('clinic_bypass', TEST_DB_ROLE_PASSWORD, DATABASE) } } });
 const app = new PrismaClient({ datasources: { db: { url: urlFor('clinic_app', TEST_DB_ROLE_PASSWORD, DATABASE) } } });
+let inheritedBeforeRepair: boolean | undefined;
 
 const teardown = async () => {
   await admin.$executeRawUnsafe(`DROP DATABASE IF EXISTS ${DATABASE} WITH (FORCE)`);
@@ -43,6 +44,13 @@ beforeAll(async () => {
   await teardown();
   await admin.$executeRawUnsafe(`CREATE ROLE ${OWNER} LOGIN CREATEROLE CREATEDB NOSUPERUSER NOBYPASSRLS PASSWORD '${OWNER_PASSWORD}'`);
   await admin.$executeRawUnsafe(`CREATE DATABASE ${DATABASE} OWNER ${OWNER}`);
+  const [version] = await admin.$queryRaw<{ version: number }[]>`SELECT current_setting('server_version_num')::int AS version`;
+  if (version.version >= 160000) {
+    // PG16 CREATEROLE may administer only roles it has ADMIN on. Reproduce managed services' automatic non-inherited grant.
+    await admin.$executeRawUnsafe(`GRANT clinic_app, clinic_bypass, clinic_rls_bypass TO ${OWNER} WITH ADMIN TRUE, INHERIT FALSE`);
+    const [before] = await owner.$queryRaw<{ usage: boolean }[]>`SELECT pg_has_role(current_user, 'clinic_rls_bypass', 'USAGE') AS usage`;
+    inheritedBeforeRepair = before.usage;
+  }
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD };
   await ensureRoles(ownerUrl, passwords);
   execSync('npx prisma migrate deploy', {
@@ -62,6 +70,11 @@ afterAll(async () => {
 });
 
 describe('a database owned by a non-superuser (managed PostgreSQL)', () => {
+  it('repairs PG16 ADMIN membership with INHERIT FALSE into effective owner USAGE', async () => {
+    if (inheritedBeforeRepair !== undefined) expect(inheritedBeforeRepair).toBe(false);
+    const [after] = await owner.$queryRaw<{ usage: boolean }[]>`SELECT pg_has_role(current_user, 'clinic_rls_bypass', 'USAGE') AS usage`;
+    expect(after.usage).toBe(true);
+  });
   it('the owner is neither a superuser nor BYPASSRLS, and every migration was applied', async () => {
     const [role] = await owner.$queryRaw<{ rolsuper: boolean; rolbypassrls: boolean }[]>`SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`;
     expect(role).toEqual({ rolsuper: false, rolbypassrls: false });
