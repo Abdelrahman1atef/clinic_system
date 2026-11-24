@@ -20,17 +20,17 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 |---|---|---|---|---|
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 | 070 | Visit workflow refinements | **Partial — feature branch pushed** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, actual document incident, provider assets, sick-leave decision and full gate |
-| — | Click rows to open details across the clinic app and console | **Waiting for owner go** | Read-only inventory | Spec Kit, shared row interaction, per-screen rollout and gates |
+| 071 | Click rows to open details across the clinic app and console | **Approved, waiting on the concurrent MVP amendment** | Spec Kit and tested UI kit pattern on feature branch | Canonical amendment, screen rollout and integration gates |
 
 ## Open tasks (details)
 
 ### [ ] 2026-11-24 — Click rows to open details across the clinic app and console
-- **Asked by the owner (verbatim):** "in all list and table in system make the row clickable to open the details"
-- **Lane / why blocked:** Lane 3 H1. The request changes the default interaction system-wide. Await owner `go` under AGENTS.md §0.
-- **What was done:** Read the existing row primitive and interaction examples. Initial inventory found 64 client and 25 admin source files with table rows, before accounting for lists. No application code changed.
-- **Where it stopped:** Feature 070 is open at `90700b57` and overlaps the waiting table, visit history and invoices. The other open remote branch only touches its staging README. No failing command.
-- **Next steps for Claude:** Amend the MVP interaction rules, then run Spec Kit. Map records to existing authorized detail destinations. Reuse a keyboard-accessible row pattern that preserves native links and standalone row controls. Keep aggregate or informational rows without a detail destination static. Coordinate overlapping files with 070 and verify both languages, mobile and desktop.
-- **Commands it could not run:** No implementation gate was started pending owner approval.
+- **Asked by the owner (verbatim):** "in all list and table in system make the row clickable to open the details", then "go".
+- **Lane / why blocked:** Lane 3 H1, approved. AGENTS.md §2 requires waiting on the concurrent amendment to the canonical MVP document. Feature 070 also changes the waiting table, visit history and invoices.
+- **What was done:** Spec Kit and initial destination inventory. The UI kit supports an opt-in `TableRow` with a marked native detail control, preserving keyboard and independent actions. No screen has enabled the new option yet.
+- **Where it stopped:** `071-clickable-detail-rows` at `c46169ef`. The new row test first failed with "expected vi.fn() to be called 2 times, but got 1 times". The subsequent UI gate passed typecheck, lint and 238 tests in 33 files.
+- **Next steps for Claude:** Resolve the canonical amendment in coordination with 070 (`90700b57`), then implement T003–T007. Map each record to an existing authorized destination, adopt the kit pattern and verify both languages, mobile and desktop. Keep aggregate rows without a detail destination static.
+- **Commands it could not run:** Client and admin workspace gates and the browser walk remain after screen integration. The UI kit gate is recorded in the feature quickstart.
 
 ### [ ] 2026-11-24 — Finish feature 070 visit workflow refinements
 - **Asked by the owner (verbatim):** "go", following the review of the 24 November clinic notes. Outstanding notes include "عايز أضيف ابشن حذف الخدمات الغير مدفوعة وليس فقط إلغائها", "اشعار المراجعة والتقرير عايزة تتظبط لانها مش شغاله", and "ومحتاجين مكان نضيف فيه ختم وامضاء محفوظة لمقدم الخدمة علي التقرير والوصفات الطبية".
