@@ -1141,3 +1141,4 @@ Tables are generated-schema allowlisted, values are database text with bound per
 are restored after parents. Fresh migration catalogues are replaced; application data requires reset. The immutable
 audit TRUNCATE guard refuses reset; never disable it. Sealed fields require actual wrapped-key authentication or are
 cleared/disconnected/revoked. PG16+ owner/bypass grants explicitly repair INHERIT TRUE. Runbook: render-vercel-dev.md.
+Merged `61f0e9e0`; final planner review clear; server gate 79 files / 1,045 tests, typecheck/lint and PG15/16 role checks green.

@@ -1,6 +1,7 @@
 # 068 — Database snapshot verification and handoff
 
 Owner authorization: explicit **go**, then **You have full permission**, 2026-11-24. Lane 3; branch `068-db-snapshot`.
+Merged --no-ff into master as **`61f0e9e0`** after the independent planner cleared the final code/report review.
 Specification commit: `f3d9304c`. Product amendment: MVP v1.67 §24 P24/P57–P59. No migration or new dependency.
 Implementation: `ea6221ae` (snapshot CLI), `36711a9f` (PG16 inheritance), `4a446be0` (existing OpenAPI document refresh).
 
@@ -85,7 +86,9 @@ On a separate task-owned PostgreSQL15 container (5435), both the TypeScript boot
 - Full CLI import test blocks ioredis/BullMQ loading and supplies unusable application URLs; only the migration owner URL
   works. Other cases cover production, migration mismatch, nonempty/reset refusal, checksums/traversal, omitted tables,
   compatible keys and different actual keys sharing one id. Stale membership factors do not generate false sign-in reset notices.
-- Planner code re-review is clear; final code/report review and merge recording follow this completed gate.
+- Planner final review confirmed the report matches clean HEAD `ec86c5f9`, all 83 successful recorded commands and
+  every raw Jest report, then cleared the merge. Lint passed with warnings (including the intentional control-character
+  path-validation regex); no rule or check was disabled, skipped or weakened.
 
 Not checked in a browser (standalone CLI; existing development servers hold the ports). No actual Render/third-party,
 production or real-person database copy was run. All exported test data is fictional and temporary.

@@ -3,6 +3,61 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-24 — Development/staging database snapshot seeder (068)
+
+- **Asked by the owner (verbatim):**
+
+```text
+Task: a "database snapshot" seeder — export the whole local development database into a file, and load that file into\
+another empty, migrated database (the Render dev stack, docs/operations/render-vercel-dev.md). Follow AGENTS.md (lanes,\
+local gate, commit rules). Development/staging only.\
+\
+1\. Export: server/src/cli/db-snapshot.ts export --out \<file> (+ npm script db:snapshot:export).\
+&#x20;  \- Connect with DATABASE_MIGRATION_URL (owner; it must see every clinic through clinic_rls_bypass).\
+&#x20;  \- Every table in prisma/schema.prisma except \_prisma_migrations, as gzipped JSON lines per table (or one tar.gz:\
+&#x20;    manifest.json with row counts + schema migration name, then \<table>.jsonl). Keep UUIDs, timestamps, enums,\
+&#x20;    decimals exactly (numeric as strings, bytea as base64).\
+&#x20;  \- Options: --skip-audit (audit_logs, platform_audit_logs), --skip-events (site_events, lead_events),\
+&#x20;    \--files (copy UPLOAD_DIR objects referenced by documents into the archive).\
+&#x20;  \- Refuse APP_ENV=production. Default output under a gitignored folder (server/.snapshots/); print row counts.\
+\
+2\. Import: db-snapshot.ts import --file \<file> [--reset] (+ npm script db:snapshot:import).\
+&#x20;  \- Target must have the same latest migration as the manifest (else refuse, say which).\
+&#x20;  \- Refuse a target that already has organizations unless --reset; --reset empties every table children-first\
+&#x20;    (reuse shared/tenant-tables.ts deletionOrder and extend it to the platform tables). Note: audit_logs has an\
+&#x20;    immutable trigger (no UPDATE/DELETE) — --reset needs TRUNCATE as the owner, or refuse with a clear message.\
+&#x20;  \- Insert parents-first (reverse of deletionOrder), in batches (multi-row INSERT, \~500 rows), NO long interactive\
+&#x20;    transactions: it must work from a developer PC over the internet (100 ms per query; Prisma interactive transactions\
+&#x20;    time out after 5 s). Triggers stay on (users_identity_fill, the organization_id fill triggers, audit immutability)\
+&#x20;    — insert identities before users so identity_id is set.\
+&#x20;  \- Sealed columns (shared/secret-box.ts: channel credentials, TOTP secrets): carry them only if the target uses the\
+&#x20;    same master key (development key on both); otherwise clear them and print which accounts must set up their\
+&#x20;    second factor again. Never print secrets or password hashes.\
+&#x20;  \- Redis: the importer must not need Redis (Render's free Key Value refuses outside connections) — no audit queue,\
+&#x20;    no cache calls; at the end print "restart the API to clear caches".\
+&#x20;  \- After import: compare row counts per table with the manifest (like cli/verify-restore.ts), then run the\
+&#x20;    rls-check logic and print the result.\
+\
+3\. Fix db-roles for managed Postgres 16+: src/cli/db-roles.ts / prisma/roles.sql must grant clinic_rls_bypass to\
+&#x20;  the migration owner WITH INHERIT TRUE (Render showed pg_auth_members.inherit_option = false for the owner, so\
+&#x20;  pg_has_role(owner,'clinic_rls_bypass','USAGE') was false and migration data steps would not see clinic rows).\
+&#x20;  Add a test.\
+\
+4\. Tests (tests/cli/db-snapshot.test.ts): export → import into a fresh database → identical row counts; refusal on\
+&#x20;  production, on a migration mismatch, on a non-empty target without --reset; sealed fields cleared when keys differ.\
+\
+5\. Docs: docs/operations/render-vercel-dev.md — a "Load data" step with the two commands; say the snapshot file may\
+&#x20;  hold real people's data and must never be committed unless the owner confirms it is fictional
+```
+
+- **Approval / lane:** Lane 3 H2/H3/H5/H6. Owner answered "go", then "You have full permission".
+- **Done:** branch `068-db-snapshot` merged --no-ff as **`61f0e9e0`**. Owner-only tar.gz snapshots of all Prisma tables, optional document objects, exact scalar values, bounded parent-first imports without Redis, active triggers, CHECK-dependent/self links, unchanged legacy tickets/counters, sealed-field recovery and row-count/RLS verification. Immutable audit TRUNCATE protection refuses reset before writes; use a fresh target.
+- **Commits:** spec `f3d9304c`; generated OpenAPI correction `4a446be0`; managed-PG16 inheritance `36711a9f`; snapshot implementation `ea6221ae`; green-gate report `ec86c5f9`. No migration, lockfile or runtime dependency change.
+- **Gate:** final server source/test typecheck and lint PASS; **79 Jest files / 1,045 passed, 0 failed, 0 skipped**. CLI 15/145; roles 1/29; secret-box 1/10; RLS 8/61; tenant export/deletion 2/32; audit 1/4; architecture 51/764. Separate PG16 psql repair proved inherit_option false -> true; PG15 TypeScript and psql role bootstraps passed. Only task-owned isolated databases at 5434/5435, Redis index 7 and owned uploads were used. [Commands and per-file results](../../specs/068-db-snapshot/quickstart.md).
+- **Review:** independent planner fixed/rechecked CHECK links, merged leads, legacy tickets, manifest size and export consistency; final review confirmed the report matches code and all 83 successful recorded commands, and cleared the merge. Lint exits 0 with warnings; no check or rule was weakened.
+- **Gate corrections:** existing feature 067 OpenAPI documentation lacked two confirmation booleans (six generated lines, separate commit, no route/validator change); Windows sh was supplied through Git PATH for the unchanged backup-job test. Both guards reran green.
+- **Not verified / handoff:** no browser check (standalone CLI) or actual Render, production or real-person copy. Files restore to the importing machine's UPLOAD_DIR; Render disk is ephemeral. Sensitive archives must never be committed unless the owner confirms all contents are fictional. Runbook includes both commands, sealed-key resets and cache restart. No remaining implementation task.
+
 ### [x] 2026-11-23 — Visual refresh, deep teal (068)
 - **Reverted 2026-11-23** at the owner's request ("i want to resotor the old color dicard the new color chenges"): the merge `4ea1477f` was reverted, so the colours, kit components, side menu and sign-in screens are back to how they were before 068 (code identical to `83f9a8f3`).
 

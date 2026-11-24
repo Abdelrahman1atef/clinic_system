@@ -8,5 +8,5 @@
 - [X] T006 Add server/package.json scripts and .gitignore; run snapshot and role tests green.
 - [X] T007 Complete corruption, cyclic links, exact types, files, mismatched keys and refusals coverage.
 - [X] T008 Run applicable server gate; record commands/results in specs/068-db-snapshot/quickstart.md.
-- [ ] T009 Update Render runbook, specs/README.md, CLAUDE.md, phases.md and Claude queue completion record.
-- [ ] T010 Planner review code/report; update branch from origin/master, merge --no-ff and push branch/master.
+- [X] T009 Update Render runbook, specs/README.md, CLAUDE.md, phases.md and Claude queue completion record.
+- [X] T010 Planner review code/report; update branch from origin/master, merge --no-ff and push branch/master.

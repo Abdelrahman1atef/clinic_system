@@ -337,5 +337,5 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 17 — Development database snapshot (068, MVP v1.67)
 
-- [ ] **17.1** Exact owner export/import of all development tables, optional document files, safe refusal/reset and sealed-field handling.
-- [ ] **17.2** Managed PostgreSQL16 inherited bypass membership, row-count/RLS verification and Render load-data runbook.
+- [X] **17.1** Exact owner export/import of all development tables, optional document files, safe refusal/reset and sealed-field handling (merged `61f0e9e0`).
+- [X] **17.2** Managed PostgreSQL16 inherited bypass membership, row-count/RLS verification and Render load-data runbook (79 files / 1,045 tests passed).
