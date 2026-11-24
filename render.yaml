@@ -39,8 +39,8 @@ services:
     # Deploy by hand (Manual Deploy) - every push to master would otherwise spend free build minutes.
     autoDeployTrigger: "off"
     envVars:
-      # Owner 2026-11-24: development mode for now - no master-key file (the development key is used), no second factor
-      # for Owners/Admins, the database role check only warns. One-click sign-in stays OFF (DEV_QUICK_LOGIN is not set):
+      # Owner 2026-11-24: development mode for now - the master-key file already set on Render stays in use, no second factor
+      # for Owners/Admins, the database role check only warns. One-click sign-in is ON for every address (owner 2026-11-24):
       # this address is on the internet. Back to NODE_ENV=production + APP_ENV=staging before anyone else uses it.
       - key: NODE_ENV
         value: development
@@ -49,6 +49,11 @@ services:
       - key: MFA_ENFORCE_PRIVILEGED
         value: "false"
       # Two proxies sit in front of the API (Vercel's rewrite, then Render's balancer), so Express trusts two hops.
+      - key: DEV_QUICK_LOGIN
+        value: "true"
+      # Owner choice 2026-11-24: quick sign-in open to every address on this dev stage (anyone can sign in as anyone).
+      - key: DEV_QUICK_LOGIN_ANY_ADDRESS
+        value: "true"
       - key: TRUST_PROXY
         value: "2"
       - key: EDGE_MODE

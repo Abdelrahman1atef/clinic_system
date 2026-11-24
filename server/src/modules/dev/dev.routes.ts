@@ -14,7 +14,8 @@ const runtimeConfig = (): DevRouteConfig => ({ NODE_ENV: process.env.NODE_ENV, D
 /** The dev server listens on every interface; a password-less sign-in must still never answer another machine on the LAN. */
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 export const loopbackOnly = (req: Request, res: Response, next: NextFunction) => {
-  if (LOOPBACK.has(req.socket.remoteAddress ?? '')) return next();
+  // Owner request 2026-11-24: the hosted dev stage (Render) opts in to every address with DEV_QUICK_LOGIN_ANY_ADDRESS.
+  if (env.DEV_QUICK_LOGIN_ANY_ADDRESS || LOOPBACK.has(req.socket.remoteAddress ?? '')) return next();
   return errorResponse(res, 404, 'errors.route_not_found');
 };
 

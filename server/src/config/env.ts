@@ -180,6 +180,8 @@ export const env = {
    * `development` — never under test or production, whatever this says (see modules/dev/dev.constants.ts).
    */
   DEV_QUICK_LOGIN: flag('DEV_QUICK_LOGIN', false),
+  /** Owner request 2026-11-24 (hosted dev stage on Render): quick sign-in from any address, not only this machine. Development only. */
+  DEV_QUICK_LOGIN_ANY_ADDRESS: flag('DEV_QUICK_LOGIN_ANY_ADDRESS', false),
   /** Feature 055, development only: a header control that moves the API clock (modules/dev). Needs NODE_ENV=development too. */
   DEV_TIME_TRAVEL: flag('DEV_TIME_TRAVEL', false),
   /** 023 (App. B): WhatsApp Business Cloud API — `meta` needs the token, phone number id, app secret and verify token. */
@@ -463,6 +465,7 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
   if (vars.APP_ENV === 'development' && vars.NODE_ENV !== 'production') return;
   if (vars.NODE_ENV === 'test') return;
   if (vars.DEV_QUICK_LOGIN) throw new Error('DEV_QUICK_LOGIN is refused outside development (APP_ENV is not development) — it signs anyone in with one click');
+  if (vars.DEV_QUICK_LOGIN_ANY_ADDRESS) throw new Error('DEV_QUICK_LOGIN_ANY_ADDRESS is refused outside development');
   if (vars.DEV_TIME_TRAVEL) throw new Error('DEV_TIME_TRAVEL is refused outside development — it moves the clock');
   if (vars.NODE_ENV === 'development') throw new Error('NODE_ENV=development with APP_ENV=' + vars.APP_ENV + ' is refused — stack traces would reach the browser; set NODE_ENV=production');
   if (!vars.MFA_ENFORCE_PRIVILEGED) throw new Error('MFA_ENFORCE_PRIVILEGED=false is refused outside development — Owners and Admins must use a second factor');
