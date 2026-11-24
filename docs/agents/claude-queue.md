@@ -21,7 +21,6 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 | 070 | Visit workflow refinements | **Partial — feature branch pushed** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, actual document incident, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Approved, waiting on the concurrent MVP amendment** | Spec Kit and tested UI kit pattern on feature branch | Canonical amendment, screen rollout and integration gates |
-
 | 072 | Shared waiting room and patient activity sounds | **Implemented on feature branch** | Targeted client and server suites pass | Full gates, 070 overlap, planner review and two-account browser walk |
 
 ## Open tasks (details)
