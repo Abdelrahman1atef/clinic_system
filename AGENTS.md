@@ -143,9 +143,8 @@ memory limits above still apply.
 
 Lane 1 runs the gate of the workspaces it touched and the test folders of the module; Lane 2 runs every row above that
 its diff touches, all server folders its feature reaches, and records the numbers in the feature's `quickstart.md` and
-its `docs/agents/claude-queue-done.md` entry (the status report was archived 2026-11-10). **Browser checks**: run the dev servers only on a machine where nobody else uses the ports
-(5000, 5173, 5174, 4321); the API must connect as `clinic_app` (as the database owner row-level security is off and
-hides bugs); otherwise write "not checked in a browser" in the report.
+its `docs/agents/claude-queue-done.md` entry (the status report was archived 2026-11-10). **Owner rule (2026-11-24):** Use automated checks to verify changes. Do not perform manual browser
+walkthroughs or request them from the owner.
 
 ## 4. How to do a task
 
@@ -246,7 +245,7 @@ daily duties are `registerLifecycleStep` steps, independent and idempotent.
   Every kit `Input` / `Select` / `Textarea` gets a `name` (its label is linked through it) or an `aria-label` from `t()`.
 - **Tokens only** — no hex/rgb, palette classes or arbitrary colours/radii/shadows; logical utilities (`ms-`, `pe-`);
   both themes readable. `cn()` does not merge conflicting classes — hide a kit button responsively through a wrapper.
-- **Layout** — test 390 px and 1366 px. A responsive grid always has a base column (`grid grid-cols-1 md:grid-cols-2`
+- **Layout** — use automated checks for 390 px and 1366 px when verifying layouts. A responsive grid always has a base column (`grid grid-cols-1 md:grid-cols-2`
   — `grid-cols-1` is `minmax(0,1fr)`, so content cannot stretch it past the screen); a filter row puts each select in
   a `FilterBarItem`; table cells that must not break (numbers, dates) get `whitespace-nowrap`; `max-w-[…]` on a chip
   also caps it at `100%`. Toasts sit bottom-end — do not put a primary action under them.
