@@ -339,3 +339,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 - [X] **17.1** Exact owner export/import of all development tables, optional document files, safe refusal/reset and sealed-field handling (merged `61f0e9e0`).
 - [X] **17.2** Managed PostgreSQL16 inherited bypass membership, row-count/RLS verification and Render load-data runbook (79 files / 1,045 tests passed).
+
+## Phase 18 — Client data cache (069, owner request 2026-11-24)
+
+- [X] **18.1** Five fetching methods, presets and `choosePolicy` (the helper that picks one), one memory store per tab keyed by clinic, person, branch and language.
+- [X] **18.2** The API client keeps catalogue and set-up reads by itself; writes make stale what they touched, in every tab; the patients list uses `useCachedQuery`.

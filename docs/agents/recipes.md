@@ -87,3 +87,24 @@ The component + its test in `packages/ui/test/`, tokens only (each new colour to
 Stories `docs/user-stories-and-workflows.md` + `.ar.md` (same ids, same steps, the real labels), the Help topic if the
 screen has one (`components/help/helpTopics.ts`, `public/locales/{en,ar}/help.json`), a one- or two-click way in from
 where users expect it (`docs/rules.md` §6a).
+
+## Caching a view's data (069)
+
+Pick the method with `choosePolicy` (`client/src/api/cache/policy.ts`) or name a preset:
+
+| Data | Preset | Method |
+|---|---|---|
+| Catalogues, pick lists (services, roles, drugs, templates) | `reference` | cache-first, 10 min |
+| Clinic set-up (branches, rooms, hours, providers, organisation switches) | `settings` | cache-first, 1 min |
+| One record you reopen (patient, visit, plan) | `record` | stale-while-revalidate, 30 s |
+| Lists and searches | `list` | stale-while-revalidate, 15 s |
+| Today's board, waiting room, notifications | `live` | network-first, last answer only when the service is down |
+| Money, decisions, balances | `money` | network-only, never kept |
+| Exports, downloads, previews | `oneOff` | network-only |
+
+- A view: `useCachedQuery(['patient', id], () => patientsApi.get(id), { policy: 'record', tags: ['patients'] })`
+  (`client/src/hooks/useCachedQuery.ts`); `tags` = the resources (first path segment) the answer is built from.
+- A read every screen repeats: add it to `CACHED_ROUTES` (`client/src/api/cache/routes.ts`) — catalogues and set-up only;
+  `src/test/api/cache/policy.test.ts` refuses patient, money, report, file and sign-in paths. A resource built from another
+  one goes in `ALSO_INVALIDATES`; a save that is not a data change goes in `BACKGROUND_WRITES`.
+- One call: `api.get(url, { cache: 'list' })`, or `cache: false` for never. Nothing is ever written to page storage.

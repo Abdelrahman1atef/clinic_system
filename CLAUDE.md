@@ -1142,3 +1142,14 @@ are restored after parents. Fresh migration catalogues are replaced; application
 audit TRUNCATE guard refuses reset; never disable it. Sealed fields require actual wrapped-key authentication or are
 cleared/disconnected/revoked. PG16+ owner/bypass grants explicitly repair INHERIT TRUE. Runbook: render-vercel-dev.md.
 Merged `61f0e9e0`; final planner review clear; server gate 79 files / 1,045 tests, typecheck/lint and PG15/16 role checks green.
+
+# 069 — Client data cache
+
+Owner request 2026-11-24; `specs/069-client-data-cache/`, Phase 18; client only, no MVP change. `client/src/api/cache/`:
+policy.ts (strategies network-only / network-first / cache-first / stale-while-revalidate / cache-only, presets reference /
+settings / record / list / live / money / oneOff, `choosePolicy(traits)`), store.ts (memory only, per tab; scope = token
+claims org:user:support, keys add branch + language; tags, volatile, LRU 300 / ~8 MB), strategies.ts, routes.ts
+(`CACHED_ROUTES` = catalogues and set-up only, write tags, background writes), changes.ts (write → invalidate + BroadcastChannel
+`clinic-data-cache`, tags only), http.ts (the clinic `api` instance's adapter, under the interceptors; raw text kept, each caller
+parses its own copy). `hooks/useCachedQuery.ts` (+ `prefetchQuery`); `api.get(url, { cache })` per call. Forgotten in
+`clearSession` and AuthContext sign-out / expiry / support end; `test/setup.ts` resets after each test. Recipe: docs/agents/recipes.md.
