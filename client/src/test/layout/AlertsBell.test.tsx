@@ -6,6 +6,7 @@ import AlertsBell from '../../layout/AlertsBell';
 import { alertsApi, type AlertItem } from '../../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../../api/notifications';
 import { POLL_INTERVAL_MS } from '../../components/appointments/todayGroups';
+import { playChime } from '../../components/appointments/callSound';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { makeApiError } from '../mocks/api';
@@ -21,6 +22,7 @@ vi.mock('../../api/notifications', async (importOriginal) => {
   return { ...actual, ...fns, notificationsApi: fns };
 });
 
+vi.mock('../../components/appointments/callSound', () => ({ noteInteraction: vi.fn(), playChime: vi.fn() }));
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const note = (over: Partial<NotificationItem> = {}): NotificationItem => ({
@@ -80,6 +82,7 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('shows one count — the alerts and the unread notifications — and asks for the 10 latest notifications', async () => {
@@ -89,6 +92,21 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     expect(notificationsApi.list).toHaveBeenCalledTimes(1);
     expect(notificationsApi.list).toHaveBeenCalledWith({ take: 10 });
     expect(alertsApi.list).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces a new unread staff message only once and opens its conversation', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const arrival = note({ id: 'chat-new', type: 'system', title: 'New staff message', action_url: '/staff-chat?conversation=c1' });
+    renderBell();
+    await screen.findByRole('button', { name: 'Alerts: 5' });
+    vi.mocked(notificationsApi.list).mockResolvedValue(pageOf([arrival, ...NOTES]));
+    await openPanel('Alerts: 5');
+    const action = await screen.findByRole('button', { name: 'Open conversation' });
+    expect(screen.getAllByText('New staff message')).toHaveLength(2);
+    expect(playChime).toHaveBeenCalledExactlyOnceWith({ quiet: true });
+    await userEvent.click(action);
+    expect(await screen.findByTestId('where')).toHaveTextContent('/staff-chat?conversation=c1');
+    expect(notificationsApi.markRead).toHaveBeenCalledWith('chat-new');
   });
 
   it('counts the notifications alone when there are no alerts, and nothing when everything is read', async () => {

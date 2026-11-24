@@ -111,20 +111,23 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
             <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
             <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.file')}</TableHeaderCell>
             <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.patient')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.visit_at')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.provider')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.visit')}</TableHeaderCell>
+            <TableHeaderCell>{t('coverage.fields.file_type')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.opened_by')}</TableHeaderCell>
+            {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
             <TableHeaderCell>{t('waiting.columns.arrived')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.waiting')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.status')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.payment')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.checked_in_by')}</TableHeaderCell>
-            {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
           </TableRow>
         </TableHead>
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFee ? 12 : 11} className="text-center text-text-secondary">
+              <TableCell colSpan={showFee ? 15 : 14} className="text-center text-text-secondary">
                 {t('waiting.empty')}
               </TableCell>
             </TableRow>
@@ -157,6 +160,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   const category = rowCategoryOf(appointment.type, card.visit_category);
   const showType = !category || typeShownBy(category) !== appointment.type;
   const timer = timerOf(card, now);
+  const visitAt = new Date(card.encounter?.start_time ?? appointment.start_time);
   const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
@@ -207,6 +211,9 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
           {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
         </div>
       </TableCell>
+      <TableCell className="whitespace-nowrap tabular-nums">
+        {visitAt.toLocaleString(dateLocale(i18n.language), { timeZone: card.timezone, dateStyle: 'medium', timeStyle: 'short' })}
+      </TableCell>
       <TableCell>
         <span className="whitespace-nowrap">{cardProviderName(card.provider, i18n.language)}</span>
         {card.room && <span className="block text-sm text-text-secondary">{card.room.name}</span>}
@@ -217,6 +224,15 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
           {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
         </div>
       </TableCell>
+      <TableCell className="whitespace-nowrap">
+        {card.coverage === undefined ? '—' : t(`coverage.file_type.${card.coverage?.file_type ?? 'cash'}`)}
+      </TableCell>
+      <TableCell className="whitespace-nowrap">{staffLabel(card.opened_by, i18n.language) ?? '—'}</TableCell>
+      {showFee && (
+        <TableCell className="whitespace-nowrap">
+          <FeeTakenBy payments={card.fee_payments ?? null} />
+        </TableCell>
+      )}
       <TableCell className="whitespace-nowrap tabular-nums">
         {arrivedAt ? (
           <>
@@ -260,11 +276,6 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
         </span>
       </TableCell>
       <TableCell className="whitespace-nowrap">{staffLabel(card.checked_in_by, i18n.language) ?? '—'}</TableCell>
-      {showFee && (
-        <TableCell className="whitespace-nowrap">
-          <FeeTakenBy payments={card.fee_payments ?? null} />
-        </TableCell>
-      )}
     </TableRow>
   );
 }

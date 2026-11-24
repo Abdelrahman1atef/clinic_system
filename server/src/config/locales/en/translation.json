@@ -97,6 +97,7 @@
     "appointment_patient_mismatch": "The patient does not match the appointment",
     "encounter_exists": "An active encounter already exists for this appointment",
     "encounter_not_editable": "Only an in-progress encounter can be edited",
+    "duplicate_tooth_service": "This service is already recorded for this tooth in this visit.",
     "encounter_empty": "Record at least a complaint, note, diagnosis or procedure before closing the visit",
     "diagnosis_link_invalid": "Choose a diagnosis of this patient from this visit or an earlier one that was not cancelled",
     "procedure_diagnosis_required": "This clinic links every service to a diagnosis — choose the diagnosis it treats",

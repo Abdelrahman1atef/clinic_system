@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { History, ImagePlus } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
-import { VisitSummaryLine } from './VisitSummaryLine';
+import * as coverageApi from '../../api/coverage';
+import { personNames } from '../../utils/names';
 import { usePermissions } from '../../hooks/usePermissions';
 import { hubPath } from '../patients/hub/hubTabs';
 import { DocumentUploadDialog } from '../documents/DocumentUploadDialog';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { ACCEPT } from '../documents/documents';
-import { Badge, Button, Card, EmptyState, FileTrigger, Skeleton, type BadgeVariant } from '../ui';
+import { Badge, Button, Card, EmptyState, FileTrigger, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { EditedMark } from './EditedMark';
 import { DocumentsMenu } from '../visit-documents/DocumentsMenu';
@@ -37,6 +38,7 @@ export interface LiveVisit {
 export interface PatientVisitHistoryProps {
   patientId: string;
   currentId: string;
+  active?: boolean;
   /**
    * Clinic tester note 2026-11-05: the visit's own row showed no complaint and 0 findings and services while the step bar showed 1 and 2 - the list is fetched
    * when the patient changes only. The page passes the visit's saved values (already in its state: no extra request, none per keystroke) and the row uses them.
@@ -55,10 +57,11 @@ export interface PatientVisitHistoryProps {
  * "No earlier visits"); `onCount` reports every row the reader may see. A Documents Upload holder files a photo or an X-ray to
  * any visit that is not cancelled from its row (§16), without leaving the visit on screen.
  */
-export function PatientVisitHistory({ patientId, currentId, live, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
+export function PatientVisitHistory({ patientId, currentId, active = false, live, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { bump } = useDocumentsRefresh();
+  const [coverageResult, setCoverage] = useState<{ patientId: string; records: coverageApi.Coverage[] }>();
   const [rows, setRows] = useState<encountersApi.EncounterListItem[] | null>(null);
   const [total, setTotal] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -68,6 +71,17 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
   const [documentTarget, setDocumentTarget] = useState<VisitDocumentTarget | null>(null);
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const canUpload = can('documents', 'upload');
+
+  const readCoverage = active && can('patients', 'read');
+  useEffect(() => {
+    if (!readCoverage) return;
+    let current = true;
+    void coverageApi.history(patientId).then(
+      (records) => { if (current) setCoverage({ patientId, records }); },
+      () => undefined,
+    );
+    return () => { current = false; };
+  }, [patientId, readCoverage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +125,7 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
     live && row.id === currentId
       ? { ...row, chief_complaint: live.chief_complaint, status: live.status, counts: { diagnoses: live.diagnoses, procedures: live.procedures } }
       : row;
+  const coverage = readCoverage && coverageResult?.patientId === patientId ? coverageResult.records : undefined;
   const items = rows ? currentFirst(rows, currentId).map(withLive) : null;
 
   return (
@@ -131,42 +146,64 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
         <EmptyState icon={<History />} title={t('encounter.history.none')} className="py-ds-3" />
       ) : (
         <>
-          <ul className="divide-y divide-border">
-            {items!.map((item) => (
-              // The row's link and its upload button sit side by side — never one control inside the other.
-              <li key={item.id} className="flex items-center gap-ds-2" data-current={item.id === currentId ? 'true' : undefined}>
-                <Link to={`/encounters/${item.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2 text-md text-text hover:bg-surface-subtle">
-                  <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
-                  {item.id === currentId && <Badge variant="info">{t('encounter.history.this_visit')}</Badge>}
-                  <span className="font-medium">{`${item.provider.first_name} ${item.provider.last_name}`}</span>
-                  <span className="min-w-0 flex-1 truncate text-text-secondary">{item.chief_complaint?.trim() ? item.chief_complaint : t('encounter.history.no_complaint')}</span>
-                  <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
-                  <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
-                  <EditedMark at={item.reopened_at} by={item.reopened_by_user ? `${item.reopened_by_user.first_name} ${item.reopened_by_user.last_name}` : null} reason={(item as { reopen_reason?: string | null }).reopen_reason} />
-                  {/* this visit's own summary is the page itself (and its saved values change under it), so the line is for the other visits */}
-                  {item.id !== currentId && <VisitSummaryLine summary={item.summary} className="basis-full text-sm" />}
-                </Link>
-                <DocumentsMenu
-                  iconOnly
-                  variant="ghost"
-                  ariaLabel={t('visitDocuments.menu.for_visit', { number: item.encounter_number })}
-                  onChoose={(kind) => setDocumentTarget({ kind, encounterId: item.id, patientId, providerId: item.provider.id })}
-                />
-                {canUpload && item.status !== 'cancelled' && (
-                  <FileTrigger
-                    name={`visit-upload-${item.id}`}
-                    variant="ghost"
-                    accept={ACCEPT}
-                    multiple
-                    aria-label={t('encounter.history.add_file', { number: item.encounter_number })}
-                    onFiles={(files) => setUpload({ encounterId: item.id, files })}
-                  >
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                  </FileTrigger>
-                )}
-              </li>
-            ))}
-          </ul>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>{t('encounters.date')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounters.provider')}</TableHeaderCell>
+                <TableHeaderCell>{t('coverage.fields.file_type')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.chief_complaint')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.history.diagnoses_label')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.history.notes_label')}</TableHeaderCell>
+                <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {items!.map((item) => {
+                const day = item.encounter_date.slice(0, 10);
+                const file = coverage?.find((record) => record.valid_from <= day && (!record.valid_to || day < record.valid_to));
+                const summary = item.summary;
+                return (
+                  <TableRow key={item.id} data-current={item.id === currentId ? 'true' : undefined}>
+                    <TableCell className="whitespace-nowrap">
+                      <Link to={`/encounters/${item.id}`} className="font-semibold text-primary hover:underline">{dateFmt(item.encounter_date)}</Link>
+                      {item.id === currentId && <Badge variant="info" className="ms-ds-1">{t('encounter.history.this_visit')}</Badge>}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{personNames(item.provider, i18n.language).primary}</TableCell>
+                    <TableCell>{file ? t(`coverage.file_type.${file.file_type}`) : coverage?.length === 0 ? t('coverage.file_type.cash') : '—'}</TableCell>
+                    <TableCell><span dir="auto">{item.chief_complaint?.trim() || t('encounter.history.no_complaint')}</span></TableCell>
+                    <TableCell><span dir="auto">{summary?.diagnoses.join(t('encounter.history.list_separator')) || '—'}</span></TableCell>
+                    <TableCell><span dir="auto">{summary?.excerpt || '—'}</span></TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-ds-2">
+                        <Badge variant={STATUS_VARIANT[item.status]}>{t(`encounters.statuses.${item.status}`)}</Badge>
+                        <span className="text-sm text-text-secondary">{t('encounter.history.counts', { findings: item.counts.diagnoses, services: item.counts.procedures })}</span>
+                        <EditedMark at={item.reopened_at} by={item.reopened_by_user ? personNames(item.reopened_by_user, i18n.language).primary : null} reason={item.reopen_reason} />
+                        <DocumentsMenu
+                          iconOnly
+                          variant="ghost"
+                          ariaLabel={t('visitDocuments.menu.for_visit', { number: item.encounter_number })}
+                          onChoose={(kind) => setDocumentTarget({ kind, encounterId: item.id, patientId, providerId: item.provider.id })}
+                        />
+                        {canUpload && item.status !== 'cancelled' && (
+                          <FileTrigger
+                            name={`visit-upload-${item.id}`}
+                            variant="ghost"
+                            accept={ACCEPT}
+                            multiple
+                            aria-label={t('encounter.history.add_file', { number: item.encounter_number })}
+                            onFiles={(files) => setUpload({ encounterId: item.id, files })}
+                          >
+                            <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                          </FileTrigger>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
           {rows!.length < total && (
             <Button variant="ghost" size="sm" className="mt-ds-2" isLoading={loadingMore} onClick={() => void loadMore()}>
               {t('encounter.history.show_more', { count: total - rows!.length })}

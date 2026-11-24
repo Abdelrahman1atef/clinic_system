@@ -1097,6 +1097,8 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
   encounter_id: r.encounter_id,
   treatment_plan_id: r.treatment_plan_id,
   // 037 (MVP v1.33 §12 rule 28): a check-in invoice's appointment — the consultation paid at reception.
+  visit_date: r.encounter ? isoDate(r.encounter.encounter_date) : null,
+  issued_at: r.issued_at,
   appointment_id: r.appointment_id,
   appointment: r.appointment ? { id: r.appointment.id, start_time: r.appointment.start_time } : null,
   // §15 attribution (`shared/attribution.ts`): the visit's provider, else — a plan invoice — the plan's, else — a check-in invoice
@@ -1110,6 +1112,7 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
         : null,
   insurance_company: r.insurance_company,
   file_type: r.file_type,
+  paid_amount: moneyOf(r.paid_amount),
   total: moneyOf(r.total),
   patient_total: moneyOf(r.patient_total),
   insurer_total: moneyOf(r.insurer_total),
@@ -1192,7 +1195,6 @@ const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
   insurer_paid: moneyOf(r.insurer_paid),
   credit_patient: moneyOf(r.credit_patient),
   credit_insurer: moneyOf(r.credit_insurer),
-  paid_amount: moneyOf(r.paid_amount),
   balance: moneyOf(r.balance),
   issued_at: r.issued_at,
   cancelled_at: r.cancelled_at,
@@ -1284,7 +1286,20 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
   const [rows, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
-  return { items: rows.map(summaryOf), total, skip, take };
+  const items = rows.map((row) => {
+    const collection = scope === 'all' ? row.payments?.[0] : undefined;
+    return {
+      ...summaryOf(row),
+      timezone: row.organization.timezone,
+      latest_collection: collection ? {
+        id: collection.id,
+        number: collection.payment_number,
+        recorded_at: collection.created_at,
+        collector: personRef(collection.receiver),
+      } : null,
+    };
+  });
+  return { items, total, skip, take };
 };
 
 // ---- editing a draft -----------------------------------------------------------------------------------------------

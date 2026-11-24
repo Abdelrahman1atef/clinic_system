@@ -10,12 +10,14 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney } from '../utils/money';
-import { localToday } from '../utils/date';
+import { dateLocale, localToday } from '../utils/date';
 import PatientPicker from '../components/patients/PatientPicker';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from '../components/billing/status';
 import { VisitsToInvoicePanel } from '../components/billing/VisitsToInvoicePanel';
 import { BillsToCollectPanel } from '../components/billing/BillsToCollectPanel';
 import { useBillAlerts } from '../components/billing/BillAlerts';
+import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
+import { ReportMenu } from '../components/reports/ReportMenu';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
@@ -37,6 +39,7 @@ export default function Invoices() {
   const { user } = useAuth();
   const { can, canFully } = usePermissions();
   const currency = user?.organization?.currency ?? 'SAR';
+  const locale = dateLocale(i18n.language);
   const [items, setItems] = useState<invoicesApi.InvoiceSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -236,16 +239,20 @@ export default function Invoices() {
         </div>
       )}
 
+      {!loading && !error && <p className="mb-ds-2 text-sm text-text-secondary">{t('invoice.list_count', { total: total.toLocaleString(locale) })}</p>}
       <TableCard>
-        {/* Final walk 2026-10-23: nine columns — tighter cell padding so the actions stay in view at laptop widths. */}
         <Table className="[&_td]:px-ds-3 [&_th]:px-ds-3">
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
-              <TableHeaderCell>{t('invoice.date')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.visit_date')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.issued_on')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.latest_collection')}</TableHeaderCell>
+              <TableHeaderCell>{t('payment.received_by')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.patient')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.provider')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.total')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.amount_paid')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.patient_balance')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.insurer_balance')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.status_label')}</TableHeaderCell>
@@ -255,19 +262,27 @@ export default function Invoices() {
           <TableBody>
             {loading && items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9}><Skeleton /></TableCell>
+                <TableCell colSpan={13}><Skeleton /></TableCell>
               </TableRow>
             ) : items.length === 0 ? (
-              <TableEmpty message={t('invoice.empty')} colSpan={9} icon={<Inbox />} />
+              <TableEmpty message={t('invoice.empty')} colSpan={13} icon={<Inbox />} />
             ) : (
               items.map((invoice) => (
                 <TableRow key={invoice.id}>
                   {/* Final walk 2026-10-23: number, date and names never break mid-token — the table scrolls sideways instead. */}
                   <TableCell className="whitespace-nowrap"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
-                  <TableCell className="whitespace-nowrap"><span dir="ltr">{invoice.invoice_date}</span></TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.visit_date
+                    ? new Date(invoice.visit_date).toLocaleDateString(locale, { timeZone: 'UTC', dateStyle: 'medium' })
+                    : invoice.appointment ? new Date(invoice.appointment.start_time).toLocaleDateString(locale, { timeZone: invoice.timezone, dateStyle: 'medium' }) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.issued_at ? new Date(invoice.issued_at).toLocaleDateString(locale, { timeZone: invoice.timezone, dateStyle: 'medium' }) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.latest_collection
+                    ? new Date(invoice.latest_collection.recorded_at).toLocaleString(locale, { timeZone: invoice.timezone, dateStyle: 'medium', timeStyle: 'short' })
+                    : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.latest_collection ? personName(invoice.latest_collection.collector, i18n.language) : '—'}</TableCell>
                   <TableCell className="whitespace-nowrap">{personName(invoice.patient, i18n.language)}</TableCell>
                   <TableCell className="whitespace-nowrap">{invoice.provider ? personName(invoice.provider, i18n.language) : '—'}</TableCell>
                   <TableCell>{formatMoney(invoice.total, currency, i18n.language)}</TableCell>
+                  <TableCell>{invoice.paid_amount == null ? '—' : formatMoney(invoice.paid_amount, currency, i18n.language)}</TableCell>
                   <TableCell>{formatMoney(invoice.patient_balance, currency, i18n.language)}</TableCell>
                   <TableCell>{formatMoney(invoice.insurer_balance, currency, i18n.language)}</TableCell>
                   <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
@@ -282,6 +297,20 @@ export default function Invoices() {
                           <Banknote className="h-4 w-4" aria-hidden="true" />
                           {invoice.status === 'draft' ? t('payment.take') : t('payment.record')}
                         </Button>
+                      )}
+                      {can('payments', 'read') && invoice.latest_collection?.id && (
+                        <ReportMenu
+                          label={t('invoice.print_latest_ticket')}
+                          kind="ticket"
+                          patientId={invoice.patient.id}
+                          subjectId={invoice.latest_collection.id}
+                          encounterId={invoice.encounter_id}
+                          fileName={`${invoice.latest_collection.number}-ticket.pdf`}
+                          buildPdfBlob={() => buildPaymentTicketBlob({
+                            paymentId: invoice.latest_collection?.id ?? '', copy: true, organization: user?.organization,
+                            rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
+                          })}
+                        />
                       )}
                       <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
                         {t('invoice.open')}

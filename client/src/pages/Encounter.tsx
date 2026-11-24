@@ -42,6 +42,7 @@ import { backLink } from '../components/patients/backLink';
 import { INVOICE_STATUS_VARIANT, invoicePath, warningKey } from '../components/billing/status';
 import { noChargeLabel, visitBillingState } from '../components/billing/visitBilling';
 import { NoChargeDialog } from '../components/billing/NoChargeDialog';
+import { VisitStatementOverview } from '../components/billing/VisitStatementOverview';
 import { VisitStatementButton } from '../components/billing/VisitStatementButton';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
@@ -327,6 +328,22 @@ export default function Encounter() {
   }, [patientId, liveVisit, followUpWanted, canReadAppointments]);
 
   const canReadInvoices = can('invoices', 'read');
+  const [billingVersion, setBillingVersion] = useState(0);
+  const [outstandingPatient, setOutstandingPatient] = useState<string | null>(null);
+  useEffect(() => {
+    if (!patientId || !canReadInvoices) return;
+    let current = true;
+    const loadOutstanding = async () => {
+      try {
+        const result = await invoicesApi.outstandingFor(patientId);
+        if (current) setOutstandingPatient(result?.total > 0 ? patientId : null);
+      } catch {
+        if (current) setOutstandingPatient(null);
+      }
+    };
+    void loadOutstanding();
+    return () => { current = false; };
+  }, [patientId, canReadInvoices, billingVersion]);
   const visitCompleted = encounter?.status === 'completed';
   useEffect(() => {
     if (!id || !visitCompleted || !canReadInvoices) {
@@ -366,7 +383,6 @@ export default function Encounter() {
   // 052 (MVP v1.50 §12 rules 35, 38): the visit's services with the invoices that bill them — *Send insurance bill* only with a
   // coverage in force, the sent bill's chips, *Send again* and *Collected by* — read again after a send and whenever services change.
   const [billingInfo, setBillingInfo] = useState<invoicesApi.VisitBilling | null>(null);
-  const [billingVersion, setBillingVersion] = useState(0);
   const [sendingBill, setSendingBill] = useState<invoicesApi.BillAs | null>(null);
   const procedureKey = encounter?.procedures.map((p) => `${p.id}:${p.status}:${p.total_price}`).join(',') ?? '';
   const visitCancelled = encounter?.status === 'cancelled';
@@ -1106,6 +1122,9 @@ export default function Encounter() {
       />
 
 
+      {canReadInvoices && patientId && outstandingPatient === patientId && (
+        <Alert variant="warning" className="mb-ds-3">{t('billing.patient_unpaid_invoices')}</Alert>
+      )}
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
       {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
 
@@ -1114,7 +1133,16 @@ export default function Encounter() {
       <div className="space-y-ds-5">
           {showHistory && (
             <section {...sectionProps('history')}>
+              {activePanel === 'history' && (
+                <VisitStatementOverview
+                  key={encounter.patient.id}
+                  patient={encounter.patient}
+                  encounterId={encounter.id}
+                  cancelled={encounter.status === 'cancelled'}
+                />
+              )}
               <PatientVisitHistory
+                active={activePanel === 'history'}
                 patientId={encounter.patient.id}
                 currentId={encounter.id}
                 live={{
@@ -1133,22 +1161,13 @@ export default function Encounter() {
               symptoms, the clinical and examination notes (one *Save notes* for the complaint and both notes), then the diagnoses
               with the chart's suggestions. Assistants record signs and symptoms only (§9 rule 14). */}
           <section {...sectionProps('diagnosis')}>
-            {/* Owner's request 2026-11-23: the chief complaint beside the intake first, then signs and symptoms beside the diagnoses
-                (two wide columns for the full catalogue lists), then the notes; stacked in this order on a narrow screen. */}
-            <div data-layout="complaint-row" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-2">
+            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
               <div className="min-w-0">
-              <Card title={t('encounter.chief_complaint')}>
-                {/* 040 (MVP v1.36 §3): each long field offers its kind of ready sentences. */}
-                <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
-              </Card>
+                <Card title={t('encounter.chief_complaint')}>
+                  <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
+                </Card>
               </div>
-              <div className="min-w-0">
-                {/* 020 (MVP v1.15 §9 rule 17): the intake taken before the visit - it ticks no step and raises no warning. */}
-                <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
-              </div>
-            </div>
 
-            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-2">
               {/* 017: symptoms and signs — catalogue search, teeth. */}
               <div className="min-w-0">
               <EncounterFindingsCard
@@ -1180,6 +1199,9 @@ export default function Encounter() {
               />
               </div>
             </div>
+
+            {/* The intake remains in Diagnosis, below the three fields the clinician records first. */}
+            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
 
             {/* The clinical and examination notes, side by side when space permits, with the one *Save notes* (it saves the
                 complaint above too). */}

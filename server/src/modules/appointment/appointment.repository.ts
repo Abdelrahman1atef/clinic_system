@@ -389,7 +389,7 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
       room: { select: { id: true, name: true } },
       encounters: {
         where: { status: { not: 'cancelled' } },
-        select: { id: true, status: true, start_time: true, follow_up_needed: true, follow_up_date: true },
+        select: { id: true, status: true, start_time: true, created_by: true, follow_up_needed: true, follow_up_date: true },
         orderBy: { created_at: 'desc' },
         take: 1,
       },

@@ -82,7 +82,7 @@ const alertFlags = (patient: repo.BoardRow['patient']) => ({
 /** 041 (MVP v1.40 §8 rule 25): a staff member as the board names them — the interface-language name and the employee number. */
 type StaffRef = PersonRef & { employee_number: string | null };
 
-const toCard = (row: repo.BoardRow, extra: Record<string, unknown>, staff: Map<string, StaffRef>) => {
+const toCard = (row: repo.BoardRow, extra: Record<string, unknown>, staff: Map<string, StaffRef>, timezone: string) => {
   const visit = row.encounters[0];
   return {
     appointment: {
@@ -100,6 +100,8 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>, staff: Map<s
       // 046 (MVP v1.44 §8 rule 28): the day it was booked for, when it was checked in on another day.
       early_from_date: row.early_from_date,
     },
+    timezone,
+    opened_by: visit ? (staff.get(visit.created_by) ?? null) : null,
     // 041 (rule 25): who made the arrival.
     checked_in_by: row.checked_in_by ? (staff.get(row.checked_in_by) ?? null) : null,
     patient: {
@@ -152,7 +154,7 @@ const boardSelection = async (q: TodayQuery, actor: Actor, scope: Scope) => {
   if (!branch || !worksIn(branch_id)) throw notFound('errors.branch_not_found');
   const date = q.date ?? nowInZone(branch.organization.timezone).date;
   const own = scope === 'own';
-  return { branch_id, date, day: parseDate(date), own, provider_id: own ? actor.id : q.provider_id, call_mode: branch.call_mode };
+  return { branch_id, date, day: parseDate(date), own, provider_id: own ? actor.id : q.provider_id, call_mode: branch.call_mode, timezone: branch.organization.timezone };
 };
 
 const refsOf = (rows: repo.BoardRow[], date: string): TodayAppointmentRef[] =>
@@ -160,7 +162,7 @@ const refsOf = (rows: repo.BoardRow[], date: string): TodayAppointmentRef[] =>
 
 /** `GET /appointments/today` (MVP v1.16 §8 rule 18). */
 export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
-  const { branch_id, date, day, own, provider_id, call_mode } = await boardSelection(q, actor, scope);
+  const { branch_id, date, day, own, provider_id, call_mode, timezone } = await boardSelection(q, actor, scope);
 
   const [rows, holiday, listed] = await Promise.all([
     repo.findForBoard(branch_id, actor.organization_id, day, provider_id),
@@ -169,8 +171,8 @@ export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
   ]);
 
   const extraOf = await loadFields(refsOf(rows, date), actor);
-  const checkedInIds = [...new Set(rows.map((r) => r.checked_in_by).filter((id): id is string => !!id))];
-  const staff = new Map((await repo.findStaffNames(checkedInIds, actor.organization_id)).map((u): [string, StaffRef] => [u.id, { ...personRef(u), employee_number: u.employee_number }]));
+  const staffIds = [...new Set(rows.flatMap((r) => [r.checked_in_by, r.encounters[0]?.created_by]).filter((id): id is string => !!id))];
+  const staff = new Map((await repo.findStaffNames(staffIds, actor.organization_id)).map((u): [string, StaffRef] => [u.id, { ...personRef(u), employee_number: u.employee_number }]));
 
   // The filter lists the branch's providers and anyone else with a card that day (e.g. a provider who since left).
   const providers = new Map<string, PersonRef>(listed.map((p) => [p.id, personRef(p)]));
@@ -183,7 +185,7 @@ export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
     // 041 (rule 26): how calls reach this branch's waiting room — the board chimes in `sound` and `display`.
     call_mode,
     providers: [...providers.values()],
-    cards: rows.map((row) => toCard(row, extraOf(row.id), staff)),
+    cards: rows.map((row) => toCard(row, extraOf(row.id), staff, timezone)),
   };
 };
 

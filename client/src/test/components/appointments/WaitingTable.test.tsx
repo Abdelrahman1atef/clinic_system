@@ -35,9 +35,9 @@ describe('<WaitingTable>', () => {
 
   it('orders the arrivals by ticket (none last) and shows every column', () => {
     renderTable(four());
-    for (const header of ['Ticket', 'Actions', 'File no.', 'Patient', 'Doctor / room', 'Visit', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']) {
-      expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
-    }
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers.slice(0, 8)).toEqual(['Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type']);
+    expect(headers.slice(8)).toEqual(expect.arrayContaining(['Opened by', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']));
     expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '2', '3', '—']);
     const waiting = rows()[2];
     // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).

@@ -52,6 +52,20 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
     await prisma.branch.update({ where: { id: ctx.branchId }, data: { call_mode: 'table' } });
   });
 
+  it('names the employee who opened the visit separately from the person who checked in the patient', async () => {
+    const apt = await arrived();
+    const started = await post(ctx.doctor.token, 'encounters', { patient_id: apt.patient_id, appointment_id: apt.id });
+    expect(started.status).toBe(201);
+    const board = await today(ctx.receptionist.token);
+    expect(board.status).toBe(200);
+    const card = (board.body.data.cards as { appointment: { id: string } }[]).find((candidate) => candidate.appointment.id === apt.id);
+    expect(card).toMatchObject({
+      encounter: { id: started.body.data.id },
+      checked_in_by: { id: ctx.receptionist.id },
+      opened_by: { id: ctx.doctor.id },
+      timezone: expect.any(String),
+    });
+  });
   it('Call marks a waiting patient — time, caller, count — and calling again counts; the patient stays Waiting; audited', async () => {
     const apt = await arrived();
     const first = await call(ctx.doctor.token, apt.id);

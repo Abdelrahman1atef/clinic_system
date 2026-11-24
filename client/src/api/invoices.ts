@@ -33,6 +33,10 @@ export interface InvoiceSummary {
   id: string;
   invoice_number: string | null;
   invoice_date: string;
+  visit_date?: string | null;
+  issued_at?: string | null;
+  timezone?: string;
+  latest_collection?: { id: string; number: string; recorded_at: string; collector: InvoicePerson } | null;
   due_date: string | null;
   status: InvoiceStatus;
   patient: InvoicePatient;
@@ -44,6 +48,7 @@ export interface InvoiceSummary {
   provider: InvoicePerson | null;
   insurance_company: InvoiceCompany | null;
   file_type: FileTypeValue;
+  paid_amount?: string;
   total: string;
   patient_total: string;
   insurer_total: string;

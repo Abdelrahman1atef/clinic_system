@@ -1,5 +1,6 @@
 import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
+import { conflict } from '../../shared/errors';
 import { nextSequence } from '../../shared/sequence';
 import { beforeDay, type TimelinePage } from '../../shared/timeline-page';
 import { ENCOUNTER_NUMBER_PREFIX, ENCOUNTER_NUMBER_WIDTH } from './encounter.constants';
@@ -401,8 +402,31 @@ const PROCEDURE_INCLUDE = {
   additional_cost_request: { select: { id: true, status: true } },
 } as const;
 
+const lockVisitProcedures = async (tx: Prisma.TransactionClient, encounterId: string) => {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`visit-procedures:${encounterId}`}, 0))`;
+};
+
+const assertAvailableToothService = async (tx: Prisma.TransactionClient, row: {
+  id: string; encounter_id: string; service_id: string | null; tooth_number: number | null; status: $Enums.ProcedureStatus;
+}) => {
+  if (row.status !== 'completed' || row.service_id == null || row.tooth_number == null) return;
+  const duplicate = await tx.procedure.findFirst({
+    where: {
+      encounter_id: row.encounter_id, service_id: row.service_id, tooth_number: row.tooth_number,
+      status: 'completed', id: { not: row.id },
+    },
+    select: { id: true },
+  });
+  if (duplicate) throw conflict('errors.duplicate_tooth_service');
+};
+
 export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
-  prisma.procedure.create({ data, include: PROCEDURE_INCLUDE });
+  prisma.$transaction(async (tx) => {
+    await lockVisitProcedures(tx, data.encounter_id);
+    const created = await tx.procedure.create({ data, include: PROCEDURE_INCLUDE });
+    await assertAvailableToothService(tx, created);
+    return created;
+  });
 
 export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id } });
 
@@ -415,25 +439,29 @@ export const findProceduresByEncounter = (encounter_id: string) =>
     include: PROCEDURE_INCLUDE,
   });
 
-export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
-  prisma.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
-
-/** Audit CLN-04: a procedure update only at the version the writer read; `null` when someone changed it first. */
-export const updateProcedureIfCurrent = async (id: string, expected: Date, data: Prisma.ProcedureUncheckedUpdateInput) => {
-  const claimed = await prisma.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
-};
-
-/**
- * v1.63.8 (spec §12 rule 44): the same write inside one transaction that first runs `guard` (billing locks the procedure's invoices there and may refuse), so the check and the
- * write cannot be separated by an issue. `expected` is the optimistic-lock stamp (null = last write wins); a stale stamp answers null.
- */
-export const updateProcedureGuarded = (id: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput, guard: (tx: Prisma.TransactionClient) => Promise<void>) =>
+/** Keep billing's guard and the tooth/service uniqueness check in the same transaction as the write. */
+export const updateProcedureGuarded = (
+  id: string, encounterId: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput,
+  guard?: (tx: Prisma.TransactionClient) => Promise<void>,
+) =>
   prisma.$transaction(async (tx) => {
-    await guard(tx);
-    if (!expected) return tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
-    const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
-    return claimed.count === 1 ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+    await lockVisitProcedures(tx, encounterId);
+    const previous = await tx.procedure.findUniqueOrThrow({ where: { id } });
+    if (expected && previous.updated_at.getTime() !== expected.getTime()) return null;
+    await guard?.(tx);
+    let updated: Awaited<ReturnType<typeof findProcedureDetail>>;
+    if (expected) {
+      const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+      if (claimed.count === 0) return null;
+      updated = await tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE });
+    } else {
+      updated = await tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+    }
+    // Preserve editing of older records whose service/tooth combination predates this check.
+    if (updated.service_id !== previous.service_id || updated.tooth_number !== previous.tooth_number || updated.status !== previous.status) {
+      await assertAvailableToothService(tx, updated);
+    }
+    return updated;
   });
 
 /** v1.63.8: the cancel of a procedure written inside the caller's transaction (a whole-line return, spec §12 rule 44). */
