@@ -1,6 +1,8 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.66
+> **Document Version:** 1.67
+> (1.67 — 2026-11-24, feature 068, owner request and explicit "go": development/staging owner-only database snapshots;
+> §24 P24/P58 amendment below covers sealed fields, migration compatibility and managed PostgreSQL role inheritance.)
 > (1.66 — 2026-11-23, feature 067, owner request and decisions 2026-11-23: §8 rule 32 — a doctor's waiting room is a simple
 > list (Waiting / In chair / Done, one main button per row); rule 33 — a second check-in of a patient who is already checked in
 > today warns the desk and goes ahead only once confirmed.)
@@ -7059,6 +7061,34 @@ JSONB `{ all: boolean, plan_ids[], specialty_ids[], organization_ids[] }`, `role
   `config/`, the CLIs and start-up); `bypass-usage.test.ts` refuses any other static import, dynamic `import()` or `require`,
   and `bypass-transitive.test.ts` refuses a route to it through other files. The look-ups made before the clinic is known
   (sign-in, payment-gateway and WhatsApp routing) are bounded by that list and are not logged one by one.
+  *v1.67* (068, development/staging tooling): the owner-only `db-snapshot` CLI may export all Prisma tables (including
+  identities, platform records and password hashes, excluding the migration ledger) as a local tar.gz with manifest and
+  JSONL tables, and load it into a compatible empty migrated development/staging database. It refuses `APP_ENV=production`
+  before connecting; uses only `DATABASE_MIGRATION_URL`, requires inherited `clinic_rls_bypass` access and table ownership,
+  and never starts Redis, application services, audit queues or caches. PostgreSQL 16+ grants explicitly set `INHERIT TRUE`
+  for the migration owner and bypass role, including existing memberships; the application role never joins the group.
+  Export may omit audit/event tables or include document objects from local `UPLOAD_DIR`; it preserves database scalar
+  text (decimal/bigint/timestamp precision), JSON text and bytea (base64). Both databases' API/jobs must be stopped while
+  copying; this is a development seeder, not the production backup procedure (§3 O8).
+  Import checks migration and archive integrity before writes, inserts parents before children in bounded batches without
+  a long interactive transaction, and keeps all triggers enabled. Export uses a dedicated read-only repeatable-read
+  transaction, committed after staging; file objects still require stopped writers. Optional cyclic links are restored
+  after their parents; CHECK-dependent links are kept, with self-references inserted in parent-ready batches. Legacy
+  arrivals without tickets keep their NULL tickets and original sequence counters through temporary unused ticket values
+  followed immediately by updating only the ticket column (the check-in trigger stays enabled).
+  A fresh target may contain only migration-seeded catalogues (permissions, plans, body regions, specialties and their status history, feature flags,
+  platform settings and the initial platform e-invoice chain); these are replaced children-first. Any application data
+  requires `--reset`; reset uses owner
+  TRUNCATE of all snapshot tables, never the migration ledger,
+  and refuses before writes if an immutable-audit TRUNCATE guard blocks it (use a fresh database). No trigger is disabled.
+  P24 exception: sealed credentials are retained only when their wrapped keys authenticate with the target's actual master
+  key; otherwise factor secrets, recovery codes and enrolment markers are cleared and affected accounts are identified in
+  local CLI output. Channel credentials are disconnected, saved payment tokens emptied/inactivated, and signing units
+  cleared/revoked when their keys cannot be opened. Required JSON secret fields use JSON null. Never print secrets,
+  hashes, row contents or connection URLs. Counts must match the manifest and the RLS checks must pass; restart the API
+  to clear caches. An interrupted import is partial: use another empty database rather than retrying over it. Snapshots
+  may hold real people's data: never commit them unless the owner confirms all contents are fictional; the Render/Vercel
+  dev stack accepts fictional data only. No HTTP endpoint or §20 permission pair is added.
 - **P59** — Each clinic request and each per-organisation job step runs its queries with `app.organization_id` set for
   the transaction (`set_config(…, true)`), never for a session; an empty or missing setting gives no rows and refuses
   writes.

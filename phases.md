@@ -334,3 +334,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 - [x] **16.1** The doctor's waiting room as a simple list with one main button per row (§8 rule 32).
 - [x] **16.2** A second check-in of a patient already checked in today is confirmed first (§8 rule 33).
+
+## Phase 17 — Development database snapshot (068, MVP v1.67)
+
+- [ ] **17.1** Exact owner export/import of all development tables, optional document files, safe refusal/reset and sealed-field handling.
+- [ ] **17.2** Managed PostgreSQL16 inherited bypass membership, row-count/RLS verification and Render load-data runbook.

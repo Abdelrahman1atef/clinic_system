@@ -51,6 +51,18 @@ describe('secret-box', () => {
     expect(box.open(sealed, 'organization:1:whatsapp:credentials')).toBe('s3cret-token');
   });
 
+  it('snapshot compatibility authenticates the wrapped key, even if a different key reuses its id', () => {
+    const original = key();
+    useKeys({ k1: original }, 'k1');
+    const sealed = box.seal('fictional', 'snapshot');
+    expect(box.canUnwrap(sealed)).toBe(true);
+    useKeys({ k1: key() }, 'k1');
+    expect(box.canUnwrap(sealed)).toBe(false);
+    expect(box.canUnwrap(null)).toBe(false);
+    useKeys({ k1: original }, 'k1');
+    expect(box.canUnwrap(sealed)).toBe(true);
+  });
+
   it('seals the same text differently each time', () => {
     const a = box.seal('same', 'aad');
     const b = box.seal('same', 'aad');

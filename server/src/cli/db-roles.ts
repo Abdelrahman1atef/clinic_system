@@ -104,8 +104,9 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
   if (passwords.bypass) statements.push(`ALTER ROLE clinic_bypass PASSWORD ${literal(passwords.bypass)}`);
   statements.push(
     // D3 P1: who bypasses the tenant policies - the audited client and the migration owner (its data steps read every clinic's rows); never the application role.
-    `GRANT ${BYPASS_GROUP} TO clinic_bypass`,
-    `DO $$ BEGIN IF NOT pg_has_role(current_user, '${BYPASS_GROUP}', 'MEMBER') THEN EXECUTE format('GRANT ${BYPASS_GROUP} TO %I', current_user); END IF; END $$`,
+    // 068 (MVP v1.67 P58): PG16 CREATEROLE auto-grants ADMIN but INHERIT FALSE; MEMBER is not effective USAGE.
+    // Re-grant existing memberships too. Dynamic SQL keeps the PG16 syntax out of the PG15 parser.
+    `DO $$ BEGIN IF current_setting('server_version_num')::int >= 160000 THEN EXECUTE 'GRANT ${BYPASS_GROUP} TO clinic_bypass WITH INHERIT TRUE'; EXECUTE format('GRANT ${BYPASS_GROUP} TO %I WITH INHERIT TRUE', current_user); ELSE GRANT ${BYPASS_GROUP} TO clinic_bypass; EXECUTE format('GRANT ${BYPASS_GROUP} TO %I', current_user); END IF; END $$`,
     `REVOKE ${BYPASS_GROUP} FROM clinic_app`,
     'GRANT USAGE ON SCHEMA public TO clinic_app, clinic_bypass',
     'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO clinic_app, clinic_bypass',

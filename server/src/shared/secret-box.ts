@@ -138,6 +138,16 @@ export const assertKeysResolvable = (kids: Iterable<string>): void => {
 export const isSecretBox = (value: unknown): value is SecretBox =>
   typeof value === 'object' && value !== null && (value as SecretBox).v === 1 && typeof (value as SecretBox).ct === 'string';
 
+/** 068 (MVP v1.67 P24): authenticate the wrapped key on import; matching key ids alone do not prove matching keys. */
+export const canUnwrap = (value: unknown): boolean => {
+  if (!isSecretBox(value)) return false;
+  try {
+    return unwrapDataKey(value, loadKeys()).length === KEY_BYTES;
+  } catch {
+    return false;
+  }
+};
+
 /** Test hook: forget cached keys so a test can point the module at another key file. */
 export const resetKeyCache = (): void => {
   keyCache = null;

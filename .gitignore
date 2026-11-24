@@ -112,3 +112,6 @@ landing/public/theme-init.js
 
 # The owner's private business documents never go into the repository (owner, 2026-11-10).
 docs/Clinic Platform — Business Model.md
+
+# 068: whole development database snapshots can contain personal data and credentials.
+server/.snapshots/

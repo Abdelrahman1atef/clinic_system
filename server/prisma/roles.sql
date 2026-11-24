@@ -59,8 +59,16 @@ ALTER ROLE clinic_bypass NOSUPERUSER BYPASSRLS;
 \endif
 
 -- Who bypasses the tenant policies: the audited client and this (owner) connection; never the application role.
-GRANT clinic_rls_bypass TO clinic_bypass;
-DO $$ BEGIN IF NOT pg_has_role(current_user, 'clinic_rls_bypass', 'MEMBER') THEN EXECUTE format('GRANT clinic_rls_bypass TO %I', current_user); END IF; END $$;
+-- 068: PostgreSQL16 CREATEROLE grants ADMIN with INHERIT FALSE. Repair existing memberships as well as new ones.
+DO $$ BEGIN
+  IF current_setting('server_version_num')::int >= 160000 THEN
+    EXECUTE 'GRANT clinic_rls_bypass TO clinic_bypass WITH INHERIT TRUE';
+    EXECUTE format('GRANT clinic_rls_bypass TO %I WITH INHERIT TRUE', current_user);
+  ELSE
+    GRANT clinic_rls_bypass TO clinic_bypass;
+    EXECUTE format('GRANT clinic_rls_bypass TO %I', current_user);
+  END IF;
+END $$;
 REVOKE clinic_rls_bypass FROM clinic_app;
 
 -- Passwords come from psql variables (-v app_password="'secret'"); skipped when not given so a re-run keeps them.

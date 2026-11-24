@@ -140,13 +140,17 @@ const outgoing = (name: ModelName) =>
  * deletion starts. Emptying links needlessly is not harmless: some rows must keep one of two links (a tooth procedure's
  * visit procedure or import, an intake's appointment or visit — CHECK constraints), so that UPDATE would fail.
  */
-export const deletionOrder = (): ModelName[] => {
-  const remaining = new Set<string>(DELETE);
+export const deletionOrder = (
+  scope: readonly ModelName[] = DELETE,
+  protectedLinks: Readonly<Record<string, readonly string[]>> = {}
+): ModelName[] => {
+  const remaining = new Set<string>(scope);
   const order: string[] = [];
   // How many other remaining models still point at `candidate` (through any link, or required links only).
   const pointers = (candidate: string, requiredOnly: boolean) =>
     [...remaining].filter(
-      (other) => other !== candidate && outgoing(other).some((link) => link.target === candidate && (!requiredOnly || link.required))
+      (other) => other !== candidate && outgoing(other).some((link) => link.target === candidate &&
+        (!requiredOnly || link.required || link.columns.some((column) => protectedLinks[other]?.includes(column))))
     ).length;
   while (remaining.size > 0) {
     let ready = [...remaining].filter((candidate) => pointers(candidate, false) === 0).sort();

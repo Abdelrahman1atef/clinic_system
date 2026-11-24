@@ -58,3 +58,50 @@ and 6 below apply only when switching back to `NODE_ENV=production` + `APP_ENV=s
 7. **Check**: `https://clinic-api-clbo.onrender.com/health/ready`, then sign in on the clinic app with a demo account.
 
 Deploys are by hand (`autoDeployTrigger: off`) to save free build minutes; Vercel builds on every push to `master`.
+
+## Load data from the local development database (068)
+
+Use the same checkout/migration history on both databases. Stop API processes and jobs on both sides while copying.
+Run from `server/` with `APP_ENV=development` (or `staging`); production is refused. Set `DATABASE_MIGRATION_URL` in your
+local shell to the source database owner's URL first; run `npm run db:roles` if its `clinic_rls_bypass` grant does not
+have effective `USAGE` (PG16+ membership needs `WITH INHERIT TRUE`; see the
+[PostgreSQL GRANT documentation](https://www.postgresql.org/docs/16/sql-grant.html)). Do not put URLs or passwords in committed files.
+
+```sh
+npm run db:snapshot:export -- --out .snapshots/dev.tar.gz
+```
+
+Now change `DATABASE_MIGRATION_URL` in that shell to Render's **external owner URL**. The target must be a fresh database
+with the same latest migration, with roles/grants installed (step 4). A freshly migrated database's catalogue rows are
+replaced automatically; existing clinic, identity, operator or other application rows are refused. This command uses
+only the owner URL; it never connects to Redis, starts queues or sends messages.
+
+```sh
+npm run db:snapshot:import -- --file .snapshots/dev.tar.gz
+```
+
+The tar.gz contains `manifest.json` first (migration, counts, checksums), then one JSONL file per Prisma table. Scalars
+are database text, bytea is base64, and the migration ledger is excluded. Export flags: `--skip-audit` omits both audit
+tables, `--skip-events` omits site/lead events, `--files` includes document objects from local `UPLOAD_DIR`. Without
+`--out`, export chooses a timestamped file under `server/.snapshots/`. An existing output file is never overwritten.
+
+Import uses batches of at most 500 rows, keeps triggers enabled, verifies every table's count and runs the RLS checks
+for `clinic_app`. It ends with **restart the API to clear caches**. Do that before testing; a passing snapshot RLS check
+checks `clinic_app`'s grants/policies, and does not change the current dev API's owner connection described above.
+
+Set the target's `PLATFORM_MASTER_KEY_FILE` in the importing shell to the same key configuration the target API uses;
+leave it unset only when that API uses the development fallback key. Sealed fields are retained only if their wrapped
+keys authenticate with the actual target master key (a matching key id is insufficient). Otherwise the importer clears
+factor secrets/recovery codes/enrolment markers and lists the accounts needing factor setup; channel credentials are
+disconnected, saved payment tokens inactivated and signing units revoked. Password hashes are preserved and never printed.
+
+`--reset` is destructive and requires the owner. The current schema's immutable-audit **TRUNCATE guard blocks it**, so
+the command refuses before any write; use a fresh migrated target. It never disables triggers. A failed/interrupted
+import may leave partial data: use another fresh target. No restore is atomic across the network.
+
+With `--files`, objects are extracted into the importing machine's local `UPLOAD_DIR`, never uploaded to Render by the
+database connection. The target API needs those same objects in its own upload directory. Render's free disk is wiped
+on restart/deploy, so do not rely on it to keep files. Unsafe paths, links, changed checksums and conflicting files are
+refused. The archive is not encrypted: **it may hold real people's data, password hashes and sealed credentials. Never
+commit it unless the owner confirms that all contents are fictional.** `server/.snapshots/` is gitignored; files saved
+elsewhere need the same care. This Render/Vercel dev stack accepts fictional data only; this CLI is not a production backup.
