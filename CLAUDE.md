@@ -1132,3 +1132,12 @@ at specs/062-export-quality/spec.md (the feature in progress; it has no plan.md,
 # 066 — تسوية الفواتير بعد الدفع
 
 المرجع هو MVP v1.65 §12 القاعدة 49 وبنود المرحلة 15. راجع `specs/066-post-payment-settlement/` قبل العمل. تبدأ اختبارات التنفيذ بمنع الاسترداد الذي يعيد الدين. توثق الخطة موافقة الخصم فوق السقف، والإشعار الدائن وتسوية الرصيد، ومراجعة المالك للاستردادات القديمة.
+
+# 068 — Development database snapshot
+
+MVP v1.67 §24 P24/P58; `specs/068-db-snapshot/`, Phase 17. Owner go/full permission: 2026-11-24.
+`server/src/cli/db-snapshot.ts` exports/imports a tar.gz through DATABASE_MIGRATION_URL only, with no Redis/services.
+Tables are generated-schema allowlisted, values are database text with bound per-column casts, optional circular links
+are restored after parents. Fresh migration catalogues are replaced; application data requires reset. The immutable
+audit TRUNCATE guard refuses reset; never disable it. Sealed fields require actual wrapped-key authentication or are
+cleared/disconnected/revoked. PG16+ owner/bypass grants explicitly repair INHERIT TRUE. Runbook: render-vercel-dev.md.

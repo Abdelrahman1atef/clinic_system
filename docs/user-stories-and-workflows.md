@@ -3429,6 +3429,15 @@ Feature 042 was the production readiness audit of 2026-10-25 (`docs/audits/2026-
 
 ## Summary of Operational Standards
 
+### Developer workflow — database snapshot (068, MVP v1.67)
+
+With both APIs/jobs stopped, the developer exports the local database as the migration owner using
+`npm run db:snapshot:export -- --out .snapshots/dev.tar.gz` from `server/`. After pointing the owner URL at an empty,
+equally migrated development/staging target, run `npm run db:snapshot:import -- --file .snapshots/dev.tar.gz`.
+Counts and RLS must pass; restart the target API to clear caches. Unreadable second factors require setup again.
+Production is refused, and immutable audit guards are never disabled for reset. The archive can contain personal data
+and must never be committed unless the owner confirms it is fictional. See the Render/Vercel dev runbook for full help.
+
 1. **Bilingual Parity:** Every system catalog, invoice receipt, notification template, and user interface operates seamlessly in both English and Arabic with full LTR/RTL layout mirroring.
 2. **Clinical Immutability:** Once an encounter is finalized, its medical records, diagnoses, and procedures are sealed to protect legal and medical compliance.
 3. **Financial Consistency:** Invoices and receipts maintain a strict double-entry balance: Gross - Discounts + Taxes = Payments + Credit Balances + Outstanding Receivables.
