@@ -17,7 +17,9 @@ The feature branch is partial. See tasks.md for the remaining implementation.
 - Server procedures integration: new test initially received 201 for both duplicate writes. The isolated rerun passed 9 of 9, including the concurrent case and a conflicting edit. An earlier rerun timed out in the existing setup hook.
 - Server invoice read scope (2), visit documents (14) and preferences (12) integration tests passed. The document tests exercise the API rather than the browser print dialog.
 - Client and server typechecks and lint passed. Existing lint warnings were emitted.
-- Browser and full workspace gates remain outstanding.
+- Waiting-room integration passed 5 tests, including the distinct check-in and visit opening actors.
+- Client build:check passed. The first download is 240.8 KB gzip against the 267 KB budget.
+- Browser and full workspace test suites remain outstanding.
 
 ## Decisions and pending work
 
