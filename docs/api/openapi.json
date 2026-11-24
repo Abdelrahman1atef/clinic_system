@@ -3027,6 +3027,9 @@
                   "chief_complaint": {
                     "type": "string"
                   },
+                  "confirm_second_arrival": {
+                    "type": "boolean"
+                  },
                   "patient_id": {
                     "type": "string",
                     "format": "uuid"
@@ -3994,6 +3997,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "confirm_second_arrival": {
+                    "type": "boolean"
+                  },
                   "early": {
                     "type": "boolean"
                   }
