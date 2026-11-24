@@ -16,7 +16,7 @@
       "summary": "Send a private message to an authorised colleague in any branch of your clinic.",
       "steps": [
         "The Owner opens Clinic settings and then Staff chat settings, enables chat for the clinic, and grants access to each participating colleague.",
-        "Open Staff chat and select a colleague. Write and send a message.",
+        "Open Staff chat and select a colleague. Write and send a message. The side menu counts unread messages, and the user menu lets you turn the chat sound on or off.",
         "Open a staff notification to read the conversation. Opening the conversation marks its messages as read.",
         "The Owner can revoke a colleague's access from Staff chat settings. The conversation history is retained."
       ],
@@ -92,7 +92,7 @@
         "Sign in — the dashboard is the first page you see.",
         "Today at a Glance lists today's appointments, new patients and who has checked in.",
         "The finance cards show today's revenue and what is still owed.",
-        "A provider sees the waiting room first. The Owner opens Clinic settings for the setup details and administration links."
+        "The waiting room uses the same table, filters and cards for doctors and reception. Each user sees the appointments and actions their access allows. The Owner opens Clinic settings for setup and administration."
       ],
       "related": [
         "read_reports",

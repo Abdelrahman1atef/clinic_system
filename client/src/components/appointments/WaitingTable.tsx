@@ -7,34 +7,23 @@ import { dateLocale } from '../../utils/date';
 import { formatMoney } from '../../utils/money';
 import { namePair } from '../../utils/names';
 import { useAuth } from '../../context/AuthContext';
-import { usePermissions } from '../../hooks/usePermissions';
 import {
   Badge, Button, Modal, Popover, SegmentedControl, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
-import { cardPatientName, cardProviderName, groupOf, isDoctorBoard, timerOf, type TodayGroup } from './todayGroups';
+import { cardPatientName, cardProviderName, groupOf, timerOf, type TodayGroup } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
 import { ALERTS, byTicket } from './waitingShared';
 
 /** 041 (MVP v1.40 §8 rule 27): the arrivals the table lists; *Not arrived* and *No-show / Cancelled* stay as cards. */
 export const ARRIVED_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair', 'done'];
 
-type Filter = 'all' | 'awaiting_payment' | 'waiting' | 'in_chair' | 'done' | 'open' | 'closed';
-const FILTERS: readonly Filter[] = ['all', 'awaiting_payment', 'waiting', 'in_chair', 'done'];
-/**
- * 051 (MVP v1.49 §8 rule 27): the doctor's table opens on *Open* (awaiting payment, waiting, in chair) beside *Closed visits (n)*
- * and *All*; reception, the Owner and the Admin keep *All* and the per-status filters (`isDoctorBoard`).
- */
-const DOCTOR_FILTERS: readonly Filter[] = ['open', 'closed', 'all'];
+const FILTERS = ['all', 'awaiting_payment', 'waiting', 'in_chair', 'done'] as const;
+type Filter = (typeof FILTERS)[number];
 const OPEN_VISIT_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair'];
 
-const inFilter = (filter: Filter, group: TodayGroup) => {
-  if (filter === 'all') return true;
-  if (filter === 'open') return OPEN_VISIT_GROUPS.includes(group);
-  if (filter === 'closed') return group === 'done';
-  return group === filter;
-};
+const inFilter = (filter: Filter, group: TodayGroup) => filter === 'all' || filter === group;
 
 /** How many action icons a row shows before the rest go under *More* (the patient file is always an icon). */
 const VISIBLE_ICONS = 3;
@@ -71,17 +60,20 @@ export interface WaitingTableProps {
  */
 export function WaitingTable({ cards, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
   const { t } = useTranslation();
-  const { isProvider, canFully } = usePermissions();
-  const doctorBoard = isDoctorBoard(isProvider, canFully('appointments', 'read'));
-  const filters = doctorBoard ? DOCTOR_FILTERS : FILTERS;
-  const [filter, setFilter] = useState<Filter>(doctorBoard ? 'open' : 'all');
+  const [filter, setFilter] = useState<Filter>('all');
   const arrived = useMemo(() => cards.filter((c) => ARRIVED_GROUPS.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
   const counts = useMemo(() => {
     const out = {} as Record<Filter, number>;
-    for (const f of [...FILTERS, ...DOCTOR_FILTERS]) out[f] = arrived.filter((c) => inFilter(f, groupOf(c.appointment.status))).length;
+    for (const f of FILTERS) out[f] = arrived.filter((c) => inFilter(f, groupOf(c.appointment.status))).length;
     return out;
   }, [arrived]);
   const shown = arrived.filter((c) => inFilter(filter, groupOf(c.appointment.status)));
+  const openByPatient = new Map<string, number>();
+  for (const card of arrived) {
+    if (OPEN_VISIT_GROUPS.includes(groupOf(card.appointment.status))) {
+      openByPatient.set(card.patient.id, (openByPatient.get(card.patient.id) ?? 0) + 1);
+    }
+  }
   // Fee details travel only to payment readers (`null` for everyone else) — the column follows the answer.
   const showFee = arrived.some((c) => c.fee_payments != null);
 
@@ -93,12 +85,12 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
         size="sm"
         value={filter}
         wrap
-        options={filters.map((f) => ({
+        options={FILTERS.map((f) => ({
           value: f,
           label: (
             <span className="inline-flex items-center gap-ds-1">
               {t(`waiting.filters.${f}`)}
-              <span className="tabular-nums text-text-secondary">{counts[f]}</span>
+              <span className="tabular-nums">{counts[f]}</span>
             </span>
           ),
         }))}
@@ -130,7 +122,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
             </TableRow>
           ) : (
             shown.map((card) => (
-              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} />
+              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_VISIT_GROUPS.includes(groupOf(card.appointment.status))} />
             ))
           )}
         </TableBody>
@@ -146,9 +138,10 @@ const STICKY_FIRST = 'sticky start-0 z-10 bg-surface max-sm:w-32 max-sm:min-w-32
 interface WaitingRowProps extends Omit<WaitingTableProps, 'cards'> {
   card: appointmentsApi.TodayCard;
   showFee: boolean;
+  duplicateArrival: boolean;
 }
 
-function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen, showFee }: WaitingRowProps) {
+function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly });
@@ -174,8 +167,22 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
       <TableCell className={STICKY_FIRST}>
         <span className="text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</span>
         {/* Narrow screens: the name and file number ride with the ticket (their own columns are hidden). */}
-        <span className="block truncate text-sm font-semibold text-text sm:hidden">{name}</span>
+        {onOpen ? (
+          <div className="sm:hidden">
+            <Button
+              variant="ghost" size="sm" data-row-details
+              aria-label={t('waiting.open_patient_details', { name })}
+              className="h-auto w-full justify-start p-0 text-text"
+              onClick={() => onOpen(card)}
+            >
+              <span className="truncate">{name}</span>
+            </Button>
+          </div>
+        ) : (
+          <span className="block truncate text-sm font-semibold text-text sm:hidden">{name}</span>
+        )}
         <span dir="ltr" className="block truncate text-xs tabular-nums text-text-secondary sm:hidden">{card.patient.patient_number}</span>
+        {duplicateArrival && <Badge variant="warning" title={t('doctorQueue.twice_hint')}>{t('doctorQueue.twice')}</Badge>}
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-ds-1">

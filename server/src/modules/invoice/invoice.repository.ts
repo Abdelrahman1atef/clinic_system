@@ -253,6 +253,16 @@ export const lock = async (tx: Tx, id: string, organization_id: string) => {
   return rows[0] ?? null;
 };
 
+export const findPaymentActivityContext = (tx: Tx, id: string, organization_id: string) =>
+  tx.invoice.findFirstOrThrow({
+    where: { id, organization_id },
+    select: {
+      encounter: { select: { provider_id: true, appointment: { select: { id: true, date: true } } } },
+      treatment_plan: { select: { provider_id: true } },
+      appointment: { select: { id: true, date: true, provider_id: true } },
+    },
+  });
+
 export const findPlain = (tx: Tx, id: string) => tx.invoice.findUniqueOrThrow({ where: { id } });
 
 export const createInvoice = (tx: Tx, data: Prisma.InvoiceUncheckedCreateInput) => tx.invoice.create({ data });

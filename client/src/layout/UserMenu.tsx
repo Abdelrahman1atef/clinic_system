@@ -36,6 +36,7 @@ export default function UserMenu() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const theme = usePreference('theme');
+  const staffChatSound = usePreference('staff_chat_sound');
   const billSound = usePreference('bill_alert_sound');
   const desk = useBillAlerts().eligible;
   // 035 (MVP v1.31 §6 rule 30): a person in several clinics switches here — two clicks (menu, clinic).
@@ -180,6 +181,11 @@ export default function UserMenu() {
           {desk && (
             <div className="px-ds-2 py-ds-1">
               <Toggle checked={billSound} onChange={(on) => setPreference('bill_alert_sound', on)} label={t('bill_alerts.sound')} />
+            </div>
+          )}
+          {can('staff_chat', 'read') && (
+            <div className="px-ds-2 py-ds-1">
+              <Toggle checked={staffChatSound} onChange={(on) => setPreference('staff_chat_sound', on)} label={t('staffChat.sound')} />
             </div>
           )}
           <div className="flex flex-wrap items-center gap-ds-2 px-ds-2 py-ds-1 lg:hidden">

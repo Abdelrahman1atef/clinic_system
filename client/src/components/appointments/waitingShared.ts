@@ -1,7 +1,7 @@
 import { HeartPulse, Pill, ShieldAlert, UserX } from 'lucide-react';
 import type * as appointmentsApi from '../../api/appointments';
 
-/** The patient alert icons of a waiting-room row (the table and the doctor's list, 067). */
+/** The patient alert icons of a waiting-room row (the waiting table). */
 export const ALERTS = [
   { key: 'allergies', icon: ShieldAlert },
   { key: 'chronic', icon: HeartPulse },

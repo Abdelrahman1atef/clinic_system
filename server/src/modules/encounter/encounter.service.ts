@@ -7,12 +7,13 @@ import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version
 import { foldSearchText } from '../../shared/arabic';
 import { TEETH, isValidToothNumber } from '../../shared/teeth';
 import { FINDING_RULE_KEYS, findingRuleOf } from '../../shared/finding-rules';
-import { nowInZone, parseDate } from '../../shared/time';
+import { isoDate, nowInZone, parseDate } from '../../shared/time';
 import { money, roundMoney } from '../../shared/money';
 import { arrivalCategoryFor } from '../../shared/visit-category';
 import * as arrivals from './encounter.arrival.repository';
 import { toEntry, decideByRule } from './encounter.arrival';
 import * as repo from './encounter.repository';
+import { announceVisitActivity, type ActivityKind } from '../../shared/visit-activity';
 import * as appointmentService from '../appointment/appointment.service';
 import { AUDIT_ENCOUNTER_CANCELLED, AUDIT_ENCOUNTER_COMPLETED, AUDIT_ENCOUNTER_STARTED } from '../appointment/appointment.constants';
 import * as permissionService from '../permission/permission.service';
@@ -339,8 +340,16 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
     encounter: { id: created.id, patient_id: created.patient_id, branch_id: created.branch_id, status: created.status, encounter_date: created.encounter_date },
   });
 
+  await announceVisit(created, actor, 'visit_started');
   return { ...serializeDetail(created), ...(warnings.length ? { warnings } : {}) };
 };
+
+const announceVisit = (visit: EncounterDetailRow, actor: Actor, kind: ActivityKind) =>
+  announceVisitActivity({
+    kind, organization_id: actor.organization_id, branch_id: visit.branch_id, patient_id: visit.patient_id,
+    provider_id: visit.provider_id, actor_id: actor.id, appointment_id: visit.appointment_id,
+    day: isoDate(visit.appointment?.date ?? visit.encounter_date),
+  });
 
 // ---- read ---------------------------------------------------------------------------------------
 
@@ -578,6 +587,7 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope, 
   });
 
   await invalidatePatient(existing.patient_id, existing.branch_id);
+  await announceVisit(updated, actor, 'visit_completed');
   return { ...serializeDetail(updated), ...extra, ...(warnings ? { warnings } : {}) };
 };
 
@@ -613,6 +623,7 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
     encounter: { id: updated.id, patient_id: updated.patient_id, branch_id: updated.branch_id, status: updated.status, encounter_date: updated.encounter_date },
   });
 
+  await announceVisit(updated, actor, 'visit_cancelled');
   return serializeDetail(updated);
 };
 
@@ -633,6 +644,7 @@ export const reopenEncounter = async (id: string, body: Record<string, unknown>,
   if (!updated) throw staleWrite();
 
   await invalidatePatient(existing.patient_id, existing.branch_id);
+  await announceVisit(updated, actor, 'visit_reopened');
   return serializeDetail(updated);
 };
 

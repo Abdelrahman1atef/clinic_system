@@ -53,6 +53,13 @@ describe('billing: payment idempotency key (FIN-13)', () => {
     expect(again.body.data.payment_number).toBe(first.body.data.payment_number);
     expect(await countOf(id)).toBe(1);
     expect(again.body.data.invoice).toMatchObject({ patient_balance: '65.00' });
+    const notices = await prisma.notification.findMany({
+      where: { event_key: `visit-activity:payment:${first.body.data.id}` },
+    });
+    expect(notices.map(({ user_id }) => user_id)).toContain(ctx.userId);
+    expect(notices.filter(({ user_id }) => user_id === ctx.userId)).toHaveLength(1);
+    expect(notices.map(({ user_id }) => user_id)).not.toContain(ctx.receptionist.id);
+    expect(notices[0].params).toEqual({ patient: { name: expect.any(String), name_ar: null } });
   });
 
   it('four parallel requests with one key record exactly one payment', async () => {

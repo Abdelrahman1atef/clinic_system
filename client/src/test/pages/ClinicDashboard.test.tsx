@@ -286,7 +286,7 @@ describe('<ClinicDashboard>', () => {
       const mona = { ...SARA, id: 'p9', patient_number: 'P-00009', first_name: 'Mona', last_name: 'Fahad', first_name_ar: null, last_name_ar: null };
       vi.mocked(patientsApi.advancedSearch).mockResolvedValue({ items: [mona], total: 1, skip: 0, take: 8 });
       vi.mocked(patientsApi.get).mockResolvedValue(mona);
-      renderDashboard(receptionistUser); // 067 (MVP v1.66 §8 rule 32): a doctor gets the simple list; the cards are the desk's
+      renderDashboard(receptionistUser);
       await rowOf('Sara Ali');
       const search = await region('Find a patient');
       await userEvent.type(within(search).getByRole('searchbox', { name: 'Search patients' }), 'mona');
@@ -302,7 +302,7 @@ describe('<ClinicDashboard>', () => {
       const mona = { ...SARA, id: 'p9', patient_number: 'P-00009', first_name: 'Mona', last_name: 'Fahad', first_name_ar: null, last_name_ar: null };
       vi.mocked(patientsApi.advancedSearch).mockResolvedValue({ items: [mona], total: 1, skip: 0, take: 8 });
       vi.mocked(patientsApi.get).mockResolvedValue(mona);
-      renderDashboard(receptionistUser); // 067 (MVP v1.66 §8 rule 32): a doctor gets the simple list; the cards are the desk's
+      renderDashboard(receptionistUser);
       await rowOf('Sara Ali');
       const monaCard = card('a9', { patient: { id: 'p9', name: 'Mona Fahad', name_ar: null, patient_number: 'P-00009', alert_flags: { allergies: false, chronic: false, medications: false, no_show: false } } });
       vi.mocked(appointmentsApi.today).mockResolvedValue(BOARD([...CARDS, monaCard]));
@@ -331,7 +331,7 @@ describe('<ClinicDashboard>', () => {
     it('refreshes from its title: a success updates the time, a failure says so and keeps the list', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(2026, 9, 2, 9, 5));
-      renderDashboard(receptionistUser); // 067 (MVP v1.66 §8 rule 32): a doctor gets the simple list; the cards are the desk's
+      renderDashboard(receptionistUser);
       const list = await region('Waiting room');
       expect(await within(list).findByText('Updated 09:05')).toBeInTheDocument();
       expect(appointmentsApi.today).toHaveBeenCalledWith({ date: localToday() });
@@ -356,7 +356,7 @@ describe('<ClinicDashboard>', () => {
     });
 
     it('colours each row by visit category with a text label and a legend', async () => {
-      renderDashboard(receptionistUser); // 067 (MVP v1.66 §8 rule 32): a doctor gets the simple list; the cards are the desk's
+      renderDashboard(receptionistUser);
       const list = await region('Waiting room');
       const legend = await within(list).findByRole('list', { name: 'Visit types' });
       expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['New consultation', 'Follow-up', 'Treatment session', 'Pending classification', 'Emergency']);
@@ -377,7 +377,7 @@ describe('<ClinicDashboard>', () => {
     });
 
     it('opens the pre-visit panel from a row', async () => {
-      renderDashboard(receptionistUser); // 067 (MVP v1.66 §8 rule 32): a doctor gets the simple list; the cards are the desk's
+      renderDashboard(receptionistUser);
       const sara = await rowOf('Sara Ali');
       await userEvent.click(within(sara).getByRole('button', { name: 'Sara Ali' }));
       const panel = await screen.findByRole('dialog', { name: 'Before the visit' });
@@ -385,11 +385,15 @@ describe('<ClinicDashboard>', () => {
       expect(patientsApi.get).toHaveBeenCalledWith('p1');
     });
 
-    it('067 (MVP v1.66 §8 rule 32): a doctor gets the simple list, without the table / cards switch', async () => {
+    it('gives the doctor the shared table and Table / Cards switch', async () => {
       renderDashboard(doctor);
       const list = await region('Waiting room');
-      expect(await within(list).findByTestId('doctor-queue')).toBeInTheDocument();
-      expect(within(list).queryByRole('radiogroup', { name: 'Waiting room view' })).toBeNull();
+      expect(await within(list).findByRole('radio', { name: 'Cards', checked: true })).toBeInTheDocument();
+      await userEvent.click(within(list).getByRole('radio', { name: 'Table' }));
+      expect(within(list).getByRole('table', { name: 'Waiting room' })).toBeInTheDocument();
+      await userEvent.click(within(list).getByRole('radio', { name: 'Cards' }));
+      expect(within(list).queryByRole('table', { name: 'Waiting room' })).toBeNull();
+      expect(within(list).getByTestId('today-board')).toBeInTheDocument();
     });
 
     it('shows the list in one column with the provider named on each row', async () => {

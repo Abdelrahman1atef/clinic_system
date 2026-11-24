@@ -898,6 +898,8 @@
     "campaign_chip": "Campaign: {{name}}"
   },
   "staffChat": {
+    "sound": "Staff chat sound",
+    "openConversation": "Open conversation",
     "title": "Staff chat",
     "settings": "Staff chat settings",
     "error": "Could not load staff chat. Try again.",
@@ -7331,6 +7333,7 @@
     }
   },
   "waiting": {
+    "open_patient_details": "Open details for {{name}}",
     "view_label": "Waiting room view",
     "view": {
       "table": "Table",

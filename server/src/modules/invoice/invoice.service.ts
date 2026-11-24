@@ -685,7 +685,7 @@ export const assertWalkInFeeSet = async (query: WalkInVisitQuery): Promise<void>
  * (`appointmentService.admitAfterPayment`, audited there). Runs after the write committed and never fails it: a failure is logged
  * and the desk can still check the patient in again or let them in.
  */
-export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: RequestMeta = NO_META) => {
+export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: RequestMeta = NO_META, paymentNotifies = false) => {
   try {
     const invoice = await repo.findCheckInState(invoiceId, actor.organization_id);
     if (!invoice?.appointment_id) return;
@@ -695,7 +695,7 @@ export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: Request
       const [, incoming] = await findAppliedCredit(undefined, actor.organization_id, invoiceId);
       if (!admitsPatient(settings.checkin_payment_rule, invoice, toUnits(incoming._sum.amount?.toString() ?? '0'))) return;
     }
-    await appointmentService.admitAfterPayment(invoice.appointment_id, invoice.invoice_number, actor, meta);
+    await appointmentService.admitAfterPayment(invoice.appointment_id, invoice.invoice_number, actor, meta, paymentNotifies);
   } catch (error) {
     logger.error('billing: admission after payment failed', { invoice_id: invoiceId, ...errorFields(error) });
   }
