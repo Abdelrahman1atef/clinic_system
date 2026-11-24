@@ -10,8 +10,9 @@
 ## Recorded checks
 
 - The selected counter class regression failed before the colour fix and passed afterward.
-- Client typecheck, lint, 75 targeted tests in seven files, and the bundle budget (242.8 KB / 267 KB) passed.
+- Client typecheck, lint, 88 targeted tests in eight files, and the bundle budget (242.8 KB / 267 KB) passed.
 - Server typecheck and lint passed. Six isolated PostgreSQL suites passed (61 tests): appointment check-in and visit
   recipient routing, payment idempotency, existing notifications, encounter workflow, logging, and payment admission.
-- Full client shards were started. Additional server gate files, planner review, and the two-user 390/1366 browser
-  walk remain. A merge-tree check also identified conflicts with feature 070 in the canonical spec and shared alert UI.
+- Local Arabic browser check with a doctor account: the Cards and Table switch appeared, the table opened, and
+  the selected All label and count both computed to `#08101f`. Live audio and the two-user 390/1366 walk remain.
+- Full client shards were started in the primary workspace. Additional server gate files and planner review remain. A merge-tree check also identified conflicts with feature 070 in the canonical spec and shared alert UI.
