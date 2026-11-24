@@ -24,6 +24,16 @@ describe('<PatientsList>', () => {
     expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
   });
 
+  it('069: coming back to the list shows the last page at once, without asking again while it is fresh', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    const first = renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    expect(await screen.findByText('P-00001')).toBeInTheDocument();
+    first.unmount();
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    expect(screen.getByText('P-00001')).toBeInTheDocument();
+    expect(patientsApi.advancedSearch).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the empty state', async () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([]));
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });

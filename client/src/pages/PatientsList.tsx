@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { usePermissions } from '../hooks/usePermissions';
+import { useCachedQuery } from '../hooks/useCachedQuery';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import {
@@ -49,38 +50,27 @@ export default function PatientsList() {
   const [draft, setDraft] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [applied, setApplied] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<patientsApi.Page<patientsApi.Patient> | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const fetchPatients = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const tags = applied.tags
-        .split(/[,،]/)
-        .map((tag) => tag.trim())
-        .filter(Boolean);
-      // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
-      const data = await patientsApi.advancedSearch({
-        q: applied.q || undefined,
-        gender: applied.gender || undefined,
-        status: applied.status,
-        tags: tags.length ? tags : undefined,
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
-      setResult(data);
-    } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, page, t]);
-
-  useEffect(() => {
-    void fetchPatients();
-  }, [fetchPatients]);
+  const tags = applied.tags
+    .split(/[,،]/)
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+  // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
+  const query = {
+    q: applied.q || undefined,
+    gender: applied.gender || undefined,
+    status: applied.status,
+    tags: tags.length ? tags : undefined,
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+  };
+  // 069: a list you come back to (from a patient's file) — the last page shows at once and is refreshed behind; a saved
+  // change anywhere marks it stale.
+  const { data: result, loading, error: loadError } = useCachedQuery(['patients', 'list', query], () => patientsApi.advancedSearch(query), {
+    policy: 'list',
+    tags: ['patients'],
+  });
+  const error = loadError ? (isApiError(loadError) ? loadError.message : t('errors.unexpected')) : null;
 
   // A second *Show all results* while the list is already open (state adjusted during render, keyed by the navigation).
   const [seenNavigation, setSeenNavigation] = useState(location.key);

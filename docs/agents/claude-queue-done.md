@@ -3,6 +3,14 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-24 — Client data cache with a fetching-method helper (069)
+
+- **Asked by the owner (verbatim):** "prepare the system for full cacheing to rediuce the time , make helper to select from it what it the best method to featch the data for view if cach frist or network frist or any other cacheing methods can use"
+- **Lane:** 2 (client workspace only; no server, migration, permission, money, session or security-control change; memory only, nothing in page storage).
+- **What was done:** `client/src/api/cache/` (five methods, presets, `choosePolicy`, memory store keyed by clinic / person / branch / language, listed catalogue and set-up reads kept by the API client, writes make stale what they touched in every tab), `hooks/useCachedQuery.ts`, the patients list on the `list` preset. Spec, plan, tasks and gate numbers in `specs/069-client-data-cache/`.
+- **Gate:** client typecheck, lint, 4 shards (3,891 passed, 1 skipped), build:check 240.4 KB / 267 KB. Not checked in a browser.
+- **Merge commit:** see `git log --merges --grep=069-client-data-cache`.
+
 ### [x] 2026-11-24 — Development/staging database snapshot seeder (068)
 
 - **Asked by the owner (verbatim):**

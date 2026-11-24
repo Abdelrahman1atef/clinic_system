@@ -1,6 +1,17 @@
 import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import i18n from '../i18n';
 import { setServiceOk, setServiceRestarting, unexpectedErrorMessage } from './connection';
+import { listenForChanges } from './cache/changes';
+import { cachedAdapter, type Adapter, type CacheInfo, type CacheableRequest } from './cache/http';
+import type { PolicyInput } from './cache/policy';
+import { clear as clearDataCache } from './cache/store';
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 069 (client data cache): this read's policy — a preset name, a policy or data traits; `false` = never kept. */
+    cache?: PolicyInput | false;
+  }
+}
 
 /**
  * Error surfaced to pages for every failed request.
@@ -253,6 +264,8 @@ export const clearSession = (options: { broadcast?: boolean } = {}) => {
   }
   accessToken = null;
   activeBranch = null;
+  // 069: the answers kept for this session go with it.
+  clearDataCache();
   expiresAtMonotonic = null;
   lastRefreshedMonotonic = null;
   if (proactiveTimer) {
@@ -269,13 +282,52 @@ export const API_BASE_URL: string = (import.meta.env.VITE_API_URL as string | un
 /** 026 (R2): the non-simple header that makes a same-site request to `/auth/refresh` / `/auth/logout` provable. */
 const SAME_SITE_HEADERS = { 'X-Requested-With': 'clinic-web' };
 
-export const api = axios.create({ baseURL: API_BASE_URL, withCredentials: true });
-
 /** 047 (MVP v1.45 §6 rule 35): the branch picked in the header's switcher — `null` = the member's default branch. */
 let activeBranch: string | null = null;
 export const setActiveBranchHeader = (branchId: string | null) => {
   activeBranch = branchId;
 };
+
+/**
+ * 069 (client data cache): who the kept answers belong to — the clinic, the person and the support session named in the
+ * access token's claims (read for the cache key only; the API checks the token itself). Decoded once per token.
+ */
+let identityToken: string | null = null;
+let identityValue = 'anon';
+const identityOf = (token: string | null): string => {
+  if (!token) return 'anon';
+  try {
+    const claims = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as Record<string, unknown>;
+    const id = [claims.organization_id, claims.id, claims.sid].map((part) => (typeof part === 'string' ? part : '')).join(':');
+    if (id !== '::') return id;
+  } catch {
+    /* not a JWT (tests): fall through */
+  }
+  return `token:${token.slice(-24)}`;
+};
+const cacheIdentity = (): string => {
+  const token = currentToken();
+  if (token !== identityToken) {
+    identityToken = token;
+    identityValue = identityOf(token);
+  }
+  return identityValue;
+};
+const cacheVariant = (): string => `${activeBranch ?? ''}|${i18n.language || 'en'}`;
+/** 069: the part of every kept answer's key that says whose and where it is (`useCachedQuery` keys with it too). */
+export const currentCacheScope = (): string => `${cacheIdentity()}|${cacheVariant()}`;
+
+/**
+ * 069: reads listed in `cache/routes.ts` (catalogues, clinic set-up), and reads that pass `cache`, are answered from memory
+ * by their policy; everything else goes to the network as before. Writes make stale what they touched, in every tab.
+ */
+const networkAdapter = axios.getAdapter(axios.defaults.adapter) as unknown as Adapter<CacheableRequest>;
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  withCredentials: true,
+  adapter: cachedAdapter(networkAdapter, { identity: cacheIdentity, variant: cacheVariant }) as unknown as NonNullable<InternalAxiosRequestConfig['adapter']>,
+});
+listenForChanges();
 
 /**
  * SEC-05 (finish plan D1): the server ends a session after an hour without the person's own input. The client records the last
@@ -437,7 +489,11 @@ api.interceptors.response.use(
       response.data = response.data.data;
     }
     // 026 (R28): any successful response means the service is up, whatever it looked like a moment ago.
-    setServiceOk();
+    // 069: only an answer that came over the network says so — a kept answer says nothing, and one shown because the
+    // network was unreachable says the service looks down.
+    const cacheInfo = (response as AxiosResponse & { cacheInfo?: CacheInfo }).cacheInfo;
+    if (!cacheInfo || cacheInfo.source === 'network') setServiceOk();
+    else if (cacheInfo.source === 'fallback') setServiceRestarting();
     return response;
   },
   async (error: AxiosError<ErrorEnvelope>) => {
