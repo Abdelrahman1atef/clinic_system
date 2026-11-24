@@ -13,4 +13,4 @@
 - [X] T010 `client/src/pages/PatientsList.tsx` on `useCachedQuery` (`list`) + test of the instant return.
 - [X] T011 Client gate (typecheck, lint, 4 shards, build:check) recorded in quickstart.md.
 - [X] T012 Docs: `docs/agents/recipes.md`, `phases.md` Phase 18, `specs/README.md`, `CLAUDE.md`, claude-queue-done entry.
-- [ ] T013 Merge `--no-ff` into master and push both.
+- [X] T013 Merge `--no-ff` into master and push both.

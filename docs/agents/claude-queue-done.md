@@ -9,7 +9,7 @@ Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each
 - **Lane:** 2 (client workspace only; no server, migration, permission, money, session or security-control change; memory only, nothing in page storage).
 - **What was done:** `client/src/api/cache/` (five methods, presets, `choosePolicy`, memory store keyed by clinic / person / branch / language, listed catalogue and set-up reads kept by the API client, writes make stale what they touched in every tab), `hooks/useCachedQuery.ts`, the patients list on the `list` preset. Spec, plan, tasks and gate numbers in `specs/069-client-data-cache/`.
 - **Gate:** client typecheck, lint, 4 shards (3,891 passed, 1 skipped), build:check 240.4 KB / 267 KB. Not checked in a browser.
-- **Merge commit:** see `git log --merges --grep=069-client-data-cache`.
+- **Merge commit:** `4246efa4` (feature commit `d04f6117`).
 
 ### [x] 2026-11-24 — Development/staging database snapshot seeder (068)
 
