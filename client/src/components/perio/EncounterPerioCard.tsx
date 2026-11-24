@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Stethoscope } from 'lucide-react';
 import * as perioApi from '../../api/perio';
 import { isApiError } from '../../api/client';
-import { Alert, Badge, Button, Card } from '../ui';
+import { RecordListItem, Alert, Badge, Button, Card } from '../ui';
 import { dateLocale } from '../../utils/date';
 
 export interface EncounterPerioCardProps {
@@ -66,7 +66,7 @@ export function EncounterPerioCard({ encounter, onNew, starting = false, onLinke
   const open = (id: string) => navigate(`/patients/${patientId}/perio/${id}`);
 
   const examRow = (row: perioApi.PerioExamRow) => (
-    <li key={row.id} data-exam={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 rounded-md border border-border p-ds-3">
+    <RecordListItem key={row.id} data-exam={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 rounded-md border border-border p-ds-3">
       <div>
         <p className="font-medium text-text">{dateFmt(row.exam_date)}</p>
         <p className="text-sm text-text-secondary">{arabic && row.examiner.name_ar ? row.examiner.name_ar : row.examiner.name}</p>
@@ -83,11 +83,11 @@ export function EncounterPerioCard({ encounter, onNew, starting = false, onLinke
           </>
         )}
         <Badge variant={row.status === 'completed' ? 'success' : 'warning'}>{t(`perio.exam.status.${row.status}`)}</Badge>
-        <Button variant="secondary" size="sm" onClick={() => open(row.id)}>
+        <Button data-row-details variant="secondary" size="sm" onClick={() => open(row.id)}>
           {t('perio.section.open')}
         </Button>
       </div>
-    </li>
+    </RecordListItem>
   );
 
   return (

@@ -15,7 +15,7 @@ export { Card, type CardProps } from './Card';
 export { StatCard, StatsGrid, type StatCardProps } from './StatCard';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export {
-  Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, AvatarCell, TableActions, TableEmpty, TableCard,
+  Table, TableHead, TableBody, TableRow, RecordListItem, TableHeaderCell, TableCell, AvatarCell, TableActions, TableEmpty, TableCard,
   type TableCardProps, type AvatarCellProps, type TableEmptyProps,
 } from './Table';
 export { FilterBar, FilterBarItem } from './FilterBar';

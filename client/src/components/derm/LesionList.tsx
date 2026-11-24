@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { SkinLesion } from '../../api/derm';
-import { Badge, Button, EmptyState, cn } from '../ui';
+import { RecordListItem, Badge, Button, EmptyState, cn } from '../ui';
 import { isFlagged } from './flags';
 
 export interface LesionListProps {
@@ -16,8 +16,8 @@ export function LesionList({ lesions, selectedId, onSelect }: LesionListProps) {
   return (
     <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('derm.list.label')}>
       {lesions.map((l) => (
-        <li key={l.id}>
-          <Button
+        <RecordListItem key={l.id}>
+          <Button data-row-details
             variant="ghost"
             onClick={() => onSelect(l.id)}
             aria-current={l.id === selectedId ? 'true' : undefined}
@@ -39,7 +39,7 @@ export function LesionList({ lesions, selectedId, onSelect }: LesionListProps) {
               {l.photo_count > 0 && <Badge variant="info">{t('derm.flags.photos', { count: l.photo_count })}</Badge>}
             </span>
           </Button>
-        </li>
+        </RecordListItem>
       ))}
     </ul>
   );

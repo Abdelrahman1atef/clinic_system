@@ -450,10 +450,10 @@ export function AppointmentsTab({ filters, scope, onGenerated, onError, onFilter
                 <TableCell>{t('reports.appointments.settled')}</TableCell>
                 <TableCell align="end">{count(data.settled)}</TableCell>
               </TableRow>
-              <TableRow className={RECONCILING}>
+              <TableRow openOnClick className={RECONCILING}>
                 <TableCell>
                   {notClosedLink ? (
-                    <Link className="text-primary underline-offset-2 hover:underline" to={notClosedLink}>
+                    <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={notClosedLink}>
                       {t('reports.appointments.not_closed')}
                     </Link>
                   ) : (

@@ -170,7 +170,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   const more = [...primary.slice(VISIBLE_ICONS), ...actions.filter((a) => !a.primary)];
 
   return (
-    <TableRow className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
+    <TableRow openOnClick className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
       <TableCell className={STICKY_FIRST}>
         <span className="text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</span>
         {/* Narrow screens: the name and file number ride with the ticket (their own columns are hidden). */}
@@ -193,7 +193,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
       <TableCell className="max-sm:hidden">
         <div className="flex items-center gap-ds-2">
           {onOpen ? (
-            <Button variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+            <Button data-row-details variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
               {cardPatientName(card, i18n.language)}
             </Button>
           ) : (

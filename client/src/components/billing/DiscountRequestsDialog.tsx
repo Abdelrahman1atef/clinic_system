@@ -77,8 +77,8 @@ export function DiscountRequestsDialog({ userId, canApprove, onClose }: {
                 <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
               </TableRow></TableHead>
               <TableBody>{data.items.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell><Link className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
+                <TableRow openOnClick key={row.id}>
+                  <TableCell><Link data-row-details className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
                     {row.invoice_number || t('settlement.open_invoice')}
                   </Link></TableCell>
                   <TableCell className="whitespace-nowrap">{formatMoney(row.patient_amount, currency, i18n.language)}</TableCell>

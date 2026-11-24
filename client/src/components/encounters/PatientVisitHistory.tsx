@@ -9,7 +9,7 @@ import { hubPath } from '../patients/hub/hubTabs';
 import { DocumentUploadDialog } from '../documents/DocumentUploadDialog';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { ACCEPT } from '../documents/documents';
-import { Badge, Button, Card, EmptyState, FileTrigger, Skeleton, type BadgeVariant } from '../ui';
+import { RecordListItem, Badge, Button, Card, EmptyState, FileTrigger, Skeleton, type BadgeVariant } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { EditedMark } from './EditedMark';
 import { DocumentsMenu } from '../visit-documents/DocumentsMenu';
@@ -134,8 +134,8 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
           <ul className="divide-y divide-border">
             {items!.map((item) => (
               // The row's link and its upload button sit side by side — never one control inside the other.
-              <li key={item.id} className="flex items-center gap-ds-2" data-current={item.id === currentId ? 'true' : undefined}>
-                <Link to={`/encounters/${item.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2 text-md text-text hover:bg-surface-subtle">
+              <RecordListItem key={item.id} className="flex items-center gap-ds-2" data-current={item.id === currentId ? 'true' : undefined}>
+                <Link data-row-details to={`/encounters/${item.id}`} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-ds-3 gap-y-ds-1 py-ds-2 text-md text-text hover:bg-surface-subtle">
                   <span className="tabular-nums text-text-secondary" dir="ltr">{dateFmt(item.encounter_date)}</span>
                   {item.id === currentId && <Badge variant="info">{t('encounter.history.this_visit')}</Badge>}
                   <span className="font-medium">{`${item.provider.first_name} ${item.provider.last_name}`}</span>
@@ -164,7 +164,7 @@ export function PatientVisitHistory({ patientId, currentId, live, patientDateOfB
                     <ImagePlus className="h-4 w-4" aria-hidden="true" />
                   </FileTrigger>
                 )}
-              </li>
+              </RecordListItem>
             ))}
           </ul>
           {rows!.length < total && (

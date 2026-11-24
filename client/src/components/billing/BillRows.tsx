@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Badge, Button } from '../ui';
+import { RecordListItem, Badge, Button } from '../ui';
 import * as billingApi from '../../api/billing';
 import { namePair } from '../../utils/names';
 import { useBillAlerts } from './BillAlerts';
@@ -24,10 +24,11 @@ export function BillRows({ rows, currency, onPaid }: { rows: billingApi.ToCollec
         const patient = namePair(row.patient.name, row.patient.name_ar, i18n.language);
         const doctor = row.doctor ? namePair(row.doctor.name, row.doctor.name_ar, i18n.language).primary : null;
         return (
-          <li key={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 py-ds-3" data-testid="bill-row">
+          <RecordListItem key={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 py-ds-3" data-testid="bill-row">
             <div className="min-w-0">
               <p className="truncate text-md font-semibold text-text">
-                {patient.primary} <span className="text-sm font-normal text-text-secondary">{row.patient.patient_number}</span>
+                <Link data-row-details to={invoicePath(row.id)} className="hover:underline">{patient.primary}</Link>{' '}
+                <span className="text-sm font-normal text-text-secondary">{row.patient.patient_number}</span>
               </p>
               <p className="text-sm text-text-secondary">
                 {doctor ? `${doctor} · ` : ''}
@@ -49,7 +50,7 @@ export function BillRows({ rows, currency, onPaid }: { rows: billingApi.ToCollec
                 </Button>
               )}
             </div>
-          </li>
+          </RecordListItem>
         );
       })}
     </ul>

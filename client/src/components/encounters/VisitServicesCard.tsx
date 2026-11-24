@@ -212,7 +212,7 @@ export function VisitServicesCard({
               {procedures.map((p) => {
                 const lock = lockOf(p);
                 return (
-                <TableRow key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
+                <TableRow openOnClick key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
                   {editable && (
                     <TableCell>
                       {p.status !== 'cancelled' && !lock && (
@@ -278,7 +278,7 @@ export function VisitServicesCard({
                             )
                           )
                         ) : (
-                          editable && <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
+                          editable && <Button data-row-details variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
                         )}
                       </TableActions>
                     </TableCell>

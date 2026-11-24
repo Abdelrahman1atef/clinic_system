@@ -123,7 +123,7 @@ describe('<Invoices>', () => {
   it('opens an invoice from its row', async () => {
     const user = userEvent.setup();
     renderList();
-    await user.click(await screen.findByRole('button', { name: 'Open invoice INV-2026-00001' }));
+    await user.click(await screen.findByRole('cell', { name: 'INV-2026-00001' }));
     expect(await screen.findByText('target /billing/invoices/inv1')).toBeInTheDocument();
   });
 

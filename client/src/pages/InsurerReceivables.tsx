@@ -141,9 +141,9 @@ export default function InsurerReceivables() {
               <TableEmpty message={t('receivables.empty')} colSpan={5} icon={<Inbox />} />
             ) : (
               data.invoices.map((inv) => (
-                <TableRow key={inv.id}>
+                <TableRow openOnClick key={inv.id}>
                   <TableCell>
-                    <Link className="text-primary underline-offset-2 hover:underline" to={invoicePath(inv.id)}><span dir="ltr">{inv.invoice_number ?? '—'}</span></Link>
+                    <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={invoicePath(inv.id)}><span dir="ltr">{inv.invoice_number ?? '—'}</span></Link>
                   </TableCell>
                   <TableCell><span dir="ltr">{inv.invoice_date}</span></TableCell>
                   <TableCell>{i18n.language === 'ar' && inv.patient.name_ar ? inv.patient.name_ar : inv.patient.name}</TableCell>

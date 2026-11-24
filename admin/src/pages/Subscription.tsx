@@ -121,9 +121,9 @@ export default function Subscription() {
               <TableEmpty colSpan={5} message={t('billing.no_invoices')} />
             ) : (
               data.invoices.map((inv) => (
-                <TableRow key={inv.id}>
+                <TableRow openOnClick key={inv.id}>
                   <TableCell>
-                    <Link to={`/platform-invoices/${inv.id}`} className="text-primary hover:underline">
+                    <Link data-row-details to={`/platform-invoices/${inv.id}`} className="text-primary hover:underline">
                       {inv.number ?? t('billing.draft')}
                     </Link>
                   </TableCell>

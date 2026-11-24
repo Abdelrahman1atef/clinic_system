@@ -267,7 +267,7 @@ const RowsTable = ({ title, empty, rows, money, formatTime, language, dated = fa
             <TableEmpty message={empty} colSpan={6} icon={<Inbox />} />
           ) : (
             rows.map((r) => (
-              <TableRow key={r.id}>
+              <TableRow openOnClick key={r.id}>
                 <TableCell className="whitespace-nowrap">
                   <span dir="ltr">{dated ? `${r.recorded_date} ${formatTime(r.recorded_time)}` : formatTime(r.recorded_time)}</span>
                   {r.back_dated && (
@@ -278,7 +278,7 @@ const RowsTable = ({ title, empty, rows, money, formatTime, language, dated = fa
                 </TableCell>
                 <TableCell><span dir="ltr">{r.payment_number}</span></TableCell>
                 <TableCell>
-                  <Link className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
+                  <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
                 </TableCell>
                 <TableCell>{personName(r.patient, language)}</TableCell>
                 <TableCell>{t(`payment.method.${r.payment_method}`)}</TableCell>

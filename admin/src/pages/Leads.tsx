@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Download, Inbox, Plus } from 'lucide-react';
 import {
+  RecordListItem,
   Alert, Badge, Button, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, Toggle,
 } from '@clinic/ui';
 import * as leadsApi from '../api/leads';
@@ -122,12 +123,12 @@ export default function Leads() {
           {t('leads.due_notice', { count: due.length })}
           <ul className="mt-ds-2 list-disc ps-ds-5 text-sm">
             {due.slice(0, 5).map((lead) => (
-              <li key={lead.id}>
-                <Link to={`/leads/${lead.id}`} className="text-primary hover:underline">
+              <RecordListItem key={lead.id}>
+                <Link data-row-details to={`/leads/${lead.id}`} className="text-primary hover:underline">
                   {lead.name || lead.clinic_name || lead.id.slice(0, 8)}
                 </Link>{' '}
                 - {t('leads.due_on', { date: when(lead.due_at) })}
-              </li>
+              </RecordListItem>
             ))}
           </ul>
           </div>
@@ -199,9 +200,9 @@ export default function Leads() {
             )}
             {data?.items.length === 0 && <TableEmpty colSpan={6} message={t('leads.empty')} icon={<Inbox />} />}
             {data?.items.map((row) => (
-              <TableRow key={row.id} data-testid={`lead-${row.id}`}>
+              <TableRow openOnClick key={row.id} data-testid={`lead-${row.id}`}>
                 <TableCell>
-                  <Link to={`/leads/${row.id}`} className="font-medium text-primary hover:underline">
+                  <Link data-row-details to={`/leads/${row.id}`} className="font-medium text-primary hover:underline">
                     {row.erased ? t('leads.erased') : row.name || row.clinic_name || row.email || row.phone || row.id.slice(0, 8)}
                   </Link>
                   <div className="text-sm text-text-faint">

@@ -268,7 +268,7 @@ export default function AdminClinicalCatalog() {
               <TableEmpty message={t('catalog.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               items.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow openOnClick key={item.id}>
                   <TableCell>{item.code ?? '—'}</TableCell>
                   <TableCell>
                     <div>{item.name}</div>
@@ -287,7 +287,7 @@ export default function AdminClinicalCatalog() {
                   <TableCell>
                     {canWrite && (
                       <TableActions>
-                        <Button size="sm" variant="ghost" onClick={() => openEdit(item)}>
+                        <Button data-row-details size="sm" variant="ghost" onClick={() => openEdit(item)}>
                           {t('common.edit')}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => void toggleActive(item)}>

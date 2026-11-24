@@ -121,9 +121,9 @@ export function RecipientsTable({ campaignId, campaignStatus, refreshKey = 0 }: 
                   />
                 ) : (
                   data.items.map((r) => (
-                    <TableRow key={r.id} data-testid={`recipient-${r.patient.patient_number}`}>
+                    <TableRow openOnClick key={r.id} data-testid={`recipient-${r.patient.patient_number}`}>
                       <TableCell>
-                        <Link to={hubPath(r.patient.id, 'messages')} className="font-medium text-primary underline-offset-2 hover:underline">
+                        <Link data-row-details to={hubPath(r.patient.id, 'messages')} className="font-medium text-primary underline-offset-2 hover:underline">
                           {namePair(r.patient.name, r.patient.name_ar, i18n.language).primary}
                         </Link>
                         <span dir="ltr" className="block text-[12px] tabular-nums text-text-secondary">{r.patient.patient_number}</span>

@@ -210,7 +210,7 @@ export default function AdminTextSuggestions() {
               <TableEmpty message={t('text_suggestions.admin.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               shown.map((row, index) => (
-                <TableRow key={row.id}>
+                <TableRow openOnClick key={row.id}>
                   <TableCell>
                     <span className="inline-flex gap-ds-1">
                       <Button
@@ -257,7 +257,7 @@ export default function AdminTextSuggestions() {
                   </TableCell>
                   <TableCell>
                     <TableActions>
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(row)}>
+                      <Button data-row-details size="sm" variant="ghost" onClick={() => openEdit(row)}>
                         {t('common.edit')}
                       </Button>
                       <Button size="sm" variant="danger" onClick={() => setDeleting(row)}>

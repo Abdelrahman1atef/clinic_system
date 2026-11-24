@@ -120,7 +120,7 @@ export default function DataRequests() {
                 <TableEmpty colSpan={COLUMNS} message={t('data_requests.none')} />
               ) : (
                 rows.map((r) => (
-                  <TableRow key={r.id}>
+                  <TableRow openOnClick key={r.id}>
                     <TableCell>{date(r.received_at)}</TableCell>
                     <TableCell>{who(r)}</TableCell>
                     <TableCell>{t(`data_requests.types.${r.type}`)}</TableCell>
@@ -141,7 +141,7 @@ export default function DataRequests() {
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end">
-                        <Button size="sm" variant="ghost" onClick={() => setOpenId(r.id)}>
+                        <Button data-row-details size="sm" variant="ghost" onClick={() => setOpenId(r.id)}>
                           {t('common.view')}
                         </Button>
                       </div>

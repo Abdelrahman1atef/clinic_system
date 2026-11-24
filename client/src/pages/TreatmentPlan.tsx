@@ -493,7 +493,7 @@ export default function TreatmentPlan() {
                       </TableHead>
                       <TableBody>
                         {phase.procedures.map((item) => (
-                          <TableRow key={item.id}>
+                          <TableRow openOnClick key={item.id}>
                             <TableCell>{item.name}</TableCell>
                             <TableCell>{item.tooth_number ? toothWithSurfacesOf(item.tooth_number, item.tooth_surfaces, labelMode) : '—'}</TableCell>
                             <TableCell><span dir="ltr">{formatPlainAmount(item.estimated_price, clinicCurrency.currency, i18n.language)}</span></TableCell>
@@ -524,7 +524,7 @@ export default function TreatmentPlan() {
                                   <Button variant="ghost" size="sm" onClick={() => setCompleteItemId(item.id)}>{t('treatment_plan.actions.complete')}</Button>
                                 )}
                                 {(actions.canEditItemNotes || actions.canEditPrices) && (
-                                  <Button variant="ghost" size="sm" onClick={() => setItemDialog({ open: true, phaseId: phase.id, item })}>{t('common.edit')}</Button>
+                                  <Button data-row-details variant="ghost" size="sm" onClick={() => setItemDialog({ open: true, phaseId: phase.id, item })}>{t('common.edit')}</Button>
                                 )}
                                 {actions.canRemoveItem && (
                                   <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setRemoveItemId(item.id)}>

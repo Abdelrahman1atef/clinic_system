@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, AvatarCell, TableEmpty, TableCard } from '../src/Table';
+import { RecordListItem } from '../src/Table';
 import { StatCard, StatsGrid } from '../src/StatCard';
 import { initialsOf } from '../src/Avatar';
 
@@ -74,6 +75,26 @@ describe('table primitives', () => {
       </table>
     );
     expect(screen.getByText('Nothing').closest('td')).toHaveAttribute('colspan', '5');
+  });
+
+  it('opens details from a list summary and ignores a disabled detail button', async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    render(
+      <ul>
+        <RecordListItem>
+          <span>Patient summary</span>
+          <button type="button" data-row-details onClick={open}>Details</button>
+        </RecordListItem>
+        <RecordListItem>
+          <span>Unavailable summary</span>
+          <button type="button" data-row-details disabled onClick={open}>Unavailable details</button>
+        </RecordListItem>
+      </ul>,
+    );
+    await user.click(screen.getByText('Patient summary'));
+    await user.click(screen.getByText('Unavailable summary'));
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it('derives initials from the first two words', () => {

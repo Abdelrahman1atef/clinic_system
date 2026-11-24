@@ -83,7 +83,7 @@ export function MessageTable({ items, emptyMessage, showPatient = false, onResen
             const expanded = open === m.id;
             return (
               <Fragment key={m.id}>
-                <TableRow data-testid={`message-${m.id}`}>
+                <TableRow openOnClick data-testid={`message-${m.id}`}>
                   <TableCell className="whitespace-nowrap"><span dir="ltr" className="tabular-nums">{when(m.created_at)}</span></TableCell>
                   {showPatient && (
                     <TableCell>
@@ -125,7 +125,7 @@ export function MessageTable({ items, emptyMessage, showPatient = false, onResen
                       {m.body_withheld ? (
                         <span className="text-sm text-text-secondary">{t('messages.body_withheld')}</span>
                       ) : (
-                        <Button size="sm" variant="ghost" aria-expanded={expanded} aria-controls={`message-text-${m.id}`} onClick={() => setOpen(expanded ? null : m.id)}>
+                        <Button data-row-details size="sm" variant="ghost" aria-expanded={expanded} aria-controls={`message-text-${m.id}`} onClick={() => setOpen(expanded ? null : m.id)}>
                           {expanded ? t('messages.hide_text') : t('messages.show_text')}
                         </Button>
                       )}

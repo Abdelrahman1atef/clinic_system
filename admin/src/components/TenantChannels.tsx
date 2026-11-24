@@ -94,7 +94,7 @@ export default function TenantChannels({ tenantId, canWrite, canVerify }: { tena
               const row = rows.find((r) => r.channel === channel);
               const status: ChannelStatus = row?.status ?? 'platform_default';
               return (
-                <TableRow key={channel} data-testid={`channel-${channel}`}>
+                <TableRow openOnClick key={channel} data-testid={`channel-${channel}`}>
                   <TableCell>{t(`channels.names.${channel}`)}</TableCell>
                   <TableCell>
                     <Badge variant={VARIANTS[status]}>{t(`channels.statuses.${status}`)}</Badge>
@@ -115,7 +115,7 @@ export default function TenantChannels({ tenantId, canWrite, canVerify }: { tena
                   </TableCell>
                   <TableCell>
                     <TableActions>
-                      {canWrite && <Button size="sm" variant="secondary" onClick={() => setEditing(channel)}>{t('channels.set_credentials')}</Button>}
+                      {canWrite && <Button data-row-details size="sm" variant="secondary" onClick={() => setEditing(channel)}>{t('channels.set_credentials')}</Button>}
                       {canVerify && row && row.credentials_hint && status !== 'platform_default' && status !== 'disabled' && (
                         <Button size="sm" variant="secondary" isLoading={busy === channel} onClick={() => void verify(channel)}>{t('channels.verify')}</Button>
                       )}

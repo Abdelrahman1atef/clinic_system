@@ -12,7 +12,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { formatMoney } from '../../../utils/money';
 import { ToothHistoryDrawer } from '../ToothHistoryDrawer';
 import { toothLabelOf } from '../../dental/teeth';
-import { Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
+import { RecordListItem, Badge, Button, Card, Chip, DetailCard, DetailRow, EmptyState, cn, type BadgeVariant } from '../../ui';
 import type { HubTab } from './hubTabs';
 import { dateLocale } from '../../../utils/date';
 import { RecentPrescriptionsCard } from '../../prescriptions/RecentPrescriptionsCard';
@@ -177,8 +177,8 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
         <Card title={t('hub.overview.findings')}>
           <ul className="space-y-ds-1">
             {summary.open_findings.map((f) => (
-              <li key={f.id}>
-                <Link to={visitLink(f.encounter_id)} className={rowLink}>
+              <RecordListItem key={f.id}>
+                <Link data-row-details to={visitLink(f.encounter_id)} className={rowLink}>
                   <span className="font-medium">{arabic && f.name_ar ? f.name_ar : f.name}</span>
                   {f.code && <span className="text-sm text-text-secondary" dir="ltr">{f.code}</span>}
                   <Badge variant={f.certainty === 'suspected' ? 'warning' : 'info'}>{t(`encounter.findings.certainty.${f.certainty}`)}</Badge>
@@ -186,7 +186,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                   {/* 021 US7 (FR-048): the side of a finding without teeth. */}
                   {f.laterality && <span className="text-sm text-text-secondary">{t(`encounter.findings.side_named.${f.laterality}`)}</span>}
                 </Link>
-              </li>
+              </RecordListItem>
             ))}
           </ul>
         </Card>
@@ -249,8 +249,8 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
             {summary.active_plans.map((plan) => {
               const pct = plan.total_items > 0 ? Math.round((plan.completed_items / plan.total_items) * 100) : 0;
               return (
-                <li key={plan.id}>
-                  <Link to={`/treatment-plans/${plan.id}?from=overview`} className={cn(rowLink, 'flex-col items-stretch')}>
+                <RecordListItem key={plan.id}>
+                  <Link data-row-details to={`/treatment-plans/${plan.id}?from=overview`} className={cn(rowLink, 'flex-col items-stretch')}>
                     <span className="flex flex-wrap items-center gap-ds-2">
                       <span className="font-medium">{plan.title}</span>
                       <span className="text-sm text-text-secondary" dir="ltr">{plan.plan_number}</span>
@@ -270,7 +270,7 @@ export function OverviewTab({ summary, onOpenTab, onOpenAppointment, onOpenDocum
                       <span className="text-sm text-text-secondary">{t('hub.overview.plan_progress', { done: plan.completed_items, count: plan.total_items })}</span>
                     </span>
                   </Link>
-                </li>
+                </RecordListItem>
               );
             })}
           </ul>

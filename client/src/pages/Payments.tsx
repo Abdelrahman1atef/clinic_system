@@ -123,7 +123,7 @@ export default function Payments() {
               <TableEmpty message={t('payment.empty')} colSpan={8} icon={<Inbox />} />
             ) : (
               items.map((p) => (
-                <TableRow key={p.id}>
+                <TableRow openOnClick key={p.id}>
                   <TableCell><span dir="ltr">{p.payment_number}</span></TableCell>
                   <TableCell><span dir="ltr">{p.payment_date}</span></TableCell>
                   <TableCell>
@@ -149,7 +149,7 @@ export default function Payments() {
                           {t('refund.action')}
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" aria-label={t('payment.open_invoice_named', { number: p.invoice_number ?? '' })} onClick={() => navigate(invoicePath(p.invoice_id))}>
+                      <Button data-row-details size="sm" variant="ghost" aria-label={t('payment.open_invoice_named', { number: p.invoice_number ?? '' })} onClick={() => navigate(invoicePath(p.invoice_id))}>
                         {t('payment.open_invoice')}
                       </Button>
                     </TableActions>

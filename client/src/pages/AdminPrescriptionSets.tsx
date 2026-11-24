@@ -212,7 +212,7 @@ export default function AdminPrescriptionSets() {
               <TableEmpty message={t('prescriptions.sets.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               items.map((set) => (
-                <TableRow key={set.id}>
+                <TableRow openOnClick key={set.id}>
                   <TableCell>
                     <div className="font-medium">{setName(set, arabic)}</div>
                     {set.seed_key && <Badge variant="secondary">{t('prescriptions.admin.starter')}</Badge>}
@@ -235,7 +235,7 @@ export default function AdminPrescriptionSets() {
                   </TableCell>
                   <TableCell>
                     <TableActions>
-                      <Button
+                      <Button data-row-details
                         size="sm"
                         variant="ghost"
                         onClick={() => {

@@ -4,7 +4,7 @@ Use the shared React table kit and existing React Router links or dialog buttons
 
 ## Constitution check
 
-The canonical MVP interaction amendment is a rollout dependency. Feature 070 already changes the canonical specification and overlapping screens. Coordinate with 070 before editing those files. Keep all existing API contracts and role scopes. No new data or translation keys are necessary for the shared pattern.
+The canonical MVP interaction amendment is a rollout dependency. Feature 070 already changes the canonical specification and overlapping screens. The owner directed the rollout to continue in 071. Keep 070 changes when resolving overlap during integration. Keep all existing API contracts and role scopes. No new data or translation keys are necessary for the shared pattern.
 
 ## Work sequence
 

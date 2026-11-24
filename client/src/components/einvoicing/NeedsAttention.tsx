@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Alert } from '../ui';
+import { RecordListItem, Alert } from '../ui';
 import type { EInvoiceStatus } from '../../api/einvoicing';
 
 /**
@@ -16,20 +16,20 @@ export default function NeedsAttention({ attention }: { attention: EInvoiceStatu
       <p className="mb-ds-1 font-semibold">{t('einvoicing.attention.title')}</p>
       <ul className="list-disc space-y-ds-1 ps-ds-5 text-sm" data-testid="einvoice-attention">
         {attention.exempt_lines.map((row) => (
-          <li key={`e-${row.invoice_id}`}>
+          <RecordListItem key={`e-${row.invoice_id}`}>
             {t('einvoicing.attention.exempt_line', { services: row.services.join(', ') })}{' '}
-            <Link to={`/billing/invoices/${row.invoice_id}`} className={link}>
+            <Link data-row-details to={`/billing/invoices/${row.invoice_id}`} className={link}>
               {t('einvoicing.attention.open_invoice')}
             </Link>
-          </li>
+          </RecordListItem>
         ))}
         {attention.missing_buyer_ids.map((row) => (
-          <li key={`b-${row.invoice_id}`}>
+          <RecordListItem key={`b-${row.invoice_id}`}>
             {t('einvoicing.attention.buyer_id', { name: row.name, number: row.patient_number })}{' '}
-            <Link to={`/patients/${row.patient_id}/edit`} className={link}>
+            <Link data-row-details to={`/patients/${row.patient_id}/edit`} className={link}>
               {t('einvoicing.attention.fix_patient')}
             </Link>
-          </li>
+          </RecordListItem>
         ))}
       </ul>
     </Alert>
