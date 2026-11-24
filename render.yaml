@@ -54,6 +54,9 @@ services:
       # Owner choice 2026-11-24: quick sign-in open to every address on this dev stage (anyone can sign in as anyone).
       - key: DEV_QUICK_LOGIN_ANY_ADDRESS
         value: "true"
+      # Feature 055: the header dev clock (moves the API and browser clock together; development only).
+      - key: DEV_TIME_TRAVEL
+        value: "true"
       - key: TRUST_PROXY
         value: "2"
       - key: EDGE_MODE
