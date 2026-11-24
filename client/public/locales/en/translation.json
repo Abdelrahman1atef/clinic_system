@@ -1635,7 +1635,7 @@
       "covered_by_agreement": "Covered by the plan's agreed price",
       "state": {
         "draft": "Draft",
-        "to_pay": "To pay",
+        "unpaid": "Unpaid",
         "part_paid": "Part paid",
         "paid": "Paid",
         "refunded": "Refunded"
@@ -4741,6 +4741,7 @@
     "create_invoice": "Create invoice",
     "statement": "Statement",
     "patient_statement": "Patient statement",
+    "patient_unpaid_invoices": "This patient has unpaid invoices.",
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
     "open_invoices": "Open invoices",
@@ -4777,6 +4778,12 @@
     "manual_invoice_hint": "A visit's invoice is prepared when the doctor completes the visit and counts in that doctor's income. Use Create invoice only for charges outside a visit — it is linked to no visit and no doctor."
   },
   "invoice": {
+    "list_count": "Invoices: {{total}}",
+    "amount_paid": "Paid amount",
+    "visit_date": "Visit date",
+    "issued_on": "Issued on",
+    "latest_collection": "Latest collection",
+    "print_latest_ticket": "Print latest collection ticket",
     "zero_follow_up": "Free follow-up · no payment due",
     "title": "Invoices",
     "draft": "Draft",
@@ -7334,6 +7341,8 @@
   },
   "waiting": {
     "open_patient_details": "Open details for {{name}}",
+    "visit_not_started": "Not started",
+    "opener_unknown": "Not recorded",
     "view_label": "Waiting room view",
     "view": {
       "table": "Table",
@@ -7362,6 +7371,8 @@
       "status": "Status",
       "payment": "Payment",
       "checked_in_by": "Checked in by",
+      "visit_at": "Visit date and time",
+      "opened_by": "Opened by",
       "fee_taken_by": "Fee taken by"
     },
     "actions": {

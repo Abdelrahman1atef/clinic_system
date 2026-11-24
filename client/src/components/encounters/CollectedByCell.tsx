@@ -9,8 +9,8 @@ import { personName } from '../billing/status';
 /** 052 (MVP v1.50 §12 rule 35): the collection state of an invoice billing a service — what the desk sees at a glance. */
 const COLLECTION_STATE: Record<InvoiceStatus, { key: string; tone: BadgeVariant }> = {
   draft: { key: 'draft', tone: 'secondary' },
-  issued: { key: 'to_pay', tone: 'warning' },
-  overdue: { key: 'to_pay', tone: 'danger' },
+  issued: { key: 'unpaid', tone: 'warning' },
+  overdue: { key: 'unpaid', tone: 'danger' },
   partially_paid: { key: 'part_paid', tone: 'warning' },
   paid: { key: 'paid', tone: 'success' },
   refunded: { key: 'refunded', tone: 'neutral' },

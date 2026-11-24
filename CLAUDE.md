@@ -1154,6 +1154,11 @@ claims org:user:support, keys add branch + language; tags, volatile, LRU 300 / ~
 parses its own copy). `hooks/useCachedQuery.ts` (+ `prefetchQuery`); `api.get(url, { cache })` per call. Forgotten in
 `clearSession` and AuthContext sign-out / expiry / support end; `test/setup.ts` resets after each test. Recipe: docs/agents/recipes.md.
 
+# 070 — Visit workflow refinements
+
+Owner go 2026-11-24. MVP v1.68 and Phase 19. Completed portions were integrated at the owner's request.
+See `specs/070-visit-workflow-refinements/tasks.md` for remaining work and `quickstart.md` for the tests and open decisions.
+
 # 072 — Waiting room and staff activity
 
 MVP v1.70 §8 rule 32 uses the common Table / Cards waiting views and existing role scopes. §13 rule 23 routes committed

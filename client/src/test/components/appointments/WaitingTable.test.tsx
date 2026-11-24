@@ -35,9 +35,9 @@ describe('<WaitingTable>', () => {
 
   it('orders the arrivals by ticket (none last) and shows every column', () => {
     renderTable(four());
-    for (const header of ['Ticket', 'Actions', 'File no.', 'Patient', 'Doctor / room', 'Visit', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']) {
-      expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
-    }
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers.slice(0, 8)).toEqual(['Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type']);
+    expect(headers.slice(8)).toEqual(expect.arrayContaining(['Opened by', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']));
     expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '2', '3', '—']);
     const waiting = rows()[2];
     // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
@@ -52,6 +52,13 @@ describe('<WaitingTable>', () => {
     expect(within(waiting).getByText('Rana Reception · R-07')).toBeInTheDocument();
   });
 
+  it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
+    renderTable([waitingCard('a', 'checked_in')]);
+    const row = rows()[0];
+    expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/0?9:00/);
+    expect(within(row).getByText('Not started')).toBeInTheDocument();
+    expect(within(row).queryByText('Invalid Date')).toBeNull();
+  });
   it('filters by status with counts', async () => {
     const user = userEvent.setup();
     renderTable(four());

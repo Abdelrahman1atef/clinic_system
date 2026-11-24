@@ -93,9 +93,9 @@ const Where = () => {
   return <p>target {location.pathname}</p>;
 };
 
-const renderVisit = (user: typeof doctorUser) =>
+const renderVisit = (user: typeof doctorUser, route = '/encounters/e1') =>
   renderPage(<Encounter />, {
-    route: '/encounters/e1',
+    route,
     path: '/encounters/:id',
     user,
     extraRoutes: (
@@ -134,6 +134,27 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
   });
   afterEach(() => sessionStorage.clear());
 
+  it('puts the scoped patient statement before the history and hides protected payment totals', async () => {
+    vi.mocked(invoicesApi.statement).mockResolvedValueOnce({
+      patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' },
+      currency: 'SAR', period: { from: null, to: null }, scope: 'summary',
+      truncated: false, limit: 100, generated_at: '2026-11-24T00:00:00Z', tables: [],
+      totals: { billed: '100.00', paid: null, credited: null, owing: '70.00', credit_due: '0.00' },
+    });
+    renderVisit(reader, '/encounters/e1?panel=history');
+    const card = await screen.findByRole('heading', { name: 'Patient statement' });
+    const history = document.querySelector('[data-testid="patient-visit-history"]');
+    expect(history && card.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await within(card.closest('section')!).findByText('Outstanding')).toBeInTheDocument();
+    expect(within(card.closest('section')!).queryByText('Paid')).toBeNull();
+    expect(invoicesApi.statement).toHaveBeenCalledWith('p1');
+  });
+  it('warns the doctor when the patient has an issued invoice with a remaining balance', async () => {
+    vi.mocked(invoicesApi.outstandingFor).mockResolvedValueOnce({ items: [summary()], total: 1 });
+    renderVisit(reader);
+    expect(await screen.findByText('This patient has unpaid invoices.')).toBeInTheDocument();
+    expect(invoicesApi.outstandingFor).toHaveBeenCalledWith('p1');
+  });
   // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation is the first of the visit's services.
   it('the services list starts with the consultation the visit asks for', async () => {
     renderVisit(reader);

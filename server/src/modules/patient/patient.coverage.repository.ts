@@ -53,9 +53,11 @@ export const replaceCurrent = (patient_id: string, data: CoverageData, day: Date
   });
 
 /** The current coverage of each of these patients (the Today board's cards) — one query. */
-export const findCurrentForPatients = (patient_ids: string[]) =>
+export const findOnForPatients = (patient_ids: string[], day: Date) =>
   prisma.patientCoverage.findMany({
-    where: { patient_id: { in: patient_ids }, is_current: true },
+    where: { patient_id: { in: patient_ids }, valid_from: { lte: day }, OR: [{ valid_to: null }, { valid_to: { gt: day } }] },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+    distinct: ['patient_id'],
     select: { patient_id: true, file_type: true, card_expiry: true, insurance_company: { select: { id: true, name: true, name_ar: true } } },
   });
 

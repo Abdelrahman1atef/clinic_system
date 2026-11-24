@@ -97,6 +97,24 @@ describe('<Invoices>', () => {
     expect(invoicesApi.list).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
   });
 
+  it('shows the filtered count and the dates and collector of an issued invoice', async () => {
+    vi.mocked(invoicesApi.list).mockResolvedValue({
+      items: [row({
+        visit_date: '2026-10-06',
+        issued_at: '2026-10-07T10:00:00Z',
+        latest_collection: { id: 'pay1', number: 'PAY-1', recorded_at: '2026-10-09T11:35:00Z', collector: {
+          id: 'u3', name: 'Rana Desk', name_ar: null,
+        } },
+      })],
+      total: 23, skip: 0, take: 20,
+    });
+    renderList();
+    expect(await screen.findByText('Invoices: 23')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Visit date' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Issued on' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Latest collection' })).toBeInTheDocument();
+    expect(screen.getByText('Rana Desk')).toBeInTheDocument();
+  });
   it('filters by status, dates, insurer, doctor and overdue, from the first page', async () => {
     const user = userEvent.setup();
     renderList();

@@ -3,6 +3,7 @@
 > **Document Version:** 1.70
 > (1.70 — 2026-11-24, feature 072, owner approved: shared waiting-room views and sounds for staff chat and patient activity, §8 rule 32 and §13 rule 23.)
 > (1.69 — 2026-11-24, feature 071: record rows open their existing details across the clinic app and operator console.)
+> (1.68 — 2026-11-24, feature 070: visit workflow, billing visibility, provider document assets and chat alerts.)
 > (1.67 — 2026-11-24, feature 068, owner request and explicit "go": development/staging owner-only database snapshots;
 > §24 P24/P58 amendment below covers sealed fields, migration compatibility and managed PostgreSQL role inheritance.)
 > (1.66 — 2026-11-23, feature 067, owner request and decisions 2026-11-23: §8 rule 32 — a doctor's waiting room is a simple
@@ -8286,3 +8287,11 @@ DEV_TIME_TRAVEL=false
 > 2. Create the detailed Database Schema (DDL / Prisma schema).
 > 3. Create the OpenAPI specification for the API contract.
 > 4. Begin Phase 1 implementation.
+
+### Feature 070 — Visit workflow refinements (MVP v1.68)
+
+- **§§6, 15 and 20.** The existing recipient-scoped staff-chat inbox also presents an actionable in-app notification for a new unread chat message observed after the initial load. A focused clinic tab plays one short, quiet chime per arrival batch after user interaction, with a default-on account preference `staff_chat_sound`. Existing notification access applies.
+- **§§7–9 and 20.** Use the ticket-first visit list and the compact, focus-driven clinical editor. The historical visit table shows coverage recorded for the visit and marks unknown legacy values explicitly. The scoped patient statement precedes the history. Opening and collection actors come from the relevant event or payment.
+- **§§9–10 and 12.** Permit multiple teeth for tooth-based services and reject a second active entry for the same service and tooth in a visit. Audited removal of an erroneous unbilled entry reconciles visit, chart, plan and draft totals. Issued lines follow their existing settlement rules.
+- **§12 and 20.** The invoice list adds filtered count, visit, issuance and latest payment metadata. Individual payments remain the source of their original 80 mm tickets, accessible from the list. Show an issued positive patient balance to authorized clinic roles. Financial coverage uses the existing cash, discount and insurance types.
+- **§§28–29 and 20.** Repair the existing review notice and report workflows and allow providers to apply their privately stored stamp and signature to their issued reports and prescriptions. Issued documents retain the version used at issue. Sick leave follows VD4 and VD8.

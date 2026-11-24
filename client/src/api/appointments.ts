@@ -326,6 +326,8 @@ export const checkInInvoice = async (id: string): Promise<{ invoice: Invoice; cr
 // ---- 021 Today board (MVP v1.16 §8 rule 18) -------------------------------------------------------------------
 
 export interface TodayCard {
+  timezone?: string;
+  opened_by?: StaffRef | null;
   appointment: {
     id: string;
     appointment_number: string;

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Sidebar from '../../layout/Sidebar';
 import UserMenu from '../../layout/UserMenu';
 import { BillAlertsProvider } from '../../components/billing/BillAlerts';
 import * as billingApi from '../../api/billing';
+import * as chatApi from '../../api/staffChat';
 import * as authApi from '../../api/auth';
 import { flushPreferences, getPreference } from '../../preferences/store';
 import { adminUser, doctorUser } from '../mocks/api';
@@ -12,6 +13,7 @@ import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), toCollect: vi.fn() }));
+vi.mock('../../api/staffChat', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/staffChat')>()), conversations: vi.fn() }));
 vi.mock('../../api/auth');
 vi.mock('../../components/appointments/callSound', () => ({ playChime: vi.fn(), unlockSound: vi.fn(), noteInteraction: vi.fn(), hasInteracted: () => true }));
 
@@ -56,6 +58,18 @@ describe('bill badge and sound switch (060)', () => {
     expect(screen.queryByTestId('bills-badge')).toBeNull();
   });
 
+  it('shows unread chat messages and clears the badge after the chat read event', async () => {
+    vi.mocked(billingApi.toCollect).mockResolvedValue(answer(0));
+    vi.mocked(chatApi.conversations).mockResolvedValueOnce([{
+      id: 'thread', peer_id: 'peer', unread: 3, first_name: 'Rana', last_name: 'Desk', first_name_ar: null, last_name_ar: null,
+    }]).mockResolvedValue([]);
+    sidebar({ ...deskUser, permissions: [...deskUser.permissions, 'staff_chat:read'] });
+    const badge = await screen.findByTestId('staff-chat-badge');
+    expect(badge).toHaveTextContent('3');
+    expect(badge.closest('a')).toHaveAttribute('href', '/staff-chat');
+    window.dispatchEvent(new Event(chatApi.STAFF_CHAT_READ_EVENT));
+    await waitFor(() => expect(screen.queryByTestId('staff-chat-badge')).toBeNull());
+  });
   it('the user menu switches the chime off and on, kept as the bill_alert_sound preference', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(answer(0));
     const user = userEvent.setup();

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type * as patientsApi from '../../api/patients';
 import { ageParts, localToday, dateLocale } from '../../utils/date';
 import { countryName } from '../../utils/countries';
-import { Card, DetailRow } from '../ui';
+import { Alert, Card, DetailRow } from '../ui';
 import { useAuth } from '../../context/AuthContext';
 import { formatMoney } from '../../utils/money';
 import { ImageAvatar } from '../ImageAvatar';
@@ -48,6 +48,9 @@ export function PatientCard({ patient, actions, balance }: PatientCardProps) {
           <SecondName names={names} className="truncate" />
         </div>
       </div>
+      {balance && Number(balance.outstanding) > 0 && (
+        <Alert variant="warning" className="mb-ds-3">{t('billing.patient_unpaid_invoices')}</Alert>
+      )}
       <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
         <DetailRow label={t('previsit.file_number')} value={<span dir="ltr" className="tabular-nums">{patient.patient_number}</span>} />
         <DetailRow label={t('previsit.nationality')} value={patient.nationality ? countryName(patient.nationality, arabic) : none} />

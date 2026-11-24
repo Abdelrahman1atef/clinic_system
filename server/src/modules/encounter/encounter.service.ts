@@ -1202,13 +1202,11 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   // v1.63.8 (spec §12 rule 44): a change to a locked field, or a cancel, is written in one transaction with billing's guard, which locks the procedure's invoices first and
   // refuses the change while the procedure is billed. A save that touches none of them is written as before.
   const changes = lockedChanges(existing, data, { quantity, unit_price, discount }, resultingStatus);
-  const updated = changes.length
-    ? await repo.updateProcedureGuarded(procedureId, expected ?? null, update, (tx) =>
-        runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })
-      )
-    : expected
-      ? await repo.updateProcedureIfCurrent(procedureId, expected, update)
-      : await repo.updateProcedure(procedureId, update);
+  const updated = await repo.updateProcedureGuarded(
+    procedureId, encounter.id, expected ?? null, update, changes.length
+      ? (tx) => runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })
+      : undefined,
+  );
   if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 

@@ -104,6 +104,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 067 | [Doctor queue and second arrival](067-doctor-queue/spec.md) — merged 2026-11-23 | MVP v1.66, §8 rules 32–33 | Phase 16 |
 | 068 | [Development database snapshot](068-db-snapshot/spec.md) — merged 2026-11-24 (`61f0e9e0`) | MVP v1.67, §24 P24/P57–P59 | Phase 17 |
 | 069 | [Client data cache](069-client-data-cache/spec.md) — owner request 2026-11-24 | no MVP change (client performance) | Phase 18 |
+| 070 | [Visit workflow refinements](070-visit-workflow-refinements/spec.md) | MVP v1.68, partial implementation integrated | Phase 19 |
 | 071 | [Open details from record rows](071-clickable-detail-rows/spec.md) | MVP v1.69 §3 | Phase 20 |
 | 072 | [Waiting views and staff activity sounds](072-visit-activity/spec.md) | MVP v1.70 §8, §13 | Phase 21 |
 

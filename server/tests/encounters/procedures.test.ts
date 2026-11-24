@@ -45,6 +45,18 @@ describe('encounters: procedures', () => {
     expect(row.unit_price).toBe('350.00');
   });
 
+  it('allows different teeth but rejects concurrent copies of the same active service on a tooth', async () => {
+    const add = (tooth: number) => request(app).post(`/api/v1/encounters/${encounterId}/procedures`)
+      .set(bearer(provider.token)).send({ service_id: serviceId, tooth_number: tooth });
+    const results = await Promise.all([add(15), add(15), add(16)]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 201, 409]);
+    const conflict = results.find((result) => result.status === 409);
+    expect(conflict?.body.message).toBe(msg('errors.duplicate_tooth_service'));
+    const other = results[2].body.data;
+    const moved = await request(app).put(`/api/v1/procedures/${other.id}`).set(bearer(provider.token)).send({ tooth_number: 15 });
+    expect(moved.status).toBe(409);
+  });
+
   it('allows a standalone procedure without a service_id when name/unit_price are given', async () => {
     const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'Custom whitening', unit_price: '120.00' });
     expect(res.status).toBe(201);

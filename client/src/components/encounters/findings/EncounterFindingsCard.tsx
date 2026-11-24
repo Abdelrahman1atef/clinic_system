@@ -70,6 +70,7 @@ export function EncounterFindingsCard({
   const shownKinds = KIND_ORDER.filter((k) => kinds.includes(k));
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
+  const [searchActive, setSearchActive] = useState(false);
   const [filter, setFilter] = useState<KindFilter>('all');
   const [dialog, setDialog] = useState<{ open: boolean; finding: encountersApi.Diagnosis | null; kind: encountersApi.FindingKind; name: string }>({
     open: false, finding: null, kind: 'diagnosis', name: '',
@@ -261,7 +262,13 @@ export function EncounterFindingsCard({
         )}
 
         {writable.length > 0 && (
-          <div className="space-y-ds-3">
+          <div
+            className="space-y-ds-3"
+            onFocusCapture={() => setSearchActive(true)}
+            onBlurCapture={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setSearchActive(false);
+            }}
+          >
             <SegmentedControl
               name="finding_kind"
               wrap
@@ -294,8 +301,8 @@ export function EncounterFindingsCard({
                 );
               }}
             />
-            {/* Owner's request 2026-11-23: the whole list under the search, to choose from without typing. */}
-            <CatalogChecklist kinds={kindsToSearch} onThisVisit={onThisVisit} onPick={pick} />
+            {/* Mount the full catalogue only while the clinician is working in this field. */}
+            {searchActive && <CatalogChecklist kinds={kindsToSearch} onThisVisit={onThisVisit} onPick={pick} />}
           </div>
         )}
 
