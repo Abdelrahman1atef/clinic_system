@@ -22,7 +22,7 @@ vi.mock('../../api/notifications', async (importOriginal) => {
   return { ...actual, ...fns, notificationsApi: fns };
 });
 
-vi.mock('../../components/appointments/callSound', () => ({ noteInteraction: vi.fn(), playChime: vi.fn() }));
+vi.mock('../../components/appointments/callSound', () => ({ unlockSound: vi.fn(), playChime: vi.fn() }));
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const note = (over: Partial<NotificationItem> = {}): NotificationItem => ({

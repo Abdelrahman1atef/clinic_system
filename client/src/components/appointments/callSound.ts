@@ -24,7 +24,7 @@ const audio = (): AudioContext | null => {
 /** The hall screen's *Start*: the click that lets the page make sound from now on. */
 export const unlockSound = () => {
   interacted = true;
-  void audio()?.resume();
+  void audio()?.resume().catch(() => undefined);
 };
 
 /**
@@ -35,7 +35,7 @@ export const playChime = (options: { loud?: boolean; quiet?: boolean } = {}) => 
   if (!interacted) return;
   const ctx = audio();
   if (!ctx) return;
-  void ctx.resume();
+  void ctx.resume().catch(() => undefined);
   const tones = options.loud ? [988, 784, 659] : [880, 660];
   const volume = options.loud ? 0.6 : options.quiet ? 0.08 : 0.25;
   const rounds = options.loud ? 2 : 1;

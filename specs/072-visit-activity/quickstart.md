@@ -6,3 +6,12 @@
 4. Record the patient's payment at reception and open or close the visit as the doctor. Check for the corresponding event in the other user's bell. Users outside the branch or unrelated providers should receive no notice.
 5. Send a staff chat message. The recipient's sidebar shows the unread count and the recipient hears a cue. Open and read that conversation to clear its unread count. Check the preference in the user menu.
 6. Use two different records and both 390 px and 1366 px viewports.
+
+## Recorded checks
+
+- The selected counter class regression failed before the colour fix and passed afterward.
+- Client typecheck, lint, 75 targeted tests in seven files, and the bundle budget (242.8 KB / 267 KB) passed.
+- Server typecheck and lint passed. Six isolated PostgreSQL suites passed (61 tests): appointment check-in and visit
+  recipient routing, payment idempotency, existing notifications, encounter workflow, logging, and payment admission.
+- Full client shards were started. Additional server gate files, planner review, and the two-user 390/1366 browser
+  walk remain. A merge-tree check also identified conflicts with feature 070 in the canonical spec and shared alert UI.

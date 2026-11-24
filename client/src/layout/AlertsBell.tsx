@@ -6,7 +6,7 @@ import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../a
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
 import { RecordListItem, Button, Popover, cn, useToast } from '../components/ui';
-import { noteInteraction, playChime } from '../components/appointments/callSound';
+import { playChime, unlockSound } from '../components/appointments/callSound';
 import { usePreference } from '../preferences/store';
 import { timeAgo, dateLocale } from '../utils/date';
 
@@ -94,11 +94,11 @@ export default function AlertsBell() {
   }, [load]);
 
   useEffect(() => {
-    window.addEventListener('pointerdown', noteInteraction, { once: true });
-    window.addEventListener('keydown', noteInteraction, { once: true });
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    window.addEventListener('keydown', unlockSound, { once: true });
     return () => {
-      window.removeEventListener('pointerdown', noteInteraction);
-      window.removeEventListener('keydown', noteInteraction);
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
     };
   }, []);
 
