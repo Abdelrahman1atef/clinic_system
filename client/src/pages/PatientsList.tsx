@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
@@ -40,7 +40,6 @@ type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi
 const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: '' };
 
 export default function PatientsList() {
-  const navigate = useNavigate();
   const { can } = usePermissions();
   const { t, i18n } = useTranslation();
   // Owner's request 2026-11-23: the header search's *Show all results* opens this list on the same text (navigation
@@ -230,7 +229,7 @@ export default function PatientsList() {
               <TableEmpty message={t('patients.no_patients')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               patients.map((patient) => (
-                <TableRow key={patient.id} className="cursor-pointer" onClick={() => navigate(`/patients/${patient.id}`)}>
+                <TableRow openOnClick key={patient.id}>
                   <TableCell className="font-medium text-primary tabular-nums" dir="ltr">
                     {patient.patient_number}
                   </TableCell>
@@ -251,7 +250,7 @@ export default function PatientsList() {
                   </TableCell>
                   <TableCell align="end">
                     <TableActions>
-                      <Link to={`/patients/${patient.id}`} onClick={(e) => e.stopPropagation()} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
+                      <Link data-row-details to={`/patients/${patient.id}`} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
                         {t('patients.view_profile')}
                       </Link>
                     </TableActions>

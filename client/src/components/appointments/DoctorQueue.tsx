@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle, CheckCircle2, Megaphone } from 'lucide-react';
 import type * as appointmentsApi from '../../api/appointments';
 import { useFormatTime } from '../../utils/time';
-import { Badge, Button, SegmentedControl, cn } from '../ui';
+import { RecordListItem, Badge, Button, SegmentedControl, cn } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf } from '../encounters/visitCategory';
 import { cardPatientName, groupOf, timerOf, type TodayGroup } from './todayGroups';
@@ -121,7 +121,7 @@ function DoctorQueueRow({ card, boardDate, now, readOnly = false, onChanged, onO
   const MainIcon = main?.icon;
 
   return (
-    <li
+    <RecordListItem
       className={cn(
         'flex flex-wrap items-center gap-x-ds-4 gap-y-ds-2 rounded-md border border-border bg-surface p-ds-3',
         group === 'waiting' && calledAt && 'bg-warning-bg',
@@ -133,7 +133,7 @@ function DoctorQueueRow({ card, boardDate, now, readOnly = false, onChanged, onO
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-ds-2">
           {onOpen ? (
-            <Button variant="ghost" size="sm" className="h-auto p-0 text-md font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+            <Button data-row-details variant="ghost" size="sm" className="h-auto p-0 text-md font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
               {cardPatientName(card, i18n.language)}
             </Button>
           ) : (
@@ -181,7 +181,7 @@ function DoctorQueueRow({ card, boardDate, now, readOnly = false, onChanged, onO
         {more.length > 0 && <MoreActions actions={more} />}
       </div>
       {dialogs}
-    </li>
+    </RecordListItem>
   );
 }
 

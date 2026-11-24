@@ -150,7 +150,7 @@ export default function CashCounts() {
               <TableEmpty message={openOnly ? t('cashCounts.empty_open') : t('cashCounts.empty')} colSpan={9} icon={<Inbox />} />
             ) : (
               items.map((c) => (
-                <TableRow key={c.id} className="cursor-pointer" onClick={() => setSelected(c)}>
+                <TableRow openOnClick key={c.id} className="cursor-pointer">
                   <TableCell className="whitespace-nowrap"><span dir="ltr">{at(c.counted_at)}</span></TableCell>
                   <TableCell>{personName(c.cashier, language)}</TableCell>
                   <TableCell>{branchName(c)}</TableCell>
@@ -165,7 +165,7 @@ export default function CashCounts() {
                   <TableCell>{personName(c.counted_by, language)}</TableCell>
                   <TableCell>
                     <TableActions>
-                      <Button size="sm" variant="ghost" aria-label={t('cashCounts.open_named', { name: personName(c.cashier, language) })} onClick={() => setSelected(c)}>
+                      <Button data-row-details size="sm" variant="ghost" aria-label={t('cashCounts.open_named', { name: personName(c.cashier, language) })} onClick={() => setSelected(c)}>
                         {t('cashCounts.open')}
                       </Button>
                     </TableActions>

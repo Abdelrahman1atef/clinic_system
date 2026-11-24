@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.67
+> **Document Version:** 1.69
+> (1.69 — 2026-11-24, feature 071: record rows open their existing details across the clinic app and operator console.)
 > (1.67 — 2026-11-24, feature 068, owner request and explicit "go": development/staging owner-only database snapshots;
 > §24 P24/P58 amendment below covers sealed fields, migration compatibility and managed PostgreSQL role inheritance.)
 > (1.66 — 2026-11-23, feature 067, owner request and decisions 2026-11-23: §8 rule 32 — a doctor's waiting room is a simple
@@ -684,6 +685,10 @@ request 2026-10-23).
 | `GET /text-suggestions/manage?context=` — clinic-wide rows, inactive included | Text Suggestions Write |
 
 ---
+
+### Record rows (071)
+
+A data row with an existing authorized record view or detail dialog opens it when the user clicks an ordinary cell or the surrounding record summary. The native detail link or button remains available for keyboard use. Other controls in the row keep their own actions. Rows without a detail destination, such as totals, remain informational.
 
 ## 4. Domain Model Overview
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
@@ -20,7 +20,6 @@ const TAKE = 20;
 /** Spec §9 rule 4 (own scope) list page — clinic staff say "Visits" (research R10). */
 export default function Encounters() {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const { isProvider } = usePermissions();
   const today = localToday();
   // 021 FR-024: `?patient_id=` (links from a patient) lists that patient's visits only, shown as a removable chip.
@@ -171,8 +170,8 @@ export default function Encounters() {
               <TableEmpty message={t('encounters.empty')} colSpan={6} icon={<Stethoscope />} />
             ) : (
               items.map((e) => (
-                <TableRow key={e.id} className="cursor-pointer" onClick={() => navigate(`/encounters/${e.id}`)}>
-                  <TableCell><span dir="ltr">{e.encounter_number}</span></TableCell>
+                <TableRow openOnClick key={e.id}>
+                  <TableCell><Link data-row-details to={`/encounters/${e.id}`} className="text-primary hover:underline" dir="ltr">{e.encounter_number}</Link></TableCell>
                   <TableCell><AvatarCell name={personNames(e.patient, i18n.language).primary} sub={e.patient.patient_number} /></TableCell>
                   <TableCell>{providerName(e.provider, i18n.language)}</TableCell>
                   <TableCell><span dir="ltr">{dateFmt(e.encounter_date)}</span></TableCell>

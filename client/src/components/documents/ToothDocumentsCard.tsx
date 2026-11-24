@@ -7,7 +7,7 @@ import { DocumentViewer } from './DocumentViewer';
 import type { LabelMode } from '../dental/teeth';
 import { useDocumentsRefresh } from './documents-refresh';
 import { ACCEPT } from './documents';
-import { Badge, Button, Card, EmptyState, FileTrigger } from '../ui';
+import { RecordListItem, Badge, Button, Card, EmptyState, FileTrigger } from '../ui';
 
 export interface ToothDocumentsCardProps {
   patientId: string;
@@ -49,8 +49,8 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode, encounte
         {canRead && items.length > 0 && (
           <ul className="space-y-ds-2">
             {items.map((doc) => (
-              <li key={doc.id}>
-                <Button
+              <RecordListItem key={doc.id}>
+                <Button data-row-details
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -60,7 +60,7 @@ export function ToothDocumentsCard({ patientId, toothNumber, labelMode, encounte
                   <Badge variant="info" className="me-ds-2">{t(`documents.categories.${doc.category}`)}</Badge>
                   {doc.title || doc.file_name}
                 </Button>
-              </li>
+              </RecordListItem>
             ))}
           </ul>
         )}

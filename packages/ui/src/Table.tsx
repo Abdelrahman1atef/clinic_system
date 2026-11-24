@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import type { HTMLAttributes, MouseEvent, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 import { cn } from './cn';
 import { Avatar } from './Avatar';
 
@@ -25,10 +25,42 @@ export const TableBody = ({ className = '', children, ...props }: HTMLAttributes
   </tbody>
 );
 
-export const TableRow = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableRowElement>) => (
-  <tr className={cn('transition-colors duration-fast hover:bg-surface-subtle', className)} {...props}>
+const ROW_CONTROL = [
+  'a', 'button', 'input', 'select', 'textarea', 'label', 'summary', 'audio[controls]', 'video[controls]',
+  '[contenteditable]', '[tabindex]', '[role="button"]', '[role="link"]', '[role="checkbox"]', '[data-row-control]',
+].join(',');
+
+interface RecordRowProps {
+  /** Delegate ordinary row clicks to the row's native link or button with data-row-details. */
+  openOnClick?: boolean;
+}
+
+const DETAIL_CONTROL = 'a[href][data-row-details]:not([aria-disabled="true"]),button[data-row-details]:not(:disabled,[aria-disabled="true"])';
+const DETAIL_CURSOR = 'has-[[data-row-details]:not(:disabled,[aria-disabled=true])]:cursor-pointer';
+
+const openDetails = (event: MouseEvent<HTMLElement>) => {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const { currentTarget: row, target } = event;
+  if (!(target instanceof Element) || target.closest('tr,li') !== row || target.closest(ROW_CONTROL)) return;
+  if (row.ownerDocument.getSelection()?.isCollapsed === false) return;
+  const action = row.querySelector<HTMLElement>(DETAIL_CONTROL);
+  if (action?.closest('tr,li') === row) action.click();
+};
+
+export const TableRow = ({
+  className = '', children, onClick, openOnClick = false, ...props
+}: HTMLAttributes<HTMLTableRowElement> & RecordRowProps) => (
+  <tr
+    className={cn('transition-colors duration-fast hover:bg-surface-subtle', openOnClick && DETAIL_CURSOR, className)}
+    onClick={openOnClick ? (event) => { onClick?.(event); openDetails(event); } : onClick}
+    {...props}
+  >
     {children}
   </tr>
+);
+
+export const RecordListItem = ({ className, ...props }: Omit<HTMLAttributes<HTMLLIElement>, 'onClick'>) => (
+  <li {...props} className={cn(DETAIL_CURSOR, className)} onClick={openDetails} />
 );
 
 export interface TableHeaderCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {

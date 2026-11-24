@@ -5,7 +5,7 @@ import { Bell, CalendarCheck, Check, Clock, Megaphone, RotateCcw, ShieldAlert, X
 import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
-import { Button, Popover, cn } from '../components/ui';
+import { RecordListItem, Button, Popover, cn } from '../components/ui';
 import { timeAgo, dateLocale } from '../utils/date';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -214,10 +214,10 @@ export default function AlertsBell() {
             ) : (
               <ul className="space-y-ds-1">
                 {notes.map((note) => (
-                  <li key={note.id} data-testid={`notification-${note.id}`} data-read={note.is_read} className="flex items-start gap-ds-1">
+                  <RecordListItem key={note.id} data-testid={`notification-${note.id}`} data-read={note.is_read} className="flex items-start gap-ds-1">
                     {!note.is_read && <span aria-hidden="true" className="mt-ds-3 h-2 w-2 shrink-0 rounded-pill bg-primary" />}
                     {note.action_url ? (
-                      <Link
+                      <Link data-row-details
                         to={note.action_url}
                         onClick={() => {
                           void markRead(note);
@@ -235,7 +235,7 @@ export default function AlertsBell() {
                         <Check className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
-                  </li>
+                  </RecordListItem>
                 ))}
               </ul>
             )}
@@ -269,15 +269,15 @@ export default function AlertsBell() {
                     );
                   }
                   return (
-                    <li key={`${item.kind}-${item.link}-${index}`}>
-                      <Link to={item.link} data-severity={item.severity} onClick={() => setOpen(false)} className={LINK_ROW}>
+                    <RecordListItem key={`${item.kind}-${item.link}-${index}`}>
+                      <Link data-row-details to={item.link} data-severity={item.severity} onClick={() => setOpen(false)} className={LINK_ROW}>
                         <Icon className={cn('mt-[2px] h-4 w-4 shrink-0', SEVERITY_TEXT[item.severity])} aria-hidden="true" />
                         <span>
                           <span className="sr-only">{t(`alerts.severity.${item.severity}`)}: </span>
                           {textOf(item)}
                         </span>
                       </Link>
-                    </li>
+                    </RecordListItem>
                   );
                 })}
               </ul>

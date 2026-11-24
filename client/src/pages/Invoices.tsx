@@ -261,7 +261,7 @@ export default function Invoices() {
               <TableEmpty message={t('invoice.empty')} colSpan={9} icon={<Inbox />} />
             ) : (
               items.map((invoice) => (
-                <TableRow key={invoice.id}>
+                <TableRow openOnClick key={invoice.id}>
                   {/* Final walk 2026-10-23: number, date and names never break mid-token — the table scrolls sideways instead. */}
                   <TableCell className="whitespace-nowrap"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
                   <TableCell className="whitespace-nowrap"><span dir="ltr">{invoice.invoice_date}</span></TableCell>
@@ -283,7 +283,7 @@ export default function Invoices() {
                           {invoice.status === 'draft' ? t('payment.take') : t('payment.record')}
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
+                      <Button data-row-details size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
                         {t('invoice.open')}
                       </Button>
                     </TableActions>

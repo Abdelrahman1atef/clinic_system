@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Stethoscope } from 'lucide-react';
 import * as encountersApi from '../../../api/encounters';
@@ -27,7 +27,6 @@ const TAKE = 20;
  */
 export function VisitsTab({ patientId }: { patientId: string }) {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const [items, setItems] = useState<encountersApi.EncounterListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -147,12 +146,12 @@ export function VisitsTab({ patientId }: { patientId: string }) {
               <TableEmpty message={t('hub.visits.empty')} colSpan={columns} icon={<Stethoscope />} />
             ) : (
               items.map((e) => (
-                <TableRow key={e.id} className="cursor-pointer" onClick={() => navigate(`/encounters/${e.id}?from=visits`)}>
+                <TableRow openOnClick key={e.id}>
                   <TableCell>
                     <span dir="ltr">{dateFmt(e.encounter_date)}</span>
                   </TableCell>
                   <TableCell>
-                    <span dir="ltr">{e.encounter_number}</span>
+                    <Link data-row-details to={`/encounters/${e.id}?from=visits`} className="text-primary hover:underline" dir="ltr">{e.encounter_number}</Link>
                   </TableCell>
                   <TableCell>{providersApi.providerName(e.provider, i18n.language)}</TableCell>
                   <TableCell>

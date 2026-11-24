@@ -175,9 +175,9 @@ export default function Segments() {
                   items.map((segment) => {
                     const creator = i18n.language.startsWith('ar') && segment.created_by.name_ar ? segment.created_by.name_ar : segment.created_by.name;
                     return (
-                      <TableRow key={segment.id} data-testid={`segment-${segment.id}`}>
+                      <TableRow openOnClick key={segment.id} data-testid={`segment-${segment.id}`}>
                         <TableCell>
-                          <Link to={`/marketing/segments/${segment.id}`} className="font-semibold text-primary hover:underline">
+                          <Link data-row-details to={`/marketing/segments/${segment.id}`} className="font-semibold text-primary hover:underline">
                             {segment.name}
                           </Link>
                           {segment.description && <div className="max-w-md truncate text-sm text-text-secondary">{segment.description}</div>}

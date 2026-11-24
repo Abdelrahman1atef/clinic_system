@@ -92,7 +92,7 @@ export default function Specialties() {
   const rating = (value: number | null) => (value === null ? t('registry.not_rated') : `${value}/5`);
 
   const renderRow = (s: Specialty, depth: number): ReactNode[] => [
-    <TableRow key={s.id} data-testid={`specialty-${s.slug}`}>
+    <TableRow openOnClick key={s.id} data-testid={`specialty-${s.slug}`}>
       <TableCell>
         <div style={{ paddingInlineStart: `${depth * 1.25}rem` }}>
           <div>{nameOf(s)}</div>
@@ -125,7 +125,7 @@ export default function Specialties() {
       {canWrite && (
         <TableCell align="end">
           <TableActions>
-            <Button size="sm" variant="secondary" onClick={() => setEditing(s)}>
+            <Button data-row-details size="sm" variant="secondary" onClick={() => setEditing(s)}>
               <Pencil className="h-4 w-4" aria-hidden="true" />
               {t('registry.edit')}
             </Button>
@@ -207,14 +207,14 @@ export default function Specialties() {
               <TableBody>
                 {flatRegions.length === 0 && <TableEmpty colSpan={canWrite ? 4 : 3} message={t('registry.regions.empty')} />}
                 {flatRegions.map((r) => (
-                  <TableRow key={r.id} data-testid={`region-${r.slug}`}>
+                  <TableRow openOnClick key={r.id} data-testid={`region-${r.slug}`}>
                     <TableCell>{nameOf(r)}</TableCell>
                     <TableCell><span dir="ltr" className="text-sm">{r.slug}</span></TableCell>
                     <TableCell><span dir="ltr" className="text-sm text-text-secondary">{r.anchor_key ?? '—'}</span></TableCell>
                     {canWrite && (
                       <TableCell align="end">
                         <TableActions>
-                          <Button size="sm" variant="secondary" onClick={() => setRegionDialog(r)}>
+                          <Button data-row-details size="sm" variant="secondary" onClick={() => setRegionDialog(r)}>
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                             {t('registry.edit')}
                           </Button>

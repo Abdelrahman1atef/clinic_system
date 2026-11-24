@@ -303,7 +303,7 @@ export default function AdminUsers() {
               <TableEmpty message={t('common.no_results')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               users.map((u) => (
-                <TableRow key={u.id}>
+                <TableRow openOnClick key={u.id}>
                   <TableCell>
                     <div className="flex min-w-0 items-center gap-ds-2">
                       <ImageAvatar size="sm" name={`${u.first_name} ${u.last_name}`} src={u.avatar_url} />
@@ -352,7 +352,7 @@ export default function AdminUsers() {
                             {t('users.invite_again')}
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" onClick={() => setDetailsFor(u)} aria-label={`${t('users.edit_details')}: ${u.first_name} ${u.last_name}`}>
+                        <Button data-row-details variant="ghost" size="sm" onClick={() => setDetailsFor(u)} aria-label={`${t('users.edit_details')}: ${u.first_name} ${u.last_name}`}>
                           <IdCard className="h-4 w-4" aria-hidden="true" />
                           {t('users.edit_details')}
                         </Button>

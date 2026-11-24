@@ -429,9 +429,9 @@ export default function AdminBranchSettings() {
               <TableBody>
                 {branches.map((b) => (
                   // 014 P5 (S006-6): the row picks the branch managed below — no separate selector.
-                  <TableRow key={b.id} className={cn('cursor-pointer', b.id === branchId && 'bg-primary-light hover:bg-primary-light')} onClick={() => setBranchId(b.id)}>
+                  <TableRow openOnClick key={b.id} className={cn('cursor-pointer', b.id === branchId && 'bg-primary-light hover:bg-primary-light')}>
                     <TableCell>
-                      <Button
+                      <Button data-row-details
                         variant="ghost"
                         size="sm"
                         className="h-auto px-0 py-0 font-medium text-text hover:bg-transparent"
@@ -515,7 +515,7 @@ export default function AdminBranchSettings() {
                         <TableEmpty message={t('rooms.empty')} colSpan={6} icon={<DoorOpen />} />
                       ) : (
                         rooms.map((room) => (
-                          <TableRow key={room.id}>
+                          <TableRow openOnClick key={room.id}>
                             <TableCell className="font-medium">{room.name}</TableCell>
                             <TableCell dir="ltr">{room.code ?? '—'}</TableCell>
                             <TableCell>{t(`rooms.types.${room.type}`)}</TableCell>
@@ -526,7 +526,7 @@ export default function AdminBranchSettings() {
                             <TableCell align="end">
                               {canWrite && (
                                 <TableActions>
-                                  <Button variant="ghost" size="sm" onClick={() => openRoom(room)}>
+                                  <Button data-row-details variant="ghost" size="sm" onClick={() => openRoom(room)}>
                                     {t('common.edit')}
                                   </Button>
                                   {room.status === 'inactive' ? (

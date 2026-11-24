@@ -228,7 +228,7 @@ export default function AdminDrugs() {
               <TableEmpty message={t('prescriptions.admin.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               items.map((drug) => (
-                <TableRow key={drug.id}>
+                <TableRow openOnClick key={drug.id}>
                   <TableCell>
                     <div dir="ltr" className="font-medium">{`${drug.generic_name} ${drug.strength}`}</div>
                     {arabic && drug.generic_name_ar && <div className="text-sm text-text-secondary">{drug.generic_name_ar}</div>}
@@ -245,7 +245,7 @@ export default function AdminDrugs() {
                   </TableCell>
                   <TableCell>
                     <TableActions>
-                      <Button
+                      <Button data-row-details
                         size="sm"
                         variant="ghost"
                         onClick={() => {

@@ -6,7 +6,7 @@ import { DocumentUploadDialog } from './DocumentUploadDialog';
 import { DocumentViewer } from './DocumentViewer';
 import { useDocumentsRefresh } from './documents-refresh';
 import { ACCEPT } from './documents';
-import { Button, Card, EmptyState, FileTrigger } from '../ui';
+import { RecordListItem, Button, Card, EmptyState, FileTrigger } from '../ui';
 
 export interface EncounterDocumentsCardProps {
   patientId: string;
@@ -70,8 +70,8 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
         {canRead && items.length > 0 && (
           <ul className="space-y-ds-2">
             {items.map((doc) => (
-              <li key={doc.id}>
-                <Button
+              <RecordListItem key={doc.id}>
+                <Button data-row-details
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -80,7 +80,7 @@ export function EncounterDocumentsCard({ patientId, encounterId, encounterStatus
                 >
                   {doc.title || doc.file_name}
                 </Button>
-              </li>
+              </RecordListItem>
             ))}
           </ul>
         )}

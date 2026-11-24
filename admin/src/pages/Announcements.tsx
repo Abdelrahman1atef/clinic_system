@@ -133,7 +133,7 @@ export default function Announcements() {
             )}
             {items?.length === 0 && <TableEmpty colSpan={6} message={t('announcements.empty')} icon={<Megaphone />} />}
             {items?.map((a) => (
-              <TableRow key={a.id} data-testid={`announcement-${a.id}`}>
+              <TableRow openOnClick key={a.id} data-testid={`announcement-${a.id}`}>
                 <TableCell>
                   <div className="font-medium text-text">{titleOf(a)}</div>
                   <div className="text-sm text-text-faint">{a.roles === 'owners_admins' ? t('announcements.roles_owners_admins') : t('announcements.roles_everyone')}</div>
@@ -151,7 +151,7 @@ export default function Announcements() {
                 <TableCell align="end">
                   {a.state !== 'ended' && can('announcements:write') && (
                     <TableActions>
-                      <Button size="sm" variant="secondary" onClick={() => setEditing(a)}>
+                      <Button data-row-details size="sm" variant="secondary" onClick={() => setEditing(a)}>
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                         {t('announcements.edit')}
                       </Button>

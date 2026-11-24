@@ -166,9 +166,9 @@ export default function Tenants() {
             )}
             {data?.items.length === 0 && <TableEmpty colSpan={11} message={t('tenants.empty')} icon={<Inbox />} />}
             {data?.items.map((row) => (
-              <TableRow key={row.id}>
+              <TableRow openOnClick key={row.id}>
                 <TableCell>
-                  <Link to={`/tenants/${row.id}`} className="font-medium text-primary hover:underline">
+                  <Link data-row-details to={`/tenants/${row.id}`} className="font-medium text-primary hover:underline">
                     {i18n.language === 'ar' && row.name_ar ? row.name_ar : row.name}
                   </Link>
                   <div dir="ltr" className="text-sm text-text-faint">

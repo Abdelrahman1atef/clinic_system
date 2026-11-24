@@ -100,9 +100,9 @@ export default function PlatformInvoices() {
                 <TableEmpty colSpan={7} message={t('billing.no_invoices')} />
               ) : (
                 data.items.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow openOnClick key={row.id}>
                     <TableCell>
-                      <Link to={`/platform-invoices/${row.id}`} className="font-medium text-primary hover:underline">
+                      <Link data-row-details to={`/platform-invoices/${row.id}`} className="font-medium text-primary hover:underline">
                         {row.number ?? t('billing.draft')}
                       </Link>
                     </TableCell>

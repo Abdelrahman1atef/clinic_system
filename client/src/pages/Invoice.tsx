@@ -523,7 +523,7 @@ export default function Invoice() {
               <TableEmpty message={t('invoice.no_lines')} colSpan={lineColumns} />
             ) : (
               invoice.items.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow openOnClick key={item.id}>
                   <TableCell>{t(`invoice.line_kind.${item.line_kind}`)}</TableCell>
                   <TableCell>{describe(item)}</TableCell>
                   <TableCell>{item.tooth_number != null ? toothLabelOf(item.tooth_number, labelMode) : '—'}</TableCell>
@@ -538,7 +538,7 @@ export default function Invoice() {
                     <TableCell>
                       <TableActions>
                         {/* 057 (owner walk D1): the plan's agreed-price line is fixed by the agreement - remove the draft to bill again. */}
-                        {item.line_kind !== 'plan_agreement' && <Button size="sm" variant="ghost" onClick={() => setLineDialog({ open: true, item })}>{t('common.edit')}</Button>}
+                        {item.line_kind !== 'plan_agreement' && <Button data-row-details size="sm" variant="ghost" onClick={() => setLineDialog({ open: true, item })}>{t('common.edit')}</Button>}
                         <Button
                           size="sm"
                           variant="ghost"

@@ -5,7 +5,7 @@ import { MessagesSquare } from 'lucide-react';
 import * as api from '../api/staffChat';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { Alert, Badge, Button, Card, PageHeader, Skeleton, Textarea } from '../components/ui';
+import { RecordListItem, Alert, Badge, Button, Card, PageHeader, Skeleton, Textarea } from '../components/ui';
 import { dateLocale } from '../utils/date';
 import { personNames } from '../utils/names';
 
@@ -295,14 +295,14 @@ function Chat({ userId }: { userId: string }) {
             {data?.contacts.map((contact) => {
               const conversation = conversationsByPeer.get(contact.id);
               return (
-                <li key={contact.id}>
-                  <Button variant={conversation?.id === selected ? 'secondary' : 'ghost'} disabled={opening}
+                <RecordListItem key={contact.id}>
+                  <Button data-row-details variant={conversation?.id === selected ? 'secondary' : 'ghost'} disabled={opening}
                     aria-pressed={conversation?.id === selected}
                     className="h-auto w-full justify-between whitespace-normal text-start" onClick={() => void selectContact(contact.id)}>
                     <span dir="auto" className="break-words">{personNames(contact, i18n.language).primary}</span>
                     {!!conversation?.unread && <Badge variant="info">{t('staffChat.unread', { count: conversation.unread })}</Badge>}
                   </Button>
-                </li>
+                </RecordListItem>
               );
             })}
           </ul>

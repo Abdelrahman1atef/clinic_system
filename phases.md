@@ -344,3 +344,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 - [X] **18.1** Five fetching methods, presets and `choosePolicy` (the helper that picks one), one memory store per tab keyed by clinic, person, branch and language.
 - [X] **18.2** The API client keeps catalogue and set-up reads by itself; writes make stale what they touched, in every tab; the patients list uses `useCachedQuery`.
+
+## Phase 20 — Open record details from rows (071)
+
+- [ ] **20.1** Wire existing clinic and console detail destinations to the shared row interaction and verify access and independent actions.

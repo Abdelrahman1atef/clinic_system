@@ -8,7 +8,7 @@ import { addDays, localToday, dateLocale } from '../../../utils/date';
 import { useFormatTime } from '../../../utils/time';
 import { AppointmentDialog } from '../../appointments/AppointmentDialog';
 import {
-  Alert, Badge, Pagination, SegmentedControl, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, type BadgeVariant,
+  Alert, Badge, Button, Pagination, SegmentedControl, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, type BadgeVariant,
 } from '../../ui';
 
 type Segment = 'upcoming' | 'past';
@@ -114,9 +114,9 @@ export function AppointmentsTab({ patientId, onChanged }: AppointmentsTabProps) 
               <TableEmpty message={t(segment === 'upcoming' ? 'hub.appointments.empty_upcoming' : 'hub.appointments.empty_past')} colSpan={6} icon={<Calendar />} />
             ) : (
               items.map((a) => (
-                <TableRow key={a.id} className="cursor-pointer" onClick={() => setOpen(a)}>
+                <TableRow openOnClick key={a.id}>
                   <TableCell>
-                    <span dir="ltr">{a.appointment_number}</span>
+                    <Button data-row-details variant="ghost" size="sm" dir="ltr" onClick={() => setOpen(a)}>{a.appointment_number}</Button>
                   </TableCell>
                   <TableCell>
                     {dateFmt(a.date)} <span dir="ltr">{fmt(a.start_time)}</span>

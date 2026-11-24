@@ -101,9 +101,9 @@ export default function Demand() {
             {data?.specialties.map((row: DemandRow) => {
               const Trend = TREND_ICON[row.trend.direction];
               return (
-                <TableRow key={row.specialty.id} data-testid={`demand-${row.specialty.slug}`}>
+                <TableRow openOnClick key={row.specialty.id} data-testid={`demand-${row.specialty.slug}`}>
                   <TableCell>
-                    <Link to={`/leads?specialty=${row.specialty.id}`} className="font-medium text-primary hover:underline">
+                    <Link data-row-details to={`/leads?specialty=${row.specialty.id}`} className="font-medium text-primary hover:underline">
                       {name(row.specialty)}
                     </Link>
                     <div className="text-sm text-text-faint">{t(`registry.statuses.${row.specialty.status}`)}</div>
@@ -156,9 +156,9 @@ export default function Demand() {
             <TableBody>
               {data?.free_text_requests.length === 0 && <TableEmpty colSpan={4} message={t('demand.free_text_empty')} icon={<Inbox />} />}
               {data?.free_text_requests.map((request) => (
-                <TableRow key={request.id} data-testid={`free-${request.id}`}>
+                <TableRow openOnClick key={request.id} data-testid={`free-${request.id}`}>
                   <TableCell>
-                    <Link to={`/leads/${request.lead_id}`} className="text-primary hover:underline">
+                    <Link data-row-details to={`/leads/${request.lead_id}`} className="text-primary hover:underline">
                       {request.free_text}
                     </Link>
                   </TableCell>

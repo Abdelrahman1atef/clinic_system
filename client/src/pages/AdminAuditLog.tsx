@@ -320,7 +320,7 @@ export default function AdminAuditLog() {
                   ? t(`audit.staff_chat.${entry.description}`, { defaultValue: entry.description })
                   : entry.description;
                 const rows = [
-                  <TableRow key={entry.id}>
+                  <TableRow openOnClick key={entry.id}>
                     <TableCell className="whitespace-nowrap tabular-nums text-text-secondary" dir="ltr">
                       {formatTime(entry.created_at)}
                     </TableCell>
@@ -364,7 +364,7 @@ export default function AdminAuditLog() {
                           {t('audit.user_history')}
                         </Button>
                         {changes.length > 0 && (
-                          <Button variant="ghost" size="sm" onClick={() => setExpanded(open ? null : entry.id)} aria-expanded={open} aria-controls={`changes-${entry.id}`}>
+                          <Button data-row-details variant="ghost" size="sm" onClick={() => setExpanded(open ? null : entry.id)} aria-expanded={open} aria-controls={`changes-${entry.id}`}>
                             {open ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
                             {open ? t('audit.hide_details') : t('audit.details')}
                           </Button>
