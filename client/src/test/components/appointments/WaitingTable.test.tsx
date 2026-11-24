@@ -57,7 +57,8 @@ describe('<WaitingTable>', () => {
     renderTable(four());
     await user.click(screen.getByRole('radio', { name: /^Waiting/ }));
     expect(rows()).toHaveLength(1);
-    expect(screen.getByRole('radio', { name: /^Waiting/ })).toHaveTextContent('1');
+    const waiting = screen.getByRole('radio', { name: /^Waiting/, checked: true });
+    expect(within(waiting).getByText('1')).not.toHaveClass('text-text-secondary');
     await user.click(screen.getByRole('radio', { name: /^All/ }));
     expect(rows()).toHaveLength(4);
   });

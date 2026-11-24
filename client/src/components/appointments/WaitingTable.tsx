@@ -98,7 +98,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
           label: (
             <span className="inline-flex items-center gap-ds-1">
               {t(`waiting.filters.${f}`)}
-              <span className="tabular-nums text-text-secondary">{counts[f]}</span>
+              <span className="tabular-nums">{counts[f]}</span>
             </span>
           ),
         }))}
