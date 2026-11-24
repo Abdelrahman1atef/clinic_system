@@ -22,7 +22,19 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 | 070 | Visit workflow refinements | **Partial — feature branch pushed** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, actual document incident, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Approved, waiting on the concurrent MVP amendment** | Spec Kit and tested UI kit pattern on feature branch | Canonical amendment, screen rollout and integration gates |
 
+| 072 | Shared waiting room and patient activity sounds | **Implemented on feature branch** | Targeted client and server suites pass | Full gates, 070 overlap, planner review and two-account browser walk |
+
 ## Open tasks (details)
+
+### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
+- **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
+still the text when select show deff from label \<button type="button" role="radio" name="waiting_filter" aria-checked="true" tabindex="0" class="inline-flex items-center justify-center gap-ds-1 rounded-sm font-semibold leading-[1.35] transition duration-base ease-ds focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 px-ds-3 py-[4px] text-sm bg-primary text-on-primary">\<span class="inline-flex items-center gap-ds-1">الكل\<span class="tabular-nums text-text-secondary">2\</span>\</span>\</button>, why the wating list of doc role user not like other users make it same". Then approved the scope with "go".
+- **Lane / why blocked:** Lane 3 H1 approved. Pre-merge needs the planner review (§0) and the open 070 branch changes the canonical specification and the same notification UI (§2).
+- **What was done:** Common waiting table and cards under existing scopes, count colour inheritance, quiet notification cues and staff-chat sidebar unread total. Patient activity notices cover committed check-in and appointment/visit states, patient payments and direct refunds. Client typecheck, lint, 75 focused tests and bundle check passed. Server typecheck, lint and 61 focused tests passed across six suites.
+- **Where it stopped:** feature branch `072-visit-activity` pushed at `d11da4fb`. The dry merge with the open 070 branch reported `CONFLICT (content): Merge conflict in CLAUDE.md` first, and also conflicts in the MVP amendment and both branches' alert UI. No partial feature was merged.
+- **Next steps for Claude:** Collect the four client shard results, complete the touched server gate, resolve shared 070 changes without dropping either feature and have the planner check the report. Walk the shared view and audible delivery in two browser profiles at 390 and 1366 px using the feature quickstart.
+- **Commands outstanding at handoff:** `cd client; npx vitest run --maxWorkers=1 --shard=k/4` for k 1–4 (started); broader server Jest folders under AGENTS.md §3 with an isolated database, and the browser walk.
+
 
 ### [ ] 2026-11-24 — Click rows to open details across the clinic app and console
 - **Asked by the owner (verbatim):** "in all list and table in system make the row clickable to open the details", then "go".
