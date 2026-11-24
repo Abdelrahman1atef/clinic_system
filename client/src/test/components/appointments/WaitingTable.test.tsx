@@ -52,6 +52,13 @@ describe('<WaitingTable>', () => {
     expect(within(waiting).getByText('Rana Reception · R-07')).toBeInTheDocument();
   });
 
+  it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
+    renderTable([waitingCard('a', 'checked_in')]);
+    const row = rows()[0];
+    expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/0?9:00/);
+    expect(within(row).getByText('Not started')).toBeInTheDocument();
+    expect(within(row).queryByText('Invalid Date')).toBeNull();
+  });
   it('filters by status with counts', async () => {
     const user = userEvent.setup();
     renderTable(four());

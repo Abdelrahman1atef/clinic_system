@@ -98,7 +98,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
           label: (
             <span className="inline-flex items-center gap-ds-1">
               {t(`waiting.filters.${f}`)}
-              <span className="tabular-nums text-text-secondary">{counts[f]}</span>
+              <span className="tabular-nums">{counts[f]}</span>
             </span>
           ),
         }))}
@@ -160,8 +160,14 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
   const category = rowCategoryOf(appointment.type, card.visit_category);
   const showType = !category || typeShownBy(category) !== appointment.type;
   const timer = timerOf(card, now);
-  const visitAt = new Date(card.encounter?.start_time ?? appointment.start_time);
+  const locale = dateLocale(i18n.language);
+  const dayOf = (value: Date) => value.toLocaleDateString(locale, { timeZone: card.timezone, day: 'numeric', month: 'short' });
+  const timeOf = (value: Date) => fmt(new Intl.DateTimeFormat('en-GB', {
+    timeZone: card.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(value));
+  const openedAt = card.encounter ? new Date(card.encounter.start_time) : null;
   const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
+  const bookedDay = new Date(`${boardDate}T00:00:00Z`);
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
   const payment = chips.feeMissing ?? chips.einvoiceBlocker ?? chips.checkIn ?? chips.invoice ?? chips.billing;
@@ -212,7 +218,14 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
         </div>
       </TableCell>
       <TableCell className="whitespace-nowrap tabular-nums">
-        {visitAt.toLocaleString(dateLocale(i18n.language), { timeZone: card.timezone, dateStyle: 'medium', timeStyle: 'short' })}
+        {openedAt && Number.isFinite(openedAt.getTime()) ? (
+          <><span className="block">{dayOf(openedAt)}</span><span className="block text-sm text-text-secondary">{timeOf(openedAt)}</span></>
+        ) : (
+          <>
+            <span className="block">{bookedDay.toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'short' })}</span>
+            <span className="block text-sm text-text-secondary">{fmt(appointment.start_time)}</span>
+          </>
+        )}
       </TableCell>
       <TableCell>
         <span className="whitespace-nowrap">{cardProviderName(card.provider, i18n.language)}</span>
@@ -227,17 +240,19 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
       <TableCell className="whitespace-nowrap">
         {card.coverage === undefined ? '—' : t(`coverage.file_type.${card.coverage?.file_type ?? 'cash'}`)}
       </TableCell>
-      <TableCell className="whitespace-nowrap">{staffLabel(card.opened_by, i18n.language) ?? '—'}</TableCell>
+      <TableCell className="whitespace-nowrap">
+        {staffLabel(card.opened_by, i18n.language) ?? t(card.encounter ? 'waiting.opener_unknown' : 'waiting.visit_not_started')}
+      </TableCell>
       {showFee && (
         <TableCell className="whitespace-nowrap">
           <FeeTakenBy payments={card.fee_payments ?? null} />
         </TableCell>
       )}
       <TableCell className="whitespace-nowrap tabular-nums">
-        {arrivedAt ? (
+        {arrivedAt && Number.isFinite(arrivedAt.getTime()) ? (
           <>
-            <span className="block">{arrivedAt.toLocaleDateString(dateLocale(i18n.language), { day: 'numeric', month: 'short' })}</span>
-            <span className="block text-sm text-text-secondary">{fmt(arrivedAt.toTimeString().slice(0, 5))}</span>
+            <span className="block">{dayOf(arrivedAt)}</span>
+            <span className="block text-sm text-text-secondary">{timeOf(arrivedAt)}</span>
           </>
         ) : (
           '—'

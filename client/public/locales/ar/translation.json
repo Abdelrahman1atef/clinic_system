@@ -7548,6 +7548,8 @@
     }
   },
   "waiting": {
+    "visit_not_started": "لم تبدأ الزيارة",
+    "opener_unknown": "غير مسجّل",
     "view_label": "طريقة عرض قائمة الانتظار",
     "view": {
       "table": "جدول",

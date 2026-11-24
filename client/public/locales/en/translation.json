@@ -7340,6 +7340,8 @@
     }
   },
   "waiting": {
+    "visit_not_started": "Not started",
+    "opener_unknown": "Not recorded",
     "view_label": "Waiting room view",
     "view": {
       "table": "Table",
