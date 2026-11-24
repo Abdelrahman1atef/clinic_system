@@ -110,6 +110,20 @@ const startServer = async () => {
       logger.warn('DEV_TIME_TRAVEL is ON: the API clock may be shifted — development only');
     }
 
+    // Render free stage (2026-11-24): open the port before the queues, so a deploy that waits for Redis connections
+    // (the old instance still holds them) still passes the health check; BullMQ connects once they are free.
+    if (runsApi(env.PROCESS_ROLE)) {
+      httpServer = app.listen(env.PORT, () => {
+        logEvent('process.started', { node: process.version, pid: process.pid, port: env.PORT });
+        // 029 (R16, FR-024): the signal the "logs stopped" alert watches instead of raw traffic.
+        startHeartbeat();
+      });
+    } else {
+      // D3 P3: a worker has no HTTP API - an optional /health listener for platforms that probe a port, and the same heartbeat.
+      if (env.WORKER_HEALTH_PORT > 0) workerHealthServer = await startWorkerHealthServer(env.WORKER_HEALTH_PORT);
+      logEvent('process.started', { node: process.version, pid: process.pid, port: env.WORKER_HEALTH_PORT });
+      startHeartbeat();
+    }
     if (runsWorkers(env.PROCESS_ROLE)) {
       // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
       startAuditWorker();
@@ -163,18 +177,6 @@ const startServer = async () => {
       logger.info('Patient-import jobs scheduled');
     }
 
-    if (runsApi(env.PROCESS_ROLE)) {
-      httpServer = app.listen(env.PORT, () => {
-        logEvent('process.started', { node: process.version, pid: process.pid, port: env.PORT });
-        // 029 (R16, FR-024): the signal the "logs stopped" alert watches instead of raw traffic.
-        startHeartbeat();
-      });
-    } else {
-      // D3 P3: a worker has no HTTP API - an optional /health listener for platforms that probe a port, and the same heartbeat.
-      if (env.WORKER_HEALTH_PORT > 0) workerHealthServer = await startWorkerHealthServer(env.WORKER_HEALTH_PORT);
-      logEvent('process.started', { node: process.version, pid: process.pid, port: env.WORKER_HEALTH_PORT });
-      startHeartbeat();
-    }
     // SEC-11: with an error-tracking destination configured the SDK initialises now, not on the first error (see warmErrorTracking); none configured = nothing loaded.
     void warmErrorTracking();
   } catch (error) {
