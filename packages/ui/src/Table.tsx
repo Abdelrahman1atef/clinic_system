@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import type { HTMLAttributes, MouseEvent, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 import { cn } from './cn';
 import { Avatar } from './Avatar';
 
@@ -25,11 +25,36 @@ export const TableBody = ({ className = '', children, ...props }: HTMLAttributes
   </tbody>
 );
 
-export const TableRow = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableRowElement>) => (
-  <tr className={cn('transition-colors duration-fast hover:bg-surface-subtle', className)} {...props}>
-    {children}
-  </tr>
-);
+const ROW_CONTROL = [
+  'a', 'button', 'input', 'select', 'textarea', 'label', 'summary', 'audio[controls]', 'video[controls]',
+  '[contenteditable]', '[tabindex]', '[role="button"]', '[role="link"]', '[role="checkbox"]', '[data-row-control]',
+].join(',');
+
+interface TableRowProps extends HTMLAttributes<HTMLTableRowElement> {
+  /** Delegate ordinary row clicks to the row's native link or button with data-row-details. */
+  openOnClick?: boolean;
+}
+
+export const TableRow = ({ className = '', children, onClick, openOnClick = false, ...props }: TableRowProps) => {
+  const openDetails = (event: MouseEvent<HTMLTableRowElement>) => {
+    onClick?.(event);
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const { currentTarget: row, target } = event;
+    if (!(target instanceof Element) || target.closest('tr') !== row || target.closest(ROW_CONTROL)) return;
+    if (row.ownerDocument.getSelection()?.isCollapsed === false) return;
+    const action = row.querySelector<HTMLElement>('a[href][data-row-details],button[data-row-details]');
+    if (action?.closest('tr') === row && !action.matches(':disabled,[aria-disabled="true"]')) action.click();
+  };
+  return (
+    <tr
+      className={cn('transition-colors duration-fast hover:bg-surface-subtle', openOnClick && 'cursor-pointer', className)}
+      onClick={openOnClick ? openDetails : onClick}
+      {...props}
+    >
+      {children}
+    </tr>
+  );
+};
 
 export interface TableHeaderCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {
   align?: 'start' | 'end';
