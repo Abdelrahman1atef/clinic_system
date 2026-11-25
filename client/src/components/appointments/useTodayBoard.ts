@@ -6,7 +6,7 @@ import { boardHeld } from './boardHold';
 import { POLL_INTERVAL_MS } from './todayGroups';
 
 export interface TodayBoardQuery {
-  date: string;
+  date?: string;
   branchId?: string;
   providerId?: string;
 }
@@ -26,8 +26,8 @@ const visible = () => (typeof document === 'undefined' || document.visibilitySta
 
 /**
  * research R10 (FR-018): the Today board's data, polled every 30 s while the tab is visible and refreshed when the tab
- * becomes visible again. A late answer to an older query never overwrites a newer one. The date is the caller's: a
- * board left open across midnight keeps its day until the user changes it.
+ * becomes visible again. A late answer to an older query never overwrites a newer one.
+ * An explicit date pins the board; omitting it follows the clinic day.
  */
 export const useTodayBoard = ({ date, branchId, providerId }: TodayBoardQuery): TodayBoardState => {
   const [data, setData] = useState<appointmentsApi.TodayData | null>(null);
@@ -39,7 +39,7 @@ export const useTodayBoard = ({ date, branchId, providerId }: TodayBoardQuery): 
   const refresh = useCallback(async () => {
     const seq = ++sequence.current;
     try {
-      const next = await appointmentsApi.today({ date, ...(branchId ? { branch_id: branchId } : {}), ...(providerId ? { provider_id: providerId } : {}) });
+      const next = await appointmentsApi.today({ ...(date ? { date } : {}), ...(branchId ? { branch_id: branchId } : {}), ...(providerId ? { provider_id: providerId } : {}) });
       if (seq !== sequence.current) return;
       setData(next);
       setError(null);

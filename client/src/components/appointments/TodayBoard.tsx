@@ -41,6 +41,7 @@ interface GroupListProps {
   sharedWaitingView?: boolean;
   cards: TodayCardData[];
   boardDate: string;
+  clinicToday?: string;
   now: number;
   showProvider: boolean;
   onChanged: () => void;
@@ -50,7 +51,7 @@ interface GroupListProps {
 }
 
 /** The open groups and the folded no-show / cancelled one, for one provider or for the whole board. */
-function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, readOnly, groups = TODAY_GROUPS, sharedWaitingView = false }: GroupListProps) {
+function GroupList({ cards, boardDate, clinicToday, now, showProvider, onChanged, onOpen, readOnly, groups = TODAY_GROUPS, sharedWaitingView = false }: GroupListProps) {
   const { t } = useTranslation();
   const { isProvider, canFully } = usePermissions();
   const [unfolded, setUnfolded] = useState(false);
@@ -65,7 +66,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
   const renderCards = (list: TodayCardData[]) => (
     <div className="space-y-ds-2">
       {list.map((card) => (
-        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} />
+        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} waitingRoom={sharedWaitingView} />
       ))}
     </div>
   );
@@ -168,11 +169,11 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly 
       {data.cards.length === 0 ? (
         <EmptyState icon={<CalendarDays />} title={t('today.empty')} className="py-ds-6" />
       ) : stacked ? (
-        <GroupList cards={data.cards} boardDate={data.date} now={now} showProvider sharedWaitingView={sharedWaitingView} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
+        <GroupList cards={data.cards} boardDate={data.date} clinicToday={data.today} now={now} showProvider sharedWaitingView={sharedWaitingView} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
       ) : (
         <div className="grid grid-cols-2 gap-ds-4 xl:grid-cols-3">
           {columns.map((provider) => (
-            <ProviderColumn key={provider.id} provider={provider} cards={data.cards.filter((c) => c.provider.id === provider.id)} boardDate={data.date} now={now} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
+            <ProviderColumn key={provider.id} provider={provider} cards={data.cards.filter((c) => c.provider.id === provider.id)} boardDate={data.date} clinicToday={data.today} now={now} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
           ))}
         </div>
       )}

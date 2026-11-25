@@ -47,17 +47,18 @@ describe('Waiting table for doctors',  () => {
       waitingCard('c', 'in_progress', { ticket: 4 }),
       waitingCard('d', 'completed', { ticket: 5 }),
     ]);
-    expect(screen.getByRole('radio', { name: /All\s*5/, checked: true })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Waiting\s*2/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /In chair\s*1/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Waiting\s*4/, checked: true })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /All\s*5/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Closed visits\s*1/ })).toBeInTheDocument();
     expect(screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].firstElementChild?.textContent))
-      .toEqual(['1', '2', '3', '4', '5']);
+      .toEqual(['1', '2', '3', '4']);
     expect(screen.getByRole('columnheader', { name: 'Checked in by' })).toBeInTheDocument();
   });
 
   it('shows call only where allowed and keeps payment collection out of the doctor actions', () => {
-    renderQueue([waitingCard('a', 'checked_in', { ticket: 1 }), waitingCard('e', 'awaiting_payment', { ticket: 3 })]);
+    renderQueue([waitingCard('a', 'checked_in', { ticket: 1 }), waitingCard('c', 'in_progress', { ticket: 2 }), waitingCard('e', 'awaiting_payment', { ticket: 3 })]);
     expect(within(rowOf('Patient a')).getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+    expect(within(rowOf('Patient c')).getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
     expect(within(rowOf('Patient e')).queryByRole('button', { name: /Open visit|Take payment/ })).not.toBeInTheDocument();
   });
 
@@ -65,9 +66,10 @@ describe('Waiting table for doctors',  () => {
     const user = userEvent.setup();
     renderQueue([waitingCard('a', 'checked_in', { ticket: 1 }), waitingCard('c', 'in_progress', { ticket: 2 }), waitingCard('d', 'completed', { ticket: 3 })], doctorUser as typeof adminUser);
     expect(within(rowOf('Patient a')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: /In chair/ }));
     expect(within(rowOf('Patient c')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: /Done/ }));
+    expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Print receipts' })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /Closed visits/ }));
     expect(within(rowOf('Patient d')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
   });
 

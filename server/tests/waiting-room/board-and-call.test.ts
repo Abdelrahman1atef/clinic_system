@@ -17,7 +17,7 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
   const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
   const today = (token: string) => request(app).get('/api/v1/appointments/today').set(bearer(token));
   const call = (token: string, id: string) => post(token, `appointments/${id}/call`);
-  const arrived = async (o: { providerId?: string; status?: 'checked_in' | 'scheduled' | 'awaiting_payment' | 'in_progress' } = {}) => {
+  const arrived = async (o: { providerId?: string; status?: 'checked_in' | 'scheduled' | 'awaiting_payment' | 'completed' } = {}) => {
     seq += 1;
     const patient = await prisma.patient.create({
       data: { branch_id: ctx.branchId, patient_number: `P-CALL-${seq}`, first_name: 'Called', last_name: `Patient${seq}`, phone: `+9665000085${String(seq).padStart(2, '0')}` },
@@ -100,8 +100,36 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
     expect(entry.changes).toMatchObject({ call_count: { before: 0, after: 1 } });
   });
 
+  it('recalls a patient after the visit starts and a second patient starts their own visit', async () => {
+    const first = await arrived();
+    expect((await call(ctx.doctor.token, first.id)).status).toBe(200);
+    const second = await arrived();
+    for (const appointment of [first, second]) {
+      const opened = await post(ctx.doctor.token, 'encounters', { patient_id: appointment.patient_id, appointment_id: appointment.id });
+      expect(opened.status).toBe(201);
+    }
+    const recall = await call(ctx.doctor.token, first.id);
+    expect(recall.status).toBe(200);
+    expect(recall.body.data).toMatchObject({ status: 'in_progress', call_count: 2, called_by: ctx.doctor.id });
+    const board = await today(ctx.doctor.token);
+    expect(board.body.data.cards).toEqual(expect.arrayContaining([first, second].map(({ id }) =>
+      expect.objectContaining({ appointment: expect.objectContaining({ id, status: 'in_progress' }), encounter: expect.objectContaining({ status: 'in_progress' }) }),
+    )));
+  });
+
+  it('refuses a call for an earlier clinic day', async () => {
+    const apt = await createAppointment(ctx, { date: '2020-01-01', status: 'checked_in' });
+    const board = await request(app).get('/api/v1/appointments/today?date=2020-01-01').set(bearer(ctx.doctor.token));
+    const currentBoard = await today(ctx.doctor.token);
+    expect(board.body.data).toMatchObject({ date: '2020-01-01', today: currentBoard.body.data.date });
+    const response = await call(ctx.doctor.token, apt.id);
+    expect(response.status).toBe(409);
+    expect(response.body.message).toBe(msg('appointment.call_other_day'));
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: apt.id } })).call_count).toBe(0);
+  });
+
   it('refuses a call in any other status (409) and writes nothing', async () => {
-    for (const status of ['scheduled', 'awaiting_payment', 'in_progress'] as const) {
+    for (const status of ['scheduled', 'awaiting_payment', 'completed'] as const) {
       const apt = await arrived({ status });
       const res = await call(ctx.receptionist.token, apt.id);
       expect(res.status).toBe(409);

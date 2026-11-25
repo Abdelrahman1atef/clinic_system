@@ -5,10 +5,11 @@ import { ListOrdered } from 'lucide-react';
 import { usePermissions } from '../hooks/usePermissions';
 import type { TodayCard } from '../api/appointments';
 import { TodayBoard } from '../components/appointments/TodayBoard';
+import { WaitingFilters } from '../components/appointments/WaitingFilters';
+import { NON_ARRIVAL_GROUPS, WAITING_GROUPS, type WaitingFilter } from '../components/appointments/waitingShared';
 import { useTodayBoard } from '../components/appointments/useTodayBoard';
 import { PreVisitPanel } from '../components/patients/PreVisitPanel';
 import { Alert, Button, Modal, Skeleton, buttonClassName } from '../components/ui';
-import { localToday } from '../utils/date';
 
 /** The element that scrolls the page (AppShell's `<main>`). */
 const pageScroller = () => document.getElementById('app-main');
@@ -16,8 +17,8 @@ const pageScroller = () => document.getElementById('app-main');
 /** Today's waiting list, loaded and polled only while the panel is open. A row opens the pre-visit panel (US18). */
 function QueuePanel({ onClose, onOpenCard }: { onClose: () => void; onOpenCard: (card: TodayCard, date: string) => void }) {
   const { t } = useTranslation();
-  const [date] = useState(localToday);
-  const board = useTodayBoard({ date });
+  const [filter, setFilter] = useState<WaitingFilter>('waiting');
+  const { data, error, loading, refresh } = useTodayBoard({});
 
   return (
     <Modal open onClose={onClose} variant="sheet" side="end" size="md" title={t('topbar.queue_title')}>
@@ -27,14 +28,24 @@ function QueuePanel({ onClose, onOpenCard }: { onClose: () => void; onOpenCard: 
             {t('topbar.queue_open_board')}
           </Link>
         </div>
-        {board.error && <Alert variant="error">{board.error}</Alert>}
-        {board.loading && !board.data ? (
+        {error && <Alert variant="error">{error}</Alert>}
+        {loading && !data ? (
           <div className="space-y-ds-3">
             <span className="sr-only">{t('common.loading')}</span>
             <Skeleton variant="block" />
           </div>
-        ) : board.data ? (
-          <TodayBoard compact data={board.data} onChanged={() => void board.refresh()} onOpen={(card) => onOpenCard(card, date)} />
+        ) : data ? (
+          <>
+            <WaitingFilters cards={data.cards} value={filter} onChange={setFilter} />
+            <TodayBoard
+              compact
+              sharedWaitingView
+              data={data}
+              groups={[...WAITING_GROUPS[filter], ...NON_ARRIVAL_GROUPS]}
+              onChanged={() => void refresh()}
+              onOpen={(card) => onOpenCard(card, data.date)}
+            />
+          </>
         ) : null}
       </div>
     </Modal>

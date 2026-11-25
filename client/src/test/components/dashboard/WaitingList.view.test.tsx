@@ -35,8 +35,8 @@ describe('<WaitingList> — Table / Cards', () => {
     const user = userEvent.setup();
     renderPage(<WaitingList board={stateOf()} onOpen={vi.fn()} />, { user: doctorUser });
     expect(await screen.findByRole('table', { name: 'Waiting room' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^All/, checked: true })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /^Waiting/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Waiting/, checked: true })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^All/ })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Cards' }));
     expect(screen.getByRole('article', { name: /Patient a/ })).toBeInTheDocument();
   });
@@ -48,5 +48,15 @@ describe('<WaitingList> — Table / Cards', () => {
     expect(screen.queryByRole('table', { name: 'Waiting room' })).toBeNull();
     expect(screen.getByRole('article', { name: /Patient a/ })).toBeInTheDocument();
     expect(getPreference('waiting_view')).toBe('cards');
+  });
+
+  it('keeps the closed-visit selection when switching to cards', async () => {
+    const user = userEvent.setup();
+    renderPage(<WaitingList board={stateOf([waitingCard('a', 'in_progress'), waitingCard('d', 'completed')])} onOpen={vi.fn()} />, { user: deskUser });
+    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
+    await user.click(screen.getByRole('radio', { name: 'Cards' }));
+    expect(screen.getByRole('radio', { name: /^Closed visits/, checked: true })).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /Patient d/ })).toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: /Patient a/ })).toBeNull();
   });
 });

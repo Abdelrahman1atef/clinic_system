@@ -279,7 +279,8 @@
         "On your waiting room (Today or the dashboard), choose Open visit on the patient's row — the visit starts and its timer runs. The same button takes you back to it later.",
         "The visit opens on Diagnosis; the buttons across the page lead to Visits, Services, the chart, the plan, Documents and the Summary.",
         "A section already saved gets a tick; nothing here blocks you from skipping ahead and coming back.",
-        "Your list opens on Open. Closed visits (n) shows the visits you closed today; Open visit there opens one to read, add a file or set its follow-up."
+        "The waiting room opens on Waiting. Use Closed visits for completed visits, or All for every arrival.",
+        "Use Call patient again if the patient steps out during an open visit. If you can read invoices and print payment tickets, use Print receipts on the row for paid invoices."
       ],
       "related": [
         "check_in_patient",
