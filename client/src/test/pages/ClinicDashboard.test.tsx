@@ -431,7 +431,11 @@ describe('<ClinicDashboard>', () => {
     it('opens the clinic day and keeps its actions when the device has already reached the next day', async () => {
       const clinicDay = addDays(localToday(), -1);
       vi.mocked(appointmentsApi.today).mockResolvedValue({ ...BOARD(), date: clinicDay, today: clinicDay });
-      renderDashboard(receptionistUser);
+      renderDashboard({
+        ...receptionistUser,
+        permissions: [...receptionistUser.permissions, 'appointments:update'],
+        scopes: { ...receptionistUser.scopes, 'appointments:update': 'all' },
+      });
       const list = await region('Waiting room');
       await waitFor(() => expect(within(list).getByLabelText('Day shown')).toHaveValue(clinicDay));
       expect(appointmentsApi.today).toHaveBeenCalledWith({});
