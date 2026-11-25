@@ -205,6 +205,8 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     expect(sheet).toHaveAttribute('data-variant', 'sheet');
     expect(within(sheet).getByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
     expect(await within(sheet).findByText('Sara Ali')).toBeInTheDocument();
+    expect(within(sheet).getByRole('radio', { name: /^Waiting/, checked: true })).toBeInTheDocument();
+    expect(within(sheet).getAllByRole('radio')).toHaveLength(3);
     expect(appointmentsApi.today).toHaveBeenCalledWith({ date: localToday() });
     // The visit is still there under the panel.
     expect(screen.getByText('Visit ENC-1 notes')).toBeInTheDocument();

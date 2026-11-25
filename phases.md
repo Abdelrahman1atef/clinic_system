@@ -362,3 +362,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 - [ ] **21.1** Common waiting-room layout for scoped staff.
 - [ ] **21.2** Scoped notifications for operational events and staff chat, with an unread-chat count.
+
+## Phase 22 — Waiting room filters, recall and receipts (073, MVP v1.71)
+
+- [ ] **22.1** Three shared filters, visit actions and receipt printing from the waiting room, with recall during today's open visits.

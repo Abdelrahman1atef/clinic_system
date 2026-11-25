@@ -13,6 +13,8 @@ import { useCallWatcher } from '../appointments/useCallWatcher';
 // 041 (MVP v1.40 §8 rule 27): the waiting-room table. Loaded with the dashboard: a lazy table made the bundler split the
 // router into a chunk of its own (+7 KB on the first download).
 import { WaitingTable } from '../appointments/WaitingTable';
+import { WaitingFilters } from '../appointments/WaitingFilters';
+import { NON_ARRIVAL_GROUPS, WAITING_GROUPS, type WaitingFilter } from '../appointments/waitingShared';
 import { useFormatTime } from '../../utils/time';
 
 // Only opened from *Walk-in*: its own chunk keeps the dashboard's first download inside the client budget (2026-10-24).
@@ -20,8 +22,6 @@ const WalkInCheckInDialog = lazy(() => import('../appointments/WalkInCheckInDial
 // 041: the payment dialog opens on demand (walk-in fee) — its own chunk keeps the first download within budget.
 const PaymentDialog = lazy(() => import('../billing/PaymentDialog'));
 
-/** 041: what the cards keep in the table view — those who have not arrived (no ticket yet) and the no-shows / cancellations. */
-const CARD_GROUPS = ['not_arrived', 'closed'] as const;
 /** How often the table's waiting times move (they count whole minutes). */
 const TICK_MS = 30_000;
 import { addDays, dateLocale, localToday } from '../../utils/date';
@@ -114,6 +114,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
   const titleId = useId();
   const updatedId = useId();
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<WaitingFilter>('waiting');
   // 037 (MVP v1.33 §8 rule 21; reception note N14): a walk-in from the waiting room — find the patient, check in, take the fee.
   const showWalkIn = !otherDay && can('appointments', 'create');
   const [walkIn, setWalkIn] = useState(false);
@@ -206,6 +207,11 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
           })}
         </Alert>
       )}
+      {board.data && (
+        <div className="mb-ds-3">
+          <WaitingFilters cards={board.data.cards} value={filter} onChange={setFilter} />
+        </div>
+      )}
 
       {board.loading && !board.data ? (
         <div className="space-y-ds-3">
@@ -215,13 +221,13 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
         </div>
       ) : board.data && view === 'table' ? (
         <div className="space-y-ds-5">
-          <WaitingTable cards={board.data.cards} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
-          {board.data.cards.some((c) => (CARD_GROUPS as readonly string[]).includes(groupOf(c.appointment.status))) && (
-            <TodayBoard compact readOnly={otherDay} data={board.data} groups={CARD_GROUPS} onChanged={() => void board.refresh()} onOpen={onOpen} />
+          <WaitingTable cards={board.data.cards} filter={filter} boardDate={board.data.date} now={now} readOnly={otherDay} onChanged={() => void board.refresh()} onOpen={onOpen} />
+          {board.data.cards.some((c) => NON_ARRIVAL_GROUPS.includes(groupOf(c.appointment.status))) && (
+            <TodayBoard compact readOnly={otherDay} data={board.data} groups={NON_ARRIVAL_GROUPS} onChanged={() => void board.refresh()} onOpen={onOpen} />
           )}
         </div>
       ) : board.data ? (
-        <TodayBoard compact sharedWaitingView readOnly={otherDay} data={board.data} onChanged={() => void board.refresh()} onOpen={onOpen} />
+        <TodayBoard compact sharedWaitingView readOnly={otherDay} data={board.data} groups={[...WAITING_GROUPS[filter], ...NON_ARRIVAL_GROUPS]} onChanged={() => void board.refresh()} onOpen={onOpen} />
       ) : null}
 
       {walkIn && (

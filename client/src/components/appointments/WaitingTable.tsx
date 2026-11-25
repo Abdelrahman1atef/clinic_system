@@ -8,26 +8,17 @@ import { formatMoney } from '../../utils/money';
 import { namePair } from '../../utils/names';
 import { useAuth } from '../../context/AuthContext';
 import {
-  Badge, Button, Modal, Popover, SegmentedControl, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
+  Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
 import { cardPatientName, cardProviderName, groupOf, timerOf, type TodayGroup } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
-import { ALERTS, byTicket } from './waitingShared';
+import { WaitingFilters } from './WaitingFilters';
+import { ALERTS, OPEN_ARRIVALS, WAITING_GROUPS, byTicket, type WaitingFilter } from './waitingShared';
 
-/** 041 (MVP v1.40 §8 rule 27): the arrivals the table lists; *Not arrived* and *No-show / Cancelled* stay as cards. */
-export const ARRIVED_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair', 'done'];
-
-const FILTERS = ['all', 'awaiting_payment', 'waiting', 'in_chair', 'done'] as const;
-type Filter = (typeof FILTERS)[number];
-const OPEN_VISIT_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair'];
-
-const inFilter = (filter: Filter, group: TodayGroup) => filter === 'all' || filter === group;
-
-/** How many action icons a row shows before the rest go under *More* (the patient file is always an icon). */
+const ROW_ACTIONS = ['call', 'open_visit', 'close_visit', 'receipt', 'open_invoice', 'rx_print'] as const;
 const VISIBLE_ICONS = 3;
-
 
 const STATUS_VARIANT: Record<TodayGroup, 'warning' | 'info' | 'success' | 'neutral' | 'secondary'> = {
   not_arrived: 'secondary', awaiting_payment: 'warning', waiting: 'info', in_chair: 'success', done: 'neutral', closed: 'neutral',
@@ -42,6 +33,7 @@ const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language
 
 export interface WaitingTableProps {
   cards: appointmentsApi.TodayCard[];
+  filter?: WaitingFilter;
   /** The board's day (YYYY-MM-DD). */
   boardDate: string;
   /** The clock the waiting times read (ms). */
@@ -55,22 +47,18 @@ export interface WaitingTableProps {
 
 /**
  * 041 (MVP v1.40 §8 rule 27; spec US2–US4): the day's arrivals as one table ordered by ticket — ticket, actions (icons with
- * their names; the rest under *More*), file number, patient, doctor and room, visit, arrival, waiting time, status (with *Called*),
+ * their names; the rest under *More*), file number, patient, doctor and room, visit date and time, waiting time, status (with *Called*),
  * payment, who checked in and — for payment readers — who took the fee. The actions are the card's (`useTodayActions`).
  */
-export function WaitingTable({ cards, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
+export function WaitingTable({ cards, filter, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
   const { t } = useTranslation();
-  const [filter, setFilter] = useState<Filter>('all');
-  const arrived = useMemo(() => cards.filter((c) => ARRIVED_GROUPS.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
-  const counts = useMemo(() => {
-    const out = {} as Record<Filter, number>;
-    for (const f of FILTERS) out[f] = arrived.filter((c) => inFilter(f, groupOf(c.appointment.status))).length;
-    return out;
-  }, [arrived]);
-  const shown = arrived.filter((c) => inFilter(filter, groupOf(c.appointment.status)));
+  const [localFilter, setLocalFilter] = useState<WaitingFilter>('waiting');
+  const selectedFilter = filter ?? localFilter;
+  const arrived = useMemo(() => cards.filter((c) => WAITING_GROUPS.all.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
+  const shown = arrived.filter((c) => WAITING_GROUPS[selectedFilter].includes(groupOf(c.appointment.status)));
   const openByPatient = new Map<string, number>();
   for (const card of arrived) {
-    if (OPEN_VISIT_GROUPS.includes(groupOf(card.appointment.status))) {
+    if (OPEN_ARRIVALS.includes(groupOf(card.appointment.status))) {
       openByPatient.set(card.patient.id, (openByPatient.get(card.patient.id) ?? 0) + 1);
     }
   }
@@ -79,23 +67,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
 
   return (
     <div className="space-y-ds-3">
-      <SegmentedControl
-        name="waiting_filter"
-        aria-label={t('waiting.filter_label')}
-        size="sm"
-        value={filter}
-        wrap
-        options={FILTERS.map((f) => ({
-          value: f,
-          label: (
-            <span className="inline-flex items-center gap-ds-1">
-              {t(`waiting.filters.${f}`)}
-              <span className="tabular-nums">{counts[f]}</span>
-            </span>
-          ),
-        }))}
-        onChange={(value) => value && setFilter(value)}
-      />
+      {filter === undefined && <WaitingFilters cards={arrived} value={localFilter} onChange={setLocalFilter} />}
       <Table aria-label={t('waiting.table_label')}>
         <TableHead>
           <TableRow>
@@ -107,9 +79,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
             <TableHeaderCell>{t('waiting.columns.provider')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.visit')}</TableHeaderCell>
             <TableHeaderCell>{t('coverage.fields.file_type')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.opened_by')}</TableHeaderCell>
             {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
-            <TableHeaderCell>{t('waiting.columns.arrived')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.waiting')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.status')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.payment')}</TableHeaderCell>
@@ -119,13 +89,13 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFee ? 15 : 14} className="text-center text-text-secondary">
-                {t('waiting.empty')}
+              <TableCell colSpan={showFee ? 13 : 12} className="text-center text-text-secondary">
+                {t(`waiting.empty_${selectedFilter}`)}
               </TableCell>
             </TableRow>
           ) : (
             shown.map((card) => (
-              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_VISIT_GROUPS.includes(groupOf(card.appointment.status))} />
+              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
             ))
           )}
         </TableBody>
@@ -138,7 +108,7 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
 // (their own columns hide) and the actions are the first column to scroll — pinning them too left no room for the rest.
 const STICKY_FIRST = 'sticky start-0 z-10 bg-surface max-sm:w-32 max-sm:min-w-32 max-sm:max-w-32';
 
-interface WaitingRowProps extends Omit<WaitingTableProps, 'cards'> {
+interface WaitingRowProps extends Omit<WaitingTableProps, 'cards' | 'filter'> {
   card: appointmentsApi.TodayCard;
   showFee: boolean;
   duplicateArrival: boolean;
@@ -147,7 +117,7 @@ interface WaitingRowProps extends Omit<WaitingTableProps, 'cards'> {
 function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
-  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly });
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly, waitingRoom: true });
   const { appointment } = card;
   const group = groupOf(appointment.status);
   const category = rowCategoryOf(appointment.type, card.visit_category);
@@ -159,18 +129,17 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
     timeZone: card.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(value));
   const openedAt = card.encounter ? new Date(card.encounter.start_time) : null;
-  const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
   const bookedDay = new Date(`${boardDate}T00:00:00Z`);
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
   const payment = chips.feeMissing ?? chips.einvoiceBlocker ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
-  // The primary actions as icons and the rest under *More*. v1.52 (clinic feedback 2026-10-30): a past day keeps the card's
-  // past-day actions (`useTodayActions` with `readOnly`) — *Open visit*, *Close visit*, *Patient file* — instead of none.
-  const patientFile = actions.find((a) => a.key === 'patient');
-  const primary = actions.filter((a) => a.primary && a.key !== 'patient');
-  const icons = primary.slice(0, VISIBLE_ICONS);
-  const more = [...primary.slice(VISIBLE_ICONS), ...actions.filter((a) => !a.primary)];
+  const patientFile = actions.find((action) => action.key === 'patient');
+  const rowActions = ROW_ACTIONS.flatMap((key) => actions.filter((action) => action.key === key));
+  const extras = actions.filter((action) => action !== patientFile && !rowActions.includes(action));
+  const primaryExtras = extras.filter((action) => action.primary);
+  const icons = [...rowActions, ...primaryExtras.slice(0, Math.max(0, VISIBLE_ICONS - rowActions.length))];
+  const more = extras.filter((action) => !icons.includes(action));
 
   return (
     <TableRow openOnClick className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
@@ -247,24 +216,11 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
       <TableCell className="whitespace-nowrap">
         {card.coverage === undefined ? '—' : t(`coverage.file_type.${card.coverage?.file_type ?? 'cash'}`)}
       </TableCell>
-      <TableCell className="whitespace-nowrap">
-        {staffLabel(card.opened_by, i18n.language) ?? t(card.encounter ? 'waiting.opener_unknown' : 'waiting.visit_not_started')}
-      </TableCell>
       {showFee && (
         <TableCell className="whitespace-nowrap">
           <FeeTakenBy payments={card.fee_payments ?? null} />
         </TableCell>
       )}
-      <TableCell className="whitespace-nowrap tabular-nums">
-        {arrivedAt && Number.isFinite(arrivedAt.getTime()) ? (
-          <>
-            <span className="block">{dayOf(arrivedAt)}</span>
-            <span className="block text-sm text-text-secondary">{timeOf(arrivedAt)}</span>
-          </>
-        ) : (
-          '—'
-        )}
-      </TableCell>
       <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
         {timer ? (timer.kind === 'in_chair' ? t('waiting.in_chair_for', { count: timer.minutes }) : t('waiting.minutes', { count: timer.minutes })) : '—'}
       </TableCell>

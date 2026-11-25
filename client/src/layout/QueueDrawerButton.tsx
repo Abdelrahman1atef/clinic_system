@@ -5,6 +5,8 @@ import { ListOrdered } from 'lucide-react';
 import { usePermissions } from '../hooks/usePermissions';
 import type { TodayCard } from '../api/appointments';
 import { TodayBoard } from '../components/appointments/TodayBoard';
+import { WaitingFilters } from '../components/appointments/WaitingFilters';
+import { NON_ARRIVAL_GROUPS, WAITING_GROUPS, type WaitingFilter } from '../components/appointments/waitingShared';
 import { useTodayBoard } from '../components/appointments/useTodayBoard';
 import { PreVisitPanel } from '../components/patients/PreVisitPanel';
 import { Alert, Button, Modal, Skeleton, buttonClassName } from '../components/ui';
@@ -17,6 +19,7 @@ const pageScroller = () => document.getElementById('app-main');
 function QueuePanel({ onClose, onOpenCard }: { onClose: () => void; onOpenCard: (card: TodayCard, date: string) => void }) {
   const { t } = useTranslation();
   const [date] = useState(localToday);
+  const [filter, setFilter] = useState<WaitingFilter>('waiting');
   const board = useTodayBoard({ date });
 
   return (
@@ -34,7 +37,17 @@ function QueuePanel({ onClose, onOpenCard }: { onClose: () => void; onOpenCard: 
             <Skeleton variant="block" />
           </div>
         ) : board.data ? (
-          <TodayBoard compact data={board.data} onChanged={() => void board.refresh()} onOpen={(card) => onOpenCard(card, date)} />
+          <>
+            <WaitingFilters cards={board.data.cards} value={filter} onChange={setFilter} />
+            <TodayBoard
+              compact
+              sharedWaitingView
+              data={board.data}
+              groups={[...WAITING_GROUPS[filter], ...NON_ARRIVAL_GROUPS]}
+              onChanged={() => void board.refresh()}
+              onOpen={(card) => onOpenCard(card, date)}
+            />
+          </>
         ) : null}
       </div>
     </Modal>

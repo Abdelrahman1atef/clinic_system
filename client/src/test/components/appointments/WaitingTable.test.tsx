@@ -4,6 +4,11 @@ import userEvent from '@testing-library/user-event';
 import WaitingTable from '../../../components/appointments/WaitingTable';
 import * as appointmentsApi from '../../../api/appointments';
 import * as encountersApi from '../../../api/encounters';
+import * as invoicesApi from '../../../api/invoices';
+import * as paymentsApi from '../../../api/payments';
+import { recordReportEvent } from '../../../api/report-events';
+import { printPdf } from '../../../components/billing/reportHeaders';
+import { buildPaymentTicketBlob } from '../../../components/billing/ticketPdf';
 import { renderPage } from '../../render';
 import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -12,6 +17,10 @@ import { deskUser, waitingCard } from './waitingFixtures';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/appointments')>()), call: vi.fn(), checkIn: vi.fn() }));
 vi.mock('../../../api/invoices');
+vi.mock('../../../api/payments');
+vi.mock('../../../api/report-events', () => ({ recordReportEvent: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../components/billing/reportHeaders', () => ({ printPdf: vi.fn() }));
+vi.mock('../../../components/billing/ticketPdf', () => ({ buildPaymentTicketBlob: vi.fn() }));
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), complete: vi.fn() }));
 
 const today = localToday();
@@ -33,13 +42,13 @@ describe('<WaitingTable>', () => {
     waitingCard('b', 'completed', { ticket: 2 }),
   ];
 
-  it('orders the arrivals by ticket (none last) and shows every column', () => {
+  it('orders the open arrivals by ticket and shows visit time and doctor without duplicate columns', () => {
     renderTable(four());
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
     expect(headers.slice(0, 8)).toEqual(['Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type']);
-    expect(headers.slice(8)).toEqual(expect.arrayContaining(['Opened by', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']));
-    expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '2', '3', '—']);
-    const waiting = rows()[2];
+    expect(headers.slice(8)).toEqual(['Waiting', 'Status', 'Payment', 'Checked in by']);
+    expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '3', '—']);
+    const waiting = rows()[1];
     // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
     expect(within(waiting).getAllByText('P-c')).toHaveLength(2);
     expect(within(waiting).getAllByText('Patient c')).toHaveLength(2);
@@ -56,16 +65,15 @@ describe('<WaitingTable>', () => {
     renderTable([waitingCard('a', 'checked_in')]);
     const row = rows()[0];
     expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/0?9:00/);
-    expect(within(row).getByText('Not started')).toBeInTheDocument();
     expect(within(row).queryByText('Invalid Date')).toBeNull();
   });
   it('filters by status with counts', async () => {
     const user = userEvent.setup();
     renderTable(four());
     await user.click(screen.getByRole('radio', { name: /^Waiting/ }));
-    expect(rows()).toHaveLength(1);
+    expect(rows()).toHaveLength(3);
     const waiting = screen.getByRole('radio', { name: /^Waiting/, checked: true });
-    expect(within(waiting).getByText('1')).not.toHaveClass('text-text-secondary');
+    expect(within(waiting).getByText('3')).not.toHaveClass('text-text-secondary');
     await user.click(screen.getByRole('radio', { name: /^All/ }));
     expect(rows()).toHaveLength(4);
   });
@@ -73,7 +81,7 @@ describe('<WaitingTable>', () => {
   it('offers the actions the status and the user allow, each with a name; the rest under More', async () => {
     const user = userEvent.setup();
     renderTable(four());
-    const waiting = within(rows()[2]);
+    const waiting = within(rows()[1]);
     expect(waiting.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
     expect(waiting.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
     expect(within(rows()[0]).getByRole('button', { name: 'Take payment' })).toBeInTheDocument();
@@ -91,9 +99,9 @@ describe('<WaitingTable>', () => {
   it("gives the doctor the standard filters and can open a completed visit", async () => {
     const user = userEvent.setup();
     renderTable(four(), { user: doctorUser });
-    expect(screen.getByRole('radio', { name: /^All/, checked: true })).toBeInTheDocument();
-    expect(rows()).toHaveLength(4);
-    await user.click(screen.getByRole('radio', { name: /^Done/ }));
+    expect(screen.getByRole('radio', { name: /^Waiting/, checked: true })).toBeInTheDocument();
+    expect(rows()).toHaveLength(3);
+    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
     expect(rows()).toHaveLength(1);
     expect(within(rows()[0]).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
     expect(within(rows()[0]).queryByRole('button', { name: 'Take payment' })).toBeNull();
@@ -105,13 +113,12 @@ describe('<WaitingTable>', () => {
     expect(screen.getAllByText('Checked in twice')).toHaveLength(2);
   });
 
-  it('reception keeps All and the per-status filters (its payment actions live on Done rows)', () => {
+  it('reception gets the same three filters and starts on Waiting', () => {
     renderTable(four());
-    expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: /^Done/ })).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: /^Open/ })).toBeNull();
-    expect(screen.queryByRole('radio', { name: /^Closed visits/ })).toBeNull();
-    expect(rows()).toHaveLength(4);
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: /^Waiting/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /^Closed visits/ })).toBeInTheDocument();
+    expect(rows()).toHaveLength(3);
   });
 
   it('Call marks the patient called and reloads; a called row shows the time and the count', async () => {
@@ -124,6 +131,34 @@ describe('<WaitingTable>', () => {
     await user.click(screen.getByRole('button', { name: 'Call patient' }));
     await waitFor(() => expect(appointmentsApi.call).toHaveBeenCalledWith('w'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('prints from a closed row and lets the reader choose among their own paid-invoice receipts', async () => {
+    const user = userEvent.setup();
+    const reader = { ...deskUser, scopes: { ...deskUser.scopes, 'payments:read': 'own' } };
+    vi.mocked(invoicesApi.list).mockResolvedValue({ items: [{ id: 'inv-visit' } as invoicesApi.InvoiceSummary], total: 1, skip: 0, take: 100 });
+    vi.mocked(paymentsApi.list).mockImplementation(async ({ invoice_id } = {}) => ({
+      items: [{
+        id: invoice_id, invoice_status: 'paid', payment_number: `PAY-${invoice_id}`, amount: '100.00',
+      } as paymentsApi.PaymentRow],
+      total: 1, skip: 0, take: 100,
+    }));
+    vi.mocked(printPdf).mockImplementation(async (build) => { await build(); });
+    const card = waitingCard('b', 'completed', {
+      checkin_invoice: { id: 'inv-desk', status: 'paid' },
+      invoice: { id: 'inv-visit', status: 'paid', patient_balance: '0', source: 'visit' },
+    });
+    renderTable([card], { user: reader, readOnly: true });
+    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
+    const row = within(rows()[0]);
+    expect(row.getByRole('button', { name: 'Invoices' })).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Print receipts' }));
+    const picker = within(await screen.findByRole('dialog', { name: 'Print receipts' }));
+    expect(picker.getByRole('button', { name: /PAY-inv-desk/ })).toBeInTheDocument();
+    expect(paymentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ invoice_id: 'inv-desk', kind: 'payment', received_by: reader.id }));
+    await user.click(picker.getByRole('button', { name: /PAY-inv-visit/ }));
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'inv-visit', copy: true })));
+    expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'ticket', patient_id: 'p-b', subject_id: 'inv-visit', format: 'pdf' });
   });
 
   // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): another day's visits keep *Open visit*, *Close visit* and *Patient file* —
@@ -161,7 +196,7 @@ describe('<WaitingTable>', () => {
     expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(3);
   });
 
   it('Fee taken by names the first recorder with +n and lists every payment; absent without payment rights', async () => {

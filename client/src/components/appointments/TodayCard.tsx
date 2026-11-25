@@ -29,6 +29,7 @@ export interface TodayCardProps {
    * rule 27) so does *Close visit* of a visit left open that day.
    */
   readOnly?: boolean;
+  waitingRoom?: boolean;
 }
 
 const ALERTS = [
@@ -45,11 +46,11 @@ const ALERTS = [
  * 021 US16 (FR-107): coloured by visit category, which it also names (the type badge only when it says more).
  * 041 (MVP v1.40 §8 rules 24, 26): the ticket and *Called hh:mm*.
  */
-export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen, readOnly = false }: TodayCardProps) {
+export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen, readOnly = false, waitingRoom = false }: TodayCardProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
-  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly });
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly, waitingRoom });
 
   const { appointment } = card;
   const timer = timerOf(card, now);
@@ -156,7 +157,6 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
 
         <div className="flex flex-wrap gap-ds-1">
           {actions
-            .filter((action) => !action.tableOnly)
             .map(({ key, label, icon: Icon, run, busy, variant }) => (
               <Button key={key} size="sm" variant={variant} isLoading={busy} onClick={run}>
                 <Icon className="h-4 w-4" aria-hidden="true" />

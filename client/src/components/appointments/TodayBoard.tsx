@@ -65,7 +65,7 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
   const renderCards = (list: TodayCardData[]) => (
     <div className="space-y-ds-2">
       {list.map((card) => (
-        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} />
+        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} waitingRoom={sharedWaitingView} />
       ))}
     </div>
   );

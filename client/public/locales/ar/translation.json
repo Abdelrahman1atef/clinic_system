@@ -7586,14 +7586,18 @@
     "actions": {
       "call": "استدعاء المريض",
       "more": "إجراءات أخرى",
-      "receipt": "الإيصال"
+      "receipt": "طباعة الإيصالات",
+      "invoices": "الفواتير"
     },
+    "no_receipts": "لا توجد إيصالات متاحة للطباعة لهذه الزيارة.",
     "called": "استُدعي {{time}}",
     "called_times": "×{{count}}",
     "called_toast": "تم استدعاء {{name}}",
     "minutes": "{{count}} دقيقة",
     "in_chair_for": "على الكرسي {{count}} دقيقة",
-    "empty": "لم يحضر أحد بعد",
+    "empty_all": "لم يحضر أحد بعد",
+    "empty_waiting": "لا يوجد مرضى في قائمة الانتظار",
+    "empty_closed": "لا توجد زيارات مغلقة",
     "fee_details_title": "دفعات رسوم الكشف",
     "refund": "استرداد"
   },

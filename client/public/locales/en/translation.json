@@ -7378,14 +7378,18 @@
     "actions": {
       "call": "Call patient",
       "more": "More actions",
-      "receipt": "Receipt"
+      "receipt": "Print receipts",
+      "invoices": "Invoices"
     },
+    "no_receipts": "No receipts available to print for this visit.",
     "called": "Called {{time}}",
     "called_times": "×{{count}}",
     "called_toast": "{{name}} called",
     "minutes": "{{count}} min",
     "in_chair_for": "In chair {{count}} min",
-    "empty": "No arrivals yet",
+    "empty_all": "No arrivals yet",
+    "empty_waiting": "No patients in the waiting list",
+    "empty_closed": "No closed visits",
     "fee_details_title": "Payments of the consultation fee",
     "refund": "Refund"
   },

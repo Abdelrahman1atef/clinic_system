@@ -1164,3 +1164,9 @@ See `specs/070-visit-workflow-refinements/tasks.md` for remaining work and `quic
 MVP v1.70 §8 rule 32 uses the common Table / Cards waiting views and existing role scopes. §13 rule 23 routes committed
 arrivals, appointment and visit states, and patient payments to authorized staff through the existing notification bell.
 Staff chat adds a recipient cue and sidebar message count. See `specs/072-visit-activity/`.
+
+# 073 — Waiting room filters, recall and receipts
+
+MVP v1.71 §8 rules 26–27 and 32 and §20. Waiting is the default arrival filter in the dashboard and queue drawer.
+Today's open visits can be recalled without a state change. Waiting-room actions use the existing grants, and receipt
+reprints reuse scoped payment tickets and report events. See `specs/073-waiting-room-actions/`.

@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.70
+> **Document Version:** 1.71
+> (1.71 — 2026-11-25, feature 073, owner approved: waiting-room filters, recall and payment receipts, §8 rules 26–27 and 32.)
 > (1.70 — 2026-11-24, feature 072, owner approved: shared waiting-room views and sounds for staff chat and patient activity, §8 rule 32 and §13 rule 23.)
 > (1.69 — 2026-11-24, feature 071: record rows open their existing details across the clinic app and operator console.)
 > (1.68 — 2026-11-24, feature 070: visit workflow, billing visibility, provider document assets and chat alerts.)
@@ -2030,9 +2031,10 @@ payment readers only.
     without Payments Read see only the payment state (rule 21's chip). *v1.48*: any Payments Read scope, including (a),
     receives `fee_payments` — it is one appointment's payments (the patient file), not a work list (§12 rule 37).
 26. **Calling a patient.** `POST /appointments/:id/call` (Appointments Update with its scope — a doctor calls their own
-    patients) marks a **Checked-in** appointment called: `called_at` (now), `called_by`, `call_count` + 1; calling again
-    is allowed. It never starts the visit, changes the status or touches the payment rule; any other status answers 409
-    `appointment.not_callable`. Audited as an appointment update. The board shows *Called hh:mm* (and ×n after the first).
+    patients) marks today's **Checked-in** or **In-progress** appointment called: `called_at` (now), `called_by`, `call_count` + 1.
+    Recall is allowed throughout an open visit, including after the patient steps out and another visit starts. It never
+    changes appointment or visit state or the payment rule. Other statuses answer 409 `appointment.not_callable`; other dates
+    answer 409 `appointment.call_other_day` using the clinic day. Audited as an appointment update. The board shows *Called hh:mm* (and ×n after the first).
     The branch's **call mode** (`branches.call_mode`, Branch settings, Owner and Admin, default `table`) fits the clinic's
     size: `table` — the mark only (a doctor working alone); `sound` — also a short chime on every open waiting room of the
     branch when someone else calls; `display` — the chime and a **waiting-hall screen**: `/waiting-display` (*v1.42*: opened
@@ -2051,18 +2053,22 @@ payment readers only.
     branch is inactive or the clinic is cancelled or deleted. The page keeps the key in its browser and drops it from the
     address bar.
 27. **The waiting room as a table.** The clinic dashboard's waiting room (rule 18) shows the day's **arrived** patients
-    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with status filters and their counts
-    (*v1.49*: a doctor's table opens on *Open* — Awaiting payment, Waiting, In chair — beside *Closed visits (n)* (Done) and
-    *All*; other users keep *All* and the per-status filters):
+    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with the filters in rule 32:
     *Ticket*; *Actions* — icon buttons with a visible label on hover and focus and an accessible name, shown by permission
-    and state: *Call* (Checked-in), *Open visit* (*v1.49*: one action — starts the visit of a Checked-in appointment or
+    and state: *Call* (rule 26), *Open visit* (*v1.49*: one action — starts the visit of a Checked-in appointment or
     resumes its open one (providers, §9 rule 8), opens an In-progress visit, opens a completed visit read-only (Encounters
     Read with its scope); never while Awaiting payment (rule 22) or on a cancelled visit), *Close visit* (*v1.49*: an
     In-progress visit, providers with Encounters Update and its scope — §9 rule 8 —, after a confirmation; the §9
     completion, refused for an empty visit), *Take payment* (a check-in invoice, or — *v1.50* — an In-progress visit's
-    sent bill (rule 21), still to pay, rule 22) or *Receipt*, *Patient file*, and *More* (record intake, let in without payment, and the card's other actions);
+    sent bill (rule 21), still to pay, rule 22), *Print receipts*, *Invoices*, *Print prescription*, *Patient file*, and
+    *More* (record intake, let in without payment, and the card's other actions). The six visit actions appear directly
+    on eligible rows. *Print receipts* loads collections on paid check-in and encounter invoices under Invoices Read
+    and Payments Read, prints the original collection ticket as a copy, and offers a choice for multiple printable collections.
+    The payment ticket's existing scope applies in full (§12 rule 46, §20). *Invoices* uses Invoices Read; *Print prescription*
+    uses Prescriptions Print and its scope (§28 RX16).
     *File number*; *Patient* (name in the interface language, alert icons); *Doctor / room*; *Visit* (new consultation,
-    follow-up, emergency — §9 rule 23); *Arrived* (date and time of this arrival); *Waiting* (minutes since arrival, or in
+    follow-up, emergency — §9 rule 23); *Visit date and time* (scheduled time before opening, start time afterward);
+    *Waiting* (minutes since arrival, or in
     chair since the visit started); *Status* (with *Called hh:mm*); *Payment* (Paid / Part paid / To pay / Draft / —; *v1.50*: of the check-in invoice, or
     *Bill sent* with the state of an In-progress visit's sent bill, rule 21);
     *Checked in by* (name and employee number); *Fee taken by* (Payments Read only — the recorder of the payment, *+n* with
@@ -2138,7 +2144,9 @@ Owner request and decisions of 2026-11-23: the doctor needs a quick, simple way 
 checked in by one receptionist must not silently get a second check-in from the next shift.
 
 32. **The waiting room uses the same views for every role** (amends rule 27). Table is the default, with the same
-    status filters and Table / Cards switch for the doctor and reception. The existing appointment scopes, branch
+    Table / Cards switch and three filters for every role: *Waiting* (default; Awaiting payment, Checked-in and In progress),
+    *Closed visits* (Completed) and *All* (all arrivals). Each filter shows its arrival count. The non-arrival groups remain
+    accessible below. The table omits the opener and arrival date columns. The existing appointment scopes, branch
     access, fee visibility and action grants determine what each user can see and do. In the table, both open rows
     show the duplicate arrival warning when the same patient is checked in twice (rule 33). The filter count uses
     the same text colour as its label.
@@ -5739,6 +5747,9 @@ migrations/
   Discount** (setting a discount on a draft, rule 30) is off for the Receptionist by default and switchable per role in
   *Roles* (a custom role, or the system role's grant). Doctors (b) read the summary of their own encounters', treatment
   plans' and appointments' invoices (list, detail, outstanding) and see the payment chip of their Today cards.
+- *v1.71* (feature 073, §8 rules 26–27): recall uses Appointments Update, including own-provider and branch scope.
+  The waiting-room receipt shortcut uses Invoices Read to find invoices and Payments Read to print tickets, including
+  the existing own-collection scope. Open and close visit and prescription print continue to use their §9 and §28 grants.
 - *v1.20* (reporting, §15 *Reporting Amendment* rule 3): Reports Read covers the dashboard figures and every
   `/reports` route. (b) for Reports = the doctor's **own practice** — their appointments, their encounters' patients
   and the money attributed to them, as totals and breakdowns; no other provider's figures, no patient list with money
@@ -5930,7 +5941,7 @@ migrations/
 | 8 | *v1.49* — Another doctor's earlier diagnosis (own-scope doctor) | Not offered and refused; the doctor records one on this visit |
 | 9 | *v1.49* — A linked diagnosis's visit cancelled later | The link stays; that diagnosis is not offered or accepted for new links |
 | 10 | *v1.49* — One service on several teeth | One procedure per tooth, quantity 1 each; spanning work keeps its quantity (§9 rule 27) |
-| 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Open* |
+| 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Waiting* |
 | 12 | *v1.61.1* — Two tabs (or two users) edit the same visit's notes, a finding, a procedure, a tooth, a plan or the intake | The second save, made on the older read, is refused (409) and keeps the first; the writer reloads (§9 rule 29) |
 | 13 | *v1.61.1* — Two staff add different allergies to one patient file at once | The second is refused (409); the first allergy is kept; the second writer reloads and adds theirs |
 | 14 | *v1.61.1* — Close and cancel a visit (or accept and cancel a plan) at the same moment | One wins; the other answers 409 and the record ends consistent with the winner |
@@ -5941,6 +5952,8 @@ migrations/
 | 19 | *v1.63.10* — The setting is turned on with older services on visits that have no complaint | They stay; only a new service is refused |
 | 20 | *v1.63.10* — Both *Services need a diagnosis* and *Services need the consultation record* are on | The record is checked first, then the service form asks for its diagnosis link (rule 26) |
 | 21 | *v1.63.10* — A routine visit with nothing to find | The doctor chooses the catalogue sign *No signs or symptoms*; it counts as the sign or symptom and shows in the record (§9 rule 31) |
+| 22 | *v1.71* — Recall the first patient after opening a second patient's visit | The first call count increments; both visits remain in progress |
+| 23 | *v1.71* — A staff member with own-collection Payments Read opens a paid visit's receipts | Only their printable collections are offered; the payment ticket still checks branch and receiver |
 
 ### Dental Chart (*v1.9*)
 

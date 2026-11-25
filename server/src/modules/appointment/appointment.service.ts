@@ -8,7 +8,7 @@ import { emitAppointmentEvent, type AppointmentEventKind, type AppointmentEventP
 import { assertWalkInFeeSet, checkInPaymentDue } from '../../shared/checkin-payment';
 import { decideArrival } from '../../shared/arrival-category';
 import { assertSessionPlan, sessionLabelsOfAppointments } from '../../shared/session-plan';
-import { addDays, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
+import { addDays, dateInZone, fromMinutes, isoDate, nowInZone, parseDate, startOfWeek, toMinutes, weekdayOf, type Interval } from '../../shared/time';
 import * as repo from './appointment.repository';
 import { personRef } from '../../shared/person';
 import * as availability from './appointment.availability';
@@ -915,17 +915,22 @@ export const undoNoShow = async (id: string, actor: Actor, scope: Scope) => {
   return { appointment: serialize(updated), warnings };
 };
 
-// ---- Call patient (041, MVP v1.40 §8 rule 26) ---------------------------------------------------------------------
+// ---- Call patient (MVP §8 rule 26) -------------------------------------------------------------------------------
 
 /**
- * `POST /appointments/:id/call` — marks a waiting (Checked-in) patient called: the time, the caller and one more call. It
- * never moves the patient, starts the visit or touches the payment rule; any other status answers 409
- * `appointment.not_callable`. The audit middleware records the update (the call fields' before and after).
+ * 073: calling again during an open visit only records the time, caller and count.
+ * The audit middleware records the call fields' before and after.
  */
 export const callPatient = async (id: string, actor: Actor, scope: Scope) => {
   const existing = await getAppointmentForAction(id, actor, scope);
-  if (existing.status !== 'checked_in') throw conflict('appointment.not_callable');
-  const updated = await repo.updateFromStatus(id, 'checked_in', { called_at: new Date(), called_by: actor.id, call_count: { increment: 1 } }, null);
+  if (existing.status !== 'checked_in' && existing.status !== 'in_progress') throw conflict('appointment.not_callable');
+  const now = new Date();
+  if (isoDate(existing.date) !== dateInZone(now, await organizationTimeZone(existing.branch_id, actor.organization_id))) {
+    throw conflict('appointment.call_other_day');
+  }
+  const updated = await repo.updateFromStatus(
+    id, existing.status, { called_at: now, called_by: actor.id, call_count: { increment: 1 } }, null, existing.date,
+  );
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   return serialize(updated);
 };
