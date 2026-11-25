@@ -439,6 +439,8 @@ export type CallMode = 'table' | 'sound' | 'display';
 
 export interface TodayData {
   date: string;
+  /** Current clinic day even when the board shows another date. */
+  today?: string;
   branch_id: string;
   holiday: { name: string } | null;
   providers: { id: string; name: string; name_ar: string | null }[];

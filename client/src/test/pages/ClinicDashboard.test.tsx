@@ -127,7 +127,7 @@ describe('<ClinicDashboard>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     clearImageCache();
-    vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue(BOARD());
+    vi.mocked(appointmentsApi.today).mockReset().mockImplementation(async () => BOARD());
     vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue(OWN_STATS);
     vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'follow_up', anchor: null, follow_ups_since: 1, last_follow_up_date: null, window_days: 14 });
     vi.mocked(patientsApi.get).mockReset().mockResolvedValue(SARA);
@@ -334,7 +334,7 @@ describe('<ClinicDashboard>', () => {
       renderDashboard(receptionistUser);
       const list = await region('Waiting room');
       expect(await within(list).findByText('Updated 09:05')).toBeInTheDocument();
-      expect(appointmentsApi.today).toHaveBeenCalledWith({ date: localToday() });
+      expect(appointmentsApi.today).toHaveBeenCalledWith({});
 
       vi.setSystemTime(new Date(2026, 9, 2, 9, 12));
       await userEvent.click(within(list).getByRole('button', { name: 'Waiting room' }));
@@ -423,9 +423,21 @@ describe('<ClinicDashboard>', () => {
       expect(vi.mocked(appointmentsApi.todayStats).mock.calls.every(([q]) => q?.date === today)).toBe(true);
 
       await user.click(within(list).getByRole('button', { name: 'Today' }));
-      await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({ date: today }));
+      await waitFor(() => expect(appointmentsApi.today).toHaveBeenLastCalledWith({}));
       expect(within(list).queryByText(/open or close its visits/)).toBeNull();
       expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Record intake' })).toBeInTheDocument();
+    });
+
+    it('opens the clinic day and keeps its actions when the device has already reached the next day', async () => {
+      const clinicDay = addDays(localToday(), -1);
+      vi.mocked(appointmentsApi.today).mockResolvedValue({ ...BOARD(), date: clinicDay, today: clinicDay });
+      renderDashboard(receptionistUser);
+      const list = await region('Waiting room');
+      await waitFor(() => expect(within(list).getByLabelText('Day shown')).toHaveValue(clinicDay));
+      expect(appointmentsApi.today).toHaveBeenCalledWith({});
+      expect(within(list).getByRole('button', { name: 'Walk-in' })).toBeInTheDocument();
+      expect(within(await rowOf('Omar Hasan')).getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+      expect(within(list).queryByRole('button', { name: 'Today' })).toBeNull();
     });
   });
 

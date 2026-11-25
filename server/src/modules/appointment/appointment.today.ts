@@ -152,9 +152,10 @@ const boardSelection = async (q: TodayQuery, actor: Actor, scope: Scope) => {
   const branch = await repo.findBranchWithOrganization(branch_id, actor.organization_id);
   // 047 (MVP v1.45 §6 rule 35): the member's branches only.
   if (!branch || !worksIn(branch_id)) throw notFound('errors.branch_not_found');
-  const date = q.date ?? nowInZone(branch.organization.timezone).date;
+  const today = nowInZone(branch.organization.timezone).date;
+  const date = q.date ?? today;
   const own = scope === 'own';
-  return { branch_id, date, day: parseDate(date), own, provider_id: own ? actor.id : q.provider_id, call_mode: branch.call_mode, timezone: branch.organization.timezone };
+  return { branch_id, date, today, day: parseDate(date), own, provider_id: own ? actor.id : q.provider_id, call_mode: branch.call_mode, timezone: branch.organization.timezone };
 };
 
 const refsOf = (rows: repo.BoardRow[], date: string): TodayAppointmentRef[] =>
@@ -162,7 +163,7 @@ const refsOf = (rows: repo.BoardRow[], date: string): TodayAppointmentRef[] =>
 
 /** `GET /appointments/today` (MVP v1.16 §8 rule 18). */
 export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
-  const { branch_id, date, day, own, provider_id, call_mode, timezone } = await boardSelection(q, actor, scope);
+  const { branch_id, date, today, day, own, provider_id, call_mode, timezone } = await boardSelection(q, actor, scope);
 
   const [rows, holiday, listed] = await Promise.all([
     repo.findForBoard(branch_id, actor.organization_id, day, provider_id),
@@ -180,6 +181,7 @@ export const todayBoard = async (q: TodayQuery, actor: Actor, scope: Scope) => {
 
   return {
     date,
+    today,
     branch_id,
     holiday: holiday ? { name: holiday } : null,
     // 041 (rule 26): how calls reach this branch's waiting room — the board chimes in `sound` and `display`.

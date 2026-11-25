@@ -2146,7 +2146,8 @@ checked in by one receptionist must not silently get a second check-in from the 
 32. **The waiting room uses the same views for every role** (amends rule 27). Table is the default, with the same
     Table / Cards switch and three filters for every role: *Waiting* (default; Awaiting payment, Checked-in and In progress),
     *Closed visits* (Completed) and *All* (all arrivals). Each filter shows its arrival count. The non-arrival groups remain
-    accessible below. The table omits the opener and arrival date columns. The existing appointment scopes, branch
+    accessible below. The dashboard and waiting drawer open on the clinic day, as supplied by the Today board response.
+    The table omits the opener and arrival date columns. The existing appointment scopes, branch
     access, fee visibility and action grants determine what each user can see and do. In the table, both open rows
     show the duplicate arrival warning when the same patient is checked in twice (rule 33). The filter count uses
     the same text colour as its label.

@@ -36,6 +36,7 @@ export interface WaitingTableProps {
   filter?: WaitingFilter;
   /** The board's day (YYYY-MM-DD). */
   boardDate: string;
+  clinicToday?: string;
   /** The clock the waiting times read (ms). */
   now: number;
   /** Another day (reception notes N11/N19; v1.52 §8 rule 27): only the past-day actions of `useTodayActions`. */
@@ -50,7 +51,7 @@ export interface WaitingTableProps {
  * their names; the rest under *More*), file number, patient, doctor and room, visit date and time, waiting time, status (with *Called*),
  * payment, who checked in and — for payment readers — who took the fee. The actions are the card's (`useTodayActions`).
  */
-export function WaitingTable({ cards, filter, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
+export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
   const { t } = useTranslation();
   const [localFilter, setLocalFilter] = useState<WaitingFilter>('waiting');
   const selectedFilter = filter ?? localFilter;
@@ -95,7 +96,7 @@ export function WaitingTable({ cards, filter, boardDate, now, readOnly = false, 
             </TableRow>
           ) : (
             shown.map((card) => (
-              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
+              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
             ))
           )}
         </TableBody>
@@ -114,10 +115,10 @@ interface WaitingRowProps extends Omit<WaitingTableProps, 'cards' | 'filter'> {
   duplicateArrival: boolean;
 }
 
-function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
+function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
-  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly, waitingRoom: true });
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom: true });
   const { appointment } = card;
   const group = groupOf(appointment.status);
   const category = rowCategoryOf(appointment.type, card.visit_category);

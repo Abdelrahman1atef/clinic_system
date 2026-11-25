@@ -15,6 +15,7 @@ export interface TodayCardProps {
   card: appointmentsApi.TodayCard;
   /** The board's day (YYYY-MM-DD): check-in and the desk's intake are for today's appointments only. */
   boardDate: string;
+  clinicToday?: string;
   /** The clock the timers read (ms). */
   now: number;
   /** Name the provider on the card — when no column names them (stacked and compact layouts). */
@@ -46,11 +47,11 @@ const ALERTS = [
  * 021 US16 (FR-107): coloured by visit category, which it also names (the type badge only when it says more).
  * 041 (MVP v1.40 §8 rules 24, 26): the ticket and *Called hh:mm*.
  */
-export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen, readOnly = false, waitingRoom = false }: TodayCardProps) {
+export function TodayCard({ card, boardDate, clinicToday, now, showProvider = false, onChanged, onOpen, readOnly = false, waitingRoom = false }: TodayCardProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
-  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly, waitingRoom });
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom });
 
   const { appointment } = card;
   const timer = timerOf(card, now);

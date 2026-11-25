@@ -101,11 +101,11 @@ export const ClinicDashboard = () => {
   const { can, isProvider, roles } = usePermissions();
   const location = useLocation();
   const settingsRequested = location.hash === '#setup';
-  // The clinic's day when the page opened: a dashboard left open across midnight keeps its day until reloaded.
-  const [date] = useState(localToday);
-  // Reception notes N11/N19: the waiting room may show another day (read-only); the figures stay on today, as they say.
-  const [day, setDay] = useState(date);
+  // The server selects the clinic's day until the user explicitly chooses a different date.
+  const [day, setDay] = useState<string>();
   const board = useTodayBoard({ date: day });
+  const date = board.data?.today ?? localToday();
+  const waitingDate = day ?? date;
   // A row hands its card over; a search result takes the patient's card from the list shown, else (`undefined`) the
   // panel reads the day itself — smoke walk 1 D1 (FR-113).
   const [preview, setPreview] = useState<{ patientId: string; card?: TodayCard } | null>(null);
@@ -118,7 +118,7 @@ export const ClinicDashboard = () => {
   // After each good load of the list (its time), or once its first load has failed; nothing while it is on its way.
   const statsKey = board.updatedAt ?? (board.loading ? null : 'unavailable');
   const searchable = can('patients', 'read');
-  const waiting = <WaitingList board={board} date={day} onDateChange={setDay} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />;
+  const waiting = <WaitingList board={board} date={waitingDate} onDateChange={(value) => setDay(value === date ? undefined : value)} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />;
 
   return (
     <div data-testid="clinic-dashboard">
@@ -162,7 +162,7 @@ export const ClinicDashboard = () => {
 
       {!isProvider && waiting}
 
-      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={day} onClose={() => setPreview(null)} />}
+      {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={board.data?.date ?? waitingDate} onClose={() => setPreview(null)} />}
     </div>
   );
 };

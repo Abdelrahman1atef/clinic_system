@@ -119,6 +119,9 @@ describe('waiting room: the board and Call patient (rules 25–27)', () => {
 
   it('refuses a call for an earlier clinic day', async () => {
     const apt = await createAppointment(ctx, { date: '2020-01-01', status: 'checked_in' });
+    const board = await request(app).get('/api/v1/appointments/today?date=2020-01-01').set(bearer(ctx.doctor.token));
+    const currentBoard = await today(ctx.doctor.token);
+    expect(board.body.data).toMatchObject({ date: '2020-01-01', today: currentBoard.body.data.date });
     const response = await call(ctx.doctor.token, apt.id);
     expect(response.status).toBe(409);
     expect(response.body.message).toBe(msg('appointment.call_other_day'));

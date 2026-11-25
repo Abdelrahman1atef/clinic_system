@@ -19,7 +19,9 @@ vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await impo
 vi.mock('../../../api/invoices');
 vi.mock('../../../api/payments');
 vi.mock('../../../api/report-events', () => ({ recordReportEvent: vi.fn().mockResolvedValue(undefined) }));
-vi.mock('../../../components/billing/reportHeaders', () => ({ printPdf: vi.fn() }));
+vi.mock('../../../components/billing/reportHeaders', () => ({
+  printPdf: vi.fn(async (build: () => Promise<Blob>) => { await build(); }),
+}));
 vi.mock('../../../components/billing/ticketPdf', () => ({ buildPaymentTicketBlob: vi.fn() }));
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), complete: vi.fn() }));
 
@@ -32,6 +34,7 @@ const renderTable = (cards: appointmentsApi.TodayCard[], o: { user?: typeof desk
 describe('<WaitingTable>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
+    vi.clearAllMocks();
     vi.mocked(appointmentsApi.call).mockReset();
   });
 
@@ -143,7 +146,6 @@ describe('<WaitingTable>', () => {
       } as paymentsApi.PaymentRow],
       total: 1, skip: 0, take: 100,
     }));
-    vi.mocked(printPdf).mockImplementation(async (build) => { await build(); });
     const card = waitingCard('b', 'completed', {
       checkin_invoice: { id: 'inv-desk', status: 'paid' },
       invoice: { id: 'inv-visit', status: 'paid', patient_balance: '0', source: 'visit' },
@@ -159,6 +161,19 @@ describe('<WaitingTable>', () => {
     await user.click(picker.getByRole('button', { name: /PAY-inv-visit/ }));
     await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'inv-visit', copy: true })));
     expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'ticket', patient_id: 'p-b', subject_id: 'inv-visit', format: 'pdf' });
+  });
+
+  it('prints the only paid check-in receipt in one click', async () => {
+    const user = userEvent.setup();
+    vi.mocked(paymentsApi.list).mockResolvedValue({
+      items: [{ id: 'pay-desk', invoice_status: 'paid', payment_number: 'PAY-1', amount: '100.00' } as paymentsApi.PaymentRow],
+      total: 1, skip: 0, take: 100,
+    });
+    renderTable([waitingCard('w', 'checked_in', { checkin_invoice: { id: 'inv-desk', status: 'paid' } })]);
+    await user.click(screen.getByRole('button', { name: 'Print receipts' }));
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-desk', copy: true })));
+    expect(printPdf).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Print receipts' })).toBeNull();
   });
 
   // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): another day's visits keep *Open visit*, *Close visit* and *Patient file* —

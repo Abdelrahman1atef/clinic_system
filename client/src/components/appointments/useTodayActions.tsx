@@ -59,6 +59,7 @@ export interface TodayChip {
 export interface TodayActionsOptions {
   /** The board's day (YYYY-MM-DD): check-in and the desk's intake are for today's appointments only. */
   boardDate: string;
+  clinicToday?: string;
   /** After an action changed the appointment: the board reloads at once. */
   onChanged: () => void;
   /**
@@ -84,7 +85,7 @@ const checkInChipOf = (status: string, t: (key: string) => string): TodayChip | 
  * two never offer different actions. Built from 021's card (FR-018) with 022, 037 and 039's billing actions; the API enforces
  * every rule again (§20). Returns the ordered actions, the payment chips and the dialogs the actions open.
  */
-export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, onChanged, readOnly = false, waitingRoom = false }: TodayActionsOptions) {
+export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, clinicToday, onChanged, readOnly = false, waitingRoom = false }: TodayActionsOptions) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
@@ -113,7 +114,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const { appointment, encounter } = card;
   const name = cardPatientName(card, i18n.language);
   const own = card.provider.id === user?.id;
-  const today = localToday();
+  const today = clinicToday ?? localToday();
   const isToday = boardDate === today;
   const status = appointment.status;
 
@@ -146,8 +147,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   // 059 (§9 rule 25): the visit's own doctor — or full Encounters Update — reopens a completed visit, at any time.
   const showReopenVisit = writable && encounter?.status === 'completed' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
   // 073 (MVP §8 rule 26): recall stays available after the visit starts, under Appointments Update.
-  const clinicToday = card.timezone ? new Intl.DateTimeFormat('sv-SE', { timeZone: card.timezone }).format(new Date()) : today;
-  const showCall = mayUpdate && boardDate === clinicToday && (status === 'checked_in' || status === 'in_progress');
+  const showCall = mayUpdate && isToday && (status === 'checked_in' || status === 'in_progress');
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
   const canReadInvoices = can('invoices', 'read');
   const mayReadRowInvoice = canReadInvoices && (own || canFully('invoices', 'read'));
