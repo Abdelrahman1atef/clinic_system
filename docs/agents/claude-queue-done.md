@@ -3,6 +3,37 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-25 — Waiting room filters, recall and receipt printing
+
+- **Asked by the owner (verbatim):**
+
+  ```text
+  قائمة الانتظار محتاجة تكون ٣ تصنيفات
+   (في الانتظار- الزيارات المغلقة - الكل )
+  ولما نفتح السيستم  يفتح علي في الانتظار
+  زر الاستدعاء محتاج يرجع
+  من فتح الزيارة  دي مش محتاجينها  تاريخ الحضور برضو
+  لانها مكرره
+  موجوده بند تاريخ ووقت الزيارة واسم الطبيب
+
+  [4:30 pm, 25/11/2026] Man Atef: الزرار بيختفى اول ما الدكتور يفتح الزياره
+  ممكن نعمل فكره ان العميل نعمله استدعاء فى اى وقت بس نضيف بردو فكره ان  مثلا المرض دخلك و طلع عشان بنج فا انت دخلت واحد تانى على ما البنج ياخد مفعول
+  [4:31 pm, 25/11/2026] Brother: هو دا ال المفروض يتم فعلا
+   زر الاستدعاء يفضل مكانه
+  [4:34 pm, 25/11/2026] Brother: زر طباعة الايصالات لازم موجود دايما عشان نطبع منه بسهولة الفواتير  المدفوع  بسرعة بدل ما ندخل كل شوية ندور في الفواتير
+  [4:35 pm, 25/11/2026] Man Atef: زر طباعة الايصالات لازم موجود دايما عشان نطبع منه بسهولة الفواتير  المدفوع  بسرعة بدل ما ندخل كل شوية ندور في الفواتير
+  فين ؟المفروض يظهر فين
+  [4:42 pm, 25/11/2026] Brother: مع ازرار الاجرائات
+  (استدعاء- فتح الزيارة - إغلاق الزيارة- طباعة الايصالات - الفواتير- طباعة الوصفة) ولو فيه اي ازرار  اخري مفيدة
+
+  ونخلي ظهور الازرار دي بصلاحيات
+  ```
+
+- **Lane:** 3 H1, approved on 2026-11-25.
+- **What was done:** Three filters defaulting to Waiting, direct scoped visit actions and paid-invoice receipt printing, repeated calls during an open visit, and clinic-day selection in the dashboard and drawer.
+- **Gate:** 3,904 client tests passed across the shards and the corrected fixture rerun, with one existing skip. The final focused client run passed 98 tests. Server waiting-room and locale coverage passed 39 tests after isolated retries, and the Today board passed 8 tests. Both workspaces passed typecheck and lint. The client build budget was 242.6 KB / 267 KB. See [verification details](../../specs/073-waiting-room-actions/quickstart.md).
+- **Merge commit:** `40582dd6`.
+
 ### [x] 2026-11-24 — Client data cache with a fetching-method helper (069)
 
 - **Asked by the owner (verbatim):** "prepare the system for full cacheing to rediuce the time , make helper to select from it what it the best method to featch the data for view if cach frist or network frist or any other cacheing methods can use"

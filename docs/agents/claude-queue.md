@@ -18,45 +18,12 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| — | Waiting room filters, recall and receipt printing | **Awaiting owner approval** | Reviewed the current rules and action gates | Amend §8 and implement after approval |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, actual document incident, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
 
 ## Open tasks (details)
-
-### [ ] 2026-11-25 — Waiting room filters, recall and receipt printing
-
-- **Asked by the owner (verbatim):**
-
-  ```text
-  قائمة الانتظار محتاجة تكون ٣ تصنيفات
-   (في الانتظار- الزيارات المغلقة - الكل )
-  ولما نفتح السيستم  يفتح علي في الانتظار
-  زر الاستدعاء محتاج يرجع
-  من فتح الزيارة  دي مش محتاجينها  تاريخ الحضور برضو
-  لانها مكرره
-  موجوده بند تاريخ ووقت الزيارة واسم الطبيب
-
-  [4:30 pm, 25/11/2026] Man Atef: الزرار بيختفى اول ما الدكتور يفتح الزياره
-  ممكن نعمل فكره ان العميل نعمله استدعاء فى اى وقت بس نضيف بردو فكره ان  مثلا المرض دخلك و طلع عشان بنج فا انت دخلت واحد تانى على ما البنج ياخد مفعول
-  [4:31 pm, 25/11/2026] Brother: هو دا ال المفروض يتم فعلا
-   زر الاستدعاء يفضل مكانه
-  [4:34 pm, 25/11/2026] Brother: زر طباعة الايصالات لازم موجود دايما عشان نطبع منه بسهولة الفواتير  المدفوع  بسرعة بدل ما ندخل كل شوية ندور في الفواتير
-  [4:35 pm, 25/11/2026] Man Atef: زر طباعة الايصالات لازم موجود دايما عشان نطبع منه بسهولة الفواتير  المدفوع  بسرعة بدل ما ندخل كل شوية ندور في الفواتير
-  فين ؟المفروض يظهر فين
-  [4:42 pm, 25/11/2026] Brother: مع ازرار الاجرائات
-  (استدعاء- فتح الزيارة - إغلاق الزيارة- طباعة الايصالات - الفواتير- طباعة الوصفة) ولو فيه اي ازرار  اخري مفيدة
-
-  ونخلي ظهور الازرار دي بصلاحيات
-  ```
-
-- **Lane / why blocked:** Lane 3 H1. MVP §8 rules 26, 27 and 32 govern callable states, table columns, filter defaults and row actions. Owner approval to amend those rules is pending.
-- **What was done:** Reviewed the product spec, constitution, queue table, shared actions and appointment service. Both the UI and service restrict calls to checked-in appointments. The receipt action opens a paid check-in invoice. Product files were untouched.
-- **Where it stopped:** Reviewed `master` at `ab236717` and the active checkout `codex/staff-chat-enter` at `f843f047`. The initial `git fetch origin` failed with `error: cannot open '.git/FETCH_HEAD': Permission denied` and passed with approval.
-- **Next steps for Claude:** After the owner's “go”, update §8 and document action grants against §20. Default the shared queue to Waiting, keep in-progress visits accessible there, retain Closed visits and All, and remove the opener and arrival-date columns. Allow calls for checked-in and in-progress appointments for the displayed current day under Appointments Update and its scope, without changing visit state. Surface permission-scoped row actions and direct access to original receipts for paid invoices using the existing print path. Verify with appointment and client regression tests.
-- **Commands it could not run:** None. Implementation and automated tests await approval.
 
 ### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
 - **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
