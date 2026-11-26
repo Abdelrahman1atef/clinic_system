@@ -146,7 +146,8 @@ export function TodayCard({ card, boardDate, clinicToday, now, showProvider = fa
             )}
           </div>
 
-          {timer && (
+          {waitingRoom && appointment.status === 'in_progress' && <Badge variant="info">{t('appointments.statuses.in_progress')}</Badge>}
+          {timer && !(waitingRoom && timer.kind === 'in_chair') && (
             <p
               className={cn('text-sm font-medium', timer.warning ? 'text-warning-text' : 'text-text-secondary')}
               data-warning={timer.warning ? 'true' : undefined}

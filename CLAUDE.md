@@ -1170,3 +1170,9 @@ Staff chat adds a recipient cue and sidebar message count. See `specs/072-visit-
 MVP v1.71 §8 rules 26–27 and 32 and §20. Waiting is the default arrival filter in the dashboard and queue drawer.
 Today's open visits can be recalled without a state change. Waiting-room actions use the existing grants, and receipt
 reprints reuse scoped payment tickets and report events. See `specs/073-waiting-room-actions/`.
+
+# 074 — Clinic workflow follow-up
+
+MVP v1.72 §§8, 12, 13, 20, 28–29. The visit history's statement opens on demand, and waiting-room invoices use the scoped visit billing read.
+New visit notifications refresh the visible queue and billing components, and document reads use the common API response. Sick leave remains subject to VD4/VD8.
+See `specs/074-clinic-workflow-follow-up/`.

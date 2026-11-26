@@ -280,7 +280,8 @@
         "The visit opens on Diagnosis; the buttons across the page lead to Visits, Services, the chart, the plan, Documents and the Summary.",
         "A section already saved gets a tick; nothing here blocks you from skipping ahead and coming back.",
         "The waiting room opens on Waiting. Use Closed visits for completed visits, or All for every arrival.",
-        "Use Call patient again if the patient steps out during an open visit. If you can read invoices and print payment tickets, use Print receipts on the row for paid invoices."
+        "Use Call patient again if the patient steps out during an open visit. The visit stays in Waiting. Choose Invoices to find the visit's consultation and service invoices and their print actions.",
+        "Choose Patient statement beside the Visits heading to see the account. A returned invoice shows its credit note and the outstanding balance."
       ],
       "related": [
         "check_in_patient",

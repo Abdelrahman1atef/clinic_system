@@ -136,15 +136,16 @@ export interface VisitDocumentTemplate {
 }
 
 export const visitDocumentsApi = {
-  forEncounter: async (encounterId: string): Promise<VisitDocumentList> => (await api.get(`/encounters/${encounterId}/visit-documents`)).data.data,
-  forPatient: async (patientId: string): Promise<VisitDocument[]> => (await api.get(`/patients/${patientId}/visit-documents`)).data.data,
-  get: async (id: string): Promise<VisitDocumentWithLetterhead> => (await api.get(`/visit-documents/${id}`)).data.data,
-  issue: async (encounterId: string, input: IssueInput): Promise<VisitDocument> => (await api.post(`/encounters/${encounterId}/visit-documents`, input)).data.data,
-  cancel: async (id: string, reason: string): Promise<VisitDocument> => (await api.post(`/visit-documents/${id}/cancel`, { reason })).data.data,
-  correct: async (id: string, reason: string): Promise<CorrectionPrefill> => (await api.post(`/visit-documents/${id}/correct`, { reason })).data.data,
-  reviewNotice: async (encounterId: string): Promise<ReviewNotice> => (await api.get(`/encounters/${encounterId}/visit-documents/review-notice`)).data.data,
-  detailedReport: async (encounterId: string): Promise<DetailedReport> => (await api.get(`/encounters/${encounterId}/detailed-report`)).data.data,
-  templates: async (): Promise<VisitDocumentTemplate[]> => (await api.get('/visit-document-templates')).data.data,
-  updateTemplate: async (kind: TemplateKind, input: { body_en: string; body_ar: string }): Promise<VisitDocumentTemplate> => (await api.put(`/visit-document-templates/${kind}`, input)).data.data,
-  confirmTemplate: async (kind: TemplateKind): Promise<VisitDocumentTemplate> => (await api.post(`/visit-document-templates/${kind}/confirm`)).data.data,
+  forEncounter: async (encounterId: string) => (await api.get<VisitDocumentList>(`/encounters/${encounterId}/visit-documents`)).data,
+  forPatient: async (patientId: string) => (await api.get<VisitDocument[]>(`/patients/${patientId}/visit-documents`)).data,
+  get: async (id: string) => (await api.get<VisitDocumentWithLetterhead>(`/visit-documents/${id}`)).data,
+  issue: async (encounterId: string, input: IssueInput) => (await api.post<VisitDocument>(`/encounters/${encounterId}/visit-documents`, input)).data,
+  cancel: async (id: string, reason: string) => (await api.post<VisitDocument>(`/visit-documents/${id}/cancel`, { reason })).data,
+  correct: async (id: string, reason: string) => (await api.post<CorrectionPrefill>(`/visit-documents/${id}/correct`, { reason })).data,
+  reviewNotice: async (encounterId: string) => (await api.get<ReviewNotice>(`/encounters/${encounterId}/visit-documents/review-notice`)).data,
+  detailedReport: async (encounterId: string) => (await api.get<DetailedReport>(`/encounters/${encounterId}/detailed-report`)).data,
+  templates: async () => (await api.get<VisitDocumentTemplate[]>('/visit-document-templates')).data,
+  updateTemplate: async (kind: TemplateKind, input: { body_en: string; body_ar: string }) =>
+    (await api.put<VisitDocumentTemplate>(`/visit-document-templates/${kind}`, input)).data,
+  confirmTemplate: async (kind: TemplateKind) => (await api.post<VisitDocumentTemplate>(`/visit-document-templates/${kind}/confirm`)).data,
 };

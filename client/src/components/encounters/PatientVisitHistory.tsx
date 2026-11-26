@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { History, ImagePlus } from 'lucide-react';
@@ -47,6 +47,7 @@ export interface PatientVisitHistoryProps {
   /** Presets the upload dialog's *Pick on chart* dentition. */
   patientDateOfBirth?: string | null;
   onCount?: (count: number) => void;
+  statementAction?: ReactNode;
 }
 
 /**
@@ -57,7 +58,7 @@ export interface PatientVisitHistoryProps {
  * "No earlier visits"); `onCount` reports every row the reader may see. A Documents Upload holder files a photo or an X-ray to
  * any visit that is not cancelled from its row (§16), without leaving the visit on screen.
  */
-export function PatientVisitHistory({ patientId, currentId, active = false, live, patientDateOfBirth, onCount }: PatientVisitHistoryProps) {
+export function PatientVisitHistory({ patientId, currentId, active = false, live, patientDateOfBirth, onCount, statementAction }: PatientVisitHistoryProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { bump } = useDocumentsRefresh();
@@ -132,9 +133,12 @@ export function PatientVisitHistory({ patientId, currentId, active = false, live
     <Card
       title={t('encounter.history.title')}
       actions={
-        <Link to={hubPath(patientId, 'visits')} className="text-sm font-semibold text-primary hover:underline">
-          {t('encounter.history.all')}
-        </Link>
+        <div className="flex flex-wrap items-center gap-ds-2">
+          {statementAction}
+          <Link to={hubPath(patientId, 'visits')} className="text-sm font-semibold text-primary hover:underline">
+            {t('encounter.history.all')}
+          </Link>
+        </div>
       }
       data-testid="patient-visit-history"
     >

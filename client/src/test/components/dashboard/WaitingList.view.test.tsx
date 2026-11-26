@@ -59,4 +59,16 @@ describe('<WaitingList> — Table / Cards', () => {
     expect(screen.getByRole('article', { name: /Patient d/ })).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: /Patient a/ })).toBeNull();
   });
+
+  it('keeps an open follow-up visit in Waiting with its actions and no chair label', async () => {
+    const user = userEvent.setup();
+    const card = waitingCard('f', 'in_progress', { visit_category: 'follow_up' });
+    renderPage(<WaitingList board={stateOf([card])} onOpen={vi.fn()} />, { user: deskUser });
+    await user.click(await screen.findByRole('radio', { name: 'Cards' }));
+    const waiting = screen.getByRole('group', { name: 'Waiting' });
+    expect(waiting).toHaveTextContent('Patient f');
+    expect(screen.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Invoices' })).toBeInTheDocument();
+    expect(screen.queryByText(/in chair/i)).toBeNull();
+  });
 });
