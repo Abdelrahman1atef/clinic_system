@@ -3,6 +3,43 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-26 — Clinic follow-up, visit invoices, documents and live updates
+
+- **Asked by the owner (patient and invoice references removed from this copy):**
+
+  ```text
+  كشف حساب المريض
+   يظهر كزر  وليس بيان
+  في مربع الزيارات
+  اشعار مراجعة  تقرير الطبي وتقرير تفصيلي
+  لا يعملو محتاجين مراجعة
+  ونضيف عليهم الاجازة المرضية
+  الوصفة محتاجة تظهر مضغوطه في صفحة واحدة
+
+  عيزين نظبط التحديث التلقائي ضروري بدل ما كل شوية نعمل تحديث للصفحة
+  [1:52 pm, 26/11/2026] Brother: عشان اشعارات الدف ودخول المريض يسمع للطبيب بدون ما يحتاج يقلع الجلافز كل شوية ويعمل ريفريش
+  [1:53 pm, 26/11/2026] Brother: ليه مع المتابعة ازرار الاجرائات بتختفي ؟!
+  [1:55 pm, 26/11/2026] Brother: علي الكرسي دي برضو عيزين نلغيها لانها مش منطقية ان يبقي اكتر من مريض علي الكرسي
+  [1:56 pm, 26/11/2026] Brother: بمجرد ما تفتح الزيارة بيخلي المريض علي الكرسي
+  خلينا نلغيها احسن
+  [2:10 pm, 26/11/2026] Brother: المفروض لما نضغط علي الفواتير يدخلني علي فواتير الزيارة
+  سواء كشفية او خدمات
+  حتي لو صدرنا الفاتورة في اي وقت لاحق
+  [2:10 pm, 26/11/2026] Brother: لما ندخل هنا علي الفواتير يظهرلنا زرين لكل فاتورة مصدرة
+  طباعة تيكيت
+  طباعة فاتورة
+  [2:17 pm, 26/11/2026] Brother: كشف الحساب محتاج ينضاف كزر  جنب كلمة الزيارات بدون اخذ مساحة اضافية من تلك الصفحة
+  [2:20 pm, 26/11/2026] Brother: فيه مشكل محاسبية في عرض كشف الحساب الظاهر في الصورة
+  لو راجعت بيانات المريضة [اسم المريضة]
+  هتلاقينا عملنا مرتجع للفاتورة رقم  [رقم الفاتورة]
+  ولا زال الفاتورة مسجلة في كشف حسابها بعد عملية الالغاء!
+  ```
+
+- **Lane:** 3, approved on 2026-11-26. Sick-leave issuance remains pending the country and counsel decision in VD4/VD8.
+- **What was done:** Visit history has an on-demand statement button, the reported development invoice was verified as fully credited and refunded, open follow-up visits stay in Waiting, and the invoice list shows later issues with scoped print actions. Arrival and payment messages refresh the visible app, and visit reports and compact prescription printing were repaired.
+- **Gate:** 3,909 client tests passed across the shards and retries with one existing skip. The isolated server gate passed 47. Client typecheck, lint and build passed at 243.0 KB / 267 KB. Arabic and English A5 render checks passed. See [verification details](../../specs/074-clinic-workflow-follow-up/quickstart.md).
+- **Merge commit:** `b63bca9c`.
+
 ### [x] 2026-11-25 — Waiting room filters, recall and receipt printing
 
 - **Asked by the owner (verbatim):**
