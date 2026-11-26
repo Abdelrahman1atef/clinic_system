@@ -5,6 +5,7 @@ import { Bell, CalendarCheck, Check, Clock, Megaphone, RotateCcw, ShieldAlert, X
 import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
+import { ACTIVITY_POLL_MS, BILLING_ACTIVITY_EVENT, VISIT_ACTIVITY_EVENT } from '../components/appointments/clinicActivity';
 import { RecordListItem, Button, Popover, cn, useToast } from '../components/ui';
 import { playChime, unlockSound } from '../components/appointments/callSound';
 import { usePreference } from '../preferences/store';
@@ -36,7 +37,7 @@ const LINK_ROW = `${ROW} transition-colors duration-base ease-ds hover:bg-sideba
  *
  * 023 US7 (contracts/ui.md *AlertsBell*): the caller's stored notifications join it — one count (alerts + unread
  * notifications); the panel lists *Notifications* (unread in bold, how long ago) above the alerts. Opening one marks it
- * read and follows its link; *Mark all as read*. The same poll asks for both (one notifications request per poll).
+ * read and follows its link; *Mark all as read*. Visit activity is polled more frequently than the alerts.
  */
 export default function AlertsBell() {
   const { t, i18n } = useTranslation();
@@ -78,20 +79,24 @@ export default function AlertsBell() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(() => {
-      if (visible()) load();
+    const alertsTimer = setInterval(() => {
+      if (visible()) void loadAlerts();
     }, POLL_INTERVAL_MS);
+    const activityTimer = setInterval(() => {
+      if (visible()) void loadNotifications();
+    }, ACTIVITY_POLL_MS);
     const onVisibility = () => {
       if (visible()) load();
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onVisibility);
     return () => {
-      clearInterval(timer);
+      clearInterval(alertsTimer);
+      clearInterval(activityTimer);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onVisibility);
     };
-  }, [load]);
+  }, [load, loadAlerts, loadNotifications]);
 
   useEffect(() => {
     window.addEventListener('pointerdown', unlockSound, { once: true });
@@ -167,11 +172,14 @@ export default function AlertsBell() {
   useEffect(() => {
     if (!notifications) return;
     const previous = seen.current;
-    if (previous && (!visible() || !document.hasFocus())) return;
+    if (previous && !visible()) return;
+    const focused = document.hasFocus();
+    const isChat = (note: NotificationItem) => note.type === 'system' && note.action_url?.startsWith('/staff-chat?conversation=');
     const arrivals = previous ? notifications.items.filter((note) => !note.is_read && !previous.has(note.id)) : [];
-    seen.current = new Set([...(previous ?? []), ...notifications.items.map((note) => note.id)].slice(-250));
+    const acknowledged = notifications.items.filter((note) => !previous || focused || !isChat(note));
+    seen.current = new Set([...(previous ?? []), ...acknowledged.map((note) => note.id)].slice(-250));
 
-    const chat = arrivals.find((note) => note.type === 'system' && note.action_url?.startsWith('/staff-chat?conversation='));
+    const chat = focused ? arrivals.find(isChat) : undefined;
     const href = chat?.action_url;
     if (chat && href) {
       toast.show({
@@ -187,7 +195,10 @@ export default function AlertsBell() {
         },
       });
     }
-    if ((chat && chatSound) || arrivals.some((note) => note.audible)) playChime({ quiet: true });
+    const activity = arrivals.filter((note) => note.audible);
+    if (activity.length > 0) window.dispatchEvent(new Event(VISIT_ACTIVITY_EVENT));
+    if (activity.some((note) => note.type === 'payment')) window.dispatchEvent(new Event(BILLING_ACTIVITY_EVENT));
+    if ((chat && chatSound) || activity.length > 0) playChime({ quiet: true });
   }, [chatSound, markRead, navigate, notifications, t, toast]);
 
   const markAllRead = async () => {

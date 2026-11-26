@@ -49,6 +49,8 @@ describe('PrescriptionReport', () => {
   it('prints on A5 by default and on A4 by the clinic\'s setting', () => {
     expect(render().props.size).toBe('A5');
     expect(render({}, 'a4').props.size).toBe('A4');
+    expect(render().props.compactLineSpacing).toBe(true);
+    expect(render({}, 'a4').props.compactLineSpacing).toBe(false);
   });
 
   it('runs right to left in Arabic with bilingual headings, the generic name in Latin and the directions in Arabic', () => {

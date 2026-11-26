@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.71
+> **Document Version:** 1.72
+> (1.72 — 2026-11-26, feature 074, owner approved: visit history, visit invoices, clinic activity, and visit document and prescription refinements.)
 > (1.71 — 2026-11-25, feature 073, owner approved: waiting-room filters, recall and payment receipts, §8 rules 26–27 and 32.)
 > (1.70 — 2026-11-24, feature 072, owner approved: shared waiting-room views and sounds for staff chat and patient activity, §8 rule 32 and §13 rule 23.)
 > (1.69 — 2026-11-24, feature 071: record rows open their existing details across the clinic app and operator console.)
@@ -8302,10 +8303,17 @@ DEV_TIME_TRAVEL=false
 > 3. Create the OpenAPI specification for the API contract.
 > 4. Begin Phase 1 implementation.
 
+### Feature 074 — Clinic workflow follow-up (MVP v1.72)
+
+- **§8 rules 26–27 and 32 and §20.** The waiting-room table, cards and drawer show visits in progress in Waiting without presenting chair occupancy. Actions follow the same permissions and appointment/visit state for new and follow-up visits. *Invoices* opens the visit's check-in and service invoices, including issues added later. Existing invoice and payment grants apply to printing.
+- **§12 rule 45.** The encounter's Visits heading has a compact *Patient statement* action in place of an inline statement overview. A credited issued invoice remains in the audit history with its credit notes and net balance. A cancelled invoice stays excluded.
+- **§13 rule 23.** Patient-arrival and payment sounds use the existing scoped activity notifications and browser audio unlock. The clinic application refreshes activity automatically without a page reload.
+- **§§28–29 and §20.** Review, medical and detailed report actions use the common API envelope and PDF paths. Compact prescription printing targets one sheet where the content fits at a readable size. Sick leave follows VD4 and VD8.
+
 ### Feature 070 — Visit workflow refinements (MVP v1.68)
 
 - **§§6, 15 and 20.** The existing recipient-scoped staff-chat inbox also presents an actionable in-app notification for a new unread chat message observed after the initial load. A focused clinic tab plays one short, quiet chime per arrival batch after user interaction, with a default-on account preference `staff_chat_sound`. Existing notification access applies.
-- **§§7–9 and 20.** Use the ticket-first visit list and the compact, focus-driven clinical editor. The historical visit table shows coverage recorded for the visit and marks unknown legacy values explicitly. The scoped patient statement precedes the history. Opening and collection actors come from the relevant event or payment.
+- **§§7–9 and 20.** Use the ticket-first visit list and the compact, focus-driven clinical editor. The historical visit table shows coverage recorded for the visit and marks unknown legacy values explicitly. Feature 074 supersedes the inline statement placement with a Visits heading action. Opening and collection actors come from the relevant event or payment.
 - **§§9–10 and 12.** Permit multiple teeth for tooth-based services and reject a second active entry for the same service and tooth in a visit. Audited removal of an erroneous unbilled entry reconciles visit, chart, plan and draft totals. Issued lines follow their existing settlement rules.
 - **§12 and 20.** The invoice list adds filtered count, visit, issuance and latest payment metadata. Individual payments remain the source of their original 80 mm tickets, accessible from the list. Show an issued positive patient balance to authorized clinic roles. Financial coverage uses the existing cash, discount and insurance types.
 - **§§28–29 and 20.** Repair the existing review notice and report workflows and allow providers to apply their privately stored stamp and signature to their issued reports and prescriptions. Issued documents retain the version used at issue. Sick leave follows VD4 and VD8.

@@ -19,6 +19,7 @@ import { SettlementDialog } from '../components/billing/SettlementDialog';
 import { CreditNoteDialog } from '../components/billing/CreditNoteDialog';
 import * as paymentsApi from '../api/payments';
 import { loadOrganizationHeader, patientHeaderOf } from '../components/billing/reportHeaders';
+import { buildInvoicePdfBlob } from '../components/billing/invoicePdf';
 import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
@@ -147,23 +148,7 @@ export default function Invoice() {
   const canSettleDiscount = canDiscount && paidForDiscount > 0 && ['paid', 'partially_paid', 'overdue'].includes(invoice.status);
   const canUseCredit = canCredit && Number(invoice.patient_balance) < 0;
   const rtl = i18n.language === 'ar';
-  const buildInvoicePdf = async () => {
-    const [{ buildInvoiceReportBlob }, organization] = await Promise.all([
-      import('../reports/InvoiceReport'),
-      loadOrganizationHeader(user?.organization, t('reports.tax_number')),
-    ]);
-    // 063: a signed document of this invoice draws its Phase 2 QR (a sandbox one is marked as a test document); no document, no change to the print.
-    const document = invoice.einvoice?.documents.find((d) => d.kind === 'invoice' && d.buyer_kind === 'patient');
-    // A Phase 1 invoice (switch off, emergency, before onboarding) draws the basic QR and seller it was issued with; no document, no phase1 snapshot: the old print.
-    const phase1 = invoice.einvoice?.phase1 ?? null;
-    const { qrPathOf } = await import('../reports/qr');
-    const einvoice = document
-      ? { qr: await qrPathOf(document.qr), test: document.test, seller: document.seller, issuedAt: document.issued_at, print: document.print }
-      : phase1
-        ? { qr: await qrPathOf(phase1.qr), test: false, seller: phase1.seller, issuedAt: invoice.issued_at ?? undefined, print: null }
-        : null;
-    return buildInvoiceReportBlob({ invoice, patient: patientHeaderOf(invoice.patient), organization, rtl, language: i18n.language, t, einvoice, toothMode: labelMode });
-  };
+  const buildInvoicePdf = () => buildInvoicePdfBlob(invoice, user?.organization, i18n.language, t, labelMode);
   const buildReceiptPdf = (payment: invoicesApi.InvoicePayment) => async () => {
     const [{ buildReceiptReportBlob }, organization] = await Promise.all([
       import('../reports/ReceiptReport'),

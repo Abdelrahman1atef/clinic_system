@@ -4,6 +4,7 @@ import * as appointmentsApi from '../../api/appointments';
 import { isApiError } from '../../api/client';
 import { boardHeld } from './boardHold';
 import { POLL_INTERVAL_MS } from './todayGroups';
+import { VISIT_ACTIVITY_EVENT } from './clinicActivity';
 
 export interface TodayBoardQuery {
   date?: string;
@@ -64,9 +65,11 @@ export const useTodayBoard = ({ date, branchId, providerId }: TodayBoardQuery): 
       if (visible()) void refresh();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener(VISIT_ACTIVITY_EVENT, onVisibility);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener(VISIT_ACTIVITY_EVENT, onVisibility);
     };
   }, [refresh]);
 

@@ -223,7 +223,7 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
         </TableCell>
       )}
       <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
-        {timer ? (timer.kind === 'in_chair' ? t('waiting.in_chair_for', { count: timer.minutes }) : t('waiting.minutes', { count: timer.minutes })) : '—'}
+        {timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—'}
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-ds-1">

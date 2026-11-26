@@ -32,6 +32,7 @@ import { EarlyActionConfirm } from './EarlyActionConfirm';
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
 // 041: the payment and intake dialogs open on demand — their own chunks keep the first download within its budget.
 const PaymentDialog = lazy(() => import('../billing/PaymentDialog'));
+const VisitInvoicesDialog = lazy(() => import('../billing/VisitInvoicesDialog'));
 const IntakeDialog = lazy(() => import('../intake/IntakeDialog'));
 // 053 phase 1b (RX17): *Send prescription* from the board — its own chunk too.
 const PrescriptionSendDialog = lazy(() => import('../prescriptions/SendDialog'));
@@ -110,6 +111,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
   const [receiptPayments, setReceiptPayments] = useState<PaymentRow[] | null>(null);
+  const [invoiceListOpen, setInvoiceListOpen] = useState(false);
 
   const { appointment, encounter } = card;
   const name = cardPatientName(card, i18n.language);
@@ -189,8 +191,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
     (checkInInvoice.status === 'draft'
       ? can('invoices', 'create')
       : ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status) && Number(checkInInvoice.patient_balance ?? 0) > 0);
-  const invoiceId = showOpenInvoice ? card.invoice?.id : waitingRoom ? checkInInvoice?.id : undefined;
-  const openInvoiceId = !waitingRoom || mayReadRowInvoice ? invoiceId : undefined;
+  const openInvoiceId = !waitingRoom && showOpenInvoice ? card.invoice?.id : undefined;
+  const showVisitInvoices = waitingRoom && mayReadRowInvoice && !!(encounter || checkInInvoice);
   const showReceipt = waitingRoom && mayReadRowInvoice && can('payments', 'read') && !!(encounter || checkInInvoice?.status === 'paid');
   // 053 phase 1b (MVP v1.51 §28 RX16–RX17, SC-006): the visit's issued prescriptions — *Prescription ready* with *Print* (each, in
   // order) and *Send* (the latest; Messages Send too). The server already narrowed the list to what the reader may print.
@@ -379,7 +381,8 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
     ...(showLetIn ? [entry('let_in', t('appointments.admit_unpaid.action'), DoorOpen, () => setAdmitting(true), 'secondary', false)] : []),
     ...(showIntake ? [entry('intake', card.has_intake ? t('intake.edit') : t('intake.record'), Activity, () => void recordIntake(), 'secondary', false)] : []),
     ...(showNoShow ? [entry('no_show', t('appointments.actions.no_show'), UserX, () => void noShow(), 'secondary', false)] : []),
-    ...(openInvoiceId ? [entry('open_invoice', t(waitingRoom ? 'waiting.actions.invoices' : 'today.actions.open_invoice'), Receipt, () => navigate(invoicePath(openInvoiceId)), 'primary', true)] : []),
+    ...(openInvoiceId ? [entry('open_invoice', t('today.actions.open_invoice'), Receipt, () => navigate(invoicePath(openInvoiceId)), 'primary', true)] : []),
+    ...(showVisitInvoices ? [entry('open_invoice', t('waiting.actions.invoices'), Receipt, () => setInvoiceListOpen(true), 'primary', true)] : []),
     ...(showPay ? [entry('pay', payDraft ? t('payment.take') : t('payment.record'), Banknote, () => setPayingId(card.invoice!.id), 'primary', true)] : []),
     ...(showCreateInvoice ? [entry('create_invoice', t('today.actions.create_invoice'), Receipt, () => void createInvoice(), 'primary', false)] : []),
     ...(showFollowUp ? [entry('follow_up', t('today.actions.book_follow_up'), CalendarPlus, () => void bookFollowUp(), 'secondary', false)] : []),
@@ -398,6 +401,16 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
 
   const dialogs: ReactNode = (
     <>
+      {invoiceListOpen && (
+        <Suspense fallback={null}>
+          <VisitInvoicesDialog
+            encounterId={encounter?.id}
+            checkInInvoiceId={checkInInvoice?.id}
+            patientId={card.patient.id}
+            onClose={() => setInvoiceListOpen(false)}
+          />
+        </Suspense>
+      )}
       {receiptPayments && (
         <Modal open onClose={() => setReceiptPayments(null)} title={t('waiting.actions.receipt')} size="sm">
           {receiptPayments.length ? (

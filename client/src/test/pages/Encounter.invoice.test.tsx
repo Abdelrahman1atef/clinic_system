@@ -134,7 +134,7 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
   });
   afterEach(() => sessionStorage.clear());
 
-  it('puts the scoped patient statement before the history and hides protected payment totals', async () => {
+  it('opens the scoped patient statement from the history header without loading it inline', async () => {
     vi.mocked(invoicesApi.statement).mockResolvedValueOnce({
       patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' },
       currency: 'SAR', period: { from: null, to: null }, scope: 'summary',
@@ -142,12 +142,40 @@ describe('<Encounter> — 022 US2: invoice entry points', () => {
       totals: { billed: '100.00', paid: null, credited: null, owing: '70.00', credit_due: '0.00' },
     });
     renderVisit(reader, '/encounters/e1?panel=history');
-    const card = await screen.findByRole('heading', { name: 'Patient statement' });
-    const history = document.querySelector('[data-testid="patient-visit-history"]');
-    expect(history && card.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(await within(card.closest('section')!).findByText('Outstanding')).toBeInTheDocument();
-    expect(within(card.closest('section')!).queryByText('Paid')).toBeNull();
+    const history = await screen.findByTestId('patient-visit-history');
+    const trigger = within(history).getByRole('button', { name: 'Patient statement' });
+    expect(invoicesApi.statement).not.toHaveBeenCalled();
+    await userEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Patient statement' });
+    expect(await within(dialog).findByText('Outstanding')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Paid')).toBeNull();
     expect(invoicesApi.statement).toHaveBeenCalledWith('p1');
+  });
+
+  it('shows the credit note and no outstanding charge on a fully credited invoice', async () => {
+    const totals = { billed: '100.00', paid: '0.00', credited: '100.00', owing: '0.00', credit_due: '0.00' };
+    vi.mocked(invoicesApi.statement).mockResolvedValueOnce({
+      patient: { id: 'p1', name: 'Sara Ali', name_ar: null, patient_number: 'P-00001' },
+      currency: 'SAR', period: { from: null, to: null }, scope: 'all',
+      truncated: false, limit: 100, generated_at: '2026-11-26T00:00:00Z', totals,
+      tables: [{
+        number: 1, doctor: null, totals, rows: [{
+          invoice_id: 'inv-return', invoice_number: 'INV-RETURN', status: 'refunded', date: '2026-11-26', time: '12:00',
+          visit: null, lines: [], ...totals, insurer: { billed: '0.00', balance: '0.00' },
+          payments: [], credit_notes: [{ id: 'credit', credit_number: 'CN-RETURN', date: '2026-11-26', amount: '100.00' }],
+          return_requested: [],
+        }],
+      }],
+    });
+    renderVisit(creator, '/encounters/e1?panel=history');
+    const history = await screen.findByTestId('patient-visit-history');
+    await userEvent.click(within(history).getByRole('button', { name: 'Patient statement' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Patient statement' }));
+    const credited = await dialog.findByRole('row', { name: /INV-RETURN/ });
+    expect(credited).toHaveTextContent('Refunded');
+    expect(credited).toHaveTextContent('Patient share fully credited');
+    expect(credited).toHaveTextContent('CN-RETURN');
+    expect(within(credited).getAllByRole('cell').at(-1)).toHaveTextContent(/0\.00/);
   });
   it('warns the doctor when the patient has an issued invoice with a remaining balance', async () => {
     vi.mocked(invoicesApi.outstandingFor).mockResolvedValueOnce({ items: [summary()], total: 1 });

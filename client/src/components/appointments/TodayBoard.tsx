@@ -58,7 +58,9 @@ function GroupList({ cards, boardDate, clinicToday, now, showProvider, onChanged
   const [doneUnfolded, setDoneUnfolded] = useState(false);
   const foldId = useId();
   const doneFoldId = useId();
-  const byGroup = (group: TodayGroup) => cards.filter((c) => groupOf(c.appointment.status) === group);
+  const presentedGroup = (card: TodayCardData) =>
+    sharedWaitingView && card.appointment.status === 'in_progress' ? 'waiting' : groupOf(card.appointment.status);
+  const byGroup = (group: TodayGroup) => cards.filter((card) => presentedGroup(card) === group);
   const closed = groups.includes('closed') ? byGroup('closed') : [];
   // 051 (MVP v1.49 §8 rule 18): the doctor's board keeps *Done* behind *Show closed visits (n)*, as it keeps no-shows.
   const foldDone = !sharedWaitingView && isDoctorBoard(isProvider, canFully('appointments', 'read')) && groups.includes('done');
@@ -73,7 +75,7 @@ function GroupList({ cards, boardDate, clinicToday, now, showProvider, onChanged
 
   return (
     <div className="space-y-ds-4">
-      {OPEN_GROUPS.filter((group) => groups.includes(group) && !(foldDone && group === 'done')).map((group) => {
+      {OPEN_GROUPS.filter((group) => groups.includes(group) && !(foldDone && group === 'done') && !(sharedWaitingView && group === 'in_chair')).map((group) => {
         const list = byGroup(group);
         if (list.length === 0 && !shownWhenEmpty(group)) return null;
         return (
@@ -145,7 +147,10 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly 
     const moved = data.cards.filter((c) => before.has(c.appointment.id) && before.get(c.appointment.id) !== current.get(c.appointment.id));
     if (moved.length === 0) return;
     setAnnouncement(
-      moved.map((c) => t('today.moved', { name: cardPatientName(c, i18n.language), group: t(`today.groups.${groupOf(c.appointment.status)}`) })).join(' ')
+      moved.map((c) => t('today.moved', {
+        name: cardPatientName(c, i18n.language),
+        group: t(sharedWaitingView && c.appointment.status === 'in_progress' ? 'appointments.statuses.in_progress' : `today.groups.${groupOf(c.appointment.status)}`),
+      })).join(' ')
     );
     // Announce on new data only — not when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps

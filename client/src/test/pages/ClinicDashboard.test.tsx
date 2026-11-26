@@ -232,7 +232,7 @@ describe('<ClinicDashboard>', () => {
       const figure = (label: string) => within(stats).getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
       await waitFor(() => expect(figure('Booked')).toHaveTextContent('6'));
       expect(figure('Waiting')).toHaveTextContent('2');
-      expect(figure('In chair')).toHaveTextContent('1');
+      expect(figure('In progress')).toHaveTextContent('1');
       expect(figure('Done')).toHaveTextContent('1');
       expect(figure('No-show')).toHaveTextContent('1');
       expect(figure('New consultations')).toHaveTextContent('5');

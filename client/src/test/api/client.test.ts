@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import axios from 'axios';
 import api, { ApiError, setTokenGetter, API_BASE_URL, lastInputAt, hasDotSegment } from '../../api/client';
+import { visitDocumentsApi } from '../../api/visit-documents';
 import { switchLanguage } from '../setup';
 
 /**
@@ -20,6 +21,16 @@ describe('api client', () => {
   it('uses the configured base URL', () => {
     expect(API_BASE_URL).toMatch(/\/api\/v1$/);
     expect(api.defaults.baseURL).toBe(API_BASE_URL);
+  });
+
+  it('returns visit document payloads after the actual response interceptor runs', async () => {
+    useAdapter(async (config) => ({
+      data: { status: 'success', data: { route: config.url } }, status: 200, statusText: 'OK', headers: {}, config,
+    }));
+    await expect(visitDocumentsApi.forEncounter('visit')).resolves.toEqual({ route: '/encounters/visit/visit-documents' });
+    await expect(visitDocumentsApi.reviewNotice('visit')).resolves.toEqual({ route: '/encounters/visit/visit-documents/review-notice' });
+    await expect(visitDocumentsApi.detailedReport('visit')).resolves.toEqual({ route: '/encounters/visit/detailed-report' });
+    await expect(visitDocumentsApi.get('report')).resolves.toEqual({ route: '/visit-documents/report' });
   });
 
   it('sends Accept-Language and Authorization headers', async () => {

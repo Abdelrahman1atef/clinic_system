@@ -5,7 +5,7 @@ import { useLocation } from 'react-router-dom';
 import AlertsBell from '../../layout/AlertsBell';
 import { alertsApi, type AlertItem } from '../../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../../api/notifications';
-import { POLL_INTERVAL_MS } from '../../components/appointments/todayGroups';
+import { ACTIVITY_POLL_MS, BILLING_ACTIVITY_EVENT, VISIT_ACTIVITY_EVENT } from '../../components/appointments/clinicActivity';
 import { playChime } from '../../components/appointments/callSound';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
@@ -192,7 +192,7 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     expect(panel.queryByRole('button', { name: 'Mark all as read' })).toBeNull();
   });
 
-  it('polls with the Today board — one notifications request per poll — and keeps the last list when a poll fails', async () => {
+  it('polls notifications every ten seconds and keeps the last list when a poll fails', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     renderBell();
     await screen.findByRole('button', { name: 'Alerts: 5' });
@@ -200,22 +200,27 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
 
     vi.mocked(notificationsApi.list).mockResolvedValueOnce(pageOf(NOTES.slice(1), 2));
     await act(async () => {
-      vi.advanceTimersByTime(POLL_INTERVAL_MS);
+      vi.advanceTimersByTime(ACTIVITY_POLL_MS);
     });
     expect(notificationsApi.list).toHaveBeenCalledTimes(2);
-    expect(alertsApi.list).toHaveBeenCalledTimes(2);
+    expect(alertsApi.list).toHaveBeenCalledTimes(1);
     expect(await screen.findByRole('button', { name: 'Alerts: 4' })).toBeInTheDocument();
 
     vi.mocked(notificationsApi.list).mockRejectedValueOnce(makeApiError(500, 'down'));
     await act(async () => {
-      vi.advanceTimersByTime(POLL_INTERVAL_MS);
+      vi.advanceTimersByTime(ACTIVITY_POLL_MS);
     });
     expect(notificationsApi.list).toHaveBeenCalledTimes(3);
     expect(screen.getByRole('button', { name: 'Alerts: 4' })).toBeInTheDocument();
   });
 
-  it('plays one quiet chime for an arriving batch of staff activity, without replaying the initial list', async () => {
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  it('polls, chimes and refreshes for arrivals and payments while the visible tab has no focus', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const activity = vi.fn();
+    const billing = vi.fn();
+    window.addEventListener(VISIT_ACTIVITY_EVENT, activity, { once: true });
+    window.addEventListener(BILLING_ACTIVITY_EVENT, billing, { once: true });
     renderBell();
     await screen.findByRole('button', { name: 'Alerts: 5' });
     expect(playChime).not.toHaveBeenCalled();
@@ -224,9 +229,10 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
       note({ id: 'payment-new', title: 'Payment recorded', type: 'payment', audible: true }),
     ];
     vi.mocked(notificationsApi.list).mockResolvedValue(pageOf([...arrivals, ...NOTES], 5));
-    await openPanel('Alerts: 5');
-    expect(await screen.findByText('Payment recorded')).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(ACTIVITY_POLL_MS); });
     expect(playChime).toHaveBeenCalledExactlyOnceWith({ quiet: true });
+    expect(activity).toHaveBeenCalledTimes(1);
+    expect(billing).toHaveBeenCalledTimes(1);
   });
 
   it('renders in Arabic: the headings, the unread count in its plural form, mark all', async () => {

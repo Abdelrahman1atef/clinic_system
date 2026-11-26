@@ -43,6 +43,7 @@ import { INVOICE_STATUS_VARIANT, invoicePath, warningKey } from '../components/b
 import { noChargeLabel, visitBillingState } from '../components/billing/visitBilling';
 import { NoChargeDialog } from '../components/billing/NoChargeDialog';
 import { VisitStatementOverview } from '../components/billing/VisitStatementOverview';
+import { BILLING_ACTIVITY_EVENT } from '../components/appointments/clinicActivity';
 import { VisitStatementButton } from '../components/billing/VisitStatementButton';
 import { EncounterPerioCard } from '../components/perio/EncounterPerioCard';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
@@ -329,6 +330,12 @@ export default function Encounter() {
 
   const canReadInvoices = can('invoices', 'read');
   const [billingVersion, setBillingVersion] = useState(0);
+  useEffect(() => {
+    if (!canReadInvoices) return;
+    const refreshBilling = () => setBillingVersion((version) => version + 1);
+    window.addEventListener(BILLING_ACTIVITY_EVENT, refreshBilling);
+    return () => window.removeEventListener(BILLING_ACTIVITY_EVENT, refreshBilling);
+  }, [canReadInvoices]);
   const [outstandingPatient, setOutstandingPatient] = useState<string | null>(null);
   useEffect(() => {
     if (!patientId || !canReadInvoices) return;
@@ -358,7 +365,7 @@ export default function Encounter() {
     return () => {
       live = false;
     };
-  }, [id, visitCompleted, canReadInvoices]);
+  }, [id, visitCompleted, canReadInvoices, billingVersion]);
 
   // Owner 2026-10-24 (MVP v1.38 §12 rule 35): the consultation, first among the visit's services — read again when the visit is
   // completed, invoiced or marked no charge.
@@ -378,7 +385,7 @@ export default function Encounter() {
     return () => {
       live = false;
     };
-  }, [id, canReadInvoices, encounter?.status, encounter?.visit_category, encounter?.treatment_plan_id, noChargeNow, visitInvoiceId, completionInvoiceId]);
+  }, [id, canReadInvoices, encounter?.status, encounter?.visit_category, encounter?.treatment_plan_id, noChargeNow, visitInvoiceId, completionInvoiceId, billingVersion]);
 
   // 052 (MVP v1.50 §12 rules 35, 38): the visit's services with the invoices that bill them — *Send insurance bill* only with a
   // coverage in force, the sent bill's chips, *Send again* and *Collected by* — read again after a send and whenever services change.
@@ -1133,18 +1140,18 @@ export default function Encounter() {
       <div className="space-y-ds-5">
           {showHistory && (
             <section {...sectionProps('history')}>
-              {activePanel === 'history' && (
-                <VisitStatementOverview
-                  key={encounter.patient.id}
-                  patient={encounter.patient}
-                  encounterId={encounter.id}
-                  cancelled={encounter.status === 'cancelled'}
-                />
-              )}
               <PatientVisitHistory
                 active={activePanel === 'history'}
                 patientId={encounter.patient.id}
                 currentId={encounter.id}
+                statementAction={activePanel === 'history' && (
+                  <VisitStatementOverview
+                    key={encounter.patient.id}
+                    patient={encounter.patient}
+                    encounterId={encounter.id}
+                    cancelled={encounter.status === 'cancelled'}
+                  />
+                )}
                 live={{
                   chief_complaint: encounter.chief_complaint,
                   status: encounter.status,

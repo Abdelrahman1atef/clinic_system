@@ -366,3 +366,7 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 ## Phase 22 — Waiting room filters, recall and receipts (073, MVP v1.71)
 
 - [X] **22.1** Three shared filters, visit actions and receipt printing from the waiting room, with recall during today's open visits.
+
+## Phase 23 — Clinic workflow follow-up (074, MVP v1.72)
+
+- [ ] **23.1** Visit history statement action, scoped visit invoices and prints, faster activity refresh, and visit document and prescription fixes.
