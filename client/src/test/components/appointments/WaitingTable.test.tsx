@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import WaitingTable from '../../../components/appointments/WaitingTable';
+import { BILLING_ACTIVITY_EVENT } from '../../../components/appointments/clinicActivity';
 import * as appointmentsApi from '../../../api/appointments';
 import * as encountersApi from '../../../api/encounters';
 import * as invoicesApi from '../../../api/invoices';
@@ -187,14 +188,17 @@ describe('<WaitingTable>', () => {
       { id: 'inv-desk', invoice_number: 'INV-DESK', status: 'paid', source: 'check_in' },
       { id: 'inv-later', invoice_number: 'INV-LATER', status: 'issued', source: 'visit' },
     ] as const;
-    vi.mocked(invoicesApi.visitBilling).mockResolvedValue({
+    const billing: invoicesApi.VisitBilling = {
       encounter_status: 'completed', can_bill_insurance: false, unbilled_count: 0, bill_out_of_date: false,
       rows: {}, consultation,
       invoices: list.map((invoice) => ({
         ...invoice, bill_as: 'cash', supplementary: invoice.source === 'visit',
         patient_balance: '0', insurer_balance: '0', collected_by: null,
       })),
-    });
+    };
+    vi.mocked(invoicesApi.visitBilling)
+      .mockResolvedValueOnce({ ...billing, invoices: billing.invoices.slice(0, 1) })
+      .mockResolvedValue(billing);
     const details = { id: 'inv-later', invoice_number: 'INV-LATER' } as invoicesApi.Invoice;
     vi.mocked(invoicesApi.get).mockResolvedValue(details);
     vi.mocked(paymentsApi.list).mockResolvedValue({
@@ -205,7 +209,9 @@ describe('<WaitingTable>', () => {
     await user.click(screen.getByRole('button', { name: 'Invoices' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Invoices' }));
     expect(await dialog.findByRole('link', { name: 'INV-DESK' })).toBeInTheDocument();
-    expect(dialog.getByRole('link', { name: 'INV-LATER' })).toBeInTheDocument();
+    expect(dialog.queryByRole('link', { name: 'INV-LATER' })).toBeNull();
+    await act(async () => { window.dispatchEvent(new Event(BILLING_ACTIVITY_EVENT)); });
+    expect(await dialog.findByRole('link', { name: 'INV-LATER' })).toBeInTheDocument();
     expect(invoicesApi.visitBilling).toHaveBeenCalledWith('e-f');
     await user.click(dialog.getAllByRole('button', { name: 'Print ticket' })[0]);
     await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-desk' })));
