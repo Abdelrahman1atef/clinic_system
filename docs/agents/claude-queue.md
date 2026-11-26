@@ -18,12 +18,51 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
+| — | Clinic follow-up, visit invoices, documents and live updates | **Awaiting owner approval** | Located the statement and invoice shortcuts, reviewed notification polling and return rules | Confirm scope and sick-leave eligibility |
 | 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, actual document incident, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
 
 ## Open tasks (details)
+
+### [ ] 2026-11-26 — Clinic follow-up, visit invoices, documents and live updates
+
+- **Asked by the owner (patient and invoice references removed from this copy):**
+
+  ```text
+  كشف حساب المريض
+   يظهر كزر  وليس بيان
+  في مربع الزيارات
+  اشعار مراجعة  تقرير الطبي وتقرير تفصيلي
+  لا يعملو محتاجين مراجعة
+  ونضيف عليهم الاجازة المرضية
+  الوصفة محتاجة تظهر مضغوطه في صفحة واحدة
+
+  عيزين نظبط التحديث التلقائي ضروري بدل ما كل شوية نعمل تحديث للصفحة
+  [1:52 pm, 26/11/2026] Brother: عشان اشعارات الدف ودخول المريض يسمع للطبيب بدون ما يحتاج يقلع الجلافز كل شوية ويعمل ريفريش
+  [1:53 pm, 26/11/2026] Brother: ليه مع المتابعة ازرار الاجرائات بتختفي ؟!
+  [1:55 pm, 26/11/2026] Brother: علي الكرسي دي برضو عيزين نلغيها لانها مش منطقية ان يبقي اكتر من مريض علي الكرسي
+  [1:56 pm, 26/11/2026] Brother: بمجرد ما تفتح الزيارة بيخلي المريض علي الكرسي
+  خلينا نلغيها احسن
+  [2:10 pm, 26/11/2026] Brother: المفروض لما نضغط علي الفواتير يدخلني علي فواتير الزيارة
+  سواء كشفية او خدمات
+  حتي لو صدرنا الفاتورة في اي وقت لاحق
+  [2:10 pm, 26/11/2026] Brother: لما ندخل هنا علي الفواتير يظهرلنا زرين لكل فاتورة مصدرة
+  طباعة تيكيت
+  طباعة فاتورة
+  [2:17 pm, 26/11/2026] Brother: كشف الحساب محتاج ينضاف كزر  جنب كلمة الزيارات بدون اخذ مساحة اضافية من تلك الصفحة
+  [2:20 pm, 26/11/2026] Brother: فيه مشكل محاسبية في عرض كشف الحساب الظاهر في الصورة
+  لو راجعت بيانات المريضة [اسم المريضة]
+  هتلاقينا عملنا مرتجع للفاتورة رقم  [رقم الفاتورة]
+  ولا زال الفاتورة مسجلة في كشف حسابها بعد عملية الالغاء!
+  ```
+
+- **Lane / why blocked:** Lane 3 H1/H4/H8. The complete request changes specified queue and invoice navigation behavior, touches billing and legal document rules, and includes the existing open visit-document item. Sick leave also requires the country and counsel decision under MVP §29 VD4/VD8.
+- **What was done:** Reviewed MVP §§8, 12, 28 and 29, feature 070, the Encounter history and statement components, waiting-room actions, notification polling and the statement query. The statement overview currently sits above visit history, and the invoice shortcut selects one invoice. Existing notifications poll while the tab is visible and chime for eligible arrivals while focused. The statement excludes cancelled invoices and retains issued invoices and their credit notes. The reported patient record and document incident have yet to be verified.
+- **Where it stopped:** Reviewed `master` at `579c85b1`. Product files and clinic records were untouched.
+- **Next steps for Claude:** After approval, put the statement button by the Visits heading. Reproduce the reported document failures, missing follow-up actions, and payment and check-in notifications with automated tests. Keep open visits in Waiting and remove the in-chair presentation. Show all visit invoices, including the check-in invoice and later issues, with scoped ticket and invoice print actions. Verify whether the reported invoice was cancelled, credited, or refunded in the development data, and verify statement totals and presentation against §12 rule 45. Fit the prescription on one page when readable. Obtain the country and counsel decision before any sick-leave issuance work.
+- **Commands it could not run:** None. Product edits and automated tests await owner approval.
 
 ### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
 - **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
