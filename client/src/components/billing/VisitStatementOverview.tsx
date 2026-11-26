@@ -75,7 +75,7 @@ export function VisitStatementOverview({ patient, encounterId, cancelled }: {
               {totals.paid !== null && <StatCard label={t('billing.paid')} value={money(totals.paid)} />}
               {totals.credited !== null && <StatCard label={t('billing.credits')} value={money(totals.credited)} />}
               <StatCard label={t('billing.outstanding')} value={money(totals.owing)} />
-              {Number(totals.credit_due) > 0 && <StatCard label={t('invoice.credit_due')} value={money(totals.credit_due)} />}
+              {Number(totals.credit_due) > 0 && <StatCard label={t('billing.credit_due')} value={money(totals.credit_due)} />}
             </StatsGrid>
             {current?.truncated && <Alert variant="warning">{t('reports.statement.truncated', { limit: current.limit })}</Alert>}
             {rows.length === 0 ? <p className="text-sm text-text-secondary">{t('invoice.empty')}</p> : (
