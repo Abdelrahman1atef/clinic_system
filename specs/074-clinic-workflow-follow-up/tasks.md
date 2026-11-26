@@ -5,4 +5,4 @@
 - [X] T003 Put the statement action in the history header and verify cancelled and credited invoice presentation.
 - [X] T004 Align active queue cards, scoped invoice navigation and refresh.
 - [X] T005 Compact prescription printing with a readable overflow path.
-- [ ] T006 Run automated gates and record open verification items.
+- [X] T006 Run automated gates and record open verification items.
