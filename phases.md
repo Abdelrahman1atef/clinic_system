@@ -370,3 +370,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 ## Phase 23 — Clinic workflow follow-up (074, MVP v1.72)
 
 - [X] **23.1** Visit history statement action, scoped visit invoices and prints, faster activity refresh, and visit document and prescription fixes.
+
+## Phase 24 — Visit clinical progress (075, MVP v1.73)
+
+- [ ] **24.1** Compact visit sections and multi-tooth clinical finding entry.
+- [ ] **24.2** Numbered service table, collection columns, and doctor-recorded execution progress.

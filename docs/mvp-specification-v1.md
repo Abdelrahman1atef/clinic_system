@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.72
+> **Document Version:** 1.73
+> (1.73 — 2026-11-27, feature 075, owner approved: compact clinical visit layout, grouped tooth findings, and service execution progress and collection columns, §§9–10, 12 and 20.)
 > (1.72 — 2026-11-26, feature 074, owner approved: visit history, visit invoices, clinic activity, and visit document and prescription refinements.)
 > (1.71 — 2026-11-25, feature 073, owner approved: waiting-room filters, recall and payment receipts, §8 rules 26–27 and 32.)
 > (1.70 — 2026-11-24, feature 072, owner approved: shared waiting-room views and sounds for staff chat and patient activity, §8 rule 32 and §13 rule 23.)
@@ -8302,6 +8303,13 @@ DEV_TIME_TRAVEL=false
 > 2. Create the detailed Database Schema (DDL / Prisma schema).
 > 3. Create the OpenAPI specification for the API contract.
 > 4. Begin Phase 1 implementation.
+
+### Feature 075 — Visit clinical progress (MVP v1.73)
+
+- **§§9–10.** In a visit, the clinical panel presents chief complaint, signs and symptoms, and diagnosis in its first row. The compact second row contains vital signs, chronic conditions, and allergies. The last row presents visit details and notes, backed by the existing clinical and examination notes fields.
+- **§§9–10.** A chart-based diagnosis, sign or symptom can apply to multiple selected teeth on one finding. The same clinical finding cannot be entered twice for any of those teeth in the same visit. The clinician can extend the original finding to additional teeth. Historical entries remain readable.
+- **§§9, 12 and 20.** The doctor responsible for a visit, with Encounters Update, can record execution progress on an active service in an open or completed visit as completed, partial, or not started. This audited field describes execution for the services list and return review. Chart and plan completion continue to follow the existing procedure lifecycle. Existing invoice, settlement, and return approvals apply.
+- **§§12 and 20.** The services table shows row number, service, tooth, linked item, quantity, price, execution status, payment status, collector employee code, invoice number, and actions. Collector codes follow the payment-read scope of rule 35.
 
 ### Feature 074 — Clinic workflow follow-up (MVP v1.72)
 
