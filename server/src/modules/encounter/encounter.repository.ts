@@ -284,12 +284,14 @@ const lockVisitFindings = async (tx: Prisma.TransactionClient, encounterId: stri
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`visit-findings:${encounterId}`}, 0))`;
 };
 
-const assertNoToothFindingOverlap = async (
+const assertUniqueToothFinding = async (
   tx: Prisma.TransactionClient,
-  finding: { id: string; encounter_id: string; kind: $Enums.ClinicalFindingKind; catalog_item_id: string | null; code: string | null; name: string },
-  teeth: number[],
+  finding: {
+    id: string; encounter_id: string; kind: $Enums.ClinicalFindingKind;
+    catalog_item_id: string | null; code: string | null; name: string; tooth_numbers: number[];
+  },
 ) => {
-  if (!teeth.length || finding.kind === 'chronic_condition') return;
+  if (!finding.tooth_numbers.length || finding.kind === 'chronic_condition') return;
   const sameFinding: Prisma.DiagnosisWhereInput[] = [];
   if (finding.catalog_item_id) sameFinding.push({ catalog_item_id: finding.catalog_item_id });
   if (finding.code) sameFinding.push({ code: { equals: finding.code, mode: 'insensitive' } });
@@ -297,7 +299,7 @@ const assertNoToothFindingOverlap = async (
   const duplicate = await tx.diagnosis.findFirst({
     where: {
       encounter_id: finding.encounter_id, kind: finding.kind, deleted_at: null,
-      id: { not: finding.id }, tooth_numbers: { hasSome: teeth }, OR: sameFinding,
+      id: { not: finding.id }, tooth_numbers: { isEmpty: false }, OR: sameFinding,
     },
     select: { id: true },
   });
@@ -308,7 +310,7 @@ export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
   prisma.$transaction(async (tx) => {
     await lockVisitFindings(tx, data.encounter_id);
     const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
-    await assertNoToothFindingOverlap(tx, created, created.tooth_numbers);
+    await assertUniqueToothFinding(tx, created);
     return created;
   });
 
@@ -350,8 +352,8 @@ export const updateDiagnosis = (id: string, encounterId: string, expected: Date 
     if (claimed.count !== 1) return null;
     const updated = await tx.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
     const identityChanged = before.name !== updated.name || before.code !== updated.code;
-    const enteredTeeth = identityChanged ? updated.tooth_numbers : updated.tooth_numbers.filter((tooth) => !before.tooth_numbers.includes(tooth));
-    await assertNoToothFindingOverlap(tx, updated, enteredTeeth);
+    const addedTeeth = updated.tooth_numbers.some((tooth) => !before.tooth_numbers.includes(tooth));
+    if (identityChanged || addedTeeth) await assertUniqueToothFinding(tx, updated);
     return updated;
   });
 

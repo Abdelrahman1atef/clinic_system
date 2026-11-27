@@ -98,7 +98,7 @@
     "encounter_exists": "An active encounter already exists for this appointment",
     "encounter_not_editable": "Only an in-progress encounter can be edited",
     "duplicate_tooth_service": "This service is already recorded for this tooth in this visit.",
-    "duplicate_tooth_finding": "This finding is already recorded for a selected tooth. Edit the existing finding to add teeth.",
+    "duplicate_tooth_finding": "This tooth finding is already recorded in this visit. Edit the existing finding to add teeth.",
     "execution_progress_only": "Save procedure status separately from other service changes.",
     "encounter_empty": "Record at least a complaint, note, diagnosis or procedure before closing the visit",
     "diagnosis_link_invalid": "Choose a diagnosis of this patient from this visit or an earlier one that was not cancelled",
