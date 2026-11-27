@@ -373,5 +373,5 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 24 — Visit clinical progress (075, MVP v1.73)
 
-- [ ] **24.1** Compact visit sections and multi-tooth clinical finding entry.
-- [ ] **24.2** Numbered service table, collection columns, and doctor-recorded execution progress.
+- [X] **24.1** Compact visit sections and multi-tooth clinical finding entry.
+- [X] **24.2** Numbered service table, collection columns, and doctor-recorded execution progress.
