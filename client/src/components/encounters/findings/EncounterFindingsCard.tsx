@@ -164,9 +164,10 @@ export function EncounterFindingsCard({
 
   const onThisVisit = (item: catalogApi.CatalogItem) => {
     const folded = foldSearchText(item.name);
+    const code = item.code?.toUpperCase();
     return findings.find((finding) => finding.kind === item.kind && (
       finding.catalog_item_id === item.id
-      || (finding.code ? finding.code.toUpperCase() === item.code.toUpperCase() : foldSearchText(finding.name) === folded)
+      || (finding.code && code ? finding.code.toUpperCase() === code : foldSearchText(finding.name) === folded)
     ));
   };
 
