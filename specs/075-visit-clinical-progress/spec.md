@@ -11,7 +11,7 @@ Implements MVP v1.73 §§9–10, 12 and 20 and roadmap 24.1–24.2. The owner ap
 
 ## Acceptance
 
-- Duplicate writes for the same finding and tooth are prevented, including concurrent requests.
+- Duplicate entries for the same tooth-based finding are prevented even when the selected teeth differ, including concurrent requests.
 - The clinical panel fits a single column on narrow screens and groups related fields on wide screens.
 - The server checks who can change execution progress and records the change in the audit trail.
 - Existing payment visibility and returns follow the current permission matrix and settlement workflow.

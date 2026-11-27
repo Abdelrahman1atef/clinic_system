@@ -2311,6 +2311,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | discount           | Decimal   | Default: 0           | Discount amount                    |
 | total_price        | Decimal   | Computed             | (unit_price * quantity) - discount  |
 | status             | Enum      | completed/cancelled  |                                    |
+| execution_progress | Enum      | completed/partial/not_started | *v1.73*, recorded by the visit doctor |
 | notes              | Text      | Optional             |                                    |
 | performed_at       | Timestamp | Auto                 |                                    |
 | created_at         | Timestamp | Auto                 |                                    |
@@ -8307,7 +8308,7 @@ DEV_TIME_TRAVEL=false
 ### Feature 075 — Visit clinical progress (MVP v1.73)
 
 - **§§9–10.** In a visit, the clinical panel presents chief complaint, signs and symptoms, and diagnosis in its first row. The compact second row contains vital signs, chronic conditions, and allergies. The last row presents visit details and notes, backed by the existing clinical and examination notes fields.
-- **§§9–10.** A chart-based diagnosis, sign or symptom can apply to multiple selected teeth on one finding. The same clinical finding cannot be entered twice for any of those teeth in the same visit. The clinician can extend the original finding to additional teeth. Historical entries remain readable.
+- **§§9–10.** A chart-based diagnosis, sign or symptom can apply to multiple selected teeth on one finding. The visit keeps one tooth-based entry for the same finding even when the selected teeth differ. The clinician can extend the original finding to additional teeth. Historical entries remain readable.
 - **§§9, 12 and 20.** The doctor responsible for a visit, with Encounters Update, can record execution progress on an active service in an open or completed visit as completed, partial, or not started. This audited field describes execution for the services list and return review. Chart and plan completion continue to follow the existing procedure lifecycle. Existing invoice, settlement, and return approvals apply.
 - **§§12 and 20.** The services table shows row number, service, tooth, linked item, quantity, price, execution status, payment status, collector employee code, invoice number, and actions. Collector codes follow the payment-read scope of rule 35.
 
