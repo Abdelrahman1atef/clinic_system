@@ -25,35 +25,6 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 
 ## Open tasks (details)
 
-### [ ] 2026-11-27 — تنظيم صفحة الزيارة وحالة تنفيذ الخدمات
-
-- **Asked by the owner (verbatim):**
-
-  > ok the apps and then show me last update u made and then work on this notes لازم نمنع التكرار عشان انا لو حبيت اكرر التشخيص لسن اخر باختار كل الاسنان المحددة من المخطط علي نفس التشخيص او العلامة    this in visit page , محتاج بقي نصمم مكان الامراض المزمنة في مكان منفصل تحت الشكوي والاعراض والتشخيص
-  > بجانب القياسات الحوية ومتخدش مكان كبير عشان المساحة  وبجوارهم برضو لو هنسجل اي نوع من انواع الحساسية
-  > وتحتهم هنعمل خانة تسمي تفاصيل الزيارة وجنبها الملاحظات
-  >
-  > يبقي تفصيليا :
-  > الشكوي الرئيسية - الاعراض والعلامات - التشخيص
-  > العلامات الحيوية - الامراض المزمنة - الحساسية
-  > تفاصيل الزيارة - الملاحظات
-  >
-  > in visit page in service subtab
-  > عيزين نظبط  ليست بالترقيم
-  > (العدد - اسم الخدمة -السن- مرتبط ب - الكمية -السعر - حالة الاجراء - حالة الدفع- من حصل -رقم الفاتورة المحصلة-  اجراءات)
-  >
-  > بالنسبة لمن حصل عيزين يظهر كود الموظف
-  >
-  > اما بالنسبة لحالة الاجراء عايزين ال يتحكم فيها الطبيب سواء مكتمل او لا
-  > عشان تساعدنا في حالة العميل طلب ما يكملش الاجراء او الاسترداد
-  > الحالة (مكتمل - جزئي - لم نبدء)
-
-- **Lane / why blocked:** Lane 3 H1. The owner must approve starting the change to clinical procedure states and their transitions. H4 applies if the owner requests changes to refund or invoice rules.
-- **What was done:** Reviewed MVP §§9, 10, and 12, the encounter page, the services table, and the Prisma procedure enum. The enum currently has completed and cancelled. The services table already derives collector information from the visit billing read.
-- **Where it stopped:** `master` at `bb6751fa` before this queue entry. No application code changed and no gate commands were run.
-- **Next steps for Claude:** After approval, amend the MVP spec and design automated tests for duplicate findings across selected teeth, the clinical layout, the numbered service table and collector's staff code under existing payment access, and doctor-controlled procedure progress. Define how progress interacts with dental chart and plan completion and existing billed-service return locks. Keep existing cancellation semantics and require the existing approval workflow for financial returns.
-- **Commands it could not run:** None during discovery. Implementation and its verification gate await approval.
-
 ### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
 - **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
 still the text when select show deff from label \<button type="button" role="radio" name="waiting_filter" aria-checked="true" tabindex="0" class="inline-flex items-center justify-center gap-ds-1 rounded-sm font-semibold leading-[1.35] transition duration-base ease-ds focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 px-ds-3 py-[4px] text-sm bg-primary text-on-primary">\<span class="inline-flex items-center gap-ds-1">الكل\<span class="tabular-nums text-text-secondary">2\</span>\</span>\</button>, why the wating list of doc role user not like other users make it same". Then approved the scope with "go".

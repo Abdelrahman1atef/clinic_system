@@ -3,6 +3,34 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-27 — Visit layout, tooth findings and service progress
+
+- **Asked by the owner (verbatim):**
+
+  > ok the apps and then show me last update u made and then work on this notes لازم نمنع التكرار عشان انا لو حبيت اكرر التشخيص لسن اخر باختار كل الاسنان المحددة من المخطط علي نفس التشخيص او العلامة    this in visit page , محتاج بقي نصمم مكان الامراض المزمنة في مكان منفصل تحت الشكوي والاعراض والتشخيص
+  > بجانب القياسات الحوية ومتخدش مكان كبير عشان المساحة  وبجوارهم برضو لو هنسجل اي نوع من انواع الحساسية
+  > وتحتهم هنعمل خانة تسمي تفاصيل الزيارة وجنبها الملاحظات
+  >
+  > يبقي تفصيليا :
+  > الشكوي الرئيسية - الاعراض والعلامات - التشخيص
+  > العلامات الحيوية - الامراض المزمنة - الحساسية
+  > تفاصيل الزيارة - الملاحظات
+  >
+  > in visit page in service subtab
+  > عيزين نظبط  ليست بالترقيم
+  > (العدد - اسم الخدمة -السن- مرتبط ب - الكمية -السعر - حالة الاجراء - حالة الدفع- من حصل -رقم الفاتورة المحصلة-  اجراءات)
+  >
+  > بالنسبة لمن حصل عيزين يظهر كود الموظف
+  >
+  > اما بالنسبة لحالة الاجراء عايزين ال يتحكم فيها الطبيب سواء مكتمل او لا
+  > عشان تساعدنا في حالة العميل طلب ما يكملش الاجراء او الاسترداد
+  > الحالة (مكتمل - جزئي - لم نبدء)
+
+- **Lane:** 3 H1, approved by the owner on 2026-11-27.
+- **What was done:** Grouped the visit's clinical fields, supported one chart finding across selected teeth, numbered the services with scoped collection columns, and added audited service execution progress for the assigned doctor. Allergy editing uses the existing patient record permissions.
+- **Gate:** 3,912 client tests across four shards, one existing skip, and 84 final focused client tests. The server gate passed 325 tests across 57 suites. Both workspaces passed typecheck and lint. The client bundle was 243.0 KB gzip against a 267 KB budget. Migration safety and the planner review passed. See [verification details](../../specs/075-visit-clinical-progress/quickstart.md).
+- **Merge commit:** `c0071530`.
+
 ### [x] 2026-11-26 — Clinic follow-up, visit invoices, documents and live updates
 
 - **Asked by the owner (patient and invoice references removed from this copy):**
