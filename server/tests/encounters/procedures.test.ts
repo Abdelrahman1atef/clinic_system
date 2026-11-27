@@ -85,8 +85,10 @@ describe('encounters: procedures', () => {
     expect(partial.body.data).toMatchObject({ execution_progress: 'partial', status: 'completed', total_price: '120.00' });
     const denied = await request(app).put(path).set(bearer(adminToken)).send({ execution_progress: 'not_started' });
     expect(denied.status).toBe(403);
-    const invalid = await request(app).put(path).set(bearer(provider.token)).send({ execution_progress: null });
-    expect(invalid.status).toBe(400);
+    for (const execution_progress of [null, ['partial']]) {
+      const invalid = await request(app).put(path).set(bearer(provider.token)).send({ execution_progress });
+      expect(invalid.status).toBe(400);
+    }
     const saved = await request(app).put(path).set(bearer(provider.token))
       .send({ execution_progress: 'not_started', expected_updated_at: partial.body.data.updated_at });
     expect(saved.status).toBe(200);

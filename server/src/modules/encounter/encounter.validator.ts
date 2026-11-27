@@ -227,7 +227,7 @@ export const validateProcedureUpdate = [
   expectedUpdatedAt(),
   ...validateProcedure,
   enumIn('status', PROCEDURE_STATUSES),
-  body('execution_progress').optional().isIn(PROCEDURE_EXECUTION_PROGRESS)
+  body('execution_progress').optional().custom((value: unknown) => PROCEDURE_EXECUTION_PROGRESS.some((progress) => progress === value))
     .withMessage(msg('validation.invalid_value', 'execution_progress', { values: PROCEDURE_EXECUTION_PROGRESS.join(', ') })),
   uuidBody('provider_id', true),
 ];
