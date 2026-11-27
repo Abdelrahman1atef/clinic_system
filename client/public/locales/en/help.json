@@ -290,11 +290,12 @@
     },
     "record_diagnosis": {
       "title": "Record the diagnosis",
-      "summary": "The Diagnosis section holds the intake, the chief complaint, signs and symptoms, your notes and the diagnoses — on one page.",
+      "summary": "The Diagnosis section shows the complaint and findings alongside vital signs, chronic conditions, allergies, visit details and notes.",
       "steps": [
         "On the open visit, open Diagnosis (it is where the visit starts).",
-        "Type the chief complaint, search the catalogue for signs and symptoms, and write the clinical and examination notes; Save notes keeps the complaint and both notes.",
-        "Search the catalogue (English or Arabic) under Diagnosis, set the role, the certainty and the tooth or teeth; add it to the chart with one click when it should also show there.",
+        "Enter the chief complaint and search for signs and symptoms. Save notes keeps the complaint, visit details and notes.",
+        "Select every relevant tooth for the same diagnosis, symptom or sign in Pick on chart. Reopen that finding to add more teeth.",
+        "Review vital signs, chronic conditions and allergies in the middle row. Select Edit in Allergies if you have permission to update the patient file.",
         "A chronic condition is added to the patient's record once, for every future visit to see. A diagnosis a service is linked to cannot be removed until that service is cancelled.",
         "When the clinic requires the consultation record, no service can be added until the visit has its chief complaint, a sign or symptom and a diagnosis. For a routine visit with nothing to find, choose “No signs or symptoms” yourself — it counts, and it shows in the record."
       ],
@@ -339,7 +340,8 @@
         "On the open visit, open Services and choose Add procedure.",
         "Pick the service — its name and price fill in automatically — and the tooth or teeth if it needs them: one service is saved per tooth, so three teeth read Quantity: 3 (one per tooth).",
         "For diagnosis is chosen for you from the diagnosis of that tooth (or the visit's only one); an earlier visit's diagnosis can be picked for a later stage of the same work. When the clinic requires it, a service is not saved without one — record it right there with Add diagnosis.",
-        "Link it to a planned item from the patient's treatment plan when it completes one. Save; the list shows each service's tooth and the diagnosis it is linked to."
+        "Link it to a planned item from the patient's treatment plan when it completes one. Save; the numbered list shows each service's tooth and linked diagnosis.",
+        "The visit doctor can set Procedure status to Completed, Partially completed, or Not started. Staff with billing access can check payment status and the invoice number. Staff with payment access can also see the collector's employee code."
       ],
       "related": [
         "create_treatment_plan",

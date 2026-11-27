@@ -70,6 +70,18 @@ describe('<VisitServicesCard>', () => {
     expect(screen.getByRole('checkbox', { name: 'Select Scaling' })).toBeChecked();
   });
 
+  it('saves the doctor’s execution status and leaves cancellation separate', async () => {
+    const user = userEvent.setup();
+    const saved = { ...ROWS[0], execution_progress: 'partial' as const };
+    vi.mocked(encountersApi.updateProcedure).mockResolvedValueOnce(saved);
+    const onExecutionChanged = vi.fn();
+    renderCard({ onExecutionChanged });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Procedure status for Filling' }), 'partial');
+    expect(encountersApi.updateProcedure).toHaveBeenCalledWith('pr1', { execution_progress: 'partial' });
+    expect(onExecutionChanged).toHaveBeenCalledWith(saved);
+    expect(screen.queryByRole('combobox', { name: 'Procedure status for X-ray' })).toBeNull();
+  });
+
   it('a refused cancel stops there: what was cancelled is reported, the error is shown, the rest stays selected', async () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.updateProcedure)
@@ -252,14 +264,17 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
 
   const rowOf = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
 
-  it('names the invoice, its state and who collected it ("Mona Desk +1"); one click lists each with the amount and method', async () => {
+  it('numbers services and separates payment state, collector code and invoice number', async () => {
     const user = userEvent.setup();
     const onOpenInvoice = vi.fn();
     renderCard({ editable: false, consultation, collection: collection(true), onOpenInvoice });
     expect(screen.getByRole('columnheader', { name: 'Collected by' })).toBeInTheDocument();
     const filling = within(rowOf('Filling'));
+    expect(filling.getAllByRole('cell')[0]).toHaveTextContent('2');
+    expect(screen.getByRole('columnheader', { name: 'Payment status' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Invoice number' })).toBeInTheDocument();
     expect(filling.getByText('Part paid')).toBeInTheDocument();
-    await user.click(filling.getByRole('button', { name: 'Mona Desk +1' }));
+    await user.click(filling.getByRole('button', { name: 'R-7 +1' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Who collected INV-2026-00012' }));
     expect(dialog.getByText(/Mona Desk/)).toBeInTheDocument();
     expect(dialog.getByText(/No. R-7/)).toBeInTheDocument();
@@ -267,7 +282,7 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     expect(dialog.getByText(/Card · last/)).toBeInTheDocument();
 
     // The consultation row: the check-in invoice, paid, taken by the desk.
-    expect(within(screen.getByTestId('visit-consultation')).getByRole('button', { name: 'Mona Desk' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('visit-consultation')).getByRole('button', { name: 'R-7' })).toBeInTheDocument();
     // A service on no invoice yet; a cancelled one shows nothing.
     expect(within(rowOf('Scaling')).getByText('Not billed yet')).toBeInTheDocument();
     expect(within(rowOf('X-ray')).queryByText('Not billed yet')).toBeNull();

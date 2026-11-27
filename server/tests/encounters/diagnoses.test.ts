@@ -49,6 +49,18 @@ describe('encounters: diagnoses', () => {
     expect(audited).toBeTruthy();
   });
 
+  it('serializes overlapping tooth findings and allows extending the original', async () => {
+    const add = (tooth_numbers: number[]) => request(app).post(`/api/v1/encounters/${encounterId}/diagnoses`)
+      .set(bearer(provider.token)).send({ name: 'Tooth sensitivity', kind: 'symptom', tooth_numbers });
+    const results = await Promise.all([add([3, 4]), add([4, 5])]);
+    expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
+    const finding = results.find((res) => res.status === 201)?.body.data;
+    const updated = await request(app).put(`/api/v1/diagnoses/${finding.id}`).set(bearer(provider.token))
+      .send({ tooth_numbers: [3, 4, 5], expected_updated_at: finding.updated_at });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.tooth_numbers).toEqual([3, 4, 5]);
+  });
+
   it('refuses writes against a completed encounter', async () => {
     const encounter = await request(app).post('/api/v1/encounters').set(bearer(provider.token)).send({ patient_id: patientId, chief_complaint: 'Closing soon' });
     const id = encounter.body.data.id;

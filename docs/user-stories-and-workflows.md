@@ -3453,3 +3453,9 @@ and must never be committed unless the owner confirms it is fictional. See the R
 - **An approver acts on a service return.** Open Billing → Return requests to see the pending items in your authorised branches. Approve to issue the credit note, or decline with a reason. Cash refunds follow the separate payment workflow.
 - **The desk documents a free follow-up.** Complete the visit or send its bill to create a draft with the zero consultation line. Review and issue it through the ordinary invoice screen. The visit and invoice remain on record without a payment.
 - **The Owner enables staff chat.** Open Clinic settings → Staff chat settings, enable chat for the clinic, and grant access to each colleague. Staff chat lists eligible colleagues across branches. Only the two participants can read their messages. Revoking either member's access stops access to that conversation and keeps its history.
+
+## 075 — Visit clinical progress
+
+The clinician records the complaint, signs and symptoms, and diagnosis, then checks vital signs, chronic conditions and allergies. The visit details and notes share a save action. Apply a finding to all selected teeth and reopen the same finding to extend it.
+
+In Services, the visit doctor records completed, partial or not started. The numbered table shows payment state, invoice number and authorized employee codes in their own columns. Return decisions still use the existing settlement workflow.

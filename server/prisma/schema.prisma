@@ -243,6 +243,12 @@ enum ProcedureStatus {
   cancelled
 }
 
+enum ProcedureExecutionProgress {
+  completed
+  partial
+  not_started
+}
+
 /// Spec §10 Module 6 — Dental Chart enums
 enum DentalChartType {
   adult
@@ -1528,6 +1534,7 @@ model Procedure {
   discount             Decimal         @default(0.00) @db.Decimal(13, 3)
   total_price          Decimal         @db.Decimal(13, 3)
   status               ProcedureStatus @default(completed)
+  execution_progress   ProcedureExecutionProgress @default(completed)
   notes                String?         @db.Text
   performed_at         DateTime        @default(now())
   created_at           DateTime        @default(now())

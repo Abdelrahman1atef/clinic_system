@@ -94,7 +94,7 @@ describe('<Encounter> text suggestions', () => {
     renderEncounter();
     await screen.findByText('Visit ENC-00001');
     const step = diagnosisStep();
-    expect(step.getByRole('button', { name: 'Suggestions for Clinical notes' })).toBeInTheDocument();
+    expect(step.getByRole('button', { name: 'Suggestions for Visit details' })).toBeInTheDocument();
     await userEvent.click(step.getByRole('button', { name: 'Suggestions for Chief complaint' }));
     const dialog = await screen.findByRole('dialog', { name: 'Suggestions — Chief complaint' });
     expect(textSuggestionsApi.list).toHaveBeenCalledWith('chief_complaint');
@@ -111,11 +111,11 @@ describe('<Encounter> text suggestions', () => {
   it('offers the examination field its own kind of suggestions', async () => {
     renderEncounter();
     await screen.findByText('Visit ENC-00001');
-    await userEvent.click(diagnosisStep().getByRole('button', { name: 'Suggestions for Examination notes' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Suggestions — Examination notes' });
+    await userEvent.click(diagnosisStep().getByRole('button', { name: 'Suggestions for Notes' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Suggestions — Notes' });
     expect(textSuggestionsApi.list).toHaveBeenCalledWith('examination_notes');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Insert: Deep caries' }));
-    expect(diagnosisStep().getByRole('textbox', { name: 'Examination notes' })).toHaveValue('Deep caries on the distal surface, close to the pulp.');
+    expect(diagnosisStep().getByRole('textbox', { name: 'Notes' })).toHaveValue('Deep caries on the distal surface, close to the pulp.');
   });
 
   it('shows no button on a completed (read-only) visit', async () => {

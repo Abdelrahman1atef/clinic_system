@@ -18,13 +18,14 @@ export interface EncounterIntakeCardProps {
   onChange: (intake: Intake | null) => void;
   /** 064 (MVP v1.63.10 §9 rule 16): the visit's compact reading (dense values, notes and recorder behind a disclosure). One loader and one editor either way. */
   compact?: boolean;
+  title?: string;
 }
 
 /**
  * contracts/ui.md §4 — the *Intake* card of the visit's *Complaint* step. It loads the visit's intake with the page
  * (an intake recorded on the appointment is already there: SC-002) and never touches a step mark or a warning.
  */
-export function EncounterIntakeCard({ encounter, intake, onChange, compact = false }: EncounterIntakeCardProps) {
+export function EncounterIntakeCard({ encounter, intake, onChange, compact = false, title }: EncounterIntakeCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const [loading, setLoading] = useState(true);
@@ -57,7 +58,7 @@ export function EncounterIntakeCard({ encounter, intake, onChange, compact = fal
 
   return (
     <Card
-      title={t('intake.title')}
+      title={title ?? t('intake.title')}
       padding={compact ? 'none' : 'md'}
       className={compact ? 'p-ds-4' : undefined}
       actions={

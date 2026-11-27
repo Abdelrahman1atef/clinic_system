@@ -35,6 +35,7 @@ import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
 import { VisitCategoryBadge } from '../components/encounters/VisitCategoryBadge';
 import { missingForServices } from '../components/encounters/visitRecord';
 import { VisitContextCards } from '../components/encounters/VisitContextCards';
+import { VisitAllergiesCard } from '../components/encounters/VisitAllergiesCard';
 import { EncounterIntakeCard } from '../components/intake/EncounterIntakeCard';
 import { canRecordInVisit, summaryLine as intakeSummaryLine } from '../components/intake/intake';
 import { PatientStrip } from '../components/patients/PatientStrip';
@@ -113,9 +114,10 @@ const PrescriptionPanel = lazy(() => import('../components/prescriptions/Prescri
 const PrescriptionSendDialog = lazy(() => import('../components/prescriptions/SendDialog'));
 const isPanelId = (value: string | null): value is PanelId => !!value && (PANEL_ORDER as readonly string[]).includes(value);
 const panelOf = (value: string | null): PanelId | null => (isPanelId(value) ? value : value ? (PANEL_ALIASES[value] ?? null) : null);
-/** 051: the *Diagnosis* section's two finding cards. */
+/** 075: the visit keeps diagnosis, signs and symptoms, and chronic conditions in their own cards. */
 const SIGN_KINDS: readonly encountersApi.FindingKind[] = ['symptom', 'sign'];
-const DIAGNOSIS_KINDS: readonly encountersApi.FindingKind[] = ['diagnosis', 'chronic_condition'];
+const DIAGNOSIS_KINDS: readonly encountersApi.FindingKind[] = ['diagnosis'];
+const CHRONIC_KINDS: readonly encountersApi.FindingKind[] = ['chronic_condition'];
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -678,7 +680,7 @@ export default function Encounter() {
   const refreshAlerts = () => {
     encountersApi
       .get(encounter.id)
-      .then((fresh) => setEncounter((e) => e && { ...e, patient: fresh.patient }))
+      .then((fresh) => setEncounter((e) => e?.id === fresh.id ? { ...e, patient: fresh.patient } : e))
       .catch(() => undefined);
   };
 
@@ -1164,9 +1166,7 @@ export default function Encounter() {
             </section>
           )}
 
-          {/* 051 (MVP v1.49 §9 rule 16): one *Diagnosis* section in the clinic's order — the intake, the chief complaint, signs and
-              symptoms, the clinical and examination notes (one *Save notes* for the complaint and both notes), then the diagnoses
-              with the chart's suggestions. Assistants record signs and symptoms only (§9 rule 14). */}
+          {/* 075 (MVP §9): start with the complaint and findings; group patient alerts and vital signs above the notes. */}
           <section {...sectionProps('diagnosis')}>
             <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
               <div className="min-w-0">
@@ -1190,7 +1190,7 @@ export default function Encounter() {
               />
               </div>
 
-              {/* 017: diagnoses and chronic conditions — one-click role/certainty, teeth, *Add to chart*, the chart's suggestions. */}
+              {/* 017: diagnoses with role, certainty, tooth selection and chart suggestions. */}
               <div className="min-w-0">
               <EncounterFindingsCard
                 encounter={encounter}
@@ -1207,8 +1207,32 @@ export default function Encounter() {
               </div>
             </div>
 
-            {/* The intake remains in Diagnosis, below the three fields the clinician records first. */}
-            <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact />
+            <div data-layout="clinical-context" className="grid grid-cols-1 items-start gap-ds-4 lg:grid-cols-3">
+              <div className="min-w-0">
+                <EncounterIntakeCard encounter={encounter} intake={intake} onChange={setIntake} compact title={t('encounter.vital_signs')} />
+              </div>
+              <div className="min-w-0">
+                <EncounterFindingsCard
+                  encounter={encounter}
+                  kinds={CHRONIC_KINDS}
+                  title={t('encounter.alert_chronic')}
+                  searchLabel={t('encounter.search_chronic')}
+                  recordedSummary={encounter.patient.alerts.chronic_conditions}
+                  onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
+                  onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
+                  onChronicSaved={refreshAlerts}
+                />
+              </div>
+              <div className="min-w-0">
+                <VisitAllergiesCard
+                  key={encounter.patient.id}
+                  patientId={encounter.patient.id}
+                  summary={encounter.patient.alerts.allergies}
+                  editable={isOpen && can('patients', 'read') && can('patients', 'update')}
+                  onSaved={refreshAlerts}
+                />
+              </div>
+            </div>
 
             {/* The clinical and examination notes, side by side when space permits, with the one *Save notes* (it saves the
                 complaint above too). */}
@@ -1216,10 +1240,10 @@ export default function Encounter() {
               <div className="space-y-ds-3">
                 <div data-layout="notes-fields" className="grid grid-cols-1 gap-ds-3 lg:grid-cols-2">
                   <div className="min-w-0">
-                    <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.clinical_notes')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
+                    <SuggestedTextarea suggestions="clinical_notes" name="clinical_notes" label={t('encounter.visit_details')} value={notes.clinical_notes} disabled={!isOpen || !canUpdate} onValueChange={(clinical_notes) => setNotes({ ...notes, clinical_notes })} rows={2} />
                   </div>
                   <div className="min-w-0">
-                    <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.examination_notes')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
+                    <SuggestedTextarea suggestions="examination_notes" name="examination_notes" label={t('encounter.notes_title')} value={notes.examination_notes} disabled={!isOpen || !canUpdate} onValueChange={(examination_notes) => setNotes({ ...notes, examination_notes })} rows={2} />
                   </div>
                 </div>
                 {isOpen && canUpdate && (
@@ -1341,6 +1365,9 @@ export default function Encounter() {
               onAdd={() => setProcedureDialog({ open: true, item: null })}
               addDisabled={recordBlocked}
               onEdit={(p) => setProcedureDialog({ open: true, item: p })}
+              onExecutionChanged={encounter.status !== 'cancelled' && canUpdate && user?.id === encounter.provider?.id ? (saved) => {
+                setEncounter((e) => e?.id === saved.encounter_id ? { ...e, procedures: upsertById(e.procedures, saved) } : e);
+              } : undefined}
               onCancelled={(saved) => {
                 setEncounter((e) => e && { ...e, procedures: saved.reduce((rows, row) => upsertById(rows, row), e.procedures) });
                 setPlansVersion((v) => v + 1);

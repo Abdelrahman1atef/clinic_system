@@ -12,6 +12,7 @@ export type DiagnosisSeverity = 'mild' | 'moderate' | 'severe';
 /** 021 US7 (MVP v1.16 §9): the side of a finding without teeth. */
 export type FindingLaterality = 'left' | 'right' | 'bilateral' | 'unspecified';
 export type ProcedureStatus = 'completed' | 'cancelled';
+export type ProcedureExecutionProgress = 'completed' | 'partial' | 'not_started';
 
 export const ENCOUNTER_STATUSES: EncounterStatus[] = ['in_progress', 'completed', 'cancelled'];
 export const FINDING_LATERALITIES: FindingLaterality[] = ['left', 'right', 'bilateral', 'unspecified'];
@@ -93,6 +94,7 @@ export interface EarlierDiagnosis {
 }
 
 export interface Procedure {
+  execution_progress?: ProcedureExecutionProgress;
   updated_at?: string;
   id: string;
   encounter_id: string;
@@ -387,5 +389,5 @@ export const dismissFindingSuggestion = async (encounterId: string, body: { rule
 export const addProcedure = async (encounterId: string, input: ProcedureInput): Promise<Procedure> =>
   (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input)).data;
 
-export const updateProcedure = async (id: string, input: Partial<ProcedureInput>): Promise<Procedure> =>
+export const updateProcedure = async (id: string, input: Partial<ProcedureInput> & { execution_progress?: ProcedureExecutionProgress }): Promise<Procedure> =>
   (await api.put<Procedure>(`/procedures/${id}`, input)).data;

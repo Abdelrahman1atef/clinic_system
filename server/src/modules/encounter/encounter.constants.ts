@@ -6,6 +6,7 @@ export const DIAGNOSIS_SEVERITIES = Object.values($Enums.DiagnosisSeverity) as r
 export const FINDING_KINDS = Object.values($Enums.ClinicalFindingKind) as readonly $Enums.ClinicalFindingKind[];
 export const CERTAINTIES = Object.values($Enums.DiagnosisCertainty) as readonly $Enums.DiagnosisCertainty[];
 export const PROCEDURE_STATUSES = Object.values($Enums.ProcedureStatus) as readonly $Enums.ProcedureStatus[];
+export const PROCEDURE_EXECUTION_PROGRESS = Object.values($Enums.ProcedureExecutionProgress);
 
 export type EncounterStatus = $Enums.EncounterStatus;
 export type DiagnosisType = $Enums.DiagnosisType;

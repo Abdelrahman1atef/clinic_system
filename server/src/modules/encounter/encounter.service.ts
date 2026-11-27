@@ -1,6 +1,6 @@
 import './encounter.arrival';
 import { assertSessionPlan } from '../../shared/session-plan';
-import type { Prisma } from '@prisma/client';
+import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
@@ -795,9 +795,7 @@ export const updateDiagnosis = async (diagnosisId: string, body: Record<string, 
   // Audit CLN-04: a finding edited from an older read is refused (409).
   const expected = expectedVersion(body);
   assertCurrent(diagnosis.updated_at, expected);
-  const updated = expected
-    ? await repo.updateDiagnosisIfCurrent(diagnosisId, expected, data as Prisma.DiagnosisUncheckedUpdateInput)
-    : await repo.updateDiagnosis(diagnosisId, data as Prisma.DiagnosisUncheckedUpdateInput);
+  const updated = await repo.updateDiagnosis(diagnosisId, encounter.id, expected ?? undefined, data as Prisma.DiagnosisUncheckedUpdateInput);
   if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return updated;
@@ -1108,6 +1106,20 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
   const encounter = await getEncounterForAction(existing.encounter_id, actor, scope);
 
   const data = pick(body, PROCEDURE_UPDATE_FIELDS) as Record<string, unknown>;
+  if (body.execution_progress !== undefined) {
+    if (Object.keys(data).length || body.dental !== undefined) throw badRequest('errors.execution_progress_only');
+    if (encounter.provider_id !== actor.id) throw forbidden();
+    if (encounter.status === 'cancelled' || existing.status === 'cancelled') throw staleWrite();
+    const expected = expectedVersion(body);
+    assertCurrent(existing.updated_at, expected);
+    const updated = await repo.setProcedureExecutionProgress(
+      procedureId, encounter.id, actor.id, expected ?? existing.updated_at,
+      body.execution_progress as $Enums.ProcedureExecutionProgress,
+    );
+    if (!updated) throw staleWrite();
+    await invalidatePatient(encounter.patient_id, encounter.branch_id);
+    return serializeProcedure(updated);
+  }
   const isStatusOnly = Object.keys(data).length === 1 && data.status !== undefined;
   // Audit C4-14: a status change is an edit too - a completed or cancelled visit is reopened first (spec §9 rule 9, §21 Encounter 2).
   assertEditable(encounter);

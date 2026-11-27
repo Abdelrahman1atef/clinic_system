@@ -2,7 +2,7 @@ import { body, query } from 'express-validator';
 import { clinicMoney, enumIn, expectedUpdatedAt, msg, optionalBoolean, optionalString, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import {
   CERTAINTIES, DIAGNOSIS_SEVERITIES, DIAGNOSIS_TYPES, ENCOUNTER_FOLLOW_UP_FIELDS, ENCOUNTER_STATUSES, FINDING_KINDS, FINDING_LATERALITIES, MAX_FINDING_TEETH,
-  PROCEDURE_STATUSES,
+  PROCEDURE_STATUSES, PROCEDURE_EXECUTION_PROGRESS,
 } from './encounter.constants';
 import { TOOTH_SURFACES, isValidToothNumber } from '../../shared/teeth';
 import { FINDING_RULE_KEYS } from '../../shared/finding-rules';
@@ -227,6 +227,8 @@ export const validateProcedureUpdate = [
   expectedUpdatedAt(),
   ...validateProcedure,
   enumIn('status', PROCEDURE_STATUSES),
+  body('execution_progress').optional().isIn(PROCEDURE_EXECUTION_PROGRESS)
+    .withMessage(msg('validation.invalid_value', 'execution_progress', { values: PROCEDURE_EXECUTION_PROGRESS.join(', ') })),
   uuidBody('provider_id', true),
 ];
 
