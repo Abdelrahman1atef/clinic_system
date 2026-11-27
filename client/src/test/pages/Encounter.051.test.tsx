@@ -497,7 +497,10 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       });
 
       it('saves allergies against the current patient version without dropping visit details', async () => {
-        const patient = { id: 'p1', allergies: [], updated_at: '2026-11-27T09:00:00.000Z', photo_url: null } as patientsApi.Patient;
+        const patient: patientsApi.Patient = {
+          id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001',
+          status: 'active', allergies: [], updated_at: '2026-11-27T09:00:00.000Z', photo_url: null,
+        };
         vi.mocked(patientsApi.get).mockResolvedValue(patient);
         vi.mocked(patientsApi.update).mockResolvedValue({ ...patient, allergies: ['Latex'] });
         const user = userEvent.setup();
@@ -505,11 +508,11 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
         await screen.findByText('Visit ENC-00001');
         const notes = step('diagnosis').getByRole('textbox', { name: 'Visit details' });
         await user.type(notes, 'Unsaved details');
-        await user.click(step('diagnosis').getByRole('button', { name: 'Edit', exact: true }));
+        await user.click(step('diagnosis').getByRole('button', { name: 'Edit' }));
         const dialog = within(await screen.findByRole('dialog', { name: 'Allergies' }));
         await user.type(dialog.getByRole('combobox', { name: 'Allergies' }), 'Latex');
         await user.click(await dialog.findByText('Add "Latex"'));
-        await user.click(dialog.getByRole('button', { name: 'Save Changes', exact: true }));
+        await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
         expect(patientsApi.update).toHaveBeenCalledWith('p1', { allergies: ['Latex'], expected_updated_at: patient.updated_at });
         expect(notes).toHaveValue('Unsaved details');
       });
