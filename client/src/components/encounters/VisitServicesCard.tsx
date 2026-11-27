@@ -12,7 +12,7 @@ import { CollectedByCell } from './CollectedByCell';
 import type { PlanSummary } from '../../api/treatment-plans';
 import { isApiError } from '../../api/client';
 import {
-  Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast, type BadgeVariant,
+  Alert, Badge, Button, Card, Checkbox, EmptyState, Modal, Select, Table, TableActions, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, useToast, type BadgeVariant,
 } from '../ui';
 import { useCurrency } from '../../hooks/useCurrency';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
@@ -42,6 +42,7 @@ export interface VisitServicesCardProps {
   onEdit: (procedure: encountersApi.Procedure) => void;
   /** After *Cancel selected*: each cancelled procedure as the server answered it. */
   onCancelled: (saved: encountersApi.Procedure[]) => void;
+  onExecutionChanged?: (saved: encountersApi.Procedure) => void;
   /** Under the list: how the visit's services reach billing (reception notes N6). */
   billing?: ReactNode;
   /**
@@ -71,7 +72,8 @@ export interface VisitServicesCardProps {
  * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
  */
 export function VisitServicesCard({
-  procedures, plans, showPlanBadges, editable, onAdd, addDisabled = false, onEdit, onCancelled, billing, consultation = null, completed = false, onOpenInvoice, collection = null, onReturnRequested,
+  procedures, plans, showPlanBadges, editable, onAdd, addDisabled = false, onEdit, onCancelled, onExecutionChanged,
+  billing, consultation = null, completed = false, onOpenInvoice, collection = null, onReturnRequested,
 }: VisitServicesCardProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
@@ -80,6 +82,7 @@ export function VisitServicesCard({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [changingProgress, setChangingProgress] = useState<string | null>(null);
   const { can } = usePermissions();
   const [returning, setReturning] = useState<{ procedure: encountersApi.Procedure; invoice: { id: string; invoice_number: string | null } } | null>(null);
   // v1.63.8 (§12 rule 44): a service on an issued invoice is billed and locked - no edit, no cancel; the way out is a return request.
@@ -101,9 +104,23 @@ export function VisitServicesCard({
   // 052 (rule 35, *Collected by*): the invoice of a row, from the visit's billing read.
   const invoiceOf = (invoiceId: string | null | undefined): VisitBillingInvoice | null =>
     (invoiceId && collection?.invoices.find((i) => i.id === invoiceId)) || null;
-  const collectedCell = (invoiceId: string | null | undefined) => (
-    <CollectedByCell invoice={invoiceOf(invoiceId)} currency={units.currency} onOpenInvoice={onOpenInvoice} />
+  const collectedCell = (invoiceId: string | null | undefined, paymentFallback?: ReactNode) => (
+    <CollectedByCell invoice={invoiceOf(invoiceId)} currency={units.currency} onOpenInvoice={onOpenInvoice} paymentFallback={paymentFallback} />
   );
+  const executionOptions = (['completed', 'partial', 'not_started'] as const).map((value) => ({
+    value, label: t(`encounter.procedure.status_${value}`),
+  }));
+  const changeExecution = async (procedure: encountersApi.Procedure, execution_progress: encountersApi.ProcedureExecutionProgress) => {
+    setChangingProgress(procedure.id);
+    try {
+      const saved = await encountersApi.updateProcedure(procedure.id, { execution_progress, expected_updated_at: procedure.updated_at });
+      onExecutionChanged?.(saved);
+    } catch (error) {
+      toast.show({ variant: 'error', message: isApiError(error) ? error.message : t('errors.unexpected') });
+    } finally {
+      setChangingProgress(null);
+    }
+  };
 
   // A service cancelled elsewhere (its dialog) or a visit that closed drops out of the selection.
   useEffect(() => {
@@ -187,14 +204,21 @@ export function VisitServicesCard({
                     />
                   </TableHeaderCell>
                 )}
-                <TableHeaderCell>{t('encounter.procedure.name')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.services.row_number')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.services.service_name')}</TableHeaderCell>
                 {/* 051 (MVP v1.49 §9 rules 26–27): each service's teeth and the diagnosis it treats. */}
                 <TableHeaderCell>{t('encounter.procedure.tooth_column')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.linked_to')}</TableHeaderCell>
                 <TableHeaderCell>{t('encounter.procedure.quantity')}</TableHeaderCell>
-                <TableHeaderCell>{t('encounter.procedure.total')}</TableHeaderCell>
-                <TableHeaderCell>{t('encounter.procedure.status')}</TableHeaderCell>
-                {collection && <TableHeaderCell>{t('encounter.collected.column')}</TableHeaderCell>}
+                <TableHeaderCell>{t('encounter.procedure.unit_price')}</TableHeaderCell>
+                <TableHeaderCell>{t('encounter.services.procedure_status')}</TableHeaderCell>
+                {collection && (
+                  <>
+                    <TableHeaderCell>{t('encounter.services.payment_status')}</TableHeaderCell>
+                    <TableHeaderCell>{t('encounter.collected.column')}</TableHeaderCell>
+                    <TableHeaderCell>{t('encounter.services.invoice_number')}</TableHeaderCell>
+                  </>
+                )}
                 {showActions && <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>}
               </TableRow>
             </TableHead>
@@ -206,10 +230,10 @@ export function VisitServicesCard({
                   actions={showActions}
                   completed={completed}
                   onOpenInvoice={onOpenInvoice}
-                  collected={collection ? <TableCell>{consultation.invoice ? collectedCell(consultation.invoice.id) : '—'}</TableCell> : null}
+                  renderCollection={collection ? (fallback) => collectedCell(consultation.invoice?.id, fallback) : undefined}
                 />
               )}
-              {procedures.map((p) => {
+              {procedures.map((p, index) => {
                 const lock = lockOf(p);
                 return (
                 <TableRow openOnClick key={p.id} className={p.status === 'cancelled' ? 'text-text-faint' : undefined}>
@@ -225,6 +249,7 @@ export function VisitServicesCard({
                       )}
                     </TableCell>
                   )}
+                  <TableCell className="whitespace-nowrap tabular-nums">{index + (consultation ? 2 : 1)}</TableCell>
                   <TableCell>
                     {p.name}
                     {p.additional_cost_request && p.additional_cost_request.status !== 'approved' && (
@@ -256,9 +281,28 @@ export function VisitServicesCard({
                     )}
                   </TableCell>
                   <TableCell className="tabular-nums">{p.quantity}</TableCell>
-                  <TableCell><span dir="ltr">{p.total_price}</span></TableCell>
-                  <TableCell><Badge variant={p.status === 'cancelled' ? 'danger' : 'success'}>{t(`encounter.procedure.status_${p.status}`)}</Badge></TableCell>
-                  {collection && <TableCell>{p.status === 'cancelled' ? '—' : coveredIds.has(p.id) ? <span className="text-sm text-text-secondary">{t('encounter.collected.covered_by_agreement')}</span> : collectedCell(collection.rows[p.id]?.invoice_id)}</TableCell>}
+                  <TableCell className="whitespace-nowrap"><span dir="ltr">{p.unit_price}</span></TableCell>
+                  <TableCell>
+                    {onExecutionChanged && p.status !== 'cancelled' ? (
+                      <Select
+                        name={`service-progress-${p.id}`}
+                        aria-label={t('encounter.procedure.execution_for', { name: p.name })}
+                        options={executionOptions}
+                        value={p.execution_progress ?? 'completed'}
+                        disabled={changingProgress !== null}
+                        onChange={(event) => void changeExecution(p, event.target.value as encountersApi.ProcedureExecutionProgress)}
+                      />
+                    ) : (
+                      <Badge variant={p.status === 'cancelled' ? 'danger' : (p.execution_progress ?? 'completed') === 'completed' ? 'success' : 'neutral'}>
+                        {t(`encounter.procedure.status_${p.status === 'cancelled' ? p.status : p.execution_progress ?? 'completed'}`)}
+                      </Badge>
+                    )}
+                  </TableCell>
+                  {collection && (p.status === 'cancelled'
+                    ? collectedCell(null, '—')
+                    : coveredIds.has(p.id)
+                      ? collectedCell(null, t('encounter.collected.covered_by_agreement'))
+                      : collectedCell(collection.rows[p.id]?.invoice_id))}
                   {showActions && (
                     <TableCell align="end">
                       <TableActions>
@@ -359,8 +403,15 @@ const CONSULTATION_TONE: Record<VisitConsultation['state'], BadgeVariant> = {
  * fee comes from the doctor's or the clinic's fees; reception and the accounts desk change it on the invoice), with where it is billed.
  */
 function ConsultationRow({
-  consultation: c, editable, actions, completed, onOpenInvoice, collected = null,
-}: { consultation: VisitConsultation; editable: boolean; actions: boolean; completed: boolean; onOpenInvoice?: (invoiceId: string) => void; collected?: ReactNode }) {
+  consultation: c, editable, actions, completed, onOpenInvoice, renderCollection,
+}: {
+  consultation: VisitConsultation;
+  editable: boolean;
+  actions: boolean;
+  completed: boolean;
+  onOpenInvoice?: (invoiceId: string) => void;
+  renderCollection?: (fallback: ReactNode) => ReactNode;
+}) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const status = c.invoice ? t(`invoice.status.${c.invoice.status}`) : '';
@@ -375,9 +426,25 @@ function ConsultationRow({
         ? t('billing.no_charge.not_invoiced')
         : t(`encounter.consultation.state.${c.state}`, { status });
   const tone = c.invoice?.status === 'paid' ? 'success' : c.state === 'pending' && completed ? 'warning' : CONSULTATION_TONE[c.state];
+  const billingStatus = (
+    <span className="flex flex-wrap items-center gap-ds-2">
+      <Badge variant={tone}>{label}</Badge>
+      {c.state === 'fee_not_set' && can('services', 'write') && (
+        <Link to="/admin/billing" className="text-sm font-semibold text-primary underline-offset-2 hover:underline">
+          {t('setup.set_fee')}
+        </Link>
+      )}
+      {c.invoice && onOpenInvoice && !renderCollection && (
+        <Button variant="ghost" size="sm" className="h-auto p-0 underline-offset-2 hover:underline" onClick={() => onOpenInvoice(c.invoice!.id)}>
+          {c.invoice.invoice_number ? <span dir="ltr">{c.invoice.invoice_number}</span> : t('encounter.consultation.open_draft')}
+        </Button>
+      )}
+    </span>
+  );
   return (
     <TableRow data-testid="visit-consultation">
       {editable && <TableCell />}
+      <TableCell className="whitespace-nowrap tabular-nums">1</TableCell>
       <TableCell>
         {t(`invoice.consultation_line.${c.visit_category}`)}
       </TableCell>
@@ -385,23 +452,8 @@ function ConsultationRow({
       <TableCell>—</TableCell>
       <TableCell className="tabular-nums">1</TableCell>
       <TableCell><span dir="ltr">{c.amount}</span></TableCell>
-      <TableCell>
-        <span className="flex flex-wrap items-center gap-ds-2">
-          <Badge variant={tone}>{label}</Badge>
-          {/* 049 (§5 SR4): who may set fees goes straight to them; the issue of this visit's invoice waits for it (§12 rule 17). */}
-          {c.state === 'fee_not_set' && can('services', 'write') && (
-            <Link to="/admin/billing" className="text-sm font-semibold text-primary underline-offset-2 hover:underline">
-              {t('setup.set_fee')}
-            </Link>
-          )}
-          {c.invoice && onOpenInvoice && (
-            <Button variant="ghost" size="sm" className="h-auto p-0 underline-offset-2 hover:underline" onClick={() => onOpenInvoice(c.invoice!.id)}>
-              {c.invoice.invoice_number ? <span dir="ltr">{c.invoice.invoice_number}</span> : t('encounter.consultation.open_draft')}
-            </Button>
-          )}
-        </span>
-      </TableCell>
-      {collected}
+      <TableCell>{renderCollection ? '—' : billingStatus}</TableCell>
+      {renderCollection?.(billingStatus)}
       {actions && <TableCell />}
     </TableRow>
   );

@@ -280,8 +280,39 @@ export const findConsultationFees = async (provider_id: string, organization_id:
 
 // ---- diagnoses ----------------------------------------------------------------------------------
 
+const lockVisitFindings = async (tx: Prisma.TransactionClient, encounterId: string) => {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`visit-findings:${encounterId}`}, 0))`;
+};
+
+const assertUniqueToothFinding = async (
+  tx: Prisma.TransactionClient,
+  finding: {
+    id: string; encounter_id: string; kind: $Enums.ClinicalFindingKind;
+    catalog_item_id: string | null; code: string | null; name: string; tooth_numbers: number[];
+  },
+) => {
+  if (!finding.tooth_numbers.length || finding.kind === 'chronic_condition') return;
+  const sameFinding: Prisma.DiagnosisWhereInput[] = [];
+  if (finding.catalog_item_id) sameFinding.push({ catalog_item_id: finding.catalog_item_id });
+  if (finding.code) sameFinding.push({ code: { equals: finding.code, mode: 'insensitive' } });
+  sameFinding.push({ ...(finding.code ? { code: null } : {}), name: { equals: finding.name, mode: 'insensitive' } });
+  const duplicate = await tx.diagnosis.findFirst({
+    where: {
+      encounter_id: finding.encounter_id, kind: finding.kind, deleted_at: null,
+      id: { not: finding.id }, tooth_numbers: { isEmpty: false }, OR: sameFinding,
+    },
+    select: { id: true },
+  });
+  if (duplicate) throw conflict('errors.duplicate_tooth_finding');
+};
+
 export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
-  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+  prisma.$transaction(async (tx) => {
+    await lockVisitFindings(tx, data.encounter_id);
+    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+    await assertUniqueToothFinding(tx, created);
+    return created;
+  });
 
 /**
  * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.
@@ -309,14 +340,22 @@ export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ wh
 export const findDiagnosesByEncounter = (encounter_id: string) =>
   prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
-export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) =>
-  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
-
-/** Audit CLN-04: a finding update only at the version the writer read; `null` when someone changed it first. */
-export const updateDiagnosisIfCurrent = async (id: string, expected: Date, data: Prisma.DiagnosisUncheckedUpdateInput) => {
-  const claimed = await prisma.diagnosis.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.DiagnosisUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } }) : null;
-};
+export const updateDiagnosis = (id: string, encounterId: string, expected: Date | undefined, data: Prisma.DiagnosisUncheckedUpdateInput) =>
+  prisma.$transaction(async (tx) => {
+    await lockVisitFindings(tx, encounterId);
+    const before = await tx.diagnosis.findFirst({ where: { id, deleted_at: null } });
+    if (!before) return null;
+    const claimed = await tx.diagnosis.updateMany({
+      where: { id, updated_at: expected, deleted_at: null },
+      data: data as Prisma.DiagnosisUncheckedUpdateManyInput,
+    });
+    if (claimed.count !== 1) return null;
+    const updated = await tx.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+    const identityChanged = before.name !== updated.name || before.code !== updated.code;
+    const addedTeeth = updated.tooth_numbers.some((tooth) => !before.tooth_numbers.includes(tooth));
+    if (identityChanged || addedTeeth) await assertUniqueToothFinding(tx, updated);
+    return updated;
+  });
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
@@ -431,6 +470,22 @@ export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
 export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id } });
 
 export const findProcedureDetail = (id: string) => prisma.procedure.findUnique({ where: { id }, include: PROCEDURE_INCLUDE });
+
+export const setProcedureExecutionProgress = (
+  id: string, encounterId: string, doctorId: string, expected: Date, execution_progress: $Enums.ProcedureExecutionProgress,
+) =>
+  prisma.$transaction(async (tx) => {
+    await lockVisitProcedures(tx, encounterId);
+    const visits = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM encounters WHERE id = ${encounterId}::uuid AND provider_id = ${doctorId}::uuid
+      AND status <> 'cancelled' FOR UPDATE`;
+    if (!visits.length) return null;
+    const changed = await tx.procedure.updateMany({
+      where: { id, encounter_id: encounterId, updated_at: expected, status: 'completed' },
+      data: { execution_progress },
+    });
+    return changed.count ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+  });
 
 export const findProceduresByEncounter = (encounter_id: string) =>
   prisma.procedure.findMany({

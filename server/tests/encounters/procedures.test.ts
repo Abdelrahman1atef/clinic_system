@@ -8,6 +8,7 @@ import { msg } from '../setup/i18n';
 /** Spec §9 rule 6 + §21 (US2, SC-001). */
 describe('encounters: procedures', () => {
   let ctx: SeededContext;
+  let adminToken: string;
   let provider: { id: string; token: string };
   let patientId: string;
   let encounterId: string;
@@ -16,7 +17,7 @@ describe('encounters: procedures', () => {
   beforeAll(async () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
-    await loginAs(app);
+    adminToken = await loginAs(app);
     const seeded = await seedBranchCalendar(ctx);
     patientId = seeded.patient.id;
     provider = await seedProvider(app, ctx, { schedule: false });
@@ -70,6 +71,28 @@ describe('encounters: procedures', () => {
     const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'Cleaning', unit_price: '100.00', quantity: 1, discount: '150.00' });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(msg('errors.discount_exceeds_total'));
+  });
+
+  it('lets the visit doctor record service execution without cancelling the service', async () => {
+    const created = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ name: 'Execution progress example', unit_price: '120.00' });
+    expect(created.status).toBe(201);
+    expect(created.body.data.execution_progress).toBe('completed');
+    const path = `/api/v1/procedures/${created.body.data.id}`;
+    const partial = await request(app).put(path).set(bearer(provider.token))
+      .send({ execution_progress: 'partial', expected_updated_at: created.body.data.updated_at });
+    expect(partial.status).toBe(200);
+    expect(partial.body.data).toMatchObject({ execution_progress: 'partial', status: 'completed', total_price: '120.00' });
+    const denied = await request(app).put(path).set(bearer(adminToken)).send({ execution_progress: 'not_started' });
+    expect(denied.status).toBe(403);
+    for (const execution_progress of [null, ['partial']]) {
+      const invalid = await request(app).put(path).set(bearer(provider.token)).send({ execution_progress });
+      expect(invalid.status).toBe(400);
+    }
+    const saved = await request(app).put(path).set(bearer(provider.token))
+      .send({ execution_progress: 'not_started', expected_updated_at: partial.body.data.updated_at });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.execution_progress).toBe('not_started');
   });
 
   it('validates tooth number and surface', async () => {

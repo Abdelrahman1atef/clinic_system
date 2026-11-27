@@ -109,6 +109,7 @@ Every prompt below already cites the sections of `docs/mvp-specification-v1.md` 
 | 072 | [Waiting views and staff activity sounds](072-visit-activity/spec.md) | MVP v1.70 §8, §13 | Phase 21 |
 | 073 | [Waiting room filters, recall and receipts](073-waiting-room-actions/spec.md) | MVP v1.71 §8, §20 | Phase 22 |
 | 074 | [Clinic workflow follow-up](074-clinic-workflow-follow-up/spec.md) | MVP v1.72 §§8, 12, 13, 20, 28–29 | Phase 23 |
+| 075 | [Visit clinical progress](075-visit-clinical-progress/spec.md) | MVP v1.73 §§9–10, 12, 20 | Phase 24 |
 
 Phase 6 (polish, security audit, seeding, deployment, pilot) is the final MVP feature, `026-pilot-readiness`. Phases
 7–11 (features 027–038, with 029 observability, 030 dark mode, 033 landing experience, 036 body figure, 037 reception decisions and 039 payment before the waiting room interleaved) are the SaaS platform.
