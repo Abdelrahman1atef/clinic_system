@@ -576,9 +576,10 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
       { organization_id: actor.organization_id, branch_id: apt.branch_id, patient_id: apt.patient_id, encounter_id: null, treatment_plan_id: null, appointment_id: apt.id, invoice_date: day, created_by: actor.id },
       snapshot,
       async (tx) => {
-        // Audit C5-16: the check above ran outside the patient's billing lock - a completion draft written meanwhile may already bill the
-        // consultation, so it is checked again here, under the lock, before this line is written.
-        if (visit && (await repo.visitHasConsultation(visit.id, tx))) throw conflict('invoice.visit_already_invoiced');
+        // The visit may have started and billed the consultation since the first appointment read.
+        const current = await repo.findAppointment(apt.id, actor.organization_id, tx);
+        const currentVisit = current?.encounters[0];
+        if (currentVisit && (await repo.visitHasConsultation(currentVisit.id, tx))) throw conflict('invoice.visit_already_invoiced');
         return [line];
       }
     );

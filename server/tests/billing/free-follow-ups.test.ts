@@ -5,6 +5,7 @@ import { bearer } from '../setup/auth';
 import { startAudit } from '../setup/audit';
 import { msg } from '../setup/i18n';
 import { parseDate } from '../../src/shared/time';
+import * as coverage from '../../src/modules/patient/patient.coverage.service';
 import * as organizationService from '../../src/modules/organization/organization.service';
 import { createAppointment, dayFromToday, seedCycleContext, startVisit, type CycleContext } from '../cycle/fixtures';
 
@@ -129,6 +130,29 @@ describe('billing: free follow-ups in the window (052)', () => {
     const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
     expect(done.status).toBe(200);
     expect(await prisma.invoice.count({ where: { encounter_id: visit.id } })).toBe(0);
+  });
+
+  it('rejects a check-in invoice when the visit bills its free consultation during preparation', async () => {
+    const patientId = await newPatient();
+    await pastVisit(patientId, 6, 'new_consultation');
+    const apt = await createAppointment(ctx, { status: 'checked_in', patientId, startTime: nextStart() });
+    await prisma.appointment.update({ where: { id: apt.id }, data: { visit_category: 'follow_up' } });
+    const coverageOn = coverage.coverageOn;
+    const read = jest.spyOn(coverage, 'coverageOn').mockImplementationOnce(async (...args) => {
+      const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Review' });
+      const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
+      expect(done.status).toBe(200);
+      expect(done.body.data.invoice_id).toEqual(expect.any(String));
+      return coverageOn(...args);
+    });
+    try {
+      const res = await post(ctx.receptionist.token, `appointments/${apt.id}/invoice`);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(msg('invoice.visit_already_invoiced'));
+      expect(await prisma.invoice.count({ where: { appointment_id: apt.id } })).toBe(0);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it('records a free follow-up on a zero invoice without a payment (065)', async () => {

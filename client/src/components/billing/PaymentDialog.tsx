@@ -133,8 +133,9 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
         setIssued(now);
         if (Number(now.patient_balance) <= 0) return;
         // The amount left as pre-filled follows what the issued invoice says is due.
-        if (amount === invoice.patient_balance) payAmount = now.patient_balance;
+        if (draftNothingDue || amount === invoice.patient_balance) payAmount = now.patient_balance;
         setAmount(payAmount);
+        if (draftNothingDue) return;
       }
       const body = { amount: payAmount, payment_method: method, reference_number: reference.trim() || null, notes: notes.trim() || null };
       const recorded = await paymentsApi.create(invoiceId, body, keyFor(JSON.stringify([invoiceId, body])));
