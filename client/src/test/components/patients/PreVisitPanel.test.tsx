@@ -260,6 +260,10 @@ describe('waiting-list panel → pre-visit panel (FR-113)', () => {
     vi.mocked(imagesApi.fetchImage).mockReset().mockResolvedValue(new Blob(['img']));
     renderPage(<QueueDrawerButton />, { route: '/dashboard', path: '/dashboard', user: receptionistUser });
     await userEvent.click(screen.getByRole('button', { name: 'Waiting room' }));
+    expect(screen.queryByRole('link', { name: /open today/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Cards' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sara Ali' }));
     expect(await screen.findByRole('dialog', { name: 'Before the visit' })).toBeInTheDocument();
     expect(encountersApi.create).not.toHaveBeenCalled();

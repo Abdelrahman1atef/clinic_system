@@ -277,7 +277,8 @@
     "filter_gender": "الجنس",
     "filter_status": "الحالة",
     "filter_tags": "الوسوم",
-    "filter_tags_placeholder": "مثال: vip, diabetic",
+    "filter_tags_placeholder": "ابحث عن وسم موجود",
+    "remove_filter_tag": "إزالة الوسم {{tag}}",
     "all": "الكل",
     "status_active": "نشط",
     "status_inactive": "غير نشط",
@@ -1343,6 +1344,8 @@
     "this_patient": "هذا المريض"
   },
   "encounter": {
+    "show_visit_details": "عرض تفاصيل الزيارة",
+    "hide_visit_details": "إخفاء تفاصيل الزيارة",
     "title": "زيارة {{number}}",
     "back": "العودة إلى الزيارات",
     "not_found": "الزيارة غير موجودة",

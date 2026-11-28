@@ -245,7 +245,7 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     invoices: [
       invoice({
         id: 'chk', invoice_number: 'INV-2026-00007', status: 'paid', source: 'check_in', patient_balance: '0.00',
-        collected_by: names ? [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: 'R-7', amount: '230.00', method: 'cash', last_paid_at: '2026-10-28T08:00:00.000Z', count: 1 }] : null,
+        collected_by: names ? [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: null, amount: '230.00', method: 'cash', last_paid_at: '2026-10-28T08:00:00.000Z', count: 1 }] : null,
       }),
       invoice({
         collected_by: names
@@ -274,7 +274,7 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     expect(screen.getByRole('columnheader', { name: 'Payment status' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Invoice number' })).toBeInTheDocument();
     expect(filling.getByText('Part paid')).toBeInTheDocument();
-    await user.click(filling.getByRole('button', { name: 'R-7 +1' }));
+    await user.click(filling.getByRole('button', { name: 'Mona Desk · R-7 +1' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Who collected INV-2026-00012' }));
     expect(dialog.getByText(/Mona Desk/)).toBeInTheDocument();
     expect(dialog.getByText(/No. R-7/)).toBeInTheDocument();
@@ -282,7 +282,7 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     expect(dialog.getByText(/Card · last/)).toBeInTheDocument();
 
     // The consultation row: the check-in invoice, paid, taken by the desk.
-    expect(within(screen.getByTestId('visit-consultation')).getByRole('button', { name: 'R-7' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('visit-consultation')).getByRole('button', { name: 'Mona Desk' })).toBeInTheDocument();
     // A service on no invoice yet; a cancelled one shows nothing.
     expect(within(rowOf('Scaling')).getByText('Not billed yet')).toBeInTheDocument();
     expect(within(rowOf('X-ray')).queryByText('Not billed yet')).toBeNull();
@@ -291,7 +291,18 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     expect(onOpenInvoice).toHaveBeenCalledWith('inv1');
   });
 
-  it('a doctor (no Payments Read: collected_by null) sees the state only, never a name', () => {
+  it('shows the collector identity without collection details for the assigned provider', async () => {
+    const user = userEvent.setup();
+    const billing = collection(false);
+    billing.invoices[1].collected_by = [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: 'R-7' }];
+    renderCard({ editable: false, consultation, collection: billing });
+    await user.click(within(rowOf('Filling')).getByRole('button', { name: 'Mona Desk · R-7' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Who collected INV-2026-00012' }));
+    expect(dialog.getByText(/Mona Desk/)).toBeInTheDocument();
+    expect(dialog.queryByText(/last/)).not.toBeInTheDocument();
+  });
+
+  it('shows only the state when the server withholds collectors', () => {
     renderCard({ editable: false, consultation, collection: collection(false) });
     const filling = within(rowOf('Filling'));
     expect(filling.getByText('Part paid')).toBeInTheDocument();

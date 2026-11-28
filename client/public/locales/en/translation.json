@@ -269,7 +269,8 @@
     "filter_gender": "Gender",
     "filter_status": "Status",
     "filter_tags": "Tags",
-    "filter_tags_placeholder": "e.g. vip, diabetic",
+    "filter_tags_placeholder": "Find an existing tag",
+    "remove_filter_tag": "Remove tag {{tag}}",
     "all": "All",
     "status_active": "Active",
     "status_inactive": "Inactive",
@@ -1323,6 +1324,8 @@
     "this_patient": "this patient"
   },
   "encounter": {
+    "show_visit_details": "Show visit details",
+    "hide_visit_details": "Hide visit details",
     "title": "Visit {{number}}",
     "back": "Back to visits",
     "not_found": "Visit not found",

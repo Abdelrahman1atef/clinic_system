@@ -154,6 +154,16 @@ const storedSpellingsOf = async (asked: string[]): Promise<string[]> => {
   return rows.map((row) => row.tag);
 };
 
+export const listTags = async (organization_id: string): Promise<string[]> => {
+  const rows = await prisma.$queryRaw<{ tag: string }[]>`
+    SELECT min(btrim(t.tag)) AS tag
+    FROM patients p CROSS JOIN LATERAL unnest(p.tags) AS t(tag)
+    WHERE p.organization_id = ${organization_id}::uuid AND btrim(t.tag) <> ''
+    GROUP BY lower(btrim(t.tag))
+    ORDER BY lower(btrim(t.tag))`;
+  return rows.map(({ tag }) => tag);
+};
+
 /** `spellings`: the stored spellings that match the tags asked for (`undefined` when no tag filter was asked). */
 const advancedWhere = (f: AdvancedFilters, matchingTags: string[], spellings?: string[]): Prisma.PatientWhereInput => ({
   ...inBranch(f.branch_id, f.organization_id),

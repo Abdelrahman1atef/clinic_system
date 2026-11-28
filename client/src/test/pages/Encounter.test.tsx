@@ -1285,9 +1285,9 @@ describe('<Encounter>', () => {
       vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
-      expect(intakeApi.getForEncounter).toHaveBeenCalledWith('e1');
       // No click: the values are there as soon as the page has loaded (SC-002).
       expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
+      expect(intakeApi.getForEncounter).toHaveBeenCalledWith('e1');
       const headings = step('diagnosis').getAllByRole('heading').map((h) => h.textContent);
       // Owner's request 2026-11-23: the chief complaint first, the intake beside it.
       expect(headings.indexOf('Chief complaint')).toBe(0);

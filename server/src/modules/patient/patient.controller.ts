@@ -39,6 +39,9 @@ export const advancedSearch = async (req: Request, res: Response) => {
   return successResponse(res, await patientService.advancedSearch(currentUser(req), branch_id, input));
 };
 
+export const listTags = async (req: Request, res: Response) =>
+  successResponse(res, await patientService.listTags(currentUser(req).organization_id));
+
 export const findDuplicates = async (req: Request, res: Response) => {
   const q = matchedData(req, { locations: ['query'] }) as patientService.DuplicateInput;
   const user = currentUser(req);

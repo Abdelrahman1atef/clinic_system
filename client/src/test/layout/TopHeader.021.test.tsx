@@ -203,10 +203,13 @@ describe('<TopHeader> — the control bar (021 US17)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Waiting room' }));
     const sheet = await screen.findByRole('dialog', { name: "Today's waiting room" });
     expect(sheet).toHaveAttribute('data-variant', 'sheet');
-    expect(within(sheet).getByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
+    expect(await within(sheet).findByRole('table')).toBeInTheDocument();
+    expect(within(sheet).getByRole('radio', { name: 'Table', checked: true })).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'Cards' }));
+    expect(await within(sheet).findByTestId('today-board')).toHaveAttribute('data-layout', 'stacked');
     expect(await within(sheet).findByText('Sara Ali')).toBeInTheDocument();
     expect(within(sheet).getByRole('radio', { name: /^Waiting/, checked: true })).toBeInTheDocument();
-    expect(within(sheet).getAllByRole('radio')).toHaveLength(3);
+    expect(within(sheet).getAllByRole('radio')).toHaveLength(5);
     expect(appointmentsApi.today).toHaveBeenCalledWith({});
     // The visit is still there under the panel.
     expect(screen.getByText('Visit ENC-1 notes')).toBeInTheDocument();

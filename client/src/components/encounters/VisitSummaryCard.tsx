@@ -45,6 +45,7 @@ export interface VisitSummaryCardProps {
   canComplete: boolean;
   onComplete: () => void;
   onBookFollowUp?: () => void;
+  busy?: boolean;
   /** 053: `prescription` opens the visit's *Prescription* section. */
   onGoTo: (step: StepId | 'prescription') => void;
 }
@@ -58,7 +59,7 @@ const KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
  */
 export function VisitSummaryCard({
   encounter, findings, teeth, plans, documents, perioExams, prescriptions, visitDocuments, onOpenVisitDocuments, intake = null, notesDirty, followUp, upcomingAppointments, followUpCard, canComplete, onComplete,
-  onBookFollowUp, onGoTo,
+  onBookFollowUp, onGoTo, busy = false,
 }: VisitSummaryCardProps) {
   const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
@@ -105,7 +106,7 @@ export function VisitSummaryCard({
                 <li key={w} className="flex flex-wrap items-center gap-ds-2">
                   <span>{t(`encounter.summary.warning.${w}`)}</span>
                   {w === 'follow_up_not_booked' && onBookFollowUp && (
-                    <Button size="sm" variant="secondary" onClick={onBookFollowUp}>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={onBookFollowUp}>
                       <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                       {t('encounter.book_follow_up')}
                     </Button>
@@ -212,7 +213,7 @@ export function VisitSummaryCard({
 
         {canComplete && (
           <div className="flex justify-end">
-            <Button onClick={onComplete}>
+            <Button disabled={busy} onClick={onComplete}>
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               {t('encounter.actions.complete')}
             </Button>

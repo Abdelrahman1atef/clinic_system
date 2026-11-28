@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,8 @@ import {
   Alert,
   AvatarCell,
   Button,
+  Chip,
+  Combobox,
   buttonClassName,
   FilterBar,
   FilterBarItem,
@@ -36,8 +38,8 @@ const COLUMNS = 5;
 const PAGE_SIZE = 20;
 
 // 013 B008-4: the list starts on *Active* (what the server returns by default) and *All* really means all.
-type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | 'all'; tags: string };
-const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: '' };
+type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | 'all'; tags: string[] };
+const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: [] };
 
 export default function PatientsList() {
   const { can } = usePermissions();
@@ -49,17 +51,22 @@ export default function PatientsList() {
   const [draft, setDraft] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [applied, setApplied] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [page, setPage] = useState(1);
+  const tagRequest = useRef<Promise<string[]> | null>(null);
+  const loadTags = async (term: string) => {
+    tagRequest.current ??= patientsApi.listTags().catch((err: unknown) => {
+      tagRequest.current = null;
+      throw err;
+    });
+    const tags = await tagRequest.current;
+    return tags.filter((tag) => !draft.tags.includes(tag) && tag.toLowerCase().includes(term.toLowerCase()));
+  };
 
-  const tags = applied.tags
-    .split(/[,،]/)
-    .map((tag) => tag.trim())
-    .filter(Boolean);
   // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
   const query = {
     q: applied.q || undefined,
     gender: applied.gender || undefined,
     status: applied.status,
-    tags: tags.length ? tags : undefined,
+    tags: applied.tags.length ? applied.tags : undefined,
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   };
@@ -179,13 +186,26 @@ export default function PatientsList() {
             />
           </FilterBarItem>
           <FilterBarItem>
-            <Input
+            <Combobox
               name="tags"
               label={t('patients.filter_tags')}
               placeholder={t('patients.filter_tags_placeholder')}
-              value={draft.tags}
-              onChange={(e) => setDraft({ ...draft, tags: e.target.value })}
+              minChars={0}
+              loadOptions={loadTags}
+              getKey={(tag) => tag}
+              renderOption={(tag) => <span dir="auto">{tag}</span>}
+              onSelect={(tag) => setDraft((prev) => ({ ...prev, tags: [...prev.tags, tag] }))}
             />
+            {draft.tags.length > 0 && (
+              <div className="mt-ds-1 flex flex-wrap gap-ds-1">
+                {draft.tags.map((tag) => (
+                  <Chip key={tag} pressed aria-label={t('patients.remove_filter_tag', { tag })}
+                    onClick={() => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((value) => value !== tag) }))}>
+                    <span dir="auto">{tag}</span>
+                  </Chip>
+                ))}
+              </div>
+            )}
           </FilterBarItem>
           <Button variant="secondary" type="submit">
             {t('common.search')}

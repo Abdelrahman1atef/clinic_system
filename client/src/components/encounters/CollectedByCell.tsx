@@ -40,17 +40,18 @@ export function CollectedByCell({ invoice, currency, onOpenInvoice, paymentFallb
   const state = COLLECTION_STATE[invoice.status];
   const label = invoice.invoice_number ?? t('invoice.draft');
   const collectors = invoice.collected_by ?? [];
-  const first = collectors.find((collector) => collector.employee_number) ?? collectors[0];
+  const first = collectors[0];
+  const collectorLabel = first ? [personName(first, i18n.language), first.employee_number].filter(Boolean).join(' · ') : '';
   return (
     <>
       <TableCell><Badge variant={state.tone}>{t(`encounter.collected.state.${state.key}`)}</Badge></TableCell>
       <TableCell data-testid="collected-by">
         {first ? (
           <Button variant="ghost" size="sm" className="h-auto p-0 underline-offset-2 hover:underline" onClick={() => setOpen(true)}>
-            <bdi>{collectors.length > 1 ? t('encounter.collected.names_more', { name: first.employee_number ?? '—', more: collectors.length - 1 }) : first.employee_number ?? '—'}</bdi>
+            <bdi>{collectors.length > 1 ? t('encounter.collected.names_more', { name: collectorLabel, more: collectors.length - 1 }) : collectorLabel}</bdi>
           </Button>
         ) : '—'}
-        <Modal open={open} onClose={() => setOpen(false)} title={t('encounter.collected.title', { invoice: label })} size="sm">
+        {open && <Modal open onClose={() => setOpen(false)} title={t('encounter.collected.title', { invoice: label })} size="sm">
           <ul className="space-y-ds-2 text-md text-text">
             {collectors.map((c) => (
               <li key={c.id} className="flex flex-wrap items-baseline justify-between gap-ds-2">
@@ -58,17 +59,21 @@ export function CollectedByCell({ invoice, currency, onOpenInvoice, paymentFallb
                   {personName(c, i18n.language)}
                   {c.employee_number && <span className="text-sm text-text-secondary"> · {t('encounter.collected.employee', { number: c.employee_number })}</span>}
                 </span>
-                <span className="whitespace-nowrap tabular-nums" dir="ltr">{formatMoney(c.amount, currency, i18n.language)}</span>
-                <span className="w-full text-sm text-text-secondary">
-                  {t('encounter.collected.detail', {
-                    method: t(`payment.method.${c.method}`),
-                    date: new Date(c.last_paid_at).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' }),
-                  })}
-                </span>
+                {'amount' in c && (
+                  <>
+                    <span className="whitespace-nowrap tabular-nums" dir="ltr">{formatMoney(c.amount, currency, i18n.language)}</span>
+                    <span className="w-full text-sm text-text-secondary">
+                      {t('encounter.collected.detail', {
+                        method: t(`payment.method.${c.method}`),
+                        date: new Date(c.last_paid_at).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' }),
+                      })}
+                    </span>
+                  </>
+                )}
               </li>
             ))}
           </ul>
-        </Modal>
+        </Modal>}
       </TableCell>
       <TableCell className="whitespace-nowrap">
         {onOpenInvoice ? (

@@ -368,6 +368,8 @@ export interface AdvancedSearchInput {
   take?: number;
 }
 
+export const listTags = (organization_id: string) => patientRepository.listTags(organization_id);
+
 const dobBounds = (min_age?: number, max_age?: number) => {
   const today = new Date();
   const bounds: { born_after?: Date; born_before?: Date } = {};

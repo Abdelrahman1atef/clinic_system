@@ -127,5 +127,10 @@ describe('the patient list filters by tag without regard to case (tester note 20
     await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'OTH-1', first_name: 'Stranger', last_name: 'Tag', phone: '+966500099001', tags: ['Secret Club'] } });
     expect(await search({ tags: ['secret club'] })).toEqual([]);
     expect(await search({ tags: ['SECRET CLUB'] })).toEqual([]);
+    const options = await request(app).get('/api/v1/patients/tags').set(bearer(token));
+    expect(options.status).toBe(200);
+    const tags = (options.body.data as string[]).map((tag) => tag.toLowerCase());
+    expect(tags.filter((tag) => tag === 'vip')).toEqual(['vip']);
+    expect(tags).not.toContain('secret club');
   });
 });

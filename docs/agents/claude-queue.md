@@ -16,6 +16,8 @@ spec and the code disagree; the agent ran out of time or context.
 
 Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
+The visit and waiting-room batch on `codex/visit-finding-payment-display` passed 185 focused client tests, 239 UI kit tests and 462 isolated server tests. Typechecks, lint and the client build check passed. Client shard 1 passed 890 tests, with one pre-existing skip. Shard 2 initially found an outdated waiting-drawer assertion and an async intake-test race. Both files passed all 92 tests after `47147211`. The restarted shard 2 was stopped because a second Vitest run started on the machine. Resume `npx vitest run --maxWorkers=1 --shard=2/4` through shard 4 after the other runner exits, then finish the server gate and merge.
+
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, sick-leave decision and full gate |
@@ -24,6 +26,44 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 | — | Printable ticket for a zero-fee follow-up | **Waiting for owner approval** | Traced the payment-only ticket lookup | Amend MVP §8 and §12 for a no-charge visit ticket |
 
 ## Open tasks (details)
+
+### [ ] 2026-11-28 — Select existing tags in patient search
+
+- **Asked by the owner (verbatim excerpts):** “save this also” and “show all tags in system to select from to serch with it”. The supplied field is the `tags` filter in `client/src/pages/PatientsList.tsx`.
+- **Status:** Implemented locally. The focused client run, isolated Jest tag suite and authentication matrix passed. Full gate and integration remain open.
+- **What was done:** Replaced the free-text filter with a searchable multi-select. Choices come from distinct clinic-scoped patient tags and selected tags use the existing patient search semantics.
+- **Automated coverage:** Verify opening the selector, choosing and clearing multiple tags, and applying them to patient search. Check that duplicate tags appear once and that options respect the existing access scope.
+
+### [ ] 2026-11-28 — Table or cards in the waiting-room drawer
+
+- **Asked by the owner (verbatim):** “in this element make it show also the opetion to show (table or card) and remove the open today panal action this, record this to work”. The supplied element is the top-bar waiting-room drawer.
+- **Status:** Implemented locally. The focused client run passed. Full gate and integration remain open.
+- **What was done:** The drawer shares the dashboard's `waiting_view` preference and table/card components. The Today board link was removed. Both views retain their waiting filters and patient actions.
+- **Automated coverage:** Verify both views, preference persistence on reopening, and the absence of the *Open Today board* link. Check the table's horizontal overflow at narrow widths.
+
+### [ ] 2026-11-28 — Debounced autosave for visit complaint and notes
+
+- **Asked by the owner (verbatim excerpts):** “save this action untill the test gate finish” and “to save the data with dispose to reduct the server over head from many requiest , make it save the data auto and save in queue to test”. The supplied sections contain `chief_complaint`, `clinical_notes`, and `examination_notes`.
+- **Lane / status:** Lane 3 H1. The owner asked to start the queued tasks. Implemented locally on `codex/visit-finding-payment-display`. The focused client run passed 185 tests across six suites after synchronizing with `origin/master`.
+- **What was done:** Amended MVP §9 rule 10 and added a two-second debounce around the existing versioned save. The manual save and pending-save guards still apply.
+- **Next steps for Claude:** Finish the client gate before integration. Check that the final run covers debouncing, in-flight drafts, retries and the close and follow-up flows.
+- **Automated coverage:** Verify rapid edits across the three fields produce one versioned request, a second edit made during a pending save is persisted without overlap, stale and failed requests preserve the draft, and manual Save, close and follow-up do not duplicate a write. Verify read-only visits never send autosave requests.
+
+### [ ] 2026-11-28 — Doctor access to collector identities and patient updates
+
+- **Asked by the owner (verbatim):** “change this it is ok , and also make the defult for doctor to change the pationa details”. The owner selected “صلاحية تعديل المرضى الحالية كاملة”.
+- **Lane / status:** Lane 3 H1. Implemented on `codex/visit-finding-payment-display`. Isolated visit-billing and default-role provisioning suites passed.
+- **What was done:** The assigned provider can see collector identities for visit and check-in invoices. Other collection details still require Payments Read. New Doctor roles include Patients Update, and existing role configurations are preserved.
+- **Next steps for Claude:** Run client and server gates before integration. Client and server typechecks and server lint passed. The default grant assertion passed.
+
+### [ ] 2026-11-28 — Collapse the visit header on scroll
+
+- **Asked by the owner (verbatim excerpts):** “this element in visit it take very long space but it have info coulde help we canot remove it then make it hide when scroll to save space” and “make it good ui ux behaver”. The supplied element was `data-testid="visit-header"`.
+- **Lane / status:** Lane 3 H1. The owner approved the change with “go” on 2026-11-28 and requested no Spec Kit.
+- **What was done:** Amended MVP §7 rule 7 and §9 rule 16 and implemented a compact patient bar with a clinical alert indicator and an in-place details toggle. Isolated scroll updates from the encounter page. Added regression coverage for collapse, reopening at the same scroll position and restoration at the top. The Services table now displays recorded collectors by name, with their employee code when available.
+- **Where it stopped:** Work is on `codex/visit-finding-payment-display`, which also contains the separate diagnosis and payment display edits.
+- **Next steps for Claude:** Complete the client gate and integrate the branch after verification.
+- **Verification:** The focused client run passed, including `Encounter.021.test.tsx` and `VisitServicesCard.test.tsx`. The full client gate remains open.
 
 ### [ ] 2026-11-28 — Print a ticket for a zero-fee follow-up
 
