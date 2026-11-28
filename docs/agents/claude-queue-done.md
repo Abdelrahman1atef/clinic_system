@@ -3,6 +3,12 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-28 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
+- **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
+- **What was done:** Engineering phases 1–6 were merged, including the audit coverage follow-up in `860a0334`.
+- **Verification:** The [Phase 6 automated retest](../operations/phase6-retest.md) passed. The 2026-11-24 owner rule uses automated verification for closure. The 50-user load check remains tracked under go-live D8.
+- **Closing code commit:** `860a0334`.
+
 ### [x] 2026-11-27 — Visit layout, tooth findings and service progress
 
 - **Asked by the owner (verbatim):**

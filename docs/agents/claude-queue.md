@@ -12,13 +12,12 @@ the start of every session and works the open tasks in order. The day-to-day ord
 tool, permission, sandbox or network limit stopped the work; the local gate fails and the cause is outside the task; the
 spec and the code disagree; the agent ran out of time or context.
 
-## Status at a glance (updated 2026-11-24)
+## Status at a glance (updated 2026-11-28)
 
 Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
@@ -58,30 +57,6 @@ still the text when select show deff from label \<button type="button" role="rad
 - **Next steps for Claude:** finish tasks T004b, T006 and T008 from master. Review overlapping covered teeth, implement audited unbilled removal before issue, and add access-scoped immutable provider asset snapshots. Show the qualification for historical coverage when only the day is available. Retain existing invoice settlement rules. Keep sick leave behind the existing decision.
 - **Commands it could not run:** the four client shards (`npx vitest run --maxWorkers=1 --shard=k/4`), and the remaining server suites for the touched modules. Focused command results are in the feature quickstart.
 
-
-### [ ] 2026-10-31 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
-- **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
-- **Lane / why blocked:** package A (money) is Lane 3 H4 — 64 merges each part after its green gate and check (owner rule 2026-10-31: merge as soon as the feature is done and its gate is green, after the planner checks the report). Packages B–F are Lane 2
-  unless a part needs a spec amendment (H1), which is flagged. Items that depend on an owner decision (listed at the end of
-  `16-status-2026-10-31.md`) wait for the owner's answer; everything else can start.
-- **What was done:** the status of all 171 findings was re-checked in the code. `16-status-2026-10-31.md` lists what is fixed,
-  partial, owner-only and open, plus ten bugs found outside the register.
-- **Where it stopped (2026-11-11):** every engineering part is merged (phases 1–6, the automated retest and the audit leftovers;
-  details in `16-status-2026-10-31.md` and `claude-queue-done.md`). What is left is the owner's browser walk, 12–15 November.
-  Fixes the walk finds are built by the two lanes and merged when green; then this entry moves to claude-queue-done.
-- **Plan it followed:**
-  - **Approved plan (owner, 2026-10-31):** `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`.
-    Decisions D1–D24 there replace the open questions.
-  - **Phases:**
-    - Phase 1: 98 does A (money, before 058), 6f does B (security) after the F0 bundle headroom.
-    - Phase 2: 98 does 058, 6f does D (ops).
-    - Phase 3: 98 does C (clinical), 6f does E (messaging).
-    - Phase 4: 98 builds the clinic ZATCA e-invoicing feature (Spec Kit, Lane 3), 6f does F (tests, e2e).
-    - Phase 5: the larger items and DOC-02.
-    - Phase 6: the retest gate and the six-pass re-check.
-  - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
-    fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
-- **Commands it could not run:** none yet.
 
 ## Entry template (for new tasks; not a task)
 
