@@ -1,5 +1,9 @@
 # AGENTS.md — rules for AI coding agents (Codex and any other agent)
 
+## Response language
+
+Use English for all user-facing Codex replies, progress updates, and questions. If the user explicitly requests another language for a particular reply or deliverable, use that language for the requested item.
+
 Codex maintains this repository from 2026-10-23 on (features 001–064 are built and merged, except 062, in progress; `specs/README.md` has the list). These rules apply to every
 change, however small. When in doubt the documents win, in this order:
 
