@@ -1180,3 +1180,7 @@ See `specs/074-clinic-workflow-follow-up/`.
 # 075 — Visit clinical progress
 
 MVP v1.73 §§9–10, 12 and 20. The visit groups clinical context, keeps one finding across selected teeth, and shows clinical progress and payment information in the services list. See `specs/075-visit-clinical-progress/`.
+
+# 076 — Both dentitions in visits
+
+MVP v1.77 §10 rule 7. Both visit chart styles show unrecorded tooth positions as display-only, alongside recorded teeth. See `specs/076-visit-mixed-dentition/`.

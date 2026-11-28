@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.76
+> **Document Version:** 1.77
+> (1.77 — 2026-11-28, owner approved: visits show both dentitions automatically, §10 rule 7.)
 > (1.76 — 2026-11-28, owner approved: select existing patient tags in search, switch between table and cards in the waiting-room drawer, and debounce visit note saves, §§7–9.)
 > (1.75 — 2026-11-28, owner approved: the assigned provider can identify collectors on their visit and check-in invoices, §§12 and 20, and the default Doctor role includes Patients Update, §20.)
 > (1.74 — 2026-11-28, owner approved: the visit header collapses to a compact patient bar on scroll, §7 rule 7 and §9 rule 16.)
@@ -2902,7 +2903,7 @@ styles are views of the **same data** and change nothing that is stored.
 - Each tooth has the schematic shape of its type: incisors, canines, premolars and molars, with a typical number of
   roots. Left and right teeth are mirror images.
 - Deciduous teeth use deciduous shapes and sit in their own row, in the column of the permanent successor (for
-  example 53 under 13). A child chart shows the deciduous rows only; a mixed chart shows both.
+  example 53 under 13). Outside visits, a child-only chart shows the deciduous rows only; a mixed chart shows both.
 
 **Advanced drawing rules.** Colours and precedence are those of the Basic style: open conditions only, active
 over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dashed in the planned colour.
@@ -2960,6 +2961,7 @@ over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dash
 5. Conditions can be marked as "treated" when a corresponding procedure is completed.
 6. The Dental Chart is a **living document** — it accumulates all historical conditions and treatments.
 7. The Odontogram UI renders the visual tooth chart using the `ToothRecord`, `ToothCondition`, and `ToothProcedure` data — *v1.2*: existing work is drawn by `ToothProcedure.kind` (cancelled procedures are not drawn), and open `PlannedProcedure`s are drawn as *planned* (§11 rule 11).
+   *v1.77*: In a visit, both chart styles show permanent and deciduous positions by default, including for existing charts. Positions without a tooth record are labelled unrecorded and are display-only. Opening the chart does not create or change tooth records.
 8. *v1.2*: when a **completed** procedure of kind `extraction` is recorded on a tooth, the tooth's status becomes `missing`; of kind `implant`, it becomes `implant`. The status change is audited. Cancelling the procedure later does not revert the status (the dentist corrects it by hand), mirroring rule 5.
 9. *v1.2*: one condition can be added to several teeth of the same chart in a single request (bulk add, whole-tooth — no surfaces); each created condition is audited individually and the request is all-or-nothing. *v1.7*: likewise one **status** can be set on several teeth of the same chart in a single all-or-nothing request (the patient must be active, as for one tooth); teeth already at that status are left unchanged, and each changed tooth is audited individually.
 10. *v1.7*: during an encounter in progress, a condition that is active or monitored can be **treated** from the chart: the procedure form opens pre-filled with its tooth and surfaces, a suggested `DentalProcedureKind` (caries/root caries → filling, pulpitis/pulp necrosis/periapical lesion → root_canal, calculus → scaling, retained root → extraction, otherwise none) and the condition among those the procedure resolves (rule 5). Nothing is saved until the procedure is saved.

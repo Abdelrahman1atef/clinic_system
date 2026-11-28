@@ -8,7 +8,7 @@ import {
   DEPTH_FILL, arrowHead, depthForSurface, failedRestorationsOf, mobilityMarkOf, orthoMarksOfTooth, periImplantOf, rotationArc, secondaryRings, severityForSurface,
   toothSeverity, underCrownSeverity, type FailedRestorations, type Severity,
 } from '../geometry';
-import type { ToothSurface } from '../teeth';
+import { isUnrecordedTooth, type ToothSurface } from '../teeth';
 import { useToothActivation } from '../useToothActivation';
 import { MATERIAL_FILL, fillClassOf, plannedWorkOf, workOf } from '../work';
 import { MobilityMark } from '../MobilityMark';
@@ -185,7 +185,8 @@ function SideToothBase({
   const front = tooth.valid_surfaces.includes('I');
   const clip = (region: ClipRegion) => `url(#${clipIdFor(uid, template, usesPrimary, region)})`;
 
-  const work = showExisting ? workOf(tooth, covering) : NO_WORK;
+  const unrecorded = isUnrecordedTooth(tooth);
+  const work = showExisting && !unrecorded ? workOf(tooth, covering) : NO_WORK;
   const planned = showPlanned ? plannedWorkOf(tooth) : NO_PLANNED;
   const status = tooth.status;
   // 021 US6: a denture tooth over the gap stands in for the missing tooth, like a pontic.
@@ -210,7 +211,8 @@ function SideToothBase({
   // Conditions with their own root-level drawing (glyphs) do not also tint the whole crown.
   const surfaceConditions = tooth.conditions.filter((c) => !GLYPH_OF[c.condition]);
 
-  const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
+  const ariaLabel = unrecorded ? t('dental.tooth_unrecorded', { label }) : toothAria(label, status, t);
+  const tooltip = unrecorded ? ariaLabel : toothTooltip({ tooth, label, work, planned, docCount }, t);
   const activation = useToothActivation((additive, extra) => (extra ? onSelect(tooth, additive, extra) : onSelect(tooth, additive)), { onClear });
 
   const { sx, sy } = SIGNS[quadrant];
@@ -252,7 +254,7 @@ function SideToothBase({
   // 021 US8 (FR-057, rule 22 — display only): a natural tooth's pulp is "healthy" when nothing about it is drawn already —
   // no pulpitis or necrosis, no root canal (complete, incomplete or a dressing).
   const naturalBody = !implantDrawn && !work.pontic && !dentureTooth && !retainedRoot && !socket && !closedGap && !missing;
-  const healthyPulp = showPulp && naturalBody && of('pulp').length === 0 && !work.canal && !work.endo;
+  const healthyPulp = showPulp && !unrecorded && naturalBody && of('pulp').length === 0 && !work.canal && !work.endo;
   // The bone level and the gum margin in chart coordinates (root-ward / crown-ward of the neck line).
   const boneY = Math.round((neckY - sy * k * BONE_GAP) * 10) / 10;
   const gumY = Math.round((neckY + sy * k * GUM_OVERLAP) * 10) / 10;
@@ -277,18 +279,18 @@ function SideToothBase({
   return (
     <>
       <g
-        role="button"
-        tabIndex={0}
-        aria-pressed={selected}
-        aria-label={toothAria(label, status, t)}
+        role={unrecorded ? 'img' : 'button'}
+        tabIndex={unrecorded ? undefined : 0}
+        aria-pressed={unrecorded ? undefined : selected}
+        aria-label={ariaLabel}
         data-tooth-number={tooth.tooth_number}
         data-template={template}
         data-band={placed.band}
         data-column={placed.column}
         data-primary-art={deciduous ? (usesPrimary ? 'milk' : 'scaled') : undefined}
-        className="group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        onClick={activation.onClick}
-        onKeyDown={activation.onKeyDown}
+        className={unrecorded ? 'opacity-40' : 'group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'}
+        onClick={unrecorded ? undefined : activation.onClick}
+        onKeyDown={unrecorded ? undefined : activation.onKeyDown}
       >
         <title>{tooltip}</title>
         {/* 021 US8 (FR-057): the bone layer — the alveolar bone behind the roots, from its crest to the end of the row. */}
@@ -618,7 +620,7 @@ function SideToothBase({
                   depth ? DEPTH_FILL[depth] : undefined,
                   selected || plannedFilled ? 'stroke-primary' : 'stroke-text-faint',
                 )}
-                onClick={(e) => {
+                onClick={unrecorded ? undefined : (e) => {
                   e.stopPropagation();
                   activation.activateWith(e, { surface });
                 }}
@@ -647,7 +649,7 @@ function SideToothBase({
             </g>
           )}
         </g>
-        {docCount > 0 && <DocsGlyph x={x + COL_W / 2 - 8} y={upper ? rootEndY + 9 : rootEndY - 9} />}
+        {!unrecorded && docCount > 0 && <DocsGlyph x={x + COL_W / 2 - 8} y={upper ? rootEndY + 9 : rootEndY - 9} />}
       </g>
       <text
         x={x}
