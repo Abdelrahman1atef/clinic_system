@@ -139,6 +139,21 @@ describe('ProcedureDialog — several teeth at once (owner 2026-10-23)', () => {
     expect(await screen.findByLabelText(/^Tooth number$/)).toHaveValue('3');
     expect(screen.queryByLabelText(/^Tooth numbers/)).not.toBeInTheDocument();
   });
+
+  it('shows the duplicate service error above the save actions', async () => {
+    const u = userEvent.setup();
+    const message = 'This service is already recorded for this tooth in this visit.';
+    vi.mocked(encountersApi.addProcedure).mockRejectedValueOnce(new ApiError(409, message));
+    renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={null} onClose={() => {}} onSaved={() => {}} />, { user });
+    await fill(u, '3');
+    const save = screen.getByRole('button', { name: 'Save Changes' });
+    await u.click(save);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(message);
+    expect(alert.parentElement).toContainElement(save);
+    expect(alert.compareDocumentPosition(save)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 });
 
 describe('PlannedProcedureDialog — several teeth at once (owner 2026-10-23)', () => {
