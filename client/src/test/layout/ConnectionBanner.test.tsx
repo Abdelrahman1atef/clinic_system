@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import ConnectionBanner from '../../layout/ConnectionBanner';
 import { __resetConnectionForTests, setServiceOk, setServiceRestarting } from '../../api/connection';
@@ -10,6 +10,7 @@ describe('<ConnectionBanner>', () => {
   afterEach(() => {
     cleanup();
     __resetConnectionForTests();
+    vi.useRealTimers();
   });
 
   it('renders nothing while online and the service is ok', () => {
@@ -25,11 +26,19 @@ describe('<ConnectionBanner>', () => {
     expect(screen.queryByText(/No connection/)).toBeNull();
   });
 
-  it('shows "Service restarting" while the API looks down, and it clears on the next success', () => {
+  it('keeps "Service restarting" visible through alternating API responses', () => {
+    vi.useFakeTimers();
     render(<ConnectionBanner />);
     act(() => setServiceRestarting());
     expect(screen.getByText(/restarting/i)).toBeInTheDocument();
     act(() => setServiceOk());
+    act(() => vi.advanceTimersByTime(750));
+    expect(screen.getByText(/restarting/i)).toBeInTheDocument();
+    act(() => setServiceRestarting());
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/restarting/i)).toBeInTheDocument();
+    act(() => setServiceOk());
+    act(() => vi.advanceTimersByTime(1000));
     expect(screen.queryByText(/restarting/i)).toBeNull();
   });
 
