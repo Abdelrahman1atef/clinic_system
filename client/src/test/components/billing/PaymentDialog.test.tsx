@@ -178,6 +178,22 @@ describe('<PaymentDialog>', () => {
       expect(screen.queryByRole('button', { name: 'Issue and save payment' })).toBeNull();
     });
 
+    it('requires a separate payment when the balance increases after an issue-only review', async () => {
+      const user = userEvent.setup();
+      vi.mocked(invoicesApi.get).mockResolvedValue({ ...draft, total: '0.00', patient_balance: '0.00' });
+      renderPage(<PaymentDialog open invoiceId="inv1" onClose={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: 'Issue invoice' }));
+      const save = await screen.findByRole('button', { name: 'Save payment' });
+      expect(screen.getByLabelText(/Amount/)).toHaveValue(115);
+      expect(paymentsApi.create).not.toHaveBeenCalled();
+
+      await user.click(save);
+      await waitFor(() => expect(paymentsApi.create).toHaveBeenCalledWith(
+        'inv1', expect.objectContaining({ amount: '115.00', payment_method: 'cash' }), expect.any(String),
+      ));
+      expect(invoicesApi.issue).toHaveBeenCalledTimes(1);
+    });
+
     it('a payment refused after the issue keeps the issued invoice in the dialog, and a retry only pays', async () => {
       const user = userEvent.setup();
       vi.mocked(paymentsApi.create).mockRejectedValueOnce(makeApiError(422, 'The payment is more than the patient balance', { amount: 'The payment is more than the patient balance' }));

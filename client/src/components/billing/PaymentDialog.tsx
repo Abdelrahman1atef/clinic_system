@@ -78,6 +78,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const invoice = issued ?? discounted ?? given ?? loaded;
   const canDiscount = can('invoices', 'discount');
   const isDraft = invoice?.status === 'draft';
+  const draftNothingDue = isDraft && Number(invoice.patient_balance) <= 0;
   // Issued with nothing left to pay (a zero total is issued as paid, rule 17): the dialog only confirms the issue.
   const issuedOnly = !!issued && !saved && Number(issued.patient_balance) <= 0;
 
@@ -132,8 +133,9 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
         setIssued(now);
         if (Number(now.patient_balance) <= 0) return;
         // The amount left as pre-filled follows what the issued invoice says is due.
-        if (amount === invoice.patient_balance) payAmount = now.patient_balance;
+        if (draftNothingDue || amount === invoice.patient_balance) payAmount = now.patient_balance;
         setAmount(payAmount);
+        if (draftNothingDue) return;
       }
       const body = { amount: payAmount, payment_method: method, reference_number: reference.trim() || null, notes: notes.trim() || null };
       const recorded = await paymentsApi.create(invoiceId, body, keyFor(JSON.stringify([invoiceId, body])));
@@ -215,7 +217,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   ) : (
     <>
       <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-      <Button type="submit" form="payment-form" isLoading={saving} disabled={!invoice}>{isDraft ? t('payment.issue_and_save') : t('payment.save')}</Button>
+      <Button type="submit" form="payment-form" isLoading={saving} disabled={!invoice}>{isDraft ? t(draftNothingDue ? 'payment.issue_invoice' : 'payment.issue_and_save') : t('payment.save')}</Button>
     </>
   );
 
@@ -341,40 +343,44 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
               <p className="text-sm text-text-secondary">{t('payment.issue_hint')}</p>
             </section>
           )}
-          <Input
-            name="amount"
-            label={t('invoice.amount')}
-            type="number"
-            min="0"
-            step={units.step}
-            inputMode="decimal"
-            dir="ltr"
-            required
-            value={amount}
-            error={fieldErrors.amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              clearField('amount');
-            }}
-          />
-          <SegmentedControl
-            name="payment-method"
-            label={t('invoice.method')}
-            value={method}
-            onChange={(v) => v && setMethod(v)}
-            options={methods}
-            error={fieldErrors.payment_method}
-            wrap
-          />
-          <Input
-            name="reference_number"
-            label={t('payment.reference')}
-            maxLength={100}
-            value={reference}
-            error={fieldErrors.reference_number}
-            onChange={(e) => setReference(e.target.value)}
-          />
-          <SuggestedTextarea suggestions="billing_notes" name="notes" label={t('invoice.notes')} maxLength={2000} value={notes} error={fieldErrors.notes} onValueChange={setNotes} />
+          {!draftNothingDue && (
+            <>
+              <Input
+                name="amount"
+                label={t('invoice.amount')}
+                type="number"
+                min="0"
+                step={units.step}
+                inputMode="decimal"
+                dir="ltr"
+                required
+                value={amount}
+                error={fieldErrors.amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  clearField('amount');
+                }}
+              />
+              <SegmentedControl
+                name="payment-method"
+                label={t('invoice.method')}
+                value={method}
+                onChange={(v) => v && setMethod(v)}
+                options={methods}
+                error={fieldErrors.payment_method}
+                wrap
+              />
+              <Input
+                name="reference_number"
+                label={t('payment.reference')}
+                maxLength={100}
+                value={reference}
+                error={fieldErrors.reference_number}
+                onChange={(e) => setReference(e.target.value)}
+              />
+              <SuggestedTextarea suggestions="billing_notes" name="notes" label={t('invoice.notes')} maxLength={2000} value={notes} error={fieldErrors.notes} onValueChange={setNotes} />
+            </>
+          )}
         </form>
       )}
     </Modal>
