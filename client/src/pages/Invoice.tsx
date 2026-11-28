@@ -569,7 +569,10 @@ export default function Invoice() {
                       {p.kind === 'refund' ? `− ${money(p.amount)}` : money(p.amount)}
                       {p.refund_kind === 'payment_error' && <span className="block text-sm text-text-secondary">{t('refund.payment_error_recorded')}</span>}
                     </TableCell>
-                    <TableCell data-testid="received-by">{p.received_by_user ? personName(p.received_by_user, i18n.language) : '—'}</TableCell>
+                    <TableCell data-testid="received-by">
+                      {p.received_by_user ? personName(p.received_by_user, i18n.language) : '—'}
+                      {p.received_by_user?.employee_number && <> · <bdi>{p.received_by_user.employee_number}</bdi></>}
+                    </TableCell>
                     <TableCell>
                       {p.kind === 'payment' && canRefund && Number(paymentsApi.refundableOf(p, units.digits)) > 0 && (
                         <Button

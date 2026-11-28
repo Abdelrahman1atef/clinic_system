@@ -1849,8 +1849,8 @@ const collectorsOf = (payments: Awaited<ReturnType<typeof repo.findInvoicePaymen
  * `GET /encounters/:encounterId/billing` (052, MVP v1.50 §12 rules 35, 38 — *Collected by*): the visit's services and the invoices
  * that bill them, read like the consultation row (Invoices Read; a doctor's summary scope reaches their own visits only, another's is
  * 404). Each completed service maps to the live invoice that bills it — a line of its own, or a plan invoice of its planned item —
- * or to none; each invoice carries its state, balances and, **for Payments Read holders only**, who recorded its patient payments
- * (`collected_by`, `null` for everyone else — a doctor sees the state only). Also whether *Send insurance bill* applies (an insurance
+ * or to none. Payments Read holders see the full collection details. The assigned provider sees collector identities
+ * for the visit's own and check-in invoices. Also whether *Send insurance bill* applies (an insurance
  * coverage in force on the visit day) and whether the sent bill misses services (*Send again*).
  */
 export const visitBilling = async (encounterId: string, actor: Actor, scope: Scope) => {
@@ -1888,7 +1888,11 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
   }
 
   const readsPayments = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');
-  const collectors = readsPayments ? collectorsOf(await repo.findInvoicePayments([...refs.keys()])) : null;
+  const collectorInvoiceIds = [...refs.values()]
+    .filter((r) => readsPayments || (enc.provider_id === actor.id && (r.source === 'visit' || r.source === 'check_in')))
+    .map((r) => r.id);
+  const collectorInvoices = new Set(collectorInvoiceIds);
+  const collectors = collectorsOf(await repo.findInvoicePayments(collectorInvoiceIds));
   // The visit's first live invoice (oldest) carries the consultation; every later one is supplementary (rule 39).
   const firstVisitInvoice = visitInvoices.at(-1)?.id ?? null;
   return {
@@ -1907,7 +1911,11 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
       supplementary: r.source === 'visit' && r.id !== firstVisitInvoice,
       patient_balance: moneyOf(r.patient_balance),
       insurer_balance: moneyOf(r.insurer_balance),
-      collected_by: collectors ? (collectors.get(r.id) ?? []) : null,
+      collected_by: collectorInvoices.has(r.id)
+        ? (collectors.get(r.id) ?? []).map((c) => readsPayments ? c : {
+            id: c.id, name: c.name, name_ar: c.name_ar, employee_number: c.employee_number,
+          })
+        : null,
     })),
     consultation,
     rows,

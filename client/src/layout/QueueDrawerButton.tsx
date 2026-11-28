@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ListOrdered } from 'lucide-react';
+import { LayoutGrid, ListOrdered, Table2 } from 'lucide-react';
 import { usePermissions } from '../hooks/usePermissions';
 import type { TodayCard } from '../api/appointments';
 import { TodayBoard } from '../components/appointments/TodayBoard';
 import { WaitingFilters } from '../components/appointments/WaitingFilters';
+import { WaitingTable } from '../components/appointments/WaitingTable';
 import { NON_ARRIVAL_GROUPS, WAITING_GROUPS, type WaitingFilter } from '../components/appointments/waitingShared';
 import { useTodayBoard } from '../components/appointments/useTodayBoard';
 import { PreVisitPanel } from '../components/patients/PreVisitPanel';
-import { Alert, Button, Modal, Skeleton, buttonClassName } from '../components/ui';
+import { Alert, Button, Modal, SegmentedControl, Skeleton } from '../components/ui';
+import { setPreference, usePreference, type WaitingView } from '../preferences/store';
 
 /** The element that scrolls the page (AppShell's `<main>`). */
 const pageScroller = () => document.getElementById('app-main');
@@ -19,15 +21,29 @@ function QueuePanel({ onClose, onOpenCard }: { onClose: () => void; onOpenCard: 
   const { t } = useTranslation();
   const [filter, setFilter] = useState<WaitingFilter>('waiting');
   const { data, error, loading, refresh } = useTodayBoard({});
+  const view = usePreference('waiting_view');
+  const [now, setNow] = useState(Date.now);
+
+  useEffect(() => {
+    if (view !== 'table') return;
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, [view]);
 
   return (
     <Modal open onClose={onClose} variant="sheet" side="end" size="md" title={t('topbar.queue_title')}>
       <div className="space-y-ds-3">
-        <div className="flex justify-end">
-          <Link to="/today" className={buttonClassName({ variant: 'secondary', size: 'sm' })}>
-            {t('topbar.queue_open_board')}
-          </Link>
-        </div>
+        <SegmentedControl<WaitingView>
+          name="queue_waiting_view"
+          aria-label={t('waiting.view_label')}
+          size="sm"
+          value={view}
+          options={[
+            { value: 'table', label: t('waiting.view.table'), icon: <Table2 className="h-4 w-4" aria-hidden="true" /> },
+            { value: 'cards', label: t('waiting.view.cards'), icon: <LayoutGrid className="h-4 w-4" aria-hidden="true" /> },
+          ]}
+          onChange={(next) => next && setPreference('waiting_view', next)}
+        />
         {error && <Alert variant="error">{error}</Alert>}
         {loading && !data ? (
           <div className="space-y-ds-3">
@@ -37,14 +53,22 @@ function QueuePanel({ onClose, onOpenCard }: { onClose: () => void; onOpenCard: 
         ) : data ? (
           <>
             <WaitingFilters cards={data.cards} value={filter} onChange={setFilter} />
-            <TodayBoard
+            {view === 'table' ? <WaitingTable
+              cards={data.cards}
+              filter={filter}
+              boardDate={data.date}
+              clinicToday={data.today}
+              now={now}
+              onChanged={() => void refresh()}
+              onOpen={(card) => onOpenCard(card, data.date)}
+            /> : <TodayBoard
               compact
               sharedWaitingView
               data={data}
               groups={[...WAITING_GROUPS[filter], ...NON_ARRIVAL_GROUPS]}
               onChanged={() => void refresh()}
               onOpen={(card) => onOpenCard(card, data.date)}
-            />
+            />}
           </>
         ) : null}
       </div>

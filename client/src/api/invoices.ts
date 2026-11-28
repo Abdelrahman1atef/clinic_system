@@ -260,11 +260,14 @@ export const sendBill = async (encounterId: string, billAs: BillAs): Promise<Sen
   (await api.post<SentBill>(`/encounters/${encounterId}/bill`, { bill_as: billAs })).data;
 
 /** 052 (rule 35, *Collected by*): who recorded an invoice's patient payments — one entry per person, net of refunds. */
-export interface Collector {
+export interface CollectorIdentity {
   id: string;
   name: string;
   name_ar: string | null;
   employee_number: string | null;
+}
+
+export interface Collector extends CollectorIdentity {
   amount: string;
   method: string;
   last_paid_at: string;
@@ -283,7 +286,7 @@ export interface VisitBillingInvoice {
   patient_balance: string;
   insurer_balance: string;
   /** `null` without Payments Read (a doctor sees the state only). */
-  collected_by: Collector[] | null;
+  collected_by: (CollectorIdentity | Collector)[] | null;
 }
 
 /** 052 (MVP v1.50 §12 rules 35, 38): a visit's services and the invoices that bill them. */

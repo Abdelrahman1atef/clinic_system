@@ -414,6 +414,8 @@ export const search = async (q: string, branch_id?: string): Promise<Patient[]> 
 export const advancedSearch = async (input: AdvancedSearchInput): Promise<Page<Patient>> =>
   (await api.post<Page<Patient>>('/patients/search', input)).data;
 
+export const listTags = async (): Promise<string[]> => (await api.get<string[]>('/patients/tags')).data;
+
 export const duplicates = async (input: { phone: string; first_name: string; last_name: string; national_id?: string; first_name_ar?: string; last_name_ar?: string; date_of_birth?: string }): Promise<DuplicateMatch[]> =>
   (await api.get<DuplicateMatch[]>('/patients/duplicates', { params: input })).data;
 

@@ -1,6 +1,9 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.73.1
+> **Document Version:** 1.76
+> (1.76 — 2026-11-28, owner approved: select existing patient tags in search, switch between table and cards in the waiting-room drawer, and debounce visit note saves, §§7–9.)
+> (1.75 — 2026-11-28, owner approved: the assigned provider can identify collectors on their visit and check-in invoices, §§12 and 20, and the default Doctor role includes Patients Update, §20.)
+> (1.74 — 2026-11-28, owner approved: the visit header collapses to a compact patient bar on scroll, §7 rule 7 and §9 rule 16.)
 > (1.73.1 — 2026-11-28, owner approved: zero-fee follow-ups use the check-in invoice workflow, §§8, 12 and 20.)
 > (1.73 — 2026-11-27, feature 075, owner approved: compact clinical visit layout, grouped tooth findings, and service execution progress and collection columns, §§9–10, 12 and 20.)
 > (1.72 — 2026-11-26, feature 074, owner approved: visit history, visit invoices, clinic activity, and visit document and prescription refinements.)
@@ -1562,6 +1565,7 @@ Patient Hub
    rule 15) is an alert too, beside allergies in the hub's pinned header, its *Overview* alerts and the pinned patient
    strip of every clinical page — with its full text on demand; it is read and edited in the patient form
    (*Medical info*). A patient without notes shows no such alert.
+   *v1.74*: the compact visit header indicates when clinical alerts are present and opens the full alerts in place.
 8. *v1.16* — **Hub summary**: the header and *Overview* come from one summary read
    (`GET /patients/:id/summary`). Each part is included only when the caller may read its data (§20): clinical parts
    need the grant of their module (Encounters, Dental Chart, Perio Chart, Treatment Plans, Documents Read; the
@@ -1720,6 +1724,7 @@ POST   /api/v1/patient-imports/:id/apply           # v1.21 — create the patien
 POST   /api/v1/patient-imports/:id/discard         # v1.21 — discard a preview
 POST   /api/v1/patient-imports/:id/undo            # v1.21 — remove untouched patients (rule 18)
 GET    /api/v1/patients                            # List patients (search, filter, paginate)
+GET    /api/v1/patients/tags                       # v1.76 — distinct tags for the patient search filter (Patients Read)
 POST   /api/v1/patients                            # Register new patient
 GET    /api/v1/patients/:id                         # Get full patient profile
 PUT    /api/v1/patients/:id                         # Update patient info
@@ -1933,6 +1938,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     consultation, and a coverage summary (file type, company, expired / expiring). *v1.49*: for a doctor (a provider whose
     Appointments Read is their own, §20 (a)) the *Done* group is folded behind *Show closed visits (n)*, as *No-show /
     Cancelled* is; other users (reception, the Owner, the Admin) see it open.
+    *v1.76*: the waiting-room drawer offers the same table/card preference as the dashboard and keeps its filters
+    and patient actions available in either view.
 19. *v1.16* — **Clinic dashboard**: the top row shows the user's card (photo, name, role; for providers also
     `employee_number`, default room and specialty), today's statistics (`GET /appointments/today/stats`: booked,
     awaiting payment (*v1.35*), waiting, in chair, done, no-show, new consultations, follow-ups — own appointments for own-scope readers, the
@@ -2393,7 +2400,7 @@ Appointment → Completed
 9. A completed encounter cannot be edited unless its own doctor, or an Owner or Admin, reopens it (rule 25; with audit trail).
    *v1.59*: a doctor's *Closed* visits list offers *Reopen visit* on the doctor's own visits, at any time; work added after a
    reopen is billed by §12 rule 39.
-10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit* (*v1.49*: *Close visit*), and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
+10. *v1.76*: while the visit is in progress, the chief complaint, clinical notes and examination notes are saved together after a two-second pause in editing. *Save notes* sends pending edits immediately. Only one notes write is in flight, and edits made during it stay in the form. A failure or stale response keeps the draft and pauses automatic retries until the user saves again. Pending text is kept through other saves (diagnoses, procedures, follow-up), saved with *Close visit* and before leaving for *Book follow-up*. Leaving the page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
     chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
     confirmed; confirmed by default). Every row recorded before v1.10 is a diagnosis.
@@ -2478,8 +2485,10 @@ Appointment → Completed
     - **Summary**: it recaps the encounter and holds the follow-up. Its soft warnings — no complaint, no diagnosis,
       no procedure, unsaved notes, follow-up not booked — never block. *v1.16*: it also lists the periodontal exams
       and the documents linked to the encounter (*None* when empty, never a warning).
-    - *v1.16*: a pinned patient strip (name linking to the hub, age, gender, alerts, the intake of feature 020, the
-      appointment number linking to the appointment) sits under the step bar. The *Chart* step holds a periodontal
+    - *v1.74*: the full visit header shows patient context, visit controls and clinical alerts at the top of the page.
+      On downward scroll it gives way to a compact pinned bar with the patient's name, a clinical alert indicator when
+      applicable, and a control to show or hide the full details in place. Returning to the top restores the full header.
+      The *Chart* step holds a periodontal
       card: exams linked to the encounter and the patient's last completed exam with its summary, *New exam*, *Open*.
 17. *v1.15* — **Visit intake**: an intake holds the vital signs and body measures taken before the provider sees
     the patient. Every value is optional; an intake needs at least one value or a note.
@@ -4043,10 +4052,12 @@ desk before waiting for the doctor (§8 rule 22).
     balance, `collected_by`), the consultation (this rule's answer) and, per procedure, the invoice billing it (a direct
     line, or a plan invoice — `via_plan`). `collected_by` lists each person who recorded the invoice's patient payments
     (name, employee number, amount net of what was refunded of their payments, method of their latest payment, last time,
-    count) and is `null` without Payments Read — any scope: one visit's invoices are read whole (§20 (a)). The *Services*
+    count) for Payments Read at any scope, with the assigned-provider exception below (§20 (a)). The *Services*
     list shows a *Collected by* column: the invoice number or *Draft*, its state (*Draft* / *To pay* / *Part paid* /
     *Paid* / *Refunded*), and for Payments Read holders the names ("Mona +1"; one click lists each with amount and
-    method); *Not billed yet* for a row on no invoice; nothing on a cancelled visit. Doctors see the state only. Invoice
+    method); *Not billed yet* for a row on no invoice; nothing on a cancelled visit. *v1.75*: an assigned provider
+    without Payments Read also sees collector names and employee codes for the visit's own and check-in invoices.
+    Additional collection details and collectors on invoices from outside the visit still require Payments Read. Invoice
     detail payments carry `received_by_user` (id, names, employee number); the invoice page and the patient's *Billing*
     tab show *Received by*.
 36. **Money precision** (*v1.43*, audit 2026-10-25 FIN-04; owner decision 2026-10-26 — full support): every clinic money
@@ -5633,7 +5644,7 @@ migrations/
 | Roles             | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Patients          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
 | Patients          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
-| Patients          | Update | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
+| Patients          | Update | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
 | Patients          | Delete | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Patients          | Import | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Appointments      | Read   | ✅     | ✅     | ✅ (a)  | ✅ (a)     | ✅            | ❌          |
@@ -5770,6 +5781,8 @@ migrations/
   holding both (b) and (c) through several roles is (c). Report CSV downloads are recorded as `export` and prints as
   `print`; on-screen reads are not recorded. *Rebook* and *Send payment reminder* from a report row still need
   Appointments Create and Messages Send. No grant changes and no data step: the row exists since v1.0.
+- *v1.75*: newly provisioned Doctor roles include Patients Update, including patient details, coverage, photo and consent.
+  Existing clinic role settings are preserved by the insert-only default role provisioner.
 - *v1.16* (clinic workspace): coverage is read with Patients Read and recorded with Patients Update; patient photos
   need Patients Update (upload) / Read (view); staff numbers, default rooms and photos need Users Write (a user may
   upload their own photo); the logo and the follow-up window need Organization Write; the dashboard statistics,
@@ -5859,7 +5872,8 @@ migrations/
   its scope decide (an Owner or Admin may send for a doctor). Existing organisations' system roles receive the defaults
   once (the migration's data step); custom roles receive none. Completion still prepares the draft without an Invoices
   grant. Changing `bill_as` on a draft is Invoices Create; `GET /encounters/:id/billing` is Invoices Read (doctors (b)
-  their own encounters) and its payer names (`collected_by`) need Payments Read (any scope); `free_follow_ups` is
+  their own encounters). Collector details (`collected_by`) need Payments Read (any scope), with the assigned-provider
+  identity-only exception for visit and check-in invoices in §12 rule 35; `free_follow_ups` is
   Organization Write (Owner), audited as an organisation update. Reopening a completed visit is full scope (Owner,
   Admin) or, *v1.59*, the own scope of its own doctor.
 - *v1.51* (feature 053, §28): **Prescriptions** and **Drug Catalog** (module `core.prescriptions`, every plan).

@@ -162,6 +162,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/audit-logs/user/${c.userId}`, permission: 'audit_logs:read' },
   { method: 'get', path: () => '/api/v1/patients', permission: 'patients:read' },
   { method: 'get', path: () => '/api/v1/patients/search?q=Pro', permission: 'patients:read' },
+  { method: 'get', path: () => '/api/v1/patients/tags', permission: 'patients:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:read' },
   // 021 US1 (MVP v1.16 §7 rules 8 and 11): the hub's summary and the paged timeline
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/summary`, permission: 'patients:read' },

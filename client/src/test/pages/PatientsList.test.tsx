@@ -58,15 +58,24 @@ describe('<PatientsList>', () => {
     expect(Array.from(gender.options, (option) => option.value)).toEqual(['', 'male', 'female']);
   });
 
-  it('splits whole tags separated by Arabic and English commas', async () => {
+  it('loads existing tags on focus and searches by the selected tags', async () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    vi.mocked(patientsApi.listTags).mockResolvedValue(['VIP', 'تقويم']);
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     await screen.findByText('P-00001');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Tags' }), 'VIP، تقويم, Ortho');
+    const field = screen.getByRole('combobox', { name: 'Tags' });
+    await userEvent.click(field);
+    await userEvent.click(await screen.findByRole('option', { name: 'VIP' }));
+    await userEvent.type(field, 'تق');
+    await userEvent.click(await screen.findByRole('option', { name: 'تقويم' }));
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(
-      expect.objectContaining({ tags: ['VIP', 'تقويم', 'Ortho'] })
+      expect.objectContaining({ tags: ['VIP', 'تقويم'] })
     ));
+    expect(patientsApi.listTags).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove tag VIP' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['تقويم'] })));
   });
 
   it('filters by gender and status', async () => {

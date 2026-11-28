@@ -135,11 +135,17 @@ describe('billing: the visit\'s services and their collection (rule 35)', () => 
     }
   });
 
-  it('a doctor sees the state of each invoice, never who paid (collected_by null); another doctor\'s visit is not found', async () => {
+  it('shows the assigned doctor collector identities for the visit and check-in invoices only', async () => {
     const own = await billingOf(ctx.doctor.token, data.visitId);
     expect(own.status).toBe(200);
     const body = own.body.data as VisitBilling;
-    expect(body.invoices.every((i) => i.collected_by === null)).toBe(true);
+    expect(body.invoices.find((i) => i.id === data.checkInId)?.collected_by).toEqual([
+      { id: ctx.receptionist.id, name: 'receptionist User', name_ar: null, employee_number: 'R-7' },
+    ]);
+    expect(body.invoices.find((i) => i.id === data.visitInvoiceId)?.collected_by?.map((c) => c.id))
+      .toEqual([ctx.receptionist.id, ctx.accountant.id]);
+    expect(body.invoices.find((i) => i.id === data.visitInvoiceId)?.collected_by?.[0]).not.toHaveProperty('amount');
+    expect(body.invoices.find((i) => i.id === data.planInvoiceId)?.collected_by).toBeNull();
     expect(body.invoices.find((i) => i.id === data.visitInvoiceId)?.status).toBe('partially_paid');
     expect((await billingOf(ctx.otherDoctor.token, data.visitId)).status).toBe(404);
     const assistant = await createUserWithRoles(app, ctx, ['assistant']);

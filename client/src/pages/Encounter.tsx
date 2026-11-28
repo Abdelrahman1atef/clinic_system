@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
@@ -55,6 +55,7 @@ import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { EncounterPlansCard } from '../components/treatment-plans/EncounterPlansCard';
 import { VisitSessionControl } from '../components/treatment-plans/VisitSessionControl';
 import { EncounterDocumentsCard } from '../components/documents/EncounterDocumentsCard';
+import { VisitHeader } from '../components/encounters/VisitHeader';
 import { VisitPanelBar, type VisitPanel } from '../components/encounters/VisitPanelBar';
 import { PatientVisitHistory } from '../components/encounters/PatientVisitHistory';
 import { VisitServicesCard, procedureTeethOf } from '../components/encounters/VisitServicesCard';
@@ -84,6 +85,8 @@ const upsertById = <T extends { id: string }>(rows: T[], row: T) =>
   rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
 const notesOf = (e: encountersApi.EncounterDetail) => ({ chief_complaint: e.chief_complaint ?? '', clinical_notes: e.clinical_notes ?? '', examination_notes: e.examination_notes ?? '' });
+const NOTES_SAVE_DELAY_MS = 2000;
+const sameText = (typed: string, saved: string) => typed.trim() === saved.trim();
 /** Reception walk 2026-10-19: the visit's sections, in the order of the button bar. */
 // 038 (MVP v1.34 §27.3 DM9): a clinic holding Dermatology gets the *Skin* step (the body map) after the chart.
 // Owner 2026-10-23: *Earlier visits* is a section of the bar too (first — the patient's history before this visit's work).
@@ -175,6 +178,7 @@ export default function Encounter() {
     return () => clearTimeout(timer);
   }, [followUpSaved]);
   const [busy, setBusy] = useState(false);
+  const [notesSaveFailed, setNotesSaveFailed] = useState(false);
   // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
   const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
   const [latest, setLatest] = useState<encountersApi.EncounterDetail | null>(null);
@@ -209,8 +213,6 @@ export default function Encounter() {
   const [answeredBilling, setAnsweredBilling] = useState<invoicesApi.VisitBillingState | null>(null);
   const [noChargeOpen, setNoChargeOpen] = useState(false);
   const [invoiceBusy, setInvoiceBusy] = useState(false);
-  const [headerEl, setHeaderEl] = useState<HTMLDivElement | null>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
   // 015 R13: *Treat* on a chart condition hands its tooth, surfaces and kind to the procedure dialog.
   const [treatTooth, setTreatTooth] = useState<InitialTooth | null>(null);
   const [attachFiles, setAttachFiles] = useState<File[] | null>(null);
@@ -247,6 +249,7 @@ export default function Encounter() {
         setDiagnosisLinks({ required: !!data.services_need_diagnosis, earlier: data.earlier_diagnoses ?? [] });
         setRecordRequired(!!data.services_need_record);
         setNotes(notesOf(data));
+        setNotesSaveFailed(false);
         setFollowUp(followUpOf(data));
         setError(null);
       })
@@ -276,16 +279,6 @@ export default function Encounter() {
       .catch(() => setPlans([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canReadPlans, encounter?.patient.id, plansVersion]);
-
-  // 018 R2: the visible height of the sticky header (its top padding sits above the viewport), for `scroll-mt`.
-  useEffect(() => {
-    if (!headerEl || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setHeaderHeight(Math.max(0, headerEl.offsetHeight - (parseFloat(getComputedStyle(headerEl).paddingTop) || 0)) + 8);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(headerEl);
-    return () => observer.disconnect();
-  }, [headerEl]);
 
   useEffect(() => {
     setChartReviewed(false);
@@ -450,6 +443,20 @@ export default function Encounter() {
     };
   }, [id, canReadVisitDocuments, visitDocumentsVersion]);
 
+  const canUpdate = can('encounters', 'update');
+  const savedNotes = encounter ? notesOf(encounter) : null;
+  const notesDirty = canUpdate && encounter?.status === 'in_progress' && savedNotes !== null
+    && (Object.keys(savedNotes) as (keyof typeof notes)[]).some((key) => !sameText(notes[key], savedNotes[key]));
+  const saveNotesAfterPause = useEffectEvent(() => {
+    if (!loading && !error && encounter?.id === id && !busy && !caseBusy && !notesSaveFailed && !stale
+      && !confirmAction && !cancelOpen && notesDirty) void saveNotes(true);
+  });
+  useEffect(() => {
+    if (loading || error || encounter?.id !== id || !notesDirty || busy || caseBusy || stale || notesSaveFailed || confirmAction || cancelOpen) return;
+    const timer = setTimeout(saveNotesAfterPause, NOTES_SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [notes, notesDirty, busy, caseBusy, stale, notesSaveFailed, loading, error, encounter?.id, id, confirmAction, cancelOpen]);
+
   if (loading) {
     return (
       <div className="space-y-ds-4">
@@ -462,7 +469,6 @@ export default function Encounter() {
   if (error) return <Alert variant="error">{error}</Alert>;
   if (!encounter) return <EmptyState icon={<Stethoscope />} title={t('encounter.not_found')} />;
 
-  const canUpdate = can('encounters', 'update');
   const isOpen = encounter.status === 'in_progress';
   const isCompleted = encounter.status === 'completed';
   const canPerio = can('perio_chart', 'write');
@@ -486,16 +492,13 @@ export default function Encounter() {
     }
   };
   const patientName = personNames(encounter.patient, i18n.language).primary;
+  const hasClinicalAlerts = Object.values(encounter.patient.alerts).some(Boolean);
 
   // 013 B009-1 (MVP v1.5 §9 rule 10): what the doctor typed and has not saved yet.
-  const editable = isOpen && canUpdate;
-  const savedNotes = notesOf(encounter);
   const savedFollowUp = followUpOf(encounter);
   // Tester note 2026-11-05: the server trims every text it stores, so the saved text never has the trailing space or line break the doctor (or a suggestion
   // inserted on a new line) left behind - compared as typed, such a note stayed "unsaved" for good and the leave prompt appeared after a successful save.
   // What would be stored is the trimmed text, so that is what is compared; what the person typed is left in the box untouched.
-  const sameText = (typed: string, saved: string) => typed.trim() === saved.trim();
-  const notesDirty = editable && (Object.keys(savedNotes) as (keyof typeof savedNotes)[]).some((k) => !sameText(notes[k], savedNotes[k]));
   const followUpDirty =
     followUpEditable &&
     (followUp.follow_up_needed !== savedFollowUp.follow_up_needed ||
@@ -547,23 +550,31 @@ export default function Encounter() {
     }
   };
 
-  const saveNotes = async () => {
+  async function saveNotes(automatic = false) {
+    if (!encounter || !notesDirty || busy || caseBusy) return;
     setBusy(true);
-    form.reset();
+    if (!automatic) form.reset();
     try {
       const updated = await encountersApi.update(encounter.id, { ...notes, ...version() });
-      setEncounter(updated);
+      setEncounter((current) => current?.id === updated.id ? {
+        ...current,
+        ...notesOf(updated),
+        updated_at: current.updated_at === encounter.updated_at ? updated.updated_at : current.updated_at,
+      } : current);
       setStale(null);
-      toast.show({ variant: 'success', message: t('encounter.notes_saved') });
+      setNotesSaveFailed(false);
+      if (!automatic) toast.show({ variant: 'success', message: t('encounter.notes_saved') });
     } catch (err) {
+      setNotesSaveFailed(true);
       if (isStaleWrite(err)) setStale('stale');
       else form.setFromError(err);
     } finally {
       setBusy(false);
     }
-  };
+  }
 
   const saveFollowUp = async () => {
+    if (busy || caseBusy) return;
     setBusy(true);
     form.reset();
     try {
@@ -578,6 +589,7 @@ export default function Encounter() {
   };
 
   const complete = async () => {
+    if (busy || caseBusy) return;
     setBusy(true);
     form.reset();
     try {
@@ -609,6 +621,7 @@ export default function Encounter() {
   };
 
   const cancel = async () => {
+    if (busy || caseBusy) return;
     setBusy(true);
     form.reset();
     try {
@@ -651,10 +664,16 @@ export default function Encounter() {
 
   /** 021 US20 (MVP v1.16 §9 rule 24): set or clear *Treatment finished* — only the case fields change on the page. */
   const setCaseClosed = async (closed: boolean) => {
+    if (busy || caseBusy) return;
     setCaseBusy(true);
     try {
       const updated = await encountersApi.setCase(encounter.id, closed);
-      setEncounter((e) => e && { ...e, case_closed: updated.case_closed, case_closed_at: updated.case_closed_at, case_closed_by: updated.case_closed_by });
+      setEncounter((e) => e?.id === updated.id ? {
+        ...e,
+        case_closed: updated.case_closed,
+        case_closed_at: updated.case_closed_at,
+        case_closed_by: updated.case_closed_by,
+      } : e);
       toast.show({ variant: 'success', message: t(closed ? 'visitCategory.case_closed' : 'visitCategory.case_reopened') });
     } catch (err) {
       toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
@@ -686,6 +705,7 @@ export default function Encounter() {
 
   // MVP v1.5 §9 rule 10: the follow-up (and any pending notes) are saved before leaving for the booking.
   const bookFollowUp = async () => {
+    if (busy || caseBusy) return;
     setBusy(true);
     form.reset();
     try {
@@ -980,9 +1000,8 @@ export default function Encounter() {
 
   return (
     <DocumentsRefreshProvider>
-    <div style={{ '--visit-header-h': `${headerHeight}px` } as CSSProperties}>
-      {/* 014 P5 (S009-5 / S012-10): the visit's main actions stay in view while the page scrolls. */}
-      <div ref={setHeaderEl} data-testid="visit-header" className="sticky -top-ds-7 z-20 -mx-ds-7 -mt-ds-7 mb-ds-4 border-b border-border bg-bg px-ds-7 pt-ds-7 shadow-xs">
+    <div>
+      <VisitHeader patientName={patientName} hasClinicalAlerts={hasClinicalAlerts}>
       <PageHeader
         className="mb-ds-2"
         title={t('encounter.title', { number: encounter.encounter_number })}
@@ -1080,7 +1099,7 @@ export default function Encounter() {
                     name="case_closed"
                     label={t('visitCategory.treatment_finished')}
                     checked={!!encounter.case_closed}
-                    disabled={caseBusy}
+                    disabled={caseBusy || busy}
                     onChange={(closed) => void setCaseClosed(closed)}
                   />
                   {/* Owner's request 2026-11-23: the explanation as a hover tip, not a second line (screen readers still read it). */}
@@ -1090,7 +1109,7 @@ export default function Encounter() {
             </div>
           )}
       </VisitContextCards>
-      {/* 021 FR-026 (MVP v1.16 §9 rule 16): the clinical context stays in view — alerts, courses, read-only notice. 064: who the patient is, the appointment and the category are in the cards below, not repeated here. */}
+      {/* Clinical alerts, courses and read-only notice stay together in the visit details. */}
       <PatientStrip
         className="mt-ds-1 border-t border-border"
         patient={encounter.patient}
@@ -1099,7 +1118,7 @@ export default function Encounter() {
         notice={!isOpen ? t('encounter.read_only_notice', { status: t(`encounters.statuses.${encounter.status}`) }) : undefined}
         onCourse={rx?.on_course}
       />
-      </div>
+      </VisitHeader>
 
       {showNextSteps && (
         <NextStepsPanel
@@ -1247,7 +1266,7 @@ export default function Encounter() {
                   </div>
                 </div>
                 {isOpen && canUpdate && (
-                  <Button size="sm" isLoading={busy} onClick={saveNotes}>{t('encounter.save_notes')}</Button>
+                  <Button size="sm" isLoading={busy} disabled={caseBusy || !notesDirty} onClick={() => void saveNotes()}>{t('encounter.save_notes')}</Button>
                 )}
               </div>
             </Card>
@@ -1443,6 +1462,7 @@ export default function Encounter() {
                 />
               }
               canComplete={isOpen && isProvider}
+              busy={busy || caseBusy}
               onComplete={() => setConfirmAction('complete')}
               onBookFollowUp={isOpen && canBookFollowUp ? bookFollowUp : undefined}
               onGoTo={goToStep}
