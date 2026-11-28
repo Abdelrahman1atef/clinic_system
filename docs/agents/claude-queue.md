@@ -16,7 +16,7 @@ spec and the code disagree; the agent ran out of time or context.
 
 Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
-The visit and waiting-room batch on `codex/visit-finding-payment-display` passed 185 focused client tests, 239 UI kit tests and 462 isolated server tests. Typechecks, lint and the client build check passed. The full client and server gates remain open.
+The visit and waiting-room batch on `codex/visit-finding-payment-display` passed 185 focused client tests, 239 UI kit tests and 462 isolated server tests. Typechecks, lint and the client build check passed. Client shard 1 passed 890 tests, with one pre-existing skip. Shard 2 initially found an outdated waiting-drawer assertion and an async intake-test race. Both files passed all 92 tests after `47147211`. The restarted shard 2 was stopped because a second Vitest run started on the machine. Resume `npx vitest run --maxWorkers=1 --shard=2/4` through shard 4 after the other runner exits, then finish the server gate and merge.
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
