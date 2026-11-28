@@ -10,7 +10,7 @@ import * as paymentsApi from '../../../api/payments';
 import { recordReportEvent } from '../../../api/report-events';
 import { printPdf } from '../../../components/billing/reportHeaders';
 import { buildInvoicePdfBlob } from '../../../components/billing/invoicePdf';
-import { buildPaymentTicketBlob } from '../../../components/billing/ticketPdf';
+import { buildNoChargeTicketBlob, buildPaymentTicketBlob } from '../../../components/billing/ticketPdf';
 import { renderPage } from '../../render';
 import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -24,7 +24,11 @@ vi.mock('../../../api/report-events', () => ({ recordReportEvent: vi.fn().mockRe
 vi.mock('../../../components/billing/reportHeaders', () => ({
   printPdf: vi.fn(async (build: () => Promise<Blob>) => { await build(); }),
 }));
-vi.mock('../../../components/billing/ticketPdf', () => ({ buildPaymentTicketBlob: vi.fn() }));
+vi.mock('../../../components/billing/ticketPdf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../components/billing/ticketPdf')>()),
+  buildPaymentTicketBlob: vi.fn(),
+  buildNoChargeTicketBlob: vi.fn(),
+}));
 vi.mock('../../../components/billing/invoicePdf', () => ({ buildInvoicePdfBlob: vi.fn() }));
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), complete: vi.fn() }));
 
@@ -169,7 +173,7 @@ describe('<WaitingTable>', () => {
   it('prints the only paid check-in receipt in one click', async () => {
     const user = userEvent.setup();
     vi.mocked(paymentsApi.list).mockResolvedValue({
-      items: [{ id: 'pay-desk', invoice_status: 'paid', payment_number: 'PAY-1', amount: '100.00' } as paymentsApi.PaymentRow],
+      items: [{ id: 'pay-desk', invoice_id: 'inv-desk', invoice_status: 'paid', payment_number: 'PAY-1', amount: '100.00' } as paymentsApi.PaymentRow],
       total: 1, skip: 0, take: 100,
     });
     renderTable([waitingCard('w', 'checked_in', { checkin_invoice: { id: 'inv-desk', status: 'paid' } })]);
@@ -177,6 +181,53 @@ describe('<WaitingTable>', () => {
     await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-desk', copy: true })));
     expect(printPdf).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: 'Print receipts' })).toBeNull();
+  });
+
+  it('prints an available service receipt even when the check-in invoice lookup fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.list).mockResolvedValue({
+      items: [{ id: 'inv-services' } as invoicesApi.InvoiceSummary], total: 1, skip: 0, take: 100,
+    });
+    vi.mocked(invoicesApi.get).mockRejectedValue(new Error('Could not read check-in invoice'));
+    vi.mocked(paymentsApi.list).mockImplementation(async ({ invoice_id } = {}) => {
+      const items = invoice_id === 'inv-services'
+        ? [{ id: 'pay-service', invoice_id, invoice_status: 'paid' } as paymentsApi.PaymentRow]
+        : [];
+      return { items, total: items.length, skip: 0, take: 100 };
+    });
+    renderTable([waitingCard('f', 'in_progress', { checkin_invoice: { id: 'inv-desk', status: 'paid' } })]);
+
+    await user.click(screen.getByRole('button', { name: 'Print receipts' }));
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-service' })));
+    expect(buildNoChargeTicketBlob).not.toHaveBeenCalled();
+  });
+
+  it.each(['waiting list', 'invoice list'])('prints a no-charge follow-up ticket from the %s without a payment', async (entry) => {
+    const user = userEvent.setup();
+    const invoice = {
+      id: 'inv-free', appointment_id: 'f', invoice_number: 'INV-FREE', status: 'paid', total: '0.00', currency: 'SAR',
+      patient: { id: 'p-f', patient_number: 'P-f', name: 'Patient f', name_ar: null },
+      items: [{ line_kind: 'consultation', service_id: null, description: 'Follow-up consultation', unit_price: '0.00' }],
+    } as invoicesApi.Invoice;
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice);
+    vi.mocked(paymentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 1 });
+    renderTable([waitingCard('f', 'checked_in', {
+      ticket: 3, visit_category: null, checkin_invoice: { id: invoice.id, status: 'paid' },
+    })]);
+
+    if (entry === 'invoice list') {
+      await user.click(screen.getByRole('button', { name: 'Invoices' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Invoices' }));
+      await user.click(await dialog.findByRole('button', { name: 'Print ticket' }));
+    } else {
+      await user.click(screen.getByRole('button', { name: 'Print receipts' }));
+    }
+
+    await waitFor(() => expect(buildNoChargeTicketBlob).toHaveBeenCalledWith(expect.objectContaining({
+      invoice, visit: { ticketNumber: 3, room: 'Room 1' },
+    })));
+    expect(buildPaymentTicketBlob).not.toHaveBeenCalled();
+    expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'invoice', patient_id: 'p-f', subject_id: invoice.id, format: 'pdf' });
   });
 
   it('opens the check-in invoice and later service invoices for a follow-up visit and prints either document', async () => {

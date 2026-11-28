@@ -110,7 +110,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   const [reopenReason, setReopenReason] = useState('');
   // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
-  const [receiptPayments, setReceiptPayments] = useState<PaymentRow[] | null>(null);
+  const [receipts, setReceipts] = useState<{ payments: PaymentRow[]; noCharge?: invoicesApi.Invoice } | null>(null);
   const [invoiceListOpen, setInvoiceListOpen] = useState(false);
 
   const { appointment, encounter } = card;
@@ -355,14 +355,38 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
     }));
   };
 
+  const ticketVisit = { ticketNumber: appointment.ticket_number, room: card.room?.name };
+
+  const printNoChargeTicket = async (invoice: invoicesApi.Invoice) => {
+    const [{ printPdf }, { buildNoChargeTicketBlob }, { recordReportEvent }] = await Promise.all([
+      import('../billing/reportHeaders'), import('../billing/ticketPdf'), import('../../api/report-events'),
+    ]);
+    await printPdf(() => buildNoChargeTicketBlob({
+      invoice, visit: ticketVisit, organization: user?.organization,
+      rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
+    }));
+    await recordReportEvent({ kind: 'invoice', patient_id: invoice.patient.id, subject_id: invoice.id, format: 'pdf' }).catch(() => undefined);
+  };
+
   const openReceipts = () => act('receipt', async () => {
     const { paidReceiptPayments } = await import('./receiptPayments');
     const payments = await paidReceiptPayments(
       encounter?.id, checkInInvoice?.status === 'paid' ? checkInInvoice.id : undefined,
       canFully('payments', 'read') ? undefined : user?.id,
     );
-    if (payments.length === 1) await printReceipt(payments[0].id);
-    else setReceiptPayments(payments);
+    let noCharge: invoicesApi.Invoice | undefined;
+    if (checkInInvoice?.status === 'paid' && !payments.some((payment) => payment.invoice_id === checkInInvoice.id)) {
+      try {
+        const { isNoChargeFollowUpInvoice } = await import('../billing/ticketPdf');
+        const invoice = await invoicesApi.get(checkInInvoice.id);
+        if (isNoChargeFollowUpInvoice(invoice)) noCharge = invoice;
+      } catch (err) {
+        if (!payments.length) throw err;
+      }
+    }
+    if (!payments.length && noCharge) await printNoChargeTicket(noCharge);
+    else if (payments.length === 1 && !noCharge) await printReceipt(payments[0].id);
+    else setReceipts({ payments, noCharge });
   });
 
   const entry = (key: string, label: string, icon: LucideIcon, run: () => void, variant: TodayAction['variant'], primary: boolean): TodayAction => ({
@@ -402,6 +426,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
         }
       : null;
 
+  const noChargeReceipt = receipts?.noCharge;
   const dialogs: ReactNode = (
     <>
       {invoiceListOpen && (
@@ -410,15 +435,28 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
             encounterId={encounter?.id}
             checkInInvoiceId={checkInInvoice?.id}
             patientId={card.patient.id}
+            ticketVisit={ticketVisit}
             onClose={() => setInvoiceListOpen(false)}
           />
         </Suspense>
       )}
-      {receiptPayments && (
-        <Modal open onClose={() => setReceiptPayments(null)} title={t('waiting.actions.receipt')} size="sm">
-          {receiptPayments.length ? (
+      {receipts && (
+        <Modal open onClose={() => setReceipts(null)} title={t('waiting.actions.receipt')} size="sm">
+          {receipts.payments.length || noChargeReceipt ? (
             <div className="flex flex-col items-start gap-ds-2">
-              {receiptPayments.map((payment) => (
+              {noChargeReceipt && (
+                <Button
+                  variant="secondary"
+                  disabled={busy !== null}
+                  isLoading={busy === 'no_charge_ticket'}
+                  onClick={() => void act('no_charge_ticket', () => printNoChargeTicket(noChargeReceipt))}
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span dir="ltr">{noChargeReceipt.invoice_number}</span>
+                  {formatMoney(noChargeReceipt.total, noChargeReceipt.currency, i18n.language)}
+                </Button>
+              )}
+              {receipts.payments.map((payment) => (
                 <Button
                   key={payment.id}
                   variant="secondary"

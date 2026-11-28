@@ -3850,6 +3850,8 @@
     "ticket": {
       "title": "Payment receipt · إيصال دفع",
       "refund_title": "Refund receipt · إيصال استرداد",
+      "no_charge_title": "No-charge visit ticket · تذكرة زيارة مجانية",
+      "visit_date": "Visit date",
       "not_tax_invoice": "This is not a tax invoice · هذا ليس فاتورة ضريبية",
       "copy": "Copy · نسخة",
       "license": "Licence no.",

@@ -13,7 +13,7 @@ import { Alert, Badge, Button, Modal, Skeleton, useToast } from '../ui';
 import { buildInvoicePdfBlob } from './invoicePdf';
 import { printPdf } from './reportHeaders';
 import { INVOICE_STATUS_VARIANT, invoicePath } from './status';
-import { buildPaymentTicketBlob } from './ticketPdf';
+import { buildNoChargeTicketBlob, buildPaymentTicketBlob, isNoChargeFollowUpInvoice, type NoChargeTicketVisit } from './ticketPdf';
 
 type InvoiceRow = Pick<VisitBillingInvoice, 'id' | 'invoice_number' | 'status' | 'source'>;
 
@@ -21,10 +21,11 @@ interface VisitInvoicesDialogProps {
   encounterId?: string;
   checkInInvoiceId?: string;
   patientId: string;
+  ticketVisit: NoChargeTicketVisit;
   onClose: () => void;
 }
 
-export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, patientId, onClose }: VisitInvoicesDialogProps) {
+export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, patientId, ticketVisit, onClose }: VisitInvoicesDialogProps) {
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const { can, canFully } = usePermissions();
@@ -66,7 +67,7 @@ export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, pat
     };
   }, [encounterId, checkInInvoiceId, t]);
 
-  const print = async (invoiceId: string, kind: 'invoice' | 'ticket') => {
+  const print = async ({ id: invoiceId, source, status }: InvoiceRow, kind: 'invoice' | 'ticket') => {
     setBusy(`${invoiceId}:${kind}`);
     try {
       if (kind === 'invoice') {
@@ -80,6 +81,17 @@ export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, pat
       });
       const payment = page.items[0];
       if (!payment) {
+        if (source === 'check_in' && status === 'paid') {
+          const invoice = await get(invoiceId);
+          if (isNoChargeFollowUpInvoice(invoice)) {
+            await printPdf(() => buildNoChargeTicketBlob({
+              invoice, visit: ticketVisit, organization: user?.organization,
+              rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
+            }));
+            await recordReportEvent({ kind: 'invoice', patient_id: patientId, subject_id: invoiceId, format: 'pdf' }).catch(() => undefined);
+            return;
+          }
+        }
         toast.show({ variant: 'info', message: t('waiting.no_receipts') });
         return;
       }
@@ -114,11 +126,11 @@ export default function VisitInvoicesDialog({ encounterId, checkInInvoiceId, pat
               {invoice.invoice_number && invoice.status !== 'draft' && (
                 <div className="flex flex-wrap gap-ds-2">
                   {can('payments', 'read') && (
-                    <Button size="sm" variant="secondary" disabled={busy !== null} isLoading={busy === `${invoice.id}:ticket`} onClick={() => void print(invoice.id, 'ticket')}>
+                    <Button size="sm" variant="secondary" disabled={busy !== null} isLoading={busy === `${invoice.id}:ticket`} onClick={() => void print(invoice, 'ticket')}>
                       {t('payment.print_ticket')}
                     </Button>
                   )}
-                  <Button size="sm" variant="secondary" disabled={busy !== null} isLoading={busy === `${invoice.id}:invoice`} onClick={() => void print(invoice.id, 'invoice')}>
+                  <Button size="sm" variant="secondary" disabled={busy !== null} isLoading={busy === `${invoice.id}:invoice`} onClick={() => void print(invoice, 'invoice')}>
                     {t('invoice.actions.print')}
                   </Button>
                 </div>

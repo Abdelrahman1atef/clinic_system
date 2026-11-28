@@ -19,7 +19,7 @@ vi.mock('@react-pdf/renderer', () => {
   };
 });
 
-import { TICKET_WIDTH, TicketReport, isStacked, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
+import { TICKET_WIDTH, NoChargeTicketReport, TicketReport, isStacked, ticketBlocks, ticketHeight } from '../../reports/TicketReport';
 import type { PaymentTicket } from '../../api/payments';
 import { switchLanguage, t } from '../setup';
 
@@ -93,6 +93,26 @@ describe('TicketReport', () => {
   });
   afterEach(async () => {
     await switchLanguage('en');
+  });
+
+  it('prints the zero-fee visit and invoice on 80 mm paper without payment details', () => {
+    const ticket = plain();
+    const invoice = {
+      invoice_number: 'INV-FREE', invoice_date: '2026-11-05', currency: 'SAR', total: '0.00',
+      patient: ticket.patient, provider: ticket.doctor,
+    };
+    const doc = JSON.stringify(NoChargeTicketReport({
+      invoice, visit: { ticketNumber: 3, room: 'Room 2' }, organization: null, rtl: false, language: 'en', t,
+    }));
+    expect(doc).toContain('No-charge visit ticket');
+    expect(doc).toContain(NOT_TAX);
+    expect(doc).toContain(`"width":${TICKET_WIDTH}`);
+    expect(doc).toContain('INV-FREE');
+    expect(doc).toContain('P-00001');
+    expect(doc).toContain('Room 2');
+    expect(doc).toContain('0.00');
+    expect(doc).not.toContain('Payment method');
+    expect(doc).not.toContain('Received by');
   });
 
   it('is titled Payment receipt and says it is not a tax invoice - in Arabic and English - in an English render, with and without a QR', () => {
