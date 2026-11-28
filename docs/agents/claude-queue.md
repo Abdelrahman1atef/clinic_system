@@ -23,6 +23,7 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
+| — | Printable ticket for a zero-fee follow-up | **Waiting for owner approval** | Traced the payment-only ticket lookup | Amend MVP §8 and §12 for a no-charge visit ticket |
 
 ## Open tasks (details)
 
@@ -63,6 +64,44 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 - **Where it stopped:** Work is on `codex/visit-finding-payment-display`, which also contains the separate diagnosis and payment display edits.
 - **Next steps for Claude:** Complete the client gate and integrate the branch after verification.
 - **Verification:** The focused client run passed, including `Encounter.021.test.tsx` and `VisitServicesCard.test.tsx`. The full client gate remains open.
+
+### [ ] 2026-11-28 — Print a ticket for a zero-fee follow-up
+
+- **Asked by the owner (verbatim)**
+
+  > when i try now it to see or inspect the for follow up visit it work but it still don't create ticket to print ot show invice make the follow up same as the normal check it , it now show 3
+  > 7:03 م
+  > فهد عبدالله
+  > P-00007
+  > Mohamed Badaw
+  > متابعة
+  > جديد
+  > مدفوع
+  > متابعة 1/1
+  > ينتظر منذ 5 دقائق
+  >
+  > استدعاء المريض
+  > طباعة الإيصالات
+  > تسجيل القياسات الأولية
+  > لم يحضر
+  > الفواتير
+  > فتح ملف المريض
+  >
+  > الفواتير
+
+  > INV-2026-00020
+  > مدفوعة
+  > فاتورة الكشف
+  > طباعة التذكرة
+  > طباعة الفاتورة
+
+  > لا توجد إيصالات متاحة للطباعة لهذه الزيارة.
+
+- **Lane and blocker** Lane 3 H1. MVP §12 rule 46 defines the 80 mm ticket as a receipt for a payment. Printing a settled zero-fee check-in requires a new printable document.
+- **What was checked** The invoice is already visible. Both waiting-room print actions fetch real payment rows, so a settled zero-fee invoice produces the empty-receipts message. Read the specification and client entry points. Application code is at master 39ad8b3a.
+- **Next steps** After the owner's go, implement directly without Spec Kit. Amend §8, §12 and §20 for an invoice-backed 80 mm no-charge visit ticket. Make it available from both entry points under the approved scope, retain invoice printing, and test that no payment is recorded. Automated verification only.
+- **Commands pending** The workspace gate and focused ticket regressions await implementation.
+
 
 ### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
 - **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
