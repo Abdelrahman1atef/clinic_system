@@ -27,6 +27,13 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 
 ## Open tasks (details)
 
+### [ ] 2026-11-28 — Always show both dentitions in the visit chart
+
+- **Asked by the owner (verbatim):** “now not make it need to make action just show it direct always any time”
+- **Lane / status:** Lane 3 H1. The owner approved with `go`. Implemented on `076-visit-mixed-dentition` from `4bf843f5`.
+- **What was done:** Amended MVP §10 and showed both dentitions in the visit chart. Unrecorded positions are labelled, dimmed, and display-only. See the spec and validation in `specs/076-visit-mixed-dentition/`.
+- **Verification:** The owner requested merging while the final two client shards run. Focused tests, typecheck, lint, build check, and the first two full shards passed. The final shard results remain to be recorded.
+
 ### [ ] 2026-11-28 — Select existing tags in patient search
 
 - **Asked by the owner (verbatim excerpts):** “save this also” and “show all tags in system to select from to serch with it”. The supplied field is the `tags` filter in `client/src/pages/PatientsList.tsx`.

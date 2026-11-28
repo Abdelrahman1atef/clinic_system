@@ -18,7 +18,7 @@ import { ToothDocumentsCard } from '../documents/ToothDocumentsCard';
 import { ToothHistoryDrawer } from '../patients/ToothHistoryDrawer';
 import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { kindForCondition, type InitialTooth } from './work';
-import { LABEL_MODES, defaultChartType, toothLabelOf, type LabelMode } from './teeth';
+import { LABEL_MODES, defaultChartType, toothLabelOf, visitChartTeeth, type LabelMode } from './teeth';
 import { localToday } from '../../utils/date';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import {
@@ -120,6 +120,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   }, [canReadDocuments, patientId, chart, documentsVersion]);
 
   const markedTeeth = useMemo(() => new Map(Object.entries(toothCounts).map(([n, count]) => [Number(n), count] as const)), [toothCounts]);
+  const chartTeeth = useMemo(() => encounterId ? visitChartTeeth(teeth) : teeth, [encounterId, teeth]);
 
   const selectTooth = useCallback((tooth: dentalApi.Tooth, additive: boolean, extra?: ChartSelectExtra) => {
     setFilters(new Set());
@@ -536,7 +537,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       <div dir="ltr" ref={chartRef} className={cn('touch-pan-x touch-pan-y', touch.zoomed && 'overflow-auto')} data-testid="chart-touch" {...touch.handlers}>
         <div style={touch.zoomed ? { transform: `scale(${touch.scale})`, transformOrigin: touch.scale > 1 ? '0 0' : '50% 0' } : undefined}>
           <ToothChart
-            teeth={visibleTeeth(teeth, { hideWisdom, selectedIds, arch })}
+            teeth={visibleTeeth(chartTeeth, { hideWisdom, selectedIds, arch })}
             selectedToothIds={selectedIds}
             onSelect={selectTooth}
             onClear={clearSelection}

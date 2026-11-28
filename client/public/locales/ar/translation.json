@@ -1772,6 +1772,7 @@
     "tooth_aria": "السن {{label}}، الحالة: {{status}}",
     "select_hint": "اختر سنًا لعرض تفاصيله وتسجيل حالاته.",
     "patient_right": "يمين",
+    "tooth_unrecorded": "السن {{label}}، غير مسجّل",
     "patient_left": "يسار",
     "legend": {
       "title": "دليل المخطط",

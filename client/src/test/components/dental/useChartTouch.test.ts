@@ -8,6 +8,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 const toothElement = (n: number) => {
   const g = document.createElementNS(SVG, 'g');
   g.setAttribute('data-tooth-number', String(n));
+  g.setAttribute('role', 'button');
   const path = document.createElementNS(SVG, 'path');
   g.appendChild(path);
   document.body.appendChild(g);

@@ -309,6 +309,7 @@
       "summary": "The chart shows every tooth's existing conditions and work, and the plan not yet done.",
       "steps": [
         "On the open visit (or the patient's profile), open the Chart step or section.",
+        "In a visit, permanent and primary tooth positions appear automatically. Dimmed positions labelled unrecorded are for reference.",
         "Click a tooth, or several with Ctrl/Cmd, to select it.",
         "Choose a condition or a surface and save it — existing work, planned work and both can be shown separately.",
         "Switch label mode (Universal, FDI or Palmer) and the Advanced chart view from Chart settings if your team prefers them."

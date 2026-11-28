@@ -1752,6 +1752,7 @@
     "tooth_aria": "Tooth {{label}}, status: {{status}}",
     "select_hint": "Select a tooth to view its details and record conditions.",
     "patient_right": "Right",
+    "tooth_unrecorded": "Tooth {{label}}, unrecorded",
     "patient_left": "Left",
     "legend": {
       "title": "Chart legend",
