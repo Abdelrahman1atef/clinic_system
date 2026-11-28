@@ -54,6 +54,24 @@ describe('staff chat', () => {
     expect(vi.mocked(api.send).mock.calls[1]).toEqual(vi.mocked(api.send).mock.calls[0]);
   });
 
+  it('adds a line with Shift+Enter and sends the multiline message with Enter', async () => {
+    const user = userEvent.setup();
+    const body = 'First line\nSecond line';
+    vi.mocked(api.send).mockResolvedValue({ ...message, id: 'm2', sender_id: adminUser.id, body });
+    renderPage(<StaffChat />, { route: '/staff-chat?conversation=chat1', path: '/staff-chat' });
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    await user.type(field, 'First line{Shift>}{Enter}{/Shift}Second line');
+    expect(field).toHaveValue(body);
+    expect(api.send).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    expect(api.send).not.toHaveBeenCalled();
+
+    await user.keyboard('{Enter}');
+    expect(api.send).toHaveBeenCalledExactlyOnceWith('chat1', body, expect.any(String));
+    await waitFor(() => expect(field).toHaveValue(''));
+  });
+
   it('removes the conversation and the draft when access is revoked', async () => {
     const user = userEvent.setup();
     vi.mocked(api.send).mockRejectedValue(makeApiError(403, 'Forbidden'));

@@ -182,7 +182,12 @@ function ConversationPanel({ id, userId, peerName, draft, saveDraft, clearSentDr
       )}
       <form className="space-y-ds-2" onSubmit={(event) => void send(event)}>
         <Textarea name="staff-message" label={t('staffChat.message')} value={draft.body} dir="auto" rows={3} maxLength={2000} disabled={sending}
-          onChange={(event) => saveDraft(id, { body: event.target.value })} />
+          onChange={(event) => saveDraft(id, { body: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            if (!event.repeat) event.currentTarget.form?.requestSubmit();
+          }} />
         <Button type="submit" disabled={sending || !draft.body.trim()}>{t('staffChat.send')}</Button>
       </form>
     </Card>
