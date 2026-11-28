@@ -3,6 +3,13 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-28 — Use the invoice flow for free follow-ups
+- **Asked by the owner (verbatim):** "show when when there is 2 type of visit one new and on follow up in new it say the fee of visit and show invisi the normal flow of pay , i want same flow for follow up even if the follow up is free make same follow not just show the visit is free becouse it is follow up" Then approved with "go don't use spec kit any more".
+- **Lane** Lane 3 H1/H4. Implemented directly with the owner-approved MVP v1.73.1 amendment.
+- **What was done** Scheduled and walk-in free follow-ups use the normal invoice review with a zero balance. Issuing the invoice requires no payment. The billing lock prevents a duplicate consultation if the visit completes during check-in.
+- **Verification** Red-to-green regressions cover check-in and walk-in actions, the 422 response, the issue-only balance change, and the concurrent visit completion. All four client shards passed (3,918 tests and one existing skip), followed by 40 affected client tests after sync. The serial billing, appointment and visit-cycle gate passed 86 suites and 846 tests. Both workspace type checks and lint passed. The client bundle was 243.1 KB against 267 KB. The planner review approved the final fixes.
+- **Closing code commits** `d31f9b89` and `60e223dc`, merged in `5a142f3d`.
+
 ### [x] 2026-11-28 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
 - **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
 - **What was done:** Engineering phases 1–6 were merged, including the audit coverage follow-up in `860a0334`.

@@ -21,19 +21,8 @@ Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
-| — | Invoice flow for free follow-ups | **Waiting for owner approval** | Checked the specification and invoice service | Amend §12 and implement the zero-fee path after approval |
 
 ## Open tasks (details)
-
-### [ ] 2026-11-28 — Use the invoice flow for free follow-ups
-
-- **Asked by the owner (verbatim):** "show when when there is 2 type of visit one new and on follow up in new it say the fee of visit and show invisi the normal flow of pay , i want same flow for follow up even if the follow up is free make same follow not just show the visit is free becouse it is follow up"
-- **Lane / why blocked:** Lane 3 H1/H4. MVP §12 rule 28 explicitly refuses check-in invoices when the consultation fee is zero, and rule 27 specifies the no-charge outcome at completion. AGENTS.md §0 requires the owner's go before changing these rules.
-- **What was done:** Read MVP §12 rules 27–29 and located the zero-fee rejection in the invoice service. No application changes or tests.
-- **Where it stopped:** Based on master at 1af0bb00. No feature commit or failing command.
-- **Next steps for Claude:** After approval, amend the spec so a zero-fee follow-up can show the fee and use the normal check-in invoice entry point. Show a zero balance and finish without posting a payment. Specify settlement and later service billing, then cover the workflow with automated tests.
-- **Commands it could not run:** None. Implementation and regression tests await approval.
-
 
 ### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
 - **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
