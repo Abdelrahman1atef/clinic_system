@@ -104,13 +104,31 @@ describe('billing: free follow-ups in the window (052)', () => {
     expect(walkIn.body.message).toBe(msg('encounter.walk_in_payment_required'));
   });
 
-  it('the first review is still free: nothing to collect at check-in (422 invoice.no_consultation_fee)', async () => {
+  it('issues the first free review at check-in without a payment or a duplicate consultation', async () => {
     const patientId = await newPatient();
     await pastVisit(patientId, 6, 'new_consultation');
     const apt = await createAppointment(ctx, { status: 'scheduled', patientId, startTime: nextStart() });
     const res = await post(ctx.receptionist.token, `appointments/${apt.id}/invoice`);
-    expect(res.status).toBe(422);
-    expect(res.body.message).toBe(msg('invoice.no_consultation_fee'));
+    expect(res.status).toBe(201);
+    const id = res.body.data.invoice.id as string;
+    expect(res.body.data.invoice).toMatchObject({
+      status: 'draft', total: '0.00',
+      items: [{ line_kind: 'consultation', description: 'Follow-up consultation', unit_price: '0.00' }],
+    });
+    const issued = await post(ctx.receptionist.token, `invoices/${id}/issue`);
+    expect(issued.status).toBe(200);
+    expect(issued.body.data).toMatchObject({ status: 'paid', patient_balance: '0.00' });
+    expect(await prisma.payment.count({ where: { invoice_id: id } })).toBe(0);
+    const retry = await post(ctx.receptionist.token, `appointments/${apt.id}/invoice`);
+    expect(retry.status).toBe(200);
+    expect(retry.body.data).toMatchObject({ created: false, invoice: { id, status: 'paid' } });
+
+    const checkedIn = await post(ctx.receptionist.token, `appointments/${apt.id}/check-in`);
+    expect(checkedIn.status).toBe(200);
+    const visit = await startVisit(app, ctx.doctor.token, { appointment_id: apt.id, chief_complaint: 'Review' });
+    const done = await post(ctx.doctor.token, `encounters/${visit.id}/complete`);
+    expect(done.status).toBe(200);
+    expect(await prisma.invoice.count({ where: { encounter_id: visit.id } })).toBe(0);
   });
 
   it('records a free follow-up on a zero invoice without a payment (065)', async () => {

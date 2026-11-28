@@ -540,8 +540,8 @@ const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSetting
 /**
  * `POST /appointments/:id/invoice` (037, owner decision D4 — the consultation paid at reception before the doctor): the appointment's
  * live check-in invoice, or a new draft with one consultation line at the provider's fee for the visit category (the visit's fixed
- * category once it started, else the rule's answer for the day). Refused when the fee is 0, when the appointment is not today's or no
- * longer open, and when its visit already bills the consultation. Then an ordinary invoice (issue, pay, cancel, credit).
+ * category once it started, else the rule's answer for the day). A zero-fee follow-up issues as settled under rule 17.
+ * Other zero fees, appointments outside today's open statuses, and visits already billing the consultation are refused.
  */
 export const invoiceForAppointment = async (appointmentId: string, actor: Actor, meta: RequestMeta) => {
   const apt = await repo.findAppointment(appointmentId, actor.organization_id);
@@ -561,9 +561,9 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
   if (visit && (await repo.visitHasConsultation(visit.id))) throw conflict('invoice.visit_already_invoiced');
 
   const { category, fee } = await checkInFee(apt, settings, day, actor);
-  // 049 (MVP v1.47 §12 rule 28, §5 SR5 c): a fee never chosen is refused with the link to it; a chosen 0 has nothing to collect.
+  // 049 (MVP v1.47 §12 rule 28, §5 SR5 c): a fee never chosen is refused with the link to it.
   if (fee === null) throw setupRequired('consultation_fees', setupProviderOf(apt.provider_id, apt.provider));
-  if (fee <= 0) throw fieldError('appointment_id', 'invoice.no_consultation_fee');
+  if (fee < 0 || (fee === 0 && category !== 'follow_up')) throw fieldError('appointment_id', 'invoice.no_consultation_fee');
 
   const patient = await requireActivePatient(apt.patient_id, actor.organization_id);
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);

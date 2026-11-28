@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.73
+> **Document Version:** 1.73.1
+> (1.73.1 — 2026-11-28, owner approved: zero-fee follow-ups use the check-in invoice workflow, §§8, 12 and 20.)
 > (1.73 — 2026-11-27, feature 075, owner approved: compact clinical visit layout, grouped tooth findings, and service execution progress and collection columns, §§9–10, 12 and 20.)
 > (1.72 — 2026-11-26, feature 074, owner approved: visit history, visit invoices, clinic activity, and visit document and prescription refinements.)
 > (1.71 — 2026-11-25, feature 073, owner approved: waiting-room filters, recall and payment receipts, §8 rules 26–27 and 32.)
@@ -1948,8 +1949,11 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
       and Payments Create when the visit's consultation fee (§12 rule 14) is above 0, *Check in and pay* — the
       check-in, the check-in invoice and the payment dialog (review, issue, pay) in one flow; closing the dialog
       leaves the patient checked in with a draft check-in invoice that the card offers to *Take payment* for.
+      *v1.73.1*: a zero-fee follow-up offers *Check in and invoice* to the same holders. It opens the same review
+      with a zero balance and *Issue invoice* (§12 rule 28).
     - **Walk-in**: the walk-in check-in (next free slot of the chosen provider today, booked and checked in) shows
       the fee for the visit category and offers *Take the consultation fee now* (on by default for the same holders).
+      *v1.73.1*: a zero-fee follow-up offers *Prepare the invoice now*, also on by default.
       It is reachable from the patient page, from a *Walk-in* button in the waiting-room header of the clinic
       dashboard (patient search, then the dialog), and from registration (*Register and check in* beside *Register
       and book*).
@@ -3951,10 +3955,13 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     (rule 16) and one `consultation` line at the fee of rule 14 for the visit category of §9 rule 23 (the encounter's
     fixed category when one exists, else the rule's answer for the appointment's provider and day). It is refused with
     409 `invoice.appointment_not_billable` for an appointment of another day or in another status, with
-    422 `invoice.no_consultation_fee` when that fee is 0 (a free follow-up — nothing to collect; *v1.47*: with 409
-    `setup_required` when it is **not set**, §5 SR4), and with 409
+    422 `invoice.no_consultation_fee` when that fee is 0 for a category other than follow-up, with 409
+    `setup_required` when it is **not set** (§5 SR4), and with 409
     `invoice.visit_already_invoiced` when the appointment's encounter already has a live invoice holding a
-    consultation line. It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
+    consultation line. A follow-up with a configured zero fee offers the same invoice review at scheduled and walk-in check-in.
+    The draft shows a zero-valued consultation line. The desk issues it as settled without recording a payment (rule 17),
+    and the zero fee does not require payment before admission. Rule 29 prevents a second consultation line at completion.
+    It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
     and credited (rule 20) as any other; an Invoices Read holder sees it on the patient's *Billing* tab and the
     Invoices list. At check-in the patient pays their share (the copay for an insured patient; the insurer's share is
     collected as for any invoice) — in full or in part (rule 18). Cancelling or marking the appointment *No-show* leaves
@@ -5747,7 +5754,8 @@ migrations/
   Accountant — never the Receptionist or the Doctor); *Visits to invoice* needs Invoices Read (doctors (b) their own
   encounters); the Today board's billing state is filled only for Invoices Read holders.
 - *v1.33* (feature 037, §12 rules 28–31): the check-in invoice (`POST /appointments/:id/invoice`) needs Invoices
-  Create; *Check in and pay* needs Invoices Create and Payments Create as well as Appointments Update. **(d) Invoices
+  Create; *Check in and pay* and *Check in and invoice* need Invoices Create and Payments Create as well as
+  Appointments Update. **(d) Invoices
   Discount** (setting a discount on a draft, rule 30) is off for the Receptionist by default and switchable per role in
   *Roles* (a custom role, or the system role's grant). Doctors (b) read the summary of their own encounters', treatment
   plans' and appointments' invoices (list, detail, outstanding) and see the payment chip of their Today cards.
@@ -5916,7 +5924,7 @@ migrations/
 |---|-----------|---------------|
 | 1 | Doctor's fee not set, clinic collects first, patient arrives | Check-in and walk-in check-in refused with the link (`setup_required`); nothing written, no walk-in appointment made |
 | 2 | Same, clinic does not collect first | Check-in allowed; at completion no consultation line and no `free_follow_up` (*Not invoiced*); the issue waits for the fee, then *Refresh* adds the line |
-| 3 | A fee of 0 chosen | Free: no line, `free_follow_up` for a follow-up, check-in invoice refused as `invoice.no_consultation_fee` |
+| 3 | A fee of 0 chosen | A follow-up check-in invoice has one zero line and settles on issue without a payment. For other categories a zero-fee check-in invoice is refused as `invoice.no_consultation_fee`. |
 | 4 | A doctor's own fee cleared while the clinic default is not set | The doctor is *not set* again; card and bar return |
 | 5 | New doctor (ticked or invited) without own fees | Listed under consultation fees until covered by own or default fees |
 | 6 | First invoice before the billing settings were saved | Refused with the link; one *Save* confirms (the currency then locks at the first issue, §12 rule 34) |

@@ -174,7 +174,9 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   // 037 (MVP v1.33 §8 rule 21, §12 rule 28; owner decision D4): the consultation paid at reception.
   const checkInInvoice = card.checkin_invoice ?? null;
   const mayCollect = writable && isToday && can('invoices', 'create') && can('payments', 'create');
-  const showCheckInPay = showCheckIn && mayCollect && !checkInInvoice && Number(card.consultation_fee ?? 0) > 0;
+  const fee = card.consultation_fee;
+  const freeFollowUp = card.visit_category === 'follow_up' && fee != null && Number(fee) === 0;
+  const showCheckInPay = showCheckIn && mayCollect && !checkInInvoice && (Number(fee ?? 0) > 0 || freeFollowUp);
   const sameAsVisitInvoice = !!checkInInvoice && showOpenInvoice && card.invoice?.id === checkInInvoice.id;
   const checkInChip = canReadInvoices && checkInInvoice && !sameAsVisitInvoice ? checkInChipOf(checkInInvoice.status, t) : null;
   // 039 (MVP v1.35 §8 rule 22): a patient paying at the desk — *Take payment* and *Let in without payment*.
@@ -192,6 +194,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
       ? can('invoices', 'create')
       : ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status) && Number(checkInInvoice.patient_balance ?? 0) > 0);
   const openInvoiceId = !waitingRoom && showOpenInvoice ? card.invoice?.id : undefined;
+  const checkInDraftNothingDue = checkInInvoice?.status === 'draft' && Number(checkInInvoice.patient_balance) === 0;
   const showVisitInvoices = waitingRoom && mayReadRowInvoice && !!(encounter || checkInInvoice);
   const showReceipt = waitingRoom && mayReadRowInvoice && can('payments', 'read') && !!(encounter || checkInInvoice?.status === 'paid');
   // 053 phase 1b (MVP v1.51 §28 RX16–RX17, SC-006): the visit's issued prescriptions — *Prescription ready* with *Print* (each, in
@@ -373,10 +376,10 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
     ...(showCloseVisit ? [entry('close_visit', t('today.actions.close_visit'), CheckCircle2, () => setConfirmClose(true), 'secondary', true)] : []),
     ...(showReopenVisit ? [entry('reopen_visit', t('encounter.actions.reopen'), RotateCcw, () => setConfirmReopen(true), 'secondary', false)] : []),
     ...(showReceipt ? [entry('receipt', t('waiting.actions.receipt'), Printer, () => void openReceipts(), 'secondary', true)] : []),
-    ...(showCheckInPay ? [entry('check_in_pay', t('today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
+    ...(showCheckInPay ? [entry('check_in_pay', t(freeFollowUp ? 'today.actions.check_in_and_invoice' : 'today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
     ...(showCheckIn ? [entry('check_in', t('appointments.actions.check_in'), LogIn, () => void checkIn(), showCheckInPay ? 'secondary' : 'primary', true)] : []),
     ...(showSetFee ? [entry('set_fee', t('setup.set_fee'), Banknote, () => navigate(`/admin/billing?provider=${card.provider.id}`), 'secondary', true)] : []),
-    ...(showCheckInTakePay && checkInInvoice ? [entry('checkin_take_pay', t('payment.take'), Banknote, () => setPayingId(checkInInvoice.id), 'primary', true)] : []),
+    ...(showCheckInTakePay && checkInInvoice ? [entry('checkin_take_pay', t(checkInDraftNothingDue ? 'payment.issue_invoice' : 'payment.take'), Banknote, () => setPayingId(checkInInvoice.id), 'primary', true)] : []),
     ...(showDeskPay ? [entry('desk_pay', t('payment.take'), Banknote, () => void takeDeskPayment(), 'primary', true)] : []),
     ...(showLetIn ? [entry('let_in', t('appointments.admit_unpaid.action'), DoorOpen, () => setAdmitting(true), 'secondary', false)] : []),
     ...(showIntake ? [entry('intake', card.has_intake ? t('intake.edit') : t('intake.record'), Activity, () => void recordIntake(), 'secondary', false)] : []),

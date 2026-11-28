@@ -387,6 +387,7 @@
       "patient": "Patient",
       "fee": "Consultation fee: {{amount}}",
       "collect": "Take the consultation fee now",
+      "prepare_invoice": "Prepare the invoice now",
       "nothing_to_collect": "Nothing to collect for this visit.",
       "collect_required": "The consultation is paid before the waiting room (Billing settings)."
     }
@@ -3628,6 +3629,7 @@
       "open_patient": "Open patient",
       "open_invoice": "Open invoice",
       "create_invoice": "Create invoice",
+      "check_in_and_invoice": "Check in and invoice",
       "check_in_and_pay": "Check in and pay",
       "close_visit": "Close visit",
       "print_prescription": "Print prescription",
@@ -4958,6 +4960,7 @@
     "take": "Take payment",
     "take_named": "Take payment on invoice {{number}}",
     "take_title": "Issue the invoice and take payment",
+    "issue_invoice": "Issue invoice",
     "issue_and_save": "Issue and save payment",
     "issued_nothing_due": "Invoice {{number}} issued — nothing is due.",
     "review": "Invoice to issue",
