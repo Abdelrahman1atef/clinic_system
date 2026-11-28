@@ -72,7 +72,8 @@ export function EncounterFindingsCard({
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
   const [searchActive, setSearchActive] = useState(false);
-  const [filter, setFilter] = useState<KindFilter>('all');
+  const [selectedFilter, setFilter] = useState<KindFilter>('all');
+  const filter = writable.length === 1 ? writable[0] : selectedFilter;
   const [dialog, setDialog] = useState<{ open: boolean; finding: encountersApi.Diagnosis | null; kind: encountersApi.FindingKind; name: string }>({
     open: false, finding: null, kind: 'diagnosis', name: '',
   });
@@ -242,8 +243,8 @@ export function EncounterFindingsCard({
     setDialog({ open: true, finding: null, kind, name });
   };
 
-  const kindOptions = [
-    { value: 'all', label: t('encounter.findings.kind.all') },
+  const kindOptions: { value: KindFilter; label: string }[] = [
+    ...(writable.length > 1 ? [{ value: 'all' as const, label: t('encounter.findings.kind.all') }] : []),
     ...writable.map((k) => ({ value: k, label: t(`encounter.findings.kind.${k}`) })),
   ];
 
@@ -290,12 +291,12 @@ export function EncounterFindingsCard({
               if (!event.currentTarget.contains(event.relatedTarget)) setSearchActive(false);
             }}
           >
-            <SegmentedControl
+            <SegmentedControl<KindFilter>
               name={`finding-kind-${suggestedId}`}
               wrap
               aria-label={title ?? t('encounter.findings.title')}
               value={filter}
-              onChange={(value) => value && setFilter(value as KindFilter)}
+              onChange={(value) => value && setFilter(value)}
               options={kindOptions}
             />
             <Combobox<catalogApi.CatalogItem>
