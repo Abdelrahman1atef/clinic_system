@@ -486,28 +486,35 @@ export function ProcedureDialog({
       title={procedure ? t('common.edit') : t('encounter.add_procedure')}
       size="lg"
       footer={
-        picking ? undefined : savedWithWarnings ? (
-          <>
-            <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
-          </>
-        ) : confirmingCancel ? (
-          <>
-            <Button variant="secondary" onClick={() => setConfirmingCancel(false)}>{t('encounter.procedure.keep')}</Button>
-            <Button variant="danger" isLoading={saving} onClick={cancelProcedure}>{t('encounter.procedure.cancel_action')}</Button>
-          </>
-        ) : (
-          <>
-            {canCancel && (
-              <Button variant="danger" className="me-auto" onClick={() => setConfirmingCancel(true)}>
-                {t('encounter.procedure.cancel_action')}
-              </Button>
-            )}
-            <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-            {!procedure && (
-              <Button variant="secondary" disabled={saving} onClick={() => void save(true)}>{t('common.save_and_add_another')}</Button>
-            )}
-            <Button type="submit" form="procedure-form" isLoading={saving}>{t('common.save')}</Button>
-          </>
+        picking ? undefined : (
+          <div className="w-full min-w-0 space-y-ds-2">
+            {form.banner && <Alert variant="error">{form.banner}</Alert>}
+            <div className="flex flex-wrap justify-end gap-ds-2">
+              {savedWithWarnings ? (
+                <>
+                  <Button onClick={finishWarnedSave}>{t('common.close')}</Button>
+                </>
+              ) : confirmingCancel ? (
+                <>
+                  <Button variant="secondary" onClick={() => setConfirmingCancel(false)}>{t('encounter.procedure.keep')}</Button>
+                  <Button variant="danger" isLoading={saving} onClick={cancelProcedure}>{t('encounter.procedure.cancel_action')}</Button>
+                </>
+              ) : (
+                <>
+                  {canCancel && (
+                    <Button variant="danger" className="me-auto" onClick={() => setConfirmingCancel(true)}>
+                      {t('encounter.procedure.cancel_action')}
+                    </Button>
+                  )}
+                  <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
+                  {!procedure && (
+                    <Button variant="secondary" disabled={saving} onClick={() => void save(true)}>{t('common.save_and_add_another')}</Button>
+                  )}
+                  <Button type="submit" form="procedure-form" isLoading={saving}>{t('common.save')}</Button>
+                </>
+              )}
+            </div>
+          </div>
         )
       }
     >
@@ -544,7 +551,6 @@ export function ProcedureDialog({
             <Alert variant="warning">{warnedKeys.map((key) => t(key.startsWith('billing.') ? warningKey(key) : key)).join(' ')}</Alert>
           </div>
         )}
-        {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {savedSome.length > 0 && <Alert variant="info">{t('encounter.procedure.saved_some', { teeth: savedSome.map(labelOf).join(', ') })}</Alert>}
         {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
         {canLinkPlan && (
