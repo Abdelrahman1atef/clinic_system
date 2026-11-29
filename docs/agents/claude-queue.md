@@ -27,6 +27,14 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 
 ## Open tasks (details)
 
+### [ ] 2026-11-29 — Manage selectable clinical content from one clinic settings page
+
+- **Requested outcome:** Give authorized staff one place to add and edit the options clinicians and other roles select in their workflows. Include Chief complaint, Signs and symptoms, Diagnosis, Chronic conditions, Allergies, and comparable pickers such as services and sensitivity. Link the management page from Clinic Settings → Clinical content, alongside Text suggestions, Drugs, Prescription sets and Document wording.
+- **Permissions:** Show and enforce add and edit actions according to the applicable permissions. Staff continue to select options in clinical workflows under their existing access.
+- **Lane / status:** Lane 3 H1. Queued for planning and owner approval. Implementation has not started.
+- **Planning:** Inventory the existing catalogs, suggestion sources and service settings. Confirm what the sensitivity picker refers to, which additional pickers belong on the page, and the permission for each editing action. Preserve clinical codes, existing patient and visit records, and the controls governing service and billing data. Review MVP §§7, 9, 12 and 20 before implementation.
+- **Verification:** Use automated tests to check that edits show in their respective pickers, access rules are enforced, and previously recorded values remain readable. Cover English and Arabic.
+
 ### [ ] 2026-11-28 — Always show both dentitions in the visit chart
 
 - **Asked by the owner (verbatim):** “now not make it need to make action just show it direct always any time”
