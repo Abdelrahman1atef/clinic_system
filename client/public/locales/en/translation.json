@@ -121,6 +121,8 @@
     "room": "Room",
     "specialty": "Specialty",
     "stats": {
+      "more_figures": "More figures",
+      "fewer_figures": "Fewer figures",
       "title_own": "My patients today",
       "title_branch": "The branch today",
       "booked": "Booked",
@@ -1131,6 +1133,12 @@
     "first_password_hint": "You signed in with a first-time password. Choose your own to continue — the first-time password then stops working."
   },
   "branch_settings": {
+    "team": "Team",
+    "team_load_failed": "The branch team could not be loaded.",
+    "team_empty": "No employees are assigned to this branch.",
+    "additional_branch": "Additional branch",
+    "manage_assignment": "Manage assignment",
+    "choose_employee": "Choose employee",
     "title": "Branch settings",
     "branches": "Branches",
     "add_branch": "Add branch",

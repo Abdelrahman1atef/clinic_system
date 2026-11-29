@@ -1,3 +1,4 @@
+import { BranchTeam } from '../components/users/BranchTeam';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Building2, CalendarOff, Clock, Copy, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -153,7 +154,7 @@ export default function AdminBranchSettings() {
   const selectedName = selected ? branchesApi.branchName(selected, i18n.language) : '';
 
   useEffect(() => {
-    if (selected && (hash === '#hours' || hash === '#rooms')) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
+    if (selected && ['#team', '#rooms', '#hours', '#holidays'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
   }, [selected, hash]);
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
@@ -484,6 +485,13 @@ export default function AdminBranchSettings() {
 
           {selected && (
             <>
+              <nav aria-label={selectedName} className="flex flex-wrap gap-ds-3 text-sm">
+                {can('users', 'read') && <a className="underline" href="#team">{t('branch_settings.team')}</a>}
+                <a className="underline" href="#rooms">{t('rooms.title')}</a>
+                <a className="underline" href="#hours">{t('hours.title')}</a>
+                <a className="underline" href="#holidays">{t('holidays.title')}</a>
+              </nav>
+              {can('users', 'read') && <BranchTeam key={selected.id} branchId={selected.id} branchName={selectedName} />}
               <div id="rooms">
                 <TableCard
                   title={t('branch_settings.section_for', { section: t('rooms.title'), branch: selectedName })}
@@ -619,61 +627,63 @@ export default function AdminBranchSettings() {
                 <CallModeCard branch={selected} canWrite={canWrite} onSaved={(saved) => setBranches((list) => list.map((b) => (b.id === saved.id ? saved : b)))} />
               )}
 
-              <TableCard
-                title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
-                actions={
-                  canWrite && (
-                    <div className="flex flex-wrap items-center gap-ds-3">
-                      {otherBranches.length > 0 && (
-                        <Button variant="secondary" size="sm" onClick={openCopyHolidays}>
-                          <Copy className="h-4 w-4" aria-hidden="true" />
-                          {t('branch_settings.copy_holidays')}
+              <div id="holidays">
+                <TableCard
+                  title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
+                  actions={
+                    canWrite && (
+                      <div className="flex flex-wrap items-center gap-ds-3">
+                        {otherBranches.length > 0 && (
+                          <Button variant="secondary" size="sm" onClick={openCopyHolidays}>
+                            <Copy className="h-4 w-4" aria-hidden="true" />
+                            {t('branch_settings.copy_holidays')}
+                          </Button>
+                        )}
+                        <Button size="sm" onClick={() => { form.reset(); setClashDates(null); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
+                          <CalendarOff className="h-4 w-4" aria-hidden="true" />
+                          {t('holidays.add_holiday')}
                         </Button>
+                      </div>
+                    )
+                  }
+                >
+                  <Table>
+                    <TableHead>
+                      <TableRow>
+                        <TableHeaderCell>{t('holidays.date')}</TableHeaderCell>
+                        <TableHeaderCell>{t('holidays.name')}</TableHeaderCell>
+                        <TableHeaderCell>{t('holidays.recurring')}</TableHeaderCell>
+                        <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {holidays.length === 0 ? (
+                        <TableEmpty message={t('holidays.empty')} colSpan={4} icon={<CalendarOff />} />
+                      ) : (
+                        sortHolidays(holidays, today).map(({ h, next }) => (
+                          <TableRow key={h.id}>
+                            <TableCell className="tabular-nums" dir="ltr">{formatDate(next)}</TableCell>
+                            <TableCell className="font-medium">
+                              {h.name}
+                              {next < today && <Badge variant="neutral" className="ms-ds-2">{t('holidays.past')}</Badge>}
+                            </TableCell>
+                            <TableCell>{h.is_recurring ? t('common.yes') : t('common.no')}</TableCell>
+                            <TableCell align="end">
+                              {canWrite && (
+                                <TableActions>
+                                  <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
+                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                  </Button>
+                                </TableActions>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))
                       )}
-                      <Button size="sm" onClick={() => { form.reset(); setClashDates(null); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
-                        <CalendarOff className="h-4 w-4" aria-hidden="true" />
-                        {t('holidays.add_holiday')}
-                      </Button>
-                    </div>
-                  )
-                }
-              >
-                <Table>
-                  <TableHead>
-                    <TableRow>
-                      <TableHeaderCell>{t('holidays.date')}</TableHeaderCell>
-                      <TableHeaderCell>{t('holidays.name')}</TableHeaderCell>
-                      <TableHeaderCell>{t('holidays.recurring')}</TableHeaderCell>
-                      <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {holidays.length === 0 ? (
-                      <TableEmpty message={t('holidays.empty')} colSpan={4} icon={<CalendarOff />} />
-                    ) : (
-                      sortHolidays(holidays, today).map(({ h, next }) => (
-                        <TableRow key={h.id}>
-                          <TableCell className="tabular-nums" dir="ltr">{formatDate(next)}</TableCell>
-                          <TableCell className="font-medium">
-                            {h.name}
-                            {next < today && <Badge variant="neutral" className="ms-ds-2">{t('holidays.past')}</Badge>}
-                          </TableCell>
-                          <TableCell>{h.is_recurring ? t('common.yes') : t('common.no')}</TableCell>
-                          <TableCell align="end">
-                            {canWrite && (
-                              <TableActions>
-                                <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                </Button>
-                              </TableActions>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </TableCard>
+                    </TableBody>
+                  </Table>
+                </TableCard>
+              </div>
             </>
           )}
         </div>

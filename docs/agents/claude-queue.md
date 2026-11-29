@@ -35,15 +35,6 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 - **Planning:** Inventory the existing catalogs, suggestion sources and service settings. Confirm what the sensitivity picker refers to, which additional pickers belong on the page, and the permission for each editing action. Preserve clinical codes, existing patient and visit records, and the controls governing service and billing data. Review MVP §§7, 9, 12 and 20 before implementation.
 - **Verification:** Use automated tests to check that edits show in their respective pickers, access rules are enforced, and previously recorded values remain readable. Cover English and Arabic.
 
-### [ ] 2026-11-29 — Role-aware dashboard layout and branch/team management redesign
-
-- **Asked by the owner (verbatim):** “new ui change in dashboard for user role resepction to same space and make the importatnt info direct visable , kepe the billing in top move the grerting and search to bottom like doc and other role and also `<div class=\"mb-ds-4\"><section class=\"rounded-md border border-border bg-surface shadow-xs p-ds-5 min-w-0\" aria-label=\"الفرع اليوم\">…</section></div>`, this task, this is onther one i want better mangment ui for branches setting and the empyee of each branch, it now very very miss and not clear record this tasks and i will make plan for him and start it later in claude queue”
-- **Lane / status:** Lane 3 H1. This is a user-visible dashboard and branch/team management redesign. Owner asked to record it for later planning; implementation has not started.
-- **What was inspected:** `client/src/components/dashboard/ClinicDashboard.tsx`, `client/src/pages/Dashboard.tsx`, and `client/src/pages/AdminBranchSettings.tsx`. Dashboard currently puts the greeting/search and `MyCard` above daily stats; the branch settings page is the branch/rooms/hours/holiday administration surface.
-- **Requested outcome:** For reception users, fit the important dashboard information into the same compact space used by the other relevant roles; keep billing at the top; move the greeting and patient search to the bottom, following the doctor/other-role layout. Rework the *Branch today* stats card (the supplied Arabic-labelled block) so its key information is directly visible. Separately redesign branch settings and employee assignment/visibility per branch so the records and relationships are clear.
-- **Next steps for Claude:** Plan the full scope before editing. Inspect reception and doctor dashboard variants, permission scopes and branch staff APIs/data. Decide and document the role-specific information hierarchy and branch-to-employee management flow, including responsive layouts and Arabic/English strings. Update the product spec first if the redesign changes defined behavior (Lane 3 H1); then implement with focused automated coverage. Do not merge until the relevant client gate is green.
-- **Verification:** Not started; no code or specification changes made.
-
 ### [ ] 2026-11-28 — Always show both dentitions in the visit chart
 
 - **Asked by the owner (verbatim):** “now not make it need to make action just show it direct always any time”

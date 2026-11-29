@@ -120,47 +120,63 @@ export const ClinicDashboard = () => {
   const searchable = can('patients', 'read');
   const waiting = <WaitingList board={board} date={waitingDate} onDateChange={(value) => setDay(value === date ? undefined : value)} onOpen={(card) => setPreview({ patientId: card.patient.id, card })} />;
 
+  const reception = roles.includes('receptionist') && !isProvider;
+  const newPatient = (
+    can('patients', 'create') && (
+      <Button onClick={() => navigate('/patients/new')}>
+        <UserPlus className="h-4 w-4" aria-hidden="true" />
+        {t('dashboard.new_patient')}
+      </Button>
+    )
+  );
+  const greeting = (
+    <PageHeader
+      className="mb-ds-4"
+      title={t('dashboard.greeting', { name })}
+      icon={<LayoutDashboard />}
+      subtitle={subtitle}
+      actions={reception ? undefined : newPatient}
+    />
+  );
+  const clinicSetup = roles.includes('owner')
+    ? <ClinicSettings key={settingsRequested ? location.key : 'dashboard'} initiallyOpen={settingsRequested} />
+    : <OnboardingChecklist />;
+  const staffAndSearch = (
+    <div className={cn('mb-ds-4 grid grid-cols-1 gap-ds-4', searchable && 'md:grid-cols-2')}>
+      <MyCard />
+      {searchable && (
+        <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
+      )}
+    </div>
+  );
+
   return (
     <div data-testid="clinic-dashboard">
-      <PageHeader
-        className="mb-ds-4"
-        title={t('dashboard.greeting', { name })}
-        icon={<LayoutDashboard />}
-        subtitle={subtitle}
-        actions={
-          // 014 P1 (S002-3): register a walk-in straight from the dashboard.
-          can('patients', 'create') && (
-            <Button onClick={() => navigate('/patients/new')}>
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              {t('dashboard.new_patient')}
-            </Button>
-          )
-        }
-      />
-
+      {!reception && greeting}
       {/* 031 (MVP v1.26 §26 G22): a self-service clinic's first steps, until the Owner or Admin hides them. */}
       {/* Owner's request 2026-11-23: space between the doctor's waiting list and the cards below it. */}
       {isProvider && <div className="mb-ds-5">{waiting}</div>}
-      {roles.includes('owner') ? <ClinicSettings key={settingsRequested ? location.key : 'dashboard'} initiallyOpen={settingsRequested} /> : <OnboardingChecklist />}
+      {reception && <BillsToCollect />}
+      {!reception && clinicSetup}
       {/* 060 (MVP v1.60 §12 rule 40): the desk's bills to collect, above the waiting room. */}
-      <BillsToCollect />
+      {!reception && <BillsToCollect />}
 
-      {/* Live walk 2026-10-21 (owner's request): the two short cards share a row and the day's figures take the full
-          width below them — side by side, the figures made a tall column beside a large empty space.
-          Reception notes N10/N17 (2026-10-21/22): tighter gaps, compact cards and folded figures on a short screen, so the
-          waiting room shows without scrolling on a 1366×768 laptop. */}
-      <div className={cn('mb-ds-4 grid grid-cols-1 gap-ds-4', searchable && 'md:grid-cols-2')}>
-        <MyCard />
-        {searchable && (
-          <PatientSearchBox onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} />
-        )}
-      </div>
+      {reception && newPatient && <div className="mb-ds-3">{newPatient}</div>}
+      {!reception && staffAndSearch}
       <div className="mb-ds-4">
         {/* 025 (MVP v1.20 §15 rule 2, D5): Reports Read holders see one card with every figure of the day. */}
-        {can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} />}
+        {!reception && can('reports', 'read') ? <TodayAtAGlance date={date} reloadKey={statsKey} /> : <TodayStats date={date} reloadKey={statsKey} compact={reception} />}
       </div>
 
       {!isProvider && waiting}
+      {reception && (
+        <div className="mt-ds-5">
+          {greeting}
+          {staffAndSearch}
+          {clinicSetup}
+          {can('reports', 'read') && <TodayAtAGlance date={date} reloadKey={statsKey} />}
+        </div>
+      )}
 
       {preview && <PreVisitPanel open patientId={preview.patientId} card={preview.card} date={board.data?.date ?? waitingDate} onClose={() => setPreview(null)} />}
     </div>

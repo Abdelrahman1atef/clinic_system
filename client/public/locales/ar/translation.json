@@ -121,6 +121,8 @@
     "room": "الغرفة",
     "specialty": "التخصص",
     "stats": {
+      "more_figures": "عرض المزيد من الإحصاءات",
+      "fewer_figures": "عرض إحصاءات أقل",
       "title_own": "مرضاي اليوم",
       "title_branch": "الفرع اليوم",
       "booked": "محجوز",
@@ -1151,6 +1153,12 @@
     "first_password_hint": "سجّلت الدخول بكلمة مرور مؤقتة. اختر كلمة مرور خاصة بك للمتابعة — بعدها تتوقف كلمة المرور المؤقتة عن العمل."
   },
   "branch_settings": {
+    "team": "الفريق",
+    "team_load_failed": "تعذر تحميل فريق الفرع.",
+    "team_empty": "لا يوجد موظفون معينون لهذا الفرع.",
+    "additional_branch": "فرع إضافي",
+    "manage_assignment": "إدارة التعيين",
+    "choose_employee": "اختر موظفًا",
     "title": "إعدادات الفرع",
     "branches": "الفروع",
     "add_branch": "إضافة فرع",

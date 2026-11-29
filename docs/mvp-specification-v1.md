@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.77
+> **Document Version:** 1.78
+> (1.78 — 2026-11-29, owner approved: front-desk dashboard layout and branch team management, §§5, 6 and 15.)
 > (1.77 — 2026-11-28, owner approved: visits show both dentitions automatically, §10 rule 7.)
 > (1.76 — 2026-11-28, owner approved: select existing patient tags in search, switch between table and cards in the waiting-room drawer, and debounce visit note saves, §§7–9.)
 > (1.75 — 2026-11-28, owner approved: the assigned provider can identify collectors on their visit and check-in invoices, §§12 and 20, and the default Doctor role includes Patients Update, §20.)
@@ -801,6 +802,8 @@ erDiagram
 
 ## 5. Module 1 — Organization & Branch
 
+Branch Settings groups the selected branch’s team, rooms, working hours and holidays. The team roster identifies default and additional branch assignments.
+
 ### Entities
 
 #### Organization
@@ -1041,6 +1044,8 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 ---
 
 ## 6. Module 2 — Users, Roles & Permissions
+
+Branch Settings uses Users Read to display the team roster and Users Write to open the existing staff details editor for assignment changes. The default branch remains one of the member’s assigned branches.
 
 ### Entities
 
@@ -4934,6 +4939,8 @@ POST   /api/v1/campaigns/:id/cancel                     # rule 18 (Segmentation 
 ---
 
 ## 15. Module 11 — Reporting Dashboard
+
+The reception dashboard starts with Bills to collect where permitted, a compact Branch today summary and the waiting room. Awaiting payment, Waiting and In chair are visible immediately. Other daily counts can be expanded. The greeting and patient search follow the waiting room. The waiting room remains the first workflow section for providers.
 
 ### Daily Dashboard (Home Screen)
 
