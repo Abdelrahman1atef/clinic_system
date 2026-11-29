@@ -11,6 +11,7 @@ export interface VisitFileBoxProps {
   visit?: {
     type: AppointmentType;
     category: VisitCategory | null;
+    checkedIn: boolean;
     followUpsSince: number;
     /** The follow-up date the doctor set on the last visit (`undefined` while it loads). */
     lastFollowUpDate?: string | null;
@@ -54,7 +55,16 @@ export function VisitFileBox({ visit, coverage, onInsuranceDetails }: VisitFileB
             <DetailRow label={t('previsit.visit_type')} value={t(`appointments.types.${visit.type}`)} />
             <DetailRow
               label={t('previsit.visit_category')}
-              value={visit.category ? <VisitCategoryBadge category={visit.category} /> : none}
+              value={visit.category ? (
+                <>
+                  <VisitCategoryBadge category={visit.category} />
+                  {(!visit.checkedIn || visit.category === 'pending_classification') && (
+                    <div className="mt-1 text-sm text-text-secondary">
+                      {t(visit.checkedIn ? 'previsit.classification_required' : 'previsit.category_preview')}
+                    </div>
+                  )}
+                </>
+              ) : none}
             />
           </>
         )}

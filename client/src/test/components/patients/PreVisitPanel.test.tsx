@@ -111,6 +111,15 @@ describe('<PreVisitPanel>', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it.each([
+    { appointment: { ...CARD.appointment, status: 'scheduled' as const, check_in_time: null }, hint: 'Expected category. The app checks it again at check-in.' },
+    { appointment: CARD.appointment, hint: 'The doctor must classify this visit before completing it.' },
+  ])('explains pending classification for a $appointment.status appointment', async ({ appointment, hint }) => {
+    renderPanel({ card: { ...CARD, appointment, visit_category: 'pending_classification' } });
+    const file = await waitFor(() => region('Visit and file'));
+    expect(valueOf(file, 'Visit category')).toHaveTextContent(hint);
+  });
+
   it('shows the patient card, the visit-and-file box and the doctor card, and creates no visit until Open visit', async () => {
     renderPanel();
     expect(await screen.findByRole('dialog', { name: 'Before the visit' })).toBeInTheDocument();
@@ -131,7 +140,7 @@ describe('<PreVisitPanel>', () => {
     expect(screen.queryByText(/debt|balance/i)).toBeNull();
 
     const file = region('Visit and file');
-    expect(valueOf(file, 'Visit type')).toHaveTextContent('Follow-up');
+    expect(valueOf(file, 'Appointment type at booking')).toHaveTextContent('Follow-up');
     expect(valueOf(file, 'Visit category')).toHaveTextContent('Follow-up');
     expect(valueOf(file, 'File type')).toHaveTextContent('Insurance');
     expect(valueOf(file, 'Insurance company')).toHaveTextContent('Gulf Health');
@@ -142,8 +151,8 @@ describe('<PreVisitPanel>', () => {
     expect(valueOf(file, 'Card expiry').querySelector('.text-danger')).not.toBeNull();
     expect(valueOf(file, 'Co-pay (%)')).toHaveTextContent('20%');
     expect(valueOf(file, 'Medication co-pay (%)')).toHaveTextContent('10%');
-    expect(valueOf(file, 'Follow-ups since the consultation')).toHaveTextContent('2');
-    await waitFor(() => expect(valueOf(file, 'Follow-up date')).not.toHaveTextContent('—'));
+    expect(valueOf(file, 'Previous follow-ups since the consultation')).toHaveTextContent('2');
+    await waitFor(() => expect(valueOf(file, 'Planned follow-up date')).not.toHaveTextContent('—'));
     expect(appointmentsApi.visitCategory).toHaveBeenCalledWith({ patient_id: 'p1', provider_id: 'u2', date: localToday() });
 
     const doctor = region('Treating doctor');

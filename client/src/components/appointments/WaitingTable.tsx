@@ -12,18 +12,13 @@ import {
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
-import { cardPatientName, cardProviderName, groupOf, timerOf, type TodayGroup } from './todayGroups';
+import { cardPatientName, cardProviderName, groupOf, timerOf } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
 import { WaitingFilters } from './WaitingFilters';
 import { ALERTS, OPEN_ARRIVALS, WAITING_GROUPS, byTicket, type WaitingFilter } from './waitingShared';
 
 const ROW_ACTIONS = ['call', 'open_visit', 'close_visit', 'receipt', 'open_invoice', 'rx_print'] as const;
 const VISIBLE_ICONS = 3;
-
-const STATUS_VARIANT: Record<TodayGroup, 'warning' | 'info' | 'success' | 'neutral' | 'secondary'> = {
-  not_arrived: 'secondary', awaiting_payment: 'warning', waiting: 'info', in_chair: 'success', done: 'neutral', closed: 'neutral',
-};
-
 
 const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language: string) => {
   if (!staff) return null;
@@ -48,7 +43,7 @@ export interface WaitingTableProps {
 
 /**
  * 041 (MVP v1.40 §8 rule 27; spec US2–US4): the day's arrivals as one table ordered by ticket — ticket, actions (icons with
- * their names; the rest under *More*), file number, patient, doctor and room, visit date and time, waiting time, status (with *Called*),
+ * their names; the rest under *More*), file number, patient, doctor and room, visit date and time, waiting time,
  * payment, who checked in and — for payment readers — who took the fee. The actions are the card's (`useTodayActions`).
  */
 export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
@@ -82,7 +77,6 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
             <TableHeaderCell>{t('coverage.fields.file_type')}</TableHeaderCell>
             {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
             <TableHeaderCell>{t('waiting.columns.waiting')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.status')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.payment')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.checked_in_by')}</TableHeaderCell>
           </TableRow>
@@ -90,7 +84,7 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFee ? 14 : 13} className="text-center text-text-secondary">
+              <TableCell colSpan={showFee ? 13 : 12} className="text-center text-text-secondary">
                 {t(`waiting.empty_${selectedFilter}`)}
               </TableCell>
             </TableRow>
@@ -213,6 +207,7 @@ function WaitingRow({ card, rowNumber, boardDate, clinicToday, now, readOnly = f
         <div className="flex flex-wrap items-center gap-ds-1">
           {category && <VisitCategoryBadge category={category} />}
           {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
+          {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
         </div>
       </TableCell>
       <TableCell className="whitespace-nowrap">
@@ -225,20 +220,13 @@ function WaitingRow({ card, rowNumber, boardDate, clinicToday, now, readOnly = f
       )}
       <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
         {timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—'}
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-ds-1">
-          <Badge variant={STATUS_VARIANT[group]}>{t(`appointments.statuses.${appointment.status}`)}</Badge>
-          {calledAt && (
-            <span className="inline-flex items-center gap-ds-1 whitespace-nowrap text-sm text-warning-text">
-              <Megaphone className="h-3 w-3" aria-hidden="true" />
-              {t('waiting.called', { time: calledAt })}
-              {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}
-            </span>
-          )}
-          {/* 053 phase 1b (MVP v1.51 §28 RX16): the visit's prescription is issued — *Print* / *Send* are the row's actions. */}
-          {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
-        </div>
+        {calledAt && (
+          <div className="mt-1 flex items-center gap-ds-1 text-sm text-warning-text">
+            <Megaphone className="h-3 w-3" aria-hidden="true" />
+            {t('waiting.called', { time: calledAt })}
+            {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}
+          </div>
+        )}
       </TableCell>
       <TableCell>
         <span className="flex flex-wrap items-center gap-ds-1">
@@ -255,7 +243,7 @@ function WaitingRow({ card, rowNumber, boardDate, clinicToday, now, readOnly = f
           )}
         </span>
       </TableCell>
-      <TableCell className="whitespace-nowrap">{staffLabel(card.checked_in_by, i18n.language) ?? '—'}</TableCell>
+      <TableCell className="whitespace-nowrap"><bdi>{card.checked_in_by?.employee_number || '—'}</bdi></TableCell>
     </TableRow>
   );
 }
@@ -320,7 +308,7 @@ function FeeTakenBy({ payments }: { payments: appointmentsApi.FeePayment[] | nul
   const currency = user?.organization?.currency ?? 'SAR';
   return (
     <span className="inline-flex items-center gap-ds-1">
-      <span>{staffLabel(payments[0].received_by, i18n.language) ?? '—'}</span>
+      <bdi>{payments[0].received_by?.employee_number || '—'}</bdi>
       {payments.length > 1 && (
         <Button variant="ghost" size="sm" className="h-auto px-ds-1 py-0" onClick={() => setOpen(true)}>
           {`+${payments.length - 1}`}

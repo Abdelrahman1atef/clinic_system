@@ -56,7 +56,7 @@ describe('<WaitingTable>', () => {
     renderTable(four());
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
     expect(headers.slice(0, 9)).toEqual(['#', 'Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type']);
-    expect(headers.slice(9)).toEqual(['Waiting', 'Status', 'Payment', 'Checked in by']);
+    expect(headers.slice(9)).toEqual(['Waiting', 'Payment', 'Checked in by']);
     expect(rows().map((r) => within(r).getAllByRole('cell')[1].firstElementChild?.textContent)).toEqual(['1', '3', '—']);
     const waiting = rows()[1];
     // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
@@ -68,7 +68,8 @@ describe('<WaitingTable>', () => {
     expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
     expect(within(waiting).getByText('New consultation')).toBeInTheDocument();
     expect(within(waiting).getByText(/12 min/)).toBeInTheDocument();
-    expect(within(waiting).getByText('Rana Reception · R-07')).toBeInTheDocument();
+    expect(within(waiting).getByText('R-07')).toBeInTheDocument();
+    expect(within(waiting).queryByText(/Rana Reception/)).toBeNull();
   });
 
   it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
@@ -308,7 +309,7 @@ describe('<WaitingTable>', () => {
     expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(3);
   });
 
-  it('Fee taken by names the first recorder with +n and lists every payment; absent without payment rights', async () => {
+  it('Fee taken by shows the first recorder code with +n and lists every payment; absent without payment rights', async () => {
     const user = userEvent.setup();
     const fee = [
       { id: 'pay1', kind: 'payment', amount: '100.00', payment_method: 'cash', paid_at: '2026-10-24T07:00:00.000Z', received_by: { id: 'u3', name: 'Rana Reception', name_ar: null, employee_number: 'R-07' } },
@@ -319,7 +320,8 @@ describe('<WaitingTable>', () => {
     expect(screen.getByRole('columnheader', { name: 'Fee taken by' })).toBeInTheDocument();
     const row = within(rows()[0]);
     // Checked in by and Fee taken by: the same person here.
-    expect(row.getAllByText('Rana Reception · R-07')).toHaveLength(2);
+    expect(row.getAllByText('R-07')).toHaveLength(2);
+    expect(row.queryByText(/Rana Reception/)).toBeNull();
     await user.click(row.getByRole('button', { name: '+2' }));
     const details = await screen.findByRole('dialog', { name: 'Payments of the consultation fee' });
     expect(details).toHaveTextContent('100.00');
@@ -335,6 +337,7 @@ describe('<WaitingTable>', () => {
     await switchLanguage('ar');
     renderTable(four());
     expect(screen.getByRole('columnheader', { name: 'التذكرة' })).toBeInTheDocument();
+    expect(within(rows()[1]).getByText('12 د')).toBeInTheDocument();
     expect(screen.getAllByText('مريض c')[0]).toBeInTheDocument();
   });
 });
