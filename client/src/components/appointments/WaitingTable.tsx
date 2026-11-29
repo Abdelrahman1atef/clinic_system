@@ -72,7 +72,6 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
       <Table numbered={false} aria-label={t('waiting.table_label')}>
         <TableHead>
           <TableRow>
-            <RowNumberHeader>#</RowNumberHeader>
             <TableHeaderCell className={STICKY_FIRST}>{t('waiting.columns.ticket')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
             <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.file')}</TableHeaderCell>
@@ -146,7 +145,6 @@ function WaitingRow({ card, rowNumber, boardDate, clinicToday, now, readOnly = f
 
   return (
     <TableRow openOnClick className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
-      <RowNumberCell rowNumber={rowNumber} />
       <TableCell className={STICKY_FIRST}>
         <span className="text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</span>
         {/* Narrow screens: the name and file number ride with the ticket (their own columns are hidden). */}
