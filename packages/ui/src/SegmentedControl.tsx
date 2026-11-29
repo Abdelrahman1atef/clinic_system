@@ -24,6 +24,8 @@ export interface SegmentedControlProps<V extends string = string> {
   allowDeselect?: boolean;
   /** Let the options flow onto more lines (role pills, document categories). */
   wrap?: boolean;
+  /** Size the field wrapper to its options, for compact horizontal toolbars. */
+  inline?: boolean;
   disabled?: boolean;
   size?: 'sm' | 'md';
   className?: string;
@@ -50,6 +52,7 @@ export function SegmentedControl<V extends string = string>({
   required,
   allowDeselect = false,
   wrap = false,
+  inline = false,
   disabled = false,
   size = 'sm',
   className,
@@ -93,7 +96,7 @@ export function SegmentedControl<V extends string = string>({
   };
 
   return (
-    <FormField htmlFor={groupId} hint={hint} error={error} className={className}>
+    <FormField htmlFor={groupId} hint={hint} error={error} inline={inline} className={className}>
       {label && (
         <span id={labelId} className="mb-[6px] block text-sm font-semibold text-text">
           {label}

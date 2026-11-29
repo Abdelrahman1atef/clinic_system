@@ -179,7 +179,8 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
             name="waiting_view"
             aria-label={t('waiting.view_label')}
             size="sm"
-            className="mb-0 w-auto shrink-0"
+            inline
+            className="mb-0 shrink-0"
             value={view}
             options={[
               { value: 'table', label: t('waiting.view.table'), icon: <Table2 className="h-4 w-4" aria-hidden="true" /> },
