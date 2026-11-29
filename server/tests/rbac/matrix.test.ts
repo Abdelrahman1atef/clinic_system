@@ -187,6 +187,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
   // 017-clinical-findings contracts/endpoints.md § Test registration
   { method: 'get', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:read' },
+  { method: 'get', path: () => '/api/v1/clinical-catalog/patient-options', permission: ['patients:create', 'patients:update'], any: true },
   { method: 'post', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:write', body: () => ({ kind: 'diagnosis', name: 'Probe entry', name_ar: 'بند اختبار', code: `X${Math.random().toString(36).slice(2, 8).toUpperCase()}` }) },
   { method: 'put', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}`, permission: 'clinical_catalog:write', body: () => ({ name_ar: 'بند اختبار معدل' }) },
   { method: 'post', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}/deactivate`, permission: 'clinical_catalog:write' },

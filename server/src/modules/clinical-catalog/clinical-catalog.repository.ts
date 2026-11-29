@@ -6,7 +6,7 @@ import type { CatalogStatus } from './clinical-catalog.constants';
 /** The columns every catalogue response carries (no `search_text`, no organisation). */
 const ITEM_COLUMNS = Prisma.sql`c.id, c.kind, c.code_system, c.code, c.name, c.name_ar, c.synonyms, c.dental_condition, c.tooth_status, c.is_system, c.is_active`;
 
-const kindFilter = (kind: string | null) => (kind ? Prisma.sql`AND c.kind = ${kind}::"ClinicalFindingKind"` : Prisma.empty);
+const kindFilter = (kind: string | null) => (kind ? Prisma.sql`AND c.kind = ${kind}::"ClinicalFindingKind"` : Prisma.sql`AND c.kind <> 'allergy'`);
 
 /** `%`, `_` and `\` typed by a user are literal characters, not LIKE wildcards. */
 const escapeLike = (term: string) => term.replace(/[\\%_]/g, (char) => `\\${char}`);

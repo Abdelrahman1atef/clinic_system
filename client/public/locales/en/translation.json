@@ -719,6 +719,7 @@
     "register_and_check_in": "Register and check in"
   },
   "nav": {
+    "manage_clinical_options": "Manage clinical options",
     "main": "Main",
     "administration": "Administration",
     "visits": "Visits",

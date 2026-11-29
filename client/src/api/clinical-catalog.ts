@@ -4,9 +4,11 @@ import type { FindingKind } from './encounters';
 
 export type CatalogCodeSystem = 'icd10_cm' | 'local';
 
-export interface CatalogItem {
+export type CatalogKind = FindingKind | 'allergy';
+
+export interface CatalogItem<Kind extends CatalogKind = FindingKind> {
   id: string;
-  kind: FindingKind;
+  kind: Kind;
   code_system: CatalogCodeSystem;
   code: string | null;
   name: string;
@@ -18,9 +20,9 @@ export interface CatalogItem {
   is_active: boolean;
 }
 
-export interface CatalogListQuery {
+export interface CatalogListQuery<Kind extends CatalogKind = FindingKind> {
   q?: string;
-  kind?: FindingKind;
+  kind?: Kind;
   /** `inactive` and `all` are honoured by the API only for clinical_catalog:write holders. */
   status?: 'active' | 'inactive' | 'all';
   include_inactive?: boolean;
@@ -28,15 +30,15 @@ export interface CatalogListQuery {
   limit?: number;
 }
 
-export interface CatalogListResult {
-  items: CatalogItem[];
+export interface CatalogListResult<Kind extends CatalogKind = FindingKind> {
+  items: CatalogItem<Kind>[];
   total: number;
   page: number;
   limit: number;
 }
 
 export interface CatalogInput {
-  kind: FindingKind;
+  kind: CatalogKind;
   code_system?: CatalogCodeSystem;
   code?: string | null;
   name: string;
@@ -57,14 +59,19 @@ export const mostUsed = async (kind?: FindingKind): Promise<CatalogItem[]> =>
   (await api.get<{ items: CatalogItem[] }>('/clinical-catalog', { params: clean({ kind }) })).data.items;
 
 /** Paginated admin listing (`all=true`). */
-export const list = async (query: CatalogListQuery = {}): Promise<CatalogListResult> =>
-  (await api.get<CatalogListResult>('/clinical-catalog', { params: { all: true, ...clean({ ...query }) } })).data;
+export const list = async <Kind extends CatalogKind = CatalogKind>(query: CatalogListQuery<Kind> = {}): Promise<CatalogListResult<Kind>> =>
+  (await api.get<CatalogListResult<Kind>>('/clinical-catalog', { params: { all: true, ...clean({ ...query }) } })).data;
 
-export const create = async (input: CatalogInput): Promise<CatalogItem> => (await api.post<CatalogItem>('/clinical-catalog', input)).data;
+export const patientOptions = async (kind: 'allergy' | 'chronic_condition', page: number) =>
+  (await api.get<CatalogListResult<CatalogKind>>('/clinical-catalog/patient-options', { params: { kind, page, limit: 100 } })).data;
 
-export const update = async (id: string, input: Partial<CatalogInput>): Promise<CatalogItem> =>
-  (await api.put<CatalogItem>(`/clinical-catalog/${id}`, input)).data;
+export const create = async (input: CatalogInput): Promise<CatalogItem<CatalogKind>> => (await api.post<CatalogItem<CatalogKind>>('/clinical-catalog', input)).data;
 
-export const deactivate = async (id: string): Promise<CatalogItem> => (await api.post<CatalogItem>(`/clinical-catalog/${id}/deactivate`, {})).data;
+export const update = async (id: string, input: Partial<CatalogInput>): Promise<CatalogItem<CatalogKind>> =>
+  (await api.put<CatalogItem<CatalogKind>>(`/clinical-catalog/${id}`, input)).data;
 
-export const activate = async (id: string): Promise<CatalogItem> => (await api.post<CatalogItem>(`/clinical-catalog/${id}/activate`, {})).data;
+export const deactivate = async (id: string): Promise<CatalogItem<CatalogKind>> =>
+  (await api.post<CatalogItem<CatalogKind>>(`/clinical-catalog/${id}/deactivate`, {})).data;
+
+export const activate = async (id: string): Promise<CatalogItem<CatalogKind>> =>
+  (await api.post<CatalogItem<CatalogKind>>(`/clinical-catalog/${id}/activate`, {})).data;

@@ -5,9 +5,10 @@ import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { localToday } from '../../utils/date';
 import { Alert, Button, Checkbox, ChipListInput, Input, SegmentedControl, Select, Textarea } from '../ui';
 import { NATIONAL_ID_TYPES } from './identity';
-import { isAfterToday, splitList, type PatientFormValues } from './form-values';
+import { isAfterToday, joinList, splitList, type PatientFormValues } from './form-values';
 import { genderOptions } from './gender';
 import { ALLERGY_OPTIONS, CHRONIC_OPTIONS, MEDICATION_OPTIONS, PREGNANCY_STATUSES, TAG_OPTIONS } from './medical-options';
+import { usePatientCatalogOptions } from './usePatientCatalogOptions';
 import { CountryField } from './CountryField';
 import { ConsentChoices } from './ConsentChoices';
 import { PhotoPicker } from '../PhotoPicker';
@@ -56,6 +57,8 @@ export default function PatientForm({
   initialValues, submitLabel, onSubmit, onValuesChange, notice, secondarySubmit, photo, consent, requireDob = true, requireGender = true, focusField,
 }: PatientFormProps) {
   const { t } = useTranslation();
+  const allergyOptions = usePatientCatalogOptions('allergy', ALLERGY_OPTIONS);
+  const chronicOptions = usePatientCatalogOptions('chronic_condition', CHRONIC_OPTIONS);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   const [values, setValues] = useState<PatientFormValues>(initialValues);
   // 'primary', or the label of the secondary action that runs.
@@ -226,8 +229,8 @@ export default function PatientForm({
         <div className="grid grid-cols-1 gap-ds-5 md:grid-cols-2">
           {(
             [
-              ['allergies', ALLERGY_OPTIONS],
-              ['chronic_conditions', CHRONIC_OPTIONS],
+              ['allergies', allergyOptions],
+              ['chronic_conditions', chronicOptions],
               ['current_medications', MEDICATION_OPTIONS],
               ['tags', TAG_OPTIONS],
             ] as const
@@ -240,7 +243,7 @@ export default function PatientForm({
               options={options}
               value={splitList(values[field])}
               error={fieldErrors[field]}
-              onChange={(next) => setField(field, next.join(', '))}
+              onChange={(next) => setField(field, joinList(next))}
             />
           ))}
         </div>

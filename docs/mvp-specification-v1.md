@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.78
+> **Document Version:** 1.79
+> (1.79 — 2026-11-29, owner approved: manage clinic options from Clinical content, §§7, 9, 12 and 20.)
 > (1.78 — 2026-11-29, owner approved: front-desk dashboard layout and branch team management, §§5, 6 and 15.)
 > (1.77 — 2026-11-28, owner approved: visits show both dentitions automatically, §10 rule 7.)
 > (1.76 — 2026-11-28, owner approved: select existing patient tags in search, switch between table and cards in the waiting-room drawer, and debounce visit note saves, §§7–9.)
@@ -2291,6 +2292,8 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 
 #### ClinicalCatalogItem (*v1.10*)
 
+Clinic Settings → Clinical content links to the editors for chief complaint suggestions, clinical findings, allergies and services using their existing grants. Allergy is a catalogue kind reserved for patient history, distinct from visit findings. Patient creation and update may read active allergy and chronic-condition options for the clinic. Those options supplement the built-in suggestions. Existing medical history values are stored as entered and catalogue changes affect future selections.
+
 | Field              | Type      | Constraints          | Description                        |
 | ------------------ | --------- | -------------------- | ---------------------------------- |
 | id                 | UUID      | PK                   |                                    |
@@ -2709,6 +2712,7 @@ GET    /api/v1/encounters/:id/diagnoses               # List diagnoses / finding
 PUT    /api/v1/diagnoses/:id                          # Update diagnosis / finding
 DELETE /api/v1/diagnoses/:id                          # Remove diagnosis / finding
 
+GET    /api/v1/clinical-catalog/patient-options       # Active allergy and chronic-condition options for patient creation or update
 GET    /api/v1/clinical-catalog                       # Search (q, kind, include_inactive) or most used (no q)  (v1.10)
 POST   /api/v1/clinical-catalog                       # Add a clinic entry                                     (v1.10)
 PUT    /api/v1/clinical-catalog/:id                   # Edit an entry (seeded: Arabic name, synonyms, mapping)  (v1.10)
@@ -5825,7 +5829,7 @@ migrations/
   once, on upgrade; custom roles receive neither.
 - *v1.12*: Perio Chart — listing, viewing and comparing exams need Read; starting, saving teeth, completing and deleting drafts need Write; reopening a completed exam needs Reopen. Existing organisations' system roles receive the defaults once, on upgrade.
 - *v1.10*: Encounters *Record findings* writes symptom and sign findings; diagnosis and chronic-condition findings
-  still need Encounters Update. The catalogue search needs Clinical Catalog Read; adding, editing, deactivating and
+  still need Encounters Update. The catalogue search needs Clinical Catalog Read. Reading active patient history options needs Patients Create or Patients Update. Adding, editing, deactivating and
   reactivating entries need Clinical Catalog Write. *Add to chart* uses Dental Chart Write (§10 rule 13). Existing
   organisations' system roles receive the default grants of the new rows once, on upgrade.
 - *v1.6*: `/users/me/preferences` is self-service — every signed-in user reads and changes their own preferences

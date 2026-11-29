@@ -3,6 +3,8 @@ import {
   Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, FileText, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Scale, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
+export const CLINICAL_CONTENT_PERMISSIONS = ['clinical_catalog:read', 'text_suggestions:write', 'services:write', 'drug_catalog:write', 'visit_documents:wording'];
+
 export interface NavItem {
   to: string;
   labelKey: string;
@@ -96,6 +98,7 @@ export const NAV_SECTIONS: NavSection[] = [
       // 023 US4 (contracts/ui.md *Navigation*): message templates and automatic messages — Message Templates Write (Owner, Admin).
       { to: '/admin/communication', labelKey: 'nav.communication', icon: MessagesSquare, permissions: ['message_templates:write'] },
       // 040 (MVP v1.36 §3 S7): the clinic's text suggestions for long text fields — Text Suggestions Write (Owner, Admin).
+      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
       { to: '/admin/text-suggestions', labelKey: 'nav.text_suggestions', icon: TextQuote, permissions: ['text_suggestions:write'] },
       // 053 (MVP v1.51 §28 RX13): the clinic's drug list for prescriptions — Drug Catalog Write (Owner, Admin).
       { to: '/admin/drugs', labelKey: 'nav.drug_catalog', icon: Pill, permissions: ['drug_catalog:write'] },

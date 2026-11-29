@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import * as patientsApi from '../../api/patients';
 import { isApiError } from '../../api/client';
 import { ALLERGY_OPTIONS } from '../patients/medical-options';
+import { usePatientCatalogOptions } from '../patients/usePatientCatalogOptions';
 import { Button, Card, ChipListInput, Modal, useToast } from '../ui';
 
 export function VisitAllergiesCard({ patientId, summary, editable, onSaved }: {
@@ -14,6 +15,7 @@ export function VisitAllergiesCard({ patientId, summary, editable, onSaved }: {
   const { t } = useTranslation();
   const toast = useToast();
   const [patient, setPatient] = useState<patientsApi.Patient | null>(null);
+  const options = usePatientCatalogOptions('allergy', ALLERGY_OPTIONS, !!patient);
   const [allergies, setAllergies] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const title = t('encounter.alert_allergies');
@@ -51,7 +53,7 @@ export function VisitAllergiesCard({ patientId, summary, editable, onSaved }: {
       <p dir="auto" className="break-words">{summary || '—'}</p>
       <Modal open={!!patient} onClose={() => { if (!busy) setPatient(null); }} title={title}
         footer={<Button isLoading={busy} onClick={save}>{t('common.save')}</Button>}>
-        <ChipListInput name="visit-allergies" label={title} hint={t('add_patient.list_hint')} options={ALLERGY_OPTIONS} value={allergies} onChange={setAllergies} disabled={busy} />
+        <ChipListInput name="visit-allergies" label={title} hint={t('add_patient.list_hint')} options={options} value={allergies} onChange={setAllergies} disabled={busy} />
       </Modal>
     </Card>
   );

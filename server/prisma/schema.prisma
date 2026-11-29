@@ -209,6 +209,7 @@ enum ClinicalFindingKind {
   symptom
   sign
   chronic_condition
+  allergy
 }
 
 /// Spec §9 (v1.10) — diagnoses only.

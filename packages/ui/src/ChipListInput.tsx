@@ -17,7 +17,7 @@ export interface ChipListInputProps {
   disabled?: boolean;
 }
 
-/** A value never contains a comma — lists travel as comma-separated text in some forms. */
+/** Free text keeps the existing normalization. Catalogue selections keep their stored spelling. */
 const clean = (text: string) => text.replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
 
 /**
@@ -29,7 +29,7 @@ export function ChipListInput({ name, label, value, onChange, options, placehold
   const chosen = new Set(value.map(foldSearchText));
 
   const add = (text: string) => {
-    const entry = clean(text);
+    const entry = text.trim();
     if (!entry || chosen.has(foldSearchText(entry))) return;
     onChange([...value, entry]);
   };
@@ -37,7 +37,7 @@ export function ChipListInput({ name, label, value, onChange, options, placehold
   // Live walk 2026-10-20: text left in the field (Enter pressed while the list was loading, or simply not picked) was
   // dropped on save — a typed allergy lost without a word. Leaving the field keeps it, as *Add "…"* would.
   const keepTyped = (text: string) => {
-    add(text);
+    add(clean(text));
     return true;
   };
 

@@ -313,6 +313,7 @@ const CONTRACT: Route[] = [
   { method: 'get', path: '/api/v1/reports/no-shows' },
   { method: 'get', path: '/api/v1/reports/patients' },
   { method: 'get', path: '/api/v1/clinical-catalog' },
+  { method: 'get', path: '/api/v1/clinical-catalog/patient-options' },
   { method: 'post', path: '/api/v1/clinical-catalog' },
   { method: 'put', path: '/api/v1/clinical-catalog/:id' },
   { method: 'post', path: '/api/v1/clinical-catalog/:id/deactivate' },

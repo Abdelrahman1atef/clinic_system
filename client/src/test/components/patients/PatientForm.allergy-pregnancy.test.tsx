@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router-dom';
 import AddPatient from '../../../pages/AddPatient';
 import EditPatient from '../../../pages/EditPatient';
+import * as catalogApi from '../../../api/clinical-catalog';
 import * as patientsApi from '../../../api/patients';
 import { changedFields, toCreateInput, toFormValues } from '../../../components/patients/form-values';
 import { addDays, localToday } from '../../../utils/date';
@@ -11,6 +12,7 @@ import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 
 vi.mock('../../../api/patients');
+vi.mock('../../../api/clinical-catalog');
 vi.mock('../../../api/consent');
 vi.mock('../../../api/coverage');
 vi.mock('../../../api/insurance-companies');
@@ -31,6 +33,7 @@ const renderAdd = () =>
 describe('patient form — allergy status and pregnancy (053 phase 1b)', () => {
   beforeEach(async () => {
     await switchLanguage('en');
+    vi.mocked(catalogApi.patientOptions).mockReset().mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
     vi.mocked(patientsApi.duplicates).mockReset().mockResolvedValue([]);
     vi.mocked(patientsApi.create).mockReset().mockResolvedValue({ ...stored, id: 'p2' });
     vi.mocked(patientsApi.get).mockReset().mockResolvedValue(stored);
@@ -57,6 +60,28 @@ describe('patient form — allergy status and pregnancy (053 phase 1b)', () => {
     );
     // Left empty, the day it was recorded is the clinic's today (the server fills it).
     expect(vi.mocked(patientsApi.create).mock.calls[0][0].pregnancy_status_on).toBeUndefined();
+  });
+
+  it('offers bilingual clinic allergies and preserves commas in a selected value', async () => {
+    const user = userEvent.setup();
+    const item: catalogApi.CatalogItem<'allergy'> = {
+      id: 'allergy-1', kind: 'allergy', code_system: 'local', code: null,
+      name: 'Clinic, allergen', name_ar: 'مسبب حساسية', synonyms: [], dental_condition: null,
+      tooth_status: null, is_system: false, is_active: true,
+    };
+    vi.mocked(catalogApi.patientOptions).mockImplementation(async (kind) => ({
+      items: kind === 'allergy' ? [item] : [], total: kind === 'allergy' ? 1 : 0, page: 1, limit: 100,
+    }));
+    renderAdd();
+    await user.type(screen.getByLabelText(/^First Name/), 'Sara');
+    await user.type(screen.getByLabelText(/^Last Name/), 'Ali');
+    await user.type(screen.getByLabelText(/^Phone/), '+966500000001');
+    await user.type(screen.getByLabelText(/^Allergies/), 'clinic');
+    await user.click(await screen.findByText('Clinic, allergen / مسبب حساسية'));
+    await user.click(screen.getByRole('button', { name: 'Register Patient' }));
+    await waitFor(() => expect(patientsApi.create).toHaveBeenCalledWith(expect.objectContaining({
+      allergies: ['Clinic, allergen / مسبب حساسية'],
+    })));
   });
 
   it('drops the flag when the gender is not female, and no due date for breastfeeding', async () => {

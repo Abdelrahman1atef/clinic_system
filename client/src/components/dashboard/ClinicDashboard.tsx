@@ -25,7 +25,7 @@ const SETTINGS_GROUPS: readonly { key: string; routes: readonly string[] }[] = [
   { key: 'team', routes: ['/admin/users', '/admin/roles', '/admin/staff-chat', '/admin/support-access'] },
   { key: 'clinic', routes: ['/admin/org', '/admin/branch', '/admin/address', '/admin/communication'] },
   { key: 'billing', routes: ['/admin/services', '/admin/insurance-companies', '/admin/billing', '/admin/einvoicing'] },
-  { key: 'clinical', routes: ['/admin/text-suggestions', '/admin/drugs', '/admin/prescription-sets', '/admin/document-wording'] },
+  { key: 'clinical', routes: ['/admin/clinical-content', '/admin/text-suggestions', '/admin/drugs', '/admin/prescription-sets', '/admin/document-wording'] },
   { key: 'account', routes: ['/admin/plan', '/admin/subscription'] },
   { key: 'data', routes: ['/admin/clinic-data', '/admin/data-requests', '/admin/clinical-export', '/admin/audit-logs'] },
 ];

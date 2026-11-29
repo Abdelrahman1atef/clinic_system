@@ -731,6 +731,7 @@
     "register_and_check_in": "تسجيل المريض وتسجيل حضوره"
   },
   "nav": {
+    "manage_clinical_options": "إدارة الخيارات السريرية",
     "main": "الرئيسية",
     "administration": "الإدارة",
     "visits": "الزيارات",
