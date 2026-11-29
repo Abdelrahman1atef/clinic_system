@@ -26,7 +26,7 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
       {sections.map((section) => section.labelKey === 'nav.administration' && roles.includes('owner') ? (
         <Button key={section.labelKey} variant="ghost" className="w-full justify-start" aria-label={t('dashboard.clinic_settings')} onClick={() => {
           onNavigate?.();
-          navigate('/dashboard#setup');
+          navigate('/clinic-settings');
         }}>
           <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
           {!rail && t('dashboard.clinic_settings')}

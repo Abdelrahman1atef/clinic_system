@@ -49,7 +49,7 @@ export function MyCard() {
           <p className="truncate text-sm text-text-secondary">{role}</p>
         </div>
         {/* 050 (MVP v1.48 §20): *My income* follows Income Read (was Invoices Read). */}
-        {isProvider && can('income', 'read') && (
+        {can('income', 'read') && (
           <Button size="sm" variant="secondary" onClick={() => navigate('/billing/income')}>
             <Wallet className="h-4 w-4" aria-hidden="true" />
             {t('income.my_income')}

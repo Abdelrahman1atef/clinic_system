@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { LayoutDashboard, UserPlus } from 'lucide-react';
+import { LayoutDashboard, UserPlus, Wallet } from 'lucide-react';
 import type { TodayCard } from '../../api/appointments';
 import { useAuth } from '../../context/AuthContext';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -120,6 +120,7 @@ export const ClinicDashboard = () => {
               <h1 className="truncate text-h2 font-semibold text-text">{t('dashboard.greeting', { name })}</h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-ds-2 text-sm text-text-secondary">
                 <span className="truncate">{roleLabel}</span>
+                {user?.employee_number && <><span aria-hidden="true">·</span><span>{t('dashboard.employee_number')}: <bdi dir="ltr" className="font-medium">{user.employee_number}</bdi></span></>}
                 <span aria-hidden="true">·</span>
                 <time dateTime={date} className="whitespace-nowrap">{subtitle}</time>
               </div>
@@ -128,6 +129,12 @@ export const ClinicDashboard = () => {
           <div className="flex min-w-0 flex-col gap-ds-2 sm:flex-row sm:items-center">
           {searchable && <div className="min-w-0 flex-1"><PatientSearchBox inline onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} /></div>}
           <div className="flex shrink-0 items-center gap-ds-2">
+            {can('income', 'read') && (
+              <Button variant="secondary" onClick={() => navigate('/billing/income')}>
+                <Wallet className="h-4 w-4" aria-hidden="true" />
+                {t('income.my_income')}
+              </Button>
+            )}
             {newPatient}
           </div>
           </div>
