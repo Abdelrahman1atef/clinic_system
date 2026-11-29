@@ -7441,7 +7441,8 @@
     "count_hint": "Review visits that use the window (1–20). After that many, the next arrival is a new consultation and starts a new window. Treatment sessions never use one.",
     "fee_hint": "0 = free. Each doctor can keep their own follow-up fee in the table below.",
     "save": "Save follow-up policy",
-    "saved": "Follow-up policy saved"
+    "saved": "Follow-up policy saved",
+    "no_limit_hint": "Applies to consultations from now on. Visits already linked to an earlier consultation keep the policy saved when that consultation arrived."
   },
   "followUpBasis": {
     "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",

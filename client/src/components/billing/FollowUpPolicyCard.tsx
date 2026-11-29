@@ -134,7 +134,10 @@ export default function FollowUpPolicyCard({ settings, onFeeSaved }: Props) {
                 clearField('free_follow_ups');
               }}
             />
-            <Checkbox name="follow_ups_no_limit" label={t('organization.free_follow_ups_none')} checked={noLimit} disabled={!loaded} onChange={(e) => setNoLimit(e.target.checked)} />
+            <div className="flex flex-col gap-ds-1">
+              <Checkbox name="follow_ups_no_limit" label={t('organization.free_follow_ups_none')} checked={noLimit} disabled={!loaded} onChange={(e) => setNoLimit(e.target.checked)} />
+              <p className="text-xs text-text-secondary">{t('followUpPolicy.no_limit_hint')}</p>
+            </div>
           </div>
           <Input
             name="default_follow_up_fee_policy"

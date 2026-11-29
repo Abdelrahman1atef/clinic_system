@@ -42,6 +42,7 @@ describe('<FollowUpPolicyCard>', () => {
   it('shows the clinic policy and saves a new window and count with one Save', async () => {
     renderCard();
     await waitFor(() => expect(windowField()).toHaveValue(14));
+    expect(screen.getByText(/Applies to consultations from now on/)).toBeInTheDocument();
     expect(countField()).toHaveValue(1);
     fireEvent.change(windowField(), { target: { value: '30' } });
     fireEvent.change(countField(), { target: { value: '2' } });
