@@ -3,6 +3,13 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-29 — Role-aware dashboard layout and branch/team management redesign
+
+- **Lane 3 H1:** Owner approved implementation without Spec Kit. MVP v1.78, §§5, 6 and 15.
+- **Delivered in `f2d46eb7`:** Reception billing stays at the top. The compact branch summary shows awaiting payment, waiting, and in-chair counts, and the greeting and search follow the waiting room. Branch Settings shows default and additional staff assignments and opens the existing permission-gated editor from the selected branch.
+- **Gate:** Client typecheck, lint, and build check passed. Four Vitest shards passed 898, 1,023, 1,162 and 848 tests respectively, with one existing skip. The initial bundle is 246.1 KB gzip against 267 KB.
+- **Verification detail:** Automated component tests cover dashboard order, summary expansion, branch switching and assignment saves. Rendered viewport geometry at 390 px and 1366 px was not verified.
+
 ### [x] 2026-11-28 — Use the invoice flow for free follow-ups
 - **Asked by the owner (verbatim):** "show when when there is 2 type of visit one new and on follow up in new it say the fee of visit and show invisi the normal flow of pay , i want same flow for follow up even if the follow up is free make same follow not just show the visit is free becouse it is follow up" Then approved with "go don't use spec kit any more".
 - **Lane** Lane 3 H1/H4. Implemented directly with the owner-approved MVP v1.73.1 amendment.

@@ -243,6 +243,15 @@ describe('<ClinicDashboard>', () => {
       vi.mocked(appointmentsApi.todayStats).mockResolvedValue(BRANCH_STATS);
       renderDashboard(receptionistUser);
       const stats = await region('The branch today');
+      const waiting = screen.getByRole('button', { name: 'Waiting room' });
+      const greeting = screen.getByRole('heading', { level: 1 });
+      const search = screen.getByRole('searchbox', { name: 'Search patients' });
+      expect(stats.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(waiting.compareDocumentPosition(greeting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(waiting.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(await within(stats).findByText('Awaiting payment', { selector: 'dt' })).toBeVisible();
+      expect(within(stats).queryByText('Booked', { selector: 'dt' })).toBeNull();
+      await userEvent.click(within(stats).getByRole('button', { name: 'More figures' }));
       await waitFor(() => expect(within(stats).getByText('Booked', { selector: 'dt' }).nextElementSibling).toHaveTextContent('14'));
       expect(screen.queryByRole('region', { name: 'My patients today' })).toBeNull();
     });

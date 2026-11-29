@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import AdminBranchSettings from '../../pages/AdminBranchSettings';
 import * as branchesApi from '../../api/branches';
+import * as usersApi from '../../api/users';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import { adminUser, doctorUser, makeApiError } from '../mocks/api';
@@ -14,6 +15,11 @@ vi.mock('../../api/branches', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/branches')>();
   return Object.fromEntries(Object.entries(actual).map(([key, value]) => [key, typeof value === 'function' && key !== 'branchName' ? vi.fn() : value]));
 });
+
+vi.mock('../../api/users', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/users')>(),
+  list: vi.fn(),
+}));
 
 const main: branchesApi.Branch = { id: 'br1', organization_id: 'org1', name: 'Riyadh Branch', name_ar: 'فرع الرياض', code: 'RUH-01', address: null, city: 'Riyadh', country: 'SA', phone: null, email: null, is_main: true, status: 'active' };
 const north: branchesApi.Branch = { ...main, id: 'br2', name: 'North', name_ar: null, code: 'NORTH', is_main: false, city: null };
@@ -43,6 +49,7 @@ const renderSettings = (user?: typeof doctorUser) =>
 describe('<AdminBranchSettings>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
+    vi.mocked(usersApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(branchesApi.list).mockReset().mockResolvedValue([main, north]);
     vi.mocked(branchesApi.listRooms).mockReset().mockResolvedValue(rooms);
     vi.mocked(branchesApi.listWorkingHours).mockReset().mockResolvedValue(hours);
@@ -71,6 +78,46 @@ describe('<AdminBranchSettings>', () => {
     expect(screen.getAllByText('Closed')).toHaveLength(6);
     expect(screen.getByText('National Day')).toBeInTheDocument();
     expect(branchesApi.listRooms).toHaveBeenCalledWith('br1', false);
+  });
+
+  it('shows default and additional assignments as the selected branch changes', async () => {
+    vi.mocked(usersApi.list).mockResolvedValue([{
+      id: 'u1', email: 'nour@example.test', first_name: 'Nour', last_name: 'Ali',
+      branch_id: 'br1', branch_ids: ['br1', 'br2'], is_provider: false, status: 'active',
+      created_at: '', roles: [{ id: 'r1', name: 'Receptionist', slug: 'receptionist' }],
+    }]);
+    renderSettings({ ...adminUser, permissions: ['branches:read', 'users:read'] });
+    expect(await screen.findByText('Nour Ali')).toBeVisible();
+    expect(screen.getByText('Default branch')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Edit details' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'North' }));
+    expect(await screen.findByText('Additional branch')).toBeVisible();
+    expect(screen.queryByText('Default branch')).toBeNull();
+  });
+
+  it('suggests the selected branch and saves it through the existing staff editor', async () => {
+    const member: usersApi.User = {
+      id: 'u1', email: 'nour@example.test', first_name: 'Nour', last_name: 'Ali',
+      branch_id: 'br1', branch_ids: ['br1'], is_provider: false, status: 'active', created_at: '', roles: [],
+    };
+    const assigned = { ...member, branch_ids: ['br1', 'br2'] };
+    vi.mocked(usersApi.list).mockResolvedValue([member]);
+    const update = vi.spyOn(usersApi, 'update').mockImplementation(async () => {
+      vi.mocked(usersApi.list).mockResolvedValue([assigned]);
+      return assigned;
+    });
+
+    renderSettings({ ...adminUser, permissions: ['branches:read', 'users:read', 'users:write'] });
+    await userEvent.click(await screen.findByRole('button', { name: 'North' }));
+    await userEvent.selectOptions(await screen.findByLabelText('Choose employee'), member.id);
+    await userEvent.click(screen.getByRole('button', { name: 'Manage assignment' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('checkbox', { name: 'North' })).toBeChecked());
+    expect(update).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Additional branch')).toBeVisible();
+    expect(update).toHaveBeenCalledWith(member.id, { branch_ids: ['br1', 'br2'] });
+    update.mockRestore();
   });
 
   it('shows working-hours pills in 12-hour time by default and 24-hour when set', async () => {
