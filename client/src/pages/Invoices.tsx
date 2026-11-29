@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Banknote, Inbox, Receipt } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
@@ -35,7 +35,6 @@ const PAYABLE: invoicesApi.InvoiceStatus[] = ['issued', 'partially_paid', 'overd
  */
 export default function Invoices() {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const { can, canFully } = usePermissions();
   const currency = user?.organization?.currency ?? 'SAR';
@@ -244,6 +243,7 @@ export default function Invoices() {
         <Table className="[&_td]:px-ds-3 [&_th]:px-ds-3">
           <TableHead>
             <TableRow>
+              <TableHeaderCell className="text-start">{t('common.actions')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.visit_date')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.issued_on')}</TableHeaderCell>
@@ -256,13 +256,12 @@ export default function Invoices() {
               <TableHeaderCell>{t('invoice.patient_balance')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.insurer_balance')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.status_label')}</TableHeaderCell>
-              <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {loading && items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={13}><Skeleton /></TableCell>
+                  <TableCell colSpan={13}><Skeleton /></TableCell>
               </TableRow>
             ) : items.length === 0 ? (
               <TableEmpty message={t('invoice.empty')} colSpan={13} icon={<Inbox />} />
@@ -270,7 +269,20 @@ export default function Invoices() {
               items.map((invoice) => (
                 <TableRow openOnClick key={invoice.id}>
                   {/* Final walk 2026-10-23: number, date and names never break mid-token — the table scrolls sideways instead. */}
-                  <TableCell className="whitespace-nowrap"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
+                  <TableCell>
+                    <TableActions className="justify-start">
+                      {payableNow(invoice) && (
+                        <Button size="sm" aria-label={t(invoice.status === 'draft' ? 'payment.take_named' : 'payment.record_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => setPaying(invoice.id)}>
+                          <Banknote className="h-4 w-4" aria-hidden="true" />
+                          {invoice.status === 'draft' ? t('payment.take') : t('payment.record')}
+                        </Button>
+                      )}
+                      {can('payments', 'read') && invoice.latest_collection?.id && (
+                        <ReportMenu label={t('invoice.print_latest_ticket')} kind="ticket" patientId={invoice.patient.id} subjectId={invoice.latest_collection.id} encounterId={invoice.encounter_id} fileName={`${invoice.latest_collection.number}-ticket.pdf`} buildPdfBlob={() => buildPaymentTicketBlob({ paymentId: invoice.latest_collection?.id ?? '', copy: true, organization: user?.organization, rtl: i18n.language.startsWith('ar'), language: i18n.language, t })} />
+                      )}
+                    </TableActions>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap"><Link data-row-details to={invoicePath(invoice.id)} className="hover:underline"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></Link></TableCell>
                   <TableCell className="whitespace-nowrap">{invoice.visit_date
                     ? new Date(invoice.visit_date).toLocaleDateString(locale, { timeZone: 'UTC', dateStyle: 'medium' })
                     : invoice.appointment ? new Date(invoice.appointment.start_time).toLocaleDateString(locale, { timeZone: invoice.timezone, dateStyle: 'medium' }) : '—'}</TableCell>
@@ -286,37 +298,6 @@ export default function Invoices() {
                   <TableCell>{formatMoney(invoice.patient_balance, currency, i18n.language)}</TableCell>
                   <TableCell>{formatMoney(invoice.insurer_balance, currency, i18n.language)}</TableCell>
                   <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
-                  <TableCell>
-                    <TableActions>
-                      {payableNow(invoice) && (
-                        <Button
-                          size="sm"
-                          aria-label={t(invoice.status === 'draft' ? 'payment.take_named' : 'payment.record_named', { number: invoiceLabel(invoice, t('invoice.draft')) })}
-                          onClick={() => setPaying(invoice.id)}
-                        >
-                          <Banknote className="h-4 w-4" aria-hidden="true" />
-                          {invoice.status === 'draft' ? t('payment.take') : t('payment.record')}
-                        </Button>
-                      )}
-                      {can('payments', 'read') && invoice.latest_collection?.id && (
-                        <ReportMenu
-                          label={t('invoice.print_latest_ticket')}
-                          kind="ticket"
-                          patientId={invoice.patient.id}
-                          subjectId={invoice.latest_collection.id}
-                          encounterId={invoice.encounter_id}
-                          fileName={`${invoice.latest_collection.number}-ticket.pdf`}
-                          buildPdfBlob={() => buildPaymentTicketBlob({
-                            paymentId: invoice.latest_collection?.id ?? '', copy: true, organization: user?.organization,
-                            rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
-                          })}
-                        />
-                      )}
-                      <Button data-row-details size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
-                        {t('invoice.open')}
-                      </Button>
-                    </TableActions>
-                  </TableCell>
                 </TableRow>
               ))
             )}

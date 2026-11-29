@@ -63,6 +63,7 @@ export interface Appointment {
   chief_complaint: string | null;
   notes: string | null;
   check_in_time: string | null;
+  ticket_number?: number | null;
   check_out_time: string | null;
   cancellation_reason: string | null;
   source: AppointmentSource;

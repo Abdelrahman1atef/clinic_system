@@ -10,12 +10,14 @@ import { RefusalActions } from '../einvoicing/RefusalActions';
 import { useAuth } from '../../context/AuthContext';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { formatMoney } from '../../utils/money';
 import { Alert, Button, Input, Modal, SegmentedControl, Skeleton } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { ReportMenu } from '../reports/ReportMenu';
 import { loadOrganizationHeader, patientHeaderOf } from './reportHeaders';
-import { buildPaymentTicketBlob } from './ticketPdf';
+import { buildInvoicePdfBlob } from './invoicePdf';
+import { buildNoChargeTicketBlob, buildPaymentTicketBlob, isNoChargeFollowUpInvoice, type NoChargeTicketVisit } from './ticketPdf';
 import { invoiceLabel, lineDescription, personName, warningKey } from './status';
 import { useCurrency } from '../../hooks/useCurrency';
 import { PERCENT_STEP } from '../../utils/currencyUnits';
@@ -25,6 +27,7 @@ export interface PaymentDialogProps {
   invoiceId: string;
   /** The invoice when the caller has it already (the invoice page); otherwise the dialog reads it. */
   invoice?: invoicesApi.Invoice | null;
+  ticketVisit?: NoChargeTicketVisit;
   onClose: () => void;
   /** After a payment was saved (the dialog stays open on its receipt step until closed). */
   onSaved?: (payment: paymentsApi.RecordedPayment) => void;
@@ -41,9 +44,10 @@ export interface PaymentDialogProps {
  * as paid and needs no payment; a payment refused after the issue leaves the issued invoice in the dialog to try again.
  * Callers offer a draft only to users who may both issue invoices and take payments.
  */
-export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSaved }: PaymentDialogProps) {
+export function PaymentDialog({ open, invoiceId, invoice: given, ticketVisit, onClose, onSaved }: PaymentDialogProps) {
   const { t, i18n } = useTranslation();
   const units = useCurrency();
+  const [toothMode] = useToothLabelMode();
   const { user } = useAuth();
   const [loaded, setLoaded] = useState<invoicesApi.Invoice | null>(null);
   const [issued, setIssued] = useState<invoicesApi.Invoice | null>(null);
@@ -68,7 +72,7 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const [saved, setSaved] = useState<paymentsApi.RecordedPayment | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
   // 037 (MVP v1.33 §12 rule 30, owner decision D2): a discount on the draft before it is issued — Invoices Discount holders only.
-  const { can } = usePermissions();
+  const { can, scopeOf } = usePermissions();
   const [discounted, setDiscounted] = useState<invoicesApi.Invoice | null>(null);
   const [discountType, setDiscountType] = useState<invoicesApi.DiscountType>('fixed');
   const [discount, setDiscount] = useState('');
@@ -80,7 +84,11 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
   const isDraft = invoice?.status === 'draft';
   const draftNothingDue = isDraft && Number(invoice.patient_balance) <= 0;
   // Issued with nothing left to pay (a zero total is issued as paid, rule 17): the dialog only confirms the issue.
-  const issuedOnly = !!issued && !saved && Number(issued.patient_balance) <= 0;
+  const noChargeFollowUp = !!invoice && isNoChargeFollowUpInvoice(invoice);
+  const invoiceReadScope = scopeOf('invoices', 'read');
+  const mayPrintInvoice = invoiceReadScope === 'all' ||
+    (invoiceReadScope !== null && !!user && invoice?.provider?.id === user.id);
+  const issuedOnly = !saved && (noChargeFollowUp || (!!issued && Number(issued.patient_balance) <= 0));
 
   // Opening starts a fresh payment: reads the invoice when it was not handed over, then pre-fills the balance.
   useEffect(() => {
@@ -226,12 +234,39 @@ export function PaymentDialog({ open, invoiceId, invoice: given, onClose, onSave
       {loadError && <Alert variant="error">{loadError}</Alert>}
       {!invoice && !loadError && <Skeleton className="h-24 w-full" />}
       {invoice && issuedOnly && (
-        <Alert variant="success">
-          <span className="flex items-center gap-ds-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {t('payment.issued_nothing_due', { number: invoiceLabel(invoice, t('invoice.draft')) })}
-          </span>
-        </Alert>
+        <div className="flex flex-col gap-ds-4">
+          <Alert variant="success">
+            <span className="flex items-center gap-ds-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {t('payment.issued_nothing_due', { number: invoiceLabel(invoice, t('invoice.draft')) })}
+            </span>
+          </Alert>
+          {noChargeFollowUp && mayPrintInvoice && (
+            <div className="flex flex-wrap gap-ds-2">
+              {can('payments', 'read') && (
+                <ReportMenu
+                  label={t('payment.print_ticket')}
+                  kind="invoice"
+                  patientId={invoice.patient.id}
+                  subjectId={invoice.id}
+                  fileName={`${invoice.invoice_number}-ticket.pdf`}
+                  buildPdfBlob={() => buildNoChargeTicketBlob({
+                    invoice, visit: ticketVisit ?? {}, organization: user?.organization,
+                    rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
+                  })}
+                />
+              )}
+              <ReportMenu
+                label={t('invoice.actions.print')}
+                kind="invoice"
+                patientId={invoice.patient.id}
+                subjectId={invoice.id}
+                fileName={`${invoice.invoice_number}.pdf`}
+                buildPdfBlob={() => buildInvoicePdfBlob(invoice, user?.organization, i18n.language, t, toothMode)}
+              />
+            </div>
+          )}
+        </div>
       )}
       {invoice && saved && (
         <div className="flex flex-col gap-ds-4" data-testid="payment-saved">

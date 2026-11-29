@@ -27,7 +27,7 @@ export interface WalkInCheckInDialogProps {
   /** The walk-in was booked at the clinic's current time and checked in. */
   onDone: (appointment: appointmentsApi.Appointment) => void;
   /** 037: the consultation is to be collected now — the caller opens the payment dialog on this check-in invoice. */
-  onPay?: (invoice: invoicesApi.Invoice) => void;
+  onPay?: (invoice: invoicesApi.Invoice, appointment: appointmentsApi.Appointment) => void;
 }
 
 /**
@@ -167,7 +167,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
       const atDesk = checkedIn.status === 'awaiting_payment';
       const invoice = mayCollect && (atDesk || (offerCollect && collect)) ? (await appointmentsApi.checkInInvoice(checkedIn.id)).invoice : null;
       onDone(checkedIn);
-      if (invoice) onPay?.(invoice);
+      if (invoice) onPay?.(invoice, checkedIn);
     } catch (err) {
       // 049 (MVP v1.47 §5 SR4): a setup refusal has its own toast (with *Fix it*); the dialog shows the notice below again.
       if (isSetupRefusal(err)) setFeeOf({ key: feeKey, fee: null, required: true });

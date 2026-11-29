@@ -96,6 +96,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   const running = useRef(false); // a double click sends one request
   // The invoice the payment dialog is open on: the visit's, or (037) the appointment's check-in invoice.
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [newTicketNumber, setNewTicketNumber] = useState<number | null>(null);
   // Bug D8: while the payment dialog is open the board does not reload (see boardHold.ts); closing it reloads.
   useEffect(() => (payingId ? holdBoard() : undefined), [payingId]);
   const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
@@ -244,8 +245,9 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
 
   const checkInAndPay = (confirmSecondArrival = false) =>
     act('check_in_pay', async () => {
+      let checkedIn: appointmentsApi.Appointment;
       try {
-        await (confirmSecondArrival ? appointmentsApi.checkIn(appointment.id, { confirmSecondArrival }) : appointmentsApi.checkIn(appointment.id));
+        checkedIn = await (confirmSecondArrival ? appointmentsApi.checkIn(appointment.id, { confirmSecondArrival }) : appointmentsApi.checkIn(appointment.id));
       } catch (err) {
         if (second.intercept(err, () => void checkInAndPay(true), name)) return;
         throw err;
@@ -255,6 +257,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
       // the dialog that is about to open.
       try {
         const { invoice } = await appointmentsApi.checkInInvoice(appointment.id);
+        setNewTicketNumber(checkedIn?.ticket_number ?? null);
         setPayingId(invoice.id);
       } catch (err) {
         onChanged();
@@ -550,8 +553,10 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
           <PaymentDialog
             open
             invoiceId={payingId}
+            ticketVisit={{ ...ticketVisit, ticketNumber: newTicketNumber ?? ticketVisit.ticketNumber }}
             onClose={() => {
               setPayingId(null);
+              setNewTicketNumber(null);
               onChanged();
             }}
           />

@@ -15,7 +15,7 @@ import { localToday } from '../utils/date';
 import { personNames } from '../utils/names';
 import { startVisitFromAppointment } from '../components/encounters/startVisit';
 import { WalkInCheckInDialog } from '../components/appointments/WalkInCheckInDialog';
-import { PaymentDialog } from '../components/billing/PaymentDialog';
+import { PaymentDialog, type PaymentDialogProps } from '../components/billing/PaymentDialog';
 import { AppointmentDialog } from '../components/appointments/AppointmentDialog';
 import { PlanFormDialog } from '../components/treatment-plans/PlanFormDialog';
 import { DocumentUploadDialog } from '../components/documents/DocumentUploadDialog';
@@ -97,7 +97,7 @@ export default function PatientHub() {
   const [uploadFiles, setUploadFiles] = useState<File[] | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   // 037 (MVP v1.33 §8 rule 21): the check-in invoice paid right after a walk-in (*Take the consultation fee now*).
-  const [payingId, setPayingId] = useState<string | null>(null);
+  const [payment, setPayment] = useState<Pick<PaymentDialogProps, 'invoiceId' | 'ticketVisit'> | null>(null);
   const perioExam = useStartPerioExam(id);
   // Smoke walk 1 (FR-001): the pinned header condenses to one line once the page scrolls past it.
   const pinnedRef = useRef<HTMLDivElement>(null);
@@ -445,14 +445,17 @@ export default function PatientHub() {
               const done = booked.status === 'awaiting_payment' ? 'patient_profile.walk_in_checkin.done_awaiting' : 'patient_profile.walk_in_checkin.done';
               toast.show({ variant: 'success', message: t(done, { time: fmt(booked.start_time) }) });
             }}
-            onPay={(invoice) => setPayingId(invoice.id)}
+            onPay={(invoice, booked) => setPayment({
+              invoiceId: invoice.id,
+              ticketVisit: { ticketNumber: booked.ticket_number, room: booked.room?.name },
+            })}
           />
-          {payingId && (
+          {payment && (
             <PaymentDialog
               open
-              invoiceId={payingId}
+              {...payment}
               onClose={() => {
-                setPayingId(null);
+                setPayment(null);
                 void loadSummary();
               }}
             />

@@ -16,6 +16,7 @@ import { WaitingTable } from '../appointments/WaitingTable';
 import { WaitingFilters } from '../appointments/WaitingFilters';
 import { NON_ARRIVAL_GROUPS, WAITING_GROUPS, type WaitingFilter } from '../appointments/waitingShared';
 import { useFormatTime } from '../../utils/time';
+import type { PaymentDialogProps } from '../billing/PaymentDialog';
 
 // Only opened from *Walk-in*: its own chunk keeps the dashboard's first download inside the client budget (2026-10-24).
 const WalkInCheckInDialog = lazy(() => import('../appointments/WalkInCheckInDialog'));
@@ -122,7 +123,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
   // 037 (MVP v1.33 §8 rule 21; reception note N14): a walk-in from the waiting room — find the patient, check in, take the fee.
   const showWalkIn = !readOnly && can('appointments', 'create');
   const [walkIn, setWalkIn] = useState(false);
-  const [payingId, setPayingId] = useState<string | null>(null);
+  const [payment, setPayment] = useState<Pick<PaymentDialogProps, 'invoiceId' | 'ticketVisit'> | null>(null);
   // 041 (MVP v1.40 §8 rule 27): the table by default, today's cards behind the switch — remembered for the user (§6 rule 9).
   const view = usePreference('waiting_view');
   const { user } = useAuth();
@@ -245,17 +246,20 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
               setWalkIn(false);
               void board.refresh();
             }}
-            onPay={(invoice) => setPayingId(invoice.id)}
+            onPay={(invoice, appointment) => setPayment({
+              invoiceId: invoice.id,
+              ticketVisit: { ticketNumber: appointment.ticket_number, room: appointment.room?.name },
+            })}
           />
         </Suspense>
       )}
-      {payingId && (
+      {payment && (
         <Suspense fallback={null}>
           <PaymentDialog
             open
-            invoiceId={payingId}
+            {...payment}
             onClose={() => {
-              setPayingId(null);
+              setPayment(null);
               void board.refresh();
             }}
           />

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { RecordListItem, Badge, Button } from '../ui';
+import { Table, TableHead, TableBody, TableRow, TableHeaderCell, TableCell, Badge, Button, buttonClassName } from '../ui';
 import * as billingApi from '../../api/billing';
 import { namePair } from '../../utils/names';
 import { useBillAlerts } from './BillAlerts';
@@ -9,51 +9,58 @@ import { invoicePath } from './status';
 
 const PaymentDialog = lazy(() => import('./PaymentDialog'));
 
-/** 060: the label of where a bill came from — a doctor's sent bill, a closed visit, the check-in, a plan or a manual invoice. */
-const sourceKey = (row: billingApi.ToCollectRow) => (row.draft_sent ? 'sent' : row.source);
-
-/** One row per bill to collect: patient (file number), doctor, source and when, the amount due and *Take payment* (an issued bill opens the payment dialog, a draft its invoice page). */
+/** Compact ordered table of bills awaiting collection. */
 export function BillRows({ rows, currency, onPaid }: { rows: billingApi.ToCollectRow[]; currency: string; onPaid?: () => void }) {
   const { t, i18n } = useTranslation();
   const { refresh } = useBillAlerts();
   const [payingId, setPayingId] = useState<string | null>(null);
   return (
     <>
-    <ul className="divide-y divide-border">
-      {rows.map((row) => {
+    <Table className="min-w-[850px] text-sm">
+      <TableHead><TableRow>
+        <TableHeaderCell className="px-ds-2 py-ds-2">#</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('invoice.patient')}</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('exchange.columns.patient_number')}</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('invoice.provider')}</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('invoice.number')}</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('invoice.date')}</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('invoice.patient_balance')}</TableHeaderCell>
+        <TableHeaderCell className="px-ds-2 py-ds-2">{t('common.actions')}</TableHeaderCell>
+      </TableRow></TableHead>
+      <TableBody>
+      {rows.map((row, index) => {
         const patient = namePair(row.patient.name, row.patient.name_ar, i18n.language);
         const doctor = row.doctor ? namePair(row.doctor.name, row.doctor.name_ar, i18n.language).primary : null;
         return (
-          <RecordListItem key={row.id} className="flex flex-wrap items-center justify-between gap-ds-3 py-ds-3" data-testid="bill-row">
-            <div className="min-w-0">
-              <p className="truncate text-md font-semibold text-text">
-                <Link data-row-details to={invoicePath(row.id)} className="hover:underline">{patient.primary}</Link>{' '}
-                <span className="text-sm font-normal text-text-secondary">{row.patient.patient_number}</span>
-              </p>
-              <p className="text-sm text-text-secondary">
-                {doctor ? `${doctor} · ` : ''}
-                {t(`bill_alerts.source.${sourceKey(row)}`)} · {new Date(row.sent_at).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}
-              </p>
-            </div>
-            <div className="flex items-center gap-ds-3">
+          <TableRow key={row.id} className="text-sm" data-testid="bill-row">
+            <TableCell className="px-ds-2 py-ds-2">{index + 1}</TableCell>
+            <TableCell className="px-ds-2 py-ds-2 font-medium"><Link data-row-details to={invoicePath(row.id)} className="hover:underline">{patient.primary}</Link></TableCell>
+            <TableCell className="px-ds-2 py-ds-2"><bdi>{row.patient.patient_number}</bdi></TableCell>
+            <TableCell className="px-ds-2 py-ds-2">{doctor ?? '—'}</TableCell>
+            <TableCell className="px-ds-2 py-ds-2"><bdi>{row.invoice_number ?? '—'}</bdi></TableCell>
+            <TableCell className="px-ds-2 py-ds-2 whitespace-nowrap">{new Date(row.sent_at).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}</TableCell>
+            <TableCell className="px-ds-2 py-ds-2">
               <Badge variant={row.status === 'overdue' ? 'danger' : 'warning'}>
-                {row.patient_balance} {currency}
+                <bdi>{row.patient_balance} {currency}</bdi>
               </Badge>
+            </TableCell>
+            <TableCell className="px-ds-2 py-ds-2">
               {row.status === 'draft' ? (
                 // a sent draft is reviewed and issued on the invoice page (052)
-                <Link to={invoicePath(row.id)}>
-                  <Button size="sm">{t('bill_alerts.take')}</Button>
+                <Link to={invoicePath(row.id)} className={buttonClassName({ size: 'sm' })}>
+                  {t('bill_alerts.take')}
                 </Link>
               ) : (
                 <Button size="sm" onClick={() => setPayingId(row.id)}>
                   {t('bill_alerts.take')}
                 </Button>
               )}
-            </div>
-          </RecordListItem>
+            </TableCell>
+          </TableRow>
         );
       })}
-    </ul>
+      </TableBody>
+    </Table>
     {payingId && (
       <Suspense fallback={null}>
         <PaymentDialog

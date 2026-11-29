@@ -4315,12 +4315,12 @@ rule 23).
       its payment rows already carry a print control). The Today card's *Receipt* and *My collections* open the invoice, whose payment rows carry the button, so neither needs one of its own. A reprint is marked **Copy** on the ticket (the first print, made from the dialog, is not), and the audit counts it.
     - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
     - **Who can print**: whoever can read the payment (Payments Read); a doctor and an assistant have no Payments Read and so no ticket (the doctor's own payments are not theirs to print). A cancelled invoice's payment cannot exist (rule 19).
-    - **No-charge follow-up ticket** (*v1.73.2*): the waiting-room print shortcut (§8 rules 27 and 32) and *Print ticket* in the visit's
-      invoice list offer an 80 mm visit ticket for an issued, settled check-in invoice with a zero-priced follow-up line and
-      zero total. The ticket shows the patient's name and file number, visit date, doctor, invoice number, zero total, and the
+    - **No-charge follow-up ticket** (*v1.73.2*): the check-in invoice success dialog, the waiting-room print shortcut (§8 rules 27 and 32),
+      and *Print ticket* in the visit's invoice list offer an 80 mm visit ticket for an issued, settled check-in invoice with a
+      zero-priced follow-up line and zero total. The ticket shows the patient's name and file number, visit date, doctor, invoice number, zero total, and the
       waiting number and room when available. The title identifies it as a no-charge visit ticket. Printing requires Invoices
       Read and Payments Read as for the waiting-room shortcut (§20), and uses the invoice print audit. No payment, collection
-      reference, receipt number, or payment method is created. The full invoice remains separately printable.
+      reference, receipt number, or payment method is created. The success dialog also offers *Print invoice* to users who can read the invoice.
     - **The second step (not built here)**: the clinic choosing which of the lines 1-7 to print (a setting under Billing settings) and a narrower roll; the fixed list above is kept as one list in one place so that setting only filters it.
     - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
       made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.

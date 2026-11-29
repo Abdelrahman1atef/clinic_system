@@ -7,12 +7,25 @@ import * as paymentsApi from '../../../api/payments';
 import * as reportEventsApi from '../../../api/report-events';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
-import { makeApiError } from '../../mocks/api';
+import { adminUser, makeApiError } from '../../mocks/api';
+import { buildNoChargeTicketBlob } from '../../../components/billing/ticketPdf';
+import { buildInvoicePdfBlob } from '../../../components/billing/invoicePdf';
 
 vi.mock('../../../api/invoices');
 vi.mock('../../../api/payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/payments')>()), create: vi.fn() }));
 vi.mock('../../../api/report-events');
 vi.mock('../../../api/organizations', () => ({ fetchLogo: vi.fn().mockRejectedValue(new Error('no logo')) }));
+vi.mock('../../../components/billing/ticketPdf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../components/billing/ticketPdf')>()),
+  buildNoChargeTicketBlob: vi.fn().mockResolvedValue(new Blob()),
+}));
+vi.mock('../../../components/billing/invoicePdf', () => ({
+  buildInvoicePdfBlob: vi.fn().mockResolvedValue(new Blob()),
+}));
+vi.mock('../../../components/billing/reportHeaders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../components/billing/reportHeaders')>()),
+  printPdf: async (build: () => Promise<Blob>) => { await build(); },
+}));
 
 const invoice = {
   id: 'inv1', invoice_number: 'INV-2026-00001', status: 'issued', patient: { id: 'p1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001' },
@@ -176,6 +189,47 @@ describe('<PaymentDialog>', () => {
       expect(await screen.findByText('Invoice INV-2026-00008 issued — nothing is due.')).toBeInTheDocument();
       expect(paymentsApi.create).not.toHaveBeenCalled();
       expect(screen.queryByRole('button', { name: 'Issue and save payment' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Print ticket' })).toBeNull();
+    });
+
+    it.each([
+      { paymentsRead: true, invoicesRead: true },
+      { paymentsRead: false, invoicesRead: true },
+      { paymentsRead: true, invoicesRead: false },
+    ])('offers free follow-up print actions according to read permissions (%o)', async ({ paymentsRead, invoicesRead }) => {
+      const user = userEvent.setup();
+      const freeDraft = {
+        ...draft, appointment_id: 'a1', encounter: null, total: '0.00', patient_balance: '0.00',
+        items: [{ ...draft.items[0], description: 'Follow-up consultation', unit_price: '0.00', total: '0.00' }],
+      };
+      const settled = { ...freeDraft, status: 'paid' as const, invoice_number: 'INV-2026-00008' };
+      vi.mocked(invoicesApi.issue).mockResolvedValue(settled);
+      const ticketVisit = { ticketNumber: 12, room: 'Room 1' };
+      const permissions = ['invoices:create', 'payments:create'];
+      if (invoicesRead) permissions.push('invoices:read');
+      if (paymentsRead) permissions.push('payments:read');
+      renderPage(<PaymentDialog open invoiceId="inv1" invoice={freeDraft} ticketVisit={ticketVisit} onClose={vi.fn()} />, {
+        user: { ...adminUser, permissions, scopes: undefined },
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Issue invoice' }));
+      expect(await screen.findByText('Invoice INV-2026-00008 issued — nothing is due.')).toBeInTheDocument();
+      expect(paymentsApi.create).not.toHaveBeenCalled();
+      const ticket = screen.queryByRole('button', { name: 'Print ticket' });
+      const printInvoice = screen.queryByRole('button', { name: 'Print invoice' });
+      expect(!!ticket).toBe(invoicesRead && paymentsRead);
+      expect(!!printInvoice).toBe(invoicesRead);
+      if (ticket) {
+        await user.click(ticket);
+        await user.click(screen.getByRole('button', { name: 'Print' }));
+        await waitFor(() => expect(buildNoChargeTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ invoice: settled, visit: ticketVisit })));
+      }
+      if (printInvoice) {
+        await user.click(printInvoice);
+        await user.click(screen.getByRole('button', { name: 'Print' }));
+        await waitFor(() => expect(buildInvoicePdfBlob).toHaveBeenCalledWith(settled, undefined, 'en', expect.any(Function), expect.any(String)));
+        expect(reportEventsApi.recordReportEvent).toHaveBeenCalledWith({ kind: 'invoice', patient_id: 'p1', subject_id: 'inv1', format: 'pdf' });
+      }
     });
 
     it('requires a separate payment when the balance increases after an issue-only review', async () => {
