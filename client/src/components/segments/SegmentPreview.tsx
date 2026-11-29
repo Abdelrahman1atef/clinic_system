@@ -35,10 +35,10 @@ export const PreviewStats = ({ count, marketing }: { count: number; marketing: s
 };
 
 /** The patients table shared by the preview's sample and a saved segment's pages. */
-export const PatientRowsTable = ({ items }: { items: segmentsApi.PatientRow[] }) => {
+export const PatientRowsTable = ({ items, rowOffset = 0 }: { items: segmentsApi.PatientRow[]; rowOffset?: number }) => {
   const { t, i18n } = useTranslation();
   return (
-    <Table>
+    <Table rowOffset={rowOffset}>
       <TableHead>
         <tr>
           <TableHeaderCell>{t('segments.preview.number')}</TableHeaderCell>

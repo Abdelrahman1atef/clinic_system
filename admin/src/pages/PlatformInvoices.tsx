@@ -83,7 +83,7 @@ export default function PlatformInvoices() {
             ) : undefined
           }
         >
-          <Table>
+          <Table rowOffset={((query.page ?? 1) - 1) * billingApi.PAGE_SIZE}>
             <TableHead>
               <TableRow>
                 <TableHeaderCell>{t('billing.number')}</TableHeaderCell>

@@ -279,6 +279,7 @@ export default function Messages() {
           <div aria-busy={loading || undefined}>
             <MessageTable
               items={dateOrder ? [] : (data?.items ?? [])}
+              rowOffset={(page - 1) * TAKE}
               emptyMessage={filtered ? t('messages.empty_filtered') : t('messages.empty')}
               showPatient
               onResend={can('messages', 'send') ? (m) => void resend(m) : undefined}

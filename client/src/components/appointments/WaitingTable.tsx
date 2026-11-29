@@ -8,7 +8,7 @@ import { formatMoney } from '../../utils/money';
 import { namePair } from '../../utils/names';
 import { useAuth } from '../../context/AuthContext';
 import {
-  Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
+  Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, RowNumberHeader, RowNumberCell, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
@@ -69,9 +69,10 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
   return (
     <div className="space-y-ds-3">
       {filter === undefined && <WaitingFilters cards={arrived} value={localFilter} onChange={setLocalFilter} />}
-      <Table aria-label={t('waiting.table_label')}>
+      <Table numbered={false} aria-label={t('waiting.table_label')}>
         <TableHead>
           <TableRow>
+            <RowNumberHeader>#</RowNumberHeader>
             <TableHeaderCell className={STICKY_FIRST}>{t('waiting.columns.ticket')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
             <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.file')}</TableHeaderCell>
@@ -90,13 +91,13 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFee ? 13 : 12} className="text-center text-text-secondary">
+              <TableCell colSpan={showFee ? 14 : 13} className="text-center text-text-secondary">
                 {t(`waiting.empty_${selectedFilter}`)}
               </TableCell>
             </TableRow>
           ) : (
-            shown.map((card) => (
-              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
+            shown.map((card, index) => (
+              <WaitingRow key={card.appointment.id} rowNumber={index + 1} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
             ))
           )}
         </TableBody>
@@ -111,11 +112,12 @@ const STICKY_FIRST = 'sticky start-0 z-10 bg-surface max-sm:w-32 max-sm:min-w-32
 
 interface WaitingRowProps extends Omit<WaitingTableProps, 'cards' | 'filter'> {
   card: appointmentsApi.TodayCard;
+  rowNumber: number;
   showFee: boolean;
   duplicateArrival: boolean;
 }
 
-function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
+function WaitingRow({ card, rowNumber, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom: true });
@@ -144,6 +146,7 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
 
   return (
     <TableRow openOnClick className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
+      <RowNumberCell rowNumber={rowNumber} />
       <TableCell className={STICKY_FIRST}>
         <span className="text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</span>
         {/* Narrow screens: the name and file number ride with the ticket (their own columns are hidden). */}

@@ -84,7 +84,7 @@ export default function Campaigns() {
       ) : (
         <TableCard footer={pageCount > 1 ? <Pagination page={page} pageCount={pageCount} onChange={setPage} /> : undefined}>
           <div aria-busy={result.key !== key || undefined}>
-            <Table>
+            <Table rowOffset={(page - 1) * TAKE}>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('campaigns.list.name')}</TableHeaderCell>

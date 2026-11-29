@@ -147,7 +147,7 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
           {list && list.items.length === 0 && <EmptyState title={t('documents.empty')} />}
 
           {list && list.items.length > 0 && (
-            <Table>
+            <Table rowOffset={(page - 1) * PAGE_SIZE}>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('documents.columns.category')}</TableHeaderCell>

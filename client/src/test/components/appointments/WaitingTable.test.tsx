@@ -55,14 +55,14 @@ describe('<WaitingTable>', () => {
   it('orders the open arrivals by ticket and shows visit time and doctor without duplicate columns', () => {
     renderTable(four());
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
-    expect(headers.slice(0, 8)).toEqual(['Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type']);
-    expect(headers.slice(8)).toEqual(['Waiting', 'Status', 'Payment', 'Checked in by']);
-    expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '3', '—']);
+    expect(headers.slice(0, 9)).toEqual(['#', 'Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type']);
+    expect(headers.slice(9)).toEqual(['Waiting', 'Status', 'Payment', 'Checked in by']);
+    expect(rows().map((r) => within(r).getAllByRole('cell')[1].firstElementChild?.textContent)).toEqual(['1', '3', '—']);
     const waiting = rows()[1];
     // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
     expect(within(waiting).getAllByText('P-c')).toHaveLength(2);
     expect(within(waiting).getAllByText('Patient c')).toHaveLength(2);
-    const ticketCell = within(waiting).getAllByRole('cell')[0];
+    const ticketCell = within(waiting).getAllByRole('cell')[1];
     expect(within(ticketCell).getByText('Patient c')).toHaveClass('sm:hidden');
     expect(within(waiting).getByText(/Dina Doctor/)).toBeInTheDocument();
     expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe('<WaitingTable>', () => {
   it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
     renderTable([waitingCard('a', 'checked_in')]);
     const row = rows()[0];
-    expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/0?9:00/);
+    expect(within(row).getAllByRole('cell')[5]).toHaveTextContent(/0?9:00/);
     expect(within(row).queryByText('Invalid Date')).toBeNull();
   });
   it('filters by status with counts', async () => {

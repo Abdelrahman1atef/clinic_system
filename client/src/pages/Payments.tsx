@@ -101,7 +101,7 @@ export default function Payments() {
       )}
 
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>

@@ -190,7 +190,7 @@ export function VisitServicesCard({
         {rows === 0 ? (
           <EmptyState icon={<FileText />} title={t('encounter.no_procedures')} className="py-ds-4" />
         ) : (
-          <Table>
+          <Table numbered={false}>
             <TableHead>
               <TableRow>
                 {editable && (

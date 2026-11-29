@@ -68,7 +68,7 @@ export function DiscountRequestsDialog({ userId, canApprove, onClose }: {
           options={[{ value: 'all', label: t('settlement.awaiting_approval') }, { value: 'mine', label: t('settlement.my_requests') }]} />}
         {data && data.items.length > 0 ? (
           <>
-            <Table>
+            <Table rowOffset={(page - 1) * PAGE_SIZE}>
               <TableHead><TableRow>
                 <TableHeaderCell>{t('procedureReturns.col.invoice')}</TableHeaderCell>
                 <TableHeaderCell>{t('invoice.amount')}</TableHeaderCell>

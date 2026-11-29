@@ -34,7 +34,7 @@ import {
 import { IncompleteBadge } from '../components/patients/IncompleteBadge';
 import { dateLocale } from '../utils/date';
 
-const COLUMNS = 5;
+const COLUMNS = 4;
 const PAGE_SIZE = 20;
 
 // 013 B008-4: the list starts on *Active* (what the server returns by default) and *All* really means all.
@@ -223,14 +223,13 @@ export default function PatientsList() {
       )}
 
       <TableCard title={t('patients.title')}>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
-              <TableHeaderCell>{t('patients.patient_id')}</TableHeaderCell>
+              <TableHeaderCell align="start">{t('patients.patient_id')}</TableHeaderCell>
               <TableHeaderCell>{t('patients.name')}</TableHeaderCell>
               <TableHeaderCell>{t('patients.contact')}</TableHeaderCell>
               <TableHeaderCell>{t('patients.last_visit')}</TableHeaderCell>
-              <TableHeaderCell align="end">{t('patients.action')}</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -238,7 +237,7 @@ export default function PatientsList() {
               <TableRow>
                 <TableCell colSpan={COLUMNS}>
                   <span className="sr-only">{t('common.loading')}</span>
-                  <div className="flex flex-col gap-ds-2 py-ds-2" aria-hidden="true">
+                  <div className="flex flex-col gap-ds-2 py-ds-2 text-start" aria-hidden="true">
                     <Skeleton />
                     <Skeleton />
                     <Skeleton />
@@ -260,20 +259,13 @@ export default function PatientsList() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div dir="ltr" className="text-start">
+                    <div dir="ltr" className="text-end">
                       {patient.phone}
                     </div>
                     {patient.email && <div className="text-[12px] text-text-faint">{patient.email}</div>}
                   </TableCell>
                   <TableCell className="text-text-secondary">
                     {patient.last_visit_date ? new Date(patient.last_visit_date).toLocaleDateString(dateLocale(i18n.language)) : t('patients.never')}
-                  </TableCell>
-                  <TableCell align="end">
-                    <TableActions>
-                      <Link data-row-details to={`/patients/${patient.id}`} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
-                        {t('patients.view_profile')}
-                      </Link>
-                    </TableActions>
                   </TableCell>
                 </TableRow>
               ))

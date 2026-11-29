@@ -50,7 +50,7 @@ describe('Waiting table for doctors',  () => {
     expect(screen.getByRole('radio', { name: /Waiting\s*4/, checked: true })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /All\s*5/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /Closed visits\s*1/ })).toBeInTheDocument();
-    expect(screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].firstElementChild?.textContent))
+    expect(screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].firstElementChild?.textContent))
       .toEqual(['1', '2', '3', '4']);
     expect(screen.getByRole('columnheader', { name: 'Checked in by' })).toBeInTheDocument();
   });

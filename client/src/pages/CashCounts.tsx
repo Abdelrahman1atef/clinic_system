@@ -127,7 +127,7 @@ export default function CashCounts() {
       </FilterBar>
 
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('cashCounts.counted_at')}</TableHeaderCell>

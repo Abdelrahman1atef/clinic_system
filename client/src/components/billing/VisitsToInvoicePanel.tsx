@@ -142,7 +142,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
 
       {listState === 'no_visit' ? (
         <TableCard>
-          <Table>
+          <Table rowOffset={(page - 1) * PAGE_SIZE}>
             <TableHead>
               <TableRow>
                 <TableHeaderCell>{t('visitsToInvoice.appointment')}</TableHeaderCell>
@@ -179,7 +179,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
         </TableCard>
       ) : (
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('visitsToInvoice.visit')}</TableHeaderCell>

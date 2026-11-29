@@ -137,6 +137,7 @@ export default function PerioResearch() {
           <table data-testid="calibration-table" className="w-full text-sm">
             <thead>
               <tr>
+                <th scope="col" className="w-10 text-start">#</th>
                 <th className="text-start">{t('perio.research.measure')}</th>
                 <th className="text-start">{t('perio.research.icc')}</th>
                 <th className="text-start">{t('perio.research.bias')}</th>
@@ -144,10 +145,11 @@ export default function PerioResearch() {
               </tr>
             </thead>
             <tbody>
-              {MEASURES.map((measure) => {
+              {MEASURES.map((measure, index) => {
                 const row = calibration.measures[measure];
                 return (
                   <tr key={measure}>
+                    <td className="tabular-nums">{index + 1}</td>
                     <td>{t(`perio.research.measure.${measure}`)}</td>
                     <td>{row?.icc != null ? row.icc.toFixed(2) : '—'}</td>
                     <td>{row?.bland_altman ? row.bland_altman.bias.toFixed(2) : '—'}</td>

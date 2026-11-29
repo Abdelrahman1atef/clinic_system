@@ -206,7 +206,7 @@ export default function AdminDrugs() {
       </FilterBar>
 
       <TableCard footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('prescriptions.admin.generic_name')}</TableHeaderCell>

@@ -154,7 +154,7 @@ export default function Segments() {
       ) : (
         <TableCard footer={pageCount > 1 ? <Pagination page={page} pageCount={pageCount} onChange={setPage} /> : undefined}>
           <div aria-busy={loading || undefined}>
-            <Table>
+            <Table rowOffset={(page - 1) * TAKE}>
               <TableHead>
                 <tr>
                   <TableHeaderCell>{t('segments.name')}</TableHeaderCell>

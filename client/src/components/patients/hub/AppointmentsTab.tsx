@@ -88,7 +88,7 @@ export function AppointmentsTab({ patientId, onChanged }: AppointmentsTabProps) 
       />
 
       <TableCard title={t('hub.tabs.appointments')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('hub.appointments.number')}</TableHeaderCell>

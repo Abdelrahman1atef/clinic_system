@@ -132,7 +132,7 @@ export default function AppointmentList({ startDate, endDate, providers, rooms, 
       </FilterBar>
 
       <TableCard title={t('appointments.views.list')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('appointments.number')}</TableHeaderCell>

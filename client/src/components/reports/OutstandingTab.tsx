@@ -191,7 +191,7 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
           emptyLabel={t('reports.outstanding.empty')}
           className="mb-ds-4"
         />
-        <Table>
+        <Table rowOffset={(page - 1) * OUTSTANDING_PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('reports.outstanding.patient')}</TableHeaderCell>

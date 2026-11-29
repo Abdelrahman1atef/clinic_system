@@ -16,7 +16,7 @@ export function BillRows({ rows, currency, onPaid }: { rows: billingApi.ToCollec
   const [payingId, setPayingId] = useState<string | null>(null);
   return (
     <>
-    <Table className="min-w-[850px] text-sm">
+    <Table numbered={false} className="min-w-[850px] text-sm">
       <TableHead><TableRow>
         <TableHeaderCell className="px-ds-2 py-ds-2">#</TableHeaderCell>
         <TableHeaderCell className="px-ds-2 py-ds-2">{t('invoice.patient')}</TableHeaderCell>

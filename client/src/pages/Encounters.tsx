@@ -147,7 +147,7 @@ export default function Encounters() {
       </FilterBar>
 
       <TableCard title={t('encounters.title')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('encounters.number')}</TableHeaderCell>

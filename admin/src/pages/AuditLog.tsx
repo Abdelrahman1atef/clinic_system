@@ -111,7 +111,7 @@ export default function AuditLog() {
         footer={data && data.total > 0 ? <Pagination page={data.page} pageCount={pageCount} onChange={setPage} /> : undefined}
         title={data ? t('audit.total', { count: data.total }) : undefined}
       >
-        <Table>
+        <Table rowOffset={data ? (data.page - 1) * data.page_size : 0}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('audit.time')}</TableHeaderCell>

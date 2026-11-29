@@ -77,7 +77,7 @@ export default function Invoices() {
   // 060: a third view, *Bills to collect* (`?view=to-collect`) — the desk's list of every bill with something to pay.
   const requested = searchParams.get('view');
   const canCollect = useBillAlerts().eligible;
-  const view: 'invoices' | 'visits' | 'to-collect' = requested === 'visits' ? 'visits' : requested === 'to-collect' && canCollect ? 'to-collect' : 'invoices';
+  const view: 'invoices' | 'visits' | 'to-collect' = requested === 'invoices' ? 'invoices' : requested === 'visits' ? 'visits' : canCollect ? 'to-collect' : 'invoices';
   const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? (status ? { status } : {}) : { view: next }, { replace: true });
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
   // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
@@ -147,9 +147,9 @@ export default function Invoices() {
         value={view}
         onChange={(v) => v && setView(v)}
         options={[
+          ...(canCollect ? [{ value: 'to-collect' as const, label: t('bill_alerts.tab') }] : []),
           { value: 'invoices', label: t('visitsToInvoice.tab_invoices') },
           { value: 'visits', label: t('visitsToInvoice.tab_visits') },
-          ...(canCollect ? [{ value: 'to-collect' as const, label: t('bill_alerts.tab') }] : []),
         ]}
       />
     </div>
@@ -240,7 +240,7 @@ export default function Invoices() {
 
       {!loading && !error && <p className="mb-ds-2 text-sm text-text-secondary">{t('invoice.list_count', { total: total.toLocaleString(locale) })}</p>}
       <TableCard>
-        <Table className="[&_td]:px-ds-3 [&_th]:px-ds-3">
+        <Table rowOffset={(page - 1) * PAGE_SIZE} className="[&_td]:px-ds-3 [&_th]:px-ds-3">
           <TableHead>
             <TableRow>
               <TableHeaderCell className="text-start">{t('common.actions')}</TableHeaderCell>

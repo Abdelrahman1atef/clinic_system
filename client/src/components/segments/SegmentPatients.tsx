@@ -34,7 +34,7 @@ export default function SegmentPatients({ page, loading, onPageChange }: Segment
         <EmptyState icon={<SearchX />} title={t('segments.preview.empty')} />
       ) : (
         <div aria-busy={loading || undefined} data-testid="segment-patients">
-          <PatientRowsTable items={page.items} />
+          <PatientRowsTable items={page.items} rowOffset={page.skip} />
         </div>
       )}
     </TableCard>

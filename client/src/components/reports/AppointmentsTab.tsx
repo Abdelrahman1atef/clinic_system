@@ -134,7 +134,7 @@ function NoShowsSection({ filters, register }: { filters: ReportTabFilters; regi
           !report.error && <Skeleton variant="block" />
         ) : (
           <>
-            <Table>
+            <Table rowOffset={(page - 1) * NO_SHOWS_PAGE_SIZE}>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('reports.appointments.date')}</TableHeaderCell>

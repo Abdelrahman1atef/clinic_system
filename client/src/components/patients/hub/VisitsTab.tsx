@@ -117,7 +117,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
       </div>
 
       <TableCard title={t('hub.tabs.visits')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('encounters.date')}</TableHeaderCell>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowRightLeft, Mail, MapPin, Pencil, Plus, ExternalLink } from 'lucide-react';
 import {
@@ -186,9 +186,14 @@ export default function Specialties() {
               <TableBody>
                 {tree.length === 0 && <TableEmpty colSpan={columns} message={t('registry.empty')} />}
                 {groups.map((group) => (
-                  <GroupRows key={group.id} title={group.title} colSpan={columns}>
+                  <Fragment key={group.id}>
+                    <TableRow>
+                      <TableCell colSpan={columns} className="bg-surface-subtle text-sm font-semibold text-text-secondary">
+                        {group.title}
+                      </TableCell>
+                    </TableRow>
                     {group.items.flatMap((s) => renderRow(s, 0))}
-                  </GroupRows>
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
@@ -260,20 +265,6 @@ export default function Specialties() {
           void load();
         }}
       />
-    </>
-  );
-}
-
-/** A heading row followed by the rows of its group. */
-function GroupRows({ title, colSpan, children }: { title: string; colSpan: number; children: ReactNode }) {
-  return (
-    <>
-      <TableRow>
-        <TableCell colSpan={colSpan} className="bg-surface-subtle text-sm font-semibold text-text-secondary">
-          {title}
-        </TableCell>
-      </TableRow>
-      {children}
     </>
   );
 }

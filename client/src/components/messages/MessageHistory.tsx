@@ -25,6 +25,7 @@ export interface MessageTableProps {
   emptyMessage: string;
   /** The branch log (*Messages* page): a patient column linking to the patient's *Messages* tab. */
   showPatient?: boolean;
+  rowOffset?: number;
   /** *Resend* on failed and skipped rows (Messages Send). */
   onResend?: (message: messagesApi.Message) => void;
   resending?: string | null;
@@ -36,7 +37,7 @@ export interface MessageTableProps {
  * hidden instead). The *Messages* page reuses it with the patient column and *Resend*. 024 (FR-022, FR-033): a campaign
  * message carries a *Campaign: <name>* chip (opening the campaign for Segmentation Read holders) and never *Resend*.
  */
-export function MessageTable({ items, emptyMessage, showPatient = false, onResend, resending = null }: MessageTableProps) {
+export function MessageTable({ items, emptyMessage, showPatient = false, rowOffset = 0, onResend, resending = null }: MessageTableProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { can } = usePermissions();
@@ -59,7 +60,7 @@ export function MessageTable({ items, emptyMessage, showPatient = false, onResen
   };
 
   return (
-    <Table>
+    <Table rowOffset={rowOffset}>
       <TableHead>
         <TableRow>
           <TableHeaderCell>{t('messages.date')}</TableHeaderCell>
@@ -215,6 +216,7 @@ export function MessageHistory({ patientId }: MessageHistoryProps) {
       <TableCard footer={pageCount > 1 ? <Pagination page={page} pageCount={pageCount} onChange={setPage} /> : undefined}>
         <MessageTable
           items={data?.items ?? []}
+          rowOffset={(page - 1) * TAKE}
           emptyMessage={t('messages.empty')}
           onResend={can('messages', 'send') ? (m) => void resend(m) : undefined}
           resending={resending}

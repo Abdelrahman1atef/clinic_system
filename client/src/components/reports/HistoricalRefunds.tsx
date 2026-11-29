@@ -54,7 +54,7 @@ export function HistoricalRefunds({ from, to, branches, onClose }: {
               : data.items.length === 0 ? <p>{t('settlement.no_refunds')}</p>
                 : (
                   <>
-                    <Table>
+                    <Table rowOffset={(page - 1) * PAGE_SIZE}>
                       <TableHead>
                         <TableRow>
                           {['invoice', 'refund', 'date', 'finding', 'before', 'after', 'current'].map((column) =>

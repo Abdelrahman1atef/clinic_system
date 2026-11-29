@@ -179,7 +179,7 @@ export default function Leads() {
         title={data ? t('leads.total', { count: data.total }) : undefined}
         footer={data && data.total > 0 ? <Pagination page={data.page} pageCount={pageCount} onChange={(page) => write({ ...query, page })} /> : undefined}
       >
-        <Table>
+        <Table rowOffset={data ? (data.page - 1) * data.page_size : 0}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('leads.lead')}</TableHeaderCell>

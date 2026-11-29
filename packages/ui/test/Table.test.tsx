@@ -36,6 +36,27 @@ describe('table primitives', () => {
     expect(screen.getByRole('columnheader', { name: 'Actions' }).className).toContain('text-end');
   });
 
+  it('numbers visible records across pages and expands full-width status rows', () => {
+    render(
+      <Table rowOffset={20}>
+        <TableHead><TableRow><TableHeaderCell>Name</TableHeaderCell></TableRow></TableHead>
+        <TableBody>
+          <TableRow><TableCell colSpan={1}>Loading</TableCell></TableRow>
+          <>
+            <TableRow><TableCell>Sara</TableCell></TableRow>
+            <TableRow><TableCell>Ali</TableCell></TableRow>
+          </>
+          <TableEmpty message="Empty" colSpan={1} />
+        </TableBody>
+      </Table>,
+    );
+    expect(screen.getByRole('columnheader', { name: '#' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: '21 Sara' })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: '22 Ali' })).toBeInTheDocument();
+    expect(screen.getByText('Loading')).toHaveAttribute('colspan', '2');
+    expect(screen.getByText('Empty').closest('td')).toHaveAttribute('colspan', '2');
+  });
+
   it('opens marked details from a plain cell and preserves keyboard and independent controls', async () => {
     const user = userEvent.setup();
     const open = vi.fn();

@@ -65,7 +65,7 @@ describe('<FollowUps>', () => {
     renderFollowUps();
     expect(await screen.findByRole('heading', { name: 'Follow-ups', level: 1 })).toBeInTheDocument();
     expect(await screen.findByText('Sara Ali')).toBeInTheDocument();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Patient', 'Provider', 'Follow-up date', 'Note', 'Booking', 'Actions']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['#', 'Patient', 'Provider', 'Follow-up date', 'Note', 'Booking', 'Actions']);
 
     const first = within(rowOf('Sara Ali'));
     expect(first.getByRole('link', { name: 'Sara Ali' })).toHaveAttribute('href', '/patients/p1');

@@ -148,7 +148,7 @@ export default function TreatmentPlans() {
       </FilterBar>
 
       <TableCard title={t('treatment_plans.title')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('treatment_plans.columns.number')}</TableHeaderCell>

@@ -141,7 +141,7 @@ export default function FollowUps() {
       </FilterBar>
 
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('follow_ups.columns.patient')}</TableHeaderCell>
