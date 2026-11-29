@@ -22,7 +22,6 @@ import {
   Select,
   Skeleton,
   Table,
-  TableActions,
   TableBody,
   TableCard,
   TableCell,
