@@ -4451,6 +4451,7 @@
     "visit_type": "نوع الموعد عند الحجز",
     "visit_category": "تصنيف الزيارة",
     "category_preview": "تصنيف متوقع. يتحقق النظام منه مجددًا عند تسجيل الوصول.",
+    "classification_expected": "قد يحتاج الطبيب إلى تصنيف الزيارة بعد تسجيل الوصول.",
     "classification_required": "على الطبيب تحديد تصنيف الزيارة قبل إكمالها.",
     "follow_ups_since": "المتابعات السابقة منذ الاستشارة",
     "last_follow_up": "الموعد المخطط للمتابعة",
@@ -4622,6 +4623,8 @@
     "done": "تم تصنيف الزيارة"
   },
   "visitCategory": {
+    "new_visit": "زيارة جديدة",
+    "review_needed": "يتطلب قرار الطبيب",
     "category": {
       "new_consultation": "استشارة جديدة",
       "follow_up": "متابعة",

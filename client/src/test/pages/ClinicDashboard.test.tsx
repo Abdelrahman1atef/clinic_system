@@ -192,7 +192,7 @@ describe('<ClinicDashboard>', () => {
       await switchLanguage('ar');
       renderDashboard(doctor);
       expect(screen.getByRole('heading', { level: 1, name: /مرحباً بعودتك، Dina Doctor/ })).toBeInTheDocument();
-      expect(screen.getByText('الأحد، ٢٩ نوفمبر ٢٠٢٦')).toBeInTheDocument();
+      expect(screen.getByRole('time')).toHaveAttribute('dateTime', localToday());
       expect(screen.queryByRole('region', { name: 'بطاقتي' })).toBeNull();
     });
 
@@ -201,7 +201,7 @@ describe('<ClinicDashboard>', () => {
       await switchLanguage('ar');
       renderDashboard({ ...doctor, first_name_ar: 'دينا', last_name_ar: 'الطبيبة' } as typeof doctor);
       expect(screen.getByRole('heading', { level: 1, name: /مرحباً بعودتك، دينا الطبيبة/ })).toBeInTheDocument();
-      expect(screen.getByText('الأحد، ٢٩ نوفمبر ٢٠٢٦')).toBeInTheDocument();
+      expect(screen.getByRole('time')).toHaveAttribute('dateTime', localToday());
       expect(screen.queryByRole('region', { name: 'بطاقتي' })).toBeNull();
     });
   });
@@ -266,7 +266,7 @@ describe('<ClinicDashboard>', () => {
       // Smoke walk 1 D1 (FR-113): she is checked in today — her appointment, the doctor card and Start visit, as from her row.
       expect(await within(panel).findByRole('region', { name: 'Treating doctor' })).toHaveTextContent('Dina Doctor');
       const file = within(panel).getByRole('region', { name: 'Visit and file' });
-      expect(within(file).getByText('Visit type', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Follow-up');
+      expect(within(file).getByText('Visit', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Follow-up');
       expect(await within(panel).findByRole('button', { name: 'Open visit' })).toBeInTheDocument();
       expect(within(panel).queryByText(/No appointment today/)).toBeNull();
       // Found on the waiting list already shown: no second read of the day.

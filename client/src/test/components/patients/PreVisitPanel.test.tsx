@@ -112,12 +112,23 @@ describe('<PreVisitPanel>', () => {
   });
 
   it.each([
-    { appointment: { ...CARD.appointment, status: 'scheduled' as const, check_in_time: null }, hint: 'Expected category. The app checks it again at check-in.' },
+    { appointment: { ...CARD.appointment, status: 'scheduled' as const, check_in_time: null }, hint: 'The doctor may need to classify this visit after check-in.' },
     { appointment: CARD.appointment, hint: 'The doctor must classify this visit before completing it.' },
   ])('explains pending classification for a $appointment.status appointment', async ({ appointment, hint }) => {
     renderPanel({ card: { ...CARD, appointment, visit_category: 'pending_classification' } });
     const file = await waitFor(() => region('Visit and file'));
-    expect(valueOf(file, 'Visit category')).toHaveTextContent(hint);
+    expect(valueOf(file, 'Visit')).toHaveTextContent(hint);
+    expect(within(file).queryByText('Pending classification')).toBeNull();
+  });
+
+  it.each([
+    { category: 'new_consultation' as const, label: 'New visit' },
+    { category: 'treatment_session' as const, label: 'Follow-up' },
+  ])('shows $label to a provider for $category', async ({ category, label }) => {
+    renderPanel({ card: { ...CARD, visit_category: category } });
+    const file = await waitFor(() => region('Visit and file'));
+    expect(valueOf(file, 'Visit')).toHaveTextContent(label);
+    expect(within(file).queryByText('Appointment type at booking')).toBeNull();
   });
 
   it('shows the patient card, the visit-and-file box and the doctor card, and creates no visit until Open visit', async () => {
@@ -140,8 +151,8 @@ describe('<PreVisitPanel>', () => {
     expect(screen.queryByText(/debt|balance/i)).toBeNull();
 
     const file = region('Visit and file');
-    expect(valueOf(file, 'Appointment type at booking')).toHaveTextContent('Follow-up');
-    expect(valueOf(file, 'Visit category')).toHaveTextContent('Follow-up');
+    expect(within(file).queryByText('Appointment type at booking')).toBeNull();
+    expect(valueOf(file, 'Visit')).toHaveTextContent('Follow-up');
     expect(valueOf(file, 'File type')).toHaveTextContent('Insurance');
     expect(valueOf(file, 'Insurance company')).toHaveTextContent('Gulf Health');
     expect(valueOf(file, 'Class')).toHaveTextContent('Gold');

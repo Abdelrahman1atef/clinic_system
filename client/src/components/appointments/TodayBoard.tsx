@@ -5,7 +5,7 @@ import type { TodayCard as TodayCardData, TodayData } from '../../api/appointmen
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Button, EmptyState, cn } from '../ui';
-import { rowCategoryOf } from '../encounters/visitCategory';
+import { providerVisitCategory, rowCategoryOf } from '../encounters/visitCategory';
 import { VisitCategoryLegend } from '../encounters/VisitCategoryBadge';
 import { TodayCard } from './TodayCard';
 import { TODAY_GROUPS, cardPatientName, cardProviderName, groupOf, isDoctorBoard, type TodayGroup } from './todayGroups';
@@ -125,6 +125,7 @@ function GroupList({ cards, boardDate, clinicToday, now, showProvider, onChanged
  * Presentational: the owner loads and refreshes the data (`useTodayBoard`).
  */
 export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly = false, groups = TODAY_GROUPS, sharedWaitingView = false }: TodayBoardProps) {
+  const { isProvider } = usePermissions();
   const { t, i18n } = useTranslation();
   const wide = useMediaQuery('(min-width: 768px)');
   const stacked = compact || !wide;
@@ -165,12 +166,12 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly 
   }, [data]);
 
   // 021 US16 (FR-107): rows are coloured by visit category — the key to the colours goes with them.
-  const coloured = data.cards.some((c) => rowCategoryOf(c.appointment.type, c.visit_category) !== null);
+  const coloured = data.cards.some((c) => (isProvider ? providerVisitCategory(c.visit_category) : rowCategoryOf(c.appointment.type, c.visit_category)) !== null);
 
   return (
     <div data-testid="today-board" data-layout={stacked ? 'stacked' : 'columns'}>
       <p className="sr-only" aria-live="polite">{announcement}</p>
-      {coloured && <VisitCategoryLegend className="mb-ds-3" />}
+      {coloured && <VisitCategoryLegend className="mb-ds-3" providerView={isProvider} />}
       {data.cards.length === 0 ? (
         <EmptyState icon={<CalendarDays />} title={t('today.empty')} className="py-ds-6" />
       ) : stacked ? (

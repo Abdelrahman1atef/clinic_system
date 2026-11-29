@@ -65,10 +65,19 @@ describe('<WaitingTable>', () => {
     expect(within(ticketCell).getByText('Patient c')).toHaveClass('sm:hidden');
     expect(within(waiting).getByText(/Dina Doctor/)).toBeInTheDocument();
     expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
-    expect(within(waiting).getByText('New consultation')).toBeInTheDocument();
+    expect(within(waiting).getByText('New visit')).toBeInTheDocument();
     expect(within(waiting).getByText(/12 min/)).toBeInTheDocument();
     expect(within(waiting).getByText('R-07')).toBeInTheDocument();
     expect(within(waiting).queryByText(/Rana Reception/)).toBeNull();
+  });
+
+  it('shows a single visit label to providers and keeps emergency priority visible', () => {
+    const card = waitingCard('w', 'checked_in', { visit_category: 'treatment_session' });
+    renderTable([{ ...card, appointment: { ...card.appointment, type: 'emergency' } }], { user: doctorUser });
+    const row = within(rows()[0]);
+    expect(row.getByText('Follow-up')).toBeInTheDocument();
+    expect(row.getByText('Emergency')).toBeInTheDocument();
+    expect(row.queryByText('Treatment session')).toBeNull();
   });
 
   it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {

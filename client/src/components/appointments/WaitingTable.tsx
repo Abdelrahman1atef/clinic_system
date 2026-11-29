@@ -11,7 +11,8 @@ import {
   Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
-import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { providerVisitCategory, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { usePermissions } from '../../hooks/usePermissions';
 import { cardPatientName, cardProviderName, groupOf, timerOf } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
 import { WaitingFilters } from './WaitingFilters';
@@ -111,12 +112,14 @@ interface WaitingRowProps extends Omit<WaitingTableProps, 'cards' | 'filter'> {
 
 function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
+  const { isProvider } = usePermissions();
   const fmt = useFormatTime();
   const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom: true });
   const { appointment } = card;
   const group = groupOf(appointment.status);
-  const category = rowCategoryOf(appointment.type, card.visit_category);
-  const showType = !category || typeShownBy(category) !== appointment.type;
+  const category = isProvider ? providerVisitCategory(card.visit_category) : rowCategoryOf(appointment.type, card.visit_category);
+  const showType = !isProvider && (!category || typeShownBy(category) !== appointment.type);
+  const followUp = isProvider ? null : chips.followUp;
   const timer = timerOf(card, now);
   const locale = dateLocale(i18n.language);
   const dayOf = (value: Date) => value.toLocaleDateString(locale, { timeZone: card.timezone, day: 'numeric', month: 'short' });
@@ -204,7 +207,9 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-ds-1">
-          {category && <VisitCategoryBadge category={category} />}
+          {category && <VisitCategoryBadge category={category} providerView={isProvider} />}
+          {isProvider && card.visit_category === 'pending_classification' && <Badge variant="warning">{t('visitCategory.review_needed')}</Badge>}
+          {isProvider && appointment.type === 'emergency' && <Badge variant="danger">{t('appointments.types.emergency')}</Badge>}
           {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
           {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
         </div>
@@ -229,15 +234,15 @@ function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onCha
       </TableCell>
       <TableCell>
         <span className="flex flex-wrap items-center gap-ds-1">
-          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : chips.followUp || chips.session ? null : '—'}
+          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : followUp || chips.session ? null : '—'}
           {chips.session && (
             <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
               {chips.session.label}
             </Badge>
           )}
-          {chips.followUp && (
-            <Badge variant={chips.followUp.variant} title={chips.followUp.title}>
-              {chips.followUp.label}
+          {followUp && (
+            <Badge variant={followUp.variant} title={followUp.title}>
+              {followUp.label}
             </Badge>
           )}
         </span>

@@ -200,6 +200,7 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
               )
             )}
             <VisitFileBox
+              providerView={isProvider}
               visit={
                 card
                   ? {

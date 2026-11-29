@@ -33,6 +33,7 @@ import { NextStepsPanel } from '../components/encounters/NextStepsPanel';
 import { clearJustCompleted, markJustCompleted, readJustCompleted } from '../components/encounters/justCompleted';
 import { isFollowUpBooked } from '../components/encounters/summaryWarnings';
 import { VisitCategoryBadge } from '../components/encounters/VisitCategoryBadge';
+import { providerVisitCategory } from '../components/encounters/visitCategory';
 import { missingForServices } from '../components/encounters/visitRecord';
 import { VisitContextCards } from '../components/encounters/VisitContextCards';
 import { VisitAllergiesCard } from '../components/encounters/VisitAllergiesCard';
@@ -965,9 +966,10 @@ export default function Encounter() {
   // 021 US20 (FR-124): the category fixed when the visit started, next to the patient's name in the strip.
   // Owner walk 2026-10-31 (D3): a session of a plan reads with its number beside the category.
   const sessionOf = consultation?.session;
-  const categoryBadge = encounter.visit_category ? (
+  const displayedCategory = isProvider ? providerVisitCategory(encounter.visit_category) : encounter.visit_category;
+  const categoryBadge = displayedCategory ? (
     <>
-      <VisitCategoryBadge category={encounter.visit_category} />
+      <VisitCategoryBadge category={displayedCategory} providerView={isProvider} />
       {sessionOf && sessionOf.number !== null && (
         <span className="ms-ds-2 text-sm text-text-secondary">
           {sessionOf.of === null ? t('treatmentSessions.chip_plain', { number: sessionOf.number }) : t('treatmentSessions.chip', { number: sessionOf.number, total: sessionOf.of })} · {sessionOf.plan_number}

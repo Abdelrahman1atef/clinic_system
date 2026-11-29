@@ -4367,6 +4367,7 @@
     "visit_type": "Appointment type at booking",
     "visit_category": "Visit category",
     "category_preview": "Expected category. The app checks it again at check-in.",
+    "classification_expected": "The doctor may need to classify this visit after check-in.",
     "classification_required": "The doctor must classify this visit before completing it.",
     "follow_ups_since": "Previous follow-ups since the consultation",
     "last_follow_up": "Planned follow-up date",
@@ -4538,6 +4539,8 @@
     "done": "Visit classified"
   },
   "visitCategory": {
+    "new_visit": "New visit",
+    "review_needed": "Doctor review needed",
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",

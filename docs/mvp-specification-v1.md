@@ -2612,6 +2612,10 @@ Appointment → Completed
     arrival day, and any fee goes on the visit bill (§12 rule 38). The visit cannot be completed while it is pending (409). Any other
     arrival follows this rule unchanged. A session is labelled automatically *Session 2 of 3 planned* (*Session 2* without an estimate);
     changing the estimate never renumbers the sessions already held.
+
+    In the provider's Today cards, waiting table, pre-visit panel, and encounter summary, the visit label is **New visit** for a
+    new consultation and **Follow-up** for a follow-up or treatment session. Plan session details remain available with their plan.
+    A pending visit shows that the doctor needs to make a decision. Emergency booking priority is shown separately in the queue.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.

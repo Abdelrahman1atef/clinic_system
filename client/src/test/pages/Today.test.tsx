@@ -60,6 +60,7 @@ const boardCards = (): Card[] => [
   card('a1', {
     patient: { id: 'p-a1', name: 'Sara Ali', name_ar: 'سارة علي', patient_number: 'P-00001', alert_flags: { allergies: true, chronic: false, medications: true, no_show: true } },
     room: { id: 'r1', name: 'Chair 1' },
+    visit_category: 'new_consultation',
   }),
   card('a2', { appointment: { status: 'checked_in', start_time: '09:30', check_in_time: minutesAgo(25) }, has_intake: true }),
   card('a3', {
@@ -160,7 +161,10 @@ describe('<Today>', () => {
     expect(within(sara).getByLabelText('Repeated no-shows')).toBeInTheDocument();
     expect(within(sara).queryByLabelText('Chronic conditions')).toBeNull();
     expect(within(sara).getByText('Chair 1')).toBeInTheDocument();
-    expect(within(sara).getByText('New')).toBeInTheDocument();
+    expect(within(sara).getByText('New visit')).toBeInTheDocument();
+    expect(within(sara).queryByText('New')).toBeNull();
+    const legend = screen.getByRole('list', { name: 'Visit types' });
+    expect(within(legend).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['New visit', 'Follow-up']);
     expect(within(await cardOf('Patient a2')).getByLabelText('Intake recorded')).toBeInTheDocument();
     expect(within(sara).queryByLabelText('Intake recorded')).toBeNull();
   });
