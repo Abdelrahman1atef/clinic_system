@@ -13,6 +13,7 @@ export interface UserDetailsDialogProps {
   /** The user whose details are edited; `null` = closed. */
   user: usersApi.User | null;
   onClose: () => void;
+  suggestedBranchId?: string;
   /** After a save: the owner reloads the list. */
   onSaved: () => void;
 }
@@ -23,7 +24,7 @@ export interface UserDetailsDialogProps {
  * the changed fields are sent; the photo is uploaded after them. 047 (MVP v1.45 §6 rule 35): in a clinic with several
  * branches, also the branches the user works in and their default branch (one of them; the room follows the default).
  */
-export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogProps) {
+export function UserDetailsDialog({ user, onClose, onSaved, suggestedBranchId }: UserDetailsDialogProps) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -46,7 +47,12 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
     (async () => {
       try {
         const list = await branchesApi.list();
-        if (!cancelled) setBranches(Array.isArray(list) ? list : []);
+        if (cancelled) return;
+        const available = Array.isArray(list) ? list : [];
+        setBranches(available);
+        if (suggestedBranchId && available.some((branch) => branch.id === suggestedBranchId)) {
+          setMemberBranches((current) => [...new Set([...current, suggestedBranchId])]);
+        }
       } catch {
         if (!cancelled) setBranches([]);
       }
@@ -55,7 +61,7 @@ export function UserDetailsDialog({ user, onClose, onSaved }: UserDetailsDialogP
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, suggestedBranchId]);
 
   useEffect(() => {
     reset();
