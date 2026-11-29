@@ -249,7 +249,7 @@ export default function PatientsList() {
             ) : (
               patients.map((patient) => (
                 <TableRow openOnClick key={patient.id}>
-                  <TableCell className="font-medium text-primary tabular-nums" dir="ltr">
+                  <TableCell className="font-medium text-primary tabular-nums" >
                     {patient.patient_number}
                   </TableCell>
                   <TableCell>
