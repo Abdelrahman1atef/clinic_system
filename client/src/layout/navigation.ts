@@ -141,6 +141,8 @@ export const WORKSPACE_TABS: WorkspaceTab[] = [
   // 020 (MVP v1.15 §9 rule 19): its own grant — it gives no access to visits.
   { to: '/follow-ups', labelKey: 'nav.follow_ups', icon: CalendarCheck, permissions: ['follow_ups:read'] },
   { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
+  { to: '/clinic-settings', labelKey: 'dashboard.clinic_settings', icon: Settings, permissions: ['organization:read'] },
+  { to: '/clinic-setup', labelKey: 'onboarding.title', icon: ClipboardList, permissions: ['organization:read'] },
 ];
 
 export const visibleWorkspaceTabs = (canAny: (pairs: string[]) => boolean): WorkspaceTab[] =>

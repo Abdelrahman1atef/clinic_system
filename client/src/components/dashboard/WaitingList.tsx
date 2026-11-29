@@ -75,18 +75,21 @@ export interface WaitingListProps {
 function DayPicker({ date, today, onChange }: { date: string; today: string; onChange: (date: string) => void }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-ds-1">
+    <div className="flex shrink-0 items-center gap-ds-1">
       <Button variant="secondary" size="sm" iconOnly aria-label={t('dashboard.waiting_list.previous_day')} onClick={() => onChange(addDays(date, -1))}>
         <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
       </Button>
+      <div className="w-52 shrink-0">
       <Input
         type="date"
         name="waiting_room_date"
         dir="ltr"
+        className="min-w-0"
         aria-label={t('dashboard.waiting_list.day')}
         value={date}
         onChange={(e) => onChange(e.target.value || today)}
       />
+      </div>
       <Button variant="secondary" size="sm" iconOnly aria-label={t('dashboard.waiting_list.next_day')} onClick={() => onChange(addDays(date, 1))}>
         <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
       </Button>
@@ -151,21 +154,21 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
 
   return (
     <section aria-labelledby={titleId} className="rounded-md border border-border bg-surface p-ds-5 shadow-xs">
-      <header className="mb-ds-4 flex flex-wrap items-center justify-between gap-ds-3">
-        <h2 id={titleId} className="text-h3 text-text">
-          <Button
-            variant="ghost"
-            className="-ms-ds-2 px-ds-2 py-ds-1 text-text"
-            aria-describedby={updatedId}
-            title={t('dashboard.waiting_list.refresh_hint')}
-            isLoading={refreshing}
-            onClick={() => void refresh()}
-          >
-            {!refreshing && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
-            <span className="text-h3">{t('dashboard.waiting_list.title')}</span>
-          </Button>
-        </h2>
-        <div className="flex flex-wrap items-center gap-ds-4">
+      <header className="mb-ds-4">
+        <div className="flex flex-wrap items-center justify-center gap-ds-3">
+          <h2 id={titleId} className="text-h3 text-text">
+            <Button
+              variant="ghost"
+              className="-ms-ds-2 px-ds-2 py-ds-1 text-text"
+              aria-describedby={updatedId}
+              title={t('dashboard.waiting_list.refresh_hint')}
+              isLoading={refreshing}
+              onClick={() => void refresh()}
+            >
+              {!refreshing && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
+              <span className="text-h3">{t('dashboard.waiting_list.title')}</span>
+            </Button>
+          </h2>
           {showWalkIn && (
             <Button variant="secondary" size="sm" onClick={() => setWalkIn(true)}>
               <UserPlus className="h-4 w-4" aria-hidden="true" />
@@ -176,6 +179,7 @@ export function WaitingList({ board, onOpen, date, onDateChange }: WaitingListPr
             name="waiting_view"
             aria-label={t('waiting.view_label')}
             size="sm"
+            className="mb-0 w-auto shrink-0"
             value={view}
             options={[
               { value: 'table', label: t('waiting.view.table'), icon: <Table2 className="h-4 w-4" aria-hidden="true" /> },

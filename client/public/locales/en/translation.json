@@ -6338,6 +6338,9 @@
     "treats_patients_required": "Choose whether you also treat patients."
   },
   "onboarding": {
+    "show_tasks": "Show setup tasks",
+    "expand_tasks": "Expand setup tasks",
+    "collapse_tasks": "Collapse setup tasks",
     "title": "Finish setting up your clinic",
     "intro": "Some actions are refused until the steps needed before work are done. Each step opens the screen where it is done and ticks itself.",
     "intro_ready": "Your clinic is ready for work. The recommended steps help you get more from it.",

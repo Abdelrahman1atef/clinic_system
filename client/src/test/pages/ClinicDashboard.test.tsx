@@ -3,19 +3,20 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import Dashboard from '../../pages/Dashboard';
+import ClinicSettingsView from '../../pages/ClinicSettingsView';
 import * as appointmentsApi from '../../api/appointments';
 import * as patientsApi from '../../api/patients';
 import * as coverageApi from '../../api/coverage';
-import * as imagesApi from '../../api/images';
 import { ApiError } from '../../api/client';
-import { clearImageCache } from '../../components/imageStore';
 import { renderPage } from '../render';
+import { BillAlertsProvider } from '../../components/billing/BillAlerts';
 import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { addDays, localToday } from '../../utils/date';
 import * as reportsApi from '../../api/reports';
 import { dashboardAnswer } from '../components/reports/fixtures';
-import { doctorWithReports, ownerWithReports } from '../components/reports/users';
+import { accountantUser, doctorWithReports, ownerWithReports } from '../components/reports/users';
+import * as billingApi from '../../api/billing';
 
 // 031: the dashboard's onboarding card — a clinic that did not sign up on its own shows none.
 vi.mock('../../api/onboarding', () => ({ onboarding: vi.fn(() => Promise.resolve({ hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null, items: [] })), hideOnboarding: vi.fn() }));
@@ -31,9 +32,9 @@ vi.mock('../../api/reports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/reports')>();
   return { ...actual, dashboard: vi.fn() };
 });
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), toCollect: vi.fn() }));
 vi.mock('../../api/coverage');
 vi.mock('../../api/insurance-companies');
-vi.mock('../../api/images', () => ({ fetchImage: vi.fn() }));
 
 type Card = appointmentsApi.TodayCard;
 
@@ -101,7 +102,7 @@ const Where = () => {
 const withCards = <U extends { preferences?: Record<string, unknown> }>(user: U): U => ({ ...user, preferences: { ...(user.preferences ?? {}), waiting_view: 'cards' } });
 
 const renderDashboard = (user: typeof adminUser = doctor) =>
-  renderPage(<Dashboard />, {
+  renderPage(<BillAlertsProvider><Dashboard /></BillAlertsProvider>, {
     route: '/dashboard',
     path: '/dashboard',
     user: withCards(user),
@@ -126,14 +127,12 @@ const rowOf = async (patient: string) => (await screen.findByRole('article', { n
 describe('<ClinicDashboard>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
-    clearImageCache();
     vi.mocked(appointmentsApi.today).mockReset().mockImplementation(async () => BOARD());
     vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue(OWN_STATS);
     vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'follow_up', anchor: null, follow_ups_since: 1, last_follow_up_date: null, window_days: 14 });
     vi.mocked(patientsApi.get).mockReset().mockResolvedValue(SARA);
     vi.mocked(patientsApi.advancedSearch).mockReset().mockResolvedValue({ items: [SARA], total: 1, skip: 0, take: 8 });
     vi.mocked(coverageApi.get).mockReset().mockResolvedValue(null);
-    vi.mocked(imagesApi.fetchImage).mockReset().mockResolvedValue(new Blob(['img'], { type: 'image/png' }));
     URL.createObjectURL = vi.fn(() => 'blob:photo');
     URL.revokeObjectURL = vi.fn();
   });
@@ -141,76 +140,60 @@ describe('<ClinicDashboard>', () => {
     vi.useRealTimers();
   });
 
-  it('places the provider’s waiting room before their card in the document', async () => {
-    renderDashboard(doctor);
+  it('puts greeting, role, date and patient actions together before the waiting room for every role', async () => {
+    const doctorView = renderDashboard(doctor);
     const waiting = await screen.findByRole('button', { name: /waiting room/i });
-    const mine = await region('My card');
-    expect(waiting.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const greeting = screen.getByRole('heading', { level: 1, name: /Welcome back, Dina Doctor/ });
+    expect(doctorView.container.querySelector('time')).toHaveAttribute('dateTime', localToday());
+    const search = screen.getByRole('searchbox', { name: 'Search patients' });
+    expect(greeting.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'My card' })).toBeNull();
+    const deskView = renderDashboard(receptionistUser);
+    const deskWaiting = await within(deskView.container).findByRole('button', { name: /waiting room/i });
+    const deskGreeting = within(deskView.container).getByRole('heading', { level: 1, name: /Welcome back, Rana Reception/ });
+    const deskSearch = within(deskView.container).getByRole('searchbox', { name: 'Search patients' });
+    expect(deskGreeting.compareDocumentPosition(deskSearch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(deskSearch.compareDocumentPosition(deskWaiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('opens the owner’s administration links from Clinic settings', async () => {
+  it('places Bills to collect above the waiting room and the daily glance below it', async () => {
+    vi.mocked(reportsApi.dashboard).mockResolvedValue(dashboardAnswer({ date: localToday() }));
+    renderDashboard({ ...accountantUser, permissions: [...accountantUser.permissions, 'appointments:read', 'reports:read'], scopes: { ...accountantUser.scopes, 'reports:read': 'financial' } });
+    vi.mocked(billingApi.toCollect).mockResolvedValue({ items: [], count: 0, skip: 0, take: 5, currency: 'SAR', latest: null });
+    const bills = await screen.findByText('Bills to collect (0)');
+    const billsCard = bills.parentElement?.parentElement?.parentElement;
+    expect(billsCard).toBeTruthy();
+    const waiting = await screen.findByRole('button', { name: /waiting room/i });
+    const glance = await region('Today at a glance');
+    expect(billsCard!.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(waiting.compareDocumentPosition(glance) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens Clinic settings as a dedicated full-page view', async () => {
     renderDashboard(adminUser);
-    const settings = await screen.findByRole('button', { name: 'Clinic settings' });
-    expect(settings).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('link', { name: 'Branches' })).not.toBeInTheDocument();
-    await userEvent.click(settings);
-    expect(settings).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.queryByRole('button', { name: 'Clinic settings' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('onboarding-checklist')).not.toBeInTheDocument();
+    const fullPage = renderPage(<ClinicSettingsView />);
+    expect(await screen.findByRole('heading', { name: 'Clinic settings' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Branch settings' })).toHaveAttribute('href', '/admin/branch');
+    fullPage.unmount();
   });
 
-  describe('My card (FR-104)', () => {
-    it('shows a provider their photo, name, role, employee number, room and specialty — and no My income without Income Read', async () => {
-      renderDashboard(doctor);
-      const mine = await region('My card');
-      expect(within(mine).getByText('Dina Doctor')).toBeInTheDocument();
-      expect(within(mine).getByText('Doctor')).toBeInTheDocument();
-      expect(await within(mine).findByRole('img', { name: 'Dina Doctor' })).toHaveAttribute('src', 'blob:photo');
-      expect(imagesApi.fetchImage).toHaveBeenCalledWith('/users/u2/avatar?v=bbb');
-      const valueOf = (label: string) => within(mine).getByText(label, { selector: 'dt' }).nextElementSibling as HTMLElement;
-      expect(valueOf('Employee number')).toHaveTextContent('EMP-104');
-      expect(valueOf('Room')).toHaveTextContent('Chair 4');
-      expect(valueOf('Specialty')).toHaveTextContent('Endodontics');
-      expect(screen.queryByRole('button', { name: /My income/i })).toBeNull();
-      expect(screen.queryByRole('link', { name: /My income/i })).toBeNull();
-    });
-
-    it('022 US10 / 050: a provider with Income Read (a) gets My income, one click to /billing/income', async () => {
-      const u = userEvent.setup();
-      renderDashboard({ ...doctor, permissions: [...doctor.permissions, 'invoices:read', 'income:read'], scopes: { ...doctor.scopes, 'invoices:read': 'summary', 'income:read': 'own' } });
-      const mine = await region('My card');
-      await u.click(within(mine).getByRole('button', { name: 'My income' }));
-      expect(await screen.findByText('target /billing/income')).toBeInTheDocument();
-    });
-
-    it('050: Invoices Read alone (no Income Read) gives no My income', async () => {
-      renderDashboard({ ...doctor, permissions: [...doctor.permissions, 'invoices:read'], scopes: { ...doctor.scopes, 'invoices:read': 'summary' } });
-      await region('My card');
-      expect(screen.queryByRole('button', { name: 'My income' })).toBeNull();
-    });
-
-    it('022 US10: a user who is not a provider has no My income even with Income Read', async () => {
-      renderDashboard({ ...receptionistUser, permissions: [...receptionistUser.permissions, 'invoices:read', 'income:read'] });
-      await region('My card');
-      expect(screen.queryByRole('button', { name: 'My income' })).toBeNull();
-    });
-
-    it('shows other users their name and role only', async () => {
-      renderDashboard(receptionistUser);
-      const mine = await region('My card');
-      expect(within(mine).getByText('Rana Reception')).toBeInTheDocument();
-      expect(within(mine).getByText('Receptionist')).toBeInTheDocument();
-      expect(within(mine).queryByText('Employee number')).toBeNull();
-      expect(within(mine).queryByText('Room')).toBeNull();
-      expect(within(mine).queryByText('Specialty')).toBeNull();
+  describe('compact greeting row', () => {
+    it('shows the role and localized name without a duplicate profile card', async () => {
+      const view = renderDashboard(doctor);
+      expect(screen.getByRole('heading', { level: 1, name: /Welcome back, Dina Doctor/ })).toBeInTheDocument();
+      expect(view.container.querySelector('time')).toHaveAttribute('dateTime', localToday());
+      expect(screen.queryByRole('region', { name: 'My card' })).toBeNull();
     });
 
     it('greets the user and reads in Arabic', async () => {
       await switchLanguage('ar');
       renderDashboard(doctor);
       expect(screen.getByRole('heading', { level: 1, name: /مرحباً بعودتك، Dina Doctor/ })).toBeInTheDocument();
-      const mine = await region('بطاقتي');
-      expect(within(mine).getByText('الرقم الوظيفي')).toBeInTheDocument();
-      expect(within(mine).getByText('Chair 4')).toBeInTheDocument();
+      expect(screen.getByText('الأحد، ٢٩ نوفمبر ٢٠٢٦')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'بطاقتي' })).toBeNull();
     });
 
     // Smoke walk 1: the Arabic name first in the Arabic interface, wherever 021 names a person.
@@ -218,9 +201,8 @@ describe('<ClinicDashboard>', () => {
       await switchLanguage('ar');
       renderDashboard({ ...doctor, first_name_ar: 'دينا', last_name_ar: 'الطبيبة' } as typeof doctor);
       expect(screen.getByRole('heading', { level: 1, name: /مرحباً بعودتك، دينا الطبيبة/ })).toBeInTheDocument();
-      const mine = await region('بطاقتي');
-      expect(within(mine).getAllByText(/^(دينا الطبيبة|Dina Doctor)$/).map((el) => el.textContent)).toEqual(['دينا الطبيبة', 'Dina Doctor']);
-      expect(within(mine).getByText('Dina Doctor')).toHaveAttribute('lang', 'en');
+      expect(screen.getByText('الأحد، ٢٩ نوفمبر ٢٠٢٦')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'بطاقتي' })).toBeNull();
     });
   });
 
@@ -244,11 +226,11 @@ describe('<ClinicDashboard>', () => {
       renderDashboard(receptionistUser);
       const stats = await region('The branch today');
       const waiting = screen.getByRole('button', { name: 'Waiting room' });
-      const greeting = screen.getByRole('heading', { level: 1 });
       const search = screen.getByRole('searchbox', { name: 'Search patients' });
-      expect(stats.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(waiting.compareDocumentPosition(greeting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(waiting.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const greeting = screen.getByRole('heading', { level: 1 });
+      expect(greeting.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(search.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(waiting.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(await within(stats).findByText('Awaiting payment', { selector: 'dt' })).toBeVisible();
       expect(within(stats).queryByText('Booked', { selector: 'dt' })).toBeNull();
       await userEvent.click(within(stats).getByRole('button', { name: 'More figures' }));
@@ -468,6 +450,7 @@ describe('<ClinicDashboard>', () => {
   describe('Today at a glance (025)', () => {
     beforeEach(() => {
       vi.mocked(reportsApi.dashboard).mockReset().mockResolvedValue(dashboardAnswer({ date: localToday() }));
+      vi.mocked(billingApi.toCollect).mockReset().mockResolvedValue({ items: [], count: 0, skip: 0, take: 5, currency: 'SAR', latest: null });
     });
 
     it('gives the owner Today at a glance in place of the statistics card, reloaded with the waiting list', async () => {

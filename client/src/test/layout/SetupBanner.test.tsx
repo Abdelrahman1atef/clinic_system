@@ -36,7 +36,7 @@ describe('<SetupBanner>', () => {
     vi.mocked(onboardingApi.onboarding).mockResolvedValue(notReady(2));
     renderPage(<SetupBanner />, { route: '/patients', path: '/patients' });
     expect(await screen.findByText(/Your clinic is not ready — 2 required steps are left/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Finish setup' })).toHaveAttribute('href', '/dashboard#setup');
+    expect(screen.getByRole('link', { name: 'Finish setup' })).toHaveAttribute('href', '/clinic-setup');
   });
 
   it('goes away by itself once the steps are done (read again after a setup save)', async () => {
@@ -47,11 +47,11 @@ describe('<SetupBanner>', () => {
     await waitFor(() => expect(screen.queryByTestId('setup-banner')).not.toBeInTheDocument());
   });
 
-  it('is not shown on the dashboard (the card is there), on a read-only clinic, nor to who cannot fix it', async () => {
+  it('is shown on the dashboard and hidden for suspended clinics or users without Organization Read', async () => {
     vi.mocked(onboardingApi.onboarding).mockResolvedValue(notReady(3));
     const { unmount } = renderPage(<SetupBanner />, { route: '/dashboard', path: '/dashboard' });
     await waitFor(() => expect(onboardingApi.onboarding).toHaveBeenCalled());
-    expect(screen.queryByTestId('setup-banner')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('setup-banner')).toBeInTheDocument();
     unmount();
 
     const suspended = { ...adminUser, organization: { id: 'org1', name: 'Clinic', banner: 'suspended' } };

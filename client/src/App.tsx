@@ -20,6 +20,8 @@ import { RouteCrashScreen } from './components/ErrorBoundary';
 
 // F0 (finish plan D23, 2026-10-31): the home, Today, waiting-list, visits and gallery pages load on demand — the first download had no room left.
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const ClinicSettingsView = lazy(() => import('./pages/ClinicSettingsView'));
+const ClinicSetupView = lazy(() => import('./pages/ClinicSetupView'));
 const Today = lazy(() => import('./pages/Today'));
 const Waitlist = lazy(() => import('./pages/Waitlist'));
 const Encounters = lazy(() => import('./pages/Encounters'));
@@ -179,6 +181,8 @@ export function AppRoutes() {
         {/* Reception walk (owner request 2026-10-19): one workspace — Dashboard, Appointments, Waitlist, Follow-ups, Visits as tabs. */}
         <Route element={<WorkspaceLayout />}>
           <Route path="dashboard" element={<LazyPage><Dashboard /></LazyPage>} />
+          <Route path="clinic-settings" element={<RequirePermission permission="organization:read"><LazyPage><ClinicSettingsView /></LazyPage></RequirePermission>} />
+          <Route path="clinic-setup" element={<RequirePermission permission="organization:read"><LazyPage><ClinicSetupView /></LazyPage></RequirePermission>} />
           <Route path="appointments" element={<RequirePermission permission="appointments:read"><LazyPage><Appointments /></LazyPage></RequirePermission>} />
           {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
           <Route path="today" element={<RequirePermission permission="appointments:read"><LazyPage><Today /></LazyPage></RequirePermission>} />
