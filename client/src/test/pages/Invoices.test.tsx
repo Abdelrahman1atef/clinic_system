@@ -11,10 +11,11 @@ import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, doctorUser, makeApiError } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
+import { BillAlertsProvider } from '../../components/billing/BillAlerts';
 
 vi.mock('../../api/invoices');
 vi.mock('../../api/insurance-companies');
-vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn(), visitsToInvoice: vi.fn() }));
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn(), visitsToInvoice: vi.fn(), toCollect: vi.fn() }));
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
   return { ...actual, search: vi.fn() };
@@ -95,6 +96,24 @@ describe('<Invoices>', () => {
     // A draft has no number yet: the row says Draft in the number cell and in the status chip.
     expect(within(rows[1]).getAllByText('Draft')).toHaveLength(2);
     expect(invoicesApi.list).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
+  });
+
+  it('opens the invoice list when selected from Bills to collect', async () => {
+    const user = userEvent.setup();
+    vi.mocked(billingApi.toCollect).mockResolvedValue({ items: [], count: 0, skip: 0, take: 100, currency: 'SAR', latest: null });
+    const collector = {
+      ...accountant,
+      permissions: [...accountant.permissions, 'payments:create'],
+      scopes: { ...accountant.scopes, 'payments:create': 'all' },
+    } as typeof adminUser;
+    renderPage(<BillAlertsProvider><Invoices /></BillAlertsProvider>, {
+      route: '/billing/invoices', path: '/billing/invoices', user: collector,
+    });
+
+    expect(await screen.findByRole('radio', { name: 'Bills to collect', checked: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Invoices' }));
+    expect(screen.getByRole('radio', { name: 'Invoices', checked: true })).toBeInTheDocument();
+    expect(await screen.findByText('INV-2026-00001')).toBeInTheDocument();
   });
 
   it('shows the filtered count and the dates and collector of an issued invoice', async () => {

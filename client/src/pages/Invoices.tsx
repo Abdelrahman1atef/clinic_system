@@ -78,7 +78,11 @@ export default function Invoices() {
   const requested = searchParams.get('view');
   const canCollect = useBillAlerts().eligible;
   const view: 'invoices' | 'visits' | 'to-collect' = requested === 'invoices' ? 'invoices' : requested === 'visits' ? 'visits' : canCollect ? 'to-collect' : 'invoices';
-  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? (status ? { status } : {}) : { view: next }, { replace: true });
+  const setView = (next: 'invoices' | 'visits' | 'to-collect') => {
+    const params = new URLSearchParams({ view: next });
+    if (next === 'invoices' && status) params.set('status', status);
+    setSearchParams(params, { replace: true });
+  };
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
   // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
   const readsAnyIncome = canFully('income', 'read');
