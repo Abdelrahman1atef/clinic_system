@@ -8,7 +8,7 @@ import { formatMoney } from '../../utils/money';
 import { namePair } from '../../utils/names';
 import { useAuth } from '../../context/AuthContext';
 import {
-  Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, RowNumberHeader, RowNumberCell, cn,
+  Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
@@ -84,13 +84,13 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFee ? 13 : 12} className="text-center text-text-secondary">
+              <TableCell colSpan={showFee ? 12 : 11} className="text-center text-text-secondary">
                 {t(`waiting.empty_${selectedFilter}`)}
               </TableCell>
             </TableRow>
           ) : (
-            shown.map((card, index) => (
-              <WaitingRow key={card.appointment.id} rowNumber={index + 1} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
+            shown.map((card) => (
+              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
             ))
           )}
         </TableBody>
@@ -105,12 +105,11 @@ const STICKY_FIRST = 'sticky start-0 z-10 bg-surface max-sm:w-32 max-sm:min-w-32
 
 interface WaitingRowProps extends Omit<WaitingTableProps, 'cards' | 'filter'> {
   card: appointmentsApi.TodayCard;
-  rowNumber: number;
   showFee: boolean;
   duplicateArrival: boolean;
 }
 
-function WaitingRow({ card, rowNumber, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
+function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom: true });
