@@ -50,8 +50,11 @@ describe('<VisitsTab>', () => {
     expect(within(row).getByText('Dina Doctor')).toBeInTheDocument();
     expect(within(row).getByText('Completed')).toBeInTheDocument();
     expect(within(row).getByText('Pain on 14')).toBeInTheDocument();
-    expect(within(row).getByText('2')).toBeInTheDocument();
-    expect(within(row).getByText('1')).toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    const headers = table.getAllByRole('columnheader');
+    const cells = within(row).getAllByRole('cell');
+    expect(cells[headers.indexOf(table.getByRole('columnheader', { name: 'Findings' }))]).toHaveTextContent(/^2$/);
+    expect(cells[headers.indexOf(table.getByRole('columnheader', { name: 'Procedures' }))]).toHaveTextContent(/^1$/);
     expect(screen.getByText('ENC-00002').closest('tr')).toHaveTextContent('Cancelled');
   });
 

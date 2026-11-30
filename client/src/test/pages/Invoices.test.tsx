@@ -128,7 +128,7 @@ describe('<Invoices>', () => {
       total: 23, skip: 0, take: 20,
     });
     renderList();
-    expect(await screen.findByText('Invoices: 23')).toBeInTheDocument();
+    expect(await screen.findAllByText('23 invoices match')).not.toHaveLength(0);
     expect(screen.getByRole('columnheader', { name: 'Visit date' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Issued on' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Latest collection' })).toBeInTheDocument();

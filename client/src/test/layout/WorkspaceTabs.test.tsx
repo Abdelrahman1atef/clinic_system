@@ -40,7 +40,7 @@ describe('dashboard workspace', () => {
   it('shows the workspace tabs and the new full-page clinic views, with the current tab marked', async () => {
     workspace('/waitlist');
     const tabs = screen.getByRole('navigation', { name: 'Workspace' });
-    expect(within(tabs).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, ''))).toEqual(['Dashboard', 'Clinic settings', 'Finish setting up your clinic', 'Appointments', 'Waitlist', 'Follow-ups', 'Visits']);
+    expect(within(tabs).getAllByRole('link').map((a) => a.textContent?.replace(/\d+$/, ''))).toEqual(['Dashboard', 'Appointments', 'Waitlist', 'Follow-ups', 'Visits', 'Clinic settings', 'Finish setting up your clinic']);
     expect(within(tabs).getByRole('link', { name: 'Waitlist' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabs).getByRole('link', { name: /Finish setting up your clinic/ })).toHaveAttribute('href', '/clinic-setup');
     expect(await within(tabs).findByText('2')).toBeInTheDocument();

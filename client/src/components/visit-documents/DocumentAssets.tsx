@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isApiError } from '../../api/client';
 import * as users from '../../api/users';
-import { Alert, Button, FileTrigger } from '../ui';
+import { Alert, Button, Checkbox, FileTrigger } from '../ui';
 
 const kinds = ['signature', 'stamp'] as const;
 
@@ -38,11 +38,9 @@ export function DocumentAssets({ onSelect, selection }: {
           <fieldset className="flex flex-wrap gap-ds-3">
             <legend className="text-sm">{t('provider_assets.choose')}</legend>
             {kinds.filter((kind) => assets[kind]).map((kind) => (
-              <label key={kind} className="inline-flex items-center gap-ds-2">
-                <input type="checkbox" checked={selection?.[`use_${kind}`] === true}
-                  onChange={(event) => onSelect({ ...selection, [`use_${kind}`]: event.target.checked })} />
-                {t(`provider_assets.${kind}`)}
-              </label>
+              <Checkbox key={kind} label={t(`provider_assets.${kind}`)}
+                checked={selection?.[`use_${kind}`] === true}
+                onChange={(event) => onSelect({ ...selection, [`use_${kind}`]: event.target.checked })} />
             ))}
           </fieldset>
         ) : <p className="text-sm text-text-secondary">{t('provider_assets.none')}</p>

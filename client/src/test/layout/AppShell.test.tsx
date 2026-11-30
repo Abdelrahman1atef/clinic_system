@@ -45,6 +45,7 @@ const renderShell = async (route = '/patients', user = adminUser) => {
           <Routes>
             <Route path="/" element={<AppShell />}>
               <Route path="dashboard" element={<p>dash</p>} />
+              <Route path="clinic-settings" element={<p>clinic settings page</p>} />
               <Route path="patients" element={<p>patients page</p>} />
               <Route path="admin/users" element={<p>users page</p>} />
               <Route path="admin/org" element={<p>org page</p>} />
@@ -78,7 +79,7 @@ describe('<AppShell>', () => {
     expect(screen.getByRole('link', { name: /Dashboard/ })).not.toHaveAttribute('aria-current');
     expect(screen.getByText('patients page')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Clinic settings' }));
-    expect(await screen.findByText('dash')).toBeInTheDocument();
+    expect(await screen.findByText('clinic settings page')).toBeInTheDocument();
   });
 
   it('keeps the Administration links in the sidebar for an Admin with access', async () => {

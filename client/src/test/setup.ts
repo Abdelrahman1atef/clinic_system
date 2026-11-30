@@ -20,6 +20,7 @@ i18n.addResourceBundle('ar', 'help', helpAr, true, true);
 
 export const switchLanguage = async (lng: 'en' | 'ar') => {
   await i18n.changeLanguage(lng);
+  if (typeof document === 'undefined') return;
   document.documentElement.dir = lng === 'ar' ? 'rtl' : 'ltr';
   document.documentElement.lang = lng;
 };

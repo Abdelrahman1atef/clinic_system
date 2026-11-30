@@ -249,7 +249,7 @@ export default function PatientsList() {
               patients.map((patient) => (
                 <TableRow openOnClick key={patient.id}>
                   <TableCell className="font-medium text-primary tabular-nums">
-                    <Link data-row-details to={`/patients/${patient.id}`} className="hover:underline" aria-label={`${t('patient_profile.open_file')}: ${personNames(patient, i18n.language).primary}`}>
+                    <Link data-row-details to={`/patients/${patient.id}`} className="hover:underline" aria-label={`${t('dashboard.search.open_file')}: ${personNames(patient, i18n.language).primary}`}>
                     {patient.patient_number}
                     </Link>
                   </TableCell>

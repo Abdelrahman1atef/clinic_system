@@ -29,6 +29,9 @@ describe('encounters: chronic-condition findings', () => {
     await resetDb();
     await startAudit();
     ctx = await seedOrgBranchAdmin();
+    await prisma.rolePermission.deleteMany({
+      where: { role_id: ctx.roles.doctor, permission: { resource: 'patients', action: 'update' } },
+    });
     ownerToken = await loginAs(app);
     const seeded = await seedBranchCalendar(ctx);
     patientId = seeded.patient.id;

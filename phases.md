@@ -349,12 +349,12 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 Work resumed on the remaining service rules, document workflows and automated verification. See the [completion plan](specs/070-visit-workflow-refinements/plan.md).
 
-- [ ] **19.1** Ticket-first visit list and workflow actions.
-- [ ] **19.2** Focused clinical entry and historical visit/account view.
+- [x] **19.1** Ticket-first visit list and workflow actions.
+- [x] **19.2** Focused clinical entry and historical visit/account view.
 - [x] **19.3** Tooth-service uniqueness and audited removal before billing. Implemented and verified locally.
-- [ ] **19.4** Invoice list, visit balances and original payment tickets.
-- [ ] **19.5** Review notices, medical reports and provider document assets.
-- [ ] **19.6** Staff-chat alerts and sound.
+- [x] **19.4** Invoice list, visit balances and original payment tickets.
+- [ ] **19.5** Review notices, medical reports and provider document assets. Automated checks passed. Planner review and the original live print incident remain open.
+- [x] **19.6** Staff-chat alerts and sound.
 
 ## Phase 20 — Open record details from rows (071)
 
