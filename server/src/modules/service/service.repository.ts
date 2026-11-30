@@ -65,6 +65,9 @@ export const findCodesOfOrganization = async (organization_id: string) =>
 export const findOrganizationCurrency = async (organization_id: string) =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;
 
+export const findOrganizationType = async (organization_id: string) =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { type: true } }))?.type ?? null;
+
 export const createMany = (data: Prisma.ServiceCreateManyInput[]) => prisma.service.createMany({ data });
 
 /** 038: the organisation's branches (a specialty's starter services go to each one). */
