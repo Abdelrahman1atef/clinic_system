@@ -8,6 +8,8 @@ import { pushLayer } from './topLayer';
 export interface ModalProps {
   open: boolean;
   onClose: () => void;
+  /** Disable the generic discard prompt when dialog edits are persisted immediately. */
+  confirmClose?: boolean;
   title: string;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
@@ -40,7 +42,7 @@ const isSearchField = (target: EventTarget | null) =>
  * The dialog's own buttons (*Cancel*, *Save*) close it as before.
  */
 export const Modal = ({
-  open, onClose, title, footer, size = 'md', variant = 'dialog', side = 'end', initialFocusRef, className = '', children,
+  open, onClose, title, footer, size = 'md', variant = 'dialog', side = 'end', initialFocusRef, className = '', confirmClose = true, children,
 }: ModalProps) => {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
@@ -64,7 +66,7 @@ export const Modal = ({
 
   /** Escape and the close button: straight away when nothing was changed, else after the warning. */
   const requestClose = () => {
-    if (edited) setConfirming(true);
+    if (edited && confirmClose) setConfirming(true);
     else onClose();
   };
 

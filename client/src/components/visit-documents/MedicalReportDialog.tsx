@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { DocumentAssetSelection } from '../../api/users';
 import { DocumentAssets } from './DocumentAssets';
 import { useTranslation } from 'react-i18next';
@@ -214,6 +215,7 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
     <Modal
       open={open}
       onClose={onClose}
+      confirmClose={kind !== 'medical_rest_recommendation'}
       size="lg"
       title={t(rest ? 'visitDocuments.rest.title' : 'visitDocuments.report.title')}
       footer={
@@ -245,7 +247,22 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
 
             {!rest && canWrite && list.wording_confirmed.medical_report === false && <Alert variant="info">{t('visitDocuments.report.unconfirmed')}</Alert>}
             {!rest && editorOpen && canIssue && <DocumentAssets onSelect={setAssets} selection={assets} />}
-            {rest && canWrite && list.window_open && !canIssue && <Alert variant="info">{t('visitDocuments.rest.eligibility')}</Alert>}
+            {rest && canWrite && list.window_open && !canIssue && (
+              <Alert variant="info">
+                <div className="space-y-ds-2">
+                  <p>{t('visitDocuments.rest.setup_intro')}</p>
+                  <ul className="list-disc space-y-ds-1 ps-ds-5">
+                    {!list.rest_requirements?.treating_provider && <li>{t('visitDocuments.rest.treating_provider')}</li>}
+                    {list.rest_requirements?.treating_provider && !list.rest_requirements.provider_license && <li>{t('visitDocuments.rest.provider_license')}</li>}
+                    {!list.rest_requirements?.clinic_license && <li>{t('visitDocuments.rest.clinic_license')}</li>}
+                  </ul>
+                  <div className="flex flex-wrap gap-ds-3">
+                    {!list.rest_requirements?.clinic_license && can('organization', 'write') && <Link className="text-primary underline" to="/clinic-settings" onClick={onClose}>{t('visitDocuments.rest.open_clinic_settings')}</Link>}
+                    {list.rest_requirements?.treating_provider && !list.rest_requirements.provider_license && can('users', 'write') && <Link className="text-primary underline" to="/admin/users" onClick={onClose}>{t('visitDocuments.rest.open_provider_settings')}</Link>}
+                  </div>
+                </div>
+              </Alert>
+            )}
 
             {result && (
               <div className="space-y-ds-3 rounded-md border border-border p-ds-4" data-testid="medical-report-result">

@@ -47,6 +47,20 @@ describe('<MedicalReportDialog>', () => {
     api.forEncounter.mockResolvedValue(documentList());
   });
 
+  it('explains missing rest recommendation licences and links to their settings', async () => {
+    api.forEncounter.mockResolvedValue(documentList({
+      can_recommend_rest: false,
+      rest_requirements: { treating_provider: true, provider_license: false, clinic_license: false },
+    }));
+    renderPage(<MedicalReportDialog open kind="medical_rest_recommendation" encounterId="e1" patientId="p1" onClose={vi.fn()} />, {
+      user: holding('visit_documents:read', 'visit_documents:write', 'organization:write', 'users:write'),
+    });
+    expect(await screen.findByText('The treating provider has a licence number in their user details.')).toBeInTheDocument();
+    expect(screen.getByText('The clinic has a licence number in Clinic settings.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Clinic settings' })).toHaveAttribute('href', '/clinic-settings');
+    expect(screen.getByRole('link', { name: 'Open provider user details' })).toHaveAttribute('href', '/admin/users');
+  });
+
   it('files an already issued rest recommendation under the patient and visit', async () => {
     const doc = visitDocument({ kind: 'medical_rest_recommendation', number: 'RR-2026-00001' });
     api.forEncounter.mockResolvedValue(documentList({ documents: [doc] }));

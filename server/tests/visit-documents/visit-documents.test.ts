@@ -155,7 +155,10 @@ describe('visit documents (§29)', () => {
     const organization = await prisma.organization.findUniqueOrThrow({ where });
     await prisma.organization.update({ where, data: { country: 'SA' } });
     try {
-      expect((await get(ctx.doctor.token, route)).body.data).toMatchObject({ rest_available: true, can_recommend_rest: true });
+      expect((await get(ctx.doctor.token, route)).body.data).toMatchObject({
+        rest_available: true, can_recommend_rest: true,
+        rest_requirements: { treating_provider: true, provider_license: true, clinic_license: true },
+      });
       expect((await post(ctx.doctor.token, route, body)).status).toBe(201);
       await prisma.visitDocument.deleteMany({ where: { encounter_id: encounterId } });
       await prisma.organization.update({ where, data: { country: 'EG' } });

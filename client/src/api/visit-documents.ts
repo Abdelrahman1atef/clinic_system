@@ -68,6 +68,8 @@ export interface VisitDocumentList {
   documents: VisitDocument[];
   rest_available?: boolean;
   can_recommend_rest?: boolean;
+  /** The server's distinct issue prerequisites, so the UI can guide the user to the missing setting. */
+  rest_requirements?: { treating_provider: boolean; provider_license: boolean; clinic_license: boolean };
   encounter_date?: string;
   window_open: boolean;
   issuer: { is_provider: boolean; has_license: boolean };

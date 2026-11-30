@@ -197,6 +197,11 @@ export const listForEncounter = async (encounterId: string, actor: Actor, access
     encounter_date: isoDate(visit.encounter_date),
     rest_available: true,
     can_recommend_rest: !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider && !!user.license_number?.trim() && !!letterhead.clinic?.license_number?.trim(),
+    rest_requirements: {
+      treating_provider: !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider,
+      provider_license: !!user?.license_number?.trim(),
+      clinic_license: !!letterhead.clinic?.license_number?.trim(),
+    },
     window_open: windowOpen(visit, timeZone),
     issuer: { is_provider: !!user?.is_provider, has_license: !!user?.license_number?.trim() },
     letterhead,

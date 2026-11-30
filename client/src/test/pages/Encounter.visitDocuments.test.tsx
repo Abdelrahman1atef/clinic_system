@@ -122,7 +122,8 @@ describe('<Encounter> - visit documents', () => {
     vi.mocked(visitDocumentsApi.issue).mockResolvedValue(visitDocument({ kind: 'medical_rest_recommendation', number: 'RR-2026-00001' }));
     renderEncounter(documentist, '/encounters/e1?panel=history');
     const header = await screen.findByTestId('visit-header');
-    await userEvent.click(await within(header).findByRole('button', { name: 'اجازة مرضي' }));
+    await userEvent.click(await within(header).findByRole('button', { name: /مستندات الزيارة/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'اجازة مرضي' }));
     const dialog = await screen.findByRole('dialog', { name: 'توصية بالراحة الطبية' });
     const start = await within(dialog).findByLabelText(/تاريخ بدء الراحة/);
     fireEvent.change(start, { target: { value: '2026-10-28' } });
