@@ -46,7 +46,10 @@ and 6 below apply only when switching back to `NODE_ENV=production` + `APP_ENV=s
    `DATABASE_URL=<db external> DATABASE_MIGRATION_URL=<db external> npx prisma migrate deploy`, then `db-roles` again; the
    demo clinic: `npx tsx src/cli/demo-clinic.ts` with `NODE_ENV=production APP_ENV=staging`, `DATABASE_URL` /
    `DATABASE_BYPASS_URL` as `clinic_app` / `clinic_bypass` on the external host, `REDIS_URL=<redis external>`,
-   `DEMO_PASSWORD`. Check with `npx tsx src/cli/rls-check.ts`.
+   `DEMO_PASSWORD`. Check with `npx tsx src/cli/rls-check.ts`. To seed the full dental list into existing development
+   clinics, use `DATABASE_URL` as the Render external `clinic_app` URL, `DATABASE_BYPASS_URL` as the external
+   `clinic_bypass` URL, set `APP_ENV=development`, then run `npm run seed:dental-catalogue`. The command is insert-only,
+   leaves configured clinic prices and statuses intact, and refuses non-Render or non-development databases.
 5. **Vercel**: three projects from this repository, Root Directory `client`, `admin`, `landing` (the `vercel.json` in each
    sets install, build and output). Landing environment: `PUBLIC_API_URL=https://clinic-api-clbo.onrender.com`,
    `PUBLIC_API_SAME_ORIGIN=true`, `PUBLIC_SITE_URL` / `PUBLIC_APP_URL` = the landing / clinic-app Vercel addresses.

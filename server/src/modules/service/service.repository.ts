@@ -39,15 +39,37 @@ export const create = (data: Prisma.ServiceUncheckedCreateInput) => prisma.servi
 
 export const update = (id: string, data: Prisma.ServiceUncheckedUpdateInput) => prisma.service.update({ where: { id }, data, include: SERVICE_INCLUDE });
 
-/** Names of every service of a branch, whatever its status — the seed never adds a second one of a name. */
-export const findNamesOfBranch = async (branch_id: string) =>
-  new Set((await prisma.service.findMany({ where: { branch_id }, select: { name: true } })).map((s) => s.name));
+/** Service names and Arabic labels of every branch row, whatever its status. */
+export const findSeedCandidatesOfBranch = (branch_id: string) =>
+  prisma.service.findMany({ where: { branch_id }, select: { id: true, name: true, name_ar: true, code: true, category_id: true } });
+
+/** Fill a missing seeded Arabic label without replacing a clinic's own label. */
+export const fillMissingArabicName = (id: string, branch_id: string, name_ar: string) =>
+  prisma.service.updateMany({
+    where: { id, branch_id, OR: [{ name_ar: null }, { name_ar: '' }] },
+    data: { name_ar },
+  });
+
+export const fillMissingCategory = (id: string, branch_id: string, category_id: string) =>
+  prisma.service.updateMany({ where: { id, branch_id, category_id: null }, data: { category_id } });
+
+export const fillMissingCode = (id: string, branch_id: string, code: string) =>
+  prisma.service.updateMany({ where: { id, branch_id, code: null }, data: { code } });
+
+export const fillMissingDescription = (id: string, branch_id: string, description: string) =>
+  prisma.service.updateMany({ where: { id, branch_id, OR: [{ description: null }, { description: '' }] }, data: { description } });
+
+export const findCodesOfOrganization = async (organization_id: string) =>
+  new Set((await prisma.service.findMany({ where: { organization_id, code: { not: null } }, select: { code: true } })).map((row) => row.code!));
+
+export const findOrganizationCurrency = async (organization_id: string) =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;
 
 export const createMany = (data: Prisma.ServiceCreateManyInput[]) => prisma.service.createMany({ data });
 
 /** 038: the organisation's branches (a specialty's starter services go to each one). */
 export const findBranchIdsOf = async (organization_id: string): Promise<string[]> =>
-  (await prisma.branch.findMany({ where: { organization_id }, select: { id: true } })).map((b) => b.id);
+  (await prisma.branch.findMany({ where: { organization_id }, orderBy: { created_at: 'asc' }, select: { id: true } })).map((b) => b.id);
 
 export const categoryInOrganization = (id: string, organization_id: string) => prisma.serviceCategory.findFirst({ where: { id, organization_id }, select: { id: true } });
 

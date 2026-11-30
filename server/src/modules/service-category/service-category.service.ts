@@ -1,6 +1,8 @@
+import type { Prisma } from '@prisma/client';
 import { AppError, notFound } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import * as repo from './service-category.repository';
+import type { DentalCategorySeed } from '../service/dental-catalogue.seed';
 
 /** 022 (MVP v1.17 §12 `ServiceCategory`): groups of the price list, a name unique in the organisation. */
 const CATEGORY_FIELDS = ['name', 'name_ar', 'sort_order'] as const;
@@ -20,6 +22,24 @@ const guardUnique = async <T>(write: () => Promise<T>): Promise<T> => {
 const arabic = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
 
 export const list = (organization_id: string) => repo.findMany(organization_id);
+
+/** Insert the dental catalogue's categories once, filling only absent Arabic labels on an existing category. */
+export const seedDentalCategories = async (organization_id: string, categories: readonly DentalCategorySeed[]) => {
+  let existing = await repo.findMany(organization_id);
+  const byName = new Map(existing.map((category) => [category.name.trim().toLowerCase(), category]));
+  const missing: Prisma.ServiceCategoryCreateManyInput[] = [];
+  for (const category of categories) {
+    const current = byName.get(category.name.toLowerCase());
+    if (current) {
+      if (!current.name_ar?.trim()) await repo.fillMissingArabicName(current.id, organization_id, category.name_ar);
+    } else {
+      missing.push({ organization_id, ...category });
+    }
+  }
+  if (missing.length) await repo.createMany(missing);
+  existing = await repo.findMany(organization_id);
+  return new Map(existing.map((category) => [category.name.trim().toLowerCase(), category.id]));
+};
 
 export const create = async (body: Record<string, unknown>, organization_id: string) => {
   const data = pick(body, CATEGORY_FIELDS);

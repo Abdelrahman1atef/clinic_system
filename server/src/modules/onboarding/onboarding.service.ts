@@ -2,6 +2,7 @@ import { conflict, notFound } from '../../shared/errors';
 import * as auditService from '../audit/audit.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { DEFAULT_SERVICES } from '../service/service.seed';
+import { DENTAL_CATALOGUE, dentalDefaultPrice } from '../service/dental-catalogue.seed';
 import * as repo from './onboarding.repository';
 
 /**
@@ -95,7 +96,10 @@ const ITEMS: ItemDefinition[] = [
   { key: 'first_appointment', required: false, path: '/appointments', blocks: [] },
 ];
 
-const DEFAULT_PRICES = new Map(DEFAULT_SERVICES.map((s) => [s.name, s.default_price]));
+const DEFAULT_PRICES = new Map([
+  ...DEFAULT_SERVICES.map((s) => [s.name, s.default_price] as const),
+  ...DENTAL_CATALOGUE.filter((s) => s.price && !s.review).map((s) => [s.name, dentalDefaultPrice(s)] as const),
+]);
 
 /**
  * Every clinic starts with the default price list (seeded at provisioning, placeholder prices), so "has a service" would
