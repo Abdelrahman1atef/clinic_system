@@ -61,6 +61,20 @@ describe('<PatientVisitHistory>', () => {
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
   });
 
+  it('shows the recommendation in an older visit row when the paginated list reports it', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [visit('cur'), visit('old', { rest_available: true })], total: 2,
+    } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />, { user: {
+      ...adminUser, permissions: [...adminUser.permissions, 'visit_documents:read'],
+    } });
+    await screen.findByText('This visit');
+    const row = screen.getAllByRole('row').find((candidate) => candidate.querySelector('a[href="/encounters/old"]'));
+    expect(row).toBeTruthy();
+    await userEvent.click(within(row!).getByRole('button', { name: 'Documents of visit ENC-old' }));
+    expect(screen.getByRole('menuitem', { name: 'Medical rest recommendation' })).toBeInTheDocument();
+  });
+
   it("a patient's first visit is listed as This visit (it read No earlier visits) and counts 1", async () => {
     const onCount = vi.fn();
     vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress' })], total: 1 } as never);

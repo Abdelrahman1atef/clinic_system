@@ -173,6 +173,7 @@ export function VisitsTab({ patientId }: { patientId: string }) {
                         iconOnly
                         variant="ghost"
                         ariaLabel={t('visitDocuments.menu.for_visit', { number: e.encounter_number })}
+                        restAvailable={e.rest_available === true}
                         onChoose={(kind) => setDocumentTarget({ kind, encounterId: e.id, patientId, providerId: e.provider.id })}
                       />
                     </TableCell>

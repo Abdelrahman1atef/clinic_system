@@ -75,7 +75,6 @@ import {
 } from '../components/ui';
 import { EditedMark } from '../components/encounters/EditedMark';
 import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
-import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
 import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
 import type { DocumentKind } from '../components/visit-documents/visitDocuments';
 

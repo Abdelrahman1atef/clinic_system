@@ -94,7 +94,7 @@
   },
   "connection": {
     "offline": "No connection — check your internet. Nothing is lost; this bar disappears once you are back online.",
-    "restarting": "The service is restarting — this page will recover on its own. If you were saving something, try again once it is back."
+    "restarting": "The clinic service is temporarily unavailable. If you were saving something, check whether it was saved before trying again."
   },
   "support": {
     "phone": "Phone",

@@ -48,7 +48,11 @@ export const listEncounters = async (req: Request, res: Response) => {
   const access = await findingAccessOf(req);
   const i18n = req as AuthRequest & { language?: string };
   const reader = { language: i18n.language?.toLowerCase().startsWith('ar') ? ('ar' as const) : ('en' as const), supportSession: Boolean(i18n.supportSession) };
-  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen, reader));
+  const actor = actorOf(req);
+  const permissionRequest = req as AuthRequest & { permission?: { resource: string; action: string }; permissions?: { resource: string; action: string }[] };
+  const permissions = [...(permissionRequest.permissions ?? []), ...(permissionRequest.permission ? [permissionRequest.permission] : [])];
+  actor.permissions = permissions.map((permission) => `${permission.resource}:${permission.action}`);
+  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actor, scopeOf(req), access.widen, reader));
 };
 
 export const getEncounter = async (req: Request, res: Response) => {

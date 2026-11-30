@@ -213,15 +213,22 @@ const SUMMARY_DIAGNOSES = {
 
 export type SummaryDiagnosis = { name: string; name_ar: string | null };
 
-export const findMany = async (filters: ListFilters, skip: number, take: number, withSummary = false) => {
+export const findMany = async (filters: ListFilters, skip: number, take: number, withSummary = false, withRestDocumentAvailability = false) => {
   const rows = await prisma.encounter.findMany({
     where: whereOf(filters),
-    include: { ...LIST_INCLUDE, _count: { select: LIVE_COUNTS }, ...(withSummary ? { diagnoses: SUMMARY_DIAGNOSES } : {}) },
+    include: {
+      ...LIST_INCLUDE,
+      _count: { select: LIVE_COUNTS },
+      ...(withSummary ? { diagnoses: SUMMARY_DIAGNOSES } : {}),
+      ...(withRestDocumentAvailability ? {
+        visit_documents: { where: { kind: 'medical_rest_recommendation' }, select: { id: true }, take: 1 },
+      } : {}),
+    },
     orderBy: [{ encounter_date: 'desc' }, { created_at: 'desc' }],
     skip,
     take,
   });
-  return rows as ((typeof rows)[number] & { diagnoses?: SummaryDiagnosis[] })[];
+  return rows as ((typeof rows)[number] & { diagnoses?: SummaryDiagnosis[]; visit_documents?: { id: string }[] })[];
 };
 
 export const count = (filters: ListFilters) => prisma.encounter.count({ where: whereOf(filters) });

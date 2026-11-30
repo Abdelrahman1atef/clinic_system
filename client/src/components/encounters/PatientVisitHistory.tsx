@@ -189,7 +189,7 @@ export function PatientVisitHistory({ patientId, currentId, active = false, live
                           iconOnly
                           variant="ghost"
                           ariaLabel={t('visitDocuments.menu.for_visit', { number: item.encounter_number })}
-                          restAvailable={restAvailable && item.id === currentId}
+                          restAvailable={item.rest_available === true || (restAvailable && item.id === currentId)}
                           onChoose={(kind) => setDocumentTarget({ kind, encounterId: item.id, patientId, providerId: item.provider.id })}
                         />
                         {canUpload && item.status !== 'cancelled' && (

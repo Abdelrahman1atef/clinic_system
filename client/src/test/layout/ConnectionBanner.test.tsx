@@ -4,7 +4,7 @@ import ConnectionBanner from '../../layout/ConnectionBanner';
 import { __resetConnectionForTests, setServiceOk, setServiceRestarting } from '../../api/connection';
 import { switchLanguage } from '../setup';
 
-/** 026 (R28, D17, FR-041): *No connection* (offline) takes priority over *Service restarting*; both are quiet
+/** 026 (R28, D17, FR-041): *No connection* (offline) takes priority over *Service temporarily unavailable*; both are quiet
  * (render nothing) once the connection and the service are both fine. */
 describe('<ConnectionBanner>', () => {
   afterEach(() => {
@@ -15,7 +15,7 @@ describe('<ConnectionBanner>', () => {
 
   it('renders nothing while online and the service is ok', () => {
     render(<ConnectionBanner />);
-    expect(screen.queryByText(/No connection|restarting/i)).toBeNull();
+    expect(screen.queryByText(/No connection|temporarily unavailable/i)).toBeNull();
   });
 
   it('shows "No connection" while offline, and it disappears once back online', () => {
@@ -26,36 +26,36 @@ describe('<ConnectionBanner>', () => {
     expect(screen.queryByText(/No connection/)).toBeNull();
   });
 
-  it('keeps "Service restarting" visible through alternating API responses', () => {
+  it('keeps "Service temporarily unavailable" visible through alternating API responses', () => {
     vi.useFakeTimers();
     render(<ConnectionBanner />);
     act(() => setServiceRestarting());
-    expect(screen.getByText(/restarting/i)).toBeInTheDocument();
+    expect(screen.getByText(/temporarily unavailable/i)).toBeInTheDocument();
     act(() => setServiceOk());
     act(() => vi.advanceTimersByTime(750));
-    expect(screen.getByText(/restarting/i)).toBeInTheDocument();
+    expect(screen.getByText(/temporarily unavailable/i)).toBeInTheDocument();
     act(() => setServiceRestarting());
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByText(/restarting/i)).toBeInTheDocument();
+    expect(screen.getByText(/temporarily unavailable/i)).toBeInTheDocument();
     act(() => setServiceOk());
     act(() => vi.advanceTimersByTime(1000));
-    expect(screen.queryByText(/restarting/i)).toBeNull();
+    expect(screen.queryByText(/temporarily unavailable/i)).toBeNull();
   });
 
-  it('prefers "No connection" over "Service restarting" when both are true at once', () => {
+  it('prefers "No connection" over "Service temporarily unavailable" when both are true at once', () => {
     render(<ConnectionBanner />);
     act(() => {
       setServiceRestarting();
       window.dispatchEvent(new Event('offline'));
     });
     expect(screen.getByText(/No connection/)).toBeInTheDocument();
-    expect(screen.queryByText(/restarting/i)).toBeNull();
+    expect(screen.queryByText(/temporarily unavailable/i)).toBeNull();
   });
 
   it('renders the Arabic text', async () => {
     await switchLanguage('ar');
     render(<ConnectionBanner />);
     act(() => setServiceRestarting());
-    expect(screen.getByText(/إعادة التشغيل/)).toBeInTheDocument();
+    expect(screen.getByText(/غير متاحة مؤقتًا/)).toBeInTheDocument();
   });
 });
