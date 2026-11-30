@@ -48,6 +48,7 @@ export interface PatientVisitHistoryProps {
   patientDateOfBirth?: string | null;
   onCount?: (count: number) => void;
   statementAction?: ReactNode;
+  restAvailable?: boolean;
 }
 
 /**
@@ -58,7 +59,7 @@ export interface PatientVisitHistoryProps {
  * "No earlier visits"); `onCount` reports every row the reader may see. A Documents Upload holder files a photo or an X-ray to
  * any visit that is not cancelled from its row (§16), without leaving the visit on screen.
  */
-export function PatientVisitHistory({ patientId, currentId, active = false, live, patientDateOfBirth, onCount, statementAction }: PatientVisitHistoryProps) {
+export function PatientVisitHistory({ patientId, currentId, active = false, live, patientDateOfBirth, onCount, statementAction, restAvailable = false }: PatientVisitHistoryProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { bump } = useDocumentsRefresh();
@@ -188,6 +189,7 @@ export function PatientVisitHistory({ patientId, currentId, active = false, live
                           iconOnly
                           variant="ghost"
                           ariaLabel={t('visitDocuments.menu.for_visit', { number: item.encounter_number })}
+                          restAvailable={restAvailable && item.id === currentId}
                           onChoose={(kind) => setDocumentTarget({ kind, encounterId: item.id, patientId, providerId: item.provider.id })}
                         />
                         {canUpload && item.status !== 'cancelled' && (

@@ -1184,15 +1184,6 @@ export default function Encounter() {
                       encounterId={encounter.id}
                       cancelled={encounter.status === 'cancelled'}
                     />
-                    {canReadVisitDocuments && restAvailableFor === encounter.id && (
-                      <DocumentsMenu
-                        onChoose={setDocumentDialog}
-                        iconOnly
-                        variant="ghost"
-                        ariaLabel={t('visitDocuments.menu.for_visit', { number: encounter.encounter_number })}
-                        restAvailable
-                      />
-                    )}
                   </div>
                 )}
                 live={{
@@ -1202,6 +1193,7 @@ export default function Encounter() {
                   procedures: encounter.procedures.filter((p) => p.status !== 'cancelled').length,
                 }}
                 patientDateOfBirth={encounter.patient.date_of_birth}
+                restAvailable={canReadVisitDocuments && restAvailableFor === encounter.id}
                 onCount={setHistoryCount}
               />
             </section>
