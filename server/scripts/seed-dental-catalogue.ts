@@ -3,6 +3,7 @@ dotenv.config();
 
 import { assertNotProduction } from '../src/shared/deployment';
 import bypassDb from '../src/config/db-bypass';
+import redisClient from '../src/config/redis';
 import * as serviceService from '../src/modules/service/service.service';
 
 assertNotProduction('seed-dental-catalogue');
@@ -40,4 +41,5 @@ main().catch((error: unknown) => {
   process.exitCode = 1;
 }).finally(async () => {
   await bypassDb.$disconnect();
+  redisClient.disconnect();
 });
