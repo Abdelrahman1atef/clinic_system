@@ -172,7 +172,10 @@ const seedBranchServicesIn = async (
 
 /** 028: seeds one branch's services as its organisation (row-level security). */
 export const seedBranchServices = (branch_id: string, organization_id: string): Promise<number> =>
-  runAsOrganization(organization_id, () => seedBranchServicesIn(branch_id, organization_id, DEFAULT_SERVICES, true));
+  runAsOrganization(organization_id, async () => {
+    const includeDentalCatalogue = (await repo.findOrganizationType(organization_id)) === 'dental_clinic';
+    return seedBranchServicesIn(branch_id, organization_id, DEFAULT_SERVICES, includeDentalCatalogue);
+  });
 
 /** 038 (§27.1 DM3): a specialty module's starter services in every branch of the organisation (insert-only by name). */
 export const seedOrganizationServiceList = (organization_id: string, list: readonly ServiceSeed[]): Promise<number> =>
