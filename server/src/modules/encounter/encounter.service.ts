@@ -665,8 +665,6 @@ export interface FindingAccess {
   widen: boolean;
   /** `encounters:update` is held — diagnoses and chronic conditions need it; symptoms and signs need only record-findings. */
   canDiagnose: boolean;
-  /** Effective grants resolved once for list response projections. */
-  permissions?: string[];
 }
 
 const FINDING_DEFAULTS: FindingAccess = { scope: 'all', widen: false, canDiagnose: true };

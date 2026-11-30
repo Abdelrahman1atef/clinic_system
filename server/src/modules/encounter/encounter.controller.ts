@@ -20,7 +20,7 @@ const scopeOf = (req: Request): encounterService.Scope => (resolvedPermission(re
  * who holds `encounters:record_findings` with scope `all` (an assistant) also reaches the in-progress visits of
  * their branch; diagnoses and chronic conditions additionally need `encounters:update`.
  */
-const findingAccessOf = async (req: Request): Promise<encounterService.FindingAccess> => {
+const findingAccessOf = async (req: Request): Promise<encounterService.FindingAccess & { permissions: string[] }> => {
   const held = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
   const grant = (action: string) => held.find((p) => p.resource === 'encounters' && p.action === action)?.scope;
   const read = grant('read') === 'own' || grant('read') === undefined ? 'own' : 'all';
