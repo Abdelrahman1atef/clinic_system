@@ -65,6 +65,9 @@ export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readO
   return (
     <div className="space-y-ds-3">
       {filter === undefined && <WaitingFilters cards={arrived} value={localFilter} onChange={setLocalFilter} />}
+      {clinicToday && boardDate < clinicToday && shown.some((card) => card.coverage !== undefined) && (
+        <p className="text-sm text-text-secondary">{t('coverage.history.day_precision')}</p>
+      )}
       <Table numbered={false} aria-label={t('waiting.table_label')}>
         <TableHead>
           <TableRow>

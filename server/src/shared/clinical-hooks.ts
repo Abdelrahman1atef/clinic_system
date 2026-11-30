@@ -115,6 +115,7 @@ export interface ClinicalHooks {
   beforeProcedureSave?: (ctx: BeforeProcedureSaveContext) => Promise<void | ProcedureDerivations>;
   /** v1.63.8 (spec §12 rule 44) - inside the procedure write's transaction; an AppError thrown here rolls the write back. */
   guardProcedureChange?: (ctx: GuardProcedureChangeContext) => Promise<void>;
+  onProcedureRemoved?: (ctx: GuardProcedureChangeContext) => Promise<void>;
   onProcedureSaved?: (ctx: ProcedureSavedContext) => Promise<void>;
   /** 011 research R2 — reverts planned-item links on cancel (spec US3-6, M3). */
   onEncounterCancelled?: (ctx: EncounterCancelledContext) => Promise<void>;
@@ -165,6 +166,10 @@ export const runGuardProcedureChange = async (ctx: GuardProcedureChangeContext):
   for (const hooks of registered) {
     if (hooks.guardProcedureChange) await hooks.guardProcedureChange(ctx);
   }
+};
+
+export const runProcedureRemoved = async (ctx: GuardProcedureChangeContext): Promise<void> => {
+  for (const hooks of registered) await hooks.onProcedureRemoved?.(ctx);
 };
 
 /** After-hook: runs against already-committed state; never rethrows (self-healing on next write). */

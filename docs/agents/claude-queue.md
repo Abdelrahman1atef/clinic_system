@@ -20,7 +20,7 @@ The clinic workflow batch is already integrated in `4bf843f5`. Follow-up verific
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, official sick-leave decision, and broader gates when the disposable test DB is available |
+| 070 | Visit workflow refinements | **Implementation resumed** | Earlier portions integrated. Covered tooth overlap checks and the bilingual coverage note are in the working copy. | Audited removal, report regression verification, provider assets and broader gates. Official sick leave remains a separate decision. |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap resolved in `64e706e7` | None for the requested feature |
 | — | Printable ticket for a zero-fee follow-up | **Integrated on master** | Invoice-backed no-charge visit ticket merged in `eb132b94` | None |
@@ -46,7 +46,7 @@ The clinic workflow batch is already integrated in `4bf843f5`. Follow-up verific
 - **Lane / why blocked:** Lane 3 H1/H4/H5/H6/H8, approval to start received. Sick-leave issuance still needs the country and counsel decision (MVP §29 VD4/VD8). Feature 074 reproduced and fixed the report API envelope failure. The other unfinished engineering work is listed below.
 - **What was done:** documented MVP v1.68 and Phase 19 on the feature branch. Implemented waiting list context, clinical entry, patient history and scoped statement, invoice metadata/latest ticket, unpaid alerts, ordinary tooth-service duplicate protection and staff-chat feedback.
 - **Where it stopped:** the implemented portions through `90700b57` were integrated in `64e706e7` at the owner's request. Targeted suites, typechecks, lint and client bundle gate passed. An earlier procedures rerun reported `Exceeded timeout of 20000 ms for a hook`; the isolated rerun passed 9/9. The 14 visit-document API tests passed without reproducing the live print incident.
-- **Next steps for Claude:** finish tasks T004b, T006 and T008 from master. Review overlapping covered teeth, implement audited unbilled removal before issue, and add access-scoped immutable provider asset snapshots. Show the qualification for historical coverage when only the day is available. Retain existing invoice settlement rules. Keep sick leave behind the existing decision.
+- **Next steps:** Follow the [070 completion plan](../../specs/070-visit-workflow-refinements/plan.md) for audited removal before invoice issue, report verification, private provider assets and immutable issue snapshots, and the remaining gates. The covered tooth overlap checks and the historical coverage note are implemented locally. The disposable PostgreSQL container on port 5434 was restarted for the focused server suites.
 - **Commands it could not run:** the four client shards (`npx vitest run --maxWorkers=1 --shard=k/4`), and the remaining server suites for the touched modules. Focused command results are in the feature quickstart.
 
 

@@ -150,6 +150,7 @@ export function PatientVisitHistory({ patientId, currentId, active = false, live
         <EmptyState icon={<History />} title={t('encounter.history.none')} className="py-ds-3" />
       ) : (
         <>
+          {coverage && <p className="mb-ds-2 text-sm text-text-secondary">{t('coverage.history.day_precision')}</p>}
           <Table>
             <TableHead>
               <TableRow>

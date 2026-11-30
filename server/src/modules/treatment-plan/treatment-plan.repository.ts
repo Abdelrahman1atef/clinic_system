@@ -79,8 +79,8 @@ export const findItem = (id: string, organization_id: string) =>
   });
 
 /** 011 US3 (R3/R4) — the item currently marked complete by this procedure, if any. */
-export const findItemByProcedureId = (procedure_id: string, organization_id: string) =>
-  prisma.plannedProcedure.findFirst({
+export const findItemByProcedureId = (procedure_id: string, organization_id: string, tx: Tx = prisma) =>
+  tx.plannedProcedure.findFirst({
     where: { procedure_id, deleted_at: null, treatment_phase: { treatment_plan: { branch: { organization_id } } } },
     include: { treatment_phase: { include: { treatment_plan: true } } },
   });
@@ -306,6 +306,14 @@ export const withPlanLock = <T>(planId: string, fn: (tx: Tx) => Promise<T>): Pro
     await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${planId}::uuid FOR UPDATE`;
     return fn(tx);
   });
+
+export const lockPlanCorrectionState = async (tx: Tx, id: string) => {
+  await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${id}::uuid FOR UPDATE`;
+  return tx.treatmentPlan.findUniqueOrThrow({
+    where: { id },
+    select: { status: true, amendments: { select: { accepted_at: true } } },
+  });
+};
 
 /**
  * Audit C4-25: the plan's status and version read again INSIDE the lock (`withPlanLock` holds the row), so a transition checked on a read made

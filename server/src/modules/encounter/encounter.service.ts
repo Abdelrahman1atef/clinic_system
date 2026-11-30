@@ -24,7 +24,7 @@ import { assertLinkable } from '../additional-cost/additional-cost.link';
 import { walkInVisitPaymentDue } from '../../shared/checkin-payment';
 import { invalidateAvailability } from '../../shared/cache';
 import {
-  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runGuardProcedureChange, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureSaved,
+  runBeforeEncounterCancel, runBeforeProcedureSave, runEncounterCancelled, runGuardProcedureChange, runEncounterCompleted, runEncounterOpened, runFindingSuggestionSources, runProcedureRemoved, runProcedureSaved,
 } from '../../shared/clinical-hooks';
 import {
   DIAGNOSER_KINDS, DIAGNOSIS_FIELDS, DIAGNOSIS_SNAPSHOT_FIELDS, DIAGNOSIS_UPDATE_IMMUTABLE, ENCOUNTER_CREATE_FIELDS,
@@ -32,7 +32,7 @@ import {
   OPENABLE_APPOINTMENT_STATUSES, PROCEDURE_CREATE_FIELDS, PROCEDURE_UPDATE_FIELDS, type EncounterStatus, type FindingKind,
 } from './encounter.constants';
 import { providerWorksIn, worksIn } from '../branch/branch.service';
-import { COVERED_TEETH_KINDS } from '../../shared/dental-rules';
+import { COVERED_TEETH_KINDS, normaliseCoveredTeeth } from '../../shared/dental-rules';
 
 export interface Actor {
   id: string;
@@ -246,6 +246,8 @@ const categoryOfNewVisit = async (organization_id: string, provider_id: string, 
 export interface RequestMeta {
   ip_address: string | null;
   user_agent: string | null;
+  impersonator_id?: string | null;
+  support_session_id?: string | null;
 }
 
 const NO_META: RequestMeta = { ip_address: null, user_agent: null };
@@ -1023,6 +1025,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     description: (data.description as string | undefined) ?? null,
     tooth_number,
     tooth_surface,
+    covered_teeth: tooth_number === null ? [] : normaliseCoveredTeeth((dental?.covered_teeth as number[] | undefined) ?? []),
     quantity,
     unit_price,
     discount,
@@ -1098,6 +1101,33 @@ const lockedChanges = (
   if (data.additional_cost_request_id !== undefined && data.additional_cost_request_id !== existing.additional_cost_request_id) out.push('additional_cost');
   if (resultingStatus !== existing.status) out.push(resultingStatus === 'cancelled' ? 'cancel' : 'revive');
   return out;
+};
+
+export const removeProcedure = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope, meta: RequestMeta) => {
+  const row = await repo.findProcedureById(id);
+  if (!row) throw notFound('errors.procedure_not_found');
+  const encounter = await getEncounterForAction(row.encounter_id, actor, scope);
+  assertEditable(encounter);
+  const expected = expectedVersion(body);
+  assertCurrent(row.updated_at, expected);
+  const removed = await repo.removeProcedure(id, encounter.id, expected ?? row.updated_at, async (tx, previous) => {
+    const visitActor = { ...actor, branch_id: encounter.branch_id };
+    await runProcedureRemoved({ tx, actor: visitActor, procedure: previous, changes: ['remove'] });
+    await auditService.recordWithin(tx, {
+      ...meta,
+      organization_id: actor.organization_id,
+      branch_id: encounter.branch_id,
+      user_id: actor.id,
+      action: 'delete',
+      entity_type: 'procedure',
+      entity_id: id,
+      description: auditService.describe('delete', 'procedure', id),
+      changes: auditService.removal(previous),
+    });
+  });
+  if (!removed) throw staleWrite();
+  await invalidatePatient(encounter.patient_id, encounter.branch_id);
+  return { id, encounter_id: encounter.id };
 };
 
 export const updateProcedure = async (procedureId: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
@@ -1208,12 +1238,17 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
 
   update.treatment_plan_id = derived.treatment_plan_id ?? null;
   update.planned_procedure_id = planned_procedure_id;
+  if (dental && tooth_number !== null) {
+    update.covered_teeth = normaliseCoveredTeeth((dental.covered_teeth as number[] | undefined) ?? []);
+  }
 
   const expected = expectedVersion(body);
   assertCurrent(existing.updated_at, expected);
   // v1.63.8 (spec §12 rule 44): a change to a locked field, or a cancel, is written in one transaction with billing's guard, which locks the procedure's invoices first and
   // refuses the change while the procedure is billed. A save that touches none of them is written as before.
   const changes = lockedChanges(existing, data, { quantity, unit_price, discount }, resultingStatus);
+  if (!changes.includes('tooth') && Array.isArray(update.covered_teeth) &&
+      update.covered_teeth.join(',') !== existing.covered_teeth.join(',')) changes.push('tooth');
   const updated = await repo.updateProcedureGuarded(
     procedureId, encounter.id, expected ?? null, update, changes.length
       ? (tx) => runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })

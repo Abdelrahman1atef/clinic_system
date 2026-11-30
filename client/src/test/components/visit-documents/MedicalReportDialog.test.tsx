@@ -21,6 +21,7 @@ vi.mock('../../../components/visit-documents/print', () => ({
   printMedicalReport: vi.fn(async () => undefined),
   medicalReportPdf: vi.fn(async () => new Blob(['pdf'])),
   medicalReportFileName: (doc: { number: string }) => `medical-report-${doc.number}.pdf`,
+  medicalRestFileName: (doc: { number: string }) => `medical-rest-${doc.number}.pdf`,
   printReviewNotice: vi.fn(async () => undefined),
   reviewNoticePdf: vi.fn(async () => new Blob()),
   printDetailedReport: vi.fn(async () => undefined),
@@ -44,6 +45,19 @@ describe('<MedicalReportDialog>', () => {
     await switchLanguage('en');
     vi.clearAllMocks();
     api.forEncounter.mockResolvedValue(documentList());
+  });
+
+  it('files an already issued rest recommendation under the patient and visit', async () => {
+    const doc = visitDocument({ kind: 'medical_rest_recommendation', number: 'RR-2026-00001' });
+    api.forEncounter.mockResolvedValue(documentList({ documents: [doc] }));
+    renderPage(<MedicalReportDialog open kind="medical_rest_recommendation" encounterId="e1" patientId="p1" onClose={vi.fn()} />, { user: doctor });
+    await userEvent.click(await screen.findByRole('button', { name: 'Save to documents' }));
+    await waitFor(() => expect(documentsApi.upload).toHaveBeenCalled());
+    const form = vi.mocked(documentsApi.upload).mock.calls[0][0];
+    expect(form.get('patient_id')).toBe('p1');
+    expect(form.get('encounter_id')).toBe('e1');
+    expect(form.get('category')).toBe('report');
+    expect((form.get('file') as File).name).toBe('medical-rest-RR-2026-00001.pdf');
   });
 
   it('opens the editor prefilled from the visit, with live counters and no sick-leave wording of its own', async () => {

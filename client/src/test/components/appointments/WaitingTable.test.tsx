@@ -80,6 +80,19 @@ describe('<WaitingTable>', () => {
     expect(row.queryByText('Treatment session')).toBeNull();
   });
 
+  it.each([
+    ['en', 'Historical coverage is based on the clinic date.'],
+    ['ar', 'تستند التغطية السابقة إلى التاريخ المحلي للعيادة.'],
+  ] as const)('explains clinic day precision on a past board in %s', async (language, notice) => {
+    await switchLanguage(language);
+    const card = { ...waitingCard('a', 'checked_in'), coverage: null };
+    renderPage(
+      <WaitingTable cards={[card]} boardDate="2026-11-28" clinicToday="2026-11-30" now={Date.now()} readOnly onChanged={vi.fn()} />,
+      { user: deskUser },
+    );
+    expect(screen.getByText((value) => value.startsWith(notice))).toBeInTheDocument();
+  });
+
   it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
     renderTable([waitingCard('a', 'checked_in')]);
     const row = rows()[0];

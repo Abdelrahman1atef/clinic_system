@@ -8,6 +8,7 @@ import './treatment-plan.sessions';
 registerClinicalHooks({
   beforeProcedureSave: (ctx) => service.validatePlannedLink(ctx),
   onProcedureSaved: (ctx) => service.reconcileProcedureLink(ctx),
+  onProcedureRemoved: (ctx) => service.reconcileRemovedProcedure(ctx),
   onEncounterCancelled: (ctx) => service.revertForEncounter(ctx),
 });
 

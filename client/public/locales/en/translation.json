@@ -4456,7 +4456,8 @@
       "period": "Period",
       "recorded_by": "Recorded by",
       "current": "Current",
-      "since": "Since {{date}}"
+      "since": "Since {{date}}",
+      "day_precision": "Historical coverage is based on the clinic date. The records do not show when coverage changed within that day."
     },
     "errors": {
       "number": "Enter a number between 0 and 100",

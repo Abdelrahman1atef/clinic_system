@@ -144,3 +144,8 @@ export const updateProcedure = async (req: Request, res: Response) => {
   const procedure = await encounterService.updateProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req));
   return successResponse(res, procedure, 'messages.procedure_updated');
 };
+
+export const removeProcedure = async (req: Request, res: Response) =>
+  successResponse(res, await encounterService.removeProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req), {
+    ...requestMeta(req), impersonator_id: req.supportSession?.adminId ?? null, support_session_id: req.supportSession?.id ?? null,
+  }));

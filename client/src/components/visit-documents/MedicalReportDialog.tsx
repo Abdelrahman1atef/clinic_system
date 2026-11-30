@@ -7,7 +7,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Alert, Button, Input, Modal, Skeleton, Textarea, useToast } from '../ui';
 import { MedicalReportEditor } from './MedicalReportEditor';
 import { MedicalReportList } from './MedicalReportList';
-import { downloadMedicalRest, medicalReportFileName, medicalReportPdf, printMedicalReport } from './print';
+import { downloadMedicalRest, medicalReportFileName, medicalReportPdf, medicalRestFileName, printMedicalReport } from './print';
+import { useDocumentsRefresh } from '../documents/documents-refresh';
 import { saveReportToDocuments } from './saveReport';
 import { REASON_MAX, REASON_MIN, canIssueBody } from './visitDocuments';
 
@@ -38,6 +39,7 @@ const messageOf = (err: unknown, fallback: string) => (isApiError(err) ? err.mes
 export function MedicalReportDialog({ open, kind = 'medical_report', encounterId, patientId, onClose, onChanged }: MedicalReportDialogProps) {
   const { t } = useTranslation();
   const toast = useToast();
+  const { bump } = useDocumentsRefresh();
   const { can } = usePermissions();
   const [list, setList] = useState<VisitDocumentList | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -183,12 +185,14 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
     }
   };
 
-  const saveResult = async () => {
-    if (!result || !list) return;
+  const saveDocument = async (doc: VisitDocument) => {
+    if (!list || busy) return;
     setBusy('save');
     try {
-      const blob = await medicalReportPdf({ ...result, letterhead: list.letterhead }, false);
-      await saveReportToDocuments({ patientId, encounterId, blob, fileName: medicalReportFileName(result) });
+      const blob = await medicalReportPdf({ ...doc, letterhead: list.letterhead }, doc.encounter.status === 'cancelled');
+      const fileName = doc.kind === 'medical_rest_recommendation' ? medicalRestFileName(doc) : medicalReportFileName(doc);
+      await saveReportToDocuments({ patientId, encounterId, blob, fileName });
+      bump();
       toast.show({ variant: 'success', message: t('reports.menu.saved_to_documents') });
     } catch {
       toast.show({ variant: 'error', message: t('reports.menu.error') });
@@ -249,8 +253,8 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
                       {t('visitDocuments.rest.download_pdf')}
                     </Button>
                   )}
-                  {!rest && canFile && (
-                    <Button variant="secondary" isLoading={busy === 'save'} onClick={() => void saveResult()}>
+                  {canFile && (!rest || canPrint) && (
+                    <Button variant="secondary" isLoading={busy === 'save'} onClick={() => void saveDocument(result)}>
                       <FileDown className="h-4 w-4" aria-hidden="true" />
                       {t('visitDocuments.report.save')}
                     </Button>
@@ -295,6 +299,8 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
                 windowOpen={list.window_open && (!rest || canIssue)}
                 onCancel={(doc) => ask(doc, 'cancel')}
                 onCorrect={(doc) => ask(doc, 'correct')}
+                onSave={rest && canFile && canPrint && !result ? (doc) => void saveDocument(doc) : undefined}
+                saving={busy === 'save'}
               />
             )}
 

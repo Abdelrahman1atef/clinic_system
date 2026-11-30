@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
 import {
-  Activity, ArrowLeft, Ban, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Pill, Receipt, RefreshCw, RotateCcw, ScanFace, Send, Smile,
+  Activity, ArrowLeft, Ban, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, History, Paperclip, Pill, Receipt, RefreshCw, RotateCcw, ScanFace, Send, Smile,
   Stethoscope, Syringe, XCircle,
 } from 'lucide-react';
 import { prescriptionsApi, type VisitPrescriptions } from '../api/prescriptions';
@@ -1070,6 +1070,12 @@ export default function Encounter() {
             )}
             {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
             <DocumentsMenu onChoose={setDocumentDialog} size="md" variant="primary" restAvailable={restAvailableFor === encounter.id} />
+            {canReadVisitDocuments && restAvailableFor === encounter.id && (
+              <Button variant="secondary" onClick={() => setDocumentDialog('medical_rest_recommendation')}>
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
+                {t('visitDocuments.menu.medical_rest_recommendation')}
+              </Button>
+            )}
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}

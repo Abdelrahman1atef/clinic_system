@@ -41,6 +41,7 @@ export const DETAIL_INCLUDE = {
   reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } },
   procedures: {
+    where: { removed_at: null },
     orderBy: { created_at: 'asc' as const },
     include: {
       provider: { select: { id: true, first_name: true, last_name: true } },
@@ -446,13 +447,15 @@ const lockVisitProcedures = async (tx: Prisma.TransactionClient, encounterId: st
 };
 
 const assertAvailableToothService = async (tx: Prisma.TransactionClient, row: {
-  id: string; encounter_id: string; service_id: string | null; tooth_number: number | null; status: $Enums.ProcedureStatus;
+  id: string; encounter_id: string; service_id: string | null; tooth_number: number | null; covered_teeth: number[]; status: $Enums.ProcedureStatus;
 }) => {
   if (row.status !== 'completed' || row.service_id == null || row.tooth_number == null) return;
+  const teeth = [row.tooth_number, ...row.covered_teeth];
   const duplicate = await tx.procedure.findFirst({
     where: {
-      encounter_id: row.encounter_id, service_id: row.service_id, tooth_number: row.tooth_number,
-      status: 'completed', id: { not: row.id },
+      encounter_id: row.encounter_id, service_id: row.service_id,
+      status: 'completed', tooth_number: { not: null }, id: { not: row.id },
+      OR: [{ tooth_number: { in: teeth } }, { covered_teeth: { hasSome: teeth } }],
     },
     select: { id: true },
   });
@@ -467,7 +470,7 @@ export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
     return created;
   });
 
-export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id } });
+export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id, removed_at: null } });
 
 export const findProcedureDetail = (id: string) => prisma.procedure.findUnique({ where: { id }, include: PROCEDURE_INCLUDE });
 
@@ -489,7 +492,7 @@ export const setProcedureExecutionProgress = (
 
 export const findProceduresByEncounter = (encounter_id: string) =>
   prisma.procedure.findMany({
-    where: { encounter_id },
+    where: { encounter_id, removed_at: null },
     orderBy: { created_at: 'asc' },
     include: PROCEDURE_INCLUDE,
   });
@@ -501,7 +504,8 @@ export const updateProcedureGuarded = (
 ) =>
   prisma.$transaction(async (tx) => {
     await lockVisitProcedures(tx, encounterId);
-    const previous = await tx.procedure.findUniqueOrThrow({ where: { id } });
+    const previous = await tx.procedure.findUnique({ where: { id, removed_at: null } });
+    if (!previous) return null;
     if (expected && previous.updated_at.getTime() !== expected.getTime()) return null;
     await guard?.(tx);
     let updated: Awaited<ReturnType<typeof findProcedureDetail>>;
@@ -513,11 +517,29 @@ export const updateProcedureGuarded = (
       updated = await tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
     }
     // Preserve editing of older records whose service/tooth combination predates this check.
-    if (updated.service_id !== previous.service_id || updated.tooth_number !== previous.tooth_number || updated.status !== previous.status) {
+    if (updated.service_id !== previous.service_id || updated.tooth_number !== previous.tooth_number ||
+        updated.status !== previous.status || updated.covered_teeth.join(',') !== previous.covered_teeth.join(',')) {
       await assertAvailableToothService(tx, updated);
     }
     return updated;
   });
+
+export const removeProcedure = (
+  id: string,
+  encounterId: string,
+  expected: Date,
+  reconcile: (tx: Prisma.TransactionClient, previous: NonNullable<Awaited<ReturnType<typeof findProcedureById>>>) => Promise<void>,
+) => prisma.$transaction(async (tx) => {
+  await lockVisitProcedures(tx, encounterId);
+  const visits = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM encounters WHERE id = ${encounterId}::uuid AND status = 'in_progress' FOR UPDATE`;
+  if (!visits.length) return false;
+  const previous = await tx.procedure.findUnique({ where: { id, encounter_id: encounterId, removed_at: null } });
+  if (!previous || previous.updated_at.getTime() !== expected.getTime()) return false;
+  await tx.procedure.update({ where: { id }, data: { status: 'cancelled', removed_at: new Date() } });
+  await reconcile(tx, previous);
+  return true;
+});
 
 /** v1.63.8: the cancel of a procedure written inside the caller's transaction (a whole-line return, spec §12 rule 44). */
 export const cancelProcedureWithin = (tx: Prisma.TransactionClient, id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>

@@ -347,6 +347,8 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 ## Phase 19 — Visit workflow refinements (070, MVP v1.68)
 
+Work resumed on the remaining service rules, document workflows and automated verification. See the [completion plan](specs/070-visit-workflow-refinements/plan.md).
+
 - [ ] **19.1** Ticket-first visit list and workflow actions.
 - [ ] **19.2** Focused clinical entry and historical visit/account view.
 - [ ] **19.3** Tooth-service uniqueness and audited removal before billing.

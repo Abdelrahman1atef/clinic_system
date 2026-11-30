@@ -5,7 +5,10 @@ import { isApiError } from '../../api/client';
 import { visitDocumentsApi, type ReviewNotice } from '../../api/visit-documents';
 import { Alert, Button, Modal, Skeleton, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
-import { downloadReviewNotice, printReviewNotice } from './print';
+import { downloadReviewNotice, printReviewNotice, reviewNoticeFileName, reviewNoticePdf } from './print';
+import { saveReportToDocuments } from './saveReport';
+import { useDocumentsRefresh } from '../documents/documents-refresh';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export interface ReviewNoticeDialogProps {
   open: boolean;
@@ -23,10 +26,12 @@ export interface ReviewNoticeDialogProps {
 export function ReviewNoticeDialog({ open, encounterId, patientId, onClose, onBookFollowUp }: ReviewNoticeDialogProps) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
+  const { can } = usePermissions();
+  const { bump } = useDocumentsRefresh();
   const [notice, setNotice] = useState<ReviewNotice | null>(null);
   const [error, setError] = useState<{ message: string; noFollowUp: boolean } | null>(null);
   const [booking, setBooking] = useState(false);
-  const [exporting, setExporting] = useState<'print' | 'download' | null>(null);
+  const [exporting, setExporting] = useState<'print' | 'download' | 'save' | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -44,11 +49,18 @@ export function ReviewNoticeDialog({ open, encounterId, patientId, onClose, onBo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, encounterId]);
 
-  const exportNotice = async (action: 'print' | 'download') => {
+  const exportNotice = async (action: 'print' | 'download' | 'save') => {
     if (!notice) return;
     setExporting(action);
     try {
-      await (action === 'print' ? printReviewNotice : downloadReviewNotice)(notice, patientId);
+      if (action === 'save') {
+        const blob = await reviewNoticePdf(notice, patientId);
+        await saveReportToDocuments({ patientId, encounterId, blob, fileName: reviewNoticeFileName(notice) });
+        bump();
+        toast.show({ variant: 'success', message: t('reports.menu.saved_to_documents') });
+      } else {
+        await (action === 'print' ? printReviewNotice : downloadReviewNotice)(notice, patientId);
+      }
     } catch {
       toast.show({ variant: 'error', message: t('reports.menu.error') });
     } finally {
@@ -88,6 +100,11 @@ export function ReviewNoticeDialog({ open, encounterId, patientId, onClose, onBo
             <Button variant="secondary" disabled={exporting !== null} isLoading={exporting === 'download'} onClick={() => void exportNotice('download')}>
               <FileDown className="h-4 w-4" aria-hidden="true" />
               {t('visitDocuments.rest.download_pdf')}
+            </Button>
+          )}
+          {notice && can('visit_documents', 'print') && can('documents', 'upload') && (
+            <Button variant="secondary" disabled={exporting !== null} isLoading={exporting === 'save'} onClick={() => void exportNotice('save')}>
+              {t('visitDocuments.report.save')}
             </Button>
           )}
           <Button variant="secondary" onClick={onClose}>

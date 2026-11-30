@@ -106,7 +106,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
   // 038: PUT /:id/derm-settings is recorded by the dermatology service as a `derm_procedure_settings` create / update.
   // v1.63.8: POST /:id/return-requests is recorded by the invoice return service as a `procedure_return_request` (never as a procedure write).
-  { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false, selfAudited: ['derm-settings', 'return-requests'] },
+  { route: 'procedures', entityType: 'procedure', model: 'procedure', sensitiveRead: false, selfAudited: ['derm-settings', 'return-requests', 'remove'] },
   { route: 'dental-chart', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
   { route: 'dental-charts', entityType: 'dental_chart', model: 'dentalChart', sensitiveRead: false },
   { route: 'teeth', entityType: 'tooth_record', model: 'toothRecord', sensitiveRead: false },

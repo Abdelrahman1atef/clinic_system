@@ -1530,6 +1530,9 @@ model Procedure {
   description          String?         @db.Text
   tooth_number         Int?
   tooth_surface        String[]
+  /// 070: coverage reserved with the procedure write, before the chart reconciles.
+  covered_teeth        Int[]           @default([]) @db.SmallInt
+  removed_at           DateTime?
   quantity             Int             @default(1)
   unit_price           Decimal         @db.Decimal(13, 3)
   discount             Decimal         @default(0.00) @db.Decimal(13, 3)

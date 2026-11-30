@@ -233,3 +233,4 @@ export const validateProcedureUpdate = [
 ];
 
 export const validateProcedureId = [uuidParam('id')];
+export const validateRemoveProcedure = [...validateProcedureId, expectedUpdatedAt()];

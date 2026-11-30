@@ -15,12 +15,14 @@ export interface MedicalReportListProps {
   windowOpen: boolean;
   onCancel: (doc: VisitDocument) => void;
   onCorrect: (doc: VisitDocument) => void;
+  onSave?: (doc: VisitDocument) => void;
+  saving?: boolean;
 }
 
 /**
  * v1.63.14 (MVP §29 VD11): the visit's medical reports, newest first - number, date, status, signer; *Print* (a cancelled one reprints under CANCELLED), *Cancel* and *Correct*.
  */
-export function MedicalReportList({ documents, letterhead, canPrint, canWrite, windowOpen, onCancel, onCorrect }: MedicalReportListProps) {
+export function MedicalReportList({ documents, letterhead, canPrint, canWrite, windowOpen, onCancel, onCorrect, onSave, saving }: MedicalReportListProps) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const arabic = i18n.language.startsWith('ar');
@@ -67,6 +69,11 @@ export function MedicalReportList({ documents, letterhead, canPrint, canWrite, w
                   <Button size="sm" variant="secondary" onClick={() => void exportDocument(doc, true)}>
                     <FileDown className="h-4 w-4" aria-hidden="true" />
                     {t('visitDocuments.rest.download_pdf')}
+                  </Button>
+                )}
+                {onSave && issued && (
+                  <Button size="sm" variant="secondary" disabled={saving} onClick={() => onSave(doc)}>
+                    {t('visitDocuments.report.save')}
                   </Button>
                 )}
                 {canWrite && issued && windowOpen && (

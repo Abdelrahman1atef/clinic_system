@@ -135,6 +135,8 @@ export const sanitize = (record: Record<string, unknown> | null) => {
 
 export const describe = (action: AuditAction, entityType: string, entityId: string) => `${action} ${entityType} ${entityId}`;
 
+export const recordWithin = auditRepository.createWithin;
+
 /**
  * Non-blocking persistence: enqueue for the worker; if Redis refuses, write directly so nothing is
  * lost (research R5). Callers never await this.

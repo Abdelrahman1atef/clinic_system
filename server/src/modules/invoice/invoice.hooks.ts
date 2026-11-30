@@ -36,6 +36,7 @@ registerClinicalHooks({
   // v1.63.8 (MVP §12 rule 44): a billed service is locked - a locked field or a cancel on a procedure that is on an issued invoice is refused inside the save's own
   // transaction (replaces the v1.17 warning `billing.credit_note_suggested`); the way out is a return request.
   guardProcedureChange: (ctx) => returnService.guardProcedureChange(ctx),
+  onProcedureRemoved: (ctx) => returnService.reconcileProcedureRemoval(ctx),
   // MVP v1.17 §12 rules 13 and 27: the draft when there is something to bill, otherwise the visit's no-charge reason — merged into the
   // completion response (`invoice_id` only when a live invoice stands for the visit).
   onEncounterCompleted: async ({ actor, encounter }) => (await invoiceService.draftOnCompletion(encounter.id, actor)) ?? undefined,

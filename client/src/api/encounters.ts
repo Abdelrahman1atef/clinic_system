@@ -361,6 +361,9 @@ export const updateDiagnosis = async (id: string, input: Partial<DiagnosisInput>
 
 export const removeDiagnosis = async (id: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/diagnoses/${id}`)).data;
 
+export const removeProcedure = async (id: string, expected_updated_at?: string) =>
+  (await api.post<{ id: string; encounter_id: string }>(`/procedures/${id}/remove`, { expected_updated_at })).data;
+
 /** 021 US8 (MVP v1.16 §9 rule 22): a coded finding the chart suggests for a tooth the visit touched — rule key, tooth, and
  * the organisation's active catalogue entry for the code. */
 export interface FindingSuggestion {

@@ -1185,6 +1185,19 @@ const completeItemFromProcedure = async (item: LinkItem, ctx: ProcedureSavedCont
 };
 
 /** `onProcedureSaved` handler (research R3/R4) — idempotent reconcile after every procedure write. */
+export const reconcileRemovedProcedure = async ({ tx, actor, procedure }: import('../../shared/clinical-hooks').GuardProcedureChangeContext) => {
+  const linked = await repo.findItemByProcedureId(procedure.id, actor.organization_id, tx);
+  if (!linked) return;
+  const planId = linked.treatment_phase.treatment_plan.id;
+  const plan = await repo.lockPlanCorrectionState(tx, planId);
+  const item = await repo.findItemByProcedureId(procedure.id, actor.organization_id, tx);
+  if (!item) return;
+  const status = isClosedPlan(plan) ? 'cancelled' : item.scheduled_date ? 'scheduled' : 'planned';
+  assertItemTransition(item.status, status, { correction: true });
+  await repo.updateItemFields(tx, item.id, { status, procedure_id: null, completed_date: null });
+  await repo.recompute(tx, planId, { clampDiscount: true });
+};
+
 export const reconcileProcedureLink = async (ctx: ProcedureSavedContext): Promise<void> => {
   const linkedByThis = await repo.findItemByProcedureId(ctx.procedure.id, ctx.actor.organization_id);
   if (linkedByThis && (ctx.procedure.status === 'cancelled' || linkedByThis.id !== ctx.procedure.planned_procedure_id)) {

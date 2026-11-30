@@ -35,19 +35,21 @@ export interface LockedLine {
   /** The invoice is fully credited (`credit_patient + credit_insurer` at or above a positive `total`) - nothing on it is billed any more. */
   invoice_fully_credited: boolean;
   item_id: string;
+  procedure_id?: string | null;
 }
 
 /**
  * Locks, in id order, every live invoice that holds a line of this procedure - its own line (`procedure_id`) or the plan-invoice line of the planned item it performed - and
  * returns those lines. The lock is the one `issue` takes, so a procedure save and an issue are never concurrent (spec §12 rule 44 (e)).
  */
-export const lockLinesOfProcedure = (tx: Tx, organization_id: string, procedure: { id: string; planned_procedure_id: string | null }) =>
+export const lockLinesOfProcedure = (tx: Tx, organization_id: string, procedure: { id: string; planned_procedure_id: string | null }, includeCancelled = false) =>
   tx.$queryRaw<LockedLine[]>`
     SELECT i."id" AS "invoice_id", i."invoice_number", i."status"::text AS "invoice_status",
-           (i."total" > 0 AND i."credit_patient" + i."credit_insurer" >= i."total") AS "invoice_fully_credited", ii."id" AS "item_id"
+           (i."total" > 0 AND i."credit_patient" + i."credit_insurer" >= i."total") AS "invoice_fully_credited",
+           ii."id" AS "item_id", ii."procedure_id"
     FROM "invoices" i
     JOIN "invoice_items" ii ON ii."invoice_id" = i."id"
-    WHERE i."organization_id" = ${organization_id}::uuid AND i."status" <> 'cancelled'
+    WHERE i."organization_id" = ${organization_id}::uuid AND (${includeCancelled} OR i."status" <> 'cancelled')
       AND (ii."procedure_id" = ${procedure.id}::uuid OR (${procedure.planned_procedure_id}::uuid IS NOT NULL AND ii."planned_procedure_id" = ${procedure.planned_procedure_id}::uuid))
     ORDER BY i."id", ii."id"
     FOR UPDATE OF i`;

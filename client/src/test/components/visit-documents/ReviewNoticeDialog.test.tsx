@@ -6,6 +6,7 @@ import { DocumentsMenu } from '../../../components/visit-documents/DocumentsMenu
 import { ReviewNoticeDialog } from '../../../components/visit-documents/ReviewNoticeDialog';
 import { VisitDocumentDialogs, type VisitDocumentTarget } from '../../../components/visit-documents/VisitDocumentDialogs';
 import { downloadReviewNotice, printReviewNotice } from '../../../components/visit-documents/print';
+import { saveReportToDocuments } from '../../../components/visit-documents/saveReport';
 import { useState } from 'react';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
@@ -25,9 +26,11 @@ vi.mock('../../../components/visit-documents/print', () => ({
   printReviewNotice: vi.fn(async () => undefined),
   downloadReviewNotice: vi.fn(async () => undefined),
   reviewNoticePdf: vi.fn(async () => new Blob()),
+  reviewNoticeFileName: () => 'review-notice.pdf',
   printDetailedReport: vi.fn(async () => undefined),
   detailedReportPdf: vi.fn(async () => new Blob()),
 }));
+vi.mock('../../../components/visit-documents/saveReport', () => ({ saveReportToDocuments: vi.fn(async () => undefined) }));
 
 const api = vi.mocked(visitDocumentsApi);
 const printer = holding('visit_documents:print', 'visit_documents:read', 'encounters:read', 'appointments:create');
@@ -37,6 +40,15 @@ describe('<ReviewNoticeDialog>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.clearAllMocks();
+  });
+
+  it('saves a review notice to the patient documents and links the visit', async () => {
+    api.reviewNotice.mockResolvedValue(reviewNotice());
+    renderPage(<ReviewNoticeDialog open encounterId="e1" patientId="p1" onClose={vi.fn()} />, {
+      user: holding('visit_documents:print', 'documents:upload'),
+    });
+    await userEvent.click(await screen.findByRole('button', { name: 'Save to documents' }));
+    expect(saveReportToDocuments).toHaveBeenCalledWith({ patientId: 'p1', encounterId: 'e1', blob: expect.any(Blob), fileName: 'review-notice.pdf' });
   });
 
   it('previews the wording in both languages with the date and prints it', async () => {

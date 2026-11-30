@@ -67,6 +67,32 @@ describe('encounters: procedures', () => {
     expect(missing.status).toBe(400);
   });
 
+  it('reserves every covered tooth for a catalogue service during concurrent adds and edits', async () => {
+    const addSpan = (tooth_number: number, covered_teeth: number[]) => request(app)
+      .post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number, dental: { kind: 'removable_partial_denture', covered_teeth } });
+    const results = await Promise.all([addSpan(4, [4, 5]), addSpan(6, [5, 6])]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    const disjoint = await addSpan(8, [8, 9]);
+    expect(disjoint.status).toBe(201);
+    const edited = await request(app).put(`/api/v1/procedures/${disjoint.body.data.id}`).set(bearer(provider.token))
+      .send({ dental: { kind: 'removable_partial_denture', covered_teeth: [5, 8, 9] } });
+    expect(edited.status).toBe(409);
+    const single = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number: 5 });
+    expect(single.status).toBe(409);
+
+    const accepted = results.find((result) => result.status === 201);
+    const path = `/api/v1/procedures/${accepted?.body.data.id}`;
+    const cancelled = await request(app).put(path).set(bearer(provider.token)).send({ status: 'cancelled' });
+    expect(cancelled.status).toBe(200);
+    const replacement = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number: 5 });
+    expect(replacement.status).toBe(201);
+    const revived = await request(app).put(path).set(bearer(provider.token)).send({ status: 'completed' });
+    expect(revived.status).toBe(409);
+  });
+
   it('bounds the discount at the subtotal', async () => {
     const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'Cleaning', unit_price: '100.00', quantity: 1, discount: '150.00' });
     expect(res.status).toBe(400);

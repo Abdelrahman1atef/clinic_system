@@ -327,6 +327,11 @@ const reprice = async (tx: repo.Tx, id: string) => {
   await repo.updateInvoice(tx, id, totals);
 };
 
+export const removeDraftProcedureLines = async (tx: repo.Tx, invoiceId: string, itemIds: string[]) => {
+  await repo.deleteItems(tx, itemIds);
+  await reprice(tx, invoiceId);
+};
+
 type AuditChanges = Record<string, { before: unknown; after: unknown }> | null;
 
 /** An audit entry about an invoice that its own service records (the middleware cannot see it, or would record it wrongly). */

@@ -46,6 +46,8 @@ const logoOf = async (letterhead: Letterhead): Promise<string | null> => {
 };
 
 export const medicalReportFileName = (doc: Pick<VisitDocument, 'number' | 'id'>) => `medical-report-${doc.number || doc.id}.pdf`;
+export const medicalRestFileName = (doc: Pick<VisitDocument, 'number'>) => `medical-rest-${doc.number}.pdf`;
+export const reviewNoticeFileName = (notice: ReviewNotice) => `review-notice-${notice.encounter.encounter_number}.pdf`;
 
 export const medicalReportPdf = async (doc: VisitDocumentWithLetterhead, visitCancelled: boolean): Promise<Blob> => {
   const [{ tEn, tAr }, logo] = await Promise.all([translators(), doc.kind === 'medical_rest_recommendation' ? null : logoOf(doc.letterhead)]);
@@ -60,7 +62,7 @@ export const printMedicalReport = async (doc: VisitDocumentWithLetterhead, visit
 };
 
 export const downloadMedicalRest = async (doc: VisitDocumentWithLetterhead): Promise<void> => {
-  saveBlob(await medicalReportPdf(doc, doc.encounter.status === 'cancelled'), `medical-rest-${doc.number}.pdf`);
+  saveBlob(await medicalReportPdf(doc, doc.encounter.status === 'cancelled'), medicalRestFileName(doc));
   await reportEventsApi.recordReportEvent({ kind: 'medical_rest_recommendation', patient_id: doc.patient.id, subject_id: doc.id, format: 'pdf' }).catch(() => undefined);
 };
 
@@ -76,7 +78,7 @@ export const printReviewNotice = async (notice: ReviewNotice, patientId: string)
 };
 
 export const downloadReviewNotice = async (notice: ReviewNotice, patientId: string): Promise<void> => {
-  saveBlob(await reviewNoticePdf(notice, patientId), `review-notice-${notice.encounter.encounter_number}.pdf`);
+  saveBlob(await reviewNoticePdf(notice, patientId), reviewNoticeFileName(notice));
   await reportEventsApi.recordReportEvent({ kind: 'review_notice', patient_id: patientId, subject_id: notice.encounter.id, format: 'pdf' }).catch(() => undefined);
 };
 
