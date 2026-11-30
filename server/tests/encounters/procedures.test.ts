@@ -99,6 +99,19 @@ describe('encounters: procedures', () => {
     expect(res.body.message).toBe(msg('errors.discount_exceeds_total'));
   });
 
+  it('removes the work from the chart and frees the tooth for an eligible replacement', async () => {
+    const add = () => request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number: 10, dental: { kind: 'filling' } });
+    const created = await add();
+    expect(created.status).toBe(201);
+    const id = created.body.data.id as string;
+    const path = `/api/v1/procedures/${id}/remove`;
+    expect((await request(app).post(path).set(bearer(provider.token)).send({ expected_updated_at: '2020-01-01T00:00:00.000Z' })).status).toBe(409);
+    expect((await request(app).post(path).set(bearer(provider.token)).send({ expected_updated_at: created.body.data.updated_at })).status).toBe(200);
+    expect((await prisma.toothProcedure.findUniqueOrThrow({ where: { procedure_id: id } })).deleted_at).toBeInstanceOf(Date);
+    expect((await add()).status).toBe(201);
+  });
+
   it('lets the visit doctor record service execution without cancelling the service', async () => {
     const created = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
       .send({ name: 'Execution progress example', unit_price: '120.00' });

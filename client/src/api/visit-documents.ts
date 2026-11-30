@@ -1,4 +1,5 @@
 import api from './client';
+import type { DocumentAssetSelection, DocumentAssetSnapshot } from './users';
 
 /**
  * MVP §29.3: issued medical reports and Egyptian rest recommendations, visit exports, and clinic wording.
@@ -32,6 +33,8 @@ export interface Letterhead {
 }
 
 export interface VisitDocument {
+  provider_assets?: DocumentAssetSnapshot | null;
+  has_provider_assets?: boolean;
   id: string;
   kind: 'medical_report' | 'medical_rest_recommendation';
   rest_start?: string;
@@ -74,7 +77,7 @@ export interface VisitDocumentList {
   prefill: { body_en: string; body_ar: string };
 }
 
-export interface IssueInput {
+export interface IssueInput extends DocumentAssetSelection {
   kind: VisitDocument['kind'];
   rest_start?: string;
   rest_end?: string;

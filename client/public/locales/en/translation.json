@@ -1,4 +1,15 @@
 {
+  "provider_assets": {
+    "manage": "Manage signature and stamp",
+    "choose": "Use saved signature or stamp",
+    "signature": "Signature",
+    "stamp": "Stamp",
+    "none": "No signature or stamp is saved. You can add one in My profile.",
+    "hint": "Upload a PNG or JPEG up to 256 KB. Select it when issuing a report or prescription.",
+    "upload": "Upload",
+    "replace": "Replace",
+    "remove": "Remove"
+  },
   "common": {
     "app_name": "Clinic System",
     "dashboard": "Dashboard",
@@ -1621,6 +1632,10 @@
       "select_one": "Select {{name}}",
       "cancel_selected": "Cancel selected ({{count}})",
       "cancel_selected_title": "Cancel the selected services?",
+      "remove": "Remove service",
+      "remove_title": "Remove this service?",
+      "remove_confirm": "{{name}} will be removed from the visit and any draft invoice that includes it.",
+      "removed": "Service removed",
       "cancel_selected_confirm": "The services below will be cancelled: they no longer count toward the visit or its invoice, and any plan item or chart work they completed is reverted.",
       "cancelled_selected": "Selected services cancelled ({{count}})",
       "keep": "Keep them",

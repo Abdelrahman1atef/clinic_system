@@ -1,4 +1,5 @@
 import api from './client';
+import type { DocumentAssetSelection, DocumentAssetSnapshot } from './users';
 import type { Message, MessagePreview } from './messages';
 import type { DoseFrequency, DoseUnit, DrugForm, QuantityUnit } from '../components/prescriptions/dose';
 import type { AllergyStatus, Warning } from '../components/prescriptions/safety';
@@ -83,6 +84,7 @@ export interface CoverageSnapshot {
 }
 
 export interface PrescriberSnapshot {
+  assets?: DocumentAssetSnapshot | null;
   id: string;
   name: string;
   name_ar: string | null;
@@ -272,7 +274,7 @@ export const prescriptionsApi = {
   discard: async (id: string): Promise<void> => {
     await api.delete(`/prescriptions/${id}`);
   },
-  issue: async (id: string, input: { acknowledged: string[]; ack_reason?: string | null; expected_updated_at?: string }): Promise<Prescription> =>
+  issue: async (id: string, input: DocumentAssetSelection & { acknowledged: string[]; ack_reason?: string | null; expected_updated_at?: string }): Promise<Prescription> =>
     (await api.post<Prescription>(`/prescriptions/${id}/issue`, input)).data,
   cancel: async (id: string, reason: string): Promise<Prescription> => (await api.post<Prescription>(`/prescriptions/${id}/cancel`, { reason })).data,
   correct: async (id: string, reason: string): Promise<{ cancelled: Prescription; draft: Prescription }> =>

@@ -31,7 +31,7 @@ The local browser showed the open visit's Add procedure dialog with two teeth an
 
 The existing discount file type represents company discount agreements. Historical file type follows the available effective-date coverage records, whose resolution is one clinic day. The list records the latest completed collection and prints its original payment ticket. A never-paid invoice has no collection ticket.
 
-Pending: service removal before issue with an audit trail, report and review notice regression verification, provider stamp/signature snapshots and the full gate. Sick leave remains under VD4 and VD8, awaiting the country and counsel decision.
+The working copy now includes audited service removal before issue and private provider images copied at issue. Review notice and medical report export paths have automated coverage. The original live print symptom has not been independently reproduced. Statutory sick leave remains under VD4 and VD8.
 
 ## Completion work resumed on 2026-11-30
 
@@ -39,4 +39,12 @@ Pending: service removal before issue with an audit trail, report and review not
 - Waiting and visit history explain that historical coverage uses the clinic date. The waiting table regression checks Arabic and English.
 - Server: `npm test -- tests/encounters/procedures.test.ts tests/encounters/procedure-quantity.test.ts tests/visit-documents` passed 38 tests across four suites after all migrations applied to a fresh disposable database on port 5434.
 - Client: `npx vitest run --maxWorkers=1 src/test/components/appointments/WaitingTable.test.tsx src/test/components/encounters/PatientVisitHistory.test.tsx src/test/components/visit-documents src/test/reports/ReviewNoticeReport.test.tsx src/test/reports/MedicalReportReport.test.tsx src/test/reports/DetailedReport.test.tsx` passed 114 tests across 13 files. The document results cover the automated paths represented by these fixtures.
-- The migration safety script passed for `20261130150000_procedure_covered_teeth`. T004b, T006 and T008 remain open.
+- The migration safety script passed for `20261130150000_procedure_covered_teeth`.
+
+## Verification of removal and provider assets
+
+- The initial server run passed 75 tests across six suites. The expanded run passed 101 of 102, including invoice issue racing removal and treatment plan reconciliation. The failure identified missing tenant lifecycle classification for the reusable assets. The fix keeps reusable images out of clinic exports and deletes them with the tenant. Issued copies follow the documents.
+- The focused client run passed 284 of 285. The remaining My Income test used an outdated date filter and ambiguous text selectors. It now checks the current Today filter and targets the service table cells.
+- Client and server typecheck and lint passed during implementation. The client bundle gate passed at 248.6 KB gzip against the 267 KB budget. Migration safety passed for all three 070 migrations, which were applied on the disposable PostgreSQL server.
+- The tenant lifecycle classification passed after the fix. The RLS contract run passed all but its pooled connection case, which requires the disposable database URL to include a query string (use `?schema=public`). It appends its own parameter with `&`. Rerun that case after the current client run.
+- The corrected client rerun passed 24 tests across My Income, medical reports and My profile. The four full client shards are running sequentially. Planner review remains open.

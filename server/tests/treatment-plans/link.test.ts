@@ -103,6 +103,17 @@ describe('treatment-plans: link', () => {
 
   // ---- link A (US3-1/US3-2) ---------------------------------------------------------------------
 
+  it('reopens the linked item when its unbilled visit service is removed', async () => {
+    const { planId, itemAId } = await buildAcceptedPlan();
+    const visit = await createEncounter();
+    const work = await addProcedure(visit.id, { planned_procedure_id: itemAId, tooth_number: 14 });
+    expect(work.status).toBe(201);
+    expect(getItem(await getPlan(planId), itemAId).status).toBe('completed');
+    const response = await request(app).post(`/api/v1/procedures/${work.body.data.id}/remove`).set(bearer(token)).send({});
+    expect(response.status).toBe(200);
+    expect(getItem(await getPlan(planId), itemAId)).toMatchObject({ status: 'planned', completed_date: null, procedure: null });
+  });
+
   it('links a procedure to a planned item, completing it and moving the plan through in_progress to completed', async () => {
     const { planId, itemAId, itemBId } = await buildAcceptedPlan();
     const encounter = await createEncounter();

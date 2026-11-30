@@ -460,6 +460,7 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  provider_document_assets ProviderDocumentAssets[]
   staff_chat_enabled Boolean @default(false)
   staff_conversations StaffConversation[]
   staff_conversation_members StaffConversationMember[]
@@ -761,6 +762,7 @@ model Identity {
 }
 
 model User {
+  document_assets ProviderDocumentAssets?
   staff_chat_enabled Boolean @default(false)
   staff_conversations_a StaffConversation[] @relation("StaffChatParticipantA")
   staff_conversations_b StaffConversation[] @relation("StaffChatParticipantB")
@@ -5759,6 +5761,7 @@ enum VisitDocumentTemplateKind {
 
 /// The issued text, recommendation dates and signer details are fixed at issue.
 model VisitDocument {
+  provider_assets_snapshot Json?
   id                String              @id @default(uuid()) @db.Uuid
   organization_id   String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id         String              @db.Uuid
@@ -5800,6 +5803,19 @@ model VisitDocument {
   @@index([organization_id, encounter_id])
   @@index([organization_id, patient_id, issued_at])
   @@map("visit_documents")
+}
+
+model ProviderDocumentAssets {
+  user_id         String @id @db.Uuid
+  organization_id String @db.Uuid
+  signature       String?
+  stamp           String?
+
+  user         User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
+  @@map("provider_document_assets")
 }
 
 /// The clinic's editable wording of the medical report and the review notice (insert-only seed, confirmed by the Owner; editing a confirmed one clears the confirmation).

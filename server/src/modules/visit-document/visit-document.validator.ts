@@ -14,6 +14,7 @@ const length = (value: unknown) => (typeof value === 'string' ? value.trim().len
 export const validateIssue = [
   uuidParam('encounterId'),
   enumIn('kind', DOCUMENT_KINDS, false),
+  ...['use_signature', 'use_stamp'].map((field) => body(field).optional().isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', field))),
   optionalString('body_ar', BODY_MAX + 1000),
   optionalString('body_en', BODY_MAX + 1000),
   body('body_en')

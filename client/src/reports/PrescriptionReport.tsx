@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { Path, Svg, View, StyleSheet } from '@react-pdf/renderer';
+import { Image, Path, Svg, View, StyleSheet } from '@react-pdf/renderer';
 import { Text } from './RtlText';
 import type { Letterhead, Prescription } from '../api/prescriptions';
 import { amount, directionsOf, doseParts, drugLine } from '../components/prescriptions/labels';
@@ -205,9 +205,11 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
         <View style={[rtl ? local.boxesRtl : local.boxes, ...(a5 ? [local.boxesCompact] : [])]}>
           <View style={local.box}>
             <Text style={local.boxLabel}>{both('prescriptions.report.signature')}</Text>
+            {prescriber?.assets?.signature && <Image src={prescriber.assets.signature} style={{ height: 20, objectFit: 'contain' }} />}
           </View>
           <View style={local.box}>
             <Text style={local.boxLabel}>{both('prescriptions.report.stamp')}</Text>
+            {prescriber?.assets?.stamp && <Image src={prescriber.assets.stamp} style={{ height: 20, objectFit: 'contain' }} />}
           </View>
           {qr && (
             <View style={local.qrColumn}>

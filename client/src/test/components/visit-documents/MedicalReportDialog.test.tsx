@@ -60,6 +60,17 @@ describe('<MedicalReportDialog>', () => {
     expect((form.get('file') as File).name).toBe('medical-rest-RR-2026-00001.pdf');
   });
 
+  it('fetches the issued image before reprinting a signed report from the list', async () => {
+    const doc = visitDocument({ has_provider_assets: true });
+    const full = { ...doc, provider_assets: { signature: 'data:image/png;base64,saved', stamp: null }, letterhead };
+    api.forEncounter.mockResolvedValue(documentList({ documents: [doc] }));
+    api.get.mockResolvedValue(full);
+    render();
+    await userEvent.click(await screen.findByRole('button', { name: `Print ${doc.number}` }));
+    await waitFor(() => expect(printMedicalReport).toHaveBeenCalledWith(full, false));
+    expect(api.get).toHaveBeenCalledWith(doc.id);
+  });
+
   it('opens the editor prefilled from the visit, with live counters and no sick-leave wording of its own', async () => {
     render();
     const box = await english();

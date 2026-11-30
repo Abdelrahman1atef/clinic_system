@@ -5,6 +5,8 @@ import { successResponse, createdResponse, fileResponse } from '../../utils/resp
 import { currentUser } from '../../middleware/auth.middleware';
 import { IMAGE_CACHE_CONTROL } from '../../shared/images';
 import { sendSignInResult } from '../../shared/session-response';
+import { badRequest } from '../../shared/errors';
+import * as providerAssets from './provider-assets.service';
 
 const actorOf = (req: Request) => {
   const { id, organization_id } = currentUser(req);
@@ -23,6 +25,17 @@ const inviteActorOf = (req: Request) => {
   return { id, organization_id, branch_id };
 };
 const metaOf = (req: Request) => ({ ip_address: clientIp(req), user_agent: userAgent(req) });
+
+export const getMyDocumentAssets = async (req: Request, res: Response) =>
+  successResponse(res, await providerAssets.getAvailability(inviteActorOf(req)));
+
+export const uploadMyDocumentAsset = async (req: Request, res: Response) => {
+  if (!req.file) throw badRequest('errors.validation_error');
+  return successResponse(res, await providerAssets.setAsset(inviteActorOf(req), req.params.kind as string, req.file.buffer));
+};
+
+export const removeMyDocumentAsset = async (req: Request, res: Response) =>
+  successResponse(res, await providerAssets.setAsset(inviteActorOf(req), req.params.kind as string, null));
 
 export const inviteUser = async (req: Request, res: Response) =>
   createdResponse(res, await userService.inviteUser(req.body, inviteActorOf(req), metaOf(req)), 'messages.user_invited');

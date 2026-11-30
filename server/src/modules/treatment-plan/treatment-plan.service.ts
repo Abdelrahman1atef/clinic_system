@@ -15,7 +15,7 @@ import { invalidatePatient } from '../patient/patient.service';
 import { runGuardProcedureChange } from '../../shared/clinical-hooks';
 import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
-  BeforeProcedureSaveContext, EncounterCancelledContext, ProcedureDerivations, ProcedureSavedContext,
+  BeforeProcedureSaveContext, EncounterCancelledContext, GuardProcedureChangeContext, ProcedureDerivations, ProcedureSavedContext,
 } from '../../shared/clinical-hooks';
 import {
   assertDiscountBound, assertItemTransition, assertPlanTransition, editPolicy, isClosedPlan, refusalFor,
@@ -1184,8 +1184,8 @@ const completeItemFromProcedure = async (item: LinkItem, ctx: ProcedureSavedCont
   await invalidatePatient(plan.patient_id, plan.branch_id);
 };
 
-/** `onProcedureSaved` handler (research R3/R4) — idempotent reconcile after every procedure write. */
-export const reconcileRemovedProcedure = async ({ tx, actor, procedure }: import('../../shared/clinical-hooks').GuardProcedureChangeContext) => {
+/** Reopen the completed plan item before the procedure removal transaction commits. */
+export const reconcileRemovedProcedure = async ({ tx, actor, procedure }: GuardProcedureChangeContext) => {
   const linked = await repo.findItemByProcedureId(procedure.id, actor.organization_id, tx);
   if (!linked) return;
   const planId = linked.treatment_phase.treatment_plan.id;
@@ -1198,6 +1198,7 @@ export const reconcileRemovedProcedure = async ({ tx, actor, procedure }: import
   await repo.recompute(tx, planId, { clampDiscount: true });
 };
 
+/** `onProcedureSaved` handler (research R3/R4) — idempotent reconcile after every procedure write. */
 export const reconcileProcedureLink = async (ctx: ProcedureSavedContext): Promise<void> => {
   const linkedByThis = await repo.findItemByProcedureId(ctx.procedure.id, ctx.actor.organization_id);
   if (linkedByThis && (ctx.procedure.status === 'cancelled' || linkedByThis.id !== ctx.procedure.planned_procedure_id)) {

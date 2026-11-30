@@ -88,6 +88,12 @@ describe('PrescriptionReport', () => {
     expect(render().props.watermark).toBeUndefined();
   });
 
+  it.each(['en', 'ar'] as const)('embeds the issued stamp in %s', (print_language) => {
+    const stamp = 'data:image/png;base64,issued-stamp';
+    const prescriber = issued().prescriber_snapshot!;
+    expect(text(render({ print_language, prescriber_snapshot: { ...prescriber, assets: { signature: null, stamp } } }))).toContain(stamp);
+  });
+
   it('gives ReportDocument the page size and the mark', () => {
     const doc = ReportDocument({ title: 't', rtl: false, size: 'A5', watermark: 'CANCELLED', children: null });
     const page = doc.props.children as { props: { size: string; children: unknown[] } };

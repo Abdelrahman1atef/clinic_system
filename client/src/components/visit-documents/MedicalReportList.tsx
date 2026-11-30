@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Ban, FileDown, Printer, RotateCcw } from 'lucide-react';
-import type { VisitDocument, VisitDocumentWithLetterhead, Letterhead } from '../../api/visit-documents';
+import { visitDocumentsApi, type VisitDocument, type VisitDocumentWithLetterhead, type Letterhead } from '../../api/visit-documents';
 import { Badge, Button, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { downloadMedicalRest, printMedicalReport } from './print';
@@ -29,7 +29,9 @@ export function MedicalReportList({ documents, letterhead, canPrint, canWrite, w
 
   const exportDocument = async (doc: VisitDocument, download = false) => {
     try {
-      const full: VisitDocumentWithLetterhead = { ...doc, letterhead };
+      const full: VisitDocumentWithLetterhead = doc.has_provider_assets && !doc.provider_assets
+        ? await visitDocumentsApi.get(doc.id)
+        : { ...doc, letterhead };
       if (download) await downloadMedicalRest(full);
       else await printMedicalReport(full, doc.encounter.status === 'cancelled');
     } catch {

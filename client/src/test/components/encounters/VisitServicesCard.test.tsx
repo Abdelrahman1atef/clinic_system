@@ -9,7 +9,7 @@ import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { adminUser, makeApiError } from '../../mocks/api';
 
-vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), updateProcedure: vi.fn() }));
+vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), updateProcedure: vi.fn(), removeProcedure: vi.fn() }));
 
 const procedure = (id: string, name: string, over: Partial<encountersApi.Procedure> = {}): encountersApi.Procedure =>
   ({
@@ -33,6 +33,21 @@ describe('<VisitServicesCard>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(encountersApi.updateProcedure).mockReset().mockImplementation(async (id) => ({ ...ROWS.find((p) => p.id === id)!, status: 'cancelled' }));
+  });
+
+  it('confirms removal separately from cancellation', async () => {
+    const user = userEvent.setup();
+    const onRemoved = vi.fn();
+    const removed = { id: 'pr1', encounter_id: 'e1' };
+    vi.mocked(encountersApi.removeProcedure).mockResolvedValue(removed);
+    renderCard({ onRemoved });
+    const row = screen.getByRole('row', { name: /Filling/ });
+    await user.click(within(row).getByRole('button', { name: 'Remove service' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Remove this service?' }));
+    expect(encountersApi.removeProcedure).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: 'Remove service' }));
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledWith(removed));
+    expect(encountersApi.removeProcedure).toHaveBeenCalledWith('pr1', undefined);
   });
 
   it('Select all picks every open service (never a cancelled one) and Cancel selected cancels them one by one after a confirmation', async () => {

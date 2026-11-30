@@ -68,6 +68,7 @@ export const DELETE = [
   'CashCount',
   // v1.63.14 (MVP §29 VD13): the issued medical reports and the clinic's wording of them and of the review notice - exported, and they leave with the clinic.
   'VisitDocument', 'VisitDocumentTemplate',
+  'ProviderDocumentAssets',
   // 054 (owner review 2026-10-31): the follow-up right of a new-consultation arrival and its redemptions - exported, they leave with the clinic.
   'FollowUpEntitlement', 'FollowUpRedemption',
   // 063 (MVP v1.63 §12 rule 43; planner decision T057): the clinic's e-invoice settings, signing unit, documents and attempts follow the data lifecycle
@@ -83,6 +84,8 @@ export const NOT_EXPORTED = [
   'WaitingDisplay',
   // 063: the unit holds the sealed private key and API secrets; the attempts are operational noise.
   'EInvoiceUnit', 'EInvoiceAttempt',
+  // 070: the reusable originals are private to the provider. Issued copies follow their documents.
+  'ProviderDocumentAssets',
   // 065: conversations stay private to their participants, including in clinic-wide exports.
   'StaffConversation', 'StaffConversationMember', 'StaffMessage',
 ] as const;

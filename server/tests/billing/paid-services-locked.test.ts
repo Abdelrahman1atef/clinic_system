@@ -59,6 +59,25 @@ describe('billing: a billed service is locked, and a return request is the way o
   afterAll(disconnectDb);
 
   describe('the lock', () => {
+    it('removes a service from a draft, records the actor, and refuses a service on an issued invoice', async () => {
+      const draft = await billed({ issue: false });
+      const path = `procedures/${draft.procedureId}/remove`;
+      expect((await post(assistant.token, path)).status).toBe(403);
+      expect((await post(ctx.ownerToken, path)).status).toBe(200);
+      expect(await procedureOf(draft.procedureId)).toMatchObject({ status: 'cancelled', removed_at: expect.any(Date) });
+      expect((await get(ctx.ownerToken, `encounters/${draft.visitId}/procedures`)).body.data).toEqual([]);
+      expect(await prisma.invoiceItem.count({ where: { invoice_id: draft.invoiceId, procedure_id: draft.procedureId } })).toBe(0);
+      expect(Number((await invoiceOf(draft.invoiceId)).patient_balance)).toBe(0);
+      expect((await waitForAudit({ entity_type: 'procedure', entity_id: draft.procedureId, action: 'delete' }))?.user_id).toBeTruthy();
+      expect((await post(ctx.ownerToken, path)).status).toBe(404);
+
+      const issued = await billed();
+      const before = await invoiceOf(issued.invoiceId);
+      expect((await post(ctx.ownerToken, `procedures/${issued.procedureId}/remove`)).status).toBe(409);
+      expect((await procedureOf(issued.procedureId)).removed_at).toBeNull();
+      expect(await invoiceOf(issued.invoiceId)).toEqual(before);
+    });
+
     it('refuses a change to the price, the quantity or the tooth, and a cancel, on a billed procedure; notes still save', async () => {
       const b = await billed();
       const number = (await invoiceOf(b.invoiceId)).invoice_number;
@@ -82,6 +101,18 @@ describe('billing: a billed service is locked, and a return request is the way o
       expect((await post(ctx.accountant.token, `invoices/${paid.invoiceId}/payments`, { amount: '115.00', payment_method: 'cash' })).status).toBe(201);
       expect((await invoiceOf(paid.invoiceId)).status).toBe('paid');
       expect((await edit(ctx.ownerToken, paid.procedureId, { status: 'cancelled' })).status).toBe(409);
+    });
+
+    it('serializes removal against issue of the same draft', async () => {
+      const { invoiceId, procedureId } = await billed({ issue: false });
+      const [removed, issued] = await Promise.all([
+        post(ctx.ownerToken, `procedures/${procedureId}/remove`),
+        post(ctx.accountant.token, `invoices/${invoiceId}/issue`),
+      ]);
+      expect([removed.status, issued.status].sort()).toEqual([200, 409]);
+      const itemCount = await prisma.invoiceItem.count({ where: { invoice_id: invoiceId, procedure_id: procedureId } });
+      expect(itemCount).toBe(removed.status === 200 ? 0 : 1);
+      expect(!!(await procedureOf(procedureId)).removed_at).toBe(removed.status === 200);
     });
 
     it('a procedure on no invoice, or only on a draft, is edited and cancelled as before', async () => {

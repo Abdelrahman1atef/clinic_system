@@ -219,15 +219,17 @@ export const letterheadPatientNames = (patient: NonNullable<Letterhead['patient'
 });
 
 /** The signature and stamp boxes, always left to right (signature left, stamp right). */
-export const SignatureBoxes = ({ tr }: { tr: Translators }) => {
+export const SignatureBoxes = ({ tr, assets }: { tr: Translators; assets?: { signature: string | null; stamp: string | null } | null }) => {
   const pair = pairOf(tr);
   return (
     <View style={s.boxes} wrap={false}>
       <View style={s.signBox}>
         <Text style={s.signLabel}>{pair('visitDocumentReports.signature')}</Text>
+        {assets?.signature && <Image src={assets.signature} style={{ height: 26, objectFit: 'contain' }} />}
       </View>
       <View style={s.signBox}>
         <Text style={s.signLabel}>{pair('visitDocumentReports.stamp')}</Text>
+        {assets?.stamp && <Image src={assets.stamp} style={{ height: 26, objectFit: 'contain' }} />}
       </View>
     </View>
   );

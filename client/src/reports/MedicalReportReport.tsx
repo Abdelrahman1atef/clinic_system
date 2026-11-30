@@ -115,7 +115,7 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
       {/* the signer, the signature and the stamp stay together: they move to the next page as one block, never alone */}
       <View wrap={false}>
         <InfoBox title={pair('visitDocumentReports.signer')} rows={signer} />
-        <SignatureBoxes tr={tr} />
+        <SignatureBoxes tr={tr} assets={doc.provider_assets} />
       </View>
     </VisitDocumentPage>
   );

@@ -644,7 +644,7 @@ export const findForTimeline = (patient_id: string, page: TimelinePage) =>
     take: page.limit,
     include: {
       diagnoses: { where: { deleted_at: null }, select: { name: true, name_ar: true, kind: true, type: true } },
-      procedures: { select: { name: true } },
+      procedures: { where: { removed_at: null }, select: { name: true } },
       // Audit 2026-10-19 (AUD-20): the provider, so the hub opens only the visits the reader may open.
       provider: { select: { id: true, first_name: true, last_name: true } },
       // 046 (MVP v1.44 §9 rule 25): the visit's latest reopen after completion.

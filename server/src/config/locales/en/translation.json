@@ -13,6 +13,8 @@
     "forbidden": "Insufficient permissions",
     "internal_server_error": "Internal Server Error",
     "validation_error": "Validation failed",
+    "provider_asset_size": "The signature or stamp must be 256 KB or smaller.",
+    "provider_asset_missing": "The selected signature or stamp is no longer saved. Update your selection and try again.",
     "invalid_json": "Request body is not valid JSON",
     "invalid_reference": "A referenced record does not exist",
     "conflict": "The request conflicts with existing data",

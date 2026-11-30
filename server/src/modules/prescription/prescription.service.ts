@@ -1,4 +1,5 @@
 import { randomInt } from 'crypto';
+import { selectedAssets } from '../user/provider-assets.service';
 import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, conflict, forbidden, notFound, validationError, type FieldFailure } from '../../shared/errors';
 import { foldSearchText } from '../../shared/arabic';
@@ -722,6 +723,7 @@ export const issue = async (id: string, body: Record<string, unknown>, actor: Ac
   const high = highKeys(warnings);
   const reason = text(body.ack_reason)?.slice(0, ACK_REASON_MAX) ?? null;
   const expected = typeof body.expected_updated_at === 'string' ? new Date(body.expected_updated_at) : null;
+  const assets = await selectedAssets(actor, { use_signature: body.use_signature === true, use_stamp: body.use_stamp === true });
 
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -747,6 +749,7 @@ export const issue = async (id: string, body: Record<string, unknown>, actor: Ac
             name_ar: user.first_name_ar ? `${user.first_name_ar} ${user.last_name_ar ?? ''}`.trim() : null,
             specialty: user.specialty ?? null,
             license_number: license,
+            ...(assets && { assets }),
           },
           safety_acknowledgements: {
             shown: warnings as unknown as Prisma.InputJsonValue,

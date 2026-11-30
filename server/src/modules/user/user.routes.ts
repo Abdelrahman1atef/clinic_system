@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   createUser, getUsers, getUser, updateUser, deleteUser, assignRoles, getMyAlerts, getMyPreferences, updateMyPreferences, uploadAvatar, uploadMyAvatar,
   getAvatar, inviteUser, resendInvitation, acceptInvitation, invitationInfo, changeMySignInEmail,
+  getMyDocumentAssets, uploadMyDocumentAsset, removeMyDocumentAsset,
 } from './user.controller';
 import {
   validateUserId, validateCreateUser, validateUpdateUser, validateAssignRoles, validatePreferences, validateAvatarUpload, validateMyAvatarUpload,
@@ -20,6 +21,9 @@ router.use(authenticate);
 // MVP v1.6 §6 rule 9 / §20 note: self-service, no role grant — registered before `/:id` so `me` is never an id.
 router.get('/me/preferences', getMyPreferences);
 router.patch('/me/preferences', validatePreferences, validateRequest, updateMyPreferences);
+router.get('/me/document-assets', getMyDocumentAssets);
+router.put('/me/document-assets/:kind', uploadImage, uploadMyDocumentAsset);
+router.delete('/me/document-assets/:kind', removeMyDocumentAsset);
 // 021 US17 (MVP v1.16 §6 rule 12): the top bar's alerts — self-service; each source filters by the caller's grants.
 router.get('/me/alerts', getMyAlerts);
 // 021 US18 (MVP v1.16 §6 rule 13): the user's own photo — self-service, audited by the service.

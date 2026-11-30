@@ -1,4 +1,5 @@
 import { AppError, conflict, forbidden, notFound, validationError } from '../../shared/errors';
+import { selectedAssets, type AssetSelection } from '../user/provider-assets.service';
 import { dateInZone, isoDate } from '../../shared/time';
 import { padSequence, yearlySequenceName } from '../../shared/sequence';
 import type { AuthUser } from '../../middleware/auth.middleware';
@@ -68,6 +69,7 @@ export const toDocument = (row: repo.DocumentRow) => ({
   /** VD7: the wording was confirmed when this was issued - an unconfirmed one prints (and reprints) with the sample mark. */
   wording_confirmed: row.wording_confirmed,
   body_ar: row.body_ar,
+  has_provider_assets: row.provider_assets_snapshot !== null,
   body_en: row.body_en,
   patient_id_number: row.patient_id_number,
   /** VD5: printed on every medical report, in both languages, and not editable. */
@@ -227,12 +229,12 @@ export const getOne = async (id: string, actor: Actor, scope: Scope, full = true
   if (!row) throw notFound('visit_document.not_found');
   assertReach(row, actor, scope, full, await repo.findTimezone(actor.organization_id));
   if (row.kind === REST_KIND) return { ...toDocument(row), letterhead: { clinic: null, branch: null, patient: null } };
-  return { ...toDocument(row), letterhead: await letterheadOf(actor.organization_id, row.branch_id, row.patient_id) };
+  return { ...toDocument(row), provider_assets: row.provider_assets_snapshot, letterhead: await letterheadOf(actor.organization_id, row.branch_id, row.patient_id) };
 };
 
 // ---- issue (VD2, VD3, VD5, VD7) -----------------------------------------------------------------------------------------
 
-export interface IssueInput {
+export interface IssueInput extends AssetSelection {
   kind: DocumentKind;
   rest_start?: string;
   rest_end?: string;
@@ -298,6 +300,7 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
     statement: language === 'ar' ? statementIn(ar, en) : statementIn(en, ar),
   });
   const issuedAt = new Date();
+  const assets = rest ? undefined : await selectedAssets(actor, input);
   const created = await repo.issue(
     actor.organization_id,
     yearlySequenceName(rest ? 'visit_document:RR' : SEQUENCE_BASE, issuedAt, timeZone),
@@ -313,6 +316,7 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
       issuer_name_ar: user.first_name_ar ? `${user.first_name_ar} ${user.last_name_ar ?? ''}`.trim() : null,
       issuer_specialty: user.specialty ?? null,
       issuer_license: license,
+      provider_assets_snapshot: assets,
       wording_confirmed: rest || !!template?.confirmed_at,
       body_ar: template ? renderWording(template.body_ar, values('ar')) : null,
       body_en: template ? renderWording(template.body_en, values('en')) : null,
@@ -330,7 +334,7 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
       supersedes_id: input.supersedes_id ?? null,
     },
   );
-  return toDocument(created);
+  return { ...toDocument(created), provider_assets: created.provider_assets_snapshot };
 };
 
 // ---- cancel and correct (VD11) ------------------------------------------------------------------------------------------

@@ -42,6 +42,7 @@ export interface VisitServicesCardProps {
   onEdit: (procedure: encountersApi.Procedure) => void;
   /** After *Cancel selected*: each cancelled procedure as the server answered it. */
   onCancelled: (saved: encountersApi.Procedure[]) => void;
+  onRemoved?: (removed: { id: string; encounter_id: string }) => void;
   onExecutionChanged?: (saved: encountersApi.Procedure) => void;
   /** Under the list: how the visit's services reach billing (reception notes N6). */
   billing?: ReactNode;
@@ -68,11 +69,10 @@ export interface VisitServicesCardProps {
 
 /**
  * The visit's *Services* section (MVP §9; US-DOC-06). Reception notes N6/N7 (2026-10-21): a box per service, *Select all* and
- * *Cancel selected* — procedures are cancelled, never deleted (`PUT /procedures/:id` status `cancelled`, the same request as the
- * dialog's *Cancel procedure*, so plan items and chart work revert as there) — and, under the total, where the invoice comes from.
+ * *Cancel selected* keeps cancelled entries visible. *Remove* hides an erroneous unbilled row and records its audit trail.
  */
 export function VisitServicesCard({
-  procedures, plans, showPlanBadges, editable, onAdd, addDisabled = false, onEdit, onCancelled, onExecutionChanged,
+  procedures, plans, showPlanBadges, editable, onAdd, addDisabled = false, onEdit, onCancelled, onRemoved, onExecutionChanged,
   billing, consultation = null, completed = false, onOpenInvoice, collection = null, onReturnRequested,
 }: VisitServicesCardProps) {
   const { t, i18n } = useTranslation();
@@ -82,8 +82,23 @@ export function VisitServicesCard({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [removal, setRemoval] = useState<encountersApi.Procedure | null>(null);
+  const [removing, setRemoving] = useState(false);
   const [changingProgress, setChangingProgress] = useState<string | null>(null);
   const { can } = usePermissions();
+  const remove = async () => {
+    if (!removal || !onRemoved || removing) return;
+    setRemoving(true);
+    try {
+      onRemoved(await encountersApi.removeProcedure(removal.id, removal.updated_at));
+      setRemoval(null);
+      toast.show({ variant: 'success', message: t('encounter.services.removed') });
+    } catch (error) {
+      toast.show({ variant: 'error', message: isApiError(error) ? error.message : t('errors.unexpected') });
+    } finally {
+      setRemoving(false);
+    }
+  };
   const [returning, setReturning] = useState<{ procedure: encountersApi.Procedure; invoice: { id: string; invoice_number: string | null } } | null>(null);
   // v1.63.8 (§12 rule 44): a service on an issued invoice is billed and locked - no edit, no cancel; the way out is a return request.
   const lockOf = (p: encountersApi.Procedure) => {
@@ -322,7 +337,12 @@ export function VisitServicesCard({
                             )
                           )
                         ) : (
-                          editable && <Button data-row-details variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
+                          editable && (
+                            <>
+                              <Button data-row-details variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
+                              {onRemoved && <Button variant="ghost" size="sm" onClick={() => setRemoval(p)}>{t('encounter.services.remove')}</Button>}
+                            </>
+                          )
                         )}
                       </TableActions>
                     </TableCell>
@@ -340,6 +360,16 @@ export function VisitServicesCard({
         )}
         {billing && <div className="mt-ds-3 border-t border-border pt-ds-3" data-testid="visit-services-billing">{billing}</div>}
       </div>
+
+      <Modal open={removal !== null} onClose={() => !removing && setRemoval(null)}
+        title={t('encounter.services.remove_title')} size="sm" footer={
+          <>
+            <Button variant="secondary" disabled={removing} onClick={() => setRemoval(null)}>{t('common.cancel')}</Button>
+            <Button variant="danger" isLoading={removing} onClick={() => void remove()}>{t('encounter.services.remove')}</Button>
+          </>
+        }>
+        {removal && <p>{t('encounter.services.remove_confirm', { name: removal.name })}</p>}
+      </Modal>
 
       <Modal
         open={confirming}

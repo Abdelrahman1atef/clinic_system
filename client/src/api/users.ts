@@ -1,6 +1,20 @@
 import api from './client';
 import type { Preferences } from '../preferences/store';
 
+export type DocumentAssetKind = 'signature' | 'stamp';
+export type DocumentAssetAvailability = Record<DocumentAssetKind, boolean>;
+export type DocumentAssetSelection = { use_signature?: boolean; use_stamp?: boolean };
+export type DocumentAssetSnapshot = Record<DocumentAssetKind, string | null>;
+
+export const getMyDocumentAssets = async () => (await api.get<DocumentAssetAvailability>('/users/me/document-assets')).data;
+export const uploadMyDocumentAsset = async (kind: DocumentAssetKind, file: File) => {
+  const form = new FormData();
+  form.append('file', file);
+  return (await api.put<DocumentAssetAvailability>(`/users/me/document-assets/${kind}`, form)).data;
+};
+export const removeMyDocumentAsset = async (kind: DocumentAssetKind) =>
+  (await api.delete<DocumentAssetAvailability>(`/users/me/document-assets/${kind}`)).data;
+
 export interface UserRole {
   id: string;
   name: string;

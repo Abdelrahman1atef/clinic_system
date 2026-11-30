@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { DocumentAssetSelection } from '../../api/users';
+import { DocumentAssets } from './DocumentAssets';
 import { useTranslation } from 'react-i18next';
 import { FileDown, Lock, Printer } from 'lucide-react';
 import { isApiError } from '../../api/client';
@@ -52,6 +54,7 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
   const [reason, setReason] = useState('');
   const [result, setResult] = useState<VisitDocument | null>(null);
   const [busy, setBusy] = useState<'issue' | 'reason' | 'save' | null>(null);
+  const [assets, setAssets] = useState<DocumentAssetSelection>({});
   const [error, setError] = useState<string | null>(null);
 
   const canWrite = can('visit_documents', 'write');
@@ -68,6 +71,7 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
     setSupersedes(null);
     setPending(null);
     setError(null);
+    setAssets({});
     visitDocumentsApi
       .forEncounter(encounterId)
       .then((data) => {
@@ -101,12 +105,14 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
       const input: IssueInput = {
         kind,
         ...(rest ? { rest_start: restStart, rest_end: restEnd } : {
+          ...assets,
           ...(en.trim() ? { body_en: en } : {}),
           ...(ar.trim() ? { body_ar: ar } : {}),
         }),
         ...(supersedes ? { supersedes_id: supersedes.id } : {}),
       };
       const doc = await visitDocumentsApi.issue(encounterId, input);
+      setAssets({});
       setList((l) =>
         l && {
           ...l,
@@ -189,7 +195,10 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
     if (!list || busy) return;
     setBusy('save');
     try {
-      const blob = await medicalReportPdf({ ...doc, letterhead: list.letterhead }, doc.encounter.status === 'cancelled');
+      const full = doc.has_provider_assets && !doc.provider_assets
+        ? await visitDocumentsApi.get(doc.id)
+        : { ...doc, letterhead: list.letterhead };
+      const blob = await medicalReportPdf(full, full.encounter.status === 'cancelled');
       const fileName = doc.kind === 'medical_rest_recommendation' ? medicalRestFileName(doc) : medicalReportFileName(doc);
       await saveReportToDocuments({ patientId, encounterId, blob, fileName });
       bump();
@@ -235,6 +244,7 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
             <p className="text-sm text-text-secondary">{t(rest ? 'visitDocuments.rest.fixed_line' : 'visitDocuments.report.not_sick_leave')}</p>
 
             {!rest && canWrite && list.wording_confirmed.medical_report === false && <Alert variant="info">{t('visitDocuments.report.unconfirmed')}</Alert>}
+            {!rest && editorOpen && canIssue && <DocumentAssets onSelect={setAssets} selection={assets} />}
             {rest && canWrite && list.window_open && !canIssue && <Alert variant="info">{t('visitDocuments.rest.eligibility')}</Alert>}
 
             {result && (

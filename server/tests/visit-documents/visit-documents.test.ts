@@ -89,6 +89,26 @@ describe('visit documents (§29)', () => {
       expect(doc.body_en).toContain(STATEMENT_AR); // the Arabic text stands in the English framing
     });
 
+    it('copies only the issuer’s selected image and keeps it after removal', async () => {
+      const url = '/api/v1/users/me/document-assets';
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWfQAAAAASUVORK5CYII=', 'base64');
+      const save = (token: string, file: Buffer) => request(app).put(`${url}/signature`).set(bearer(token)).attach('file', file, 'signature.png');
+      expect((await save(ctx.receptionist.token, png)).status).toBe(403);
+      expect((await save(ctx.doctor.token, Buffer.from('invalid'))).status).toBe(422);
+      expect((await save(ctx.doctor.token, png)).body.data).toEqual({ signature: true, stamp: false });
+      expect((await request(app).get(url).set(bearer(ctx.otherDoctor.token))).body.data).toEqual({ signature: false, stamp: false });
+      const visit = await visitOf();
+      expect((await issue(ctx.doctor.token, visit, { use_stamp: true })).status).toBe(409);
+      const issuedReport = await issue(ctx.doctor.token, visit, { use_signature: true });
+      expect(issuedReport.status).toBe(201);
+      const snapshot = { signature: `data:image/png;base64,${png.toString('base64')}`, stamp: null };
+      expect(issuedReport.body.data.provider_assets).toEqual(snapshot);
+      expect((await request(app).delete(`${url}/signature`).set(bearer(ctx.doctor.token))).status).toBe(200);
+      expect((await get(ctx.doctor.token, `visit-documents/${issuedReport.body.data.id}`)).body.data.provider_assets).toEqual(snapshot);
+      expect((await get(ctx.otherDoctor.token, `visit-documents/${issuedReport.body.data.id}`)).status).toBe(404);
+      expect((await get(ctx.doctor.token, `encounters/${visit}/visit-documents`)).body.data.documents[0].provider_assets).toBeUndefined();
+    });
+
     it('refuses the sick leave, a short or missing statement and unknown fields are never stored', async () => {
       const encounterId = await visitOf();
       expect((await issue(ctx.doctor.token, encounterId, { kind: 'sick_leave' })).status).toBe(422);

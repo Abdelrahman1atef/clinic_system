@@ -30,6 +30,11 @@ const render = (document: VisitDocumentWithLetterhead, visitCancelled = false, l
 
 /** v1.63.14 (MVP §29 VD5, VD7, VD9, VD11): the medical report's print. */
 describe('MedicalReport', () => {
+  it.each(['en', 'ar'])('embeds the issued signature in %s', (language) => {
+    const signature = 'data:image/png;base64,issued-signature';
+    const tree = render(medicalDocument({ provider_assets: { signature, stamp: null } }), false, language);
+    expect(JSON.stringify(tree)).toContain(signature);
+  });
   it('prints the recommendation dates and fixed wording using the issued snapshot', () => {
     const doc = medicalDocument();
     const body = printed(render({

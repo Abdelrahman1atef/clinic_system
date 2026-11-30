@@ -46,6 +46,21 @@ describe('issuing a prescription', () => {
     expect(yearlySequenceName('prescription', new Date('2026-12-31T20:30:00.000Z'), 'Asia/Riyadh')).toBe('prescription:2026');
   });
 
+  it('reprints the selected stamp from the issue snapshot after deleting the saved stamp', async () => {
+    const img = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWfQAAAAASUVORK5CYII=', 'base64');
+    const path = `${API}/users/me/document-assets/stamp`;
+    expect((await request(app).put(path).set(bearer(ctx.doctorToken)).attach('file', img, 'stamp.png')).status).toBe(200);
+    const { draft } = await draftWith(app, ctx);
+    const issued = await request(app).post(`${API}/prescriptions/${draft.id}/issue`).set(bearer(ctx.doctorToken))
+      .send({ use_stamp: true, acknowledged: [], expected_updated_at: draft.updated_at });
+    expect(issued.status).toBe(200);
+    const snapshot = { signature: null, stamp: `data:image/png;base64,${img.toString('base64')}` };
+    expect(issued.body.data.prescriber_snapshot.assets).toEqual(snapshot);
+    expect((await request(app).delete(path).set(bearer(ctx.doctorToken))).status).toBe(200);
+    const read = await request(app).get(`${API}/prescriptions/${draft.id}`).set(bearer(ctx.doctorToken));
+    expect(read.body.data.prescriber_snapshot.assets).toEqual(snapshot);
+  });
+
   it('two tabs issue the same draft: one wins with one number, the other gets 409 stale_update (§21 Prescriptions 1)', async () => {
     const { draft } = await draftWith(app, ctx, 'paracetamol-500-tablet');
     const [a, b] = await Promise.all([issue(app, ctx.doctorToken, draft.id), issue(app, ctx.doctorToken, draft.id)]);

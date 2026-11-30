@@ -1410,6 +1410,12 @@ export default function Encounter() {
                 setPlansVersion((v) => v + 1);
                 setChartVersion((v) => v + 1);
               }}
+              onRemoved={(removed) => {
+                setEncounter((e) => e?.id === removed.encounter_id ? { ...e, procedures: e.procedures.filter((row) => row.id !== removed.id) } : e);
+                setPlansVersion((v) => v + 1);
+                setChartVersion((v) => v + 1);
+                setBillingVersion((v) => v + 1);
+              }}
               billing={activePanel === 'procedures' ? servicesBilling : undefined}
               consultation={encounter.status === 'cancelled' ? null : consultation}
               completed={isCompleted}
