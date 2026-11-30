@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import PatientsList from '../../pages/PatientsList';
 import * as patientsApi from '../../api/patients';
 import { renderPage } from '../render';
+import { Route } from 'react-router-dom';
 import { adminUser, doctorUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
@@ -22,6 +23,14 @@ describe('<PatientsList>', () => {
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByText('P-00001')).toBeInTheDocument();
     expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
+  });
+
+  it('opens patient details when a list row is clicked', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    const user = userEvent.setup();
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients', extraRoutes: <Route path="/patients/:id" element={<p>Patient details</p>} /> });
+    await user.click((await screen.findByText('P-00001')).closest('tr')!);
+    expect(await screen.findByText('Patient details')).toBeInTheDocument();
   });
 
   it('069: coming back to the list shows the last page at once, without asking again while it is fresh', async () => {
