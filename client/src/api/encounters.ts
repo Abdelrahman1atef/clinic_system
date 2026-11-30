@@ -148,7 +148,7 @@ export interface EncounterListItem {
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
   appointment: { id: string; appointment_number: string } | null;
   counts: { diagnoses: number; procedures: number };
-  /** A prior medical rest recommendation exists for this visit (only included for Visit Documents readers). */
+  /** The row may offer the medical rest recommendation action (only included for Visit Documents readers). */
   rest_available?: boolean;
   /** v1.63.15 (MVP §9 rule 32): with `summary: true` - the live diagnosis names in the reader's language and a short excerpt of the notes (null unless the reader may read this visit's notes). */
   summary?: { excerpt: string | null; diagnoses: string[] };
