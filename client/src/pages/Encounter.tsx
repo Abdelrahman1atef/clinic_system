@@ -1069,16 +1069,6 @@ export default function Encounter() {
               </FileTrigger>
             )}
             {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
-            <DocumentsMenu onChoose={setDocumentDialog} size="md" variant="primary" restAvailable={restAvailableFor === encounter.id} />
-            {canReadVisitDocuments && restAvailableFor === encounter.id && (
-              <DocumentsMenu
-                onChoose={(kind) => setDocumentDialog(kind)}
-                iconOnly
-                variant="ghost"
-                ariaLabel={t('visitDocuments.menu.for_visit', { number: encounter.encounter_number })}
-                restAvailable
-              />
-            )}
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}
@@ -1187,12 +1177,23 @@ export default function Encounter() {
                 patientId={encounter.patient.id}
                 currentId={encounter.id}
                 statementAction={activePanel === 'history' && (
-                  <VisitStatementOverview
-                    key={encounter.patient.id}
-                    patient={encounter.patient}
-                    encounterId={encounter.id}
-                    cancelled={encounter.status === 'cancelled'}
-                  />
+                  <div className="space-y-ds-3">
+                    <VisitStatementOverview
+                      key={encounter.patient.id}
+                      patient={encounter.patient}
+                      encounterId={encounter.id}
+                      cancelled={encounter.status === 'cancelled'}
+                    />
+                    {canReadVisitDocuments && restAvailableFor === encounter.id && (
+                      <DocumentsMenu
+                        onChoose={setDocumentDialog}
+                        iconOnly
+                        variant="ghost"
+                        ariaLabel={t('visitDocuments.menu.for_visit', { number: encounter.encounter_number })}
+                        restAvailable
+                      />
+                    )}
+                  </div>
                 )}
                 live={{
                   chief_complaint: encounter.chief_complaint,
