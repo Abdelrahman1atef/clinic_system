@@ -433,6 +433,7 @@ export default function Encounter() {
   useEffect(() => {
     if (!id || !canReadVisitDocuments) {
       setVisitDocuments(null);
+      setRestAvailableFor(null);
       return;
     }
     let live = true;
@@ -443,7 +444,11 @@ export default function Encounter() {
         setVisitDocuments(data.documents);
         setRestAvailableFor(data.rest_available || data.documents.some((doc) => doc.kind === 'medical_rest_recommendation') ? id : null);
       })
-      .catch(() => live && setVisitDocuments(null));
+      .catch(() => {
+        if (!live) return;
+        setVisitDocuments(null);
+        setRestAvailableFor(null);
+      });
     return () => {
       live = false;
     };

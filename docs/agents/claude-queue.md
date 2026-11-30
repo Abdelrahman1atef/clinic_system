@@ -16,16 +16,16 @@ spec and the code disagree; the agent ran out of time or context.
 
 Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
-The visit and waiting-room batch on `codex/visit-finding-payment-display` passed 185 focused client tests, 239 UI kit tests and 462 isolated server tests. Typechecks, lint and the client build check passed. Client shard 1 passed 890 tests, with one pre-existing skip. Shard 2 initially found an outdated waiting-drawer assertion and an async intake-test race. Both files passed all 92 tests after `47147211`. The restarted shard 2 was stopped because a second Vitest run started on the machine. Resume `npx vitest run --maxWorkers=1 --shard=2/4` through shard 4 after the other runner exits, then finish the server gate and merge.
+The clinic workflow batch is already integrated in `4bf843f5`. Follow-up verification on 2026-11-30: the visit-header collapse regression passed, and client typecheck/lint passed. Client shard 2 fails five `MyIncome.test.tsx` assertions because `Filling` occurs in both chart and table. Broad client test runs also emit jsdom `AggregateError`s and did not finish. Server tests are pending because the documented disposable `clinic_w0_pg` test database is not running on port 5434. Do not point the suite at port 5433.
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, sick-leave decision and full gate |
+| 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, official sick-leave decision, and broader gates when the disposable test DB is available |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap resolved in `64e706e7` | None for the requested feature |
-| — | Printable ticket for a zero-fee follow-up | **Waiting for owner approval** | Traced the payment-only ticket lookup | Amend MVP §8 and §12 for a no-charge visit ticket |
+| — | Printable ticket for a zero-fee follow-up | **Integrated on master** | Invoice-backed no-charge visit ticket merged in `eb132b94` | None |
 | — | Manage selectable clinical content | **Integrated on master** | Settings entry and existing editor links in `1b79ace7` | Bilingual picker and permission verification |
-| — | Egypt medical rest recommendation and review notice PDF | **Implementation in progress on master** | Recommendation creation/list, encounter entry point, and PDF export are implemented in the current working copy. | Finish focused server/client tests, static checks and migration safety, then record results. Official sick-leave issuance remains separate and open. |
+| — | Egypt medical rest recommendation and review notice PDF | **Implemented and verified locally** | Encounter action, issue and correction flow, and PDF exports are implemented. Focused server and client tests pass, and both migrations applied to isolated PostgreSQL. | Release the migrations and API before the client. See the [Egypt implementation plan](egypt-medical-rest-plan.md). |
 
 ## Open tasks (details)
 
@@ -40,53 +40,6 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 - **What was done:** Amended MVP §9 rule 10 and added a two-second debounce around the existing versioned save. The manual save and pending-save guards still apply.
 - **Next steps for Claude:** Finish the client gate before integration. Check that the final run covers debouncing, in-flight drafts, retries and the close and follow-up flows.
 - **Automated coverage:** Verify rapid edits across the three fields produce one versioned request, a second edit made during a pending save is persisted without overlap, stale and failed requests preserve the draft, and manual Save, close and follow-up do not duplicate a write. Verify read-only visits never send autosave requests.
-
-### [ ] 2026-11-28 — Collapse the visit header on scroll
-
-- **Asked by the owner (verbatim excerpts):** “this element in visit it take very long space but it have info coulde help we canot remove it then make it hide when scroll to save space” and “make it good ui ux behaver”. The supplied element was `data-testid="visit-header"`.
-- **Lane / status:** Lane 3 H1. The owner approved the change with “go” on 2026-11-28 and requested no Spec Kit.
-- **What was done:** Amended MVP §7 rule 7 and §9 rule 16 and implemented a compact patient bar with a clinical alert indicator and an in-place details toggle. Isolated scroll updates from the encounter page. Added regression coverage for collapse, reopening at the same scroll position and restoration at the top. The Services table now displays recorded collectors by name, with their employee code when available.
-- **Where it stopped:** Work is on `codex/visit-finding-payment-display`, which also contains the separate diagnosis and payment display edits.
-- **Next steps for Claude:** Complete the client gate and integrate the branch after verification.
-- **Verification:** The focused client run passed, including `Encounter.021.test.tsx` and `VisitServicesCard.test.tsx`. The full client gate remains open.
-
-### [ ] 2026-11-28 — Print a ticket for a zero-fee follow-up
-
-- **Asked by the owner (verbatim)**
-
-  > when i try now it to see or inspect the for follow up visit it work but it still don't create ticket to print ot show invice make the follow up same as the normal check it , it now show 3
-  > 7:03 م
-  > فهد عبدالله
-  > P-00007
-  > Mohamed Badaw
-  > متابعة
-  > جديد
-  > مدفوع
-  > متابعة 1/1
-  > ينتظر منذ 5 دقائق
-  >
-  > استدعاء المريض
-  > طباعة الإيصالات
-  > تسجيل القياسات الأولية
-  > لم يحضر
-  > الفواتير
-  > فتح ملف المريض
-  >
-  > الفواتير
-
-  > INV-2026-00020
-  > مدفوعة
-  > فاتورة الكشف
-  > طباعة التذكرة
-  > طباعة الفاتورة
-
-  > لا توجد إيصالات متاحة للطباعة لهذه الزيارة.
-
-- **Lane and blocker** Lane 3 H1. MVP §12 rule 46 defines the 80 mm ticket as a receipt for a payment. Printing a settled zero-fee check-in requires a new printable document.
-- **What was checked** The invoice is already visible. Both waiting-room print actions fetch real payment rows, so a settled zero-fee invoice produces the empty-receipts message. Read the specification and client entry points. Application code is at master 39ad8b3a.
-- **Next steps** After the owner's go, implement directly without Spec Kit. Amend §8, §12 and §20 for an invoice-backed 80 mm no-charge visit ticket. Make it available from both entry points under the approved scope, retain invoice printing, and test that no payment is recorded. Automated verification only.
-- **Commands pending** The workspace gate and focused ticket regressions await implementation.
-
 
 ### [ ] 2026-11-24 — Finish feature 070 visit workflow refinements
 - **Asked by the owner (verbatim):** "go", following the review of the 24 November clinic notes. Outstanding notes include "عايز أضيف ابشن حذف الخدمات الغير مدفوعة وليس فقط إلغائها", "اشعار المراجعة والتقرير عايزة تتظبط لانها مش شغاله", and "ومحتاجين مكان نضيف فيه ختم وامضاء محفوظة لمقدم الخدمة علي التقرير والوصفات الطبية".

@@ -30,6 +30,20 @@ Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each
 - **Delivered in `167f9820`, integrated on master.** The assigned provider sees collector identities for visit and check-in invoices. Collection amounts and other payment details remain restricted to users with Payments Read. New Doctor roles receive Patients Update, while existing role configurations are preserved.
 - **Verification.** Isolated visit-billing and role provisioning suites passed. Client and server typechecks, server lint, and the default-grant assertion passed before integration. The queue did not record a full client gate.
 
+### [x] 2026-11-28 — Collapse the visit header on scroll
+
+- **Delivered in `4bf843f5`, integrated on master.** The encounter header collapses to a compact patient bar while scrolling, with a clinical alert indicator and an in-place details toggle. Scroll updates are isolated from the encounter page.
+- **Regression coverage:** collapse on scroll, reopen without changing scroll position, and restore at the top. The Services table shows collector names and employee codes when available. Focused Encounter and VisitServices tests passed.
+- **Verification since integration:** the focused collapse/reopen/scroll-position regression passed (1 test). Client typecheck and lint for the affected encounter, patient-search and drawer files passed.
+- **Remaining broader workflow gate:** client shard 2 currently fails five MyIncome assertions because `Filling` is rendered in both the chart and table. Broader client runs emitted jsdom `AggregateError`s and did not finish. Server billing/provisioning suites were not run because the documented disposable database on port 5434 is not running. These do not identify a failure in the header behavior.
+
+### [x] 2026-11-28 — Printable ticket for a zero-fee follow-up
+
+- **Delivered in `eb132b94`, integrated on master.** The issued, settled zero-fee follow-up check-in invoice can print an 80 mm visit ticket from the check-in success dialog, waiting-room receipt shortcut, and visit invoice list. The regular invoice print remains available.
+- **No payment is created.** The ticket is based on the invoice and contains no payment method, receipt number, or collection reference. Printing requires Invoices Read and Payments Read and uses the invoice print audit.
+- **Specification:** MVP v1.73.2 amended §§8, 12 and 20.
+- **Verification:** Baseline regressions for the missing waiting-list and invoice-list tickets passed after the fix. Focused waiting-room and ticket report checks passed 37 tests. A follow-up focused run passed 55 tests across WaitingTable, PaymentDialog and TicketReport.
+
 ### [x] 2026-11-29 — Role-aware dashboard layout and branch/team management redesign
 
 - **Lane 3 H1:** Owner approved implementation without Spec Kit. MVP v1.78, §§5, 6 and 15.

@@ -5,7 +5,7 @@ import { statement, type Statement } from '../../api/invoices';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { ReportPatientHeader } from '../../reports/builders';
 import { formatDay } from '../../utils/date';
-import { formatMoney } from '../../utils/money';
+import { formatPlainAmount } from '../../utils/money';
 import { ACTIVITY_POLL_MS, BILLING_ACTIVITY_EVENT } from '../appointments/clinicActivity';
 import { Alert, Badge, Button, Modal, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import { invoicePath } from './status';
@@ -48,7 +48,14 @@ export function VisitStatementOverview({ patient, encounterId, cancelled }: {
 
   if (!allowed || cancelled) return null;
   const current = data?.patient.id === patient.id ? data : undefined;
-  const money = (value: string) => formatMoney(value, current?.currency ?? '', i18n.language);
+  const currency = current?.currency ?? '';
+  const money = (value: string) => formatPlainAmount(value, currency, i18n.language);
+  const summaryMoney = (value: string) => (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-1" dir="ltr">
+      <span className="min-w-0 break-all">{money(value)}</span>
+      <span className="shrink-0 text-base font-semibold">{currency || 'SAR'}</span>
+    </span>
+  );
   const totals = current?.totals;
   const rows = current?.tables.flatMap((table) => table.rows) ?? [];
 
@@ -70,16 +77,16 @@ export function VisitStatementOverview({ patient, encounterId, cancelled }: {
       >
         {failed ? <Alert variant="error">{t('errors.unexpected')}</Alert> : !totals ? <Skeleton /> : (
           <div className="space-y-ds-3">
-            <StatsGrid className="mb-0">
-              <StatCard label={t('billing.billed')} value={money(totals.billed)} />
-              {totals.paid !== null && <StatCard label={t('billing.paid')} value={money(totals.paid)} />}
-              {totals.credited !== null && <StatCard label={t('billing.credits')} value={money(totals.credited)} />}
-              <StatCard label={t('billing.outstanding')} value={money(totals.owing)} />
-              {Number(totals.credit_due) > 0 && <StatCard label={t('billing.credit_due')} value={money(totals.credit_due)} />}
+            <StatsGrid className="mb-0 grid-cols-1 gap-ds-2 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard className="min-w-0 px-ds-3 py-ds-3 [&_div[dir=ltr]]:text-xl sm:[&_div[dir=ltr]]:text-2xl" label={t('billing.billed')} value={summaryMoney(totals.billed)} />
+              {totals.paid !== null && <StatCard className="min-w-0 px-ds-3 py-ds-3 [&_div[dir=ltr]]:text-xl sm:[&_div[dir=ltr]]:text-2xl" label={t('billing.paid')} value={summaryMoney(totals.paid)} />}
+              {totals.credited !== null && <StatCard className="min-w-0 px-ds-3 py-ds-3 [&_div[dir=ltr]]:text-xl sm:[&_div[dir=ltr]]:text-2xl" label={t('billing.credits')} value={summaryMoney(totals.credited)} />}
+              <StatCard className="min-w-0 px-ds-3 py-ds-3 [&_div[dir=ltr]]:text-xl sm:[&_div[dir=ltr]]:text-2xl" label={t('billing.outstanding')} value={summaryMoney(totals.owing)} />
+              {Number(totals.credit_due) > 0 && <StatCard className="min-w-0 px-ds-3 py-ds-3 [&_div[dir=ltr]]:text-xl sm:[&_div[dir=ltr]]:text-2xl" label={t('billing.credit_due')} value={summaryMoney(totals.credit_due)} />}
             </StatsGrid>
             {current?.truncated && <Alert variant="warning">{t('reports.statement.truncated', { limit: current.limit })}</Alert>}
             {rows.length === 0 ? <p className="text-sm text-text-secondary">{t('invoice.empty')}</p> : (
-              <Table>
+              <Table className="min-w-[620px]">
                 <TableHead>
                   <TableRow>
                     <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>

@@ -136,6 +136,7 @@ export const Modal = ({
           ? cn('inset-y-0 m-0 h-full max-h-none w-full shadow-xl motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]', sheetSides[side])
           : 'inset-0 m-auto w-[calc(100%-40px)] rounded-lg border shadow-lg motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]',
         sizes[size],
+        !sheet && 'h-[min(80vh,56rem)] max-h-[calc(100dvh-2rem)]',
         className
       )}
     >
@@ -158,7 +159,7 @@ export const Modal = ({
           </Button>
         </div>
       )}
-      <div className={cn('p-ds-6', sheet && 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
+      <div className={cn('p-ds-6', 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
       {footer && <div className="flex justify-end gap-ds-2 border-t border-border px-ds-6 py-ds-4">{footer}</div>}
     </dialog>
   );
