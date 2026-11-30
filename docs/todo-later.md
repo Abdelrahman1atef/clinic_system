@@ -790,6 +790,12 @@ Wishes and rare cases that the pilot does not need (decided 2026-11-06). Nothing
 - [ ] `MFA_ENFORCE_PRIVILEGED` is forced on in production — confirm the production env file sets the Owner/Admin second factor policy you want.
 - [ ] Review the lead-retention default (`LEAD_RETENTION_MONTHS=24`) and trial lengths (`TRIAL_DAYS=14`, `TRIAL_GRACE_DAYS=7`) with the business owner before pilot.
 
+## Deferred future clinic content
+
+- [x] **Bilingual baseline from the current catalogues** — the 23 built-in dental services now have Arabic names; seeding fills a missing Arabic label on an existing seeded service without changing a non-empty clinic label or its pricing, clinical, status, category or code values. The existing visit-document types remain the only supported set: medical report, medical rest recommendation, review notice and detailed report. The menu now calls the Egyptian recommendation *Medical rest recommendation / توصية باجازة مرضي*. No additional clinical document kind was inferred.
+- [x] **Expand the dental service catalogue** — the owner supplied the complete bilingual category and service list on 2026-11-30. Feature 078 implements all 85 DENT codes plus the unpriced rows, SAR reference prices, midpoint rule for ranges, branch-safe insert-only seeding and inactive review rows for unresolved overlaps. See `server/src/modules/service/dental-catalogue.seed.ts` and MVP §12 rule 50.
+- [ ] **Assess and add other supported bilingual medical report types** — if the proposed 20 English/Arabic names are supplied later, assess each for suitability and implement approved types through the existing visit-document and report system. Follow MVP §29 and its audit, permissions, immutable issuance, document access and PDF/export rules. Official sick leave and other legally or clinically sensitive types require the applicable country-specific review under §29 VD4/VD8. No 20-name list is present in the approved plan or repository, so do not infer additional document types.
+
 ## Engineering follow-ups (agents, not the owner)
 
 - [ ] **Entitlements e2e flake** — `e2e/entitlements.spec.ts` "a module the plan lacks is read-only with a notice": 422 where 403 expected, 2 in about 10 early runs (2026-11-09; none in the later ones), cause unknown; check the `entitlements diag:` log line the test prints when it recurs (it shows the database's plan and the API's answer), and look for a validation answer before the entitlement refusal under some cache state.
