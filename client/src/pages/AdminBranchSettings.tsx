@@ -1,6 +1,6 @@
 import { BranchTeam } from '../components/users/BranchTeam';
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Building2, CalendarOff, Clock, Copy, DoorOpen, Plus, Star, Trash2, X } from 'lucide-react';
+import { Building2, CalendarOff, Clock, Copy, DoorOpen, Megaphone, Plus, Star, Trash2, Users, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { useFormatTime } from '../utils/time';
@@ -87,6 +87,10 @@ export default function AdminBranchSettings() {
 
   const [branches, setBranches] = useState<branchesApi.Branch[]>([]);
   const [branchId, setBranchId] = useState<string>('');
+  const [loadedBranchId, setLoadedBranchId] = useState('');
+  const [failedBranchId, setFailedBranchId] = useState('');
+  const branchRequest = useRef(0);
+  const activeBranch = useRef('');
   const [rooms, setRooms] = useState<branchesApi.Room[]>([]);
   const [hours, setHours] = useState<branchesApi.WorkingHours[]>([]);
   const [holidays, setHolidays] = useState<branchesApi.Holiday[]>([]);
@@ -131,13 +135,19 @@ export default function AdminBranchSettings() {
   }, [t, user?.branch_id, focusBranch]);
 
   const loadBranch = useCallback(async (id: string) => {
-    if (!id) return;
+    if (!id || activeBranch.current !== id) return;
+    const request = ++branchRequest.current;
+    setFailedBranchId('');
     try {
       const [r, h, d] = await Promise.all([branchesApi.listRooms(id, showInactive), branchesApi.listWorkingHours(id), branchesApi.listHolidays(id)]);
+      if (request !== branchRequest.current) return;
+      setLoadedBranchId(id);
       setRooms(r);
       setHours(h);
       setHolidays(d);
     } catch (err) {
+      if (request !== branchRequest.current) return;
+      setFailedBranchId(id);
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }
   }, [t, showInactive]);
@@ -147,6 +157,7 @@ export default function AdminBranchSettings() {
   }, [loadBranches]);
 
   useEffect(() => {
+    activeBranch.current = branchId;
     void loadBranch(branchId);
   }, [branchId, loadBranch]);
 
@@ -154,8 +165,8 @@ export default function AdminBranchSettings() {
   const selectedName = selected ? branchesApi.branchName(selected, i18n.language) : '';
 
   useEffect(() => {
-    if (selected && ['#team', '#rooms', '#hours', '#holidays'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
-  }, [selected, hash]);
+    if (selected && loadedBranchId === selected.id && ['#team', '#rooms', '#hours', '#holidays', '#calling'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
+  }, [selected, hash, loadedBranchId]);
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
   const dayName = (d: number) => t(`hours.days.${d}`);
@@ -415,276 +426,282 @@ export default function AdminBranchSettings() {
           <Skeleton variant="block" />
         </div>
       ) : (
-        <div className="space-y-ds-6">
-          <TableCard title={t('branch_settings.branches')} actions={<Badge variant="secondary">{branches.length}</Badge>}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>{t('branch_settings.branch_name')}</TableHeaderCell>
-                  <TableHeaderCell>{t('branch_settings.code')}</TableHeaderCell>
-                  <TableHeaderCell>{t('branch_settings.city')}</TableHeaderCell>
-                  <TableHeaderCell>{t('common.status')}</TableHeaderCell>
-                  <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {branches.map((b) => (
-                  // 014 P5 (S006-6): the row picks the branch managed below — no separate selector.
-                  <TableRow openOnClick key={b.id} className={cn('cursor-pointer', b.id === branchId && 'bg-primary-light hover:bg-primary-light')}>
-                    <TableCell>
-                      <Button data-row-details
-                        variant="ghost"
-                        size="sm"
-                        className="h-auto px-0 py-0 font-medium text-text hover:bg-transparent"
-                        aria-current={b.id === branchId ? 'true' : undefined}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setBranchId(b.id);
-                        }}
-                      >
-                        {branchesApi.branchName(b, i18n.language)}
-                      </Button>
-                      {b.id === branchId && (
-                        <Badge variant="info" className="ms-ds-2">
-                          {t('branch_settings.managing')}
+        <div className="grid items-start gap-ds-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
+          <Card title={t('branch_settings.branches')}>
+            <ul className="grid gap-ds-2 sm:grid-cols-2 lg:grid-cols-1">
+              {branches.map((branch) => {
+                const active = branch.id === branchId;
+                const name = branchesApi.branchName(branch, i18n.language);
+                return (
+                  <li key={branch.id} className={cn(
+                    'min-w-0 rounded-lg border p-ds-2',
+                    active ? 'border-primary bg-primary-light' : 'border-border',
+                  )}>
+                    <Button
+                      variant="ghost"
+                      className="h-auto w-full justify-start whitespace-normal break-words text-start"
+                      aria-label={name}
+                      aria-current={active ? 'true' : undefined}
+                      onClick={() => {
+                        if (!active) {
+                          activeBranch.current = branch.id;
+                          branchRequest.current += 1;
+                          setBranchId(branch.id);
+                        }
+                      }}
+                    >
+                      <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block">{name}</span>
+                        <span className="block text-sm font-normal text-text-secondary">
+                          <bdi>{branch.code}</bdi>{branch.city && <> · {branch.city}</>}
+                        </span>
+                      </span>
+                    </Button>
+                    <div className="mt-ds-2 flex items-center gap-ds-1">
+                      <Badge variant={branch.status === 'active' ? 'success' : 'neutral'}>{t(`common.${branch.status}`)}</Badge>
+                      {branch.is_main && (
+                        <Badge variant="primary">
+                          <span className="flex items-center gap-ds-1">
+                            <Star className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            {t('branch_settings.main')}
+                          </span>
                         </Badge>
                       )}
-                      {b.is_main && (
-                        <Badge variant="primary" className="ms-ds-2">
-                          <Star className="h-3 w-3" aria-hidden="true" />
-                          {t('branch_settings.main')}
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell dir="ltr">{b.code}</TableCell>
-                    <TableCell>{b.city ?? '—'}</TableCell>
-                    <TableCell>
-                      <Badge variant={b.status === 'active' ? 'success' : 'neutral'}>{t(`common.${b.status}`)}</Badge>
-                    </TableCell>
-                    <TableCell align="end">
                       {canWrite && (
-                        <TableActions>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openBranch(b);
-                            }}
-                          >
-                            {t('common.edit')}
-                          </Button>
-                        </TableActions>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableCard>
-
-          {selected && (
-            <>
-              <nav aria-label={selectedName} className="flex flex-wrap gap-ds-3 text-sm">
-                {can('users', 'read') && <a className="underline" href="#team">{t('branch_settings.team')}</a>}
-                <a className="underline" href="#rooms">{t('rooms.title')}</a>
-                <a className="underline" href="#hours">{t('hours.title')}</a>
-                <a className="underline" href="#holidays">{t('holidays.title')}</a>
-              </nav>
-              {can('users', 'read') && <BranchTeam key={selected.id} branchId={selected.id} branchName={selectedName} />}
-              <div id="rooms">
-                <TableCard
-                  title={t('branch_settings.section_for', { section: t('rooms.title'), branch: selectedName })}
-                  actions={
-                    <div className="flex flex-wrap items-center gap-ds-3">
-                      <Checkbox label={t('rooms.show_inactive')} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-                      {canWrite && (
-                        <Button size="sm" onClick={() => openRoom()}>
-                          <DoorOpen className="h-4 w-4" aria-hidden="true" />
-                          {t('rooms.add_room')}
+                        <Button variant="ghost" size="sm" className="ms-auto shrink-0 whitespace-nowrap px-ds-2!" onClick={() => openBranch(branch)}>
+                          {t('common.edit')}
                         </Button>
                       )}
                     </div>
-                  }
-                >
-                  <Table>
-                    <TableHead>
-                      <TableRow>
-                        <TableHeaderCell>{t('rooms.name')}</TableHeaderCell>
-                        <TableHeaderCell>{t('rooms.code')}</TableHeaderCell>
-                        <TableHeaderCell>{t('rooms.type')}</TableHeaderCell>
-                        <TableHeaderCell>{t('rooms.capacity')}</TableHeaderCell>
-                        <TableHeaderCell>{t('common.status')}</TableHeaderCell>
-                        <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {rooms.length === 0 ? (
-                        <TableEmpty message={t('rooms.empty')} colSpan={6} icon={<DoorOpen />} />
-                      ) : (
-                        rooms.map((room) => (
-                          <TableRow openOnClick key={room.id}>
-                            <TableCell className="font-medium">{room.name}</TableCell>
-                            <TableCell dir="ltr">{room.code ?? '—'}</TableCell>
-                            <TableCell>{t(`rooms.types.${room.type}`)}</TableCell>
-                            <TableCell className="tabular-nums">{room.capacity}</TableCell>
-                            <TableCell>
-                              <Badge variant={statusVariant(room.status)}>{t(`rooms.statuses.${room.status}`)}</Badge>
-                            </TableCell>
-                            <TableCell align="end">
-                              {canWrite && (
-                                <TableActions>
-                                  <Button data-row-details variant="ghost" size="sm" onClick={() => openRoom(room)}>
-                                    {t('common.edit')}
-                                  </Button>
-                                  {room.status === 'inactive' ? (
-                                    <Button variant="ghost" size="sm" isLoading={saving} onClick={() => reactivateRoom(room)}>
-                                      {t('rooms.reactivate')}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+
+          {selected && (
+            <div className="min-w-0 space-y-ds-5">
+              <div className="rounded-xl border border-border bg-surface p-ds-4">
+                <h2 className="break-words text-xl font-semibold text-text">{selectedName}</h2>
+                <nav aria-label={selectedName} className="mt-ds-3 flex flex-wrap gap-ds-2 text-sm">
+                  {[
+                    ...(can('users', 'read') ? [{ id: 'team', label: 'branch_settings.team', icon: Users }] : []),
+                    { id: 'rooms', label: 'rooms.title', icon: DoorOpen },
+                    { id: 'hours', label: 'hours.title', icon: Clock },
+                    { id: 'calling', label: 'branch_settings.calls.title', icon: Megaphone },
+                    { id: 'holidays', label: 'holidays.title', icon: CalendarOff },
+                  ].map(({ id, label, icon: Icon }) => (
+                    <a key={id} href={`#${id}`} className="inline-flex min-h-10 items-center gap-ds-2 rounded-md border border-border px-ds-3 text-text hover:border-primary hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      {t(label)}
+                    </a>
+                  ))}
+                </nav>
+              </div>
+              {failedBranchId === branchId && (
+                <Button variant="secondary" onClick={() => { setError(null); void loadBranch(branchId); }}>{t('common.retry')}</Button>
+              )}
+              {loadedBranchId !== branchId ? (
+                failedBranchId !== branchId && <div role="status" aria-label={t('common.loading')}><Skeleton variant="block" /></div>
+              ) : (
+                <>
+                  {can('users', 'read') && <BranchTeam key={selected.id} branchId={selected.id} branchName={selectedName} />}
+                  <div id="rooms">
+                    <TableCard
+                      title={t('branch_settings.section_for', { section: t('rooms.title'), branch: selectedName })}
+                      actions={
+                        <div className="flex flex-wrap items-center gap-ds-3">
+                          <Checkbox label={t('rooms.show_inactive')} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+                          {canWrite && (
+                            <Button size="sm" onClick={() => openRoom()}>
+                              <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                              {t('rooms.add_room')}
+                            </Button>
+                          )}
+                        </div>
+                      }
+                    >
+                      <Table>
+                        <TableHead>
+                          <TableRow>
+                            <TableHeaderCell>{t('rooms.name')}</TableHeaderCell>
+                            <TableHeaderCell>{t('rooms.code')}</TableHeaderCell>
+                            <TableHeaderCell>{t('rooms.type')}</TableHeaderCell>
+                            <TableHeaderCell>{t('rooms.capacity')}</TableHeaderCell>
+                            <TableHeaderCell>{t('common.status')}</TableHeaderCell>
+                            <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {rooms.length === 0 ? (
+                            <TableEmpty message={t('rooms.empty')} colSpan={6} icon={<DoorOpen />} />
+                          ) : (
+                            rooms.map((room) => (
+                              <TableRow openOnClick key={room.id}>
+                                <TableCell className="font-medium">{room.name}</TableCell>
+                                <TableCell dir="ltr">{room.code ?? '—'}</TableCell>
+                                <TableCell>{t(`rooms.types.${room.type}`)}</TableCell>
+                                <TableCell className="tabular-nums">{room.capacity}</TableCell>
+                                <TableCell>
+                                  <Badge variant={statusVariant(room.status)}>{t(`rooms.statuses.${room.status}`)}</Badge>
+                                </TableCell>
+                                <TableCell align="end">
+                                  {canWrite && (
+                                    <TableActions>
+                                      <Button data-row-details variant="ghost" size="sm" onClick={() => openRoom(room)}>
+                                        {t('common.edit')}
+                                      </Button>
+                                      {room.status === 'inactive' ? (
+                                        <Button variant="ghost" size="sm" isLoading={saving} onClick={() => reactivateRoom(room)}>
+                                          {t('rooms.reactivate')}
+                                        </Button>
+                                      ) : (
+                                        <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'room', id: room.id, label: room.name })} aria-label={`${t('common.delete')}: ${room.name}`}>
+                                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                        </Button>
+                                      )}
+                                    </TableActions>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableCard>
+                  </div>
+
+                  <Card id="hours" title={t('branch_settings.section_for', { section: t('hours.title'), branch: selectedName })}>
+                    <ul className="divide-y divide-border">
+                      {DAYS.map((day) => {
+                        const ranges = hours.filter((h) => h.day_of_week === day);
+                        return (
+                          <li key={day} className="flex flex-wrap items-center gap-ds-3 py-ds-3">
+                            <span className="w-[120px] shrink-0 font-medium text-text">{dayName(day)}</span>
+                            <div className="flex flex-1 flex-wrap items-center gap-ds-2">
+                              {ranges.length === 0 && <span className="text-sm text-text-faint">{t('hours.closed')}</span>}
+                              {ranges.map((range) => (
+                                <span key={range.id} className="inline-flex items-center gap-ds-1 rounded-pill border border-border bg-bg px-ds-3 py-ds-1 text-sm tabular-nums">
+                                  {canWrite ? (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="h-auto gap-ds-1 px-0 py-0 font-normal text-text hover:bg-transparent"
+                                      aria-label={`${t('branch_settings.edit_range')}: ${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}`}
+                                      onClick={() => openEdit(range)}
+                                    >
+                                      <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
+                                      <TimeRange from={range.start_time} to={range.end_time} />
                                     </Button>
                                   ) : (
-                                    <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'room', id: room.id, label: room.name })} aria-label={`${t('common.delete')}: ${room.name}`}>
-                                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                    <>
+                                      <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
+                                      <TimeRange from={range.start_time} to={range.end_time} />
+                                    </>
+                                  )}
+                                  {range.break_start && range.break_end && (
+                                    <span className="text-text-faint">
+                                      ({t('hours.break')} <bdi>{range.break_start}</bdi>–<bdi>{range.break_end}</bdi>)
+                                    </span>
+                                  )}
+                                  {canWrite && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      iconOnly
+                                      aria-label={`${t('hours.remove_range')}: ${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}`}
+                                      onClick={() => openConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}` })}
+                                    >
+                                      <X className="h-3 w-3" aria-hidden="true" />
                                     </Button>
                                   )}
-                                </TableActions>
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableCard>
-              </div>
-
-              <Card id="hours" title={t('branch_settings.section_for', { section: t('hours.title'), branch: selectedName })}>
-                <ul className="divide-y divide-border">
-                  {DAYS.map((day) => {
-                    const ranges = hours.filter((h) => h.day_of_week === day);
-                    return (
-                      <li key={day} className="flex flex-wrap items-center gap-ds-3 py-ds-3">
-                        <span className="w-[120px] shrink-0 font-medium text-text">{dayName(day)}</span>
-                        <div className="flex flex-1 flex-wrap items-center gap-ds-2">
-                          {ranges.length === 0 && <span className="text-sm text-text-faint">{t('hours.closed')}</span>}
-                          {ranges.map((range) => (
-                            <span key={range.id} className="inline-flex items-center gap-ds-1 rounded-pill border border-border bg-bg px-ds-3 py-ds-1 text-sm tabular-nums">
-                              {canWrite ? (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-auto gap-ds-1 px-0 py-0 font-normal text-text hover:bg-transparent"
-                                  aria-label={`${t('branch_settings.edit_range')}: ${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}`}
-                                  onClick={() => openEdit(range)}
-                                >
-                                  <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  <TimeRange from={range.start_time} to={range.end_time} />
-                                </Button>
-                              ) : (
-                                <>
-                                  <Clock className="h-3 w-3 text-text-faint" aria-hidden="true" />
-                                  <TimeRange from={range.start_time} to={range.end_time} />
-                                </>
-                              )}
-                              {range.break_start && range.break_end && (
-                                <span className="text-text-faint">
-                                  ({t('hours.break')} <bdi>{range.break_start}</bdi>–<bdi>{range.break_end}</bdi>)
                                 </span>
-                              )}
-                              {canWrite && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  iconOnly
-                                  aria-label={`${t('hours.remove_range')}: ${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}`}
-                                  onClick={() => openConfirm({ kind: 'hours', id: range.id, label: `${dayName(day)} ${fmt(range.start_time)}–${fmt(range.end_time)}` })}
-                                >
-                                  <X className="h-3 w-3" aria-hidden="true" />
-                                </Button>
-                              )}
-                            </span>
-                          ))}
-                        </div>
-                        {canWrite && ranges.length > 0 && (
-                          <Button variant="ghost" size="sm" onClick={() => openCopy(day)} aria-label={`${t('branch_settings.copy_to')}: ${dayName(day)}`}>
-                            <Copy className="h-4 w-4" aria-hidden="true" />
-                            {t('branch_settings.copy_to')}
-                          </Button>
-                        )}
-                        {canWrite && (
-                          <Button variant="secondary" size="sm" onClick={() => openRange(day)} aria-label={`${t('hours.add_range')}: ${dayName(day)}`}>
-                            <Plus className="h-4 w-4" aria-hidden="true" />
-                            {t('hours.add_range')}
-                          </Button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Card>
+                              ))}
+                            </div>
+                            {canWrite && ranges.length > 0 && (
+                              <Button variant="ghost" size="sm" onClick={() => openCopy(day)} aria-label={`${t('branch_settings.copy_to')}: ${dayName(day)}`}>
+                                <Copy className="h-4 w-4" aria-hidden="true" />
+                                {t('branch_settings.copy_to')}
+                              </Button>
+                            )}
+                            {canWrite && (
+                              <Button variant="secondary" size="sm" onClick={() => openRange(day)} aria-label={`${t('hours.add_range')}: ${dayName(day)}`}>
+                                <Plus className="h-4 w-4" aria-hidden="true" />
+                                {t('hours.add_range')}
+                              </Button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </Card>
 
-              {/* 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches this branch's waiting room. */}
-              {selected && (
-                <CallModeCard branch={selected} canWrite={canWrite} onSaved={(saved) => setBranches((list) => list.map((b) => (b.id === saved.id ? saved : b)))} />
-              )}
+                  {/* 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches this branch's waiting room. */}
+                  <div id="calling">
+                    <CallModeCard key={selected.id} branch={selected} canWrite={canWrite} onSaved={(saved) => setBranches((list) => list.map((b) => (b.id === saved.id ? saved : b)))} />
+                  </div>
 
-              <div id="holidays">
-                <TableCard
-                  title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
-                  actions={
-                    canWrite && (
-                      <div className="flex flex-wrap items-center gap-ds-3">
-                        {otherBranches.length > 0 && (
-                          <Button variant="secondary" size="sm" onClick={openCopyHolidays}>
-                            <Copy className="h-4 w-4" aria-hidden="true" />
-                            {t('branch_settings.copy_holidays')}
-                          </Button>
-                        )}
-                        <Button size="sm" onClick={() => { form.reset(); setClashDates(null); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
-                          <CalendarOff className="h-4 w-4" aria-hidden="true" />
-                          {t('holidays.add_holiday')}
-                        </Button>
-                      </div>
-                    )
-                  }
-                >
-                  <Table>
-                    <TableHead>
-                      <TableRow>
-                        <TableHeaderCell>{t('holidays.date')}</TableHeaderCell>
-                        <TableHeaderCell>{t('holidays.name')}</TableHeaderCell>
-                        <TableHeaderCell>{t('holidays.recurring')}</TableHeaderCell>
-                        <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {holidays.length === 0 ? (
-                        <TableEmpty message={t('holidays.empty')} colSpan={4} icon={<CalendarOff />} />
-                      ) : (
-                        sortHolidays(holidays, today).map(({ h, next }) => (
-                          <TableRow key={h.id}>
-                            <TableCell className="tabular-nums" dir="ltr">{formatDate(next)}</TableCell>
-                            <TableCell className="font-medium">
-                              {h.name}
-                              {next < today && <Badge variant="neutral" className="ms-ds-2">{t('holidays.past')}</Badge>}
-                            </TableCell>
-                            <TableCell>{h.is_recurring ? t('common.yes') : t('common.no')}</TableCell>
-                            <TableCell align="end">
-                              {canWrite && (
-                                <TableActions>
-                                  <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
-                                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                                  </Button>
-                                </TableActions>
-                              )}
-                            </TableCell>
+                  <div id="holidays">
+                    <TableCard
+                      title={t('branch_settings.section_for', { section: t('holidays.title'), branch: selectedName })}
+                      actions={
+                        canWrite && (
+                          <div className="flex flex-wrap items-center gap-ds-3">
+                            {otherBranches.length > 0 && (
+                              <Button variant="secondary" size="sm" onClick={openCopyHolidays}>
+                                <Copy className="h-4 w-4" aria-hidden="true" />
+                                {t('branch_settings.copy_holidays')}
+                              </Button>
+                            )}
+                            <Button size="sm" onClick={() => { form.reset(); setClashDates(null); setHolidayForm(emptyHoliday); setHolidayOpen(true); }}>
+                              <CalendarOff className="h-4 w-4" aria-hidden="true" />
+                              {t('holidays.add_holiday')}
+                            </Button>
+                          </div>
+                        )
+                      }
+                    >
+                      <Table>
+                        <TableHead>
+                          <TableRow>
+                            <TableHeaderCell>{t('holidays.date')}</TableHeaderCell>
+                            <TableHeaderCell>{t('holidays.name')}</TableHeaderCell>
+                            <TableHeaderCell>{t('holidays.recurring')}</TableHeaderCell>
+                            <TableHeaderCell align="end">{t('common.actions')}</TableHeaderCell>
                           </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableCard>
-              </div>
-            </>
+                        </TableHead>
+                        <TableBody>
+                          {holidays.length === 0 ? (
+                            <TableEmpty message={t('holidays.empty')} colSpan={4} icon={<CalendarOff />} />
+                          ) : (
+                            sortHolidays(holidays, today).map(({ h, next }) => (
+                              <TableRow key={h.id}>
+                                <TableCell className="tabular-nums" dir="ltr">{formatDate(next)}</TableCell>
+                                <TableCell className="font-medium">
+                                  {h.name}
+                                  {next < today && <Badge variant="neutral" className="ms-ds-2">{t('holidays.past')}</Badge>}
+                                </TableCell>
+                                <TableCell>{h.is_recurring ? t('common.yes') : t('common.no')}</TableCell>
+                                <TableCell align="end">
+                                  {canWrite && (
+                                    <TableActions>
+                                      <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => openConfirm({ kind: 'holiday', id: h.id, label: h.name })} aria-label={`${t('common.delete')}: ${h.name}`}>
+                                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                      </Button>
+                                    </TableActions>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableCard>
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}

@@ -12,7 +12,7 @@ export interface DocumentsMenuProps {
   iconOnly?: boolean;
   ariaLabel?: string;
   size?: 'sm' | 'md';
-  variant?: 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost';
 }
 
 /**

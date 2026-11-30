@@ -69,7 +69,7 @@ describe('<AdminBranchSettings>', () => {
 
   it('shows branches, rooms, the weekly hours and holidays of the current branch', async () => {
     renderSettings();
-    expect(await screen.findByText('Riyadh Branch')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Riyadh Branch' })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByText('Main')).toBeInTheDocument();
     expect(await screen.findByText('Chair 1')).toBeInTheDocument();
     expect(screen.getByText('Maintenance')).toBeInTheDocument();
@@ -291,7 +291,7 @@ describe('<AdminBranchSettings>', () => {
     renderSettings();
     expect(await screen.findByRole('button', { name: 'فرع الرياض' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'North' })).toBeInTheDocument();
-    expect(screen.getAllByText(/— فرع الرياض/).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/— فرع الرياض/)).length).toBeGreaterThan(0);
   });
 
   // ---- 014 US5 (S006-6) ------------------------------------------------------------------------------------
@@ -305,6 +305,23 @@ describe('<AdminBranchSettings>', () => {
     expect(await screen.findByText('Rooms — North')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'North' })).toHaveAttribute('aria-current', 'true');
     expect(screen.queryByLabelText('Branch to configure')).toBeNull();
+  });
+
+  it('keeps old branch controls out of view while switching and ignores a late response', async () => {
+    let finishNorth!: (value: branchesApi.Room[]) => void;
+    const northRequest = new Promise<branchesApi.Room[]>((resolve) => { finishNorth = resolve; });
+    vi.mocked(branchesApi.listRooms).mockImplementation((id) =>
+      id === 'br2' ? northRequest : Promise.resolve(rooms));
+    renderSettings();
+    await screen.findByText('Chair 1');
+    await userEvent.click(screen.getByRole('button', { name: 'North' }));
+    expect(screen.queryByText('Chair 1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add room' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Riyadh Branch' }));
+    finishNorth([{ ...rooms[0], id: 'north-room', name: 'North chair', branch_id: 'br2' }]);
+    expect(await screen.findByText('Chair 1')).toBeInTheDocument();
+    expect(screen.queryByText('North chair')).not.toBeInTheDocument();
   });
 
   it('opens the branch the Finish setup list names, at the section it lacks (§5 SR10)', async () => {

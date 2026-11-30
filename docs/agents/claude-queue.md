@@ -24,6 +24,8 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
 | — | Printable ticket for a zero-fee follow-up | **Waiting for owner approval** | Traced the payment-only ticket lookup | Amend MVP §8 and §12 for a no-charge visit ticket |
+| — | Manage selectable clinical content | **Integrated on master** | Settings entry and existing editor links in `1b79ace7` | Bilingual picker and permission verification |
+| — | Visit actions: highlight review notice; Egypt-first sick-leave proposal | **Review notice highlighted in current checkout; Egypt legal decision pending** | Encounter header gives Documents action primary, medium-size treatment | Start with Egyptian counsel and clinician review: legal standing, eligibility, limits/content, credentials/signature, records/audit and official platform. Keep issuance disabled until counsel and owner approve a §29 amendment; assess other countries only in a later phase. See docs/todo-later.md. |
 
 ## Open tasks (details)
 
@@ -31,10 +33,14 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 
 - **Requested outcome:** Give authorized staff one place to add and edit the options clinicians and other roles select in their workflows. Include Chief complaint, Signs and symptoms, Diagnosis, Chronic conditions, Allergies, and comparable pickers such as services and sensitivity. Link the management page from Clinic Settings → Clinical content, alongside Text suggestions, Drugs, Prescription sets and Document wording.
 - **Permissions:** Show and enforce add and edit actions according to the applicable permissions. Staff continue to select options in clinical workflows under their existing access.
-- **Status:** Implemented in the owner-selected checkout on `077-dashboard-role-layout`. Integration is pending.
+- **Status:** Integrated in `1b79ace7`, present on local and remote `master`. Post-integration verification is pending.
 - **Implementation:** Clinic Settings → Clinical content → Manage clinical options links to the relevant existing editors. Allergy and chronic-condition entries supplement the built-in patient history options. The visit allergy editor uses the same allergy options. Existing editor permissions and patient history values are preserved.
 - **Checks run:** Focused client tests, client build and bundle checks, typecheck and lint in the affected workspaces, and migration safety passed. The isolated server catalog, authentication and role matrices passed 2,636 tests across eight suites.
-- **Verification:** Use automated tests to check that edits show in their respective pickers, access rules are enforced, and previously recorded values remain readable. Cover English and Arabic.
+- **Post-integration plan**
+  1. Map each editor to its workflow picker on `master`. Check chief complaint suggestions, signs, symptoms, diagnoses, chronic conditions, patient and visit allergies, and services. Trace sensitivity to its picker and determine whether it uses the symptom catalogue or a separate source. Record any coverage gap against MVP §§7, 9, 12 and 20.
+  2. Run focused client tests for the settings links and clinical pickers in English and Arabic. Verify that newly added and renamed options appear on the next picker load, and that existing history values remain readable after a rename or deactivation. Confirm built-in history suggestions still appear.
+  3. Run catalogue CRUD/search, authentication and role-matrix tests against the disposable database. Verify that authorized staff can add and edit, read-only staff cannot write through the UI or API, and staff with existing workflow access can still select active options.
+  4. Add targeted regression cases where coverage is missing and fix any behavior gaps within the approved scope. Rerun the affected tests and static checks, then record the results and move this entry to the completed queue.
 
 ### [ ] 2026-11-28 — Always show both dentitions in the visit chart
 

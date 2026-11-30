@@ -2,76 +2,65 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { assertLocalDatabase, assertNotProduction } from '../src/shared/deployment';
+import prisma from '../src/config/db';
+import { runAsOrganization } from '../src/shared/request-context';
+import { deletionOrder, keptReferencesToClear, optionalLinksToClear } from '../src/shared/tenant-tables';
 
-// Ensure this script does not execute in production - and never against a database that is not on this machine (C1-15)
+// Data cleanup is permitted only on a local database. Keep this guard even when invoked through the Render controller.
 assertNotProduction('clear-patient-records');
 assertLocalDatabase('clear-patient-records');
 
-// 028: dev data tools span organisations — the audited bypass client (scripts are allow-listed); service calls run as the organisation.
-import prisma from '../src/config/db-bypass';
-import { runAsOrganization } from '../src/shared/request-context';
+type Delegate = { deleteMany(args: object): Promise<{ count: number }>; updateMany(args: object): Promise<{ count: number }> };
+const delegate = (model: string): Delegate => {
+  const value = (prisma as unknown as Record<string, Delegate | undefined>)[model[0].toLowerCase() + model.slice(1)];
+  if (!value) throw new Error(`No Prisma delegate for ${model}`);
+  return value;
+};
 
 async function main() {
-  console.log('Starting patient and visit record cleanup...');
-
-  // Using Raw TRUNCATE with CASCADE in PostgreSQL for clean deletion of all operational patient & visit data
-  // while preserving Clinical Catalogue, Services, System Configuration, Organization, Branch, Users, Roles, etc.
-
-  const tablesToTruncate = [
-    'campaign_recipients',
-    'campaigns',
-    'saved_segments',
-    'marketing_consents',
-    'messages',
-    'notifications',
-    'insurer_payment_allocations',
-    'insurer_payments',
-    'credit_notes',
-    'payments',
-    'invoice_items',
-    'invoices',
-    'patient_coverages',
-    'finding_suggestion_dismissals',
-    'visit_intakes',
-    'microbiology_samples',
-    'perio_sites',
-    'perio_tooth_readings',
-    'perio_assessments',
-    'perio_exams',
-    'documents',
-    'planned_procedures',
-    'treatment_phases',
-    'treatment_plans',
-    'tooth_procedures',
-    'tooth_conditions',
-    'tooth_records',
-    'dental_charts',
-    'procedures',
-    'diagnoses',
-    'encounters',
-    'waitlist_entries',
-    'appointments',
-    'patient_imports',
-    'clinical_imports',
-    'patients',
-    'sequence_counters'
-  ]; // C1-15: `audit_logs` is not listed any more - the audit trail is immutable (spec §17), and TRUNCATE would skip its row-level guard
-
-  await prisma.$transaction(async (tx) => {
-    // Truncate specified tables using raw SQL query safely
-    const truncateQuery = `TRUNCATE TABLE ${tablesToTruncate.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY CASCADE;`;
-    await tx.$executeRawUnsafe(truncateQuery);
+  const organizations = await prisma.organization.findMany({
+    select: { id: true, name: true, slug: true },
+    orderBy: { name: 'asc' },
   });
+  if (organizations.length === 0) throw new Error('No clinics found.');
+  console.log('Clinics:');
+  organizations.forEach((clinic, index) => console.log(`${index + 1}. ${clinic.name} [${clinic.slug}] (${clinic.id})`));
+  const selection = (await prompt('Enter the exact clinic ID to clear, or 0 to cancel: ')).trim();
+  if (selection === '0') return console.log('Cancelled.');
+  const clinic = organizations.find(({ id }) => id === selection);
+  if (!clinic) throw new Error('Clinic ID did not match one of the listed clinics.');
 
-  console.log('Successfully cleared all patient records, visits, appointments, dental charts, treatment plans, invoices, and logs!');
-  console.log('Preserved: Clinical Catalogue, Services, Organization, Branch, Users, System Roles & Permissions, Templates & Settings.');
+  const confirmation = (await prompt(`Type CLEAR ${clinic.slug} to remove its operational data: `)).trim();
+  if (confirmation !== `CLEAR ${clinic.slug}`) return console.log('Confirmation did not match. Cancelled.');
+
+  await runAsOrganization(clinic.id, async () => {
+    await prisma.$transaction(async (tx) => {
+      for (const { model, columns } of [...optionalLinksToClear(), ...keptReferencesToClear()]) {
+        for (const column of columns) {
+          await (tx as unknown as Record<string, Delegate>)[model[0].toLowerCase() + model.slice(1)].updateMany({
+            where: { organization_id: clinic.id, [column]: { not: null } }, data: { [column]: null },
+          });
+        }
+      }
+      for (const model of deletionOrder()) {
+        // The fresh-start reset preserves staff, patient records, clinic services and setup. It removes visits,
+        // appointments, billing, communications and other operational records using the tenant deletion ordering.
+        if (['Patient', 'User', 'Identity', 'Service', 'Role', 'RolePermission', 'UserRole', 'Room', 'WorkingHours', 'Holiday', 'ProviderSchedule', 'ServiceCategory', 'InsuranceCompany', 'MessageTemplate', 'MessageAutomation', 'ClinicalCatalogItem', 'DrugCatalogItem', 'PrescriptionSet', 'TextSuggestion', 'VisitDocumentTemplate', 'EInvoiceSettings', 'EInvoiceUnit', 'DermProcedureSettings'].includes(model)) continue;
+        await (tx as unknown as Record<string, Delegate>)[model[0].toLowerCase() + model.slice(1)].deleteMany({ where: { organization_id: clinic.id } });
+      }
+    });
+  });
+  console.log(`Operational records cleared for ${clinic.name}. Patients, users, services, setup, and immutable audit history were preserved.`);
+}
+
+function prompt(question: string): Promise<string> {
+  return new Promise((resolve) => {
+    process.stdout.write(question);
+    process.stdin.resume();
+    process.stdin.once('data', (value) => { process.stdin.pause(); resolve(value.toString().replace(/[\r\n]+$/, '')); });
+  });
 }
 
 main()
-  .catch((e) => {
-    console.error('Error clearing records:', e);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .catch((error) => { console.error('Cleanup refused or failed:', error instanceof Error ? error.message : String(error)); process.exitCode = 1; })
+  .finally(async () => { await prisma.$disconnect(); });

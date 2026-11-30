@@ -1059,7 +1059,7 @@ export default function Encounter() {
               </FileTrigger>
             )}
             {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
-            <DocumentsMenu onChoose={setDocumentDialog} />
+            <DocumentsMenu onChoose={setDocumentDialog} size="md" variant="primary" />
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}
