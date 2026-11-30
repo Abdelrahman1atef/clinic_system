@@ -9,6 +9,8 @@ interface TableProps extends HTMLAttributes<HTMLTableElement> {
   /** Number of records preceding this page. */
   rowOffset?: number;
   numbered?: boolean;
+  /** Put both horizontal and vertical scrolling on the table wrapper (for sticky table headers). */
+  scrollContainerClassName?: string;
 }
 
 type TableChildProps = { children?: ReactNode; colSpan?: number };
@@ -22,7 +24,7 @@ function mapTableChildren(children: ReactNode, transform: (child: ReactNode) => 
 }
 
 // The wrapper lets wide tables scroll inside their card instead of widening the page.
-export const Table = ({ className = '', children, rowOffset = 0, numbered = true, ...props }: TableProps) => {
+export const Table = ({ className = '', children, rowOffset = 0, numbered = true, scrollContainerClassName = '', ...props }: TableProps) => {
   let rowNumber = rowOffset;
   let hasNumberHeader = false;
   const content = numbered ? mapTableChildren(children, (section) => {
@@ -49,7 +51,7 @@ export const Table = ({ className = '', children, rowOffset = 0, numbered = true
   }) : children;
 
   return (
-    <div className="w-full overflow-x-auto">
+    <div className={cn('w-full overflow-x-auto', scrollContainerClassName)}>
       <table className={cn('w-full border-collapse text-start', className)} {...props}>
         {content}
       </table>

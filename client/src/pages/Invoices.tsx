@@ -242,8 +242,8 @@ export default function Invoices() {
 
       <TableCard>
         <p className="border-b border-border bg-surface-subtle px-ds-3 py-ds-2 text-xs text-text-secondary md:hidden" aria-hidden="true">{i18n.language.startsWith('ar') ? 'اسحب الجدول أفقيًا لعرض باقي الأعمدة' : 'Swipe horizontally to see the remaining columns'} <span aria-hidden="true">↔</span></p>
-        <Table rowOffset={(page - 1) * PAGE_SIZE} className="min-w-[1300px] [&_td]:px-ds-3 [&_th]:px-ds-3">
-          <TableHead className="sticky top-0 z-30 bg-surface shadow-sm">
+        <Table scrollContainerClassName="max-h-[65vh] overflow-auto" rowOffset={(page - 1) * PAGE_SIZE} className="w-full min-w-[1180px] text-[13px] [@media(max-width:1100px)]:min-w-[1080px] [@media(max-width:900px)]:min-w-[980px] [@media(max-width:700px)]:min-w-[900px] [@media(max-width:700px)]:text-xs [@media(max-width:550px)]:min-w-[820px] [@media(max-width:550px)]:[&_td]:px-2 [@media(max-width:550px)]:[&_th]:px-2 [&_td]:px-ds-3 [&_th]:px-ds-3">
+          <TableHead className="sticky top-0 z-30 bg-surface shadow-sm [&>tr]:bg-surface [&_th]:bg-surface">
             <TableRow>
               <TableHeaderCell className="text-start">{t('common.actions')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
