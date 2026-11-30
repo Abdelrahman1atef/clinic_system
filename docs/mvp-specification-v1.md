@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.79
+> **Document Version:** 1.80
+> (1.80 — 2026-11-30, owner supplied the bilingual dental service catalogue; editable SAR reference prices, branch-safe seeding, and unresolved rows held inactive, §12.)
 > (1.79 — 2026-11-29, owner approved: manage clinic options from Clinical content, §§7, 9, 12 and 20.)
 > (1.78 — 2026-11-29, owner approved: front-desk dashboard layout and branch team management, §§5, 6 and 15.)
 > (1.77 — 2026-11-28, owner approved: visits show both dentitions automatically, §10 rule 7.)
@@ -4376,7 +4377,7 @@ rule 23).
 48. *v1.63.19* - **A branch's price list** (owner note 2026-11-12: *the services and categories I uploaded were not activated*). Services belong to a branch; categories belong to the clinic (as before). A branch made after the
     first starts with the **oldest other branch's price list that has one** (every service by name, with its category, price, duration, kind, VAT flag and status; **not its code**, which is unique in the clinic). A branch that
     is already empty can be filled the same way: `POST /services/copy-from-branch { from_branch_id }` (Services Write) copies into the **active** branch. Both are insert-only by name - a service the branch already has, its price and its
-    category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`).
+    category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`). The built-in dental defaults have English and Arabic names; when a default service already exists with no Arabic name, seeding may fill that missing label only. It never replaces a non-empty clinic-edited Arabic name or changes the service's price, status, category, duration, code or dental kind.
     *Services* shows a *Copy price list* control while the active branch has no services.
 
 49. *v1.65* — **Settlement after payment** (owner approval 2026-11-22, queue item 6).
@@ -4411,6 +4412,11 @@ rule 23).
     Net billed reports use the original invoice's provider attribution and the credit note's date. Collection totals include
     actual refunds on the refund date. An Owner-only financial report flags historical refunds with evidence of invoice debt
     reopening, shows current outstanding and identifies inconclusive history. The report makes no changes to old records.
+
+50. *v1.80* — **Bilingual dental service catalogue** (owner-supplied catalogue, 2026-11-30). The 15 categories and their Arabic and English names, plus the coded and uncoded services in `service/dental-catalogue.seed.ts`, are the clinic's starter defaults. Services remain branch-specific; categories are shared by the organisation. Existing service rows matched by the source name or an explicit alias keep their id, English name, non-empty Arabic name, code, price, status, duration and category; seeding fills only missing Arabic names, missing category links and an unused `DENT-*` code. The service code stays unique per organisation, so the same code is assigned no more than once across branches. A new branch inherits the existing price-list copy rules and never duplicates an organisation-wide code.
+    - A quoted exact SAR price remains exact. For a finite range, the initial SAR default is its midpoint rounded to two decimal places; a `+` range uses the midpoint of the stated endpoints. The original approximate range is kept in the service's bilingual description. These are editable reference values, not universal prices.
+    - Only a clinic whose configured currency is SAR receives those source prices and active status. For a non-SAR clinic the new service is created at zero and inactive with a prompt to set a local price. Services with no quoted price are likewise zero and inactive. A service stays inactive while an identified overlap awaits clinic review; its source name, code and quoted range remain available.
+    - The six source overlaps are handled conservatively: the unspecified pediatric crown, implant-and-crown package, bridge retainer, pontic, moderate sedation, emergency pain relief and the general-anesthesia pediatric package stay inactive pending clarification of the material, inclusions or method. The per-unit bridge, emergency visit, IV sedation, general anesthesia and specified stainless-steel crown remain distinct catalogue rows. No price or item is combined silently.
 ---
 
 ## 13. Module 9 — Communication Center
