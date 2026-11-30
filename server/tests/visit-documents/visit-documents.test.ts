@@ -146,7 +146,7 @@ describe('visit documents (§29)', () => {
     });
   });
 
-  it('issues a date-only rest recommendation for Egypt and corrects it within the same kind', async () => {
+  it('issues a date-only rest recommendation in any clinic country and corrects it within the same kind', async () => {
     const encounterId = await visitOf(ctx.doctor.token, await patient('Rest', { national_id: '1012345678' }));
     const route = `encounters/${encounterId}/visit-documents`;
     const day = (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).encounter_date.toISOString().slice(0, 10);
@@ -155,9 +155,10 @@ describe('visit documents (§29)', () => {
     const organization = await prisma.organization.findUniqueOrThrow({ where });
     await prisma.organization.update({ where, data: { country: 'SA' } });
     try {
-      expect((await post(ctx.doctor.token, route, body)).status).toBe(403);
-      await prisma.organization.update({ where, data: { country: 'EG' } });
       expect((await get(ctx.doctor.token, route)).body.data).toMatchObject({ rest_available: true, can_recommend_rest: true });
+      expect((await post(ctx.doctor.token, route, body)).status).toBe(201);
+      await prisma.visitDocument.deleteMany({ where: { encounter_id: encounterId } });
+      await prisma.organization.update({ where, data: { country: 'EG' } });
       expect((await post(ctx.ownerToken, route, body)).status).toBe(403);
       expect((await post(ctx.doctor.token, route, { ...body, rest_end: '2026-02-30' })).status).toBe(400);
       expect((await post(ctx.doctor.token, route, { ...body, rest_start: '2000-01-01' })).status).toBe(400);

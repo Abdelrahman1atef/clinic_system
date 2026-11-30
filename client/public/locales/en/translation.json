@@ -8,7 +8,8 @@
     "hint": "Upload a PNG or JPEG up to 256 KB. Select it when issuing a report or prescription.",
     "upload": "Upload",
     "replace": "Replace",
-    "remove": "Remove"
+    "remove": "Remove",
+    "save": "Save"
   },
   "common": {
     "app_name": "Clinic System",
@@ -2374,7 +2375,7 @@
       "title": "Medical rest recommendation",
       "issued": "Medical rest recommendation {{number}} issued.",
       "fixed_line": "The treating clinician recommends rest for the period shown. This document does not grant statutory sick leave or determine entitlement to sick pay.",
-      "eligibility": "An Egyptian clinic licence and the treating clinician’s licence are required to issue this recommendation.",
+      "eligibility": "The treating clinician must issue this recommendation, and both clinician and clinic licences must be recorded.",
       "empty": "No medical rest recommendations recorded.",
       "start": "Rest start date",
       "end": "Rest end date (inclusive)",

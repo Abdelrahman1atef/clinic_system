@@ -185,19 +185,18 @@ const prefillLabels = { en: { complaint: 'Complaint', diagnoses: 'Diagnosis', pr
 export const listForEncounter = async (encounterId: string, actor: Actor, access: VisitAccess) => {
   const visit = await encounterService.getEncounter(encounterId, actor, access.scope, access.widen);
   const timeZone = await repo.findTimezone(actor.organization_id);
-  const [rows, user, letterhead, templates, country] = await Promise.all([
+  const [rows, user, letterhead, templates] = await Promise.all([
     repo.listByEncounter(visit.id, actor.organization_id),
     repo.findUser(actor.id, actor.organization_id),
     letterheadOf(actor.organization_id, visit.branch_id, visit.patient_id),
     repo.ensureTemplates(actor.organization_id),
-    repo.findCountry(actor.organization_id),
   ]);
   const source = { chief_complaint: visit.chief_complaint, diagnoses: visit.diagnoses, procedures: visit.procedures };
   return {
     documents: rows.map(toDocument),
     encounter_date: isoDate(visit.encounter_date),
-    rest_available: country === 'EG',
-    can_recommend_rest: country === 'EG' && !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider && !!user.license_number?.trim() && !!letterhead.clinic?.license_number?.trim(),
+    rest_available: true,
+    can_recommend_rest: !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider && !!user.license_number?.trim() && !!letterhead.clinic?.license_number?.trim(),
     window_open: windowOpen(visit, timeZone),
     issuer: { is_provider: !!user?.is_provider, has_license: !!user?.license_number?.trim() },
     letterhead,
@@ -280,7 +279,7 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
     if (!earlier || earlier.kind !== input.kind || earlier.encounter_id !== visit.id || earlier.status !== 'cancelled' || earlier.superseded_by) throw conflict('visit_document.not_correctable');
   }
 
-  if (rest && (visit.provider?.id !== actor.id || await repo.findCountry(actor.organization_id) !== 'EG')) {
+  if (rest && visit.provider?.id !== actor.id) {
     throw forbidden('visit_document.rest_unavailable');
   }
   const letterhead = await letterheadOf(actor.organization_id, visit.branch_id, visit.patient_id);
@@ -383,7 +382,7 @@ export const correct = async (id: string, body: { reason?: string }, actor: Acto
       repo.findUser(actor.id, actor.organization_id), repo.findCountry(actor.organization_id),
       repo.findLetterhead(actor.organization_id, visit.branch_id, visit.patient_id),
     ]);
-    if (country !== 'EG' || visit.provider?.id !== actor.id || !user?.is_provider || !user.license_number?.trim() || !clinic?.license_number?.trim()) {
+    if (visit.provider?.id !== actor.id || !user?.is_provider || !user.license_number?.trim() || !clinic?.license_number?.trim()) {
       throw forbidden('visit_document.rest_unavailable');
     }
   }

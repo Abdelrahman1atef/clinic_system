@@ -13,12 +13,14 @@ export function DocumentAssets({ onSelect, selection }: {
   const { t } = useTranslation();
   const [assets, setAssets] = useState<users.DocumentAssetAvailability | null>(null);
   const [loading, setLoading] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const act = async (operation: () => Promise<users.DocumentAssetAvailability>) => {
     setLoading(true);
     setError(null);
     try {
       setAssets(await operation());
+      setDirty(true);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     } finally {
@@ -61,6 +63,7 @@ export function DocumentAssets({ onSelect, selection }: {
               )}
             </div>
           ))}
+          {dirty && <Button size="sm" disabled={loading} isLoading={loading} onClick={() => setDirty(false)}>{t('provider_assets.save')}</Button>}
         </>
       )}
     </div>
