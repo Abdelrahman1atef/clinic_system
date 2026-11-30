@@ -186,6 +186,9 @@ export default function Invoices() {
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
       <FilterBar>
+        {canPickPeople && <FilterBarItem className="min-w-[min(100%,22rem)] basis-[24rem] flex-[2_1_24rem]">
+          <PatientPicker value={patient} onChange={filter(setPatient)} onError={(err) => setError(isApiError(err) ? err.message : t('errors.unexpected'))} />
+        </FilterBarItem>}
         <FilterBarItem>
           <Select
             name="invoice-status"
@@ -236,16 +239,11 @@ export default function Invoices() {
           <Checkbox name="invoice-overdue" label={t('invoice.overdue_only')} checked={overdue} onChange={(e) => filter(setOverdue)(e.target.checked)} />
         </FilterBarItem>
       </FilterBar>
-      {canPickPeople && (
-        <div className="mb-ds-4">
-          <PatientPicker value={patient} onChange={filter(setPatient)} label={t('invoice.patient')} onError={(err) => setError(isApiError(err) ? err.message : t('errors.unexpected'))} />
-        </div>
-      )}
 
-      {!loading && !error && <p className="mb-ds-2 text-sm text-text-secondary">{t('invoice.list_count', { total: total.toLocaleString(locale) })}</p>}
       <TableCard>
-        <Table rowOffset={(page - 1) * PAGE_SIZE} className="[&_td]:px-ds-3 [&_th]:px-ds-3">
-          <TableHead>
+        <p className="border-b border-border bg-surface-subtle px-ds-3 py-ds-2 text-xs text-text-secondary md:hidden" aria-hidden="true">{i18n.language.startsWith('ar') ? 'اسحب الجدول أفقيًا لعرض باقي الأعمدة' : 'Swipe horizontally to see the remaining columns'} <span aria-hidden="true">↔</span></p>
+        <Table rowOffset={(page - 1) * PAGE_SIZE} className="min-w-[1300px] [&_td]:px-ds-3 [&_th]:px-ds-3">
+          <TableHead className="sticky top-0 z-30 bg-surface shadow-sm">
             <TableRow>
               <TableHeaderCell className="text-start">{t('common.actions')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
