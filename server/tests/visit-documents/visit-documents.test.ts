@@ -97,7 +97,7 @@ describe('visit documents (§29)', () => {
       const doc = await issued(encounterId, { rest_days: 5, rest_from: today() });
       expect(doc).not.toHaveProperty('rest_days');
       const row = await prisma.visitDocument.findUniqueOrThrow({ where: { id: doc.id } });
-      expect(Object.keys(row).some((k) => k.includes('rest') || k.includes('leave'))).toBe(false);
+      expect(row).toMatchObject({ rest_start: null, rest_end: null, rest_letterhead: null });
     });
 
     it('only inside the window: a visit completed on an earlier day is closed (409), and a closed visit keeps its issued reports readable', async () => {
@@ -124,6 +124,39 @@ describe('visit documents (§29)', () => {
       await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: true, license_number: 'LIC-OWNER-1' } });
       expect((await issue(ctx.ownerToken, own)).status).toBe(201);
     });
+  });
+
+  it('issues a date-only rest recommendation for Egypt and corrects it within the same kind', async () => {
+    const encounterId = await visitOf(ctx.doctor.token, await patient('Rest', { national_id: '1012345678' }));
+    const route = `encounters/${encounterId}/visit-documents`;
+    const day = (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).encounter_date.toISOString().slice(0, 10);
+    const body = { kind: 'medical_rest_recommendation', rest_start: day, rest_end: day };
+    const where = { id: ctx.organizationId };
+    const organization = await prisma.organization.findUniqueOrThrow({ where });
+    await prisma.organization.update({ where, data: { country: 'SA' } });
+    try {
+      expect((await post(ctx.doctor.token, route, body)).status).toBe(403);
+      await prisma.organization.update({ where, data: { country: 'EG' } });
+      expect((await get(ctx.doctor.token, route)).body.data).toMatchObject({ rest_available: true, can_recommend_rest: true });
+      expect((await post(ctx.ownerToken, route, body)).status).toBe(403);
+      expect((await post(ctx.doctor.token, route, { ...body, rest_end: '2026-02-30' })).status).toBe(400);
+      expect((await post(ctx.doctor.token, route, { ...body, rest_start: '2000-01-01' })).status).toBe(400);
+      const result = await post(ctx.doctor.token, route, body);
+      expect(result.status).toBe(201);
+      const doc = result.body.data;
+      expect(doc).toMatchObject({ kind: body.kind, rest_start: day, rest_end: day, patient_id_number: null, body_en: null, body_ar: null });
+      expect(doc.number).toMatch(/^RR-\d{4}-\d{5}$/);
+      expect(doc.fixed_line.en).toContain('does not grant statutory sick leave');
+      const correction = await post(ctx.doctor.token, `visit-documents/${doc.id}/correct`, { reason: 'Update the recommendation' });
+      expect(correction.status).toBe(200);
+      expect(correction.body.data.cancelled).toMatchObject({ status: 'cancelled', rest_start: day, rest_end: day });
+      expect((await issue(ctx.doctor.token, encounterId, { supersedes_id: doc.id })).status).toBe(409);
+      const replacement = await post(ctx.doctor.token, route, { ...body, supersedes_id: doc.id });
+      expect(replacement.status).toBe(201);
+      expect(replacement.body.data.supersedes_id).toBe(doc.id);
+    } finally {
+      await prisma.organization.update({ where, data: { country: organization.country } });
+    }
   });
 
   describe('immutable once issued: cancel and correct', () => {

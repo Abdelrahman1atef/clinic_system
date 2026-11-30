@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { Ban, Printer, RotateCcw } from 'lucide-react';
+import { Ban, FileDown, Printer, RotateCcw } from 'lucide-react';
 import type { VisitDocument, VisitDocumentWithLetterhead, Letterhead } from '../../api/visit-documents';
 import { Badge, Button, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
-import { printMedicalReport } from './print';
+import { downloadMedicalRest, printMedicalReport } from './print';
 
 export interface MedicalReportListProps {
   documents: readonly VisitDocument[];
@@ -25,10 +25,11 @@ export function MedicalReportList({ documents, letterhead, canPrint, canWrite, w
   const toast = useToast();
   const arabic = i18n.language.startsWith('ar');
 
-  const print = async (doc: VisitDocument) => {
+  const exportDocument = async (doc: VisitDocument, download = false) => {
     try {
       const full: VisitDocumentWithLetterhead = { ...doc, letterhead };
-      await printMedicalReport(full, doc.encounter.status === 'cancelled');
+      if (download) await downloadMedicalRest(full);
+      else await printMedicalReport(full, doc.encounter.status === 'cancelled');
     } catch {
       toast.show({ variant: 'error', message: t('reports.menu.error') });
     }
@@ -57,9 +58,15 @@ export function MedicalReportList({ documents, letterhead, canPrint, canWrite, w
               {doc.superseded_by && <p className="mt-ds-1 text-sm text-text-secondary">{t('visitDocuments.report.corrected_by', { number: doc.superseded_by.number })}</p>}
               <div className="mt-ds-2 flex flex-wrap items-center gap-ds-2">
                 {canPrint && (
-                  <Button size="sm" variant="secondary" aria-label={t('visitDocuments.report.print_named', { number: doc.number })} onClick={() => void print(doc)}>
+                  <Button size="sm" variant="secondary" aria-label={t('visitDocuments.report.print_named', { number: doc.number })} onClick={() => void exportDocument(doc)}>
                     <Printer className="h-4 w-4" aria-hidden="true" />
                     {t('visitDocuments.report.print')}
+                  </Button>
+                )}
+                {canPrint && doc.kind === 'medical_rest_recommendation' && (
+                  <Button size="sm" variant="secondary" onClick={() => void exportDocument(doc, true)}>
+                    <FileDown className="h-4 w-4" aria-hidden="true" />
+                    {t('visitDocuments.rest.download_pdf')}
                   </Button>
                 )}
                 {canWrite && issued && windowOpen && (

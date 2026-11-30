@@ -38,14 +38,17 @@ const local = StyleSheet.create({
 export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, language }: MedicalReportProps) => {
   const tr = { tEn, tAr };
   const pair = pairOf(tr);
-  const { letterhead } = doc;
+  const rest = doc.kind === 'medical_rest_recommendation';
+  const snapshot = doc.rest_letterhead;
+  const letterhead = rest && snapshot ? { clinic: snapshot.clinic, branch: snapshot.branch, patient: null } : doc.letterhead;
   const cancelled = doc.status === 'cancelled';
   const dob = letterhead.patient?.date_of_birth ?? null;
   const gender = letterhead.patient?.gender ?? null;
   const issuer = doc.issuer;
   // the server's fixed line is the one that prints; the catalogue's copy of the same sentence is the fallback, so the line can never be left out
-  const fixedEn = doc.fixed_line?.en || tEn('visitDocumentReports.fixed_line');
-  const fixedAr = doc.fixed_line?.ar || tAr('visitDocumentReports.fixed_line');
+  const fixedKey = rest ? 'visitDocuments.rest.fixed_line' : 'visitDocumentReports.fixed_line';
+  const fixedEn = doc.fixed_line?.en || tEn(fixedKey);
+  const fixedAr = doc.fixed_line?.ar || tAr(fixedKey);
 
   // the issue date and the visit sit under the number (one line) - a short report then fits one page with its signature and stamp
   const subline = `${pair('visitDocumentReports.issued_on')}: ‎${dateText(doc.issued_at, language)}‎   ·   ${pair('visitDocumentReports.visit')}: ‎${doc.encounter.encounter_number} · ${formatLongDay(doc.encounter.encounter_date.slice(0, 10), language)}‎`;
@@ -58,7 +61,7 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
     ? [
         { label: pair('visitDocumentReports.cancelled_on'), value: dateText(doc.cancelled.at, language) },
         ...(doc.cancelled.by ? [{ label: pair('visitDocumentReports.cancelled_by'), value: bothNames(doc.cancelled.by.name, doc.cancelled.by.name_ar) }] : []),
-        ...(doc.cancelled.reason ? [{ label: pair('visitDocumentReports.cancel_reason'), value: doc.cancelled.reason }] : []),
+        ...(!rest && doc.cancelled.reason ? [{ label: pair('visitDocumentReports.cancel_reason'), value: doc.cancelled.reason }] : []),
       ]
     : [];
 
@@ -72,12 +75,12 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
       }}
     >
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
-      <TitleBlock title={pairOf(tr, ' - ')('visitDocumentReports.title_medical')} number={doc.number} subline={subline} />
+      <TitleBlock title={pairOf(tr, ' - ')(rest ? 'visitDocuments.rest.title' : 'visitDocumentReports.title_medical')} number={doc.number} subline={subline} />
       {cancellation.length > 0 && <InfoBox title={pair('visitDocumentReports.cancelled_mark')} rows={cancellation} />}
       {visitCancelled && <Text style={local.visitCancelled}>{pair('visitDocumentReports.visit_cancelled')}</Text>}
       <InfoBox
         title={pair('visitDocumentReports.patient')}
-        rows={patientRows(
+        rows={rest ? [{ label: pair('visitDocuments.rest.patient_name'), value: bothNames(snapshot?.patient_name ?? doc.patient.name, snapshot?.patient_name_ar ?? doc.patient.name_ar) }] : patientRows(
           {
             names: { en: doc.patient.name, ar: doc.patient.name_ar },
             file_number: doc.patient.patient_number,
@@ -89,6 +92,12 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
           tr
         )}
       />
+      {rest && doc.rest_start && doc.rest_end && (
+        <InfoBox title={pair('visitDocuments.rest.period')} rows={[
+          { label: pair('visitDocuments.rest.start'), value: dateText(doc.rest_start, language) },
+          { label: pair('visitDocuments.rest.end'), value: dateText(doc.rest_end, language) },
+        ]} />
+      )}
       {doc.body_ar && doc.body_ar.trim() !== '' && (
         <View style={local.wording}>
           <Paragraphs text={doc.body_ar} rtl />

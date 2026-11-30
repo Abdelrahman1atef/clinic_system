@@ -1,8 +1,8 @@
 import { body, param } from 'express-validator';
 import { enumIn, msg, optionalString, reasonText, uuidBody, uuidParam } from '../../shared/validation';
-import { BODY_MAX, BODY_MIN, DOCUMENT_KINDS, REASON_MAX, REASON_MIN, TEMPLATE_KINDS, TEMPLATE_MAX } from './visit-document.constants';
+import { BODY_MAX, BODY_MIN, DOCUMENT_KINDS, REASON_MAX, REASON_MIN, REST_KIND, TEMPLATE_KINDS, TEMPLATE_MAX } from './visit-document.constants';
 
-/** v1.63.14 (MVP §29.3): validators of the visit document routes. The sick leave is not built: `kind` accepts `medical_report` only and a rest-days field is not a known field. */
+/** MVP §29.3: validation for visit document routes. */
 
 export const validateEncounterId = [uuidParam('encounterId')];
 export const validatePatientId = [uuidParam('patientId')];
@@ -10,14 +10,14 @@ export const validateId = [uuidParam('id')];
 
 const length = (value: unknown) => (typeof value === 'string' ? value.trim().length : 0);
 
-/** `POST /encounters/:encounterId/visit-documents`: a medical report - the doctor's text in Arabic, English or both (20-4000 characters each, at least one), and the report it corrects. */
+/** Issue a medical report with a statement, or an Egyptian rest recommendation with calendar dates. */
 export const validateIssue = [
   uuidParam('encounterId'),
   enumIn('kind', DOCUMENT_KINDS, false),
   optionalString('body_ar', BODY_MAX + 1000),
   optionalString('body_en', BODY_MAX + 1000),
   body('body_en')
-    .custom((_value, { req }) => length(req.body?.body_en) > 0 || length(req.body?.body_ar) > 0)
+    .custom((_value, { req }) => req.body?.kind === REST_KIND || length(req.body?.body_en) > 0 || length(req.body?.body_ar) > 0)
     .withMessage(msg('validation.required', 'body_en')),
   body('body_ar')
     .custom((value) => length(value) === 0 || (length(value) >= BODY_MIN && length(value) <= BODY_MAX))
@@ -26,6 +26,11 @@ export const validateIssue = [
     .custom((value) => length(value) === 0 || (length(value) >= BODY_MIN && length(value) <= BODY_MAX))
     .withMessage(msg('validation.invalid_value', 'body_en')),
   uuidBody('supersedes_id', true),
+  ...(['rest_start', 'rest_end'] as const).map((field) =>
+    body(field).custom((value, { req }) => req.body?.kind !== REST_KIND
+      ? value === undefined
+      : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number(value.slice(0, 4)) > 0)
+      .withMessage(msg('validation.invalid_value', field))),
 ];
 
 /** `POST /visit-documents/:id/cancel` and `/correct`: a mandatory reason (3-300). */

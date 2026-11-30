@@ -159,6 +159,7 @@ export default function Encounter() {
   // v1.63.14 (MVP §29 VD12): the *Documents* menu's dialog, and the visit's medical reports for the summary row (one read behind Visit Documents Read).
   const [documentDialog, setDocumentDialog] = useState<DocumentKind | null>(null);
   const [visitDocuments, setVisitDocuments] = useState<VisitDocument[] | null>(null);
+  const [restAvailableFor, setRestAvailableFor] = useState<string | null>(null);
   const [visitDocumentsVersion, setVisitDocumentsVersion] = useState(0);
   const canReadVisitDocuments = can('visit_documents', 'read');
   const toast = useToast();
@@ -437,7 +438,11 @@ export default function Encounter() {
     let live = true;
     visitDocumentsApi
       .forEncounter(id)
-      .then((data) => live && setVisitDocuments(data.documents))
+      .then((data) => {
+        if (!live) return;
+        setVisitDocuments(data.documents);
+        setRestAvailableFor(data.rest_available || data.documents.some((doc) => doc.kind === 'medical_rest_recommendation') ? id : null);
+      })
       .catch(() => live && setVisitDocuments(null));
     return () => {
       live = false;
@@ -1059,7 +1064,7 @@ export default function Encounter() {
               </FileTrigger>
             )}
             {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
-            <DocumentsMenu onChoose={setDocumentDialog} size="md" variant="primary" />
+            <DocumentsMenu onChoose={setDocumentDialog} size="md" variant="primary" restAvailable={restAvailableFor === encounter.id} />
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               {backLabel}
@@ -1444,7 +1449,7 @@ export default function Encounter() {
               documents={documents}
               perioExams={canReadPerio ? linkedExams : undefined}
               prescriptions={showPrescriptions ? (rx?.prescriptions ?? []) : undefined}
-              visitDocuments={canReadVisitDocuments ? (visitDocuments?.filter((d) => d.status === 'issued') ?? null) : undefined}
+              visitDocuments={canReadVisitDocuments ? (visitDocuments?.filter((d) => d.status === 'issued' && d.kind === 'medical_report') ?? null) : undefined}
               onOpenVisitDocuments={() => setDocumentDialog('medical_report')}
               intake={intake}
               notesDirty={notesDirty}

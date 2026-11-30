@@ -30,6 +30,25 @@ const render = (document: VisitDocumentWithLetterhead, visitCancelled = false, l
 
 /** v1.63.14 (MVP §29 VD5, VD7, VD9, VD11): the medical report's print. */
 describe('MedicalReport', () => {
+  it('prints the recommendation dates and fixed wording using the issued snapshot', () => {
+    const doc = medicalDocument();
+    const body = printed(render({
+      ...doc,
+      kind: 'medical_rest_recommendation',
+      number: 'RR-2026-00001',
+      rest_start: '2026-11-19',
+      rest_end: '2026-11-20',
+      rest_letterhead: { clinic: doc.letterhead.clinic, branch: doc.letterhead.branch, patient_name: 'Issued Patient Name', patient_name_ar: 'اسم المريض عند الإصدار' },
+      body_en: null,
+      body_ar: null,
+      fixed_line: { en: 'This document does not grant statutory sick leave.', ar: 'هذه الوثيقة لا تمنح إجازة مرضية قانونية.' },
+    }));
+    expect(body).toContain('Medical rest recommendation - توصية بالراحة الطبية');
+    expect(body).toContain('Rest end date (inclusive)');
+    expect(body).toContain('Issued Patient Name');
+    expect(body).toContain('does not grant statutory sick leave');
+    expect(body).not.toContain(doc.patient_id_number);
+  });
   it('prints on A4 with the title, number and letterhead in both languages whatever the interface language', () => {
     for (const language of ['en', 'ar']) {
       const tree = render(medicalDocument(), false, language);

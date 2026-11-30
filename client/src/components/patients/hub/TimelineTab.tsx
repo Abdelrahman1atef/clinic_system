@@ -143,7 +143,7 @@ export function TimelineTab({ patientId, onOpenAppointment, onOpenDocument }: Ti
   const openVisitDocument = async (documentId: string) => {
     try {
       const doc = await visitDocumentsApi.get(documentId);
-      setDocumentTarget({ kind: 'medical_report', encounterId: doc.encounter.id, patientId });
+      setDocumentTarget({ kind: doc.kind, encounterId: doc.encounter.id, patientId });
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
     }

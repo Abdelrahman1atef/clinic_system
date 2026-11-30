@@ -3,6 +3,33 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-29 — Manage selectable clinical content from one clinic settings page
+
+- **Delivered in `1b79ace7`.** Clinical content settings link to the existing permission-aware editors. Allergy and chronic-condition options supplement patient history, and visit allergy editing uses the same catalogue.
+- **Verification recorded at integration.** Focused client tests, build and bundle checks, typecheck, lint, migration safety, and isolated catalogue, authentication and role-matrix suites passed.
+
+### [x] 2026-11-28 — Always show both dentitions in the visit chart
+
+- **Delivered in `41eb81d1`, integrated on master.** Both dentitions display when opening the visit chart. Unrecorded positions are labelled, dimmed and display-only.
+- **Verification note.** Focused tests, typecheck, lint, build check and two full client shards passed at integration. Remaining full-shard results were not recorded.
+
+### [x] 2026-11-28 — Select existing tags in patient search
+
+- **Delivered in `167f9820`, integrated on master.** Patient search uses a clinic-scoped tag selector and existing search semantics. Focused client, isolated server tag and authentication tests passed. The full gate was not recorded.
+
+### [x] 2026-11-28 — Table or cards in the waiting-room drawer
+
+- **Delivered in `167f9820`, integrated on master.** The drawer shares the dashboard waiting-view preference and table/card components. The Today board link is removed. Focused client tests passed. The full gate was not recorded.
+
+### [x] 2026-11-24 — Click rows to open details across the clinic app and console
+
+- **Delivered in `c7007517`, with later integration in `64e706e7`.** Shared clickable rows were applied to list and table screens with detail destinations.
+
+### [x] 2026-11-28 — Doctor access to collector identities and patient updates
+
+- **Delivered in `167f9820`, integrated on master.** The assigned provider sees collector identities for visit and check-in invoices. Collection amounts and other payment details remain restricted to users with Payments Read. New Doctor roles receive Patients Update, while existing role configurations are preserved.
+- **Verification.** Isolated visit-billing and role provisioning suites passed. Client and server typechecks, server lint, and the default-grant assertion passed before integration. The queue did not record a full client gate.
+
 ### [x] 2026-11-29 — Role-aware dashboard layout and branch/team management redesign
 
 - **Lane 3 H1:** Owner approved implementation without Spec Kit. MVP v1.78, §§5, 6 and 15.

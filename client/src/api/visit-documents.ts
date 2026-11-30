@@ -1,8 +1,7 @@
 import api from './client';
 
 /**
- * v1.63.14 (MVP §29.3): visit documents - the medical report (issued, numbered, signed, immutable), the review notice and the detailed doctor's report (both printed from the live
- * visit), and the clinic's wording of the first two. The sick leave is NOT built (VD4, VD8): there is no such kind and no rest-days field.
+ * MVP §29.3: issued medical reports and Egyptian rest recommendations, visit exports, and clinic wording.
  */
 
 export type VisitDocumentStatus = 'issued' | 'cancelled';
@@ -34,9 +33,12 @@ export interface Letterhead {
 
 export interface VisitDocument {
   id: string;
-  kind: 'medical_report';
+  kind: 'medical_report' | 'medical_rest_recommendation';
+  rest_start?: string;
+  rest_end?: string;
+  rest_letterhead?: Pick<Letterhead, 'clinic' | 'branch'> & { patient_name: string; patient_name_ar: string };
   status: VisitDocumentStatus;
-  /** `MR-YYYY-NNNNN`. */
+  /** `MR-YYYY-NNNNN` or `RR-YYYY-NNNNN`. */
   number: string;
   issued_at: string;
   branch_id: string;
@@ -61,6 +63,9 @@ export type VisitDocumentWithLetterhead = VisitDocument & { letterhead: Letterhe
 
 export interface VisitDocumentList {
   documents: VisitDocument[];
+  rest_available?: boolean;
+  can_recommend_rest?: boolean;
+  encounter_date?: string;
   window_open: boolean;
   issuer: { is_provider: boolean; has_license: boolean };
   letterhead: Letterhead;
@@ -70,7 +75,9 @@ export interface VisitDocumentList {
 }
 
 export interface IssueInput {
-  kind: 'medical_report';
+  kind: VisitDocument['kind'];
+  rest_start?: string;
+  rest_end?: string;
   body_en?: string | null;
   body_ar?: string | null;
   /** The cancelled report this one corrects (VD11). */

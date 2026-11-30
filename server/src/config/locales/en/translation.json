@@ -2083,6 +2083,7 @@
     "not_correctable": "This report cannot be corrected: it is not a cancelled report of this visit, or it was already corrected",
     "no_follow_up": "The visit has no follow-up date and the patient has no later booked appointment",
     "template_not_found": "Wording not found",
-    "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes"
+    "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes",
+    "rest_unavailable": "Only the licensed treating clinician at a licensed Egyptian clinic can issue this recommendation."
   }
 }

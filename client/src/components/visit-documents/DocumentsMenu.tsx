@@ -13,18 +13,19 @@ export interface DocumentsMenuProps {
   ariaLabel?: string;
   size?: 'sm' | 'md';
   variant?: 'primary' | 'secondary' | 'ghost';
+  restAvailable?: boolean;
 }
 
 /**
  * v1.63.14 (MVP §29 VD12): the one *Documents* button of a visit - in the visit page's header and in each visit row of the patient file - and the small menu behind it:
- * *Review notice*, *Medical report*, *Detailed report*. There is no sick-leave item (VD4, VD8). Shown to holders of Visit Documents Read or Print only; each item needs its own grant.
+ * *Review notice*, *Medical report*, *Detailed report*, and the Egyptian rest recommendation where available. Each item checks its own grant.
  */
-export function DocumentsMenu({ onChoose, iconOnly = false, ariaLabel, size = 'sm', variant = 'secondary' }: DocumentsMenuProps) {
+export function DocumentsMenu({ onChoose, iconOnly = false, ariaLabel, size = 'sm', variant = 'secondary', restAvailable }: DocumentsMenuProps) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement | null>(null);
-  const items = documentsMenuItems(can);
+  const items = documentsMenuItems(can, restAvailable);
   if (items.length === 0) return null;
 
   const label = t('visitDocuments.menu.label');

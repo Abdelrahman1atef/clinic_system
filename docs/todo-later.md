@@ -756,9 +756,8 @@ drills K1/K2 are recorded, the audit's decision moves from NO-GO to **CONDITIONA
 
 ## Visit documents — Egypt-first sick-leave decision (MVP §29 VD4 / VD8, owner's decision 2026-11-06)
 
-- [ ] **Phase 1 — Egypt only:** obtain Egyptian counsel's answer on whether a private clinic may issue its own sick-leave certificate, its legal standing with employers/insurers, required content and duration limits, clinician/clinic credentials, signatures or seals, retention/audit rules, and any required government platform or integration. Ask a clinician to review the medical content and wording after counsel confirms the legal requirements.
-- Until both reviews and an explicit owner decision are recorded, issuance remains disabled: no `sick_leave` kind, rest-days field, template, setting, or menu item. The existing medical report remains explicitly not a sick leave.
-- **Phase 2 — other countries later:** after the Egypt decision and implementation are accepted, assess Saudi Arabia, UAE, Kuwait, Qatar, Bahrain, Oman and Jordan separately. Saudi clinics remain excluded unless counsel specifically confirms a compliant official-platform path; do not generalize Egypt's rules to another country.
+- The owner approved an Egyptian **medical rest recommendation**. The [implementation plan](agents/egypt-medical-rest-plan.md) records the sources, approved scope and acceptance criteria.
+- [ ] **Official sick leave** remains a separate decision under VD4 and VD8. For Egypt, confirm which facilities can issue it, under which employment or insurance rules, and whether any form, signature, seal or submission channel is prescribed. Assess other countries separately.
 - Existing Saudi context: the Ministry of Health's statement of 9 March 2025 ([MoH news](https://www.moh.gov.sa/en/Ministry/MediaCenter/News/Pages/News2025-03-09-001.aspx), read 2026-11-06) calls *Sehhaty* the regular method, says sick leaves are checked against the beneficiary's medical record, and warns that forging a medical report is a crime. It does not directly settle whether a clinic-printed certificate is invalid. This evidence applies to Saudi Arabia, not Egypt.
 ## Settlement after payment - two owner decisions (066 review, 2026-11-22)
 

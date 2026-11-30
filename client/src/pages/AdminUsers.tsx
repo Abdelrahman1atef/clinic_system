@@ -418,7 +418,9 @@ export default function AdminUsers() {
             <Input required name="last_name" label={t('users.last_name')} value={formData.last_name} error={fieldErrors.last_name} onChange={handleChange} />
             <Input required type="email" dir="ltr" name="email" label={t('users.email')} value={formData.email} error={fieldErrors.email} onChange={handleChange} />
             <Input required type="password" dir="ltr" name="password" label={t('common.password')} value={formData.password} error={fieldErrors.password} onChange={handleChange} />
-            <Input dir="ltr" name="employee_number" maxLength={30} label={t('users.employee_number')} value={formData.employee_number} error={fieldErrors.employee_number} onChange={handleChange} />
+            <div className="min-w-0"><Input dir="ltr" name="employee_number" maxLength={30} label={t('users.employee_number')} value={formData.employee_number} error={fieldErrors.employee_number} onChange={handleChange} />
+              <p className="mt-ds-1 text-sm text-text-secondary">{t('users.employee_number_audit_hint')}</p>
+            </div>
             <Select
               name="default_room_id"
               label={t('users.default_room')}

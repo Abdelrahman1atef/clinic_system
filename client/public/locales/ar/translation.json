@@ -609,6 +609,7 @@
     "roles_saved": "تم تحديث الأدوار",
     "no_roles": "بدون أدوار",
     "employee_number": "الرقم الوظيفي",
+    "employee_number_audit_hint": "اختياري. قد تعرض سجلات التدقيق هذا الرقم بدلاً من اسم الموظف لبعض الإجراءات.",
     "specialty": "التخصص",
     "license_number": "رقم الترخيص",
     "license_hint": "يحتاجه مقدم الخدمة لإصدار الوصفات، ويُطبع مع اسمه.",
@@ -2368,12 +2369,28 @@
     "prescription_issued": "إصدار الوصفة {{number}}: {{drugs}}",
     "prescription_cancelled": "إلغاء الوصفة {{number}} ({{drugs}})",
     "visit_document_issued": "إصدار التقرير الطبي {{number}}",
+    "medical_rest_issued": "إصدار توصية الراحة الطبية {{number}}",
+    "medical_rest_cancelled": "إلغاء توصية الراحة الطبية {{number}}",
     "visit_document_cancelled": "إلغاء التقرير الطبي {{number}}"
   },
   "visitDocuments": {
+    "rest": {
+      "title": "توصية بالراحة الطبية",
+      "issued": "تم إصدار توصية الراحة الطبية {{number}}.",
+      "fixed_line": "يوصي الطبيب المعالج بالراحة خلال الفترة الموضحة. هذه الوثيقة لا تمنح إجازة مرضية قانونية ولا تحدد استحقاق الأجر عنها.",
+      "eligibility": "يلزم تسجيل ترخيص العيادة المصرية وترخيص الطبيب المعالج لإصدار هذه التوصية.",
+      "empty": "لا توجد توصيات مسجلة بالراحة الطبية.",
+      "start": "تاريخ بدء الراحة",
+      "end": "تاريخ انتهاء الراحة (شاملاً هذا اليوم)",
+      "invalid_dates": "اختر تاريخ بدء في يوم الزيارة أو بعده، وتاريخ انتهاء في يوم البدء أو بعده.",
+      "period": "مدة الراحة الموصى بها",
+      "patient_name": "اسم المريض",
+      "download_pdf": "تنزيل PDF"
+    },
     "menu": {
       "label": "المستندات",
       "review_notice": "إشعار مراجعة",
+      "medical_rest_recommendation": "اجازة مرضي",
       "medical_report": "تقرير طبي",
       "detailed_report": "تقرير تفصيلي",
       "for_visit": "مستندات الزيارة {{number}}"

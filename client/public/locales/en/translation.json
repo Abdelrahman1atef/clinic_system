@@ -597,6 +597,7 @@
     "roles_saved": "Roles updated",
     "no_roles": "No roles",
     "employee_number": "Employee number",
+    "employee_number_audit_hint": "Optional. Audit logs may show this number instead of the employee’s name for some actions.",
     "specialty": "Specialty",
     "license_number": "Licence number",
     "license_hint": "A provider needs it to issue prescriptions; it is printed with their name.",
@@ -2348,12 +2349,28 @@
     "prescription_issued": "Prescription {{number}} issued: {{drugs}}",
     "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})",
     "visit_document_issued": "Medical report {{number}} issued",
+    "medical_rest_issued": "Medical rest recommendation {{number}} issued",
+    "medical_rest_cancelled": "Medical rest recommendation {{number}} cancelled",
     "visit_document_cancelled": "Medical report {{number}} cancelled"
   },
   "visitDocuments": {
+    "rest": {
+      "title": "Medical rest recommendation",
+      "issued": "Medical rest recommendation {{number}} issued.",
+      "fixed_line": "The treating clinician recommends rest for the period shown. This document does not grant statutory sick leave or determine entitlement to sick pay.",
+      "eligibility": "An Egyptian clinic licence and the treating clinician’s licence are required to issue this recommendation.",
+      "empty": "No medical rest recommendations recorded.",
+      "start": "Rest start date",
+      "end": "Rest end date (inclusive)",
+      "invalid_dates": "Choose dates on or after the visit date, with the end date on or after the start date.",
+      "period": "Recommended rest period",
+      "patient_name": "Patient name",
+      "download_pdf": "Download PDF"
+    },
     "menu": {
       "label": "Documents",
       "review_notice": "Review notice",
+      "medical_rest_recommendation": "Sick leave",
       "medical_report": "Medical report",
       "detailed_report": "Detailed report",
       "for_visit": "Documents of visit {{number}}"

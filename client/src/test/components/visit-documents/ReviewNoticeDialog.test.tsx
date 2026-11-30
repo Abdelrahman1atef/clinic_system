@@ -5,7 +5,7 @@ import { visitDocumentsApi } from '../../../api/visit-documents';
 import { DocumentsMenu } from '../../../components/visit-documents/DocumentsMenu';
 import { ReviewNoticeDialog } from '../../../components/visit-documents/ReviewNoticeDialog';
 import { VisitDocumentDialogs, type VisitDocumentTarget } from '../../../components/visit-documents/VisitDocumentDialogs';
-import { printReviewNotice } from '../../../components/visit-documents/print';
+import { downloadReviewNotice, printReviewNotice } from '../../../components/visit-documents/print';
 import { useState } from 'react';
 import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
@@ -23,6 +23,7 @@ vi.mock('../../../components/visit-documents/print', () => ({
   medicalReportPdf: vi.fn(async () => new Blob()),
   medicalReportFileName: () => 'medical-report.pdf',
   printReviewNotice: vi.fn(async () => undefined),
+  downloadReviewNotice: vi.fn(async () => undefined),
   reviewNoticePdf: vi.fn(async () => new Blob()),
   printDetailedReport: vi.fn(async () => undefined),
   detailedReportPdf: vi.fn(async () => new Blob()),
@@ -49,6 +50,8 @@ describe('<ReviewNoticeDialog>', () => {
     expect(api.reviewNotice).toHaveBeenCalledWith('e1');
     await userEvent.click(screen.getByRole('button', { name: 'Print' }));
     await waitFor(() => expect(printReviewNotice).toHaveBeenCalledWith(notice, 'p1'));
+    await userEvent.click(screen.getByRole('button', { name: 'Download PDF' }));
+    await waitFor(() => expect(downloadReviewNotice).toHaveBeenCalledWith(notice, 'p1'));
   });
 
   it('says where the date came from when it is the next booked appointment', async () => {

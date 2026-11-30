@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CalendarPlus, Printer } from 'lucide-react';
+import { CalendarPlus, FileDown, Printer } from 'lucide-react';
 import { isApiError } from '../../api/client';
 import { visitDocumentsApi, type ReviewNotice } from '../../api/visit-documents';
 import { Alert, Button, Modal, Skeleton, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
-import { printReviewNotice } from './print';
+import { downloadReviewNotice, printReviewNotice } from './print';
 
 export interface ReviewNoticeDialogProps {
   open: boolean;
@@ -26,7 +26,7 @@ export function ReviewNoticeDialog({ open, encounterId, patientId, onClose, onBo
   const [notice, setNotice] = useState<ReviewNotice | null>(null);
   const [error, setError] = useState<{ message: string; noFollowUp: boolean } | null>(null);
   const [booking, setBooking] = useState(false);
-  const [printing, setPrinting] = useState(false);
+  const [exporting, setExporting] = useState<'print' | 'download' | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -44,15 +44,15 @@ export function ReviewNoticeDialog({ open, encounterId, patientId, onClose, onBo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, encounterId]);
 
-  const print = async () => {
+  const exportNotice = async (action: 'print' | 'download') => {
     if (!notice) return;
-    setPrinting(true);
+    setExporting(action);
     try {
-      await printReviewNotice(notice, patientId);
+      await (action === 'print' ? printReviewNotice : downloadReviewNotice)(notice, patientId);
     } catch {
       toast.show({ variant: 'error', message: t('reports.menu.error') });
     } finally {
-      setPrinting(false);
+      setExporting(null);
     }
   };
 
@@ -79,9 +79,15 @@ export function ReviewNoticeDialog({ open, encounterId, patientId, onClose, onBo
       footer={
         <>
           {notice && (
-            <Button isLoading={printing} onClick={() => void print()}>
+            <Button disabled={exporting !== null} isLoading={exporting === 'print'} onClick={() => void exportNotice('print')}>
               <Printer className="h-4 w-4" aria-hidden="true" />
               {t('visitDocuments.notice.print')}
+            </Button>
+          )}
+          {notice && (
+            <Button variant="secondary" disabled={exporting !== null} isLoading={exporting === 'download'} onClick={() => void exportNotice('download')}>
+              <FileDown className="h-4 w-4" aria-hidden="true" />
+              {t('visitDocuments.rest.download_pdf')}
             </Button>
           )}
           <Button variant="secondary" onClick={onClose}>

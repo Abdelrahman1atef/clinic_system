@@ -12,7 +12,7 @@ the start of every session and works the open tasks in order. The day-to-day ord
 tool, permission, sandbox or network limit stopped the work; the local gate fails and the cause is outside the task; the
 spec and the code disagree; the agent ran out of time or context.
 
-## Status at a glance (updated 2026-11-28)
+## Status at a glance (updated 2026-11-30)
 
 Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
@@ -22,46 +22,16 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 |---|---|---|---|---|
 | 070 | Visit workflow refinements | **Implemented portions integrated on master** | Waiting table, clinical entry, history/statement, invoice visibility, ordinary tooth-service uniqueness and chat alerts | Audited removal, spanning-work overlap, provider assets, sick-leave decision and full gate |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
-| 072 | Shared waiting room and patient activity sounds | **Integrated on master by owner request** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap with 070 resolved in `64e706e7` | Remaining automated gates |
+| 072 | Shared waiting room and patient activity sounds | **Integrated on master** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap resolved in `64e706e7` | None for the requested feature |
 | — | Printable ticket for a zero-fee follow-up | **Waiting for owner approval** | Traced the payment-only ticket lookup | Amend MVP §8 and §12 for a no-charge visit ticket |
 | — | Manage selectable clinical content | **Integrated on master** | Settings entry and existing editor links in `1b79ace7` | Bilingual picker and permission verification |
-| — | Visit actions: highlight review notice; Egypt-first sick-leave proposal | **Review notice highlighted in current checkout; Egypt legal decision pending** | Encounter header gives Documents action primary, medium-size treatment | Start with Egyptian counsel and clinician review: legal standing, eligibility, limits/content, credentials/signature, records/audit and official platform. Keep issuance disabled until counsel and owner approve a §29 amendment; assess other countries only in a later phase. See docs/todo-later.md. |
+| — | Egypt medical rest recommendation and review notice PDF | **Implementation in progress on master** | Recommendation creation/list, encounter entry point, and PDF export are implemented in the current working copy. | Finish focused server/client tests, static checks and migration safety, then record results. Official sick-leave issuance remains separate and open. |
 
 ## Open tasks (details)
 
-### [ ] 2026-11-29 — Manage selectable clinical content from one clinic settings page
 
-- **Requested outcome:** Give authorized staff one place to add and edit the options clinicians and other roles select in their workflows. Include Chief complaint, Signs and symptoms, Diagnosis, Chronic conditions, Allergies, and comparable pickers such as services and sensitivity. Link the management page from Clinic Settings → Clinical content, alongside Text suggestions, Drugs, Prescription sets and Document wording.
-- **Permissions:** Show and enforce add and edit actions according to the applicable permissions. Staff continue to select options in clinical workflows under their existing access.
-- **Status:** Integrated in `1b79ace7`, present on local and remote `master`. Post-integration verification is pending.
-- **Implementation:** Clinic Settings → Clinical content → Manage clinical options links to the relevant existing editors. Allergy and chronic-condition entries supplement the built-in patient history options. The visit allergy editor uses the same allergy options. Existing editor permissions and patient history values are preserved.
-- **Checks run:** Focused client tests, client build and bundle checks, typecheck and lint in the affected workspaces, and migration safety passed. The isolated server catalog, authentication and role matrices passed 2,636 tests across eight suites.
-- **Post-integration plan**
-  1. Map each editor to its workflow picker on `master`. Check chief complaint suggestions, signs, symptoms, diagnoses, chronic conditions, patient and visit allergies, and services. Trace sensitivity to its picker and determine whether it uses the symptom catalogue or a separate source. Record any coverage gap against MVP §§7, 9, 12 and 20.
-  2. Run focused client tests for the settings links and clinical pickers in English and Arabic. Verify that newly added and renamed options appear on the next picker load, and that existing history values remain readable after a rename or deactivation. Confirm built-in history suggestions still appear.
-  3. Run catalogue CRUD/search, authentication and role-matrix tests against the disposable database. Verify that authorized staff can add and edit, read-only staff cannot write through the UI or API, and staff with existing workflow access can still select active options.
-  4. Add targeted regression cases where coverage is missing and fix any behavior gaps within the approved scope. Rerun the affected tests and static checks, then record the results and move this entry to the completed queue.
 
-### [ ] 2026-11-28 — Always show both dentitions in the visit chart
 
-- **Asked by the owner (verbatim):** “now not make it need to make action just show it direct always any time”
-- **Lane / status:** Lane 3 H1. The owner approved with `go`. Implemented on `076-visit-mixed-dentition` from `4bf843f5`.
-- **What was done:** Amended MVP §10 and showed both dentitions in the visit chart. Unrecorded positions are labelled, dimmed, and display-only. See the spec and validation in `specs/076-visit-mixed-dentition/`.
-- **Verification:** The owner requested merging while the final two client shards run. Focused tests, typecheck, lint, build check, and the first two full shards passed. The final shard results remain to be recorded.
-
-### [ ] 2026-11-28 — Select existing tags in patient search
-
-- **Asked by the owner (verbatim excerpts):** “save this also” and “show all tags in system to select from to serch with it”. The supplied field is the `tags` filter in `client/src/pages/PatientsList.tsx`.
-- **Status:** Implemented locally. The focused client run, isolated Jest tag suite and authentication matrix passed. Full gate and integration remain open.
-- **What was done:** Replaced the free-text filter with a searchable multi-select. Choices come from distinct clinic-scoped patient tags and selected tags use the existing patient search semantics.
-- **Automated coverage:** Verify opening the selector, choosing and clearing multiple tags, and applying them to patient search. Check that duplicate tags appear once and that options respect the existing access scope.
-
-### [ ] 2026-11-28 — Table or cards in the waiting-room drawer
-
-- **Asked by the owner (verbatim):** “in this element make it show also the opetion to show (table or card) and remove the open today panal action this, record this to work”. The supplied element is the top-bar waiting-room drawer.
-- **Status:** Implemented locally. The focused client run passed. Full gate and integration remain open.
-- **What was done:** The drawer shares the dashboard's `waiting_view` preference and table/card components. The Today board link was removed. Both views retain their waiting filters and patient actions.
-- **Automated coverage:** Verify both views, preference persistence on reopening, and the absence of the *Open Today board* link. Check the table's horizontal overflow at narrow widths.
 
 ### [ ] 2026-11-28 — Debounced autosave for visit complaint and notes
 
@@ -70,13 +40,6 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 - **What was done:** Amended MVP §9 rule 10 and added a two-second debounce around the existing versioned save. The manual save and pending-save guards still apply.
 - **Next steps for Claude:** Finish the client gate before integration. Check that the final run covers debouncing, in-flight drafts, retries and the close and follow-up flows.
 - **Automated coverage:** Verify rapid edits across the three fields produce one versioned request, a second edit made during a pending save is persisted without overlap, stale and failed requests preserve the draft, and manual Save, close and follow-up do not duplicate a write. Verify read-only visits never send autosave requests.
-
-### [ ] 2026-11-28 — Doctor access to collector identities and patient updates
-
-- **Asked by the owner (verbatim):** “change this it is ok , and also make the defult for doctor to change the pationa details”. The owner selected “صلاحية تعديل المرضى الحالية كاملة”.
-- **Lane / status:** Lane 3 H1. Implemented on `codex/visit-finding-payment-display`. Isolated visit-billing and default-role provisioning suites passed.
-- **What was done:** The assigned provider can see collector identities for visit and check-in invoices. Other collection details still require Payments Read. New Doctor roles include Patients Update, and existing role configurations are preserved.
-- **Next steps for Claude:** Run client and server gates before integration. Client and server typechecks and server lint passed. The default grant assertion passed.
 
 ### [ ] 2026-11-28 — Collapse the visit header on scroll
 
@@ -124,20 +87,6 @@ The visit and waiting-room batch on `codex/visit-finding-payment-display` passed
 - **Next steps** After the owner's go, implement directly without Spec Kit. Amend §8, §12 and §20 for an invoice-backed 80 mm no-charge visit ticket. Make it available from both entry points under the approved scope, retain invoice printing, and test that no payment is recorded. Automated verification only.
 - **Commands pending** The workspace gate and focused ticket regressions await implementation.
 
-
-### [ ] 2026-11-24 — Shared waiting room and patient activity sounds
-- **Asked by the owner (verbatim):** "any action between users like chat pay enter and chage the states any any change state  make sound to notifi all users releateed to this pations like resepction  and doc(provider) ,
-still the text when select show deff from label \<button type="button" role="radio" name="waiting_filter" aria-checked="true" tabindex="0" class="inline-flex items-center justify-center gap-ds-1 rounded-sm font-semibold leading-[1.35] transition duration-base ease-ds focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 px-ds-3 py-[4px] text-sm bg-primary text-on-primary">\<span class="inline-flex items-center gap-ds-1">الكل\<span class="tabular-nums text-text-secondary">2\</span>\</span>\</button>, why the wating list of doc role user not like other users make it same". Then approved the scope with "go".
-- **Lane / status:** Lane 3 H1 approved. The owner requested a direct merge into master on 2026-11-24.
-- **What was done:** Common waiting table and cards under existing scopes, count colour inheritance, quiet notification cues and staff-chat sidebar unread total. Patient activity notices cover committed check-in and appointment/visit states, patient payments and direct refunds.
-- **Integration:** `0dbbe5b3` merged feature 072. `64e706e7` integrated 070 and kept the shared dashboard, notifications, invoice actions and clickable visit rows.
-- **Remaining verification:** Record outstanding automated workspace gates separately from the focused integration results.
-
-### [ ] 2026-11-24 — Click rows to open details across the clinic app and console
-- **Asked by the owner (verbatim):** "in all list and table in system make the row clickable to open the details", then "go".
-- **Lane / status:** Lane 3 H1 approved. Merged in `c7007517`.
-- **What was done:** Adopted shared clickable rows across clinic and console screens that have a detail destination. Native controls remain independent.
-- **Integration:** `64e706e7` retained clickable rows in the updated visit history and invoice list.
 
 ### [ ] 2026-11-24 — Finish feature 070 visit workflow refinements
 - **Asked by the owner (verbatim):** "go", following the review of the 24 November clinic notes. Outstanding notes include "عايز أضيف ابشن حذف الخدمات الغير مدفوعة وليس فقط إلغائها", "اشعار المراجعة والتقرير عايزة تتظبط لانها مش شغاله", and "ومحتاجين مكان نضيف فيه ختم وامضاء محفوظة لمقدم الخدمة علي التقرير والوصفات الطبية".

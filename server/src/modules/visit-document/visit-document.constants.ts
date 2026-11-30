@@ -1,12 +1,17 @@
 /**
- * v1.63.14 (MVP §29): visit documents - the medical report (issued), the review notice and the detailed doctor's report (printed from the live visit). The sick leave is NOT built
- * (VD4, VD8): there is no sick-leave kind, no rest-days field and no template for it, and nothing here may grow one without a new spec note.
+ * MVP §29: medical reports and Egyptian rest recommendations are issued documents.
+ * Review notices and detailed reports are rendered from the visit.
  */
 export const ENTITY_TYPE = 'visit_document';
 export const TEMPLATE_ENTITY_TYPE = 'visit_document_template';
 
 /** The kinds that are issued (numbered, signed, immutable). */
-export const DOCUMENT_KINDS = ['medical_report'] as const;
+export const REST_KIND = 'medical_rest_recommendation';
+export const DOCUMENT_KINDS = ['medical_report', REST_KIND] as const;
+export const REST_FIXED_LINE = {
+  en: 'The treating clinician recommends rest for the period shown. This document does not grant statutory sick leave or determine entitlement to sick pay.',
+  ar: 'يوصي الطبيب المعالج بالراحة خلال الفترة الموضحة. هذه الوثيقة لا تمنح إجازة مرضية قانونية ولا تحدد استحقاق الأجر عنها.',
+};
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 /** The kinds of wording template. */

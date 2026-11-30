@@ -32,13 +32,16 @@ export const listByPatient = (patient_id: string, organization_id: string, take:
 export const timelineRows = (patient_id: string, organization_id: string, page: TimelinePage) =>
   prisma.visitDocument.findMany({
     where: { patient_id, organization_id, ...beforeTimestamp<Prisma.VisitDocumentWhereInput>('issued_at', 'visit_document', page) },
-    select: { id: true, number: true, status: true, issued_at: true, cancelled_at: true, cancel_reason: true, issued_by: true, issuer: { select: { id: true, first_name: true, last_name: true } } },
+    select: { id: true, kind: true, number: true, status: true, issued_at: true, cancelled_at: true, cancel_reason: true, issued_by: true, issuer: { select: { id: true, first_name: true, last_name: true } } },
     orderBy: [{ issued_at: 'desc' }, { id: 'desc' }],
     take: page.limit,
   });
 
 export const findTimezone = async (organization_id: string): Promise<string> =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { timezone: true } }))?.timezone ?? 'Asia/Riyadh';
+
+export const findCountry = async (organization_id: string) =>
+  (await prisma.organization.findUnique({ where: { id: organization_id }, select: { country: true } }))?.country;
 
 /** The issuer: a provider with a licence signs (VD3). Read here because a doctor holds no Users Read. */
 export const findUser = (id: string, organization_id: string) =>

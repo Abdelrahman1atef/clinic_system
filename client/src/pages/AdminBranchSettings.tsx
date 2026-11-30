@@ -165,7 +165,7 @@ export default function AdminBranchSettings() {
   const selectedName = selected ? branchesApi.branchName(selected, i18n.language) : '';
 
   useEffect(() => {
-    if (selected && loadedBranchId === selected.id && ['#team', '#rooms', '#hours', '#holidays', '#calling'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
+    if (focusBranch && selected && loadedBranchId === selected.id && ['#team', '#rooms', '#hours', '#holidays', '#calling'].includes(hash)) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
   }, [selected, hash, loadedBranchId]);
   const today = localToday();
   const lockedMain = branchModal?.mode === 'edit' && branchModal.branch.is_main;
@@ -492,10 +492,10 @@ export default function AdminBranchSettings() {
                     { id: 'calling', label: 'branch_settings.calls.title', icon: Megaphone },
                     { id: 'holidays', label: 'holidays.title', icon: CalendarOff },
                   ].map(({ id, label, icon: Icon }) => (
-                    <a key={id} href={`#${id}`} className="inline-flex min-h-10 items-center gap-ds-2 rounded-md border border-border px-ds-3 text-text hover:border-primary hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="inline-flex min-h-10 items-center gap-ds-2 rounded-md border border-border px-ds-3 text-text hover:border-primary hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <Icon className="h-4 w-4" aria-hidden="true" />
                       {t(label)}
-                    </a>
+                    </button>
                   ))}
                 </nav>
               </div>

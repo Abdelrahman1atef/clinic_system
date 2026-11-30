@@ -52,8 +52,8 @@ describe('visit document rules', () => {
     expect(followUpOf({ follow_up_date: null, follow_up_notes: null }, null)).toBeNull();
   });
 
-  it('the sick leave is not built: no such kind, and nothing the product prints or seeds grants leave', () => {
-    expect([...DOCUMENT_KINDS]).toEqual(['medical_report']);
+  it('only issues medical reports and rest recommendations, with no statutory sick leave document', () => {
+    expect([...DOCUMENT_KINDS]).toEqual(['medical_report', 'medical_rest_recommendation']);
     expect([...TEMPLATE_KINDS]).toEqual(['medical_report', 'review_notice']);
     const printed = JSON.stringify([SEED_WORDING, NOT_A_SICK_LEAVE_EN, NOT_A_SICK_LEAVE_AR]);
     expect(printed).not.toMatch(/rest days?|sick leave certificate|is granted|ministry|seha|sehhaty/i);

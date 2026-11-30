@@ -13,7 +13,7 @@ import * as prescriptionService from '../prescription/prescription.service';
 import * as repo from './visit-document.repository';
 import {
   BODY_MAX, BODY_MIN, EMBEDDABLE_MIME_TYPES, ENTITY_TYPE, MAX_IMAGE_BYTES, NOT_A_SICK_LEAVE_AR, NOT_A_SICK_LEAVE_EN, NUMBER_PREFIX, NUMBER_WIDTH, SEQUENCE_BASE,
-  TEMPLATE_ENTITY_TYPE, TEMPLATE_MAX, type TemplateKind,
+  REST_FIXED_LINE, REST_KIND, TEMPLATE_ENTITY_TYPE, TEMPLATE_MAX, type DocumentKind, type TemplateKind,
 } from './visit-document.constants';
 import { followUpOf, hasStatementSlot, prefillFromVisit, renderWording, statementIn, windowOpen } from './visit-document.rules';
 
@@ -64,14 +64,19 @@ export const toDocument = (row: repo.DocumentRow) => ({
   branch_id: row.branch_id,
   patient: { id: row.patient.id, patient_number: row.patient.patient_number, ...nameOf(row.patient) },
   encounter: { id: row.encounter.id, encounter_number: row.encounter.encounter_number, encounter_date: isoDate(row.encounter.encounter_date), status: row.encounter.status },
-  issuer: { ...nameOf(row.issuer)!, specialty: row.issuer_specialty, license_number: row.issuer_license },
+  issuer: { id: row.issued_by, name: row.issuer_name, name_ar: row.issuer_name_ar, specialty: row.issuer_specialty, license_number: row.issuer_license },
   /** VD7: the wording was confirmed when this was issued - an unconfirmed one prints (and reprints) with the sample mark. */
   wording_confirmed: row.wording_confirmed,
   body_ar: row.body_ar,
   body_en: row.body_en,
   patient_id_number: row.patient_id_number,
   /** VD5: printed on every medical report, in both languages, and not editable. */
-  fixed_line: { en: NOT_A_SICK_LEAVE_EN, ar: NOT_A_SICK_LEAVE_AR },
+  fixed_line: row.kind === REST_KIND ? REST_FIXED_LINE : { en: NOT_A_SICK_LEAVE_EN, ar: NOT_A_SICK_LEAVE_AR },
+  ...(row.kind === REST_KIND && {
+    rest_start: row.rest_start && isoDate(row.rest_start),
+    rest_end: row.rest_end && isoDate(row.rest_end),
+    rest_letterhead: row.rest_letterhead,
+  }),
   cancelled: row.status === 'cancelled' ? { at: row.cancelled_at, by: nameOf(row.canceller), reason: row.cancel_reason } : null,
   supersedes_id: row.supersedes_id,
   superseded_by: row.superseded_by ? { id: row.superseded_by.id, number: row.superseded_by.number } : null,
@@ -178,15 +183,19 @@ const prefillLabels = { en: { complaint: 'Complaint', diagnoses: 'Diagnosis', pr
 export const listForEncounter = async (encounterId: string, actor: Actor, access: VisitAccess) => {
   const visit = await encounterService.getEncounter(encounterId, actor, access.scope, access.widen);
   const timeZone = await repo.findTimezone(actor.organization_id);
-  const [rows, user, letterhead, templates] = await Promise.all([
+  const [rows, user, letterhead, templates, country] = await Promise.all([
     repo.listByEncounter(visit.id, actor.organization_id),
     repo.findUser(actor.id, actor.organization_id),
     letterheadOf(actor.organization_id, visit.branch_id, visit.patient_id),
     repo.ensureTemplates(actor.organization_id),
+    repo.findCountry(actor.organization_id),
   ]);
   const source = { chief_complaint: visit.chief_complaint, diagnoses: visit.diagnoses, procedures: visit.procedures };
   return {
     documents: rows.map(toDocument),
+    encounter_date: isoDate(visit.encounter_date),
+    rest_available: country === 'EG',
+    can_recommend_rest: country === 'EG' && !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider && !!user.license_number?.trim() && !!letterhead.clinic?.license_number?.trim(),
     window_open: windowOpen(visit, timeZone),
     issuer: { is_provider: !!user?.is_provider, has_license: !!user?.license_number?.trim() },
     letterhead,
@@ -217,17 +226,28 @@ export const getOne = async (id: string, actor: Actor, scope: Scope, full = true
   const row = await repo.findById(id, actor.organization_id);
   if (!row) throw notFound('visit_document.not_found');
   assertReach(row, actor, scope, full, await repo.findTimezone(actor.organization_id));
+  if (row.kind === REST_KIND) return { ...toDocument(row), letterhead: { clinic: null, branch: null, patient: null } };
   return { ...toDocument(row), letterhead: await letterheadOf(actor.organization_id, row.branch_id, row.patient_id) };
 };
 
 // ---- issue (VD2, VD3, VD5, VD7) -----------------------------------------------------------------------------------------
 
 export interface IssueInput {
-  kind: 'medical_report';
+  kind: DocumentKind;
+  rest_start?: string;
+  rest_end?: string;
   body_ar?: string | null;
   body_en?: string | null;
   supersedes_id?: string | null;
 }
+
+const restDay = (value: string | undefined, field: 'rest_start' | 'rest_end') => {
+  const day = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00.000Z`) : null;
+  if (!day || !Number.isFinite(day.getTime()) || day.getUTCFullYear() < 1 || isoDate(day) !== value) {
+    throw validationError([{ field, key: 'validation.invalid_value' }]);
+  }
+  return day;
+};
 
 /**
  * `POST /encounters/:id/visit-documents`: a medical report issued in one step. The visit is inside the window (VD2); the issuer is a provider with a licence and becomes the
@@ -247,18 +267,28 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
 
   const ar = text(input.body_ar);
   const en = text(input.body_en);
-  if (!ar && !en) throw validationError([{ field: 'body_en', key: 'validation.required' }]);
+  const rest = input.kind === REST_KIND;
+  if (!rest && !ar && !en) throw validationError([{ field: 'body_en', key: 'validation.required' }]);
   for (const [field, value] of [['body_ar', ar], ['body_en', en]] as const) {
     if (value && (value.length < BODY_MIN || value.length > BODY_MAX)) throw validationError([{ field, key: 'validation.invalid_value' }]);
   }
 
   if (input.supersedes_id) {
     const earlier = await repo.findById(input.supersedes_id, actor.organization_id);
-    if (!earlier || earlier.encounter_id !== visit.id || earlier.status !== 'cancelled' || earlier.superseded_by) throw conflict('visit_document.not_correctable');
+    if (!earlier || earlier.kind !== input.kind || earlier.encounter_id !== visit.id || earlier.status !== 'cancelled' || earlier.superseded_by) throw conflict('visit_document.not_correctable');
   }
 
-  const template = await templateOf(actor.organization_id, 'medical_report');
+  if (rest && (visit.provider?.id !== actor.id || await repo.findCountry(actor.organization_id) !== 'EG')) {
+    throw forbidden('visit_document.rest_unavailable');
+  }
   const letterhead = await letterheadOf(actor.organization_id, visit.branch_id, visit.patient_id);
+  if (rest && !letterhead.clinic?.license_number?.trim()) throw forbidden('visit_document.rest_unavailable');
+  if (rest && (ar || en)) throw validationError([{ field: 'body_en', key: 'validation.invalid_value' }]);
+  const restStart = rest ? restDay(input.rest_start, 'rest_start') : null;
+  const restEnd = rest ? restDay(input.rest_end, 'rest_end') : null;
+  if (restStart && isoDate(restStart) < isoDate(visit.encounter_date)) throw validationError([{ field: 'rest_start', key: 'validation.invalid_value' }]);
+  if (restStart && restEnd && restEnd < restStart) throw validationError([{ field: 'rest_end', key: 'validation.invalid_value' }]);
+  const template = rest ? null : await templateOf(actor.organization_id, 'medical_report');
   const values = (language: 'en' | 'ar') => ({
     patient_name: patientName(letterhead, language),
     patient_id: letterhead.patient?.national_id ?? '',
@@ -270,23 +300,33 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
   const issuedAt = new Date();
   const created = await repo.issue(
     actor.organization_id,
-    yearlySequenceName(SEQUENCE_BASE, issuedAt, timeZone),
-    (value) => `${NUMBER_PREFIX}${dateInZone(issuedAt, timeZone).slice(0, 4)}-${padSequence(value, NUMBER_WIDTH)}`,
+    yearlySequenceName(rest ? 'visit_document:RR' : SEQUENCE_BASE, issuedAt, timeZone),
+    (value) => `${rest ? 'RR-' : NUMBER_PREFIX}${dateInZone(issuedAt, timeZone).slice(0, 4)}-${padSequence(value, NUMBER_WIDTH)}`,
     {
       branch_id: visit.branch_id,
       patient_id: visit.patient_id,
       encounter_id: visit.id,
-      kind: 'medical_report',
+      kind: input.kind,
       issued_at: issuedAt,
       issued_by: actor.id,
       issuer_name: `${user.first_name} ${user.last_name}`.trim(),
       issuer_name_ar: user.first_name_ar ? `${user.first_name_ar} ${user.last_name_ar ?? ''}`.trim() : null,
       issuer_specialty: user.specialty ?? null,
       issuer_license: license,
-      wording_confirmed: template.confirmed_at !== null,
-      body_ar: renderWording(template.body_ar, values('ar')),
-      body_en: renderWording(template.body_en, values('en')),
-      patient_id_number: letterhead.patient?.national_id ?? null,
+      wording_confirmed: rest || !!template?.confirmed_at,
+      body_ar: template ? renderWording(template.body_ar, values('ar')) : null,
+      body_en: template ? renderWording(template.body_en, values('en')) : null,
+      patient_id_number: rest ? null : letterhead.patient?.national_id ?? null,
+      ...(rest && {
+        rest_start: restStart,
+        rest_end: restEnd,
+        rest_letterhead: {
+          clinic: letterhead.clinic && { ...letterhead.clinic, has_logo: false },
+          branch: letterhead.branch,
+          patient_name: patientName(letterhead, 'en'),
+          patient_name_ar: patientName(letterhead, 'ar'),
+        },
+      }),
       supersedes_id: input.supersedes_id ?? null,
     },
   );
@@ -334,6 +374,15 @@ export const cancel = async (id: string, body: { reason?: string }, actor: Actor
 export const correct = async (id: string, body: { reason?: string }, actor: Actor, scope: Scope, meta: RequestMeta = NO_META) => {
   refuseSupportSession(actor);
   const { row, visit } = await loadFor(id, actor, scope);
+  if (row.kind === REST_KIND) {
+    const [user, country, [clinic]] = await Promise.all([
+      repo.findUser(actor.id, actor.organization_id), repo.findCountry(actor.organization_id),
+      repo.findLetterhead(actor.organization_id, visit.branch_id, visit.patient_id),
+    ]);
+    if (country !== 'EG' || visit.provider?.id !== actor.id || !user?.is_provider || !user.license_number?.trim() || !clinic?.license_number?.trim()) {
+      throw forbidden('visit_document.rest_unavailable');
+    }
+  }
   if (row.status !== 'issued') throw conflict('visit_document.not_issued');
   if (!windowOpen(visit, await repo.findTimezone(actor.organization_id))) throw conflict('visit_document.visit_closed');
   const reason = text(body.reason) ?? '';

@@ -2,10 +2,10 @@ import type { VisitDocumentTemplate } from '../../api/visit-documents';
 
 /**
  * v1.63.14 (MVP §29 VD5, VD10, VD12): the rules of the visit documents' dialogs as data - the mirror of the server's limits and of the menu's grants.
- * The sick leave is not built (VD4, VD8): there is no such kind here, and nothing may add one without a new spec note.
+ * The Egyptian recommendation is exposed when the encounter API reports availability.
  */
 
-export type DocumentKind = 'review_notice' | 'medical_report' | 'detailed_report';
+export type DocumentKind = 'review_notice' | 'medical_report' | 'detailed_report' | 'medical_rest_recommendation';
 
 /** VD5: the doctor's text of a medical report, per language (the server's BODY_MIN / BODY_MAX). */
 export const BODY_MIN = 20;
@@ -24,11 +24,12 @@ export type CanFn = (resource: string, action: string) => boolean;
 export const canUseDocumentsMenu = (can: CanFn): boolean => can('visit_documents', 'read') || can('visit_documents', 'print');
 
 /** VD12: the menu's items in order - the review notice needs Print, the medical report Read or Print, the detailed report Encounters Read. */
-export const documentsMenuItems = (can: CanFn): DocumentKind[] => {
+export const documentsMenuItems = (can: CanFn, restAvailable = false): DocumentKind[] => {
   if (!canUseDocumentsMenu(can)) return [];
   const items: DocumentKind[] = [];
   if (can('visit_documents', 'print')) items.push('review_notice');
   items.push('medical_report');
+  if (restAvailable && can('visit_documents', 'read')) items.push('medical_rest_recommendation');
   if (can('encounters', 'read')) items.push('detailed_report');
   return items;
 };

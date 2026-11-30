@@ -5738,9 +5738,10 @@ model CashCount {
   @@map("cash_counts")
 }
 
-/// v1.63.14 (MVP §29): what a patient takes away from a visit. Only the medical report is issued (numbered, signed, immutable); the sick leave is NOT built (VD4, VD8).
+/// MVP §29: numbered visit documents.
 enum VisitDocumentKind {
   medical_report
+  medical_rest_recommendation
 }
 
 enum VisitDocumentStatus {
@@ -5753,7 +5754,7 @@ enum VisitDocumentTemplateKind {
   review_notice
 }
 
-/// A medical report as issued: the text as printed and the signer's snapshot are fixed at issue; cancelled, never edited or deleted. No rest-days or leave field of any kind.
+/// The issued text, recommendation dates and signer details are fixed at issue.
 model VisitDocument {
   id                String              @id @default(uuid()) @db.Uuid
   organization_id   String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5772,6 +5773,9 @@ model VisitDocument {
   wording_confirmed Boolean             @default(false)
   body_ar           String?             @db.Text
   body_en           String?             @db.Text
+  rest_start        DateTime?           @db.Date
+  rest_end          DateTime?           @db.Date
+  rest_letterhead   Json?
   patient_id_number String?             @db.VarChar(40)
   cancelled_at      DateTime?
   cancelled_by      String?             @db.Uuid
