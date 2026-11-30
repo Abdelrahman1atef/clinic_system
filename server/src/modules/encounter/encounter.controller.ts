@@ -29,6 +29,7 @@ const findingAccessOf = async (req: Request): Promise<encounterService.FindingAc
     scope: (update ?? read) === 'own' ? 'own' : 'all',
     widen: read === 'own' && grant('record_findings') === 'all',
     canDiagnose: update !== undefined,
+    permissions: held.map((permission) => `${permission.resource}:${permission.action}`),
   };
 };
 
@@ -49,9 +50,7 @@ export const listEncounters = async (req: Request, res: Response) => {
   const i18n = req as AuthRequest & { language?: string };
   const reader = { language: i18n.language?.toLowerCase().startsWith('ar') ? ('ar' as const) : ('en' as const), supportSession: Boolean(i18n.supportSession) };
   const actor = actorOf(req);
-  const permissionRequest = req as AuthRequest & { permission?: { resource: string; action: string }; permissions?: { resource: string; action: string }[] };
-  const permissions = [...(permissionRequest.permissions ?? []), ...(permissionRequest.permission ? [permissionRequest.permission] : [])];
-  actor.permissions = permissions.map((permission) => `${permission.resource}:${permission.action}`);
+  actor.permissions = access.permissions;
   return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actor, scopeOf(req), access.widen, reader));
 };
 

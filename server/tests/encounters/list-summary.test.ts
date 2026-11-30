@@ -84,6 +84,12 @@ describe('the visit list: no raw notes, and a short summary beside each visit (v
       expect(row.patient).toBeDefined();
       expect(row.provider).toBeDefined();
     });
+
+    it('marks every history row available to a reader even before a recommendation document exists', async () => {
+      const rows = await list(ownerToken);
+      expect(rows).toHaveLength(4);
+      expect(rows.map((row) => row.rest_available)).toEqual([true, true, true, true]);
+    });
   });
 
   describe('with summary=true', () => {

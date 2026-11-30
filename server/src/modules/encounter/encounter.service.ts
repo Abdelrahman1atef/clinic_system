@@ -135,11 +135,11 @@ export interface ListItemSummary {
 }
 
 export const serializeListItem = (row: Awaited<ReturnType<typeof repo.findMany>>[number], summary?: ListSummary, restAvailability = false) => {
-  const { _count, diagnoses, clinical_notes, examination_notes, visit_documents, ...rest } = row as typeof row & { _count: { diagnoses: number; procedures: number }; visit_documents?: { id: string }[] };
+  const { _count, diagnoses, clinical_notes, examination_notes, ...rest } = row as typeof row & { _count: { diagnoses: number; procedures: number } };
   const base: typeof rest & { counts: { diagnoses: number; procedures: number }; summary?: ListItemSummary; rest_available?: boolean } = {
     ...rest,
     counts: { diagnoses: _count.diagnoses, procedures: _count.procedures },
-    ...(restAvailability ? { rest_available: !!visit_documents?.length } : {}),
+    ...(restAvailability ? { rest_available: true } : {}),
   };
   if (!summary) return base;
   return {
@@ -395,8 +395,10 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, w
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
   const withSummary = q.summary === true;
-  const restAvailability = !reader.supportSession && actor.permissions?.some((permission) => permission === 'visit_documents:read' || permission === 'visit_documents:print') === true;
-  const [items, total] = await Promise.all([repo.findMany(filters, skip, take, withSummary, restAvailability), repo.count(filters)]);
+  // This flag means the action is available, not that a recommendation already exists. Keep it permission-gated
+  // and avoid a per-row document lookup so history remains fast across all pages.
+  const restAvailability = !reader.supportSession && actor.permissions?.includes('visit_documents:read') === true;
+  const [items, total] = await Promise.all([repo.findMany(filters, skip, take, withSummary), repo.count(filters)]);
   // the notes' excerpt: the Owner and Admin (Encounters Read `all`) and a visit's own provider - never an assistant (own scope, widened), never a support session
   const summary: ListSummary | undefined = withSummary
     ? { language: reader.language, excerptFor: (row) => !reader.supportSession && (scope === 'all' || row.provider_id === actor.id) }
@@ -663,6 +665,8 @@ export interface FindingAccess {
   widen: boolean;
   /** `encounters:update` is held — diagnoses and chronic conditions need it; symptoms and signs need only record-findings. */
   canDiagnose: boolean;
+  /** Effective grants resolved once for list response projections. */
+  permissions?: string[];
 }
 
 const FINDING_DEFAULTS: FindingAccess = { scope: 'all', widen: false, canDiagnose: true };

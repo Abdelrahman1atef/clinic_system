@@ -7,7 +7,7 @@ import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { holding } from './fixtures';
 
-/** v1.63.14 (MVP §29 VD12): the one *Documents* button of a visit and the three items behind it - never a sick leave (VD4, VD8). */
+/** v1.63.14 (MVP §29 VD12): documents and the visit-scoped Egyptian rest recommendation. */
 describe('<DocumentsMenu>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
@@ -41,10 +41,16 @@ describe('<DocumentsMenu>', () => {
     expect(screen.queryByRole('button', { name: 'Documents' })).toBeNull();
   });
 
-  it('never offers a sick leave, whatever the member holds', async () => {
-    const { menu } = await open(['visit_documents:read', 'visit_documents:print', 'visit_documents:write', 'visit_documents:wording', 'visit_documents:confirm', 'encounters:read']);
-    expect(within(menu).queryByRole('menuitem', { name: /sick|leave|إجازة/i })).toBeNull();
-    expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
+  it('offers the rest recommendation only when the visit row reports availability and the reader has Read', async () => {
+    renderPage(<DocumentsMenu restAvailable onChoose={vi.fn()} />, { user: holding('visit_documents:read') });
+    await userEvent.click(screen.getByRole('button', { name: 'Documents' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sick leave' })).toBeInTheDocument();
+  });
+
+  it('does not offer the rest recommendation to a print-only member', async () => {
+    renderPage(<DocumentsMenu restAvailable onChoose={vi.fn()} />, { user: holding('visit_documents:print') });
+    await userEvent.click(screen.getByRole('button', { name: 'Documents' }));
+    expect(screen.queryByRole('menuitem', { name: 'Sick leave' })).toBeNull();
   });
 
   it('names the visit on a row button', async () => {
@@ -56,11 +62,12 @@ describe('<DocumentsMenu>', () => {
 describe('documentsMenuItems', () => {
   const canOf = (...pairs: string[]) => (resource: string, action: string) => pairs.includes(`${resource}:${action}`);
 
-  it('is empty without Read or Print and never contains a sick leave', () => {
+  it('is empty without Read or Print and gates the rest recommendation by Read', () => {
     expect(documentsMenuItems(canOf())).toEqual([]);
     expect(documentsMenuItems(canOf('encounters:read'))).toEqual([]);
     const all = documentsMenuItems(canOf('visit_documents:read', 'visit_documents:print', 'encounters:read'));
     expect(all).toEqual(['review_notice', 'medical_report', 'detailed_report']);
-    expect(all.some((kind) => /sick/.test(kind))).toBe(false);
+    expect(documentsMenuItems(canOf('visit_documents:read'), true)).toEqual(['medical_report', 'medical_rest_recommendation']);
+    expect(documentsMenuItems(canOf('visit_documents:print'), true)).toEqual(['review_notice', 'medical_report']);
   });
 });

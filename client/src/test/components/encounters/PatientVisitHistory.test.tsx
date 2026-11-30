@@ -72,7 +72,7 @@ describe('<PatientVisitHistory>', () => {
     const row = screen.getAllByRole('row').find((candidate) => candidate.querySelector('a[href="/encounters/old"]'));
     expect(row).toBeTruthy();
     await userEvent.click(within(row!).getByRole('button', { name: 'Documents of visit ENC-old' }));
-    expect(screen.getByRole('menuitem', { name: 'Medical rest recommendation' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Sick leave' })).toBeInTheDocument();
   });
 
   it("a patient's first visit is listed as This visit (it read No earlier visits) and counts 1", async () => {
