@@ -145,3 +145,34 @@ describe('ProcedureDialog — quantity follows the teeth (051, §9 rule 27)', ()
     expect(quantity()).not.toHaveAttribute('readonly');
   });
 });
+
+describe('ProcedureDialog — service search', () => {
+  it('finds a service by code or name and shows the catalogue code in the visit picker', async () => {
+    const u = userEvent.setup();
+    vi.mocked(servicesApi.list).mockResolvedValue({
+      items: [
+        { id: 's1', name: 'Panoramic Radiograph', name_ar: 'أشعة بانورامية', code: null, catalogue_code: 'DENT-5', default_price: '275.00', duration: 15, status: 'active', dental_kind: null },
+        { id: 's2', name: 'Simple Prophylaxis', name_ar: 'تنظيف الأسنان', code: 'DENT-9', default_price: '200.00', duration: 30, status: 'active', dental_kind: null },
+      ],
+    });
+    open();
+
+    const search = await screen.findByLabelText('Search by service name or code');
+    const picker = screen.getByLabelText('Service');
+    await waitFor(() => expect(picker).toHaveDisplayValue('Custom (no catalogue service)'));
+    expect(picker).toHaveTextContent('DENT-5 · Panoramic Radiograph');
+    expect(picker).toHaveTextContent('DENT-9 · Simple Prophylaxis');
+
+    await u.type(search, 'DENT-5');
+    expect(picker).toHaveTextContent('DENT-5 · Panoramic Radiograph');
+    expect(picker).not.toHaveTextContent('DENT-9 · Simple Prophylaxis');
+    await u.selectOptions(picker, 's1');
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Panoramic Radiograph');
+    expect(screen.getByLabelText(/^Unit price/)).toHaveValue(275);
+
+    await u.clear(search);
+    await u.type(search, 'تنظيف الأسنان');
+    expect(picker).toHaveTextContent('DENT-9 · Simple Prophylaxis');
+    expect(picker).not.toHaveTextContent('DENT-5 · Panoramic Radiograph');
+  });
+});

@@ -35,8 +35,25 @@ export const present = (s: ServiceRow) => ({
 });
 
 export const listServices = async (q: { status?: 'active' | 'inactive'; include_inactive?: boolean; category_id?: string; q?: string }, actor: Actor) => {
-  const items = await repo.findMany({ branch_id: actor.branch_id, status: q.status, include_inactive: q.include_inactive === true, category_id: q.category_id, q: q.q });
-  return { items: items.map(present) };
+  const [items, codedServices] = await Promise.all([
+    repo.findMany({ branch_id: actor.branch_id, status: q.status, include_inactive: q.include_inactive === true, category_id: q.category_id }),
+    repo.findCodedNamesOfOrganization(actor.organization_id),
+  ]);
+  const codeByName = new Map<string, string>();
+  for (const service of codedServices) {
+    const key = normalizedServiceName(service.name);
+    if (service.code && !codeByName.has(key)) codeByName.set(key, service.code);
+  }
+  const needle = normalizedServiceName(q.q ?? '');
+  const listed = items.map((service) => {
+    const catalogue_code = service.code ?? codeByName.get(normalizedServiceName(service.name)) ?? null;
+    return { ...present(service), catalogue_code };
+  });
+  const filtered = needle
+    ? listed.filter((service) => [service.name, service.name_ar, service.code, service.catalogue_code]
+        .some((value) => normalizedServiceName(value ?? '').includes(needle)))
+    : listed;
+  return { items: filtered };
 };
 
 const codeTaken = () => new AppError(409, 'service.code_taken', [{ field: 'code', key: 'service.code_taken' }]);

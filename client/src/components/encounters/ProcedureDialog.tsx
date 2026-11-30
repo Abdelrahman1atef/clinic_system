@@ -75,6 +75,7 @@ export function ProcedureDialog({
   const [saving, setSaving] = useState(false);
   // 013 B010-1: typed text that is not a tooth in the chart's notation — never saved as some other tooth.
   const [toothInvalid, setToothInvalid] = useState(false);
+  const [serviceSearch, setServiceSearch] = useState('');
   // 016 US3: *Pick on chart* swaps the body for the tooth picker; every form value stays in `draft`. 021 US6: the
   // covered teeth of a denture or bar are picked the same way, several at once.
   const [picking, setPicking] = useState<false | 'tooth' | 'covered'>(false);
@@ -143,6 +144,7 @@ export function ProcedureDialog({
 
   useEffect(() => {
     form.reset();
+    setServiceSearch('');
     setToothInvalid(false);
     setConfirmingCancel(false);
     setSavedWithWarnings(null);
@@ -208,6 +210,22 @@ export function ProcedureDialog({
     }
     return opts;
   }, [linkablePlans, allPlans, initialPlannedProcedureId, procedure, labelMode, t]);
+
+  const serviceOptions = useMemo(() => {
+    const needle = serviceSearch.trim().toLocaleLowerCase();
+    const matches = needle
+      ? services.filter((service) => [service.name, service.name_ar, service.code, service.catalogue_code]
+          .some((value) => (value ?? '').toLocaleLowerCase().includes(needle)))
+      : services;
+    return [
+      { value: '', label: t('encounter.procedure.custom') },
+      ...matches.map((service) => {
+        const code = service.code ?? service.catalogue_code;
+        const codePrefix = code ? `${code} · ` : '';
+        return { value: service.id, label: `${codePrefix}${service.name} (${service.default_price})` };
+      }),
+    ];
+  }, [services, serviceSearch, t]);
 
   /** 021 US6: a new kind keeps only the material, pin and covered teeth it takes; free text stays for `other` (and a
    * legacy text is kept as recorded). */
@@ -563,12 +581,20 @@ export function ProcedureDialog({
             options={plannedItemOptions}
           />
         )}
+        <Input
+          type="search"
+          name="service-search"
+          label={t('encounter.procedure.search_service')}
+          placeholder={t('encounter.procedure.search_service')}
+          value={serviceSearch}
+          onChange={(e) => setServiceSearch(e.target.value)}
+        />
         <Select
           name="service_id"
           label={t('encounter.procedure.service')}
           value={draft.service_id}
           onChange={(e) => pickService(e.target.value)}
-          options={[{ value: '', label: t('encounter.procedure.custom') }, ...services.map((s) => ({ value: s.id, label: `${s.name} (${s.default_price})` }))]}
+          options={serviceOptions}
         />
         {/* 038 (MVP v1.34 §27.3 DM8): a dermatology service records its settings and the lesions it treated. */}
         {hasModule('derm.chart') && can('derm_chart', 'read') && services.find((s) => s.id === draft.service_id)?.specialty === 'dermatology' && (

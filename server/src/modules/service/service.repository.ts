@@ -62,6 +62,14 @@ export const fillMissingDescription = (id: string, branch_id: string, descriptio
 export const findCodesOfOrganization = async (organization_id: string) =>
   new Set((await prisma.service.findMany({ where: { organization_id, code: { not: null } }, select: { code: true } })).map((row) => row.code!));
 
+/** The organisation-wide catalogue code source, used to display/search the code on branch price-list copies. */
+export const findCodedNamesOfOrganization = (organization_id: string) =>
+  prisma.service.findMany({
+    where: { organization_id, code: { not: null } },
+    select: { id: true, name: true, code: true, created_at: true },
+    orderBy: [{ created_at: 'asc' }, { id: 'asc' }],
+  });
+
 export const findOrganizationCurrency = async (organization_id: string) =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { currency: true } }))?.currency ?? null;
 

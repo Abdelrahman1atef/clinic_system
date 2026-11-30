@@ -1425,6 +1425,7 @@
     },
     "procedure": {
       "service": "Service",
+      "search_service": "Search by service name or code",
       "custom": "Custom (no catalogue service)",
       "name": "Name",
       "description": "Description",
