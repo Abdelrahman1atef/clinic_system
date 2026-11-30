@@ -117,7 +117,7 @@ export default function AdminServices() {
     return services.filter(
       (s) =>
         (!categoryFilter || s.category_id === categoryFilter) &&
-        (!needle || [s.name, s.name_ar, s.code].some((v) => (v ?? '').toLowerCase().includes(needle)))
+        (!needle || [s.name, s.name_ar, s.code, s.catalogue_code].some((v) => (v ?? '').toLowerCase().includes(needle)))
     );
   }, [services, query, categoryFilter]);
 
@@ -315,7 +315,7 @@ export default function AdminServices() {
                 ) : (
                   visible.map((s) => (
                     <TableRow openOnClick key={s.id}>
-                      <TableCell>{s.code ?? '—'}</TableCell>
+                      <TableCell>{s.code ?? s.catalogue_code ?? '—'}</TableCell>
                       <TableCell>
                         {s.name}
                         {s.name_ar && <span dir="rtl" className="block text-sm text-text-secondary">{s.name_ar}</span>}
