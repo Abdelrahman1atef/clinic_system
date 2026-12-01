@@ -2,7 +2,7 @@ import type { VisitDocumentTemplate } from '../../api/visit-documents';
 
 /**
  * v1.63.14 (MVP §29 VD5, VD10, VD12): the rules of the visit documents' dialogs as data - the mirror of the server's limits and of the menu's grants.
- * The Egyptian recommendation is exposed on visit rows when the reader can access visit documents.
+ * The clinic's country-specific recommendation is exposed on visit rows when the reader can access visit documents.
  */
 
 export type DocumentKind = 'review_notice' | 'medical_report' | 'detailed_report' | 'medical_rest_recommendation';

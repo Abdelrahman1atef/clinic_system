@@ -63,3 +63,9 @@ export const updateTemplate = async (req: Request, res: Response) =>
 
 export const confirmTemplate = async (req: Request, res: Response) =>
   successResponse(res, await service.confirmTemplate(req.params.kind as TemplateKind, actorOf(req), metaOf(req)), 'messages.visit_document_wording_confirmed');
+
+export const listMedicalRestTemplates = async (req: Request, res: Response) =>
+  successResponse(res, await service.listMedicalRestTemplates(actorOf(req)));
+
+export const selectMedicalRestTemplate = async (req: Request, res: Response) =>
+  successResponse(res, await service.selectMedicalRestTemplate(req.body.template_id, actorOf(req), metaOf(req)), 'messages.visit_document_wording_saved');

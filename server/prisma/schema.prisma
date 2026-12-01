@@ -522,6 +522,8 @@ model Organization {
   type                         OrganizationType   @default(dental_clinic)
   slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
   country                      String             @default("SA") @db.VarChar(2)
+  /// Owner-selected country-specific medical-rest recommendation template (MVP §29).
+  visit_document_rest_template_id String?           @db.VarChar(80)
   status_changed_at            DateTime?
   /// 034 (§25 L9, L12): when the deletion ran; last address-name change (one per 24 hours).
   deleted_at                   DateTime?
@@ -5782,6 +5784,8 @@ model VisitDocument {
   rest_start        DateTime?           @db.Date
   rest_end          DateTime?           @db.Date
   rest_letterhead   Json?
+  /// Template metadata and bilingual wording fixed when the recommendation was issued.
+  rest_template_snapshot Json?
   patient_id_number String?             @db.VarChar(40)
   cancelled_at      DateTime?
   cancelled_by      String?             @db.Uuid

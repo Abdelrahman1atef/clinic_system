@@ -17,6 +17,7 @@ import {
   REST_FIXED_LINE, REST_KIND, TEMPLATE_ENTITY_TYPE, TEMPLATE_MAX, type DocumentKind, type TemplateKind,
 } from './visit-document.constants';
 import { followUpOf, hasStatementSlot, prefillFromVisit, renderWording, statementIn, windowOpen } from './visit-document.rules';
+import { medicalRestTemplate, medicalRestTemplatesFor } from './medical-rest-templates';
 
 /**
  * v1.63.14 (MVP §29): the medical report (issued, numbered, signed, immutable), the review notice and the detailed doctor's report (printed from the live visit, nothing recorded
@@ -73,11 +74,17 @@ export const toDocument = (row: repo.DocumentRow) => ({
   body_en: row.body_en,
   patient_id_number: row.patient_id_number,
   /** VD5: printed on every medical report, in both languages, and not editable. */
-  fixed_line: row.kind === REST_KIND ? REST_FIXED_LINE : { en: NOT_A_SICK_LEAVE_EN, ar: NOT_A_SICK_LEAVE_AR },
+  fixed_line: row.kind === REST_KIND
+    ? ((row.rest_template_snapshot as { disclaimer_en?: string; disclaimer_ar?: string } | null) && {
+        en: (row.rest_template_snapshot as { disclaimer_en?: string }).disclaimer_en ?? REST_FIXED_LINE.en,
+        ar: (row.rest_template_snapshot as { disclaimer_ar?: string }).disclaimer_ar ?? REST_FIXED_LINE.ar,
+      }) ?? REST_FIXED_LINE
+    : { en: NOT_A_SICK_LEAVE_EN, ar: NOT_A_SICK_LEAVE_AR },
   ...(row.kind === REST_KIND && {
     rest_start: row.rest_start && isoDate(row.rest_start),
     rest_end: row.rest_end && isoDate(row.rest_end),
     rest_letterhead: row.rest_letterhead,
+    rest_template: row.rest_template_snapshot,
   }),
   cancelled: row.status === 'cancelled' ? { at: row.cancelled_at, by: nameOf(row.canceller), reason: row.cancel_reason } : null,
   supersedes_id: row.supersedes_id,
@@ -130,6 +137,33 @@ const templateOf = async (organizationId: string, kind: TemplateKind): Promise<r
 
 /** `GET /visit-document-templates`: the two templates (seeded at first use), with whether each is confirmed. */
 export const listTemplates = async (actor: Actor) => (await repo.ensureTemplates(actor.organization_id)).map(toTemplate);
+
+/** The clinic sees only the country catalog resolved from its own organization record. */
+export const listMedicalRestTemplates = async (actor: Actor) => {
+  const settings = await repo.findRestTemplateSelection(actor.organization_id);
+  if (!settings) throw notFound('visit_document.template_not_found');
+  const templates = medicalRestTemplatesFor(settings.country);
+  const selectedId = medicalRestTemplate(settings.visit_document_rest_template_id, settings.country)?.id ?? templates[0]?.id ?? null;
+  return { country: settings.country, templates, selected_id: selectedId };
+};
+
+/** Owner-only route: a clinic-scoped catalog choice, audited without storing mutable wording in issued documents. */
+export const selectMedicalRestTemplate = async (templateId: string, actor: Actor, meta: RequestMeta = NO_META) => {
+  refuseSupportSession(actor);
+  const settings = await repo.findRestTemplateSelection(actor.organization_id);
+  const selected = medicalRestTemplate(templateId, settings?.country);
+  if (!settings || !selected) throw validationError([{ field: 'template_id', key: 'validation.invalid_value' }]);
+  const beforeId = settings.visit_document_rest_template_id ?? medicalRestTemplatesFor(settings.country)[0]?.id ?? null;
+  const updated = await repo.updateRestTemplateSelection(actor.organization_id, templateId);
+  await auditService.record({
+    organization_id: actor.organization_id, branch_id: actor.branch_id, user_id: actor.id,
+    action: 'update', entity_type: TEMPLATE_ENTITY_TYPE, entity_id: actor.organization_id,
+    description: 'medical rest recommendation template selected',
+    changes: { medical_rest_template: { before: beforeId, after: templateId } } as never,
+    ip_address: meta.ip_address, user_agent: meta.user_agent,
+  });
+  return { country: updated.country, templates: medicalRestTemplatesFor(updated.country), selected_id: updated.visit_document_rest_template_id };
+};
 
 const templateAudit = (actor: Actor, meta: RequestMeta, template: { id: string; kind: TemplateKind }, description: string, changes: Record<string, unknown>) =>
   void auditService.record({
@@ -185,18 +219,22 @@ const prefillLabels = { en: { complaint: 'Complaint', diagnoses: 'Diagnosis', pr
 export const listForEncounter = async (encounterId: string, actor: Actor, access: VisitAccess) => {
   const visit = await encounterService.getEncounter(encounterId, actor, access.scope, access.widen);
   const timeZone = await repo.findTimezone(actor.organization_id);
-  const [rows, user, letterhead, templates] = await Promise.all([
+  const [rows, user, letterhead, templates, restSettings] = await Promise.all([
     repo.listByEncounter(visit.id, actor.organization_id),
     repo.findUser(actor.id, actor.organization_id),
     letterheadOf(actor.organization_id, visit.branch_id, visit.patient_id),
     repo.ensureTemplates(actor.organization_id),
+    repo.findRestTemplateSelection(actor.organization_id),
   ]);
+  const restCatalog = medicalRestTemplatesFor(restSettings?.country);
+  const selectedRestTemplate = medicalRestTemplate(restSettings?.visit_document_rest_template_id, restSettings?.country) ?? restCatalog[0] ?? null;
   const source = { chief_complaint: visit.chief_complaint, diagnoses: visit.diagnoses, procedures: visit.procedures };
   return {
     documents: rows.map(toDocument),
     encounter_date: isoDate(visit.encounter_date),
-    rest_available: true,
-    can_recommend_rest: !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider && !!user.license_number?.trim() && !!letterhead.clinic?.license_number?.trim(),
+    rest_available: selectedRestTemplate !== null,
+    rest_template: selectedRestTemplate,
+    can_recommend_rest: selectedRestTemplate !== null && !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider && !!user.license_number?.trim() && !!letterhead.clinic?.license_number?.trim(),
     rest_requirements: {
       treating_provider: !actor.sid && visit.provider?.id === actor.id && !!user?.is_provider,
       provider_license: !!user?.license_number?.trim(),
@@ -284,7 +322,10 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
     if (!earlier || earlier.kind !== input.kind || earlier.encounter_id !== visit.id || earlier.status !== 'cancelled' || earlier.superseded_by) throw conflict('visit_document.not_correctable');
   }
 
-  if (rest && visit.provider?.id !== actor.id) {
+  const restSettings = rest ? await repo.findRestTemplateSelection(actor.organization_id) : null;
+  const restCatalog = medicalRestTemplatesFor(restSettings?.country);
+  const selectedRestTemplate = rest ? (medicalRestTemplate(restSettings?.visit_document_rest_template_id, restSettings?.country) ?? restCatalog[0] ?? null) : null;
+  if (rest && (!selectedRestTemplate || visit.provider?.id !== actor.id)) {
     throw forbidden('visit_document.rest_unavailable');
   }
   const letterhead = await letterheadOf(actor.organization_id, visit.branch_id, visit.patient_id);
@@ -333,6 +374,25 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
           branch: letterhead.branch,
           patient_name: patientName(letterhead, 'en'),
           patient_name_ar: patientName(letterhead, 'ar'),
+        },
+        rest_template_snapshot: {
+          id: selectedRestTemplate!.id,
+          country: selectedRestTemplate!.country,
+          document_type: selectedRestTemplate!.document_type,
+          layout: selectedRestTemplate!.layout,
+          title_en: selectedRestTemplate!.title_en,
+          title_ar: selectedRestTemplate!.title_ar,
+          purpose_en: selectedRestTemplate!.purpose_en,
+          purpose_ar: selectedRestTemplate!.purpose_ar,
+          required_fields_en: selectedRestTemplate!.required_fields_en,
+          required_fields_ar: selectedRestTemplate!.required_fields_ar,
+          use_notes_en: selectedRestTemplate!.use_notes_en,
+          use_notes_ar: selectedRestTemplate!.use_notes_ar,
+          wording_en: selectedRestTemplate!.wording_en,
+          wording_ar: selectedRestTemplate!.wording_ar,
+          disclaimer_en: REST_FIXED_LINE.en,
+          disclaimer_ar: REST_FIXED_LINE.ar,
+          sections: selectedRestTemplate!.sections,
         },
       }),
       supersedes_id: input.supersedes_id ?? null,

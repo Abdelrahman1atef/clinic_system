@@ -2,11 +2,34 @@ import api from './client';
 import type { DocumentAssetSelection, DocumentAssetSnapshot } from './users';
 
 /**
- * MVP §29.3: issued medical reports and Egyptian rest recommendations, visit exports, and clinic wording.
+ * MVP §29.3: issued medical reports and country-specific non-statutory rest recommendations, visit exports, and clinic wording.
  */
 
 export type VisitDocumentStatus = 'issued' | 'cancelled';
 export type TemplateKind = 'medical_report' | 'review_notice';
+
+export interface MedicalRestTemplate {
+  id: string;
+  country: 'EG' | 'SA';
+  document_type: 'medical_rest_recommendation';
+  layout: 'standard' | 'compact';
+  title_en: string;
+  title_ar: string;
+  purpose_en: string;
+  purpose_ar: string;
+  required_fields_en: string[];
+  required_fields_ar: string[];
+  use_notes_en: string;
+  use_notes_ar: string;
+  wording_en: string;
+  wording_ar: string;
+  sections: { patient: true; recommendation_period: true; treating_clinician: true };
+}
+
+export interface MedicalRestTemplateSnapshot extends MedicalRestTemplate {
+  disclaimer_en: string;
+  disclaimer_ar: string;
+}
 
 export interface PersonName {
   id: string;
@@ -40,6 +63,7 @@ export interface VisitDocument {
   rest_start?: string;
   rest_end?: string;
   rest_letterhead?: Pick<Letterhead, 'clinic' | 'branch'> & { patient_name: string; patient_name_ar: string };
+  rest_template?: MedicalRestTemplateSnapshot | null;
   status: VisitDocumentStatus;
   /** `MR-YYYY-NNNNN` or `RR-YYYY-NNNNN`. */
   number: string;
@@ -70,6 +94,7 @@ export interface VisitDocumentList {
   can_recommend_rest?: boolean;
   /** The server's distinct issue prerequisites, so the UI can guide the user to the missing setting. */
   rest_requirements?: { treating_provider: boolean; provider_license: boolean; clinic_license: boolean };
+  rest_template?: MedicalRestTemplate | null;
   encounter_date?: string;
   window_open: boolean;
   issuer: { is_provider: boolean; has_license: boolean };
@@ -147,6 +172,12 @@ export interface VisitDocumentTemplate {
   updated_at: string;
 }
 
+export interface MedicalRestTemplateCatalog {
+  country: string | null;
+  templates: MedicalRestTemplate[];
+  selected_id: string | null;
+}
+
 export const visitDocumentsApi = {
   forEncounter: async (encounterId: string) => (await api.get<VisitDocumentList>(`/encounters/${encounterId}/visit-documents`)).data,
   forPatient: async (patientId: string) => (await api.get<VisitDocument[]>(`/patients/${patientId}/visit-documents`)).data,
@@ -160,4 +191,7 @@ export const visitDocumentsApi = {
   updateTemplate: async (kind: TemplateKind, input: { body_en: string; body_ar: string }) =>
     (await api.put<VisitDocumentTemplate>(`/visit-document-templates/${kind}`, input)).data,
   confirmTemplate: async (kind: TemplateKind) => (await api.post<VisitDocumentTemplate>(`/visit-document-templates/${kind}/confirm`)).data,
+  medicalRestCatalog: async () => (await api.get<MedicalRestTemplateCatalog>('/visit-document-templates/medical-rest-recommendation/catalog')).data,
+  selectMedicalRestTemplate: async (template_id: string) =>
+    (await api.put<MedicalRestTemplateCatalog>('/visit-document-templates/medical-rest-recommendation/selection', { template_id })).data,
 };

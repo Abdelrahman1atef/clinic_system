@@ -124,7 +124,7 @@ describe('<Encounter> - visit documents', () => {
     await screen.findByText('Visit history');
     await userEvent.click(await screen.findByRole('button', { name: 'مستندات الزيارة ENC-00001' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'اجازة مرضي' }));
-    const dialog = await screen.findByRole('dialog', { name: 'توصية بالراحة الطبية' });
+    const dialog = await screen.findByRole('dialog', { name: 'توصية باجازة مرضي' });
     const start = await within(dialog).findByLabelText(/تاريخ بدء الراحة/);
     fireEvent.change(start, { target: { value: '2026-10-28' } });
     fireEvent.change(within(dialog).getByLabelText(/تاريخ انتهاء الراحة/), { target: { value: '2026-10-28' } });

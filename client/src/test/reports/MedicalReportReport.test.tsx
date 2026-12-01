@@ -37,19 +37,34 @@ describe('MedicalReport', () => {
   });
   it('prints the recommendation dates and fixed wording using the issued snapshot', () => {
     const doc = medicalDocument();
-    const body = printed(render({
+    const tree = render({
       ...doc,
       kind: 'medical_rest_recommendation',
       number: 'RR-2026-00001',
       rest_start: '2026-11-19',
       rest_end: '2026-11-20',
       rest_letterhead: { clinic: doc.letterhead.clinic, branch: doc.letterhead.branch, patient_name: 'Issued Patient Name', patient_name_ar: 'اسم المريض عند الإصدار' },
+      rest_template: {
+        id: 'EG_MEDICAL_REST_PATIENT_COPY_V1', country: 'EG', document_type: 'medical_rest_recommendation', layout: 'compact',
+        title_en: 'Egypt · Patient copy', title_ar: 'مصر · نسخة المريض',
+        purpose_en: 'Patient handover.', purpose_ar: 'نسخة المريض.', required_fields_en: [], required_fields_ar: [],
+        use_notes_en: 'Not statutory.', use_notes_ar: 'ليست قانونية.', wording_en: 'This patient copy records the recommendation.', wording_ar: 'تسجل نسخة المريض التوصية.',
+        disclaimer_en: 'This document does not grant statutory sick leave.', disclaimer_ar: 'هذه الوثيقة لا تمنح إجازة مرضية قانونية.',
+        sections: { patient: true, recommendation_period: true, treating_clinician: true },
+      },
       body_en: null,
       body_ar: null,
       fixed_line: { en: 'This document does not grant statutory sick leave.', ar: 'هذه الوثيقة لا تمنح إجازة مرضية قانونية.' },
-    }));
-    expect(body).toContain('Medical rest recommendation - توصية بالراحة الطبية');
-    expect(body).toContain('Rest end date (inclusive)');
+    });
+    const body = printed(tree);
+    expect(collect(tree).pageSizes).toEqual(['A4']);
+    expect(body).toContain('Egypt · Patient copy - مصر · نسخة المريض');
+    expect(body).toContain('This patient copy records the recommendation.');
+    expect(body).toContain('تسجل نسخة المريض التوصية.');
+    expect(body).toContain('Patient details / بيانات المريض');
+    expect(body).toContain('Recommended rest period / فترة الراحة الموصى بها');
+    expect(body).toContain('Treating clinician / الطبيب المعالج');
+    expect(body).toContain('End date (inclusive)');
     expect(body).toContain('Issued Patient Name');
     expect(body).toContain('does not grant statutory sick leave');
     expect(body).not.toContain(doc.patient_id_number);
