@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
@@ -112,6 +112,26 @@ describe('<Encounter> - visit documents', () => {
     const list = await screen.findByTestId('summary-visit-documents');
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['MR-2026-00001 · Issued']);
     expect(visitDocumentsApi.forEncounter).toHaveBeenCalledWith('e1');
+  });
+
+  it('issues an Egypt rest recommendation from the Arabic History panel', async () => {
+    await switchLanguage('ar');
+    vi.mocked(visitDocumentsApi.forEncounter).mockResolvedValue(documentList({
+      rest_available: true, can_recommend_rest: true, encounter_date: '2026-10-28',
+    }));
+    vi.mocked(visitDocumentsApi.issue).mockResolvedValue(visitDocument({ kind: 'medical_rest_recommendation', number: 'RR-2026-00001' }));
+    renderEncounter(documentist, '/encounters/e1?panel=history');
+    await screen.findByText('Visit history');
+    await userEvent.click(await screen.findByRole('button', { name: 'مستندات الزيارة ENC-00001' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'اجازة مرضي' }));
+    const dialog = await screen.findByRole('dialog', { name: 'توصية باجازة مرضي' });
+    const start = await within(dialog).findByLabelText(/تاريخ بدء الراحة/);
+    fireEvent.change(start, { target: { value: '2026-10-28' } });
+    fireEvent.change(within(dialog).getByLabelText(/تاريخ انتهاء الراحة/), { target: { value: '2026-10-28' } });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^إصدار/ }));
+    expect(visitDocumentsApi.issue).toHaveBeenCalledWith('e1', {
+      kind: 'medical_rest_recommendation', rest_start: '2026-10-28', rest_end: '2026-10-28',
+    });
   });
 
   it('has no Documents button and reads no reports for a member without Visit Documents Read or Print', async () => {

@@ -6,6 +6,7 @@ import { setSupportContact } from '../api/connection';
 import { hydratePreferences, migrateLegacyPreferences, resetPreferences } from '../preferences/store';
 import { forgetLastEmail, rememberLastEmail } from './sessionReturn';
 import { clearImageCache } from '../components/imageStore';
+import { clearDataCache } from '../api/cache';
 import { withActiveBranch } from './activeBranch';
 
 /** 026 (R5): `restoring` while the bootstrap refresh is in flight — protected routes show a skeleton, never a
@@ -136,8 +137,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     }
     resetPreferences();
     forgetLastEmail();
-    // 021 US18: the photos fetched for this session go with it.
+    // 021 US18: the photos fetched for this session go with it; 069: so do the kept answers.
     clearImageCache();
+    clearDataCache();
     setSignedOutByUser(true);
     setUser(null);
     setSupport(null);
@@ -151,6 +153,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
       // 014 R6 (S005-2): the sign-in form offers this user's email again.
       rememberLastEmail(userRef.current?.email);
       resetPreferences();
+      clearDataCache();
       setUser(null);
       setSupport(null);
       setStatus('signed-out');
@@ -165,6 +168,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children, bootstrap 
     const onEnded = () => {
       resetPreferences();
       clearImageCache();
+      clearDataCache();
       setUser(null);
       setSupport(null);
       setStatus('signed-out');

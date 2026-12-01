@@ -7,15 +7,15 @@ import { CARD_ROWS, useBillAlerts } from '../billing/BillAlerts';
 
 /**
  * 060 (MVP v1.60 §12 rule 40): *Bills to collect (n)* on the home page of the desk — every bill of the branch with something for
- * the patient to pay, from any day, newest first; five rows and *Show all*. Only for Invoices Read + Payments Create.
+ * the patient to pay, from any day, newest first; five cards and *Show all*. Only for Invoices Read + Payments Create.
  */
 export function BillsToCollect() {
   const { t } = useTranslation();
   const { eligible, loaded, count, items, currency } = useBillAlerts();
   if (!eligible) return null;
   return (
-    <Card className="mb-ds-4">
-      <div className="flex items-center justify-between gap-ds-3">
+    <Card padding="none" className="mb-ds-4 p-ds-3">
+      <div className="flex flex-wrap items-center justify-between gap-ds-2">
         <h2 className="flex items-center gap-ds-2 text-lg font-semibold text-text">
           <Banknote className="h-5 w-5 text-primary" aria-hidden="true" />
           {t('bill_alerts.title', { count })}
@@ -31,7 +31,9 @@ export function BillsToCollect() {
       ) : items.length === 0 ? (
         <p className="mt-ds-3 text-md text-text-secondary">{t('bill_alerts.empty')}</p>
       ) : (
-        <BillRows rows={items} currency={currency} />
+        <div className="mt-ds-2">
+          <BillRows rows={items} currency={currency} />
+        </div>
       )}
     </Card>
   );

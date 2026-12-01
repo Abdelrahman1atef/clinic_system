@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DoctorQueue } from '../../../components/appointments/DoctorQueue';
+import { WaitingTable } from '../../../components/appointments/WaitingTable';
 import { TodayCard } from '../../../components/appointments/TodayCard';
 import { WalkInCheckInDialog } from '../../../components/appointments/WalkInCheckInDialog';
 import * as appointmentsApi from '../../../api/appointments';
@@ -29,17 +29,17 @@ const callingDoctor = {
 } as typeof adminUser;
 
 const renderQueue = (cards: appointmentsApi.TodayCard[], user = callingDoctor) =>
-  renderPage(<DoctorQueue cards={cards} boardDate={localToday()} now={Date.now()} onChanged={vi.fn()} />, { user });
+  renderPage(<WaitingTable cards={cards} boardDate={localToday()} now={Date.now()} onChanged={vi.fn()} />, { user });
 
-const rowOf = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+const rowOf = (name: string) => screen.getAllByText(name)[0].closest('tr') as HTMLElement;
 
-/** 067 (MVP v1.66 §8 rule 32): the doctor's simple list — three tabs, one main button per row. */
-describe('<DoctorQueue> — 067', () => {
+/** 072 (MVP v1.70 §8 rule 32): a doctor uses the same table, with their own action scopes. */
+describe('Waiting table for doctors',  () => {
   beforeEach(async () => {
     await switchLanguage('en');
   });
 
-  it('opens on Waiting with the counts of the three tabs, in ticket order (a patient paying at the desk waits too)', async () => {
+  it('shows the common filters, ticket order and reception context', () => {
     renderQueue([
       waitingCard('a', 'checked_in', { ticket: 2 }),
       waitingCard('b', 'checked_in', { ticket: 1 }),
@@ -47,35 +47,29 @@ describe('<DoctorQueue> — 067', () => {
       waitingCard('c', 'in_progress', { ticket: 4 }),
       waitingCard('d', 'completed', { ticket: 5 }),
     ]);
-    expect(screen.getByRole('radio', { name: /Waiting\s*3/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /In chair\s*1/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: /Done\s*1/ })).toBeInTheDocument();
-    const names = within(screen.getByRole('list', { name: 'Waiting' })).getAllByRole('listitem').map((row) => within(row).getByText(/^Patient /).textContent);
-    expect(names).toEqual(['Patient b', 'Patient a', 'Patient e']);
-    // No reception or payment columns on the doctor's list.
-    expect(screen.queryByText('Rana Reception · R-07')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Waiting\s*4/, checked: true })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /All\s*5/ })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Closed visits\s*1/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].firstElementChild?.textContent))
+      .toEqual(['1', '2', '3', '4']);
+    expect(screen.getByRole('columnheader', { name: 'Checked in by' })).toBeInTheDocument();
   });
 
-  it('offers one main button for the next step: Call, then Start visit; nothing while the patient pays at the desk', () => {
-    renderQueue([
-      waitingCard('a', 'checked_in', { ticket: 1 }),
-      waitingCard('b', 'checked_in', { ticket: 2, calledAt: new Date().toISOString(), callCount: 1 }),
-      waitingCard('e', 'awaiting_payment', { ticket: 3 }),
-    ]);
-    expect(within(rowOf('Patient a')).getByRole('button', { name: 'Call' })).toBeInTheDocument();
-    expect(within(rowOf('Patient a')).queryByRole('button', { name: 'Start visit' })).not.toBeInTheDocument();
-    expect(within(rowOf('Patient b')).getByRole('button', { name: 'Start visit' })).toBeInTheDocument();
-    expect(within(rowOf('Patient e')).getByText('At the desk — paying')).toBeInTheDocument();
-    expect(within(rowOf('Patient e')).queryByRole('button', { name: /Start visit|Call/ })).not.toBeInTheDocument();
+  it('shows call only where allowed and keeps payment collection out of the doctor actions', () => {
+    renderQueue([waitingCard('a', 'checked_in', { ticket: 1 }), waitingCard('c', 'in_progress', { ticket: 2 }), waitingCard('e', 'awaiting_payment', { ticket: 3 })]);
+    expect(within(rowOf('Patient a')).getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+    expect(within(rowOf('Patient c')).getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
+    expect(within(rowOf('Patient e')).queryByRole('button', { name: /Open visit|Take payment/ })).not.toBeInTheDocument();
   });
 
-  it('a doctor who may not call starts the visit at once; In chair continues it and Done opens it', async () => {
+  it('a doctor without call permission can open a visit from Waiting, In chair and Done', async () => {
     const user = userEvent.setup();
     renderQueue([waitingCard('a', 'checked_in', { ticket: 1 }), waitingCard('c', 'in_progress', { ticket: 2 }), waitingCard('d', 'completed', { ticket: 3 })], doctorUser as typeof adminUser);
-    expect(within(rowOf('Patient a')).getByRole('button', { name: 'Start visit' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: /In chair/ }));
-    expect(within(rowOf('Patient c')).getByRole('button', { name: 'Continue visit' })).toBeInTheDocument();
-    await user.click(screen.getByRole('radio', { name: /Done/ }));
+    expect(within(rowOf('Patient a')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
+    expect(within(rowOf('Patient c')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Print receipts' })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: /Closed visits/ }));
     expect(within(rowOf('Patient d')).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
   });
 

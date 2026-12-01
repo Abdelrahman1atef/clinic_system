@@ -118,7 +118,7 @@ export default function ProcedureReturns() {
       </FilterBar>
 
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('procedureReturns.col.patient')}</TableHeaderCell>
@@ -140,7 +140,7 @@ export default function ProcedureReturns() {
               <TableEmpty message={t('procedureReturns.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               items.map((r) => (
-                <TableRow key={r.id} data-testid="return-request">
+                <TableRow openOnClick key={r.id} data-testid="return-request">
                   <TableCell>
                     {can('patients', 'read') ? (
                       <Link className="text-primary underline-offset-2 hover:underline" to={`/patients/${r.invoice.patient.id}`}>{personName(r.invoice.patient, i18n.language)}</Link>
@@ -150,7 +150,7 @@ export default function ProcedureReturns() {
                     <span className="block text-sm text-text-secondary" dir="ltr">{r.invoice.patient.patient_number}</span>
                   </TableCell>
                   <TableCell>
-                    <Link className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
+                    <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
                   </TableCell>
                   <TableCell>{r.procedure.name}</TableCell>
                   <TableCell>{askedText(r, units.currency, i18n.language, t)}</TableCell>

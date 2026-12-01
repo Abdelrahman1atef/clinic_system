@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import type { DocumentAssetSelection } from '../../api/users';
+import { DocumentAssets } from '../visit-documents/DocumentAssets';
 import { useTranslation } from 'react-i18next';
 import { BookmarkPlus, FileText, Printer, ShieldAlert, Trash2 } from 'lucide-react';
 import { isApiError } from '../../api/client';
@@ -85,6 +87,7 @@ export function PrescriptionEditor({
   const [notes, setNotes] = useState(draft?.notes ?? '');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<'save' | 'issue' | 'discard' | null>(null);
+  const [assets, setAssets] = useState<DocumentAssetSelection>({});
   const [warnings, setWarnings] = useState<Warning[]>(draft?.warnings ?? []);
   const [ackReason, setAckReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -190,7 +193,7 @@ export function PrescriptionEditor({
         setWarnings(currentWarnings);
         return;
       }
-      const issued = await prescriptionsApi.issue(current.id, { acknowledged, ack_reason: ackReason.trim() || null, expected_updated_at: current.updated_at });
+      const issued = await prescriptionsApi.issue(current.id, { ...assets, acknowledged, ack_reason: ackReason.trim() || null, expected_updated_at: current.updated_at });
       toast.show({ variant: 'success', message: t('prescriptions.panel.issued_toast', { number: issued.number }) });
       onIssued(issued);
       if (canPrint) await printPrescription(issued, letterhead);
@@ -331,6 +334,7 @@ export function PrescriptionEditor({
         }}
       />
 
+      {canIssue && <DocumentAssets onSelect={setAssets} selection={assets} />}
       <div className="flex flex-wrap items-center justify-end gap-ds-2 border-t border-border pt-ds-3">
         <Button variant="ghost" size="sm" className="hover:text-danger" isLoading={busy === 'discard'} disabled={!!busy && busy !== 'discard'} onClick={() => void discard()}>
           <Trash2 className="h-4 w-4" aria-hidden="true" />

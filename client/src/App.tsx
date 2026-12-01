@@ -14,11 +14,14 @@ import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
 import TreatmentPlans from './pages/TreatmentPlans';
 
+import { CLINICAL_CONTENT_PERMISSIONS } from './layout/navigation';
 import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
 
 // F0 (finish plan D23, 2026-10-31): the home, Today, waiting-list, visits and gallery pages load on demand — the first download had no room left.
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const ClinicSettingsView = lazy(() => import('./pages/ClinicSettingsView'));
+const ClinicSetupView = lazy(() => import('./pages/ClinicSetupView'));
 const Today = lazy(() => import('./pages/Today'));
 const Waitlist = lazy(() => import('./pages/Waitlist'));
 const Encounters = lazy(() => import('./pages/Encounters'));
@@ -95,6 +98,7 @@ const AdminUsers = lazy(() => import('./pages/AdminUsers'));
 const AdminOrg = lazy(() => import('./pages/AdminOrg'));
 const AdminRoles = lazy(() => import('./pages/AdminRoles'));
 const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog'));
+const AdminClinicalContent = lazy(() => import('./pages/AdminClinicalContent'));
 const AdminClinicalCatalog = lazy(() => import('./pages/AdminClinicalCatalog'));
 // 040 (MVP v1.36 §3 S7): the clinic-wide text suggestions — Text Suggestions Write (Owner, Admin).
 const AdminTextSuggestions = lazy(() => import('./pages/AdminTextSuggestions'));
@@ -177,6 +181,8 @@ export function AppRoutes() {
         {/* Reception walk (owner request 2026-10-19): one workspace — Dashboard, Appointments, Waitlist, Follow-ups, Visits as tabs. */}
         <Route element={<WorkspaceLayout />}>
           <Route path="dashboard" element={<LazyPage><Dashboard /></LazyPage>} />
+          <Route path="clinic-settings" element={<RequirePermission permission="organization:read"><LazyPage><ClinicSettingsView /></LazyPage></RequirePermission>} />
+          <Route path="clinic-setup" element={<RequirePermission permission="organization:read"><LazyPage><ClinicSetupView /></LazyPage></RequirePermission>} />
           <Route path="appointments" element={<RequirePermission permission="appointments:read"><LazyPage><Appointments /></LazyPage></RequirePermission>} />
           {/* 021 US3 (MVP v1.16 §8 rule 18): the Today board — also the Appointments page's *Today* view. */}
           <Route path="today" element={<RequirePermission permission="appointments:read"><LazyPage><Today /></LazyPage></RequirePermission>} />
@@ -204,6 +210,7 @@ export function AppRoutes() {
         <Route path="admin/staff-chat" element={<RequirePermission permission="staff_chat:manage"><LazyPage><AdminStaffChat /></LazyPage></RequirePermission>} />
         <Route path="staff-chat" element={<RequirePermission permission="staff_chat:read"><LazyPage><StaffChat /></LazyPage></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><LazyPage><AdminOrg /></LazyPage></RequirePermission>} />
+        <Route path="admin/clinical-content" element={<RequirePermission permission={CLINICAL_CONTENT_PERMISSIONS}><LazyPage><AdminClinicalContent /></LazyPage></RequirePermission>} />
         <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><LazyPage><AdminClinicalCatalog /></LazyPage></RequirePermission>} />
         <Route path="admin/text-suggestions" element={<RequirePermission permission="text_suggestions:write"><LazyPage><AdminTextSuggestions /></LazyPage></RequirePermission>} />
         <Route path="admin/drugs" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminDrugs /></LazyPage></RequirePermission>} />

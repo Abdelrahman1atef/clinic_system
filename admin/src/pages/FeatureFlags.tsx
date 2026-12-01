@@ -75,7 +75,7 @@ export default function FeatureFlags() {
               {flags.map((flag) => {
                 const state = stateOf(flag);
                 return (
-                  <TableRow key={flag.key} data-testid={`flag-${flag.key}`}>
+                  <TableRow openOnClick key={flag.key} data-testid={`flag-${flag.key}`}>
                     <TableCell>
                       <div>{t(`modules.${flag.key}.name`, { defaultValue: flag.key })}</div>
                       <span dir="ltr" className="text-sm text-text-secondary">{flag.key}</span>
@@ -91,7 +91,7 @@ export default function FeatureFlags() {
                     {canWrite && (
                       <TableCell align="end">
                         <TableActions>
-                          <Button size="sm" variant="secondary" onClick={() => setEditing(flag)}>
+                          <Button data-row-details size="sm" variant="secondary" onClick={() => setEditing(flag)}>
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                             {t('featureFlags.change')}
                           </Button>

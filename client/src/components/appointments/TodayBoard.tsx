@@ -5,7 +5,7 @@ import type { TodayCard as TodayCardData, TodayData } from '../../api/appointmen
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Button, EmptyState, cn } from '../ui';
-import { rowCategoryOf } from '../encounters/visitCategory';
+import { providerVisitCategory, rowCategoryOf } from '../encounters/visitCategory';
 import { VisitCategoryLegend } from '../encounters/VisitCategoryBadge';
 import { TodayCard } from './TodayCard';
 import { TODAY_GROUPS, cardPatientName, cardProviderName, groupOf, isDoctorBoard, type TodayGroup } from './todayGroups';
@@ -18,6 +18,7 @@ export interface TodayBoardProps {
   onOpen?: (card: TodayCardData) => void;
   /** One list without provider columns — the dashboard's waiting list (US16). */
   compact?: boolean;
+  sharedWaitingView?: boolean;
   /** Reception notes N11/N19: another day picked on the dashboard — the cards are shown without actions that change anything. */
   readOnly?: boolean;
   /** 041 (MVP v1.40 §8 rule 27): only these groups (the waiting-room table lists the arrivals; the cards keep the rest). */
@@ -37,8 +38,10 @@ const shownWhenEmpty = (group: TodayGroup) => group !== 'awaiting_payment';
 const TICK_MS = 30_000;
 
 interface GroupListProps {
+  sharedWaitingView?: boolean;
   cards: TodayCardData[];
   boardDate: string;
+  clinicToday?: string;
   now: number;
   showProvider: boolean;
   onChanged: () => void;
@@ -48,29 +51,31 @@ interface GroupListProps {
 }
 
 /** The open groups and the folded no-show / cancelled one, for one provider or for the whole board. */
-function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, readOnly, groups = TODAY_GROUPS }: GroupListProps) {
+function GroupList({ cards, boardDate, clinicToday, now, showProvider, onChanged, onOpen, readOnly, groups = TODAY_GROUPS, sharedWaitingView = false }: GroupListProps) {
   const { t } = useTranslation();
   const { isProvider, canFully } = usePermissions();
   const [unfolded, setUnfolded] = useState(false);
   const [doneUnfolded, setDoneUnfolded] = useState(false);
   const foldId = useId();
   const doneFoldId = useId();
-  const byGroup = (group: TodayGroup) => cards.filter((c) => groupOf(c.appointment.status) === group);
+  const presentedGroup = (card: TodayCardData) =>
+    sharedWaitingView && card.appointment.status === 'in_progress' ? 'waiting' : groupOf(card.appointment.status);
+  const byGroup = (group: TodayGroup) => cards.filter((card) => presentedGroup(card) === group);
   const closed = groups.includes('closed') ? byGroup('closed') : [];
   // 051 (MVP v1.49 §8 rule 18): the doctor's board keeps *Done* behind *Show closed visits (n)*, as it keeps no-shows.
-  const foldDone = isDoctorBoard(isProvider, canFully('appointments', 'read')) && groups.includes('done');
+  const foldDone = !sharedWaitingView && isDoctorBoard(isProvider, canFully('appointments', 'read')) && groups.includes('done');
   const done = foldDone ? byGroup('done') : [];
   const renderCards = (list: TodayCardData[]) => (
     <div className="space-y-ds-2">
       {list.map((card) => (
-        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} />
+        <TodayCard key={card.appointment.id} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} showProvider={showProvider} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} waitingRoom={sharedWaitingView} />
       ))}
     </div>
   );
 
   return (
     <div className="space-y-ds-4">
-      {OPEN_GROUPS.filter((group) => groups.includes(group) && !(foldDone && group === 'done')).map((group) => {
+      {OPEN_GROUPS.filter((group) => groups.includes(group) && !(foldDone && group === 'done') && !(sharedWaitingView && group === 'in_chair')).map((group) => {
         const list = byGroup(group);
         if (list.length === 0 && !shownWhenEmpty(group)) return null;
         return (
@@ -119,7 +124,8 @@ function GroupList({ cards, boardDate, now, showProvider, onChanged, onOpen, rea
  * with the provider named on each card. The timers move every 30 s; a card that changed group is announced politely.
  * Presentational: the owner loads and refreshes the data (`useTodayBoard`).
  */
-export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly = false, groups = TODAY_GROUPS }: TodayBoardProps) {
+export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly = false, groups = TODAY_GROUPS, sharedWaitingView = false }: TodayBoardProps) {
+  const { isProvider } = usePermissions();
   const { t, i18n } = useTranslation();
   const wide = useMediaQuery('(min-width: 768px)');
   const stacked = compact || !wide;
@@ -142,7 +148,10 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly 
     const moved = data.cards.filter((c) => before.has(c.appointment.id) && before.get(c.appointment.id) !== current.get(c.appointment.id));
     if (moved.length === 0) return;
     setAnnouncement(
-      moved.map((c) => t('today.moved', { name: cardPatientName(c, i18n.language), group: t(`today.groups.${groupOf(c.appointment.status)}`) })).join(' ')
+      moved.map((c) => t('today.moved', {
+        name: cardPatientName(c, i18n.language),
+        group: t(sharedWaitingView && c.appointment.status === 'in_progress' ? 'appointments.statuses.in_progress' : `today.groups.${groupOf(c.appointment.status)}`),
+      })).join(' ')
     );
     // Announce on new data only — not when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -157,20 +166,20 @@ export function TodayBoard({ data, onChanged, onOpen, compact = false, readOnly 
   }, [data]);
 
   // 021 US16 (FR-107): rows are coloured by visit category — the key to the colours goes with them.
-  const coloured = data.cards.some((c) => rowCategoryOf(c.appointment.type, c.visit_category) !== null);
+  const coloured = data.cards.some((c) => (isProvider ? providerVisitCategory(c.visit_category) : rowCategoryOf(c.appointment.type, c.visit_category)) !== null);
 
   return (
     <div data-testid="today-board" data-layout={stacked ? 'stacked' : 'columns'}>
       <p className="sr-only" aria-live="polite">{announcement}</p>
-      {coloured && <VisitCategoryLegend className="mb-ds-3" />}
+      {coloured && <VisitCategoryLegend className="mb-ds-3" providerView={isProvider} />}
       {data.cards.length === 0 ? (
         <EmptyState icon={<CalendarDays />} title={t('today.empty')} className="py-ds-6" />
       ) : stacked ? (
-        <GroupList cards={data.cards} boardDate={data.date} now={now} showProvider onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
+        <GroupList cards={data.cards} boardDate={data.date} clinicToday={data.today} now={now} showProvider sharedWaitingView={sharedWaitingView} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
       ) : (
         <div className="grid grid-cols-2 gap-ds-4 xl:grid-cols-3">
           {columns.map((provider) => (
-            <ProviderColumn key={provider.id} provider={provider} cards={data.cards.filter((c) => c.provider.id === provider.id)} boardDate={data.date} now={now} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
+            <ProviderColumn key={provider.id} provider={provider} cards={data.cards.filter((c) => c.provider.id === provider.id)} boardDate={data.date} clinicToday={data.today} now={now} onChanged={onChanged} onOpen={onOpen} readOnly={readOnly} groups={groups} />
           ))}
         </div>
       )}

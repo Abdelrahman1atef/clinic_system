@@ -1,4 +1,16 @@
 {
+  "provider_assets": {
+    "manage": "Manage signature and stamp",
+    "choose": "Use saved signature or stamp",
+    "signature": "Signature",
+    "stamp": "Stamp",
+    "none": "No signature or stamp is saved. You can add one in My profile.",
+    "hint": "Upload a PNG or JPEG up to 256 KB. Select it when issuing a report or prescription.",
+    "upload": "Upload",
+    "replace": "Replace",
+    "remove": "Remove",
+    "save": "Save"
+  },
   "common": {
     "app_name": "Clinic System",
     "dashboard": "Dashboard",
@@ -20,6 +32,7 @@
     "cancel": "Cancel",
     "save": "Save Changes",
     "search": "Search",
+    "retry": "Try again",
     "add": "Add",
     "loading": "Loading...",
     "status": "Status",
@@ -81,7 +94,7 @@
   },
   "connection": {
     "offline": "No connection — check your internet. Nothing is lost; this bar disappears once you are back online.",
-    "restarting": "The service is restarting — this page will recover on its own. If you were saving something, try again once it is back."
+    "restarting": "The clinic service is temporarily unavailable. If you were saving something, check whether it was saved before trying again."
   },
   "support": {
     "phone": "Phone",
@@ -121,12 +134,14 @@
     "room": "Room",
     "specialty": "Specialty",
     "stats": {
+      "more_figures": "More figures",
+      "fewer_figures": "Fewer figures",
       "title_own": "My patients today",
       "title_branch": "The branch today",
       "booked": "Booked",
       "awaiting_payment": "Awaiting payment",
       "waiting": "Waiting",
-      "in_chair": "In chair",
+      "in_chair": "In progress",
       "done": "Done",
       "no_show": "No-show",
       "new_consultations": "New consultations",
@@ -171,7 +186,7 @@
       "next_hour": "Next hour",
       "awaiting_payment": "Awaiting payment",
       "waiting": "Waiting",
-      "in_chair": "In chair",
+      "in_chair": "In progress",
       "completed": "Completed",
       "cancelled": "Cancelled",
       "no_show": "No-shows",
@@ -269,7 +284,8 @@
     "filter_gender": "Gender",
     "filter_status": "Status",
     "filter_tags": "Tags",
-    "filter_tags_placeholder": "e.g. vip, diabetic",
+    "filter_tags_placeholder": "Find an existing tag",
+    "remove_filter_tag": "Remove tag {{tag}}",
     "all": "All",
     "status_active": "Active",
     "status_inactive": "Inactive",
@@ -387,6 +403,7 @@
       "patient": "Patient",
       "fee": "Consultation fee: {{amount}}",
       "collect": "Take the consultation fee now",
+      "prepare_invoice": "Prepare the invoice now",
       "nothing_to_collect": "Nothing to collect for this visit.",
       "collect_required": "The consultation is paid before the waiting room (Billing settings)."
     }
@@ -497,7 +514,7 @@
     "to": "To",
     "all_rooms": "All rooms",
     "all_statuses": "All statuses",
-    "number": "Number",
+    "number": "Bill number",
     "my_schedule": "My schedule",
     "add_to_waitlist": "Add to waitlist",
     "open_profile": "Open profile",
@@ -593,6 +610,7 @@
     "roles_saved": "Roles updated",
     "no_roles": "No roles",
     "employee_number": "Employee number",
+    "employee_number_audit_hint": "Optional. Audit logs may show this number instead of the employee’s name for some actions.",
     "specialty": "Specialty",
     "license_number": "Licence number",
     "license_hint": "A provider needs it to issue prescriptions; it is printed with their name.",
@@ -715,6 +733,7 @@
     "register_and_check_in": "Register and check in"
   },
   "nav": {
+    "manage_clinical_options": "Manage clinical options",
     "main": "Main",
     "administration": "Administration",
     "visits": "Visits",
@@ -898,6 +917,8 @@
     "campaign_chip": "Campaign: {{name}}"
   },
   "staffChat": {
+    "sound": "Staff chat sound",
+    "openConversation": "Open conversation",
     "title": "Staff chat",
     "settings": "Staff chat settings",
     "error": "Could not load staff chat. Try again.",
@@ -1127,6 +1148,12 @@
     "first_password_hint": "You signed in with a first-time password. Choose your own to continue — the first-time password then stops working."
   },
   "branch_settings": {
+    "team": "Team",
+    "team_load_failed": "The branch team could not be loaded.",
+    "team_empty": "No employees are assigned to this branch.",
+    "additional_branch": "Additional branch",
+    "manage_assignment": "Manage assignment",
+    "choose_employee": "Choose employee",
     "title": "Branch settings",
     "branches": "Branches",
     "add_branch": "Add branch",
@@ -1320,6 +1347,8 @@
     "this_patient": "this patient"
   },
   "encounter": {
+    "show_visit_details": "Show visit details",
+    "hide_visit_details": "Hide visit details",
     "title": "Visit {{number}}",
     "back": "Back to visits",
     "not_found": "Visit not found",
@@ -1335,6 +1364,9 @@
     "alert_medical_notes": "Medical notes",
     "alert_no_show": "Repeated no-shows",
     "chief_complaint": "Chief complaint",
+    "vital_signs": "Vital signs",
+    "visit_details": "Visit details",
+    "search_chronic": "Search chronic conditions",
     "clinical_notes": "Clinical notes",
     "examination_notes": "Examination notes",
     "save_notes": "Save notes",
@@ -1393,6 +1425,7 @@
     },
     "procedure": {
       "service": "Service",
+      "search_service": "Search by service name or code",
       "custom": "Custom (no catalogue service)",
       "name": "Name",
       "description": "Description",
@@ -1405,6 +1438,9 @@
       "notes": "Notes",
       "status": "Status",
       "status_completed": "Completed",
+      "status_partial": "Partially completed",
+      "status_not_started": "Not started",
+      "execution_for": "Procedure status for {{name}}",
       "status_cancelled": "Cancelled",
       "from_plan": "From treatment plan",
       "from_plan_none": "None",
@@ -1590,10 +1626,19 @@
       "add_file": "Add photo or X-ray to {{number}}"
     },
     "services": {
+      "row_number": "No.",
+      "service_name": "Service name",
+      "procedure_status": "Procedure status",
+      "payment_status": "Payment status",
+      "invoice_number": "Invoice number",
       "select_all": "Select all services",
       "select_one": "Select {{name}}",
       "cancel_selected": "Cancel selected ({{count}})",
       "cancel_selected_title": "Cancel the selected services?",
+      "remove": "Remove service",
+      "remove_title": "Remove this service?",
+      "remove_confirm": "{{name}} will be removed from the visit and any draft invoice that includes it.",
+      "removed": "Service removed",
       "cancel_selected_confirm": "The services below will be cancelled: they no longer count toward the visit or its invoice, and any plan item or chart work they completed is reverted.",
       "cancelled_selected": "Selected services cancelled ({{count}})",
       "keep": "Keep them",
@@ -1633,7 +1678,7 @@
       "covered_by_agreement": "Covered by the plan's agreed price",
       "state": {
         "draft": "Draft",
-        "to_pay": "To pay",
+        "unpaid": "Unpaid",
         "part_paid": "Part paid",
         "paid": "Paid",
         "refunded": "Refunded"
@@ -1735,6 +1780,7 @@
     "tooth_aria": "Tooth {{label}}, status: {{status}}",
     "select_hint": "Select a tooth to view its details and record conditions.",
     "patient_right": "Right",
+    "tooth_unrecorded": "Tooth {{label}}, unrecorded",
     "patient_left": "Left",
     "legend": {
       "title": "Chart legend",
@@ -2321,12 +2367,46 @@
     "prescription_issued": "Prescription {{number}} issued: {{drugs}}",
     "prescription_cancelled": "Prescription {{number}} cancelled ({{drugs}})",
     "visit_document_issued": "Medical report {{number}} issued",
+    "medical_rest_issued": "Medical rest recommendation {{number}} issued",
+    "medical_rest_cancelled": "Medical rest recommendation {{number}} cancelled",
     "visit_document_cancelled": "Medical report {{number}} cancelled"
   },
   "visitDocuments": {
+    "rest": {
+      "title": "Medical rest recommendation",
+      "issued": "Medical rest recommendation {{number}} issued.",
+      "fixed_line": "The treating clinician recommends rest for the period shown. This document does not grant statutory sick leave or determine entitlement to sick pay.",
+      "eligibility": "The treating clinician must issue this recommendation, and both clinician and clinic licences must be recorded.",
+    "setup_intro": "To issue this recommendation, make sure:",
+    "treating_provider": "The signed-in user is the provider assigned to this visit.",
+    "provider_license": "The treating provider has a licence number in their user details.",
+    "clinic_license": "The clinic has a licence number in Clinic settings.",
+    "open_clinic_settings": "Open Clinic settings",
+    "open_provider_settings": "Open provider user details",
+      "empty": "No medical rest recommendations recorded.",
+      "start": "Rest start date",
+      "end": "Rest end date (inclusive)",
+      "invalid_dates": "Choose dates on or after the visit date, with the end date on or after the start date.",
+      "period": "Recommended rest period",
+      "patient_name": "Patient name",
+      "download_pdf": "Download PDF",
+      "template_library": "Medical rest recommendation templates",
+      "template_library_help": "Review the purpose, required information and country-specific use notes. The selected template is used for new recommendations in this clinic.",
+      "country_eg": "Egypt",
+      "country_sa": "Saudi Arabia",
+      "document_type_medical_rest": "Medical rest recommendation",
+      "required_fields": "Required information",
+      "use_notes": "Use notes",
+      "select_template": "Use this template",
+      "selected_template": "Selected for this clinic",
+      "selected_for_issue": "Template used for new recommendations",
+      "no_country_template": "No reviewed medical rest recommendation template is available for the clinic country ({{country}})."
+    },
     "menu": {
       "label": "Documents",
+      "encounter_label": "Visit documents {{number}}",
       "review_notice": "Review notice",
+      "medical_rest_recommendation": "Medical rest recommendation",
       "medical_report": "Medical report",
       "detailed_report": "Detailed report",
       "for_visit": "Documents of visit {{number}}"
@@ -3615,6 +3695,7 @@
       "open_patient": "Open patient",
       "open_invoice": "Open invoice",
       "create_invoice": "Create invoice",
+      "check_in_and_invoice": "Check in and invoice",
       "check_in_and_pay": "Check in and pay",
       "close_visit": "Close visit",
       "print_prescription": "Print prescription",
@@ -3835,6 +3916,8 @@
     "ticket": {
       "title": "Payment receipt · إيصال دفع",
       "refund_title": "Refund receipt · إيصال استرداد",
+      "no_charge_title": "No-charge visit ticket · تذكرة زيارة مجانية",
+      "visit_date": "Visit date",
       "not_tax_invoice": "This is not a tax invoice · هذا ليس فاتورة ضريبية",
       "copy": "Copy · نسخة",
       "license": "Licence no.",
@@ -4334,10 +4417,13 @@
     "age": "Age",
     "age_value": "{{age}} · born {{date}}",
     "mobile": "Mobile",
-    "visit_type": "Visit type",
+    "visit_type": "Appointment type at booking",
     "visit_category": "Visit category",
-    "follow_ups_since": "Follow-ups since the consultation",
-    "last_follow_up": "Follow-up date",
+    "category_preview": "Expected category. The app checks it again at check-in.",
+    "classification_expected": "The doctor may need to classify this visit after check-in.",
+    "classification_required": "The doctor must classify this visit before completing it.",
+    "follow_ups_since": "Previous follow-ups since the consultation",
+    "last_follow_up": "Planned follow-up date",
     "insurance_details": "Insurance details",
     "specialty": "Specialty",
     "room": "Room",
@@ -4406,7 +4492,8 @@
       "period": "Period",
       "recorded_by": "Recorded by",
       "current": "Current",
-      "since": "Since {{date}}"
+      "since": "Since {{date}}",
+      "day_precision": "Historical coverage is based on the clinic date. The records do not show when coverage changed within that day."
     },
     "errors": {
       "number": "Enter a number between 0 and 100",
@@ -4499,13 +4586,15 @@
   "pendingClassification": {
     "chip": "Pending classification",
     "hint": "No consultation fee and no exemption yet - the doctor classifies the visit.",
-    "title": "This visit is waiting for its classification",
-    "text": "The patient has an open treatment plan and the visit was not linked to it. Choose what this visit is before completing it.",
+    "title": "Classify this visit before completing it",
+    "text": "The patient has an open treatment plan. Choose a plan session or let the app check whether this is a new consultation or a follow-up.",
     "as_session": "Session of {{plan}}",
     "as_consultation": "New consultation or follow-up",
     "done": "Visit classified"
   },
   "visitCategory": {
+    "new_visit": "New visit",
+    "review_needed": "Doctor review needed",
     "category": {
       "new_consultation": "New consultation",
       "follow_up": "Follow-up",
@@ -4739,6 +4828,8 @@
     "create_invoice": "Create invoice",
     "statement": "Statement",
     "patient_statement": "Patient statement",
+    "statement_fully_credited": "Patient share fully credited",
+    "patient_unpaid_invoices": "This patient has unpaid invoices.",
     "credits_hint": "Credit notes {{amount}}",
     "no_invoices": "No invoices yet",
     "open_invoices": "Open invoices",
@@ -4775,6 +4866,12 @@
     "manual_invoice_hint": "A visit's invoice is prepared when the doctor completes the visit and counts in that doctor's income. Use Create invoice only for charges outside a visit — it is linked to no visit and no doctor."
   },
   "invoice": {
+    "list_count": "Invoices: {{total}}",
+    "amount_paid": "Paid amount",
+    "visit_date": "Visit date",
+    "issued_on": "Issued on",
+    "latest_collection": "Latest collection",
+    "print_latest_ticket": "Print",
     "zero_follow_up": "Free follow-up · no payment due",
     "title": "Invoices",
     "draft": "Draft",
@@ -4808,7 +4905,7 @@
     "date": "Date",
     "due_date": "Due date",
     "total": "Total",
-    "patient_balance": "Patient balance",
+    "patient_balance": "Invoice value",
     "insurer_balance": "Insurer balance",
     "empty": "No invoices match",
     "open": "Open",
@@ -4937,6 +5034,7 @@
     "take": "Take payment",
     "take_named": "Take payment on invoice {{number}}",
     "take_title": "Issue the invoice and take payment",
+    "issue_invoice": "Issue invoice",
     "issue_and_save": "Issue and save payment",
     "issued_nothing_due": "Invoice {{number}} issued — nothing is due.",
     "review": "Invoice to issue",
@@ -5311,10 +5409,16 @@
     "provider": "Provider",
     "choose_provider": "Choose a provider",
     "choose_hint": "Choose a provider to see their income.",
+    "from": "From",
+    "to": "To",
     "period": "Period",
+    "this_day": "This day",
     "this_month": "This month",
     "last_month": "Last month",
     "custom": "Custom",
+    "export": "Export income",
+    "trend": "Income trend",
+    "by_service": "Income by service",
     "billed": "Billed",
     "collected": "Collected",
     "day": "Day",
@@ -6299,6 +6403,9 @@
     "treats_patients_required": "Choose whether you also treat patients."
   },
   "onboarding": {
+    "show_tasks": "Show setup tasks",
+    "expand_tasks": "Expand setup tasks",
+    "collapse_tasks": "Collapse setup tasks",
     "title": "Finish setting up your clinic",
     "intro": "Some actions are refused until the steps needed before work are done. Each step opens the screen where it is done and ticks itself.",
     "intro_ready": "Your clinic is ready for work. The recommended steps help you get more from it.",
@@ -7331,6 +7438,9 @@
     }
   },
   "waiting": {
+    "open_patient_details": "Open details for {{name}}",
+    "visit_not_started": "Not started",
+    "opener_unknown": "Not recorded",
     "view_label": "Waiting room view",
     "view": {
       "table": "Table",
@@ -7359,19 +7469,26 @@
       "status": "Status",
       "payment": "Payment",
       "checked_in_by": "Checked in by",
+      "visit_at": "Visit date and time",
+      "opened_by": "Opened by",
       "fee_taken_by": "Fee taken by"
     },
     "actions": {
       "call": "Call patient",
       "more": "More actions",
-      "receipt": "Receipt"
+      "receipt": "Print receipts",
+      "invoices": "Invoices"
     },
+    "no_receipts": "No receipts available to print for this visit.",
+    "consultation_invoice": "Consultation invoice",
     "called": "Called {{time}}",
     "called_times": "×{{count}}",
     "called_toast": "{{name}} called",
     "minutes": "{{count}} min",
     "in_chair_for": "In chair {{count}} min",
-    "empty": "No arrivals yet",
+    "empty_all": "No arrivals yet",
+    "empty_waiting": "No patients in the waiting list",
+    "empty_closed": "No closed visits",
     "fee_details_title": "Payments of the consultation fee",
     "refund": "Refund"
   },
@@ -7401,7 +7518,8 @@
     "count_hint": "Review visits that use the window (1–20). After that many, the next arrival is a new consultation and starts a new window. Treatment sessions never use one.",
     "fee_hint": "0 = free. Each doctor can keep their own follow-up fee in the table below.",
     "save": "Save follow-up policy",
-    "saved": "Follow-up policy saved"
+    "saved": "Follow-up policy saved",
+    "no_limit_hint": "Applies to consultations from now on. Visits already linked to an earlier consultation keep the policy saved when that consultation arrived."
   },
   "followUpBasis": {
     "in_window": "Follow-up — consultation on {{date}} with {{doctor}}, {{used}} of {{allowed}} used, until {{until}}",

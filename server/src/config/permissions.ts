@@ -61,7 +61,7 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('roles', 'write',                           true,  true,  false,      false,     false,     false),
   row('patients', 'read',                         true,  true,  true,       true,      true,      true),
   row('patients', 'create',                       true,  true,  false,      false,     true,      false),
-  row('patients', 'update',                       true,  true,  false,      false,     true,      false),
+  row('patients', 'update',                       true,  true,  true,       false,     true,      false),
   row('patients', 'delete',                       true,  true,  false,      false,     false,     false),
   // 026 (D21, FR-043): patient import from a spreadsheet — Owner and Admin only.
   row('patients', 'import',                       true,  true,  false,      false,     false,     false),

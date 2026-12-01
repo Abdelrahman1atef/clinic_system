@@ -51,6 +51,20 @@ describe('billing: Invoices Read at a narrow scope is never read as everyone\'s'
     const detail = await get(ctx.accountant.token, `invoices/${invoiceId}`);
     expect(detail.status).toBe(200);
     expect(detail.body.data.payments).toHaveLength(1);
+    expect(list.body.data.items[0]).toMatchObject({
+      visit_date: detail.body.data.encounter.encounter_date,
+      issued_at: detail.body.data.issued_at,
+      paid_amount: '50.00',
+      latest_collection: {
+        id: detail.body.data.payments[0].id,
+        number: detail.body.data.payments[0].payment_number,
+        recorded_at: detail.body.data.payments[0].created_at,
+        collector: { id: detail.body.data.payments[0].received_by },
+      },
+    });
+    const doctorList = await get(ctx.doctor.token, `invoices?patient_id=${patientId}`);
+    expect(doctorList.status).toBe(200);
+    expect(doctorList.body.data.items[0]).toMatchObject({ id: invoiceId, latest_collection: null });
     const outstanding = await get(ctx.accountant.token, `patients/${patientId}/outstanding`);
     expect(outstanding.status).toBe(200);
     expect(JSON.stringify(outstanding.body)).toContain(invoiceId);

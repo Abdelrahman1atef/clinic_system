@@ -20,5 +20,8 @@ describe('system roles of a new clinic', () => {
     for (const slug of SYSTEM_ROLE_SLUGS.filter((s) => s !== 'owner')) {
       expect({ slug, grants: roles.find((r) => r.slug === slug)?._count.role_permissions }).toEqual({ slug, grants: DEFAULT_ROLE_GRANTS[slug].length });
     }
+    expect(await prisma.rolePermission.count({
+      where: { organization_id: organization.id, role: { slug: 'doctor' }, permission: { resource: 'patients', action: 'update' }, scope: 'all' },
+    })).toBe(1);
   });
 });

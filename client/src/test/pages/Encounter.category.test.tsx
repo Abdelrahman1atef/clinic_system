@@ -114,15 +114,22 @@ describe('<Encounter> — visit category and Treatment finished', () => {
     expect(screen.queryByTestId('patient-strip')).toBeNull();
   });
 
-  it('says New consultation for a new consultation (in Arabic too)', async () => {
+  it('shows New visit to the provider in English and Arabic', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ visit_category: 'new_consultation' }));
     renderVisit();
     await screen.findByText('Visit ENC-00001');
     const card = visitCard();
-    expect(card.getByText('New consultation')).toBeInTheDocument();
+    expect(card.getByText('New visit')).toBeInTheDocument();
     await switchLanguage('ar');
-    expect(await card.findByText('استشارة جديدة')).toBeInTheDocument();
+    expect(await card.findByText('زيارة جديدة')).toBeInTheDocument();
     await switchLanguage('en');
+  });
+
+  it('shows a treatment session as a Follow-up in the provider visit summary', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ visit_category: 'treatment_session' }));
+    renderVisit();
+    await screen.findByText('Visit ENC-00001');
+    expect(visitCard().getByText('Follow-up')).toBeInTheDocument();
   });
 
   it('marks and clears Treatment finished on an in-progress visit', async () => {

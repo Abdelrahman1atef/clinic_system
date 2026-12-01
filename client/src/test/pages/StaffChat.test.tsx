@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import Sidebar from '../../layout/Sidebar';
 import StaffChat from '../../pages/StaffChat';
 import AdminStaffChat from '../../pages/AdminStaffChat';
 import * as api from '../../api/staffChat';
@@ -9,6 +10,7 @@ import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/staffChat', () => ({
+  STAFF_CHAT_READ_EVENT: 'staff-chat:read',
   contacts: vi.fn(), conversations: vi.fn(), open: vi.fn(), messages: vi.fn(), send: vi.fn(), markRead: vi.fn(),
   settings: vi.fn(), setClinic: vi.fn(), setMember: vi.fn(),
 }));
@@ -23,6 +25,15 @@ describe('staff chat', () => {
     vi.mocked(api.contacts).mockResolvedValue([colleague]);
     vi.mocked(api.conversations).mockResolvedValue([{ ...colleague, id: 'chat1', peer_id: colleague.id, unread: 1 }]);
     vi.mocked(api.messages).mockResolvedValue({ items: [message], next_cursor: null });
+  });
+
+  it('shows the unread message total on the sidebar and refreshes when chat is read', async () => {
+    const user = { ...adminUser, permissions: [...adminUser.permissions, 'staff_chat:read'] };
+    renderPage(<Sidebar wide collapsed={false} drawerOpen={false} onDrawerClose={vi.fn()} />, { user });
+    expect(await screen.findByTestId('staff-chat-badge')).toHaveTextContent('1');
+    vi.mocked(api.conversations).mockResolvedValue([]);
+    fireEvent(window, new Event(api.STAFF_CHAT_READ_EVENT));
+    await waitFor(() => expect(screen.queryByTestId('staff-chat-badge')).not.toBeInTheDocument());
   });
 
   it('opens an unread conversation, marks the latest message read and retries the same send', async () => {
@@ -41,6 +52,24 @@ describe('staff chat', () => {
     await user.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(field).toHaveValue(''));
     expect(vi.mocked(api.send).mock.calls[1]).toEqual(vi.mocked(api.send).mock.calls[0]);
+  });
+
+  it('adds a line with Shift+Enter and sends the multiline message with Enter', async () => {
+    const user = userEvent.setup();
+    const body = 'First line\nSecond line';
+    vi.mocked(api.send).mockResolvedValue({ ...message, id: 'm2', sender_id: adminUser.id, body });
+    renderPage(<StaffChat />, { route: '/staff-chat?conversation=chat1', path: '/staff-chat' });
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    await user.type(field, 'First line{Shift>}{Enter}{/Shift}Second line');
+    expect(field).toHaveValue(body);
+    expect(api.send).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    expect(api.send).not.toHaveBeenCalled();
+
+    await user.keyboard('{Enter}');
+    expect(api.send).toHaveBeenCalledExactlyOnceWith('chat1', body, expect.any(String));
+    await waitFor(() => expect(field).toHaveValue(''));
   });
 
   it('removes the conversation and the draft when access is revoked', async () => {

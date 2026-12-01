@@ -19,6 +19,7 @@ router.use(authenticate);
 router.get('/search', requirePermission('patients', 'read'), validateSearchPatient, validateRequest, patientController.searchPatients);
 router.post('/search', requirePermission('patients', 'read'), validateAdvancedSearch, validateRequest, patientController.advancedSearch);
 router.get('/duplicates', requirePermission('patients', 'read'), validateDuplicates, validateRequest, patientController.findDuplicates);
+router.get('/tags', requirePermission('patients', 'read'), patientController.listTags);
 router.post('/', requirePermission('patients', 'create'), validateCreatePatient, validateRequest, patientController.createPatient);
 router.get('/', requirePermission('patients', 'read'), validateListPatients, validateRequest, patientController.getPatients);
 router.get('/:id/timeline', requirePermission('patients', 'read'), validateTimeline, validateRequest, patientController.getTimeline);

@@ -8,7 +8,7 @@ import * as c from './encounter.controller';
 import {
   validateCancelEncounter, validateCreateEncounter, validateDiagnosis, validateDiagnosisId, validateDiagnosisUpdate, validateDismissSuggestion,
   validateEncounterId, validateListEncounters, validateProcedure, validateProcedureUpdate, validateClassifyVisit, validateSetCase, validateSetTreatmentPlan, validateUpdateEncounter, validateUpdateFollowUp,
-  validateVisitCategory, validateReopen
+  validateVisitCategory, validateReopen, validateRemoveProcedure
 } from './encounter.validator';
 import { validateProcedureDental } from '../dental/dental.validator';
 import { authenticate } from '../../middleware/auth.middleware';
@@ -73,5 +73,6 @@ export const procedureRoutes = (() => {
   const router = Router({ caseSensitive: true });
   router.use(authenticate);
   router.put('/:id', requirePermission('encounters', 'update'), [...validateProcedureUpdate, ...validateProcedureDental], validateRequest, c.updateProcedure);
+  router.post('/:id/remove', requirePermission('encounters', 'update'), validateRemoveProcedure, validateRequest, c.removeProcedure);
   return router;
 })();

@@ -58,6 +58,17 @@ export const addMissingTeeth = async (dental_chart_id: string, numbers: readonly
 /** FR-023: an empty `data` is a no-op for Prisma (no UPDATE, so `@updatedAt` never fires) — set it explicitly. */
 export const touchChart = (id: string) => prisma.dentalChart.update({ where: { id }, data: { last_updated_at: new Date() } });
 
+export const removeChartWorkWithin = async (tx: Prisma.TransactionClient, procedureId: string) => {
+  const work = await tx.toothProcedure.findUnique({
+    where: { procedure_id: procedureId },
+    select: { id: true, deleted_at: true, tooth_record: { select: { dental_chart_id: true } } },
+  });
+  if (!work || work.deleted_at) return;
+  const now = new Date();
+  await tx.toothProcedure.update({ where: { id: work.id }, data: { deleted_at: now } });
+  await tx.dentalChart.update({ where: { id: work.tooth_record.dental_chart_id }, data: { last_updated_at: now } });
+};
+
 export const updateChart = (id: string, data: Prisma.DentalChartUncheckedUpdateInput) => prisma.dentalChart.update({ where: { id }, data });
 
 export const findChartWithPatient = (id: string, organization_id: string) =>

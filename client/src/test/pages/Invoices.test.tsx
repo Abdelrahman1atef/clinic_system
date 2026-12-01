@@ -11,10 +11,11 @@ import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, doctorUser, makeApiError } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
+import { BillAlertsProvider } from '../../components/billing/BillAlerts';
 
 vi.mock('../../api/invoices');
 vi.mock('../../api/insurance-companies');
-vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn(), visitsToInvoice: vi.fn() }));
+vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn(), visitsToInvoice: vi.fn(), toCollect: vi.fn() }));
 vi.mock('../../api/patients', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/patients')>();
   return { ...actual, search: vi.fn() };
@@ -97,6 +98,42 @@ describe('<Invoices>', () => {
     expect(invoicesApi.list).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
   });
 
+  it('opens the invoice list when selected from Bills to collect', async () => {
+    const user = userEvent.setup();
+    vi.mocked(billingApi.toCollect).mockResolvedValue({ items: [], count: 0, skip: 0, take: 100, currency: 'SAR', latest: null });
+    const collector = {
+      ...accountant,
+      permissions: [...accountant.permissions, 'payments:create'],
+      scopes: { ...accountant.scopes, 'payments:create': 'all' },
+    } as typeof adminUser;
+    renderPage(<BillAlertsProvider><Invoices /></BillAlertsProvider>, {
+      route: '/billing/invoices', path: '/billing/invoices', user: collector,
+    });
+
+    expect(await screen.findByRole('radio', { name: 'Bills to collect', checked: true })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Invoices' }));
+    expect(screen.getByRole('radio', { name: 'Invoices', checked: true })).toBeInTheDocument();
+    expect(await screen.findByText('INV-2026-00001')).toBeInTheDocument();
+  });
+
+  it('shows the filtered count and the dates and collector of an issued invoice', async () => {
+    vi.mocked(invoicesApi.list).mockResolvedValue({
+      items: [row({
+        visit_date: '2026-10-06',
+        issued_at: '2026-10-07T10:00:00Z',
+        latest_collection: { id: 'pay1', number: 'PAY-1', recorded_at: '2026-10-09T11:35:00Z', collector: {
+          id: 'u3', name: 'Rana Desk', name_ar: null,
+        } },
+      })],
+      total: 23, skip: 0, take: 20,
+    });
+    renderList();
+    expect(await screen.findAllByText('23 invoices match')).not.toHaveLength(0);
+    expect(screen.getByRole('columnheader', { name: 'Visit date' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Issued on' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Latest collection' })).toBeInTheDocument();
+    expect(screen.getByText('Rana Desk')).toBeInTheDocument();
+  });
   it('filters by status, dates, insurer, doctor and overdue, from the first page', async () => {
     const user = userEvent.setup();
     renderList();
@@ -123,7 +160,7 @@ describe('<Invoices>', () => {
   it('opens an invoice from its row', async () => {
     const user = userEvent.setup();
     renderList();
-    await user.click(await screen.findByRole('button', { name: 'Open invoice INV-2026-00001' }));
+    await user.click(await screen.findByRole('cell', { name: 'INV-2026-00001' }));
     expect(await screen.findByText('target /billing/invoices/inv1')).toBeInTheDocument();
   });
 

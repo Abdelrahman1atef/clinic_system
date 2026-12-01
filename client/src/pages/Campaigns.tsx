@@ -84,7 +84,7 @@ export default function Campaigns() {
       ) : (
         <TableCard footer={pageCount > 1 ? <Pagination page={page} pageCount={pageCount} onChange={setPage} /> : undefined}>
           <div aria-busy={result.key !== key || undefined}>
-            <Table>
+            <Table rowOffset={(page - 1) * TAKE}>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('campaigns.list.name')}</TableHeaderCell>
@@ -107,9 +107,9 @@ export default function Campaigns() {
                   items.map((c) => {
                     const Icon = CHANNEL_ICONS[c.channel];
                     return (
-                      <TableRow key={c.id} data-testid={`campaign-${c.id}`}>
+                      <TableRow openOnClick key={c.id} data-testid={`campaign-${c.id}`}>
                         <TableCell>
-                          <Link to={`/marketing/campaigns/${c.id}`} className="font-semibold text-primary hover:underline">{c.name}</Link>
+                          <Link data-row-details to={`/marketing/campaigns/${c.id}`} className="font-semibold text-primary hover:underline">{c.name}</Link>
                         </TableCell>
                         <TableCell className="text-sm">
                           {c.segment.deleted ? t('campaigns.page.segment_deleted', { name: c.segment.name }) : c.segment.name}

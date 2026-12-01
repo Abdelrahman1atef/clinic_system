@@ -1142,3 +1142,45 @@ are restored after parents. Fresh migration catalogues are replaced; application
 audit TRUNCATE guard refuses reset; never disable it. Sealed fields require actual wrapped-key authentication or are
 cleared/disconnected/revoked. PG16+ owner/bypass grants explicitly repair INHERIT TRUE. Runbook: render-vercel-dev.md.
 Merged `61f0e9e0`; final planner review clear; server gate 79 files / 1,045 tests, typecheck/lint and PG15/16 role checks green.
+
+# 069 — Client data cache
+
+Owner request 2026-11-24; `specs/069-client-data-cache/`, Phase 18; client only, no MVP change. `client/src/api/cache/`:
+policy.ts (strategies network-only / network-first / cache-first / stale-while-revalidate / cache-only, presets reference /
+settings / record / list / live / money / oneOff, `choosePolicy(traits)`), store.ts (memory only, per tab; scope = token
+claims org:user:support, keys add branch + language; tags, volatile, LRU 300 / ~8 MB), strategies.ts, routes.ts
+(`CACHED_ROUTES` = catalogues and set-up only, write tags, background writes), changes.ts (write → invalidate + BroadcastChannel
+`clinic-data-cache`, tags only), http.ts (the clinic `api` instance's adapter, under the interceptors; raw text kept, each caller
+parses its own copy). `hooks/useCachedQuery.ts` (+ `prefetchQuery`); `api.get(url, { cache })` per call. Forgotten in
+`clearSession` and AuthContext sign-out / expiry / support end; `test/setup.ts` resets after each test. Recipe: docs/agents/recipes.md.
+
+# 070 — Visit workflow refinements
+
+Owner go 2026-11-24. MVP v1.68 and Phase 19. Completed portions were integrated at the owner's request.
+See `specs/070-visit-workflow-refinements/tasks.md` for remaining work and `quickstart.md` for the tests and open decisions.
+
+# 072 — Waiting room and staff activity
+
+MVP v1.70 §8 rule 32 uses the common Table / Cards waiting views and existing role scopes. §13 rule 23 routes committed
+arrivals, appointment and visit states, and patient payments to authorized staff through the existing notification bell.
+Staff chat adds a recipient cue and sidebar message count. See `specs/072-visit-activity/`.
+
+# 073 — Waiting room filters, recall and receipts
+
+MVP v1.71 §8 rules 26–27 and 32 and §20. Waiting is the default arrival filter in the dashboard and queue drawer.
+Today's open visits can be recalled without a state change. Waiting-room actions use the existing grants, and receipt
+reprints reuse scoped payment tickets and report events. See `specs/073-waiting-room-actions/`.
+
+# 074 — Clinic workflow follow-up
+
+MVP v1.72 §§8, 12, 13, 20, 28–29. The visit history's statement opens on demand, and waiting-room invoices use the scoped visit billing read.
+New visit notifications refresh the visible queue and billing components, and document reads use the common API response. Sick leave remains subject to VD4/VD8.
+See `specs/074-clinic-workflow-follow-up/`.
+
+# 075 — Visit clinical progress
+
+MVP v1.73 §§9–10, 12 and 20. The visit groups clinical context, keeps one finding across selected teeth, and shows clinical progress and payment information in the services list. See `specs/075-visit-clinical-progress/`.
+
+# 076 — Both dentitions in visits
+
+MVP v1.77 §10 rule 7. Both visit chart styles show unrecorded tooth positions as display-only, alongside recorded teeth. See `specs/076-visit-mixed-dentition/`.

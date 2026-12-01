@@ -1,3 +1,4 @@
+import { announceVisitActivity } from '../../shared/visit-activity';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
 import { holdCurrency } from '../../shared/currency-lock';
@@ -47,6 +48,22 @@ export const presentPayment = (p: repo.PaymentRow) => ({
   received_by: p.received_by,
   created_at: p.created_at,
 });
+
+const announcePayment = (
+  payment: repo.PaymentRow,
+  branch_id: string,
+  ctx: Awaited<ReturnType<typeof invoiceRepo.findPaymentActivityContext>>,
+  actor: Actor,
+) => {
+  const appointment = ctx.encounter?.appointment ?? ctx.appointment;
+  return announceVisitActivity({
+    kind: payment.kind === 'refund' ? 'refund' : 'payment',
+    organization_id: actor.organization_id, branch_id, patient_id: payment.patient_id, actor_id: actor.id,
+    provider_id: ctx.encounter?.provider_id ?? ctx.treatment_plan?.provider_id ?? ctx.appointment?.provider_id ?? null,
+    appointment_id: appointment?.id, day: appointment ? isoDate(appointment.date) : undefined,
+    event_key: `visit-activity:payment:${payment.id}`,
+  });
+};
 
 export interface PaymentInput {
   amount: number | string;
@@ -99,7 +116,8 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
   if (payment.replayed) return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
   // 025 (research R7, FR-032): the branch's dashboard shows the payment at its next read.
   await invalidateDashboard(actor.organization_id, payment.branch_id);
-  await invoiceService.admitIfPaid(invoiceId, actor, meta);
+  await invoiceService.admitIfPaid(invoiceId, actor, meta, true);
+  if (payment.activity) await announcePayment(payment.created, payment.branch_id, payment.activity, actor);
   return { ...presentPayment(payment.created), invoice: { id: invoiceId, status: payment.settled.status, patient_balance: payment.settled.patient_balance } };
 };
 
@@ -120,7 +138,7 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
         if (Date.now() - seen.created_at.getTime() > IDEMPOTENCY_KEEP_MS) await repo.clearIdempotencyKey(tx, seen.id);
         else if (seen.idempotency_hash === hash && seen.invoice_id === invoiceId) {
           const settled = await invoiceRepo.findPlain(tx, invoiceId);
-          return { created: seen, settled: { status: settled.status, patient_balance: fromUnits(toUnits(settled.patient_balance.toString())) }, branch_id: locked.branch_id, replayed: true };
+          return { created: seen, settled: { status: settled.status, patient_balance: fromUnits(toUnits(settled.patient_balance.toString())) }, branch_id: locked.branch_id, activity: null, replayed: true };
         } else {
           // Another invoice's payment is never answered: of a branch the caller does not work in it does not exist for them.
           const elsewhere = await invoiceRepo.findPlain(tx, seen.invoice_id);
@@ -154,7 +172,8 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
       idempotency_hash: hash,
     });
     const settled = await invoiceService.settle(tx, invoice.id);
-    return { created, settled, branch_id: locked.branch_id, replayed: false };
+    const activity = await invoiceRepo.findPaymentActivityContext(tx, invoiceId, actor.organization_id);
+    return { created, settled, branch_id: locked.branch_id, activity, replayed: false };
   });
 };
 
@@ -273,9 +292,11 @@ export const refundPayment = async (paymentId: string, input: RefundInput, actor
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
-    return { ...(await refundWithin(tx, original, input, actor, today, locked.branch_id)), branch_id: locked.branch_id };
+    const activity = await invoiceRepo.findPaymentActivityContext(tx, original.invoice_id, actor.organization_id);
+    return { ...(await refundWithin(tx, original, input, actor, today, locked.branch_id)), branch_id: locked.branch_id, activity };
   });
   await invalidateDashboard(actor.organization_id, result.branch_id);
+  await announcePayment(result.created, result.branch_id, result.activity, actor);
   return { ...presentPayment(result.created), invoice: { id: original.invoice_id, status: result.settled.status, patient_balance: result.settled.patient_balance } };
 };
 

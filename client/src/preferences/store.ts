@@ -35,6 +35,7 @@ export interface Preferences {
   sidebar_collapsed?: boolean;
   /** 060 (MVP v1.60 §6 rule 9): the chime that plays with a new bill's pop-up (on by default). */
   bill_alert_sound?: boolean;
+  staff_chat_sound?: boolean;
   /** 030 (MVP v1.25 §3 T3): Light / Dark / System. */
   theme?: ThemeChoice;
   /** 041 (MVP v1.40 §8 rule 27): the waiting room as a table (default) or as today's cards. */
@@ -96,6 +97,7 @@ export const PREFERENCE_RULES: { [K in PreferenceKey]-?: PreferenceRule } = {
   voice_dictation: BOOLEAN,
   sidebar_collapsed: BOOLEAN,
   bill_alert_sound: BOOLEAN,
+  staff_chat_sound: BOOLEAN,
   theme: { kind: 'enum', values: THEME_CHOICES },
   waiting_view: { kind: 'enum', values: WAITING_VIEWS },
 };
@@ -121,6 +123,7 @@ export const PREFERENCE_DEFAULTS: { [K in PreferenceKey]-?: PreferenceValue<K> }
   voice_dictation: false,
   sidebar_collapsed: false,
   bill_alert_sound: true,
+  staff_chat_sound: true,
   theme: 'system',
   waiting_view: 'table',
 };

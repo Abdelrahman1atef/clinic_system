@@ -186,6 +186,7 @@ export function Combobox<T>({
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
         // Options take the pointer without taking focus (onMouseDown below), so a pick never lands here.
         onBlur={() => {
           if (onLeave && query.trim() && onLeave(query)) reset();

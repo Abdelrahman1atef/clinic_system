@@ -3,6 +3,171 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-11-29 — Manage selectable clinical content from one clinic settings page
+
+- **Delivered in `1b79ace7`.** Clinical content settings link to the existing permission-aware editors. Allergy and chronic-condition options supplement patient history, and visit allergy editing uses the same catalogue.
+- **Verification recorded at integration.** Focused client tests, build and bundle checks, typecheck, lint, migration safety, and isolated catalogue, authentication and role-matrix suites passed.
+
+### [x] 2026-11-28 — Always show both dentitions in the visit chart
+
+- **Delivered in `41eb81d1`, integrated on master.** Both dentitions display when opening the visit chart. Unrecorded positions are labelled, dimmed and display-only.
+- **Verification note.** Focused tests, typecheck, lint, build check and two full client shards passed at integration. Remaining full-shard results were not recorded.
+
+### [x] 2026-11-28 — Select existing tags in patient search
+
+- **Delivered in `167f9820`, integrated on master.** Patient search uses a clinic-scoped tag selector and existing search semantics. Focused client, isolated server tag and authentication tests passed. The full gate was not recorded.
+
+### [x] 2026-11-28 — Table or cards in the waiting-room drawer
+
+- **Delivered in `167f9820`, integrated on master.** The drawer shares the dashboard waiting-view preference and table/card components. The Today board link is removed. Focused client tests passed. The full gate was not recorded.
+
+### [x] 2026-11-24 — Click rows to open details across the clinic app and console
+
+- **Delivered in `c7007517`, with later integration in `64e706e7`.** Shared clickable rows were applied to list and table screens with detail destinations.
+
+### [x] 2026-11-28 — Doctor access to collector identities and patient updates
+
+- **Delivered in `167f9820`, integrated on master.** The assigned provider sees collector identities for visit and check-in invoices. Collection amounts and other payment details remain restricted to users with Payments Read. New Doctor roles receive Patients Update, while existing role configurations are preserved.
+- **Verification.** Isolated visit-billing and role provisioning suites passed. Client and server typechecks, server lint, and the default-grant assertion passed before integration. The queue did not record a full client gate.
+
+### [x] 2026-11-28 — Collapse the visit header on scroll
+
+- **Delivered in `4bf843f5`, integrated on master.** The encounter header collapses to a compact patient bar while scrolling, with a clinical alert indicator and an in-place details toggle. Scroll updates are isolated from the encounter page.
+- **Regression coverage:** collapse on scroll, reopen without changing scroll position, and restore at the top. The Services table shows collector names and employee codes when available. Focused Encounter and VisitServices tests passed.
+- **Verification since integration:** the focused collapse/reopen/scroll-position regression passed (1 test). Client typecheck and lint for the affected encounter, patient-search and drawer files passed.
+- **Remaining broader workflow gate:** client shard 2 currently fails five MyIncome assertions because `Filling` is rendered in both the chart and table. Broader client runs emitted jsdom `AggregateError`s and did not finish. Server billing/provisioning suites were not run because the documented disposable database on port 5434 is not running. These do not identify a failure in the header behavior.
+
+### [x] 2026-11-28 — Printable ticket for a zero-fee follow-up
+
+- **Delivered in `eb132b94`, integrated on master.** The issued, settled zero-fee follow-up check-in invoice can print an 80 mm visit ticket from the check-in success dialog, waiting-room receipt shortcut, and visit invoice list. The regular invoice print remains available.
+- **No payment is created.** The ticket is based on the invoice and contains no payment method, receipt number, or collection reference. Printing requires Invoices Read and Payments Read and uses the invoice print audit.
+- **Specification:** MVP v1.73.2 amended §§8, 12 and 20.
+- **Verification:** Baseline regressions for the missing waiting-list and invoice-list tickets passed after the fix. Focused waiting-room and ticket report checks passed 37 tests. A follow-up focused run passed 55 tests across WaitingTable, PaymentDialog and TicketReport.
+
+### [x] 2026-11-29 — Role-aware dashboard layout and branch/team management redesign
+
+- **Lane 3 H1:** Owner approved implementation without Spec Kit. MVP v1.78, §§5, 6 and 15.
+- **Delivered in `f2d46eb7`:** Reception billing stays at the top. The compact branch summary shows awaiting payment, waiting, and in-chair counts, and the greeting and search follow the waiting room. Branch Settings shows default and additional staff assignments and opens the existing permission-gated editor from the selected branch.
+- **Gate:** Client typecheck, lint, and build check passed. Four Vitest shards passed 898, 1,023, 1,162 and 848 tests respectively, with one existing skip. The initial bundle is 246.1 KB gzip against 267 KB.
+- **Verification detail:** Automated component tests cover dashboard order, summary expansion, branch switching and assignment saves. Rendered viewport geometry at 390 px and 1366 px was not verified.
+
+### [x] 2026-11-28 — Use the invoice flow for free follow-ups
+- **Asked by the owner (verbatim):** "show when when there is 2 type of visit one new and on follow up in new it say the fee of visit and show invisi the normal flow of pay , i want same flow for follow up even if the follow up is free make same follow not just show the visit is free becouse it is follow up" Then approved with "go don't use spec kit any more".
+- **Lane** Lane 3 H1/H4. Implemented directly with the owner-approved MVP v1.73.1 amendment.
+- **What was done** Scheduled and walk-in free follow-ups use the normal invoice review with a zero balance. Issuing the invoice requires no payment. The billing lock prevents a duplicate consultation if the visit completes during check-in.
+- **Verification** Red-to-green regressions cover check-in and walk-in actions, the 422 response, the issue-only balance change, and the concurrent visit completion. All four client shards passed (3,918 tests and one existing skip), followed by 40 affected client tests after sync. The serial billing, appointment and visit-cycle gate passed 86 suites and 846 tests. Both workspace type checks and lint passed. The client bundle was 243.1 KB against 267 KB. The planner review approved the final fixes.
+- **Closing code commits** `d31f9b89` and `60e223dc`, merged in `5a142f3d`.
+
+### [x] 2026-11-28 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
+- **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
+- **What was done:** Engineering phases 1–6 were merged, including the audit coverage follow-up in `860a0334`.
+- **Verification:** The [Phase 6 automated retest](../operations/phase6-retest.md) passed. The 2026-11-24 owner rule uses automated verification for closure. The 50-user load check remains tracked under go-live D8.
+- **Closing code commit:** `860a0334`.
+
+### [x] 2026-11-27 — Visit layout, tooth findings and service progress
+
+- **Asked by the owner (verbatim):**
+
+  > ok the apps and then show me last update u made and then work on this notes لازم نمنع التكرار عشان انا لو حبيت اكرر التشخيص لسن اخر باختار كل الاسنان المحددة من المخطط علي نفس التشخيص او العلامة    this in visit page , محتاج بقي نصمم مكان الامراض المزمنة في مكان منفصل تحت الشكوي والاعراض والتشخيص
+  > بجانب القياسات الحوية ومتخدش مكان كبير عشان المساحة  وبجوارهم برضو لو هنسجل اي نوع من انواع الحساسية
+  > وتحتهم هنعمل خانة تسمي تفاصيل الزيارة وجنبها الملاحظات
+  >
+  > يبقي تفصيليا :
+  > الشكوي الرئيسية - الاعراض والعلامات - التشخيص
+  > العلامات الحيوية - الامراض المزمنة - الحساسية
+  > تفاصيل الزيارة - الملاحظات
+  >
+  > in visit page in service subtab
+  > عيزين نظبط  ليست بالترقيم
+  > (العدد - اسم الخدمة -السن- مرتبط ب - الكمية -السعر - حالة الاجراء - حالة الدفع- من حصل -رقم الفاتورة المحصلة-  اجراءات)
+  >
+  > بالنسبة لمن حصل عيزين يظهر كود الموظف
+  >
+  > اما بالنسبة لحالة الاجراء عايزين ال يتحكم فيها الطبيب سواء مكتمل او لا
+  > عشان تساعدنا في حالة العميل طلب ما يكملش الاجراء او الاسترداد
+  > الحالة (مكتمل - جزئي - لم نبدء)
+
+- **Lane:** 3 H1, approved by the owner on 2026-11-27.
+- **What was done:** Grouped the visit's clinical fields, supported one chart finding across selected teeth, numbered the services with scoped collection columns, and added audited service execution progress for the assigned doctor. Allergy editing uses the existing patient record permissions.
+- **Gate:** 3,912 client tests across four shards, one existing skip, and 84 final focused client tests. The server gate passed 325 tests across 57 suites. Both workspaces passed typecheck and lint. The client bundle was 243.0 KB gzip against a 267 KB budget. Migration safety and the planner review passed. See [verification details](../../specs/075-visit-clinical-progress/quickstart.md).
+- **Merge commit:** `c0071530`.
+
+### [x] 2026-11-26 — Clinic follow-up, visit invoices, documents and live updates
+
+- **Asked by the owner (patient and invoice references removed from this copy):**
+
+  ```text
+  كشف حساب المريض
+   يظهر كزر  وليس بيان
+  في مربع الزيارات
+  اشعار مراجعة  تقرير الطبي وتقرير تفصيلي
+  لا يعملو محتاجين مراجعة
+  ونضيف عليهم الاجازة المرضية
+  الوصفة محتاجة تظهر مضغوطه في صفحة واحدة
+
+  عيزين نظبط التحديث التلقائي ضروري بدل ما كل شوية نعمل تحديث للصفحة
+  [1:52 pm, 26/11/2026] Brother: عشان اشعارات الدف ودخول المريض يسمع للطبيب بدون ما يحتاج يقلع الجلافز كل شوية ويعمل ريفريش
+  [1:53 pm, 26/11/2026] Brother: ليه مع المتابعة ازرار الاجرائات بتختفي ؟!
+  [1:55 pm, 26/11/2026] Brother: علي الكرسي دي برضو عيزين نلغيها لانها مش منطقية ان يبقي اكتر من مريض علي الكرسي
+  [1:56 pm, 26/11/2026] Brother: بمجرد ما تفتح الزيارة بيخلي المريض علي الكرسي
+  خلينا نلغيها احسن
+  [2:10 pm, 26/11/2026] Brother: المفروض لما نضغط علي الفواتير يدخلني علي فواتير الزيارة
+  سواء كشفية او خدمات
+  حتي لو صدرنا الفاتورة في اي وقت لاحق
+  [2:10 pm, 26/11/2026] Brother: لما ندخل هنا علي الفواتير يظهرلنا زرين لكل فاتورة مصدرة
+  طباعة تيكيت
+  طباعة فاتورة
+  [2:17 pm, 26/11/2026] Brother: كشف الحساب محتاج ينضاف كزر  جنب كلمة الزيارات بدون اخذ مساحة اضافية من تلك الصفحة
+  [2:20 pm, 26/11/2026] Brother: فيه مشكل محاسبية في عرض كشف الحساب الظاهر في الصورة
+  لو راجعت بيانات المريضة [اسم المريضة]
+  هتلاقينا عملنا مرتجع للفاتورة رقم  [رقم الفاتورة]
+  ولا زال الفاتورة مسجلة في كشف حسابها بعد عملية الالغاء!
+  ```
+
+- **Lane:** 3, approved on 2026-11-26. Sick-leave issuance remains pending the country and counsel decision in VD4/VD8.
+- **What was done:** Visit history has an on-demand statement button, the reported development invoice was verified as fully credited and refunded, open follow-up visits stay in Waiting, and the invoice list shows later issues with scoped print actions. Arrival and payment messages refresh the visible app, and visit reports and compact prescription printing were repaired.
+- **Gate:** 3,909 client tests passed across the shards and retries with one existing skip. The isolated server gate passed 47. Client typecheck, lint and build passed at 243.0 KB / 267 KB. Arabic and English A5 render checks passed. See [verification details](../../specs/074-clinic-workflow-follow-up/quickstart.md).
+- **Merge commit:** `b63bca9c`.
+
+### [x] 2026-11-25 — Waiting room filters, recall and receipt printing
+
+- **Asked by the owner (verbatim):**
+
+  ```text
+  قائمة الانتظار محتاجة تكون ٣ تصنيفات
+   (في الانتظار- الزيارات المغلقة - الكل )
+  ولما نفتح السيستم  يفتح علي في الانتظار
+  زر الاستدعاء محتاج يرجع
+  من فتح الزيارة  دي مش محتاجينها  تاريخ الحضور برضو
+  لانها مكرره
+  موجوده بند تاريخ ووقت الزيارة واسم الطبيب
+
+  [4:30 pm, 25/11/2026] Man Atef: الزرار بيختفى اول ما الدكتور يفتح الزياره
+  ممكن نعمل فكره ان العميل نعمله استدعاء فى اى وقت بس نضيف بردو فكره ان  مثلا المرض دخلك و طلع عشان بنج فا انت دخلت واحد تانى على ما البنج ياخد مفعول
+  [4:31 pm, 25/11/2026] Brother: هو دا ال المفروض يتم فعلا
+   زر الاستدعاء يفضل مكانه
+  [4:34 pm, 25/11/2026] Brother: زر طباعة الايصالات لازم موجود دايما عشان نطبع منه بسهولة الفواتير  المدفوع  بسرعة بدل ما ندخل كل شوية ندور في الفواتير
+  [4:35 pm, 25/11/2026] Man Atef: زر طباعة الايصالات لازم موجود دايما عشان نطبع منه بسهولة الفواتير  المدفوع  بسرعة بدل ما ندخل كل شوية ندور في الفواتير
+  فين ؟المفروض يظهر فين
+  [4:42 pm, 25/11/2026] Brother: مع ازرار الاجرائات
+  (استدعاء- فتح الزيارة - إغلاق الزيارة- طباعة الايصالات - الفواتير- طباعة الوصفة) ولو فيه اي ازرار  اخري مفيدة
+
+  ونخلي ظهور الازرار دي بصلاحيات
+  ```
+
+- **Lane:** 3 H1, approved on 2026-11-25.
+- **What was done:** Three filters defaulting to Waiting, direct scoped visit actions and paid-invoice receipt printing, repeated calls during an open visit, and clinic-day selection in the dashboard and drawer.
+- **Gate:** 3,904 client tests passed across the shards and the corrected fixture rerun, with one existing skip. The final focused client run passed 98 tests. Server waiting-room and locale coverage passed 39 tests after isolated retries, and the Today board passed 8 tests. Both workspaces passed typecheck and lint. The client build budget was 242.6 KB / 267 KB. See [verification details](../../specs/073-waiting-room-actions/quickstart.md).
+- **Merge commit:** `40582dd6`.
+
+### [x] 2026-11-24 — Client data cache with a fetching-method helper (069)
+
+- **Asked by the owner (verbatim):** "prepare the system for full cacheing to rediuce the time , make helper to select from it what it the best method to featch the data for view if cach frist or network frist or any other cacheing methods can use"
+- **Lane:** 2 (client workspace only; no server, migration, permission, money, session or security-control change; memory only, nothing in page storage).
+- **What was done:** `client/src/api/cache/` (five methods, presets, `choosePolicy`, memory store keyed by clinic / person / branch / language, listed catalogue and set-up reads kept by the API client, writes make stale what they touched in every tab), `hooks/useCachedQuery.ts`, the patients list on the `list` preset. Spec, plan, tasks and gate numbers in `specs/069-client-data-cache/`.
+- **Gate:** client typecheck, lint, 4 shards (3,891 passed, 1 skipped), build:check 240.4 KB / 267 KB. Not checked in a browser.
+- **Merge commit:** `4246efa4` (feature commit `d04f6117`).
+
 ### [x] 2026-11-24 — Development/staging database snapshot seeder (068)
 
 - **Asked by the owner (verbatim):**

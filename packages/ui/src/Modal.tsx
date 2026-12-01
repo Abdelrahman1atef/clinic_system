@@ -8,6 +8,8 @@ import { pushLayer } from './topLayer';
 export interface ModalProps {
   open: boolean;
   onClose: () => void;
+  /** Disable the generic discard prompt when dialog edits are persisted immediately. */
+  confirmClose?: boolean;
   title: string;
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
@@ -40,7 +42,7 @@ const isSearchField = (target: EventTarget | null) =>
  * The dialog's own buttons (*Cancel*, *Save*) close it as before.
  */
 export const Modal = ({
-  open, onClose, title, footer, size = 'md', variant = 'dialog', side = 'end', initialFocusRef, className = '', children,
+  open, onClose, title, footer, size = 'md', variant = 'dialog', side = 'end', initialFocusRef, className = '', confirmClose = true, children,
 }: ModalProps) => {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
@@ -64,7 +66,7 @@ export const Modal = ({
 
   /** Escape and the close button: straight away when nothing was changed, else after the warning. */
   const requestClose = () => {
-    if (edited) setConfirming(true);
+    if (edited && confirmClose) setConfirming(true);
     else onClose();
   };
 
@@ -136,6 +138,7 @@ export const Modal = ({
           ? cn('inset-y-0 m-0 h-full max-h-none w-full shadow-xl motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]', sheetSides[side])
           : 'inset-0 m-auto w-[calc(100%-40px)] rounded-lg border shadow-lg motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]',
         sizes[size],
+        !sheet && 'h-[min(80vh,56rem)] max-h-[calc(100dvh-2rem)]',
         className
       )}
     >
@@ -158,7 +161,7 @@ export const Modal = ({
           </Button>
         </div>
       )}
-      <div className={cn('p-ds-6', sheet && 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
+      <div className={cn('p-ds-6', 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
       {footer && <div className="flex justify-end gap-ds-2 border-t border-border px-ds-6 py-ds-4">{footer}</div>}
     </dialog>
   );

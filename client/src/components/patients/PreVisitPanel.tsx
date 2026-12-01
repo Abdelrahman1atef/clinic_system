@@ -200,11 +200,13 @@ function PreVisitBody({ open, onClose, patientId, card: given, date }: PreVisitP
               )
             )}
             <VisitFileBox
+              providerView={isProvider}
               visit={
                 card
                   ? {
                       type: card.appointment.type,
                       category: card.visit_category ?? null,
+                      checkedIn: Boolean(card.appointment.check_in_time),
                       followUpsSince: card.follow_ups_since_consultation ?? 0,
                       lastFollowUpDate: lastFollowUp,
                     }

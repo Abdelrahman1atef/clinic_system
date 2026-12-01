@@ -12,6 +12,7 @@ export type DiagnosisSeverity = 'mild' | 'moderate' | 'severe';
 /** 021 US7 (MVP v1.16 §9): the side of a finding without teeth. */
 export type FindingLaterality = 'left' | 'right' | 'bilateral' | 'unspecified';
 export type ProcedureStatus = 'completed' | 'cancelled';
+export type ProcedureExecutionProgress = 'completed' | 'partial' | 'not_started';
 
 export const ENCOUNTER_STATUSES: EncounterStatus[] = ['in_progress', 'completed', 'cancelled'];
 export const FINDING_LATERALITIES: FindingLaterality[] = ['left', 'right', 'bilateral', 'unspecified'];
@@ -93,6 +94,7 @@ export interface EarlierDiagnosis {
 }
 
 export interface Procedure {
+  execution_progress?: ProcedureExecutionProgress;
   updated_at?: string;
   id: string;
   encounter_id: string;
@@ -146,6 +148,8 @@ export interface EncounterListItem {
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null };
   appointment: { id: string; appointment_number: string } | null;
   counts: { diagnoses: number; procedures: number };
+  /** The row may offer the medical rest recommendation action (only included for Visit Documents readers). */
+  rest_available?: boolean;
   /** v1.63.15 (MVP §9 rule 32): with `summary: true` - the live diagnosis names in the reader's language and a short excerpt of the notes (null unless the reader may read this visit's notes). */
   summary?: { excerpt: string | null; diagnoses: string[] };
   /** 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — *Edited after completion*. */
@@ -359,6 +363,9 @@ export const updateDiagnosis = async (id: string, input: Partial<DiagnosisInput>
 
 export const removeDiagnosis = async (id: string): Promise<{ id: string }> => (await api.delete<{ id: string }>(`/diagnoses/${id}`)).data;
 
+export const removeProcedure = async (id: string, expected_updated_at?: string) =>
+  (await api.post<{ id: string; encounter_id: string }>(`/procedures/${id}/remove`, { expected_updated_at })).data;
+
 /** 021 US8 (MVP v1.16 §9 rule 22): a coded finding the chart suggests for a tooth the visit touched — rule key, tooth, and
  * the organisation's active catalogue entry for the code. */
 export interface FindingSuggestion {
@@ -387,5 +394,5 @@ export const dismissFindingSuggestion = async (encounterId: string, body: { rule
 export const addProcedure = async (encounterId: string, input: ProcedureInput): Promise<Procedure> =>
   (await api.post<Procedure>(`/encounters/${encounterId}/procedures`, input)).data;
 
-export const updateProcedure = async (id: string, input: Partial<ProcedureInput>): Promise<Procedure> =>
+export const updateProcedure = async (id: string, input: Partial<ProcedureInput> & { execution_progress?: ProcedureExecutionProgress }): Promise<Procedure> =>
   (await api.put<Procedure>(`/procedures/${id}`, input)).data;

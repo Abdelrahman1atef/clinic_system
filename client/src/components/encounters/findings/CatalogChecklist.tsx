@@ -7,24 +7,16 @@ import { Badge, Checkbox } from '../../ui';
 const PAGE = 100;
 const MAX_PAGES = 20;
 
-/** The organisation's active entries of one kind, every page (cached for the session: the catalogue changes rarely). */
-const cache = new Map<encountersApi.FindingKind, Promise<catalogApi.CatalogItem[]>>();
-const loadAll = (kind: encountersApi.FindingKind): Promise<catalogApi.CatalogItem[]> => {
-  const known = cache.get(kind);
-  if (known) return known;
-  const run = (async () => {
-    const out: catalogApi.CatalogItem[] = [];
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const result = await catalogApi.list({ kind, page, limit: PAGE });
-      if (!result || !Array.isArray(result.items)) break;
-      out.push(...result.items);
-      if (result.items.length < PAGE || out.length >= result.total) break;
-    }
-    return out;
-  })();
-  cache.set(kind, run);
-  run.catch(() => cache.delete(kind));
-  return run;
+/** Each page uses the API cache, which is scoped to the session and invalidated by catalogue writes. */
+const loadAll = async (kind: encountersApi.FindingKind): Promise<catalogApi.CatalogItem[]> => {
+  const out: catalogApi.CatalogItem[] = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const result = await catalogApi.list({ kind, page, limit: PAGE });
+    if (!result || !Array.isArray(result.items)) break;
+    out.push(...result.items);
+    if (result.items.length < PAGE || out.length >= result.total) break;
+  }
+  return out;
 };
 
 export interface CatalogChecklistProps {

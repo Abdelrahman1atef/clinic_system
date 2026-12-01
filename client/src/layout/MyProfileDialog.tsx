@@ -11,6 +11,7 @@ import { ImageAvatar } from '../components/ImageAvatar';
 import { SecondName } from '../components/SecondName';
 import { IMAGE_TYPES, checkPhotoFile } from '../components/photo';
 import { personNames } from '../utils/names';
+import { DocumentAssets } from '../components/visit-documents/DocumentAssets';
 
 /**
  * 021 US17 (contracts/ui.md §11): *My profile* from the user menu — who is signed in, as the session knows them.
@@ -92,6 +93,7 @@ export default function MyProfileDialog({ open, onClose }: { open: boolean; onCl
         {user.employee_number && <DetailRow label={t('topbar.profile_employee_number')} value={<span dir="ltr">{user.employee_number}</span>} />}
         {user.organization && <DetailRow label={t('topbar.profile_organization')} value={user.organization.name} />}
       </dl>
+      {open && user.is_provider && !user.support_session && <div className="mt-ds-5"><DocumentAssets /></div>}
     </Modal>
   );
 }

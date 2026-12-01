@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Settings } from 'lucide-react';
@@ -5,9 +6,13 @@ import { Button, Modal, cn } from '../components/ui';
 import { isUnder, visibleSections } from './navigation';
 import { usePermissions } from '../hooks/usePermissions';
 import { useBillAlerts } from '../components/billing/BillAlerts';
+import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
+import { conversations, STAFF_CHAT_READ_EVENT } from '../api/staffChat';
+import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 /** The navigation itself: grouped links with the inset-bar active state (reference: .sidebar*); `rail` = icons only. */
-function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
+function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigate?: () => void; unreadChat: number }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny, roles } = usePermissions();
   const navigate = useNavigate();
@@ -21,7 +26,7 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
       {sections.map((section) => section.labelKey === 'nav.administration' && roles.includes('owner') ? (
         <Button key={section.labelKey} variant="ghost" className="w-full justify-start" aria-label={t('dashboard.clinic_settings')} onClick={() => {
           onNavigate?.();
-          navigate('/dashboard#setup');
+          navigate('/clinic-settings');
         }}>
           <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
           {!rail && t('dashboard.clinic_settings')}
@@ -42,7 +47,8 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
             const Icon = item.icon;
             const label = t(item.labelKey);
             const alsoActive = item.activeFor?.some((base) => isUnder(pathname, base)) ?? false;
-            const badge = eligible && item.to === '/billing/invoices' && count > 0 ? count : 0;
+            const chat = item.to === '/staff-chat';
+            const badge = chat ? unreadChat : eligible && item.to === '/billing/invoices' ? count : 0;
             return (
               <NavLink
                 key={item.to}
@@ -68,8 +74,8 @@ function SidebarNav({ rail, onNavigate }: { rail: boolean; onNavigate?: () => vo
                 )}
                 {badge > 0 && (
                   <span
-                    data-testid="bills-badge"
-                    aria-label={t('bill_alerts.badge', { count: badge })}
+                    data-testid={chat ? 'staff-chat-badge' : 'bills-badge'}
+                    aria-label={t(chat ? 'staffChat.unread' : 'bill_alerts.badge', { count: badge })}
                     className={cn('min-w-[20px] rounded-pill bg-danger px-[6px] text-center text-[11px] font-bold text-on-primary', rail ? 'absolute end-1 top-1' : 'ms-auto')}
                   >
                     {badge > 99 ? '99+' : badge}
@@ -100,11 +106,43 @@ export interface SidebarProps {
  */
 export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: SidebarProps) {
   const { t } = useTranslation();
+  const { can } = usePermissions();
+  const { user } = useAuth();
+  const membershipId = can('staff_chat', 'read') ? user?.id : undefined;
+  const [chatUnread, setChatUnread] = useState<{ membershipId: string; count: number }>();
+  const unreadChat = chatUnread?.membershipId === membershipId ? chatUnread?.count ?? 0 : 0;
+
+  useEffect(() => {
+    if (!membershipId) return;
+    let pending: AbortController | undefined;
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden') return;
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      try {
+        const items = await conversations(request.signal);
+        if (!request.signal.aborted) setChatUnread({ membershipId, count: items.reduce((total, item) => total + item.unread, 0) });
+      } catch (error) {
+        if (!request.signal.aborted && isApiError(error) && error.status === 403) setChatUnread({ membershipId, count: 0 });
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener(STAFF_CHAT_READ_EVENT, refresh);
+    return () => {
+      pending?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener(STAFF_CHAT_READ_EVENT, refresh);
+    };
+  }, [membershipId]);
 
   if (!wide) {
     return (
       <Modal open={drawerOpen} onClose={onDrawerClose} variant="sheet" side="start" size="sm" title={t('topbar.menu')}>
-        <SidebarNav rail={false} onNavigate={onDrawerClose} />
+        <SidebarNav rail={false} onNavigate={onDrawerClose} unreadChat={unreadChat} />
       </Modal>
     );
   }
@@ -119,7 +157,7 @@ export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: 
       aria-label={t('topbar.menu')}
       data-collapsed={collapsed ? 'true' : 'false'}
     >
-      <SidebarNav rail={collapsed} />
+      <SidebarNav rail={collapsed} unreadChat={unreadChat} />
     </aside>
   );
 }

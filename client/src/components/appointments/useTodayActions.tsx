@@ -8,6 +8,7 @@ import * as appointmentsApi from '../../api/appointments';
 import * as encountersApi from '../../api/encounters';
 import * as patientsApi from '../../api/patients';
 import * as invoicesApi from '../../api/invoices';
+import type { PaymentRow } from '../../api/payments';
 import { intakeApi, type Intake } from '../../api/intake';
 import { prescriptionsApi } from '../../api/prescriptions';
 import { isApiError, isSetupRefusal } from '../../api/client';
@@ -15,6 +16,7 @@ import { useAuth } from '../../context/AuthContext';
 import { holdBoard } from './boardHold';
 import { usePermissions } from '../../hooks/usePermissions';
 import { localToday } from '../../utils/date';
+import { formatMoney } from '../../utils/money';
 import { Button, Modal, Textarea, useToast, type BadgeVariant } from '../ui';
 import { canRecordOnAppointment } from '../intake/intake';
 import { startVisitFromAppointment } from '../encounters/startVisit';
@@ -30,6 +32,7 @@ import { EarlyActionConfirm } from './EarlyActionConfirm';
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
 // 041: the payment and intake dialogs open on demand — their own chunks keep the first download within its budget.
 const PaymentDialog = lazy(() => import('../billing/PaymentDialog'));
+const VisitInvoicesDialog = lazy(() => import('../billing/VisitInvoicesDialog'));
 const IntakeDialog = lazy(() => import('../intake/IntakeDialog'));
 // 053 phase 1b (RX17): *Send prescription* from the board — its own chunk too.
 const PrescriptionSendDialog = lazy(() => import('../prescriptions/SendDialog'));
@@ -45,8 +48,6 @@ export interface TodayAction {
   variant: 'primary' | 'secondary' | 'ghost';
   /** 041: the table shows it as an icon button; the rest go under *More*. */
   primary: boolean;
-  /** 041: only the table offers it (the card shows the same thing as a chip). */
-  tableOnly?: boolean;
 }
 
 export interface TodayChip {
@@ -59,6 +60,7 @@ export interface TodayChip {
 export interface TodayActionsOptions {
   /** The board's day (YYYY-MM-DD): check-in and the desk's intake are for today's appointments only. */
   boardDate: string;
+  clinicToday?: string;
   /** After an action changed the appointment: the board reloads at once. */
   onChanged: () => void;
   /**
@@ -67,6 +69,7 @@ export interface TodayActionsOptions {
    * starts a visit, takes money or books.
    */
   readOnly?: boolean;
+  waitingRoom?: boolean;
 }
 
 /** 037 (MVP v1.33 §8 rule 21): the check-in invoice's chip — *Paid*, *Part paid*, *To pay* (issued, nothing paid) or *Draft*. */
@@ -83,7 +86,7 @@ const checkInChipOf = (status: string, t: (key: string) => string): TodayChip | 
  * two never offer different actions. Built from 021's card (FR-018) with 022, 037 and 039's billing actions; the API enforces
  * every rule again (§20). Returns the ordered actions, the payment chips and the dialogs the actions open.
  */
-export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, onChanged, readOnly = false }: TodayActionsOptions) {
+export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, clinicToday, onChanged, readOnly = false, waitingRoom = false }: TodayActionsOptions) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
@@ -93,6 +96,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const running = useRef(false); // a double click sends one request
   // The invoice the payment dialog is open on: the visit's, or (037) the appointment's check-in invoice.
   const [payingId, setPayingId] = useState<string | null>(null);
+  const [newTicketNumber, setNewTicketNumber] = useState<number | null>(null);
   // Bug D8: while the payment dialog is open the board does not reload (see boardHold.ts); closing it reloads.
   useEffect(() => (payingId ? holdBoard() : undefined), [payingId]);
   const [intake, setIntake] = useState<{ open: boolean; initial: Intake | null }>({ open: false, initial: null });
@@ -107,11 +111,13 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   const [reopenReason, setReopenReason] = useState('');
   // 053 phase 1b (RX17): the issued prescription *Send prescription* is open on.
   const [sendingRx, setSendingRx] = useState<{ id: string; number: string | null } | null>(null);
+  const [receipts, setReceipts] = useState<{ payments: PaymentRow[]; noCharge?: invoicesApi.Invoice } | null>(null);
+  const [invoiceListOpen, setInvoiceListOpen] = useState(false);
 
   const { appointment, encounter } = card;
   const name = cardPatientName(card, i18n.language);
   const own = card.provider.id === user?.id;
-  const today = localToday();
+  const today = clinicToday ?? localToday();
   const isToday = boardDate === today;
   const status = appointment.status;
 
@@ -143,10 +149,11 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     isProvider && encounter?.status === 'in_progress' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
   // 059 (§9 rule 25): the visit's own doctor — or full Encounters Update — reopens a completed visit, at any time.
   const showReopenVisit = writable && encounter?.status === 'completed' && can('encounters', 'update') && (own || canFully('encounters', 'update'));
-  // 041 (MVP v1.40 §8 rule 26): *Call patient* — a waiting patient, by whoever may update the appointment (a doctor: their own).
-  const showCall = mayUpdate && isToday && status === 'checked_in';
+  // 073 (MVP §8 rule 26): recall stays available after the visit starts, under Appointments Update.
+  const showCall = mayUpdate && isToday && (status === 'checked_in' || status === 'in_progress');
   // 022 US2: a completed visit's invoice — the chip and *Open invoice*, or *Create invoice* when it has none (`null`; absent = unknown).
   const canReadInvoices = can('invoices', 'read');
+  const mayReadRowInvoice = canReadInvoices && (own || canFully('invoices', 'read'));
   // 052 (MVP v1.50 §8 rules 21, 27; §12 rule 38): an open visit whose doctor sent the bill — *Bill sent* with its state, *Open invoice*
   // and *Take payment* (a draft is reviewed and issued in the payment dialog). The appointment stays In progress until *Close visit*;
   // the consultation paid at check-in (`source: check_in`) keeps its own chip.
@@ -168,7 +175,9 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
   // 037 (MVP v1.33 §8 rule 21, §12 rule 28; owner decision D4): the consultation paid at reception.
   const checkInInvoice = card.checkin_invoice ?? null;
   const mayCollect = writable && isToday && can('invoices', 'create') && can('payments', 'create');
-  const showCheckInPay = showCheckIn && mayCollect && !checkInInvoice && Number(card.consultation_fee ?? 0) > 0;
+  const fee = card.consultation_fee;
+  const freeFollowUp = card.visit_category === 'follow_up' && fee != null && Number(fee) === 0;
+  const showCheckInPay = showCheckIn && mayCollect && !checkInInvoice && (Number(fee ?? 0) > 0 || freeFollowUp);
   const sameAsVisitInvoice = !!checkInInvoice && showOpenInvoice && card.invoice?.id === checkInInvoice.id;
   const checkInChip = canReadInvoices && checkInInvoice && !sameAsVisitInvoice ? checkInChipOf(checkInInvoice.status, t) : null;
   // 039 (MVP v1.35 §8 rule 22): a patient paying at the desk — *Take payment* and *Let in without payment*.
@@ -185,8 +194,10 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
     (checkInInvoice.status === 'draft'
       ? can('invoices', 'create')
       : ['issued', 'partially_paid', 'overdue'].includes(checkInInvoice.status) && Number(checkInInvoice.patient_balance ?? 0) > 0);
-  // 041: the paid consultation fee's receipt (the check-in invoice, where it is printed) — the table's counterpart of the chip.
-  const showReceipt = canReadInvoices && checkInInvoice?.status === 'paid' && !sameAsVisitInvoice;
+  const openInvoiceId = !waitingRoom && showOpenInvoice ? card.invoice?.id : undefined;
+  const checkInDraftNothingDue = checkInInvoice?.status === 'draft' && Number(checkInInvoice.patient_balance) === 0;
+  const showVisitInvoices = waitingRoom && mayReadRowInvoice && !!(encounter || checkInInvoice);
+  const showReceipt = waitingRoom && mayReadRowInvoice && can('payments', 'read') && !!(encounter || checkInInvoice?.status === 'paid');
   // 053 phase 1b (MVP v1.51 §28 RX16–RX17, SC-006): the visit's issued prescriptions — *Prescription ready* with *Print* (each, in
   // order) and *Send* (the latest; Messages Send too). The server already narrowed the list to what the reader may print.
   const readyRx = card.prescriptions_ready ?? [];
@@ -234,8 +245,9 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
 
   const checkInAndPay = (confirmSecondArrival = false) =>
     act('check_in_pay', async () => {
+      let checkedIn: appointmentsApi.Appointment;
       try {
-        await (confirmSecondArrival ? appointmentsApi.checkIn(appointment.id, { confirmSecondArrival }) : appointmentsApi.checkIn(appointment.id));
+        checkedIn = await (confirmSecondArrival ? appointmentsApi.checkIn(appointment.id, { confirmSecondArrival }) : appointmentsApi.checkIn(appointment.id));
       } catch (err) {
         if (second.intercept(err, () => void checkInAndPay(true), name)) return;
         throw err;
@@ -245,6 +257,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       // the dialog that is about to open.
       try {
         const { invoice } = await appointmentsApi.checkInInvoice(appointment.id);
+        setNewTicketNumber(checkedIn?.ticket_number ?? null);
         setPayingId(invoice.id);
       } catch (err) {
         onChanged();
@@ -335,31 +348,76 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
       });
     });
 
-  const entry = (key: string, label: string, icon: LucideIcon, run: () => void, variant: TodayAction['variant'], primary: boolean, tableOnly = false): TodayAction => ({
-    key, label, icon, run, busy: busy === key, variant, primary, ...(tableOnly ? { tableOnly } : {}),
+  const printReceipt = async (paymentId: string) => {
+    const [{ printPdf }, { buildPaymentTicketBlob }, { recordReportEvent }] = await Promise.all([
+      import('../billing/reportHeaders'), import('../billing/ticketPdf'), import('../../api/report-events'),
+    ]);
+    await recordReportEvent({ kind: 'ticket', patient_id: card.patient.id, subject_id: paymentId, format: 'pdf' }).catch(() => undefined);
+    await printPdf(() => buildPaymentTicketBlob({
+      paymentId, copy: true, organization: user?.organization, rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
+    }));
+  };
+
+  const ticketVisit = { ticketNumber: appointment.ticket_number, room: card.room?.name };
+
+  const printNoChargeTicket = async (invoice: invoicesApi.Invoice) => {
+    const [{ printPdf }, { buildNoChargeTicketBlob }, { recordReportEvent }] = await Promise.all([
+      import('../billing/reportHeaders'), import('../billing/ticketPdf'), import('../../api/report-events'),
+    ]);
+    await printPdf(() => buildNoChargeTicketBlob({
+      invoice, visit: ticketVisit, organization: user?.organization,
+      rtl: i18n.language.startsWith('ar'), language: i18n.language, t,
+    }));
+    await recordReportEvent({ kind: 'invoice', patient_id: invoice.patient.id, subject_id: invoice.id, format: 'pdf' }).catch(() => undefined);
+  };
+
+  const openReceipts = () => act('receipt', async () => {
+    const { paidReceiptPayments } = await import('./receiptPayments');
+    const payments = await paidReceiptPayments(
+      encounter?.id, checkInInvoice?.status === 'paid' ? checkInInvoice.id : undefined,
+      canFully('payments', 'read') ? undefined : user?.id,
+    );
+    let noCharge: invoicesApi.Invoice | undefined;
+    if (checkInInvoice?.status === 'paid' && !payments.some((payment) => payment.invoice_id === checkInInvoice.id)) {
+      try {
+        const { isNoChargeFollowUpInvoice } = await import('../billing/ticketPdf');
+        const invoice = await invoicesApi.get(checkInInvoice.id);
+        if (isNoChargeFollowUpInvoice(invoice)) noCharge = invoice;
+      } catch (err) {
+        if (!payments.length) throw err;
+      }
+    }
+    if (!payments.length && noCharge) await printNoChargeTicket(noCharge);
+    else if (payments.length === 1 && !noCharge) await printReceipt(payments[0].id);
+    else setReceipts({ payments, noCharge });
+  });
+
+  const entry = (key: string, label: string, icon: LucideIcon, run: () => void, variant: TodayAction['variant'], primary: boolean): TodayAction => ({
+    key, label, icon, run, busy: busy === key, variant, primary,
   });
 
   // The card's order (021's, with 022, 037, 039 and 041's actions where they belong).
   const actions: TodayAction[] = [
+    ...(showCall ? [entry('call', t('waiting.actions.call'), Megaphone, () => void callPatient(), 'secondary', true)] : []),
     ...(openVisitMode ? [entry('open_visit', t('appointments.actions.open_visit'), Stethoscope, () => void openVisit(), 'primary', true)] : []),
     ...(showCloseVisit ? [entry('close_visit', t('today.actions.close_visit'), CheckCircle2, () => setConfirmClose(true), 'secondary', true)] : []),
     ...(showReopenVisit ? [entry('reopen_visit', t('encounter.actions.reopen'), RotateCcw, () => setConfirmReopen(true), 'secondary', false)] : []),
-    ...(showCall ? [entry('call', t('waiting.actions.call'), Megaphone, () => void callPatient(), 'secondary', true)] : []),
-    ...(showCheckInPay ? [entry('check_in_pay', t('today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
+    ...(showReceipt ? [entry('receipt', t('waiting.actions.receipt'), Printer, () => void openReceipts(), 'secondary', true)] : []),
+    ...(showCheckInPay ? [entry('check_in_pay', t(freeFollowUp ? 'today.actions.check_in_and_invoice' : 'today.actions.check_in_and_pay'), Banknote, () => void checkInAndPay(), 'primary', true)] : []),
     ...(showCheckIn ? [entry('check_in', t('appointments.actions.check_in'), LogIn, () => void checkIn(), showCheckInPay ? 'secondary' : 'primary', true)] : []),
     ...(showSetFee ? [entry('set_fee', t('setup.set_fee'), Banknote, () => navigate(`/admin/billing?provider=${card.provider.id}`), 'secondary', true)] : []),
-    ...(showCheckInTakePay && checkInInvoice ? [entry('checkin_take_pay', t('payment.take'), Banknote, () => setPayingId(checkInInvoice.id), 'primary', true)] : []),
+    ...(showCheckInTakePay && checkInInvoice ? [entry('checkin_take_pay', t(checkInDraftNothingDue ? 'payment.issue_invoice' : 'payment.take'), Banknote, () => setPayingId(checkInInvoice.id), 'primary', true)] : []),
     ...(showDeskPay ? [entry('desk_pay', t('payment.take'), Banknote, () => void takeDeskPayment(), 'primary', true)] : []),
     ...(showLetIn ? [entry('let_in', t('appointments.admit_unpaid.action'), DoorOpen, () => setAdmitting(true), 'secondary', false)] : []),
     ...(showIntake ? [entry('intake', card.has_intake ? t('intake.edit') : t('intake.record'), Activity, () => void recordIntake(), 'secondary', false)] : []),
     ...(showNoShow ? [entry('no_show', t('appointments.actions.no_show'), UserX, () => void noShow(), 'secondary', false)] : []),
-    ...(showOpenInvoice && card.invoice ? [entry('open_invoice', t('today.actions.open_invoice'), Receipt, () => navigate(invoicePath(card.invoice!.id)), 'primary', true)] : []),
+    ...(openInvoiceId ? [entry('open_invoice', t('today.actions.open_invoice'), Receipt, () => navigate(invoicePath(openInvoiceId)), 'primary', true)] : []),
+    ...(showVisitInvoices ? [entry('open_invoice', t('waiting.actions.invoices'), Receipt, () => setInvoiceListOpen(true), 'primary', true)] : []),
     ...(showPay ? [entry('pay', payDraft ? t('payment.take') : t('payment.record'), Banknote, () => setPayingId(card.invoice!.id), 'primary', true)] : []),
     ...(showCreateInvoice ? [entry('create_invoice', t('today.actions.create_invoice'), Receipt, () => void createInvoice(), 'primary', false)] : []),
     ...(showFollowUp ? [entry('follow_up', t('today.actions.book_follow_up'), CalendarPlus, () => void bookFollowUp(), 'secondary', false)] : []),
     ...(showRxPrint ? [entry('rx_print', t('today.actions.print_prescription'), Printer, () => void printPrescriptions(), 'secondary', true)] : []),
     ...(showRxSend && latestRx ? [entry('rx_send', t('today.actions.send_prescription'), Send, () => setSendingRx(latestRx), 'secondary', true)] : []),
-    ...(showReceipt && checkInInvoice ? [entry('receipt', t('waiting.actions.receipt'), Receipt, () => navigate(invoicePath(checkInInvoice.id)), 'ghost', true, true)] : []),
     ...(can('patients', 'read') ? [entry('patient', t('today.actions.open_patient'), User, () => navigate(`/patients/${card.patient.id}`), 'ghost', true)] : []),
   ];
 
@@ -371,8 +429,53 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
         }
       : null;
 
+  const noChargeReceipt = receipts?.noCharge;
   const dialogs: ReactNode = (
     <>
+      {invoiceListOpen && (
+        <Suspense fallback={null}>
+          <VisitInvoicesDialog
+            encounterId={encounter?.id}
+            checkInInvoiceId={checkInInvoice?.id}
+            patientId={card.patient.id}
+            ticketVisit={ticketVisit}
+            onClose={() => setInvoiceListOpen(false)}
+          />
+        </Suspense>
+      )}
+      {receipts && (
+        <Modal open onClose={() => setReceipts(null)} title={t('waiting.actions.receipt')} size="sm">
+          {receipts.payments.length || noChargeReceipt ? (
+            <div className="flex flex-col items-start gap-ds-2">
+              {noChargeReceipt && (
+                <Button
+                  variant="secondary"
+                  disabled={busy !== null}
+                  isLoading={busy === 'no_charge_ticket'}
+                  onClick={() => void act('no_charge_ticket', () => printNoChargeTicket(noChargeReceipt))}
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span dir="ltr">{noChargeReceipt.invoice_number}</span>
+                  {formatMoney(noChargeReceipt.total, noChargeReceipt.currency, i18n.language)}
+                </Button>
+              )}
+              {receipts.payments.map((payment) => (
+                <Button
+                  key={payment.id}
+                  variant="secondary"
+                  disabled={busy !== null}
+                  isLoading={busy === payment.id}
+                  onClick={() => void act(payment.id, () => printReceipt(payment.id))}
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  <span dir="ltr">{payment.payment_number}</span>
+                  {formatMoney(payment.amount, user?.organization?.currency ?? 'SAR', i18n.language)}
+                </Button>
+              ))}
+            </div>
+          ) : <p>{t('waiting.no_receipts')}</p>}
+        </Modal>
+      )}
       {second.dialog}
       <EarlyActionConfirm
         open={confirmNoShow}
@@ -450,8 +553,10 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, on
           <PaymentDialog
             open
             invoiceId={payingId}
+            ticketVisit={{ ...ticketVisit, ticketNumber: newTicketNumber ?? ticketVisit.ticketNumber }}
             onClose={() => {
               setPayingId(null);
+              setNewTicketNumber(null);
               onChanged();
             }}
           />

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { ClipboardCheck } from 'lucide-react';
 import * as treatmentPlansApi from '../../api/treatment-plans';
 import type { PlanSummary, PlannedProcedureView } from '../../api/treatment-plans';
-import { Badge, Button, Card, EmptyState } from '../ui';
+import { RecordListItem, Badge, Button, Card, EmptyState } from '../ui';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
 import { toothWithSurfacesOf } from '../dental/teeth';
 import { PLAN_STATUS_VARIANT } from './status';
@@ -53,9 +53,9 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
         ) : (
           <ul className="space-y-ds-3">
             {active.map((plan) => (
-              <li key={plan.id}>
+              <RecordListItem key={plan.id}>
                 <div className="flex items-center justify-between gap-ds-2">
-                  <Link to={`/treatment-plans/${plan.id}`} className="text-md text-primary hover:underline">
+                  <Link data-row-details to={`/treatment-plans/${plan.id}`} className="text-md text-primary hover:underline">
                     {plan.plan_number} &middot; {plan.title}
                   </Link>
                   <div className="flex items-center gap-ds-2">
@@ -83,7 +83,7 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
                     ))}
                   </ul>
                 )}
-              </li>
+              </RecordListItem>
             ))}
           </ul>
         )}

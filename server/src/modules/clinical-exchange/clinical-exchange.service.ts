@@ -15,6 +15,8 @@ import { toCsv } from './csv';
 import { TEETH, toothInBothNotations } from '../../shared/teeth';
 import * as dentalService from '../dental/dental.service';
 import * as dentalRepo from '../dental/dental.repository';
+import { REST_KIND } from '../visit-document/visit-document.constants';
+import { getOne as getVisitDocument } from '../visit-document/visit-document.service';
 
 export interface ReportEventInput {
   kind: ReportKind;
@@ -87,6 +89,14 @@ export const recordReportEvent = async (user: AuthUser, input: ReportEventInput)
   const patientId = input.patient_id as string;
   const patient = await repo.findPatient(patientId, user.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
+
+  if (input.kind === REST_KIND) {
+    if (!input.subject_id) throw notFound('visit_document.not_found');
+    const read = permissions.find((p) => p.resource === 'visit_documents' && p.action === 'read');
+    const scope = (read ?? grant).scope === 'all' ? 'all' : 'own';
+    const document = await getVisitDocument(input.subject_id, user, scope, !!read);
+    if (document.kind !== REST_KIND || document.patient.id !== patientId) throw notFound('visit_document.not_found');
+  }
 
   const entityId = input.subject_id ?? patientId;
   await auditService.record({

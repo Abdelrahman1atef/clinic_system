@@ -117,6 +117,13 @@ export const sanitize = (record: Record<string, unknown> | null) => {
   if (!record) return null;
   const copy: Record<string, unknown> = { ...record };
   for (const field of EXCLUDED_FIELDS) delete copy[field];
+  delete copy.provider_assets;
+  delete copy.provider_assets_snapshot;
+  if (copy.prescriber_snapshot && typeof copy.prescriber_snapshot === 'object') {
+    const prescriber = { ...copy.prescriber_snapshot } as Record<string, unknown>;
+    delete prescriber.assets;
+    copy.prescriber_snapshot = prescriber;
+  }
   // Snapshots of users/roles carry join rows; the API payload flattens them — mirror that so diffs line up.
   if (Array.isArray(copy.user_roles)) {
     copy.roles = (copy.user_roles as { role: unknown }[]).map((ur) => ur.role);
@@ -134,6 +141,8 @@ export const sanitize = (record: Record<string, unknown> | null) => {
 };
 
 export const describe = (action: AuditAction, entityType: string, entityId: string) => `${action} ${entityType} ${entityId}`;
+
+export const recordWithin = auditRepository.createWithin;
 
 /**
  * Non-blocking persistence: enqueue for the worker; if Redis refuses, write directly so nothing is

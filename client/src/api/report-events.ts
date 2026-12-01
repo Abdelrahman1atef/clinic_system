@@ -10,7 +10,7 @@ export type ReportKind =
   // 053 (MVP v1.51 §16, §28 RX15): a prescription's print (Prescriptions Print).
   | 'prescription'
   // v1.63.14 (MVP §29 VD9): the visit documents' prints (Visit Documents Print; the detailed report needs Encounters Read).
-  | 'medical_report' | 'review_notice' | 'detailed_report'
+  | 'medical_report' | 'review_notice' | 'detailed_report' | 'medical_rest_recommendation'
   // 062 (FR-052): the 3-D perio model download (patient-scoped, `glb`) and the cash documents (not patient-scoped, `pdf`).
   | 'perio_model' | 'cash_summary' | 'collections_slip' | 'cash_count_slip';
 export type ReportFormat = 'pdf' | 'png' | 'svg' | 'glb';

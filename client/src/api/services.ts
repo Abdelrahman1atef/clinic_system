@@ -20,6 +20,8 @@ export interface Service {
   dental_kind: DentalProcedureKind | null;
   /** 022 (MVP v1.17 §12): price-list fields — absent on older fixtures. */
   code?: string | null;
+  /** Organisation-wide source code, shown on branch copies without duplicating the unique stored code. */
+  catalogue_code?: string | null;
   name_ar?: string | null;
   description?: string | null;
   specialty?: string | null;

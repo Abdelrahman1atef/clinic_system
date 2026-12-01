@@ -1,3 +1,4 @@
+import type { Invoice } from '../../api/invoices';
 import * as paymentsApi from '../../api/payments';
 import { loadOrganizationHeader } from './reportHeaders';
 import type { Translate } from './status';
@@ -26,4 +27,27 @@ export const buildPaymentTicketBlob = async ({ paymentId, copy, organization, rt
     paymentsApi.ticket(paymentId),
   ]);
   return buildTicketReportBlob({ ticket, organization: header, qr: await qrPathOf(ticket.qr?.text), copy, rtl, language, t });
+};
+
+export interface NoChargeTicketVisit {
+  ticketNumber?: number | null;
+  room?: string | null;
+}
+
+// Check the recorded consultation price as well as the total, since a discount can settle a priced invoice at zero.
+export const isNoChargeFollowUpInvoice = (invoice: Invoice): boolean =>
+  invoice.status === 'paid' && !!invoice.appointment_id && !!invoice.invoice_number && Number(invoice.total) === 0 &&
+  invoice.items?.length === 1 && invoice.items.some((item) =>
+    item.line_kind === 'consultation' && item.service_id === null &&
+    item.description === 'Follow-up consultation' && Number(item.unit_price) === 0,
+  );
+
+export const buildNoChargeTicketBlob = async ({
+  invoice, visit, organization, rtl, language, t,
+}: Omit<PaymentTicketPdfInput, 'paymentId' | 'copy'> & { invoice: Invoice; visit: NoChargeTicketVisit }): Promise<Blob> => {
+  const [{ buildNoChargeTicketReportBlob }, header] = await Promise.all([
+    import('../../reports/TicketReport'),
+    loadOrganizationHeader(organization, t('reports.tax_number')),
+  ]);
+  return buildNoChargeTicketReportBlob({ invoice, visit, organization: header, rtl, language, t });
 };

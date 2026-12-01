@@ -1,6 +1,21 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.67
+> **Document Version:** 1.80
+> (1.80 — 2026-11-30, owner supplied the bilingual dental service catalogue; editable SAR reference prices, branch-safe seeding, and unresolved rows held inactive, §12.)
+> (1.79 — 2026-11-29, owner approved: manage clinic options from Clinical content, §§7, 9, 12 and 20.)
+> (1.78 — 2026-11-29, owner approved: front-desk dashboard layout and branch team management, §§5, 6 and 15.)
+> (1.77 — 2026-11-28, owner approved: visits show both dentitions automatically, §10 rule 7.)
+> (1.76 — 2026-11-28, owner approved: select existing patient tags in search, switch between table and cards in the waiting-room drawer, and debounce visit note saves, §§7–9.)
+> (1.75 — 2026-11-28, owner approved: the assigned provider can identify collectors on their visit and check-in invoices, §§12 and 20, and the default Doctor role includes Patients Update, §20.)
+> (1.78 — 2026-11-30, feature 077, owner approved: country-aware owner-selected medical rest recommendation templates.)
+> (1.74 — 2026-11-28, owner approved: the visit header collapses to a compact patient bar on scroll, §7 rule 7 and §9 rule 16.)
+> (1.73.1 — 2026-11-28, owner approved: zero-fee follow-ups use the check-in invoice workflow, §§8, 12 and 20.)
+> (1.73 — 2026-11-27, feature 075, owner approved: compact clinical visit layout, grouped tooth findings, and service execution progress and collection columns, §§9–10, 12 and 20.)
+> (1.72 — 2026-11-26, feature 074, owner approved: visit history, visit invoices, clinic activity, and visit document and prescription refinements.)
+> (1.71 — 2026-11-25, feature 073, owner approved: waiting-room filters, recall and payment receipts, §8 rules 26–27 and 32.)
+> (1.70 — 2026-11-24, feature 072, owner approved: shared waiting-room views and sounds for staff chat and patient activity, §8 rule 32 and §13 rule 23.)
+> (1.69 — 2026-11-24, feature 071: record rows open their existing details across the clinic app and operator console.)
+> (1.68 — 2026-11-24, feature 070: visit workflow, billing visibility, provider document assets and chat alerts.)
 > (1.67 — 2026-11-24, feature 068, owner request and explicit "go": development/staging owner-only database snapshots;
 > §24 P24/P58 amendment below covers sealed fields, migration compatibility and managed PostgreSQL role inheritance.)
 > (1.66 — 2026-11-23, feature 067, owner request and decisions 2026-11-23: §8 rule 32 — a doctor's waiting room is a simple
@@ -685,6 +700,10 @@ request 2026-10-23).
 
 ---
 
+### Record rows (071)
+
+A data row with an existing authorized record view or detail dialog opens it when the user clicks an ordinary cell or the surrounding record summary. The native detail link or button remains available for keyboard use. Other controls in the row keep their own actions. Rows without a detail destination, such as totals, remain informational.
+
 ## 4. Domain Model Overview
 
 ### Core Entities & Relationships
@@ -785,6 +804,8 @@ erDiagram
 ---
 
 ## 5. Module 1 — Organization & Branch
+
+Branch Settings groups the selected branch’s team, rooms, working hours and holidays. The team roster identifies default and additional branch assignments.
 
 ### Entities
 
@@ -1026,6 +1047,8 @@ DELETE /api/v1/holidays/:id                         # Remove holiday
 ---
 
 ## 6. Module 2 — Users, Roles & Permissions
+
+Branch Settings uses Users Read to display the team roster and Users Write to open the existing staff details editor for assignment changes. The default branch remains one of the member’s assigned branches.
 
 ### Entities
 
@@ -1551,6 +1574,7 @@ Patient Hub
    rule 15) is an alert too, beside allergies in the hub's pinned header, its *Overview* alerts and the pinned patient
    strip of every clinical page — with its full text on demand; it is read and edited in the patient form
    (*Medical info*). A patient without notes shows no such alert.
+   *v1.74*: the compact visit header indicates when clinical alerts are present and opens the full alerts in place.
 8. *v1.16* — **Hub summary**: the header and *Overview* come from one summary read
    (`GET /patients/:id/summary`). Each part is included only when the caller may read its data (§20): clinical parts
    need the grant of their module (Encounters, Dental Chart, Perio Chart, Treatment Plans, Documents Read; the
@@ -1709,6 +1733,7 @@ POST   /api/v1/patient-imports/:id/apply           # v1.21 — create the patien
 POST   /api/v1/patient-imports/:id/discard         # v1.21 — discard a preview
 POST   /api/v1/patient-imports/:id/undo            # v1.21 — remove untouched patients (rule 18)
 GET    /api/v1/patients                            # List patients (search, filter, paginate)
+GET    /api/v1/patients/tags                       # v1.76 — distinct tags for the patient search filter (Patients Read)
 POST   /api/v1/patients                            # Register new patient
 GET    /api/v1/patients/:id                         # Get full patient profile
 PUT    /api/v1/patients/:id                         # Update patient info
@@ -1922,6 +1947,8 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
     consultation, and a coverage summary (file type, company, expired / expiring). *v1.49*: for a doctor (a provider whose
     Appointments Read is their own, §20 (a)) the *Done* group is folded behind *Show closed visits (n)*, as *No-show /
     Cancelled* is; other users (reception, the Owner, the Admin) see it open.
+    *v1.76*: the waiting-room drawer offers the same table/card preference as the dashboard and keeps its filters
+    and patient actions available in either view.
 19. *v1.16* — **Clinic dashboard**: the top row shows the user's card (photo, name, role; for providers also
     `employee_number`, default room and specialty), today's statistics (`GET /appointments/today/stats`: booked,
     awaiting payment (*v1.35*), waiting, in chair, done, no-show, new consultations, follow-ups — own appointments for own-scope readers, the
@@ -1938,8 +1965,11 @@ PUT    /api/v1/insurance-companies/:id               # v1.16 — edit, activate 
       and Payments Create when the visit's consultation fee (§12 rule 14) is above 0, *Check in and pay* — the
       check-in, the check-in invoice and the payment dialog (review, issue, pay) in one flow; closing the dialog
       leaves the patient checked in with a draft check-in invoice that the card offers to *Take payment* for.
+      *v1.73.1*: a zero-fee follow-up offers *Check in and invoice* to the same holders. It opens the same review
+      with a zero balance and *Issue invoice* (§12 rule 28).
     - **Walk-in**: the walk-in check-in (next free slot of the chosen provider today, booked and checked in) shows
       the fee for the visit category and offers *Take the consultation fee now* (on by default for the same holders).
+      *v1.73.1*: a zero-fee follow-up offers *Prepare the invoice now*, also on by default.
       It is reachable from the patient page, from a *Walk-in* button in the waiting-room header of the clinic
       dashboard (patient search, then the dialog), and from registration (*Register and check in* beside *Register
       and book*).
@@ -2023,9 +2053,10 @@ payment readers only.
     without Payments Read see only the payment state (rule 21's chip). *v1.48*: any Payments Read scope, including (a),
     receives `fee_payments` — it is one appointment's payments (the patient file), not a work list (§12 rule 37).
 26. **Calling a patient.** `POST /appointments/:id/call` (Appointments Update with its scope — a doctor calls their own
-    patients) marks a **Checked-in** appointment called: `called_at` (now), `called_by`, `call_count` + 1; calling again
-    is allowed. It never starts the visit, changes the status or touches the payment rule; any other status answers 409
-    `appointment.not_callable`. Audited as an appointment update. The board shows *Called hh:mm* (and ×n after the first).
+    patients) marks today's **Checked-in** or **In-progress** appointment called: `called_at` (now), `called_by`, `call_count` + 1.
+    Recall is allowed throughout an open visit, including after the patient steps out and another visit starts. It never
+    changes appointment or visit state or the payment rule. Other statuses answer 409 `appointment.not_callable`; other dates
+    answer 409 `appointment.call_other_day` using the clinic day. Audited as an appointment update. The board shows *Called hh:mm* (and ×n after the first).
     The branch's **call mode** (`branches.call_mode`, Branch settings, Owner and Admin, default `table`) fits the clinic's
     size: `table` — the mark only (a doctor working alone); `sound` — also a short chime on every open waiting room of the
     branch when someone else calls; `display` — the chime and a **waiting-hall screen**: `/waiting-display` (*v1.42*: opened
@@ -2044,18 +2075,24 @@ payment readers only.
     branch is inactive or the clinic is cancelled or deleted. The page keeps the key in its browser and drops it from the
     address bar.
 27. **The waiting room as a table.** The clinic dashboard's waiting room (rule 18) shows the day's **arrived** patients
-    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with status filters and their counts
-    (*v1.49*: a doctor's table opens on *Open* — Awaiting payment, Waiting, In chair — beside *Closed visits (n)* (Done) and
-    *All*; other users keep *All* and the per-status filters):
+    (Awaiting payment, Waiting, In chair, Done) as one table ordered by ticket, with the filters in rule 32:
     *Ticket*; *Actions* — icon buttons with a visible label on hover and focus and an accessible name, shown by permission
-    and state: *Call* (Checked-in), *Open visit* (*v1.49*: one action — starts the visit of a Checked-in appointment or
+    and state: *Call* (rule 26), *Open visit* (*v1.49*: one action — starts the visit of a Checked-in appointment or
     resumes its open one (providers, §9 rule 8), opens an In-progress visit, opens a completed visit read-only (Encounters
     Read with its scope); never while Awaiting payment (rule 22) or on a cancelled visit), *Close visit* (*v1.49*: an
     In-progress visit, providers with Encounters Update and its scope — §9 rule 8 —, after a confirmation; the §9
     completion, refused for an empty visit), *Take payment* (a check-in invoice, or — *v1.50* — an In-progress visit's
-    sent bill (rule 21), still to pay, rule 22) or *Receipt*, *Patient file*, and *More* (record intake, let in without payment, and the card's other actions);
+    sent bill (rule 21), still to pay, rule 22), *Print receipts*, *Invoices*, *Print prescription*, *Patient file*, and
+    *More* (record intake, let in without payment, and the card's other actions). The six visit actions appear directly
+    on eligible rows. *Print receipts* loads collections on paid check-in and encounter invoices under Invoices Read
+    and Payments Read, prints the original collection ticket as a copy, and offers a choice for multiple printable collections.
+    The payment ticket's existing scope applies in full (§12 rule 46, §20). *v1.73.2*: a settled zero-fee follow-up check-in
+    invoice offers its visit ticket beside any real payment receipts. If it is the sole printable ticket, print it directly.
+    *Invoices* uses Invoices Read; *Print prescription*
+    uses Prescriptions Print and its scope (§28 RX16).
     *File number*; *Patient* (name in the interface language, alert icons); *Doctor / room*; *Visit* (new consultation,
-    follow-up, emergency — §9 rule 23); *Arrived* (date and time of this arrival); *Waiting* (minutes since arrival, or in
+    follow-up, emergency — §9 rule 23); *Visit date and time* (scheduled time before opening, start time afterward);
+    *Waiting* (minutes since arrival, or in
     chair since the visit started); *Status* (with *Called hh:mm*); *Payment* (Paid / Part paid / To pay / Draft / —; *v1.50*: of the check-in invoice, or
     *Bill sent* with the state of an In-progress visit's sent bill, rule 21);
     *Checked in by* (name and employee number); *Fee taken by* (Payments Read only — the recorder of the payment, *+n* with
@@ -2130,17 +2167,14 @@ Production readiness audit 2026-10-25 (Wave 2: CLN-03 / W-05, CLN-14) and the ow
 Owner request and decisions of 2026-11-23: the doctor needs a quick, simple way through the day's visits, and a patient
 checked in by one receptionist must not silently get a second check-in from the next shift.
 
-32. **The doctor's queue** (amends rule 27 for a doctor's board — a provider whose Appointments Read is *own*, v1.49). The
-    waiting room is a simple list of the doctor's own arrivals, not the table: tabs *Waiting* (Awaiting payment and
-    Checked-in), *In chair* and *Done*, each with its count, opening on *Waiting*; rows in ticket order. A row shows the
-    ticket, the patient's name (opening the pre-visit panel, rule 18), file number, alert icons and the intake mark, the
-    visit category (§9 rule 23), the minutes waiting (the warning colour after 20) or in the chair, and *Called hh:mm*.
-    Each row has **one main button** for the next step: Checked-in — *Call* while the patient has not been called and
-    the doctor may call (rule 26), else *Start visit*; In chair — *Continue visit*; Done — *Open visit* (read-only).
-    Awaiting payment shows *At the desk — paying* and no button (rule 22). Every other action of the row (rule 27) is
-    under *More*. There are no doctor, payment, *Checked in by* or *Fee taken by* columns, and no *Table / Cards*
-    switch; *Not arrived* and *No-show / Cancelled* stay below as cards. When the same patient has two open arrivals on
-    the list, both rows say *Checked in twice*. Past days keep the v1.52 read-only actions. Other users keep rule 27.
+32. **The waiting room uses the same views for every role** (amends rule 27). Table is the default, with the same
+    Table / Cards switch and three filters for every role: *Waiting* (default; Awaiting payment, Checked-in and In progress),
+    *Closed visits* (Completed) and *All* (all arrivals). Each filter shows its arrival count. The non-arrival groups remain
+    accessible below. The dashboard and waiting drawer open on the clinic day, as supplied by the Today board response.
+    The table omits the opener and arrival date columns. The existing appointment scopes, branch
+    access, fee visibility and action grants determine what each user can see and do. In the table, both open rows
+    show the duplicate arrival warning when the same patient is checked in twice (rule 33). The filter count uses
+    the same text colour as its label.
 33. **A second arrival is confirmed first.** A check-in that is an arrival (`POST /appointments/:id/check-in`, rule 4) or a
     walk-in check-in (`POST /appointments/walk-in`, rule 23) of a patient who already has an **open arrival** the same
     clinic day in the same branch — an appointment Awaiting payment, Checked-in or In progress, with any doctor — answers
@@ -2260,6 +2294,8 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 
 #### ClinicalCatalogItem (*v1.10*)
 
+Clinic Settings → Clinical content links to the editors for chief complaint suggestions, clinical findings, allergies and services using their existing grants. Allergy is a catalogue kind reserved for patient history, distinct from visit findings. Patient creation and update may read active allergy and chronic-condition options for the clinic. Those options supplement the built-in suggestions. Existing medical history values are stored as entered and catalogue changes affect future selections.
+
 | Field              | Type      | Constraints          | Description                        |
 | ------------------ | --------- | -------------------- | ---------------------------------- |
 | id                 | UUID      | PK                   |                                    |
@@ -2299,6 +2335,7 @@ DELETE /api/v1/waitlist/:id                          # Remove from waitlist
 | discount           | Decimal   | Default: 0           | Discount amount                    |
 | total_price        | Decimal   | Computed             | (unit_price * quantity) - discount  |
 | status             | Enum      | completed/cancelled  |                                    |
+| execution_progress | Enum      | completed/partial/not_started | *v1.73*, recorded by the visit doctor |
 | notes              | Text      | Optional             |                                    |
 | performed_at       | Timestamp | Auto                 |                                    |
 | created_at         | Timestamp | Auto                 |                                    |
@@ -2376,7 +2413,7 @@ Appointment → Completed
 9. A completed encounter cannot be edited unless its own doctor, or an Owner or Admin, reopens it (rule 25; with audit trail).
    *v1.59*: a doctor's *Closed* visits list offers *Reopen visit* on the doctor's own visits, at any time; work added after a
    reopen is billed by §12 rule 39.
-10. *v1.5*: notes are saved explicitly, never on a timer. Text typed into an in-progress encounter's notes and not yet saved is kept through other saves on the encounter (diagnoses, procedures, follow-up), is saved together with *Complete visit* (*v1.49*: *Close visit*), and before leaving the encounter for *Book follow-up*; leaving the encounter page with unsaved notes asks for confirmation.
+10. *v1.76*: while the visit is in progress, the chief complaint, clinical notes and examination notes are saved together after a two-second pause in editing. *Save notes* sends pending edits immediately. Only one notes write is in flight, and edits made during it stay in the form. A failure or stale response keeps the draft and pauses automatic retries until the user saves again. Pending text is kept through other saves (diagnoses, procedures, follow-up), saved with *Close visit* and before leaving for *Book follow-up*. Leaving the page with unsaved notes asks for confirmation.
 11. *v1.10* — **Findings**: a diagnosis row records one visit **finding** of a kind — diagnosis, symptom, sign or
     chronic condition. Only diagnoses have a role (primary/secondary) and a certainty (suspected, provisional or
     confirmed; confirmed by default). Every row recorded before v1.10 is a diagnosis.
@@ -2461,8 +2498,10 @@ Appointment → Completed
     - **Summary**: it recaps the encounter and holds the follow-up. Its soft warnings — no complaint, no diagnosis,
       no procedure, unsaved notes, follow-up not booked — never block. *v1.16*: it also lists the periodontal exams
       and the documents linked to the encounter (*None* when empty, never a warning).
-    - *v1.16*: a pinned patient strip (name linking to the hub, age, gender, alerts, the intake of feature 020, the
-      appointment number linking to the appointment) sits under the step bar. The *Chart* step holds a periodontal
+    - *v1.74*: the full visit header shows patient context, visit controls and clinical alerts at the top of the page.
+      On downward scroll it gives way to a compact pinned bar with the patient's name, a clinical alert indicator when
+      applicable, and a control to show or hide the full details in place. Returning to the top restores the full header.
+      The *Chart* step holds a periodontal
       card: exams linked to the encounter and the patient's last completed exam with its summary, *New exam*, *Open*.
 17. *v1.15* — **Visit intake**: an intake holds the vital signs and body measures taken before the provider sees
     the patient. Every value is optional; an intake needs at least one value or a note.
@@ -2575,6 +2614,10 @@ Appointment → Completed
     arrival day, and any fee goes on the visit bill (§12 rule 38). The visit cannot be completed while it is pending (409). Any other
     arrival follows this rule unchanged. A session is labelled automatically *Session 2 of 3 planned* (*Session 2* without an estimate);
     changing the estimate never renumbers the sessions already held.
+
+    In the provider's Today cards, waiting table, pre-visit panel, and encounter summary, the visit label is **New visit** for a
+    new consultation and **Follow-up** for a follow-up or treatment session. Plan session details remain available with their plan.
+    A pending visit shows that the doctor needs to make a decision. Emergency booking priority is shown separately in the queue.
 24. *v1.16* — **Close the case**: on an In-progress or completed encounter, its provider (Encounters Update with its
     scope) may set or clear `case_closed` (*Treatment finished*, `PUT /encounters/:id/case`); setting it records who
     and when and is audited. A closed case ends the follow-up window of rule 23 for that provider.
@@ -2675,6 +2718,7 @@ GET    /api/v1/encounters/:id/diagnoses               # List diagnoses / finding
 PUT    /api/v1/diagnoses/:id                          # Update diagnosis / finding
 DELETE /api/v1/diagnoses/:id                          # Remove diagnosis / finding
 
+GET    /api/v1/clinical-catalog/patient-options       # Active allergy and chronic-condition options for patient creation or update
 GET    /api/v1/clinical-catalog                       # Search (q, kind, include_inactive) or most used (no q)  (v1.10)
 POST   /api/v1/clinical-catalog                       # Add a clinic entry                                     (v1.10)
 PUT    /api/v1/clinical-catalog/:id                   # Edit an entry (seeded: Arabic name, synonyms, mapping)  (v1.10)
@@ -2874,7 +2918,7 @@ styles are views of the **same data** and change nothing that is stored.
 - Each tooth has the schematic shape of its type: incisors, canines, premolars and molars, with a typical number of
   roots. Left and right teeth are mirror images.
 - Deciduous teeth use deciduous shapes and sit in their own row, in the column of the permanent successor (for
-  example 53 under 13). A child chart shows the deciduous rows only; a mixed chart shows both.
+  example 53 under 13). Outside visits, a child-only chart shows the deciduous rows only; a mixed chart shows both.
 
 **Advanced drawing rules.** Colours and precedence are those of the Basic style: open conditions only, active
 over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dashed in the planned colour.
@@ -2932,6 +2976,7 @@ over monitoring. Planned work (§11 rule 11) is drawn with the same shapes, dash
 5. Conditions can be marked as "treated" when a corresponding procedure is completed.
 6. The Dental Chart is a **living document** — it accumulates all historical conditions and treatments.
 7. The Odontogram UI renders the visual tooth chart using the `ToothRecord`, `ToothCondition`, and `ToothProcedure` data — *v1.2*: existing work is drawn by `ToothProcedure.kind` (cancelled procedures are not drawn), and open `PlannedProcedure`s are drawn as *planned* (§11 rule 11).
+   *v1.77*: In a visit, both chart styles show permanent and deciduous positions by default, including for existing charts. Positions without a tooth record are labelled unrecorded and are display-only. Opening the chart does not create or change tooth records.
 8. *v1.2*: when a **completed** procedure of kind `extraction` is recorded on a tooth, the tooth's status becomes `missing`; of kind `implant`, it becomes `implant`. The status change is audited. Cancelling the procedure later does not revert the status (the dentist corrects it by hand), mirroring rule 5.
 9. *v1.2*: one condition can be added to several teeth of the same chart in a single request (bulk add, whole-tooth — no surfaces); each created condition is audited individually and the request is all-or-nothing. *v1.7*: likewise one **status** can be set on several teeth of the same chart in a single all-or-nothing request (the patient must be active, as for one tooth); teeth already at that status are left unchanged, and each changed tooth is audited individually.
 10. *v1.7*: during an encounter in progress, a condition that is active or monitored can be **treated** from the chart: the procedure form opens pre-filled with its tooth and surfaces, a suggested `DentalProcedureKind` (caries/root caries → filling, pulpitis/pulp necrosis/periapical lesion → root_canal, calculus → scaling, retained root → extraction, otherwise none) and the condition among those the procedure resolves (rule 5). Nothing is saved until the procedure is saved.
@@ -3938,10 +3983,13 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     (rule 16) and one `consultation` line at the fee of rule 14 for the visit category of §9 rule 23 (the encounter's
     fixed category when one exists, else the rule's answer for the appointment's provider and day). It is refused with
     409 `invoice.appointment_not_billable` for an appointment of another day or in another status, with
-    422 `invoice.no_consultation_fee` when that fee is 0 (a free follow-up — nothing to collect; *v1.47*: with 409
-    `setup_required` when it is **not set**, §5 SR4), and with 409
+    422 `invoice.no_consultation_fee` when that fee is 0 for a category other than follow-up, with 409
+    `setup_required` when it is **not set** (§5 SR4), and with 409
     `invoice.visit_already_invoiced` when the appointment's encounter already has a live invoice holding a
-    consultation line. It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
+    consultation line. A follow-up with a configured zero fee offers the same invoice review at scheduled and walk-in check-in.
+    The draft shows a zero-valued consultation line. The desk issues it as settled without recording a payment (rule 17),
+    and the zero fee does not require payment before admission. Rule 29 prevents a second consultation line at completion.
+    It is then an ordinary invoice: edited, issued (rule 17), paid (rule 18), cancelled (rule 19)
     and credited (rule 20) as any other; an Invoices Read holder sees it on the patient's *Billing* tab and the
     Invoices list. At check-in the patient pays their share (the copay for an insured patient; the insurer's share is
     collected as for any invoice) — in full or in part (rule 18). Cancelling or marking the appointment *No-show* leaves
@@ -4023,10 +4071,12 @@ desk before waiting for the doctor (§8 rule 22).
     balance, `collected_by`), the consultation (this rule's answer) and, per procedure, the invoice billing it (a direct
     line, or a plan invoice — `via_plan`). `collected_by` lists each person who recorded the invoice's patient payments
     (name, employee number, amount net of what was refunded of their payments, method of their latest payment, last time,
-    count) and is `null` without Payments Read — any scope: one visit's invoices are read whole (§20 (a)). The *Services*
+    count) for Payments Read at any scope, with the assigned-provider exception below (§20 (a)). The *Services*
     list shows a *Collected by* column: the invoice number or *Draft*, its state (*Draft* / *To pay* / *Part paid* /
     *Paid* / *Refunded*), and for Payments Read holders the names ("Mona +1"; one click lists each with amount and
-    method); *Not billed yet* for a row on no invoice; nothing on a cancelled visit. Doctors see the state only. Invoice
+    method); *Not billed yet* for a row on no invoice; nothing on a cancelled visit. *v1.75*: an assigned provider
+    without Payments Read also sees collector names and employee codes for the visit's own and check-in invoices.
+    Additional collection details and collectors on invoices from outside the visit still require Payments Read. Invoice
     detail payments carry `received_by_user` (id, names, employee number); the invoice page and the patient's *Billing*
     tab show *Received by*.
 36. **Money precision** (*v1.43*, audit 2026-10-25 FIN-04; owner decision 2026-10-26 — full support): every clinic money
@@ -4271,6 +4321,12 @@ rule 23).
       its payment rows already carry a print control). The Today card's *Receipt* and *My collections* open the invoice, whose payment rows carry the button, so neither needs one of its own. A reprint is marked **Copy** on the ticket (the first print, made from the dialog, is not), and the audit counts it.
     - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
     - **Who can print**: whoever can read the payment (Payments Read); a doctor and an assistant have no Payments Read and so no ticket (the doctor's own payments are not theirs to print). A cancelled invoice's payment cannot exist (rule 19).
+    - **No-charge follow-up ticket** (*v1.73.2*): the check-in invoice success dialog, the waiting-room print shortcut (§8 rules 27 and 32),
+      and *Print ticket* in the visit's invoice list offer an 80 mm visit ticket for an issued, settled check-in invoice with a
+      zero-priced follow-up line and zero total. The ticket shows the patient's name and file number, visit date, doctor, invoice number, zero total, and the
+      waiting number and room when available. The title identifies it as a no-charge visit ticket. Printing requires Invoices
+      Read and Payments Read as for the waiting-room shortcut (§20), and uses the invoice print audit. No payment, collection
+      reference, receipt number, or payment method is created. The success dialog also offers *Print invoice* to users who can read the invoice.
     - **The second step (not built here)**: the clinic choosing which of the lines 1-7 to print (a setting under Billing settings) and a narrower roll; the fixed list above is kept as one list in one place so that setting only filters it.
     - **Not built - a QR "to view on the mobile"** (the tester's request): a code the patient scans to see their payment on a phone needs a **public page showing a patient's money with no sign-in**, a separate decision the owner has not
       made (privacy, what it may show, how long a link lives). Until then the only QR on the ticket is the invoice's e-invoice QR; no link, no patient identifier and no amount is ever put in a code by this feature.
@@ -4322,7 +4378,7 @@ rule 23).
 48. *v1.63.19* - **A branch's price list** (owner note 2026-11-12: *the services and categories I uploaded were not activated*). Services belong to a branch; categories belong to the clinic (as before). A branch made after the
     first starts with the **oldest other branch's price list that has one** (every service by name, with its category, price, duration, kind, VAT flag and status; **not its code**, which is unique in the clinic). A branch that
     is already empty can be filled the same way: `POST /services/copy-from-branch { from_branch_id }` (Services Write) copies into the **active** branch. Both are insert-only by name - a service the branch already has, its price and its
-    category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`).
+    category are never changed; the answer is `{ added }`; the same branch, or a branch the member does not work in, is refused (409 `service.copy_same_branch` / 404). Self-audited (`service.copy_from_branch:n`). The built-in dental defaults have English and Arabic names; when a default service already exists with no Arabic name, seeding may fill that missing label only. It never replaces a non-empty clinic-edited Arabic name or changes the service's price, status, category, duration, code or dental kind.
     *Services* shows a *Copy price list* control while the active branch has no services.
 
 49. *v1.65* — **Settlement after payment** (owner approval 2026-11-22, queue item 6).
@@ -4357,6 +4413,11 @@ rule 23).
     Net billed reports use the original invoice's provider attribution and the credit note's date. Collection totals include
     actual refunds on the refund date. An Owner-only financial report flags historical refunds with evidence of invoice debt
     reopening, shows current outstanding and identifies inconclusive history. The report makes no changes to old records.
+
+50. *v1.80* — **Bilingual dental service catalogue** (owner-supplied catalogue, 2026-11-30). The 15 categories and their Arabic and English names, plus the coded and uncoded services in `service/dental-catalogue.seed.ts`, are the clinic's starter defaults. Services remain branch-specific; categories are shared by the organisation. Existing service rows matched by the source name or an explicit alias keep their id, English name, non-empty Arabic name, code, price, status, duration and category; seeding fills only missing Arabic names, missing category links and an unused `DENT-*` code. The service code stays unique per organisation, so the same code is assigned no more than once across branches. A new branch inherits the existing price-list copy rules and never duplicates an organisation-wide code.
+    - A quoted exact SAR price remains exact. For a finite range, the initial SAR default is its midpoint rounded to two decimal places; a `+` range uses the midpoint of the stated endpoints. The original approximate range is kept in the service's bilingual description. These are editable reference values, not universal prices.
+    - Only a clinic whose configured currency is SAR receives those source prices and active status. For a non-SAR clinic the new service is created at zero and inactive with a prompt to set a local price. Services with no quoted price are likewise zero and inactive. A service stays inactive while an identified overlap awaits clinic review; its source name, code and quoted range remain available.
+    - The six source overlaps are handled conservatively: the unspecified pediatric crown, implant-and-crown package, bridge retainer, pontic, moderate sedation, emergency pain relief and the general-anesthesia pediatric package stay inactive pending clarification of the material, inclusions or method. The per-unit bridge, emergency visit, IV sedation, general anesthesia and specified stainless-steel crown remain distinct catalogue rows. No price or item is combined silently.
 ---
 
 ## 13. Module 9 — Communication Center
@@ -4598,6 +4659,12 @@ introduced here (rules 1 and 13 need it); segments and campaigns stay in §14 / 
     manual message that finally failed (type `alert`, to its sender); (c) once a day at the window's start, the
     number of automatic messages that failed the day before (type `system`, to Message Templates Write holders,
     `event_key` = date). Each has a link. The reader sees only their own; `read-all` marks every unread one.
+    (e) A new staff chat message sounds for its recipient. A committed arrival, appointment status change, visit
+    status change or payment/refund alerts the assigned provider and authorized reception staff in its branch,
+    excluding the actor. Payment notifications contain no amount or method. Authorized reception staff have branch
+    access and full appointment read with an appointment update grant. Retry of the same recorded payment does
+    not repeat the notice. The bell sounds once per newly noticed batch after the first successful read and user
+    interaction. The staff-chat sidebar badge counts unread messages. Existing permission pairs and scopes (§20) apply.
     The unread count is cached per user for one minute and cleared when the user's notifications change. Read
     notifications older than 90 days are deleted by a daily job (they are not medical records).
     *v1.60* (d): a bill for the desk to collect (§12 rule 40) — type `payment`, to the active members who work in the branch and
@@ -4887,6 +4954,8 @@ POST   /api/v1/campaigns/:id/cancel                     # rule 18 (Segmentation 
 ---
 
 ## 15. Module 11 — Reporting Dashboard
+
+The reception dashboard starts with Bills to collect where permitted, a compact Branch today summary and the waiting room. Awaiting payment, Waiting and In chair are visible immediately. Other daily counts can be expanded. The greeting and patient search follow the waiting room. The waiting room remains the first workflow section for providers.
 
 ### Daily Dashboard (Home Screen)
 
@@ -5607,7 +5676,7 @@ migrations/
 | Roles             | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Patients          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
 | Patients          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
-| Patients          | Update | ✅     | ✅     | ❌      | ❌         | ✅            | ❌          |
+| Patients          | Update | ✅     | ✅     | ✅      | ❌         | ✅            | ❌          |
 | Patients          | Delete | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Patients          | Import | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Appointments      | Read   | ✅     | ✅     | ✅ (a)  | ✅ (a)     | ✅            | ❌          |
@@ -5728,10 +5797,15 @@ migrations/
   Accountant — never the Receptionist or the Doctor); *Visits to invoice* needs Invoices Read (doctors (b) their own
   encounters); the Today board's billing state is filled only for Invoices Read holders.
 - *v1.33* (feature 037, §12 rules 28–31): the check-in invoice (`POST /appointments/:id/invoice`) needs Invoices
-  Create; *Check in and pay* needs Invoices Create and Payments Create as well as Appointments Update. **(d) Invoices
+  Create; *Check in and pay* and *Check in and invoice* need Invoices Create and Payments Create as well as
+  Appointments Update. **(d) Invoices
   Discount** (setting a discount on a draft, rule 30) is off for the Receptionist by default and switchable per role in
   *Roles* (a custom role, or the system role's grant). Doctors (b) read the summary of their own encounters', treatment
   plans' and appointments' invoices (list, detail, outstanding) and see the payment chip of their Today cards.
+- *v1.71* (feature 073, §8 rules 26–27): recall uses Appointments Update, including own-provider and branch scope.
+  The waiting-room receipt shortcut uses Invoices Read to find invoices and Payments Read to print tickets, including
+  the existing own-collection scope. *v1.73.2*: the no-charge visit ticket requires the same grants, scoped to the readable
+  check-in invoice. Open and close visit and prescription print continue to use their §9 and §28 grants.
 - *v1.20* (reporting, §15 *Reporting Amendment* rule 3): Reports Read covers the dashboard figures and every
   `/reports` route. (b) for Reports = the doctor's **own practice** — their appointments, their encounters' patients
   and the money attributed to them, as totals and breakdowns; no other provider's figures, no patient list with money
@@ -5740,6 +5814,8 @@ migrations/
   holding both (b) and (c) through several roles is (c). Report CSV downloads are recorded as `export` and prints as
   `print`; on-screen reads are not recorded. *Rebook* and *Send payment reminder* from a report row still need
   Appointments Create and Messages Send. No grant changes and no data step: the row exists since v1.0.
+- *v1.75*: newly provisioned Doctor roles include Patients Update, including patient details, coverage, photo and consent.
+  Existing clinic role settings are preserved by the insert-only default role provisioner.
 - *v1.16* (clinic workspace): coverage is read with Patients Read and recorded with Patients Update; patient photos
   need Patients Update (upload) / Read (view); staff numbers, default rooms and photos need Users Write (a user may
   upload their own photo); the logo and the follow-up window need Organization Write; the dashboard statistics,
@@ -5764,7 +5840,7 @@ migrations/
   once, on upgrade; custom roles receive neither.
 - *v1.12*: Perio Chart — listing, viewing and comparing exams need Read; starting, saving teeth, completing and deleting drafts need Write; reopening a completed exam needs Reopen. Existing organisations' system roles receive the defaults once, on upgrade.
 - *v1.10*: Encounters *Record findings* writes symptom and sign findings; diagnosis and chronic-condition findings
-  still need Encounters Update. The catalogue search needs Clinical Catalog Read; adding, editing, deactivating and
+  still need Encounters Update. The catalogue search needs Clinical Catalog Read. Reading active patient history options needs Patients Create or Patients Update. Adding, editing, deactivating and
   reactivating entries need Clinical Catalog Write. *Add to chart* uses Dental Chart Write (§10 rule 13). Existing
   organisations' system roles receive the default grants of the new rows once, on upgrade.
 - *v1.6*: `/users/me/preferences` is self-service — every signed-in user reads and changes their own preferences
@@ -5829,7 +5905,8 @@ migrations/
   its scope decide (an Owner or Admin may send for a doctor). Existing organisations' system roles receive the defaults
   once (the migration's data step); custom roles receive none. Completion still prepares the draft without an Invoices
   grant. Changing `bill_as` on a draft is Invoices Create; `GET /encounters/:id/billing` is Invoices Read (doctors (b)
-  their own encounters) and its payer names (`collected_by`) need Payments Read (any scope); `free_follow_ups` is
+  their own encounters). Collector details (`collected_by`) need Payments Read (any scope), with the assigned-provider
+  identity-only exception for visit and check-in invoices in §12 rule 35; `free_follow_ups` is
   Organization Write (Owner), audited as an organisation update. Reopening a completed visit is full scope (Owner,
   Admin) or, *v1.59*, the own scope of its own doctor.
 - *v1.51* (feature 053, §28): **Prescriptions** and **Drug Catalog** (module `core.prescriptions`, every plan).
@@ -5894,7 +5971,7 @@ migrations/
 |---|-----------|---------------|
 | 1 | Doctor's fee not set, clinic collects first, patient arrives | Check-in and walk-in check-in refused with the link (`setup_required`); nothing written, no walk-in appointment made |
 | 2 | Same, clinic does not collect first | Check-in allowed; at completion no consultation line and no `free_follow_up` (*Not invoiced*); the issue waits for the fee, then *Refresh* adds the line |
-| 3 | A fee of 0 chosen | Free: no line, `free_follow_up` for a follow-up, check-in invoice refused as `invoice.no_consultation_fee` |
+| 3 | A fee of 0 chosen | A follow-up check-in invoice has one zero line and settles on issue without a payment. For other categories a zero-fee check-in invoice is refused as `invoice.no_consultation_fee`. |
 | 4 | A doctor's own fee cleared while the clinic default is not set | The doctor is *not set* again; card and bar return |
 | 5 | New doctor (ticked or invited) without own fees | Listed under consultation fees until covered by own or default fees |
 | 6 | First invoice before the billing settings were saved | Refused with the link; one *Save* confirms (the currency then locks at the first issue, §12 rule 34) |
@@ -5923,7 +6000,7 @@ migrations/
 | 8 | *v1.49* — Another doctor's earlier diagnosis (own-scope doctor) | Not offered and refused; the doctor records one on this visit |
 | 9 | *v1.49* — A linked diagnosis's visit cancelled later | The link stays; that diagnosis is not offered or accepted for new links |
 | 10 | *v1.49* — One service on several teeth | One procedure per tooth, quantity 1 each; spanning work keeps its quantity (§9 rule 27) |
-| 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Open* |
+| 11 | *v1.49* — *Close visit* on an empty visit from the waiting room | Refused (empty encounter); the row stays in *Waiting* |
 | 12 | *v1.61.1* — Two tabs (or two users) edit the same visit's notes, a finding, a procedure, a tooth, a plan or the intake | The second save, made on the older read, is refused (409) and keeps the first; the writer reloads (§9 rule 29) |
 | 13 | *v1.61.1* — Two staff add different allergies to one patient file at once | The second is refused (409); the first allergy is kept; the second writer reloads and adds theirs |
 | 14 | *v1.61.1* — Close and cancel a visit (or accept and cancel a plan) at the same moment | One wins; the other answers 409 and the record ends consistent with the winner |
@@ -5934,6 +6011,8 @@ migrations/
 | 19 | *v1.63.10* — The setting is turned on with older services on visits that have no complaint | They stay; only a new service is refused |
 | 20 | *v1.63.10* — Both *Services need a diagnosis* and *Services need the consultation record* are on | The record is checked first, then the service form asks for its diagnosis link (rule 26) |
 | 21 | *v1.63.10* — A routine visit with nothing to find | The doctor chooses the catalogue sign *No signs or symptoms*; it counts as the sign or symptom and shows in the record (§9 rule 31) |
+| 22 | *v1.71* — Recall the first patient after opening a second patient's visit | The first call count increments; both visits remain in progress |
+| 23 | *v1.71* — A staff member with own-collection Payments Read opens a paid visit's receipts | Only their printable collections are offered; the payment ticket still checks branch and receiver |
 
 ### Dental Chart (*v1.9*)
 
@@ -7990,14 +8069,21 @@ report** (both *printed from the visit's live data*: nothing is recorded but the
 
 ### 29.1 Module, entities and cited facts
 
+- **Medical rest recommendation templates (feature 077).** The Owner can inspect and select clinic-scoped templates grouped by country and document type. The first catalog covers Egypt and Saudi Arabia with standard and patient-copy layouts for the existing medical rest recommendation. Every entry states its purpose, required information and country-specific use notes. Countries without a catalog entry cannot issue this document until an appropriate template is reviewed and added. An ordinary clinic template must not be represented as statutory sick leave or as proof of official authority. Saudi use notes identify Sehhaty as the regular route; Egyptian notes explain that relevant rules refer to designated treatment facilities. See the [approved template plan and sources](agents/medical-certificate-templates-plan.md).
+- Use the existing visit document scopes, audit and issue window. The assigned treating provider may issue the recommendation when both provider and clinic licence numbers are recorded. Store the inclusive start and end days, both on or after the encounter date, with a distinct `RR-YYYY-NNNNN` sequence. Issuance freezes the selected template metadata, bilingual wording, disclaimer, patient and letterhead details; later selection changes do not alter reprints. Existing cancellation and correction rules apply. Every reprint identifies cancellations. Print and Download PDF produce a bilingual, side-by-side A4 report with patient details, recommendation period, treating clinician and signature area. The PDF omits diagnosis, procedures and national ID.
+- The review notice preview also offers Download PDF when a follow-up date is available. The existing print audit policy applies to both output actions.
+- Staff with Visit Documents Print and Documents Upload can save a review notice or an issued medical rest recommendation as a PDF in the patient's Documents. The upload is filed under Report and linked to the originating visit.
+
 - **VD1** - Resource `visit_documents` (read, write, print, wording, confirm) in the **essential** module `core.encounters` (every plan carries it; no feature switch). Support sessions may read but never issue, cancel or correct (§25 deny list, as prescriptions).
 
 | Entity | Key fields |
 |---|---|
-| `VisitDocument` | branch, patient, visit (required), `kind` (`medical_report`; the enum is not widened for the sick leave until it is built), `status` (`issued` / `cancelled`), `number` (`MR-YYYY-NNNNN`, yearly per organisation, the year of `issued_at` in the organisation's time zone), `issued_at`, issuer user + snapshots (name, specialty, licence), `wording_confirmed` (snapshot of the template state at issue), `body_ar` / `body_en` (the text as printed, fixed at issue), `patient_id_number` (snapshot), cancel fields (`cancelled_at`, `cancelled_by`, `cancel_reason`), `supersedes_id`, `created_at`. **No rest-days, no rest-from, no leave field of any kind.** |
+| `VisitDocument` | branch, patient, visit (required), `kind` (`medical_report` / `medical_rest_recommendation`), `status` (`issued` / `cancelled`), `number` (`MR-YYYY-NNNNN` or `RR-YYYY-NNNNN`, yearly per organisation in its time zone), `issued_at`, issuer user + snapshots (name, specialty, licence), `wording_confirmed`, fixed `body_ar` / `body_en` for a medical report, `patient_id_number` snapshot for a medical report, or inclusive `rest_start` / `rest_end`, a `rest_letterhead` snapshot and a `rest_template_snapshot` for a medical rest recommendation, cancel fields (`cancelled_at`, `cancelled_by`, `cancel_reason`), `supersedes_id`, `created_at`. Only the medical rest recommendation has a rest period; **neither kind is statutory sick leave**. |
 | `VisitDocumentTemplate` | per organisation and `kind` (`medical_report` / `review_notice`): `body_ar`, `body_en` (placeholders `{{patient_name}}`, `{{patient_id}}`, `{{doctor_name}}`, `{{clinic_name}}`, `{{date}}`, `{{follow_up_date}}` and, in the medical report's template only, `{{statement}}` - where the doctor's own text goes, mandatory in that template; **no leave or rest placeholder exists**), `is_seed`, `confirmed_at`, `confirmed_by`, `updated_by`, `updated_at` |
 
-Database CHECKs: an issued or cancelled document has its number and `issued_at`; a cancelled one has its reason, actor and time; the number prefix is `MR-`.
+`Organization.visit_document_rest_template_id` stores the Owner's selected country-specific catalog entry. The catalog is resolved from the server-side organization country; selection requires `visit_documents:confirm` (Owner only), and every change is audited. `rest_template_snapshot` carries the chosen entry and exact bilingual wording/disclaimer used at issue so reprints are immutable.
+
+Database CHECKs: an issued or cancelled document has its number and `issued_at`; a cancelled one has its reason, actor and time; the number prefix is `MR-` for a medical report and `RR-` for a medical rest recommendation.
 
 - **Cited facts (to be verified with counsel and the ministries before go-live; not legal advice)**: the Ministry of Health runs an **official electronic sick-leave service** - [moh.gov.sa Sick Leaves](https://moh.gov.sa/en/eServices/Pages/Sick-Leaves.aspx) and
   [electronic sick leaves](https://moh.gov.sa/en/eServices/cards/Pages/electronic-sick-leaves.aspx) - which a health facility joins by registering on the *Seha* platform or by linking its own system, and the ministry has warned against fake sick leaves
@@ -8014,7 +8100,7 @@ Database CHECKs: an issued or cancelled document has its number and `issued_at`;
   `visit_document.visit_closed`. Writes follow §6 rule 35 (the member's branches; another branch 404). A review notice and a detailed report may be printed at any time the visit is readable.
 - **VD3** - **Who issues**: the visit's **Doctor** (scope own) on visits they provide; Owner and Admin on any visit; **issuing needs a provider (`is_provider`) with a `license_number`** - else 403 `errors.providers_only` / `visit_document.license_required`;
   the issuer becomes the signer. Assistants and the Receptionist never issue. *Printing* an issued document (a copy for the patient) needs Visit Documents Print: the Receptionist reaches only **issued** documents of today's visits (as RX16).
-- **VD4** - **Sick leave: not built, waits for counsel** (see VD8). Nothing in this section issues, prints or stores a sick leave: no `sick_leave` kind, no rest-days or rest-from field, no sick-leave template, no setting and no menu item. When counsel allows it for a country, it is a
+- **VD4** - **Statutory sick leave: not built, waits for counsel** (see VD8). There is no `sick_leave` document kind or official issuance flow. The separate Egyptian medical rest recommendation follows the amendment above. When counsel allows statutory issuance for a country, it is a
   separate amendment with its own spec note.
 - **VD5** - **Medical report** (`POST /encounters/:encounterId/visit-documents` `{ kind: 'medical_report', body }`): a free-text `body` the doctor writes (Arabic, English or both; at least one; 20-4000 characters) **prefilled from the visit** (complaint, diagnoses, procedures)
   as editable text - the doctor edits, then issues. It is the doctor's statement of what was found and done; the template only supplies the opening and closing lines around it (the statement goes in its `{{statement}}` slot; the text is rendered once at issue and fixed, in both languages - a statement written in one language stands in both framings). The patient's **national ID number** is printed when the patient has one (employers and insurers ask for it) and the
@@ -8027,7 +8113,7 @@ Database CHECKs: an issued or cancelled document has its number and `issued_at`;
   printed from it carries the watermark *Sample - wording not confirmed*** (the §28 report watermark) and `wording_confirmed = false` is kept on the document, so a document issued before the confirmation keeps its mark on reprint while later ones do not. Issuing stays
   allowed meanwhile (a clinic can test the flow); the unconfirmed state is shown on the issue dialog and on the wording page. The review notice is a courtesy note and carries no mark.
 - **VD8** - **The sick leave is not built** (owner's decision of 2026-11-06, on the planner's recommendation): **off for clinics in Saudi Arabia, and elsewhere only if a lawyer agrees**. The Ministry of Health's regular channel is the official *Sehhaty* platform (cited facts);
-  this system does not call Seha or Sehhaty or any external service, and the Documents menu does not offer a sick leave. Whether to link to the official platform, or to issue a certificate in another country, is a separate later decision; **the counsel question is in `docs/todo-later.md`**.
+  this system does not call Seha or Sehhaty or issue statutory sick leave. Whether to link to the official platform, or to issue a certificate in another country, is a separate later decision; **the counsel question is in `docs/todo-later.md`**.
 - **VD9** - **Print** (§16 report documents, light): A4, headings in **both languages** whatever the interface language (a medical document is shown to employers and insurers), letterhead (logo, clinic names, clinic licence, branch address and phone), the document title
   and number, patient (name, file number, ID number where VD5 allows, age, gender), the wording, the signer's name, specialty and licence with signature and stamp boxes - **no verification code and no QR** (see the cited facts; there is no public verification page either: a page showing a patient's data
   without sign-in is a separate decision, as for the ticket). A cancelled document reprints under the mark *CANCELLED*; "visit cancelled" is added when the visit was cancelled. Report kinds `medical_report`, `review_notice`, `detailed_report` (Visit Documents Print; `detailed_report`
@@ -8280,3 +8366,27 @@ DEV_TIME_TRAVEL=false
 > 2. Create the detailed Database Schema (DDL / Prisma schema).
 > 3. Create the OpenAPI specification for the API contract.
 > 4. Begin Phase 1 implementation.
+
+### Feature 075 — Visit clinical progress (MVP v1.73)
+
+- **§§9–10.** In a visit, the clinical panel presents chief complaint, signs and symptoms, and diagnosis in its first row. The compact second row contains vital signs, chronic conditions, and allergies. The last row presents visit details and notes, backed by the existing clinical and examination notes fields.
+- **§§9–10.** A chart-based diagnosis, sign or symptom can apply to multiple selected teeth on one finding. The visit keeps one tooth-based entry for the same finding even when the selected teeth differ. The clinician can extend the original finding to additional teeth. Historical entries remain readable.
+- **§§9, 12 and 20.** The doctor responsible for a visit, with Encounters Update, can record execution progress on an active service in an open or completed visit as completed, partial, or not started. This audited field describes execution for the services list and return review. Chart and plan completion continue to follow the existing procedure lifecycle. Existing invoice, settlement, and return approvals apply.
+- **§§12 and 20.** The services table shows row number, service, tooth, linked item, quantity, price, execution status, payment status, collector employee code, invoice number, and actions. Collector codes follow the payment-read scope of rule 35.
+
+### Feature 074 — Clinic workflow follow-up (MVP v1.72)
+
+- **§8 rules 26–27 and 32 and §20.** The waiting-room table, cards and drawer show visits in progress in Waiting without presenting chair occupancy. Actions follow the same permissions and appointment/visit state for new and follow-up visits. *Invoices* opens the visit's check-in and service invoices, including issues added later. Existing invoice and payment grants apply to printing.
+- **§12 rule 45.** The encounter's Visits heading has a compact *Patient statement* action in place of an inline statement overview. A credited issued invoice remains in the audit history with its credit notes and net balance. A cancelled invoice stays excluded.
+- **§13 rule 23.** Patient-arrival and payment sounds use the existing scoped activity notifications and browser audio unlock. The clinic application refreshes activity automatically without a page reload.
+- **§§28–29 and §20.** Review, medical and detailed report actions use the common API envelope and PDF paths. Compact prescription printing targets one sheet where the content fits at a readable size. Sick leave follows VD4 and VD8.
+
+### Feature 070 — Visit workflow refinements (MVP v1.68)
+
+- **§§6, 15 and 20.** The existing recipient-scoped staff-chat inbox also presents an actionable in-app notification for a new unread chat message observed after the initial load. A focused clinic tab plays one short, quiet chime per arrival batch after user interaction, with a default-on account preference `staff_chat_sound`. Existing notification access applies.
+- **§§7–9 and 20.** Use the ticket-first visit list and the compact, focus-driven clinical editor. The historical visit table shows coverage recorded for the visit and marks unknown legacy values explicitly. Feature 074 supersedes the inline statement placement with a Visits heading action. Opening and collection actors come from the relevant event or payment.
+- **§§9–10 and 12.** Permit multiple teeth for tooth-based services and reject a second active entry for the same service and tooth in a visit. Audited removal of an erroneous unbilled entry reconciles visit, chart, plan and draft totals. Issued lines follow their existing settlement rules.
+  **Remove service** uses Encounters Update and its visit scope. `POST /procedures/:id/remove` checks the procedure version when supplied and requires an open visit. Removal hides the service and its chart work, reopens or cancels the linked plan item according to the plan's state, and removes the service's own draft lines. The audit retains the original entry and actor. Issued lines, including zero-value and fully credited lines, refuse removal.
+- **§12 and 20.** The invoice list adds filtered count, visit, issuance and latest payment metadata. Individual payments remain the source of their original 80 mm tickets, accessible from the list. Show an issued positive patient balance to authorized clinic roles. Financial coverage uses the existing cash, discount and insurance types.
+- **§§28–29 and 20.** Repair the existing review notice and report workflows and allow providers to apply their privately stored stamp and signature to their issued reports and prescriptions. Issued documents retain the version used at issue. Sick leave follows VD4 and VD8.
+  Providers manage their own PNG or JPEG images (up to 256 KB each) from My profile. `GET /users/me/document-assets` lists availability, and `PUT` or `DELETE /users/me/document-assets/:kind` replaces or removes one image. A provider may explicitly select their own saved signature or stamp when issuing a medical report or prescription. Existing document access governs printing with the stored issue snapshot.

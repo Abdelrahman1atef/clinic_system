@@ -6,6 +6,11 @@ const SELECT = { id: true, name: true, name_ar: true, sort_order: true, created_
 export const findMany = (organization_id: string) =>
   prisma.serviceCategory.findMany({ where: { organization_id }, select: SELECT, orderBy: [{ sort_order: 'asc' }, { name: 'asc' }] });
 
+export const createMany = (data: Prisma.ServiceCategoryCreateManyInput[]) => prisma.serviceCategory.createMany({ data, skipDuplicates: true });
+
+export const fillMissingArabicName = (id: string, organization_id: string, name_ar: string) =>
+  prisma.serviceCategory.updateMany({ where: { id, organization_id, OR: [{ name_ar: null }, { name_ar: '' }] }, data: { name_ar } });
+
 /** Scoped to the organisation, so another organisation's id looks like a 404. */
 export const findById = (id: string, organization_id: string) => prisma.serviceCategory.findFirst({ where: { id, organization_id }, select: SELECT });
 

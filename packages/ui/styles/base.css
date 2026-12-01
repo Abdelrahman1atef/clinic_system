@@ -58,3 +58,20 @@
     }
   }
 }
+
+/* Number record summaries within their own list. */
+:where(ul, ol):has(> .record-list-item) {
+  counter-reset: record-position;
+}
+
+.record-list-item {
+  counter-increment: record-position;
+}
+
+.record-list-item::before {
+  content: counter(record-position) ".";
+  display: inline-block;
+  margin-inline-end: 0.5rem;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}

@@ -8,6 +8,7 @@ import { switchLanguage } from '../setup';
 import { adminUser, doctorUser } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 import { localToday } from '../../utils/date';
+import { formatMoney } from '../../utils/money';
 
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), providerIncome: vi.fn() }));
 
@@ -52,20 +53,20 @@ describe('<MyIncome>', () => {
     vi.mocked(billingApi.providerIncome).mockReset().mockResolvedValue(income());
   });
 
-  it('a doctor reads their own income for this month without choosing a provider (no provider filter shown)', async () => {
+  it('a doctor reads their own income for today without choosing a provider (no provider filter shown)', async () => {
     render();
-    expect(await screen.findByText('Filling')).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'Filling' })).toBeInTheDocument();
     const call = vi.mocked(billingApi.providerIncome).mock.calls[0][0];
-    expect(call).toMatchObject({ provider_id: undefined, from: `${localToday().slice(0, 8)}01`, to: localToday() });
+    expect(call).toMatchObject({ provider_id: undefined, from: localToday(), to: localToday() });
     expect(screen.queryByRole('combobox', { name: 'Provider' })).toBeNull();
-    expect(screen.getAllByText('Billed')[0].parentElement).toHaveTextContent(/115\.00/);
-    expect(screen.getAllByText('Collected')[0].parentElement).toHaveTextContent(/50\.00/);
+    expect(screen.getAllByText('Billed')[0].nextElementSibling?.textContent).toBe(formatMoney('115.00', 'SAR', 'en'));
+    expect(screen.getAllByText('Collected')[0].nextElementSibling?.textContent).toBe(formatMoney('50.00', 'SAR', 'en'));
   });
 
   it('last month and a custom range re-read with those dates', async () => {
     const u = userEvent.setup();
     render();
-    await screen.findByText('Filling');
+    await screen.findByRole('cell', { name: 'Filling' });
     await u.click(screen.getByRole('radio', { name: 'Last month' }));
     await waitFor(() => {
       const last = vi.mocked(billingApi.providerIncome).mock.calls.at(-1)?.[0];
@@ -85,7 +86,7 @@ describe('<MyIncome>', () => {
     expect(await screen.findByText('Choose a provider to see their income.')).toBeInTheDocument();
     await u.selectOptions(screen.getByRole('combobox', { name: 'Provider' }), 'u4');
     await waitFor(() => expect(vi.mocked(billingApi.providerIncome).mock.calls.at(-1)?.[0]?.provider_id).toBe('u4'));
-    expect(await screen.findByText('Filling')).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'Filling' })).toBeInTheDocument();
   });
 
   it('names the consultation rows in the interface language from their visit category', async () => {
@@ -94,8 +95,8 @@ describe('<MyIncome>', () => {
       income({ by_service: [{ description: 'Follow-up consultation', quantity: 2, amount: '100.00', visit_category: 'follow_up' }, { description: 'Filling', quantity: 1, amount: '100.00', visit_category: null }] })
     );
     render();
-    expect(await screen.findByText('استشارة متابعة')).toBeInTheDocument();
-    expect(screen.getByText('Filling')).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'استشارة متابعة' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Filling' })).toBeInTheDocument();
     expect(screen.queryByText('Follow-up consultation')).toBeNull();
   });
 
@@ -107,7 +108,7 @@ describe('<MyIncome>', () => {
   it('050: a full Invoices Read without full Income Read gets no provider picker (the request names nobody)', async () => {
     const desk = { ...accounts, permissions: ['invoices:read', 'income:read'], scopes: { 'invoices:read': 'all', 'income:read': 'own' } };
     render(desk as unknown as typeof adminUser);
-    expect(await screen.findByText('Filling')).toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'Filling' })).toBeInTheDocument();
     expect(vi.mocked(billingApi.providerIncome).mock.calls[0][0]).toMatchObject({ provider_id: undefined });
     expect(screen.queryByRole('combobox', { name: 'Provider' })).toBeNull();
   });

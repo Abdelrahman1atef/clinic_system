@@ -98,6 +98,19 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
     await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'diagnosis', catalog_item_id: 'c402', tooth_numbers: [14] }));
   });
 
+  it('adds a newly suggested tooth to the existing finding', async () => {
+    const existing = finding({ tooth_numbers: [2], updated_at: '2026-11-27T09:00:00.000Z' });
+    vi.mocked(encountersApi.updateDiagnosis).mockResolvedValueOnce({ ...existing, tooth_numbers: [2, 3] });
+    renderPage(<Harness initial={[existing]} />, { user: charting });
+    const [first] = await within(await group()).findAllByRole('listitem');
+    await userEvent.click(within(first).getByRole('button', { name: 'Add' }));
+    expect(encountersApi.updateDiagnosis).toHaveBeenCalledWith(existing.id, {
+      tooth_numbers: [2, 3], expected_updated_at: existing.updated_at,
+    });
+    expect(encountersApi.addDiagnosis).not.toHaveBeenCalled();
+    await waitFor(async () => expect(within(await group()).getAllByRole('listitem')).toHaveLength(1));
+  });
+
   it('dismisses one for the visit and takes it off the list', async () => {
     const user = userEvent.setup();
     renderPage(<Harness />, { user: charting });

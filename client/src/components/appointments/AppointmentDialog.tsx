@@ -510,6 +510,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
         <PaymentDialog
           open
           invoiceId={payingId}
+          ticketVisit={{ ticketNumber: a.ticket_number, room: a.room?.name }}
           onClose={() => {
             setPayingId(null);
             void appointmentsApi.get(a.id).then(onChanged, () => undefined);

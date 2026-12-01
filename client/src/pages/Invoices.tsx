@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Banknote, Inbox, Receipt } from 'lucide-react';
 import * as invoicesApi from '../api/invoices';
@@ -10,12 +10,14 @@ import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
 import { formatMoney } from '../utils/money';
-import { localToday } from '../utils/date';
+import { dateLocale, localToday } from '../utils/date';
 import PatientPicker from '../components/patients/PatientPicker';
 import { INVOICE_STATUS_VARIANT, invoiceLabel, invoicePath, personName } from '../components/billing/status';
 import { VisitsToInvoicePanel } from '../components/billing/VisitsToInvoicePanel';
 import { BillsToCollectPanel } from '../components/billing/BillsToCollectPanel';
 import { useBillAlerts } from '../components/billing/BillAlerts';
+import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
+import { ReportMenu } from '../components/reports/ReportMenu';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
@@ -33,10 +35,10 @@ const PAYABLE: invoicesApi.InvoiceStatus[] = ['issued', 'partially_paid', 'overd
  */
 export default function Invoices() {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const { can, canFully } = usePermissions();
   const currency = user?.organization?.currency ?? 'SAR';
+  const locale = dateLocale(i18n.language);
   const [items, setItems] = useState<invoicesApi.InvoiceSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -75,8 +77,12 @@ export default function Invoices() {
   // 060: a third view, *Bills to collect* (`?view=to-collect`) — the desk's list of every bill with something to pay.
   const requested = searchParams.get('view');
   const canCollect = useBillAlerts().eligible;
-  const view: 'invoices' | 'visits' | 'to-collect' = requested === 'visits' ? 'visits' : requested === 'to-collect' && canCollect ? 'to-collect' : 'invoices';
-  const setView = (next: 'invoices' | 'visits' | 'to-collect') => setSearchParams(next === 'invoices' ? (status ? { status } : {}) : { view: next }, { replace: true });
+  const view: 'invoices' | 'visits' | 'to-collect' = requested === 'invoices' ? 'invoices' : requested === 'visits' ? 'visits' : canCollect ? 'to-collect' : 'invoices';
+  const setView = (next: 'invoices' | 'visits' | 'to-collect') => {
+    const params = new URLSearchParams({ view: next });
+    if (next === 'invoices' && status) params.set('status', status);
+    setSearchParams(params, { replace: true });
+  };
   // A doctor's list is already their own visits (Invoices Read `summary`); the provider filter is for the accounts desk — 050 (MVP
   // v1.48 §20): it comes from the provider-income picker, an income view, so it needs full Income Read (never the Receptionist).
   const readsAnyIncome = canFully('income', 'read');
@@ -145,9 +151,9 @@ export default function Invoices() {
         value={view}
         onChange={(v) => v && setView(v)}
         options={[
+          ...(canCollect ? [{ value: 'to-collect' as const, label: t('bill_alerts.tab') }] : []),
           { value: 'invoices', label: t('visitsToInvoice.tab_invoices') },
           { value: 'visits', label: t('visitsToInvoice.tab_visits') },
-          ...(canCollect ? [{ value: 'to-collect' as const, label: t('bill_alerts.tab') }] : []),
         ]}
       />
     </div>
@@ -180,6 +186,9 @@ export default function Invoices() {
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
       <FilterBar>
+        {canPickPeople && <FilterBarItem className="min-w-[min(100%,22rem)] basis-[24rem] flex-[2_1_24rem]">
+          <PatientPicker value={patient} onChange={filter(setPatient)} onError={(err) => setError(isApiError(err) ? err.message : t('errors.unexpected'))} />
+        </FilterBarItem>}
         <FilterBarItem>
           <Select
             name="invoice-status"
@@ -230,64 +239,67 @@ export default function Invoices() {
           <Checkbox name="invoice-overdue" label={t('invoice.overdue_only')} checked={overdue} onChange={(e) => filter(setOverdue)(e.target.checked)} />
         </FilterBarItem>
       </FilterBar>
-      {canPickPeople && (
-        <div className="mb-ds-4">
-          <PatientPicker value={patient} onChange={filter(setPatient)} label={t('invoice.patient')} onError={(err) => setError(isApiError(err) ? err.message : t('errors.unexpected'))} />
-        </div>
-      )}
 
       <TableCard>
-        {/* Final walk 2026-10-23: nine columns — tighter cell padding so the actions stay in view at laptop widths. */}
-        <Table className="[&_td]:px-ds-3 [&_th]:px-ds-3">
-          <TableHead>
+        <p className="border-b border-border bg-surface-subtle px-ds-3 py-ds-2 text-xs text-text-secondary md:hidden" aria-hidden="true">{i18n.language.startsWith('ar') ? 'اسحب الجدول أفقيًا لعرض باقي الأعمدة' : 'Swipe horizontally to see the remaining columns'} <span aria-hidden="true">↔</span></p>
+        <Table scrollContainerClassName="max-h-[65vh] overflow-auto" rowOffset={(page - 1) * PAGE_SIZE} className="w-full min-w-[1180px] text-[13px] [@media(max-width:1100px)]:min-w-[1080px] [@media(max-width:900px)]:min-w-[980px] [@media(max-width:700px)]:min-w-[900px] [@media(max-width:700px)]:text-xs [@media(max-width:550px)]:min-w-[820px] [@media(max-width:550px)]:[&_td]:px-2 [@media(max-width:550px)]:[&_th]:px-2 [&_td]:px-ds-3 [&_th]:px-ds-3">
+          <TableHead className="sticky top-0 z-30 bg-surface shadow-sm [&>tr]:bg-surface [&_th]:bg-surface">
             <TableRow>
+              <TableHeaderCell className="text-start">{t('common.actions')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.number')}</TableHeaderCell>
-              <TableHeaderCell>{t('invoice.date')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.visit_date')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.issued_on')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.latest_collection')}</TableHeaderCell>
+              <TableHeaderCell>{t('payment.received_by')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.patient')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.provider')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.total')}</TableHeaderCell>
+              <TableHeaderCell>{t('invoice.amount_paid')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.patient_balance')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.insurer_balance')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.status_label')}</TableHeaderCell>
-              <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {loading && items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9}><Skeleton /></TableCell>
+                  <TableCell colSpan={13}><Skeleton /></TableCell>
               </TableRow>
             ) : items.length === 0 ? (
-              <TableEmpty message={t('invoice.empty')} colSpan={9} icon={<Inbox />} />
+              <TableEmpty message={t('invoice.empty')} colSpan={13} icon={<Inbox />} />
             ) : (
               items.map((invoice) => (
-                <TableRow key={invoice.id}>
+                <TableRow openOnClick key={invoice.id}>
                   {/* Final walk 2026-10-23: number, date and names never break mid-token — the table scrolls sideways instead. */}
-                  <TableCell className="whitespace-nowrap"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
-                  <TableCell className="whitespace-nowrap"><span dir="ltr">{invoice.invoice_date}</span></TableCell>
-                  <TableCell className="whitespace-nowrap">{personName(invoice.patient, i18n.language)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{invoice.provider ? personName(invoice.provider, i18n.language) : '—'}</TableCell>
-                  <TableCell>{formatMoney(invoice.total, currency, i18n.language)}</TableCell>
-                  <TableCell>{formatMoney(invoice.patient_balance, currency, i18n.language)}</TableCell>
-                  <TableCell>{formatMoney(invoice.insurer_balance, currency, i18n.language)}</TableCell>
-                  <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
                   <TableCell>
-                    <TableActions>
+                    <TableActions className="justify-start">
                       {payableNow(invoice) && (
-                        <Button
-                          size="sm"
-                          aria-label={t(invoice.status === 'draft' ? 'payment.take_named' : 'payment.record_named', { number: invoiceLabel(invoice, t('invoice.draft')) })}
-                          onClick={() => setPaying(invoice.id)}
-                        >
+                        <Button size="sm" aria-label={t(invoice.status === 'draft' ? 'payment.take_named' : 'payment.record_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => setPaying(invoice.id)}>
                           <Banknote className="h-4 w-4" aria-hidden="true" />
                           {invoice.status === 'draft' ? t('payment.take') : t('payment.record')}
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
-                        {t('invoice.open')}
-                      </Button>
+                      {can('payments', 'read') && invoice.latest_collection?.id && (
+                        <ReportMenu label={t('invoice.print_latest_ticket')} kind="ticket" patientId={invoice.patient.id} subjectId={invoice.latest_collection.id} encounterId={invoice.encounter_id} fileName={`${invoice.latest_collection.number}-ticket.pdf`} buildPdfBlob={() => buildPaymentTicketBlob({ paymentId: invoice.latest_collection?.id ?? '', copy: true, organization: user?.organization, rtl: i18n.language.startsWith('ar'), language: i18n.language, t })} />
+                      )}
                     </TableActions>
                   </TableCell>
+                  <TableCell className="whitespace-nowrap"><Link data-row-details to={invoicePath(invoice.id)} className="hover:underline"><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></Link></TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.visit_date
+                    ? new Date(invoice.visit_date).toLocaleDateString(locale, { timeZone: 'UTC', dateStyle: 'medium' })
+                    : invoice.appointment ? new Date(invoice.appointment.start_time).toLocaleDateString(locale, { timeZone: invoice.timezone, dateStyle: 'medium' }) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.issued_at ? new Date(invoice.issued_at).toLocaleDateString(locale, { timeZone: invoice.timezone, dateStyle: 'medium' }) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.latest_collection
+                    ? new Date(invoice.latest_collection.recorded_at).toLocaleString(locale, { timeZone: invoice.timezone, dateStyle: 'medium', timeStyle: 'short' })
+                    : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.latest_collection ? personName(invoice.latest_collection.collector, i18n.language) : '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">{personName(invoice.patient, i18n.language)}</TableCell>
+                  <TableCell className="whitespace-nowrap">{invoice.provider ? personName(invoice.provider, i18n.language) : '—'}</TableCell>
+                  <TableCell>{formatMoney(invoice.total, currency, i18n.language)}</TableCell>
+                  <TableCell>{invoice.paid_amount == null ? '—' : formatMoney(invoice.paid_amount, currency, i18n.language)}</TableCell>
+                  <TableCell>{formatMoney(invoice.patient_balance, currency, i18n.language)}</TableCell>
+                  <TableCell>{formatMoney(invoice.insurer_balance, currency, i18n.language)}</TableCell>
+                  <TableCell><Badge variant={INVOICE_STATUS_VARIANT[invoice.status]}>{t(`invoice.status.${invoice.status}`)}</Badge></TableCell>
                 </TableRow>
               ))
             )}

@@ -4,7 +4,7 @@ import { IconWrapper, type IconWrapperVariant } from './IconWrapper';
 
 export interface StatCardProps {
   label: string;
-  value: string | number;
+  value: ReactNode;
   icon?: ReactNode;
   iconVariant?: IconWrapperVariant;
   hint?: string;

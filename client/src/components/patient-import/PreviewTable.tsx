@@ -102,7 +102,7 @@ export function PreviewTable({ preview, ticked, onToggleTick }: PreviewTableProp
       </div>
 
       <TableCard>
-        <Table>
+        <Table rowOffset={skip}>
           <TableHead>
             <TableRow>
               {group === 'duplicate' && <TableHeaderCell aria-label={t('patient_import.include_row')} />}

@@ -8,6 +8,7 @@ import { msg } from '../setup/i18n';
 /** Spec §9 rule 6 + §21 (US2, SC-001). */
 describe('encounters: procedures', () => {
   let ctx: SeededContext;
+  let adminToken: string;
   let provider: { id: string; token: string };
   let patientId: string;
   let encounterId: string;
@@ -16,7 +17,7 @@ describe('encounters: procedures', () => {
   beforeAll(async () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
-    await loginAs(app);
+    adminToken = await loginAs(app);
     const seeded = await seedBranchCalendar(ctx);
     patientId = seeded.patient.id;
     provider = await seedProvider(app, ctx, { schedule: false });
@@ -45,6 +46,18 @@ describe('encounters: procedures', () => {
     expect(row.unit_price).toBe('350.00');
   });
 
+  it('allows different teeth but rejects concurrent copies of the same active service on a tooth', async () => {
+    const add = (tooth: number) => request(app).post(`/api/v1/encounters/${encounterId}/procedures`)
+      .set(bearer(provider.token)).send({ service_id: serviceId, tooth_number: tooth });
+    const results = await Promise.all([add(15), add(15), add(16)]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 201, 409]);
+    const conflict = results.find((result) => result.status === 409);
+    expect(conflict?.body.message).toBe(msg('errors.duplicate_tooth_service'));
+    const other = results[2].body.data;
+    const moved = await request(app).put(`/api/v1/procedures/${other.id}`).set(bearer(provider.token)).send({ tooth_number: 15 });
+    expect(moved.status).toBe(409);
+  });
+
   it('allows a standalone procedure without a service_id when name/unit_price are given', async () => {
     const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'Custom whitening', unit_price: '120.00' });
     expect(res.status).toBe(201);
@@ -54,10 +67,71 @@ describe('encounters: procedures', () => {
     expect(missing.status).toBe(400);
   });
 
+  it('reserves every covered tooth for a catalogue service during concurrent adds and edits', async () => {
+    const addSpan = (tooth_number: number, covered_teeth: number[]) => request(app)
+      .post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number, dental: { kind: 'removable_partial_denture', covered_teeth } });
+    const results = await Promise.all([addSpan(4, [4, 5]), addSpan(6, [5, 6])]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    const disjoint = await addSpan(8, [8, 9]);
+    expect(disjoint.status).toBe(201);
+    const edited = await request(app).put(`/api/v1/procedures/${disjoint.body.data.id}`).set(bearer(provider.token))
+      .send({ dental: { kind: 'removable_partial_denture', covered_teeth: [5, 8, 9] } });
+    expect(edited.status).toBe(409);
+    const single = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number: 5 });
+    expect(single.status).toBe(409);
+
+    const accepted = results.find((result) => result.status === 201);
+    const path = `/api/v1/procedures/${accepted?.body.data.id}`;
+    const cancelled = await request(app).put(path).set(bearer(provider.token)).send({ status: 'cancelled' });
+    expect(cancelled.status).toBe(200);
+    const replacement = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number: 5 });
+    expect(replacement.status).toBe(201);
+    const revived = await request(app).put(path).set(bearer(provider.token)).send({ status: 'completed' });
+    expect(revived.status).toBe(409);
+  });
+
   it('bounds the discount at the subtotal', async () => {
     const res = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token)).send({ name: 'Cleaning', unit_price: '100.00', quantity: 1, discount: '150.00' });
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(msg('errors.discount_exceeds_total'));
+  });
+
+  it('removes the work from the chart and frees the tooth for an eligible replacement', async () => {
+    const add = () => request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ service_id: serviceId, tooth_number: 10, dental: { kind: 'filling' } });
+    const created = await add();
+    expect(created.status).toBe(201);
+    const id = created.body.data.id as string;
+    const path = `/api/v1/procedures/${id}/remove`;
+    expect((await request(app).post(path).set(bearer(provider.token)).send({ expected_updated_at: '2020-01-01T00:00:00.000Z' })).status).toBe(409);
+    expect((await request(app).post(path).set(bearer(provider.token)).send({ expected_updated_at: created.body.data.updated_at })).status).toBe(200);
+    expect((await prisma.toothProcedure.findUniqueOrThrow({ where: { procedure_id: id } })).deleted_at).toBeInstanceOf(Date);
+    expect((await add()).status).toBe(201);
+  });
+
+  it('lets the visit doctor record service execution without cancelling the service', async () => {
+    const created = await request(app).post(`/api/v1/encounters/${encounterId}/procedures`).set(bearer(provider.token))
+      .send({ name: 'Execution progress example', unit_price: '120.00' });
+    expect(created.status).toBe(201);
+    expect(created.body.data.execution_progress).toBe('completed');
+    const path = `/api/v1/procedures/${created.body.data.id}`;
+    const partial = await request(app).put(path).set(bearer(provider.token))
+      .send({ execution_progress: 'partial', expected_updated_at: created.body.data.updated_at });
+    expect(partial.status).toBe(200);
+    expect(partial.body.data).toMatchObject({ execution_progress: 'partial', status: 'completed', total_price: '120.00' });
+    const denied = await request(app).put(path).set(bearer(adminToken)).send({ execution_progress: 'not_started' });
+    expect(denied.status).toBe(403);
+    for (const execution_progress of [null, ['partial']]) {
+      const invalid = await request(app).put(path).set(bearer(provider.token)).send({ execution_progress });
+      expect(invalid.status).toBe(400);
+    }
+    const saved = await request(app).put(path).set(bearer(provider.token))
+      .send({ execution_progress: 'not_started', expected_updated_at: partial.body.data.updated_at });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.execution_progress).toBe('not_started');
   });
 
   it('validates tooth number and surface', async () => {

@@ -2,7 +2,7 @@ import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Tooth, ToothWorkItem } from '../../api/dental';
 import { cn } from '../ui';
-import { toothLabel, type LabelMode, type ToothSurface } from './teeth';
+import { isUnrecordedTooth, toothLabel, type LabelMode, type ToothSurface } from './teeth';
 import { ARCH_HEIGHT, ARCH_WIDTH, CROWNS, type CrownShape, type Point } from './toothShapes';
 import {
   CROWN_BY_SLOT, DEPTH_FILL, ZONES, arrowHead, depthForSurface, detailMarksOf, failedRestorationsOf, mobilityMarkOf, orthoMarksOf, orthoMarksOfTooth, placementOf,
@@ -192,7 +192,8 @@ function OrthoCrown({ tooth, crown }: { tooth: Tooth; crown: CrownShape }) {
 function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, showPlanned, docCount, covering, showOrtho = false, onClear }: CrownProps) {
   const { t } = useTranslation();
   const severity = toothSeverity(tooth.conditions);
-  const work = showExisting ? workOf(tooth, covering) : NO_WORK;
+  const unrecorded = isUnrecordedTooth(tooth);
+  const work = showExisting && !unrecorded ? workOf(tooth, covering) : NO_WORK;
   const planned = showPlanned ? plannedWorkOf(tooth) : NO_PLANNED;
   // A pontic — or, 021 US6, a denture tooth over the gap — stands in for the missing tooth: drawn solid, without the
   // missing cross (contract odontogram-work.md).
@@ -232,22 +233,23 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
   const rings = tooth.status === 'missing' ? [] : secondaryRings(tooth.conditions);
   const underCrown = tooth.status === 'missing' ? null : underCrownSeverity(tooth.conditions);
 
-  const tooltip = toothTooltip({ tooth, label, work, planned, docCount }, t);
+  const ariaLabel = unrecorded ? t('dental.tooth_unrecorded', { label }) : toothAria(label, tooth.status, t);
+  const tooltip = unrecorded ? ariaLabel : toothTooltip({ tooth, label, work, planned, docCount }, t);
   const activation = useToothActivation(onSelect, { onClear });
 
   return (
     <g
-      role="button"
-      tabIndex={0}
-      aria-pressed={selected}
-      aria-label={toothAria(label, tooth.status, t)}
+      role={unrecorded ? 'img' : 'button'}
+      tabIndex={unrecorded ? undefined : 0}
+      aria-pressed={unrecorded ? undefined : selected}
+      aria-label={ariaLabel}
       data-tooth-number={tooth.tooth_number}
       className={cn(
-        'group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-        missing ? 'opacity-40' : dashed ? 'opacity-70' : '',
+        unrecorded ? 'opacity-40' : 'group cursor-pointer outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        !unrecorded && (missing ? 'opacity-40' : dashed ? 'opacity-70' : ''),
       )}
-      onClick={activation.onClick}
-      onKeyDown={activation.onKeyDown}
+      onClick={unrecorded ? undefined : activation.onClick}
+      onKeyDown={unrecorded ? undefined : activation.onKeyDown}
     >
       <title>{tooltip}</title>
       {/* 021 US6: a denture or overdenture over the tooth — a band around the crown in its material, with a dashed (removable) edge. */}
@@ -451,7 +453,7 @@ function Crown({ tooth, crown, clipId, label, selected, onSelect, showExisting, 
         crossFor(crown).map(([from, to]) => (
           <line key={`planned-${from.x}-${from.y}`} data-planned="extraction" x1={from.x} y1={from.y} x2={to.x} y2={to.y} className="stroke-primary" strokeWidth={2.5} strokeLinecap="round" strokeDasharray="4 3" />
         ))}
-      {docCount > 0 && <DocsGlyph crown={crown} />}
+      {!unrecorded && docCount > 0 && <DocsGlyph crown={crown} />}
       {planned.marker && (
         <circle
           data-planned="marker"

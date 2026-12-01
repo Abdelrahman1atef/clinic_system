@@ -8,7 +8,7 @@ import { renderPage } from '../../render';
 import { adminUser, doctorUser, ownerNonProvider } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
 
-/** 031 (MVP v1.26 §26 G22; spec US5) and 049 (MVP v1.47 §5 SR1, SR7): the *Finish setup* card on the dashboard. */
+/** 031 (MVP v1.26 §26 G22; spec US5) and 049 (MVP v1.47 §5 SR1, SR7): the full-page clinic setup task list. */
 vi.mock('../../../api/onboarding');
 
 type Item = onboardingApi.OnboardingItem;
@@ -124,25 +124,36 @@ describe('<OnboardingChecklist> — Finish setup', () => {
     renderPage(<OnboardingChecklist />);
     expect(await screen.findByText('4 of 11 done')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
-    await waitFor(() => expect(screen.queryByText('Finish setting up your clinic')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('onboarding-checklist')).not.toBeInTheDocument());
     expect(onboardingApi.hideOnboarding).toHaveBeenCalledTimes(1);
   });
 
-  it('stays away once hidden, with no steps, and without Organization Read', async () => {
-    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ hidden: true }, true));
-    const { unmount } = renderPage(<OnboardingChecklist />);
+  it('stays away with no steps and without Organization Read, and can show saved tasks after Hide', async () => {
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ hidden: true }));
+    renderPage(<OnboardingChecklist />, { user: adminUser });
     await waitFor(() => expect(onboardingApi.onboarding).toHaveBeenCalled());
-    expect(screen.queryByTestId('onboarding-checklist')).not.toBeInTheDocument();
-    unmount();
+    await userEvent.click(await screen.findByRole('button', { name: 'Show setup tasks' }));
+    expect(await screen.findByRole('link', { name: /Each doctor's consultation fees/ })).toBeInTheDocument();
+    const { container: noAccessContainer } = renderPage(<OnboardingChecklist />, { user: doctorUser });
+    expect(noAccessContainer.querySelector('[data-testid="onboarding-checklist"]')).not.toBeInTheDocument();
 
     vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ items: [] }));
-    renderPage(<OnboardingChecklist />, { user: adminUser });
+    const { container } = renderPage(<OnboardingChecklist />, { user: adminUser });
     await waitFor(() => expect(onboardingApi.onboarding).toHaveBeenCalledTimes(2));
-    expect(screen.queryByTestId('onboarding-checklist')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-testid="onboarding-checklist"]')).not.toBeInTheDocument();
 
     vi.mocked(onboardingApi.onboarding).mockClear();
-    renderPage(<OnboardingChecklist />, { user: doctorUser });
+    const { container: doctorContainer } = renderPage(<OnboardingChecklist />, { user: doctorUser });
     expect(onboardingApi.onboarding).not.toHaveBeenCalled();
+    expect(doctorContainer.querySelector('[data-testid="onboarding-checklist"]')).not.toBeInTheDocument();
+  });
+
+  it('keeps the full setup list visible in its dedicated view without expand or hide controls', async () => {
+    vi.mocked(onboardingApi.onboarding).mockResolvedValue(state({ hidden: true }));
+    renderPage(<OnboardingChecklist alwaysVisible />, { user: adminUser });
+    expect(await screen.findByRole('link', { name: /Each doctor's consultation fees/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show setup tasks' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
   });
 
   it('renders in Arabic', async () => {

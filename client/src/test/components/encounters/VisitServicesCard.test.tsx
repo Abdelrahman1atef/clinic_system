@@ -9,7 +9,7 @@ import { renderPage } from '../../render';
 import { switchLanguage } from '../../setup';
 import { adminUser, makeApiError } from '../../mocks/api';
 
-vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), updateProcedure: vi.fn() }));
+vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), updateProcedure: vi.fn(), removeProcedure: vi.fn() }));
 
 const procedure = (id: string, name: string, over: Partial<encountersApi.Procedure> = {}): encountersApi.Procedure =>
   ({
@@ -33,6 +33,21 @@ describe('<VisitServicesCard>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(encountersApi.updateProcedure).mockReset().mockImplementation(async (id) => ({ ...ROWS.find((p) => p.id === id)!, status: 'cancelled' }));
+  });
+
+  it('confirms removal separately from cancellation', async () => {
+    const user = userEvent.setup();
+    const onRemoved = vi.fn();
+    const removed = { id: 'pr1', encounter_id: 'e1' };
+    vi.mocked(encountersApi.removeProcedure).mockResolvedValue(removed);
+    renderCard({ onRemoved });
+    const row = screen.getByRole('row', { name: /Filling/ });
+    await user.click(within(row).getByRole('button', { name: 'Remove service' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Remove this service?' }));
+    expect(encountersApi.removeProcedure).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: 'Remove service' }));
+    await waitFor(() => expect(onRemoved).toHaveBeenCalledWith(removed));
+    expect(encountersApi.removeProcedure).toHaveBeenCalledWith('pr1', undefined);
   });
 
   it('Select all picks every open service (never a cancelled one) and Cancel selected cancels them one by one after a confirmation', async () => {
@@ -68,6 +83,18 @@ describe('<VisitServicesCard>', () => {
     expect(encountersApi.updateProcedure).not.toHaveBeenCalled();
     expect(onCancelled).not.toHaveBeenCalled();
     expect(screen.getByRole('checkbox', { name: 'Select Scaling' })).toBeChecked();
+  });
+
+  it('saves the doctor’s execution status and leaves cancellation separate', async () => {
+    const user = userEvent.setup();
+    const saved = { ...ROWS[0], execution_progress: 'partial' as const };
+    vi.mocked(encountersApi.updateProcedure).mockResolvedValueOnce(saved);
+    const onExecutionChanged = vi.fn();
+    renderCard({ onExecutionChanged });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Procedure status for Filling' }), 'partial');
+    expect(encountersApi.updateProcedure).toHaveBeenCalledWith('pr1', { execution_progress: 'partial' });
+    expect(onExecutionChanged).toHaveBeenCalledWith(saved);
+    expect(screen.queryByRole('combobox', { name: 'Procedure status for X-ray' })).toBeNull();
   });
 
   it('a refused cancel stops there: what was cancelled is reported, the error is shown, the rest stays selected', async () => {
@@ -233,7 +260,7 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     invoices: [
       invoice({
         id: 'chk', invoice_number: 'INV-2026-00007', status: 'paid', source: 'check_in', patient_balance: '0.00',
-        collected_by: names ? [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: 'R-7', amount: '230.00', method: 'cash', last_paid_at: '2026-10-28T08:00:00.000Z', count: 1 }] : null,
+        collected_by: names ? [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: null, amount: '230.00', method: 'cash', last_paid_at: '2026-10-28T08:00:00.000Z', count: 1 }] : null,
       }),
       invoice({
         collected_by: names
@@ -252,14 +279,17 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
 
   const rowOf = (name: string) => screen.getByRole('row', { name: new RegExp(name) });
 
-  it('names the invoice, its state and who collected it ("Mona Desk +1"); one click lists each with the amount and method', async () => {
+  it('numbers services and separates payment state, collector code and invoice number', async () => {
     const user = userEvent.setup();
     const onOpenInvoice = vi.fn();
     renderCard({ editable: false, consultation, collection: collection(true), onOpenInvoice });
     expect(screen.getByRole('columnheader', { name: 'Collected by' })).toBeInTheDocument();
     const filling = within(rowOf('Filling'));
+    expect(filling.getAllByRole('cell')[0]).toHaveTextContent('2');
+    expect(screen.getByRole('columnheader', { name: 'Payment status' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Invoice number' })).toBeInTheDocument();
     expect(filling.getByText('Part paid')).toBeInTheDocument();
-    await user.click(filling.getByRole('button', { name: 'Mona Desk +1' }));
+    await user.click(filling.getByRole('button', { name: 'Mona Desk · R-7 +1' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Who collected INV-2026-00012' }));
     expect(dialog.getByText(/Mona Desk/)).toBeInTheDocument();
     expect(dialog.getByText(/No. R-7/)).toBeInTheDocument();
@@ -276,7 +306,18 @@ describe('<VisitServicesCard> — Collected by (052)', () => {
     expect(onOpenInvoice).toHaveBeenCalledWith('inv1');
   });
 
-  it('a doctor (no Payments Read: collected_by null) sees the state only, never a name', () => {
+  it('shows the collector identity without collection details for the assigned provider', async () => {
+    const user = userEvent.setup();
+    const billing = collection(false);
+    billing.invoices[1].collected_by = [{ id: 'u3', name: 'Mona Desk', name_ar: null, employee_number: 'R-7' }];
+    renderCard({ editable: false, consultation, collection: billing });
+    await user.click(within(rowOf('Filling')).getByRole('button', { name: 'Mona Desk · R-7' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Who collected INV-2026-00012' }));
+    expect(dialog.getByText(/Mona Desk/)).toBeInTheDocument();
+    expect(dialog.queryByText(/last/)).not.toBeInTheDocument();
+  });
+
+  it('shows only the state when the server withholds collectors', () => {
     renderCard({ editable: false, consultation, collection: collection(false) });
     const filling = within(rowOf('Filling'));
     expect(filling.getByText('Part paid')).toBeInTheDocument();

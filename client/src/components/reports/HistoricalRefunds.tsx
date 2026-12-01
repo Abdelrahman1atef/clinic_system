@@ -54,7 +54,7 @@ export function HistoricalRefunds({ from, to, branches, onClose }: {
               : data.items.length === 0 ? <p>{t('settlement.no_refunds')}</p>
                 : (
                   <>
-                    <Table>
+                    <Table rowOffset={(page - 1) * PAGE_SIZE}>
                       <TableHead>
                         <TableRow>
                           {['invoice', 'refund', 'date', 'finding', 'before', 'after', 'current'].map((column) =>
@@ -63,8 +63,8 @@ export function HistoricalRefunds({ from, to, branches, onClose }: {
                       </TableHead>
                       <TableBody>
                         {data.items.map((row) => (
-                          <TableRow key={row.refund_id}>
-                            <TableCell><Link className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
+                          <TableRow openOnClick key={row.refund_id}>
+                            <TableCell><Link data-row-details className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
                               {row.invoice_number ?? '—'}
                             </Link></TableCell>
                             <TableCell className="whitespace-nowrap">{row.refund_number} · {money(row.amount)}</TableCell>

@@ -91,6 +91,7 @@ export const validateUpdate = [
 
 export const validateIssue = [
   uuidParam('id'),
+  ...['use_signature', 'use_stamp'].map((field) => body(field).optional().isBoolean({ strict: true }).withMessage(msg('validation.invalid_value', field))),
   body('acknowledged').optional({ values: 'null' }).isArray({ max: 100 }).withMessage(msg('validation.invalid_value', 'acknowledged')),
   body('acknowledged.*').isString().isLength({ max: 120 }).withMessage(msg('validation.invalid_value', 'acknowledged')),
   optionalString('ack_reason', ACK_REASON_MAX),

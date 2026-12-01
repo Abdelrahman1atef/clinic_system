@@ -132,7 +132,7 @@ export default function AppointmentList({ startDate, endDate, providers, rooms, 
       </FilterBar>
 
       <TableCard title={t('appointments.views.list')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('appointments.number')}</TableHeaderCell>
@@ -157,9 +157,9 @@ export default function AppointmentList({ startDate, endDate, providers, rooms, 
               <TableEmpty message={t('appointments.no_appointments')} colSpan={COLUMNS} icon={<CalendarDays />} />
             ) : (
               data.items.map((a) => (
-                <TableRow key={a.id} className="cursor-pointer" onClick={() => onSelect(a)}>
+                <TableRow openOnClick key={a.id} className="cursor-pointer">
                   <TableCell>
-                    <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onSelect(a); }}>
+                    <Button data-row-details variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onSelect(a); }}>
                       <span dir="ltr">{a.appointment_number}</span>
                     </Button>
                   </TableCell>

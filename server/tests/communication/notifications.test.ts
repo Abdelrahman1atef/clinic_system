@@ -121,7 +121,7 @@ describe('staff notifications', () => {
       expect(en.body.data).toMatchObject({ total: 1, skip: 0, take: 25, unread_count: 1 });
       expect(en.body.data.items).toEqual([
         {
-          id: rows[0].id, type: 'appointment', title: 'New appointment',
+          id: rows[0].id, type: 'appointment', title: 'New appointment', audible: true,
           body: `Rana Desk booked Sara Ali with you on ${formatDate(day, 'en')} at ${formatTime(appointment.start_time, 'en')}`,
           action_url: `/appointments?date=${day}&appointment=${appointment.id}`, is_read: false, read_at: null, created_at: rows[0].created_at.toISOString(),
         },

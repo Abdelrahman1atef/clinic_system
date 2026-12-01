@@ -599,7 +599,7 @@ describe('<Encounter>', () => {
       ),
     });
   const typeNotes = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
-    const box = await screen.findByLabelText(/Clinical notes/);
+    const box = await screen.findByLabelText(/Visit details/);
     await user.type(box, text);
     return box;
   };
@@ -669,7 +669,7 @@ describe('<Encounter>', () => {
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
     expect(await screen.findByRole('dialog', { name: 'Unsaved notes' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Stay' }));
-    expect(screen.getByLabelText(/Clinical notes/)).toHaveValue('Unsaved');
+    expect(screen.getByLabelText(/Visit details/)).toHaveValue('Unsaved');
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
     await user.click(await screen.findByRole('button', { name: 'Leave' }));
     expect(await screen.findByText('visits page')).toBeInTheDocument();
@@ -681,7 +681,7 @@ describe('<Encounter>', () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.update).mockImplementation(async (_id, input) => detail({ clinical_notes: String(input.clinical_notes ?? '').trim() || null }));
     renderWithRoutes();
-    const box = await screen.findByLabelText(/Clinical notes/);
+    const box = await screen.findByLabelText(/Visit details/);
     fireEvent.change(box, { target: { value: 'Needs a crown \n' } });
     await user.click(screen.getByRole('button', { name: 'Save notes' }));
     await waitFor(() => expect(encountersApi.update).toHaveBeenCalledTimes(1));
@@ -695,7 +695,7 @@ describe('<Encounter>', () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ clinical_notes: 'Saved note' }));
     renderWithRoutes();
-    const box = await screen.findByLabelText(/Clinical notes/);
+    const box = await screen.findByLabelText(/Visit details/);
     fireEvent.change(box, { target: { value: 'Saved note\n\n  ' } }); // only trailing whitespace added: nothing would change on the server
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
     expect(await screen.findByText('visits page')).toBeInTheDocument();
@@ -706,7 +706,7 @@ describe('<Encounter>', () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ clinical_notes: 'Saved note' }));
     renderWithRoutes();
-    const box = await screen.findByLabelText(/Clinical notes/);
+    const box = await screen.findByLabelText(/Visit details/);
     fireEvent.change(box, { target: { value: 'Saved note \n more' } });
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
     expect(await screen.findByRole('dialog', { name: 'Unsaved notes' })).toBeInTheDocument();
@@ -927,7 +927,7 @@ describe('<Encounter>', () => {
       expect(screen.queryByText('Save notes')).toBeNull();
       expect(screen.queryByText('Add procedure')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-      expect(screen.getByLabelText(/Clinical notes/)).toBeDisabled();
+      expect(screen.getByLabelText(/Visit details/)).toBeDisabled();
     });
 
     it('records a symptom', async () => {
@@ -1285,13 +1285,13 @@ describe('<Encounter>', () => {
       vi.mocked(intakeApi.getForEncounter).mockResolvedValue(intakeFixture());
       renderEncounter();
       await screen.findByText('Visit ENC-00001');
-      expect(intakeApi.getForEncounter).toHaveBeenCalledWith('e1');
       // No click: the values are there as soon as the page has loaded (SC-002).
       expect(await step('diagnosis').findByText('120/80')).toBeInTheDocument();
+      expect(intakeApi.getForEncounter).toHaveBeenCalledWith('e1');
       const headings = step('diagnosis').getAllByRole('heading').map((h) => h.textContent);
       // Owner's request 2026-11-23: the chief complaint first, the intake beside it.
       expect(headings.indexOf('Chief complaint')).toBe(0);
-      expect(headings.indexOf('Intake')).toBeGreaterThan(0);
+      expect(headings.indexOf('Vital signs')).toBeGreaterThan(0);
       expect(step('diagnosis').getByRole('button', { name: 'Edit intake' })).toBeInTheDocument();
       expect(intakeRow()).toHaveTextContent('BP 120/80 · Pulse 72');
     });

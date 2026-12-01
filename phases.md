@@ -339,3 +339,48 @@ Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a mult
 
 - [X] **17.1** Exact owner export/import of all development tables, optional document files, safe refusal/reset and sealed-field handling (merged `61f0e9e0`).
 - [X] **17.2** Managed PostgreSQL16 inherited bypass membership, row-count/RLS verification and Render load-data runbook (79 files / 1,045 tests passed).
+
+## Phase 18 — Client data cache (069, owner request 2026-11-24)
+
+- [X] **18.1** Five fetching methods, presets and `choosePolicy` (the helper that picks one), one memory store per tab keyed by clinic, person, branch and language.
+- [X] **18.2** The API client keeps catalogue and set-up reads by itself; writes make stale what they touched, in every tab; the patients list uses `useCachedQuery`.
+
+## Phase 19 — Visit workflow refinements (070, MVP v1.68)
+
+Work resumed on the remaining service rules, document workflows and automated verification. See the [completion plan](specs/070-visit-workflow-refinements/plan.md).
+
+- [x] **19.1** Ticket-first visit list and workflow actions.
+- [x] **19.2** Focused clinical entry and historical visit/account view.
+- [x] **19.3** Tooth-service uniqueness and audited removal before billing. Implemented and verified locally.
+- [x] **19.4** Invoice list, visit balances and original payment tickets.
+- [ ] **19.5** Review notices, medical reports and provider document assets. Automated checks passed. Planner review and the original live print incident remain open.
+- [x] **19.6** Staff-chat alerts and sound.
+
+## Phase 20 — Open record details from rows (071)
+
+- [ ] **20.1** Wire existing clinic and console detail destinations to the shared row interaction and verify access and independent actions.
+
+## Phase 21 — Shared waiting view and audible staff activity (072)
+
+- [ ] **21.1** Common waiting-room layout for scoped staff.
+- [ ] **21.2** Scoped notifications for operational events and staff chat, with an unread-chat count.
+
+## Phase 22 — Waiting room filters, recall and receipts (073, MVP v1.71)
+
+- [X] **22.1** Three shared filters, visit actions and receipt printing from the waiting room, with recall during today's open visits.
+
+## Phase 23 — Clinic workflow follow-up (074, MVP v1.72)
+
+- [X] **23.1** Visit history statement action, scoped visit invoices and prints, faster activity refresh, and visit document and prescription fixes.
+
+## Phase 24 — Visit clinical progress (075, MVP v1.73)
+
+- [X] **24.1** Compact visit sections and multi-tooth clinical finding entry.
+- [X] **24.2** Numbered service table, collection columns, and doctor-recorded execution progress.
+- [X] **24.3** Show permanent and deciduous positions automatically in both visit chart styles (076, MVP v1.77).
+- [X] **24.4** Add the Egyptian medical rest recommendation and the review notice PDF download (MVP §29).
+
+## Phase 25 — Country-specific medical rest templates (077, MVP v1.78)
+
+- [x] **25.1** Add Egypt and Saudi Arabia template catalog entries, Owner selection with audit, country-specific guidance, and immutable issued wording snapshots.
+- [x] **25.2** Render the selected bilingual layout side by side on one A4 page and cover owner access, selection, snapshot stability and PDF sections with automated checks.

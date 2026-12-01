@@ -46,7 +46,9 @@ export function VisitDocumentDialogs({ target, onClose, onChanged, onBookFollowU
 
   return (
     <Suspense fallback={null}>
-      {target.kind === 'medical_report' && <MedicalReportDialog open encounterId={target.encounterId} patientId={target.patientId} onClose={onClose} onChanged={onChanged} />}
+      {(target.kind === 'medical_report' || target.kind === 'medical_rest_recommendation') && (
+        <MedicalReportDialog key={target.kind} kind={target.kind} open encounterId={target.encounterId} patientId={target.patientId} onClose={onClose} onChanged={onChanged} />
+      )}
       {target.kind === 'review_notice' && (
         <ReviewNoticeDialog open encounterId={target.encounterId} patientId={target.patientId} onClose={onClose} onBookFollowUp={canBook ? book : undefined} />
       )}

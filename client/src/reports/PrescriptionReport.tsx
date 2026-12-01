@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { Path, Svg, View, StyleSheet } from '@react-pdf/renderer';
+import { Image, Path, Svg, View, StyleSheet } from '@react-pdf/renderer';
 import { Text } from './RtlText';
 import type { Letterhead, Prescription } from '../api/prescriptions';
 import { amount, directionsOf, doseParts, drugLine } from '../components/prescriptions/labels';
@@ -31,12 +31,14 @@ export interface PrescriptionReportProps {
 
 const local = StyleSheet.create({
   item: { marginTop: 5, paddingBottom: 4, borderBottomWidth: 0.5, borderBottomColor: '#dddddd' },
+  itemCompact: { marginTop: 3, paddingBottom: 2 },
   itemName: { fontSize: 10, fontWeight: 700 },
   itemLine: { fontSize: 9 },
   directions: { fontSize: 9, color: '#333333', marginTop: 2 },
   flag: { fontSize: 8, color: '#b00020', marginTop: 1 },
   boxes: { flexDirection: 'row' as const, justifyContent: 'space-between' as const, marginTop: 12 },
   boxesRtl: { flexDirection: 'row-reverse' as const, justifyContent: 'space-between' as const, marginTop: 12 },
+  boxesCompact: { marginTop: 5 },
   box: { width: '34%', height: 36, borderWidth: 0.75, borderColor: '#999999', padding: 4 },
   boxLabel: { fontSize: 7, color: '#555555' },
   qr: { flexDirection: 'row' as const, alignItems: 'center' as const, marginTop: 10 },
@@ -47,6 +49,10 @@ const local = StyleSheet.create({
   itemHeadRtl: { flexDirection: 'row-reverse' as const, columnGap: 4 },
   dose: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, columnGap: 4 },
   doseRtl: { flexDirection: 'row-reverse' as const, flexWrap: 'wrap' as const, columnGap: 4 },
+  metadata: { flexDirection: 'row' as const, columnGap: 10 },
+  metadataRtl: { flexDirection: 'row-reverse' as const, columnGap: 10 },
+  metadataColumn: { flex: 1 },
+  branchValue: { maxWidth: '76%' },
 });
 
 /** Whole years (and months under two years) from the months the server copied at issue. */
@@ -67,12 +73,19 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
   const branch = letterhead.branch;
   const date = rx.issued_at ? new Date(rx.issued_at).toLocaleDateString(latin, { dateStyle: 'long' }) : '—';
   const prescriber = rx.prescriber_snapshot;
+  const a5 = clinic?.paper_size !== 'a4';
+  const section = a5 ? styles.sectionA5 : styles.section;
+  const sectionTitle = a5 ? styles.sectionTitleA5 : styles.sectionTitle;
   const name = (en: string, ar: string | null | undefined) => (rtl && ar ? ar : en);
+  const branchLine = branch ? {
+    label: both('prescriptions.report.branch'),
+    value: [name(branch.name, branch.name_ar), branch.address, branch.city, branch.phone].filter(Boolean).join(' · '),
+  } : null;
 
   const details: ReportLine[] = [
     { label: both('prescriptions.report.number'), value: rx.number ?? '—' },
     { label: both('prescriptions.report.date'), value: date },
-    ...(branch ? [{ label: both('prescriptions.report.branch'), value: [name(branch.name, branch.name_ar), branch.address, branch.city, branch.phone].filter(Boolean).join(' · ') }] : []),
+    ...(!a5 && branchLine ? [branchLine] : []),
   ];
   const patientLines: ReportLine[] = [
     ...(ageText(rx.patient_age_months, t) ? [{ label: both('prescriptions.report.age'), value: ageText(rx.patient_age_months, t) as string }] : []),
@@ -95,7 +108,7 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
   const renderItem = (item: Prescription['items'][number]) => {
     const directions = directionsOf(item, rx.print_language);
     return (
-      <View key={item.id} style={local.item} wrap={false}>
+      <View key={item.id} style={a5 ? [local.item, local.itemCompact] : local.item} wrap={false}>
         {/* D6: the generic name stays Latin whatever the print language. */}
         <View style={rtl ? local.itemHeadRtl : local.itemHead}>
           <Text style={local.itemName}>{`${item.position}.`}</Text>
@@ -114,7 +127,6 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
     );
   };
   const lastItem = rx.items[rx.items.length - 1];
-  const a5 = clinic?.paper_size !== 'a4';
 
   return (
     <ReportDocument
@@ -124,11 +136,25 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
       watermark={rx.status === 'cancelled' ? both('prescriptions.report.cancelled') : undefined}
       organization={clinic ? { name: clinic.name, name_ar: clinic.name_ar, tax_id: clinic.license_number, tax_id_label: both('prescriptions.report.clinic_license'), logo } : null}
       patient={patient ? { ...patient } : undefined}
+      compactLineSpacing={a5}
       latinDigits
     >
-      {/* A5: the age and the sex are lines of the details block - one heading less, so the common one-medicine prescription fits one page */}
-      <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={a5 ? [...details, ...patientLines] : details} compact={a5} />
-      {!a5 && patientLines.length > 0 && <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} />}
+      <View style={a5 ? (rtl ? local.metadataRtl : local.metadata) : undefined}>
+        <View style={a5 ? local.metadataColumn : undefined}>
+          <ReportSection title={both('prescriptions.report.details')} rtl={rtl} lines={details} compact={a5} />
+        </View>
+        {patientLines.length > 0 && (
+          <View style={a5 ? local.metadataColumn : undefined}>
+            <ReportSection title={both('prescriptions.report.patient')} rtl={rtl} lines={patientLines} compact={a5} />
+          </View>
+        )}
+      </View>
+      {a5 && branchLine && (
+        <View style={[rtl ? styles.lineReverse : styles.line, styles.lineA5]}>
+          <Text style={styles.label}>{branchLine.label}</Text>
+          <Text style={[styles.value, local.branchValue]}>{branchLine.value}</Text>
+        </View>
+      )}
       {insuranceLines.length > 0 && <ReportSection title={both('prescriptions.report.insurance')} rtl={rtl} lines={insuranceLines} compact={a5} />}
       {(!a5 || rx.diagnoses.length > 0) && (
         <ReportSection
@@ -138,8 +164,8 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
           compact={a5}
         />
       )}
-      <View style={a5 ? styles.sectionA5 : styles.section}>
-        <Text style={a5 ? styles.sectionTitleA5 : styles.sectionTitle}>{both('prescriptions.report.allergies')}</Text>
+      <View style={section}>
+        <Text style={sectionTitle}>{both('prescriptions.report.allergies')}</Text>
         {/* 053 phase 1b (RX15, RX21): the list, "None known" (the patient said so at issue) or "Not recorded". */}
         <Text>
           {rx.allergies_snapshot.length > 0
@@ -147,18 +173,20 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
             : t(rx.allergy_status_snapshot === 'none_known' ? 'prescriptions.report.allergies_none_known' : 'prescriptions.report.allergies_none')}
         </Text>
       </View>
-      <View style={a5 ? styles.sectionA5 : styles.section}>
-        {rx.items.length > 1 && <Text style={styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
-        {rx.items.slice(0, -1).map(renderItem)}
-      </View>
+      {rx.items.length > 1 && (
+        <View style={section}>
+          <Text style={sectionTitle}>{both('prescriptions.report.items')}</Text>
+          {rx.items.slice(0, -1).map(renderItem)}
+        </View>
+      )}
       {/* a signed page carries what it signs: the last medicine, the notes, the prescriber, the signature and stamp boxes and the QR stay together, on the page of the last
           medicine or the next one - never a page of its own with no medicine on it */}
-      <View wrap={false} style={a5 ? styles.sectionA5 : styles.section}>
-        {rx.items.length === 1 && <Text style={a5 ? styles.sectionTitleA5 : styles.sectionTitle}>{both('prescriptions.report.items')}</Text>}
+      <View wrap={false} style={section}>
+        {rx.items.length === 1 && <Text style={sectionTitle}>{both('prescriptions.report.items')}</Text>}
         {lastItem && renderItem(lastItem)}
         {rx.notes && (
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>{both('prescriptions.report.notes')}</Text>
+          <View style={section}>
+            <Text style={sectionTitle}>{both('prescriptions.report.notes')}</Text>
             <Text>{rx.notes}</Text>
           </View>
         )}
@@ -174,12 +202,14 @@ export const PrescriptionReport = ({ prescription: rx, letterhead, logo, t, tOth
           />
         )}
         {/* the signature and stamp boxes and the QR share one row: the common one-medicine prescription fits one A5 page */}
-        <View style={rtl ? local.boxesRtl : local.boxes}>
+        <View style={[rtl ? local.boxesRtl : local.boxes, ...(a5 ? [local.boxesCompact] : [])]}>
           <View style={local.box}>
             <Text style={local.boxLabel}>{both('prescriptions.report.signature')}</Text>
+            {prescriber?.assets?.signature && <Image src={prescriber.assets.signature} style={{ height: 20, objectFit: 'contain' }} />}
           </View>
           <View style={local.box}>
             <Text style={local.boxLabel}>{both('prescriptions.report.stamp')}</Text>
+            {prescriber?.assets?.stamp && <Image src={prescriber.assets.stamp} style={{ height: 20, objectFit: 'contain' }} />}
           </View>
           {qr && (
             <View style={local.qrColumn}>

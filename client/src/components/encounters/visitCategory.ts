@@ -14,6 +14,12 @@ import { dateLocale } from '../../utils/date';
  */
 export type RowCategory = VisitCategory | 'emergency';
 
+export const providerVisitCategory = (category: VisitCategory | null | undefined) => {
+  if (category === 'new_consultation') return 'new_consultation';
+  if (category === 'follow_up' || category === 'treatment_session') return 'follow_up';
+  return null;
+};
+
 export const ROW_CATEGORIES: readonly RowCategory[] = ['new_consultation', 'follow_up', 'treatment_session', 'pending_classification', 'emergency'];
 
 export const rowCategoryOf = (type: AppointmentType, category: VisitCategory | null | undefined): RowCategory | null =>

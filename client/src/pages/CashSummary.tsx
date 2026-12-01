@@ -191,10 +191,10 @@ export default function CashSummary() {
                     <TableEmpty message={t('cashSummary.empty')} colSpan={6} icon={<Inbox />} />
                   ) : (
                     rows.map((r) => (
-                      <TableRow key={r.id}>
+                      <TableRow openOnClick key={r.id}>
                         <TableCell><span dir="ltr">{r.payment_number}</span></TableCell>
                         <TableCell>
-                          <Link className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
+                          <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={invoicePath(r.invoice.id)}><span dir="ltr">{r.invoice.invoice_number ?? '—'}</span></Link>
                         </TableCell>
                         <TableCell>{personName(r.patient, i18n.language)}</TableCell>
                         <TableCell>{t(`payment.method.${r.payment_method}`)}</TableCell>
@@ -259,10 +259,10 @@ const FiguresTable = ({ rows, head, empty, money, t, action }: FiguresTableProps
         <TableEmpty message={empty} colSpan={action ? 5 : 4} icon={<Inbox />} />
       ) : (
         rows.map((r) => (
-          <TableRow key={r.key}>
+          <TableRow openOnClick key={r.key}>
             <TableCell>
               {r.to ? (
-                <Link className="text-primary underline-offset-2 hover:underline" to={r.to}>
+                <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={r.to}>
                   {r.label}
                 </Link>
               ) : (

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import PatientsList from '../../pages/PatientsList';
 import * as patientsApi from '../../api/patients';
 import { renderPage } from '../render';
+import { Route } from 'react-router-dom';
 import { adminUser, doctorUser } from '../mocks/api';
 
 vi.mock('../../api/patients');
@@ -22,6 +23,24 @@ describe('<PatientsList>', () => {
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     expect(await screen.findByText('P-00001')).toBeInTheDocument();
     expect(patientsApi.advancedSearch).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
+  });
+
+  it('opens patient details when a list row is clicked', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    const user = userEvent.setup();
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients', extraRoutes: <Route path="/patients/:id" element={<p>Patient details</p>} /> });
+    await user.click((await screen.findByText('P-00001')).closest('tr')!);
+    expect(await screen.findByText('Patient details')).toBeInTheDocument();
+  });
+
+  it('069: coming back to the list shows the last page at once, without asking again while it is fresh', async () => {
+    vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    const first = renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    expect(await screen.findByText('P-00001')).toBeInTheDocument();
+    first.unmount();
+    renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
+    expect(screen.getByText('P-00001')).toBeInTheDocument();
+    expect(patientsApi.advancedSearch).toHaveBeenCalledTimes(1);
   });
 
   it('shows the empty state', async () => {
@@ -48,15 +67,24 @@ describe('<PatientsList>', () => {
     expect(Array.from(gender.options, (option) => option.value)).toEqual(['', 'male', 'female']);
   });
 
-  it('splits whole tags separated by Arabic and English commas', async () => {
+  it('loads existing tags on focus and searches by the selected tags', async () => {
     vi.mocked(patientsApi.advancedSearch).mockResolvedValue(page([sara]));
+    vi.mocked(patientsApi.listTags).mockResolvedValue(['VIP', 'تقويم']);
     renderPage(<PatientsList />, { route: '/patients', path: '/patients' });
     await screen.findByText('P-00001');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Tags' }), 'VIP، تقويم, Ortho');
+    const field = screen.getByRole('combobox', { name: 'Tags' });
+    await userEvent.click(field);
+    await userEvent.click(await screen.findByRole('option', { name: 'VIP' }));
+    await userEvent.type(field, 'تق');
+    await userEvent.click(await screen.findByRole('option', { name: 'تقويم' }));
     await userEvent.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(
-      expect.objectContaining({ tags: ['VIP', 'تقويم', 'Ortho'] })
+      expect.objectContaining({ tags: ['VIP', 'تقويم'] })
     ));
+    expect(patientsApi.listTags).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove tag VIP' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(patientsApi.advancedSearch).toHaveBeenLastCalledWith(expect.objectContaining({ tags: ['تقويم'] })));
   });
 
   it('filters by gender and status', async () => {

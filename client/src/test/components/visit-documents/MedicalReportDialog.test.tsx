@@ -21,6 +21,7 @@ vi.mock('../../../components/visit-documents/print', () => ({
   printMedicalReport: vi.fn(async () => undefined),
   medicalReportPdf: vi.fn(async () => new Blob(['pdf'])),
   medicalReportFileName: (doc: { number: string }) => `medical-report-${doc.number}.pdf`,
+  medicalRestFileName: (doc: { number: string }) => `medical-rest-${doc.number}.pdf`,
   printReviewNotice: vi.fn(async () => undefined),
   reviewNoticePdf: vi.fn(async () => new Blob()),
   printDetailedReport: vi.fn(async () => undefined),
@@ -44,6 +45,44 @@ describe('<MedicalReportDialog>', () => {
     await switchLanguage('en');
     vi.clearAllMocks();
     api.forEncounter.mockResolvedValue(documentList());
+  });
+
+  it('explains missing rest recommendation licences and links to their settings', async () => {
+    api.forEncounter.mockResolvedValue(documentList({
+      can_recommend_rest: false,
+      rest_requirements: { treating_provider: true, provider_license: false, clinic_license: false },
+    }));
+    renderPage(<MedicalReportDialog open kind="medical_rest_recommendation" encounterId="e1" patientId="p1" onClose={vi.fn()} />, {
+      user: holding('visit_documents:read', 'visit_documents:write', 'organization:write', 'users:write'),
+    });
+    expect(await screen.findByText('The treating provider has a licence number in their user details.')).toBeInTheDocument();
+    expect(screen.getByText('The clinic has a licence number in Clinic settings.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Clinic settings' })).toHaveAttribute('href', '/clinic-settings');
+    expect(screen.getByRole('link', { name: 'Open provider user details' })).toHaveAttribute('href', '/admin/users');
+  });
+
+  it('files an already issued rest recommendation under the patient and visit', async () => {
+    const doc = visitDocument({ kind: 'medical_rest_recommendation', number: 'RR-2026-00001' });
+    api.forEncounter.mockResolvedValue(documentList({ documents: [doc] }));
+    renderPage(<MedicalReportDialog open kind="medical_rest_recommendation" encounterId="e1" patientId="p1" onClose={vi.fn()} />, { user: doctor });
+    await userEvent.click(await screen.findByRole('button', { name: 'Save to documents' }));
+    await waitFor(() => expect(documentsApi.upload).toHaveBeenCalled());
+    const form = vi.mocked(documentsApi.upload).mock.calls[0][0];
+    expect(form.get('patient_id')).toBe('p1');
+    expect(form.get('encounter_id')).toBe('e1');
+    expect(form.get('category')).toBe('report');
+    expect((form.get('file') as File).name).toBe('medical-rest-RR-2026-00001.pdf');
+  });
+
+  it('fetches the issued image before reprinting a signed report from the list', async () => {
+    const doc = visitDocument({ has_provider_assets: true });
+    const full = { ...doc, provider_assets: { signature: 'data:image/png;base64,saved', stamp: null }, letterhead };
+    api.forEncounter.mockResolvedValue(documentList({ documents: [doc] }));
+    api.get.mockResolvedValue(full);
+    render();
+    await userEvent.click(await screen.findByRole('button', { name: `Print ${doc.number}` }));
+    await waitFor(() => expect(printMedicalReport).toHaveBeenCalledWith(full, false));
+    expect(api.get).toHaveBeenCalledWith(doc.id);
   });
 
   it('opens the editor prefilled from the visit, with live counters and no sick-leave wording of its own', async () => {

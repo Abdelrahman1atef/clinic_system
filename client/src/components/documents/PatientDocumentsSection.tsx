@@ -147,7 +147,7 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
           {list && list.items.length === 0 && <EmptyState title={t('documents.empty')} />}
 
           {list && list.items.length > 0 && (
-            <Table>
+            <Table rowOffset={(page - 1) * PAGE_SIZE}>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('documents.columns.category')}</TableHeaderCell>
@@ -162,13 +162,13 @@ export function PatientDocumentsSection({ patientId, labelMode: labelModeProp, o
               </TableHead>
               <TableBody>
                 {list.items.map((doc) => (
-                  <TableRow key={doc.id} className="cursor-pointer" onClick={() => setViewerId(doc.id)}>
+                  <TableRow openOnClick key={doc.id}>
                     <TableCell>
                       <Badge variant="info">{t(`documents.categories.${doc.category}`)}</Badge>
                       {doc.is_private && <Badge variant="warning">{t('documents.viewer.private')}</Badge>}
                       {doc.archived_at && <Badge variant="neutral">{t('documents.viewer.archived')}</Badge>}
                     </TableCell>
-                    <TableCell>{doc.title || doc.file_name}</TableCell>
+                    <TableCell><Button data-row-details variant="ghost" size="sm" onClick={() => setViewerId(doc.id)}>{doc.title || doc.file_name}</Button></TableCell>
                     <TableCell>{fileTypeLabel(doc.mime_type)}</TableCell>
                     <TableCell><span dir="ltr">{formatTeeth(doc.tooth_numbers, labelMode) || '—'}</span></TableCell>
                     <TableCell>{formatSize(doc.file_size, i18n.language)}</TableCell>

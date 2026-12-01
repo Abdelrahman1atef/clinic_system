@@ -88,7 +88,7 @@ export default function Subscriptions() {
             ) : undefined
           }
         >
-          <Table>
+          <Table rowOffset={((query.page ?? 1) - 1) * billingApi.PAGE_SIZE}>
             <TableHead>
               <TableRow>
                 <TableHeaderCell>{t('billing.clinic')}</TableHeaderCell>
@@ -104,9 +104,9 @@ export default function Subscriptions() {
                 <TableEmpty colSpan={6} message={t('billing.no_subscriptions')} />
               ) : (
                 data.items.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow openOnClick key={row.id}>
                     <TableCell>
-                      <Link to={`/subscriptions/${row.id}`} className="font-medium text-primary hover:underline">
+                      <Link data-row-details to={`/subscriptions/${row.id}`} className="font-medium text-primary hover:underline">
                         {nameOf(row.organization, lang)}
                       </Link>
                     </TableCell>

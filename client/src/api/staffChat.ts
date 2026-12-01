@@ -58,5 +58,10 @@ export const messages = async (id: string, before?: string, signal?: AbortSignal
   (await api.get<MessagePage>(`${conversation(id)}/messages`, { params: { before }, signal })).data;
 export const send = async (id: string, body: string, client_id: string) =>
   (await api.post<Message>(`${conversation(id)}/messages`, { body, client_id })).data;
-export const markRead = async (id: string, message_id: string, signal?: AbortSignal) =>
-  (await api.put(`${conversation(id)}/read`, { message_id }, { signal })).data;
+export const STAFF_CHAT_READ_EVENT = 'staff-chat:read';
+
+export const markRead = async (id: string, message_id: string, signal?: AbortSignal) => {
+  const { data } = await api.put(`${conversation(id)}/read`, { message_id }, { signal });
+  window.dispatchEvent(new Event(STAFF_CHAT_READ_EVENT));
+  return data;
+};

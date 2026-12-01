@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Inbox, Wallet } from 'lucide-react';
+import { Download, Inbox, Wallet } from 'lucide-react';
 import * as billingApi from '../api/billing';
 import { isApiError } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -8,11 +8,12 @@ import { usePermissions } from '../hooks/usePermissions';
 import { addMonths, localToday } from '../utils/date';
 import { formatMoney } from '../utils/money';
 import { lineDescription, personName } from '../components/billing/status';
+import { saveBlob } from '../utils/download';
 import {
-  Alert, FilterBar, FilterBarItem, Input, PageHeader, SegmentedControl, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
+  Alert, BarChart, Button, Card, FilterBar, FilterBarItem, Input, PageHeader, Popover, SegmentedControl, Select, Skeleton, StatCard, StatsGrid, Table, TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow,
 } from '../components/ui';
 
-type Period = 'this_month' | 'last_month' | 'custom';
+type Period = 'this_day' | 'this_month' | 'last_month' | 'custom';
 
 const monthRange = (today: string, offset: number) => {
   const first = `${addMonths(`${today.slice(0, 8)}01`, offset).slice(0, 8)}01`;
@@ -31,15 +32,24 @@ export default function MyIncome() {
   const { canFully } = usePermissions();
   const today = useMemo(() => localToday(), []);
   const everyone = canFully('income', 'read');
-  const [period, setPeriod] = useState<Period>('this_month');
+  const [period, setPeriod] = useState<Period>('this_day');
   const [custom, setCustom] = useState({ from: monthRange(today, 0).from, to: today });
   const [providerId, setProviderId] = useState('');
   const [providers, setProviders] = useState<billingApi.PersonRef[]>([]);
   const [data, setData] = useState<billingApi.ProviderIncome | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'csv' | 'xlsx'>('csv');
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportAnchor = useRef<HTMLButtonElement>(null);
 
-  const range = period === 'custom' ? custom : monthRange(today, period === 'this_month' ? 0 : -1);
+  const range = period === 'custom'
+    ? custom
+    : period === 'this_day'
+      ? { from: today, to: today }
+      : monthRange(today, period === 'this_month' ? 0 : -1);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -60,6 +70,65 @@ export default function MyIncome() {
   }, [load]);
 
   const money = (v: string) => formatMoney(v, data?.currency ?? user?.organization?.currency ?? 'SAR', i18n.language);
+  const dailyChart = data?.by_day.map((row) => ({
+    key: row.date,
+    label: row.date,
+    values: [Number(row.billed), Number(row.collected)],
+  })) ?? [];
+  const serviceChart = data?.by_service
+    .slice()
+    .sort((a, b) => Number(b.amount) - Number(a.amount))
+    .slice(0, 8)
+    .map((row, index) => ({
+      key: `${row.visit_category ?? ''}:${row.description}:${index}`,
+      label: lineDescription({ line_kind: row.visit_category ? 'consultation' : 'procedure', service_id: null, description: row.description }, row.visit_category, t),
+      values: [Number(row.amount)],
+    })) ?? [];
+  const makeCsv = () => {
+    if (!data?.provider) return null;
+    const cell = (value: string | number) => {
+      let text = String(value);
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows: (string | number)[][] = [
+      [t('income.provider'), personName(data.provider, i18n.language)],
+      [t('income.from'), data.from],
+      [t('income.to'), data.to],
+      [],
+      [t('income.billed'), data.billed],
+      ...(data.net_billed !== undefined ? [[t('settlement.net_billed'), data.net_billed] as (string | number)[]] : []),
+      [t('income.collected'), data.collected],
+      [],
+      [t('income.day'), t('income.billed'), t('income.collected')],
+      ...data.by_day.map((row) => [row.date, row.billed, row.collected]),
+      [],
+      [t('income.service'), t('income.quantity'), t('income.amount')],
+      ...data.by_service.map((row) => [lineDescription({ line_kind: row.visit_category ? 'consultation' : 'procedure', service_id: null, description: row.description }, row.visit_category, t), row.quantity, row.amount]),
+    ];
+    return `\uFEFF${rows.map((row) => row.map(cell).join(',')).join('\r\n')}`;
+  };
+  const exportReport = async () => {
+    if (!data?.provider) return;
+    setExportBusy(true);
+    setExportError(null);
+    const baseName = `provider-income-${data.provider.id}-${data.from}-to-${data.to}`;
+    try {
+      const csv = makeCsv();
+      if (!csv) return;
+      if (exportFormat === 'csv') {
+        saveBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${baseName}.csv`);
+      } else {
+        const { buildXlsxFromCsv } = await import('../components/exchange/buildXlsx');
+        await buildXlsxFromCsv(csv, `${baseName}.xlsx`, { rtl: i18n.language === 'ar' });
+      }
+      setExportOpen(false);
+    } catch {
+      setExportError(t('errors.unexpected'));
+    } finally {
+      setExportBusy(false);
+    }
+  };
 
   return (
     <div>
@@ -85,6 +154,7 @@ export default function MyIncome() {
             value={period}
             onChange={(v) => v && setPeriod(v)}
             options={[
+              { value: 'this_day', label: t('income.this_day') },
               { value: 'this_month', label: t('income.this_month') },
               { value: 'last_month', label: t('income.last_month') },
               { value: 'custom', label: t('income.custom') },
@@ -101,6 +171,30 @@ export default function MyIncome() {
             </FilterBarItem>
           </>
         )}
+        <FilterBarItem>
+          <Button ref={exportAnchor} variant="secondary" disabled={loading || !data?.provider} onClick={() => { setExportError(null); setExportOpen((open) => !open); }}>
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {t('exchange.export.title')}
+          </Button>
+          <Popover open={exportOpen} onClose={() => setExportOpen(false)} anchor={exportAnchor} label={t('exchange.export.title')}>
+            <div className="flex min-w-[220px] flex-col gap-ds-3">
+              {exportError && <Alert variant="error">{exportError}</Alert>}
+              <Select
+                name="income-export-format"
+                label={t('exchange.export.format')}
+                value={exportFormat}
+                onChange={(event) => setExportFormat(event.target.value as 'csv' | 'xlsx')}
+                options={[
+                  { value: 'csv', label: t('exchange.export.format_csv') },
+                  { value: 'xlsx', label: t('exchange.export.format_xlsx') },
+                ]}
+              />
+              <Button onClick={() => void exportReport()} isLoading={exportBusy}>
+                {t('exchange.export.download')}
+              </Button>
+            </div>
+          </Popover>
+        </FilterBarItem>
       </FilterBar>
 
       {loading && !data ? (
@@ -114,6 +208,31 @@ export default function MyIncome() {
             {data.net_billed !== undefined && <StatCard label={t('settlement.net_billed')} value={money(data.net_billed)} />}
             <StatCard label={t('income.collected')} value={money(data.collected)} />
           </StatsGrid>
+
+          <div className="mb-ds-4 grid grid-cols-1 gap-ds-4 lg:grid-cols-2">
+            <Card title={t('income.trend')} aria-label={t('income.trend')}>
+              <BarChart
+                data={dailyChart}
+                series={[
+                  { name: t('income.billed'), token: 'chart-1' },
+                  { name: t('income.collected'), token: 'chart-2' },
+                ]}
+                format={(value) => money(String(value))}
+                ariaLabel={t('income.trend')}
+                emptyLabel={t('income.empty')}
+              />
+            </Card>
+            <Card title={t('income.by_service')} aria-label={t('income.by_service')}>
+              <BarChart
+                data={serviceChart}
+                series={[{ name: t('income.amount'), token: 'chart-3' }]}
+                orientation="horizontal"
+                format={(value) => money(String(value))}
+                ariaLabel={t('income.by_service')}
+                emptyLabel={t('income.empty')}
+              />
+            </Card>
+          </div>
 
           <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
             <TableCard>

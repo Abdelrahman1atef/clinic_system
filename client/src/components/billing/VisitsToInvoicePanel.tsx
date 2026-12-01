@@ -142,7 +142,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
 
       {listState === 'no_visit' ? (
         <TableCard>
-          <Table>
+          <Table rowOffset={(page - 1) * PAGE_SIZE}>
             <TableHead>
               <TableRow>
                 <TableHeaderCell>{t('visitsToInvoice.appointment')}</TableHeaderCell>
@@ -179,7 +179,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
         </TableCard>
       ) : (
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('visitsToInvoice.visit')}</TableHeaderCell>
@@ -200,7 +200,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
               <TableEmpty message={t(`visitsToInvoice.empty.${listState}`)} colSpan={7} icon={<Inbox />} />
             ) : (
               items.map((row) => (
-                <TableRow key={row.encounter_id}>
+                <TableRow openOnClick key={row.encounter_id}>
                   <TableCell><span dir="ltr" className="tabular-nums">{row.encounter_number}</span></TableCell>
                   <TableCell><span dir="ltr">{row.encounter_date}</span></TableCell>
                   <TableCell>{personName(row.patient, i18n.language)}</TableCell>
@@ -219,7 +219,7 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
                   <TableCell>
                     <TableActions>
                       {row.state === 'stale_draft' && row.invoice ? (
-                        <Button size="sm" variant="ghost" aria-label={t('visitsToInvoice.open_named', { visit: row.encounter_number })} onClick={() => navigate(invoicePath(row.invoice!.id))}>
+                        <Button data-row-details size="sm" variant="ghost" aria-label={t('visitsToInvoice.open_named', { visit: row.encounter_number })} onClick={() => navigate(invoicePath(row.invoice!.id))}>
                           {t('invoice.open')}
                         </Button>
                       ) : (

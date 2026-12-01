@@ -54,11 +54,25 @@ describe('<PatientVisitHistory>', () => {
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(3);
     expect(encountersApi.list).toHaveBeenCalledWith({ patient_id: 'p1', take: 20, summary: true });
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/patients/p1?tab=visits', '/encounters/cur', '/encounters/v1', '/encounters/v2']);
-    expect(within(screen.getAllByRole('listitem')[0]).getByText('This visit')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row').slice(1)[0]).getByText('This visit')).toBeInTheDocument();
     expect(screen.getAllByText('This visit')).toHaveLength(1);
     expect(screen.getByText('No complaint recorded')).toBeInTheDocument();
     expect(screen.getAllByText('2 findings · 1 services')).toHaveLength(3);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
+  });
+
+  it('shows the recommendation in an older visit row when the paginated list reports it', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [visit('cur'), visit('old', { rest_available: true })], total: 2,
+    } as never);
+    renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />, { user: {
+      ...adminUser, permissions: [...adminUser.permissions, 'visit_documents:read'],
+    } });
+    await screen.findByText('This visit');
+    const row = screen.getAllByRole('row').find((candidate) => candidate.querySelector('a[href="/encounters/old"]'));
+    expect(row).toBeTruthy();
+    await userEvent.click(within(row!).getByRole('button', { name: 'Documents of visit ENC-old' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sick leave' })).toBeInTheDocument();
   });
 
   it("a patient's first visit is listed as This visit (it read No earlier visits) and counts 1", async () => {
@@ -98,7 +112,7 @@ describe('<PatientVisitHistory>', () => {
       vi.mocked(encountersApi.list).mockResolvedValue({ items: [visit('cur', { status: 'in_progress' }), visit('v1')], total: 2 } as never);
       renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />, { user: adminUser });
       const button = await screen.findByRole('button', { name: 'Add photo or X-ray to ENC-v1' });
-      expect(within(screen.getAllByRole('listitem')[1]).getByRole('button', { name: 'Add photo or X-ray to ENC-v1' })).toBe(button);
+      expect(within(screen.getAllByRole('row').slice(1)[1]).getByRole('button', { name: 'Add photo or X-ray to ENC-v1' })).toBe(button);
       // The button is beside the row's link, never inside it.
       expect(button.closest('a')).toBeNull();
       const file = new File(['x'], 'pano.jpg', { type: 'image/jpeg' });
@@ -158,7 +172,7 @@ describe('<PatientVisitHistory> the visit on screen follows its saved values', (
       total: 2,
     } as never);
     renderPage(<Harness />);
-    const rows = async () => (await screen.findAllByRole('listitem')).map((li) => li.textContent ?? '');
+    const rows = async () => (await screen.findAllByRole('row')).slice(1).map((row) => row.textContent ?? '');
     expect((await rows())[0]).toContain('No complaint recorded');
     expect((await rows())[0]).toContain('0 findings · 0 services');
     await user.click(screen.getByRole('button', { name: 'saved' }));
@@ -168,8 +182,8 @@ describe('<PatientVisitHistory> the visit on screen follows its saved values', (
     expect((await rows())[1]).toContain('Old toothache');
     expect((await rows())[1]).toContain('3 findings · 1 services');
     await user.click(screen.getByRole('button', { name: 'completed' }));
-    expect(within(screen.getAllByRole('listitem')[0]).getByText('Completed')).toBeInTheDocument();
-    expect(within(screen.getAllByRole('listitem')[1]).getByText('Completed')).toBeInTheDocument(); // v1 was listed completed
+    expect(within(screen.getAllByRole('row').slice(1)[0]).getByText('Completed')).toBeInTheDocument();
+    expect(within(screen.getAllByRole('row').slice(1)[1]).getByText('Completed')).toBeInTheDocument(); // v1 was listed completed
     expect(encountersApi.list).toHaveBeenCalledTimes(1);
   });
 
@@ -187,7 +201,7 @@ describe('<PatientVisitHistory> the visit on screen follows its saved values', (
     expect(await screen.findByText('Listed complaint')).toBeInTheDocument();
   });
 
-  it('shows the diagnosis names and the excerpt under each other visit, and none for this visit or a visit without a summary', async () => {
+  it('shows diagnoses and permitted excerpts in separate columns', async () => {
     vi.mocked(encountersApi.list).mockResolvedValue({
       items: [
         visit('v1', { summary: { diagnoses: ['Deep caries', 'Pulpitis'], excerpt: 'Pain on the lower right for three days.' } }),
@@ -198,12 +212,10 @@ describe('<PatientVisitHistory> the visit on screen follows its saved values', (
       total: 4,
     } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" />);
-    const lines = await screen.findAllByTestId('visit-summary');
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toHaveTextContent('Deep caries, Pulpitis');
-    expect(lines[0]).toHaveTextContent('Pain on the lower right for three days.');
-    expect(lines[1]).toHaveTextContent('Gingivitis');
-    expect(screen.queryByText('Own diagnosis')).not.toBeInTheDocument();
-    expect(screen.queryByText('Own notes')).not.toBeInTheDocument();
+    expect(await screen.findByRole('cell', { name: 'Deep caries, Pulpitis' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Pain on the lower right for three days.' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Gingivitis' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Own diagnosis' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Own notes' })).toBeInTheDocument();
   });
 });

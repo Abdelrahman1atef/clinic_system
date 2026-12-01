@@ -2,6 +2,7 @@ import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { bearer, createUserWithRoles } from '../setup/auth';
+import { startAudit, waitForAudit } from '../setup/audit';
 import { seedCycleContext, startVisit, today, dayFromToday, type CycleContext } from '../cycle/fixtures';
 
 interface Doc {
@@ -18,6 +19,7 @@ interface Doc {
   supersedes_id: string | null;
   superseded_by: { id: string } | null;
   issuer: { license_number: string };
+  rest_template?: { id: string; country: string; layout: 'standard' | 'compact'; wording_en: string; wording_ar: string } | null;
 }
 
 const STATEMENT_EN = 'The patient attended with a painful lower molar; a filling was placed under local anaesthesia and the patient left in good condition.';
@@ -52,6 +54,7 @@ describe('visit documents (§29)', () => {
 
   beforeAll(async () => {
     await resetDb();
+    await startAudit();
     ctx = await seedCycleContext(app);
     await prisma.user.update({ where: { id: ctx.doctor.id }, data: { license_number: 'LIC-DR-7', specialty: 'Endodontics' } });
     await prisma.organization.update({ where: { id: ctx.organizationId }, data: { license_number: 'CL-LIC-9', phone: '+966112345678' } });
@@ -89,6 +92,26 @@ describe('visit documents (§29)', () => {
       expect(doc.body_en).toContain(STATEMENT_AR); // the Arabic text stands in the English framing
     });
 
+    it('copies only the issuer’s selected image and keeps it after removal', async () => {
+      const url = '/api/v1/users/me/document-assets';
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWfQAAAAASUVORK5CYII=', 'base64');
+      const save = (token: string, file: Buffer) => request(app).put(`${url}/signature`).set(bearer(token)).attach('file', file, 'signature.png');
+      expect((await save(ctx.receptionist.token, png)).status).toBe(403);
+      expect((await save(ctx.doctor.token, Buffer.from('invalid'))).status).toBe(422);
+      expect((await save(ctx.doctor.token, png)).body.data).toEqual({ signature: true, stamp: false });
+      expect((await request(app).get(url).set(bearer(ctx.otherDoctor.token))).body.data).toEqual({ signature: false, stamp: false });
+      const visit = await visitOf();
+      expect((await issue(ctx.doctor.token, visit, { use_stamp: true })).status).toBe(409);
+      const issuedReport = await issue(ctx.doctor.token, visit, { use_signature: true });
+      expect(issuedReport.status).toBe(201);
+      const snapshot = { signature: `data:image/png;base64,${png.toString('base64')}`, stamp: null };
+      expect(issuedReport.body.data.provider_assets).toEqual(snapshot);
+      expect((await request(app).delete(`${url}/signature`).set(bearer(ctx.doctor.token))).status).toBe(200);
+      expect((await get(ctx.doctor.token, `visit-documents/${issuedReport.body.data.id}`)).body.data.provider_assets).toEqual(snapshot);
+      expect((await get(ctx.otherDoctor.token, `visit-documents/${issuedReport.body.data.id}`)).status).toBe(404);
+      expect((await get(ctx.doctor.token, `encounters/${visit}/visit-documents`)).body.data.documents[0].provider_assets).toBeUndefined();
+    });
+
     it('refuses the sick leave, a short or missing statement and unknown fields are never stored', async () => {
       const encounterId = await visitOf();
       expect((await issue(ctx.doctor.token, encounterId, { kind: 'sick_leave' })).status).toBe(422);
@@ -97,7 +120,7 @@ describe('visit documents (§29)', () => {
       const doc = await issued(encounterId, { rest_days: 5, rest_from: today() });
       expect(doc).not.toHaveProperty('rest_days');
       const row = await prisma.visitDocument.findUniqueOrThrow({ where: { id: doc.id } });
-      expect(Object.keys(row).some((k) => k.includes('rest') || k.includes('leave'))).toBe(false);
+      expect(row).toMatchObject({ rest_start: null, rest_end: null, rest_letterhead: null });
     });
 
     it('only inside the window: a visit completed on an earlier day is closed (409), and a closed visit keeps its issued reports readable', async () => {
@@ -124,6 +147,83 @@ describe('visit documents (§29)', () => {
       await prisma.user.update({ where: { id: ctx.userId }, data: { is_provider: true, license_number: 'LIC-OWNER-1' } });
       expect((await issue(ctx.ownerToken, own)).status).toBe(201);
     });
+  });
+
+  it('issues a date-only country-specific rest recommendation and corrects it within the same kind', async () => {
+    const encounterId = await visitOf(ctx.doctor.token, await patient('Rest', { national_id: '1012345678' }));
+    const route = `encounters/${encounterId}/visit-documents`;
+    const day = (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).encounter_date.toISOString().slice(0, 10);
+    const body = { kind: 'medical_rest_recommendation', rest_start: day, rest_end: day };
+    const where = { id: ctx.organizationId };
+    const organization = await prisma.organization.findUniqueOrThrow({ where });
+    await prisma.organization.update({ where, data: { country: 'SA' } });
+    try {
+      expect((await get(ctx.doctor.token, route)).body.data).toMatchObject({
+        rest_available: true, can_recommend_rest: true,
+        rest_requirements: { treating_provider: true, provider_license: true, clinic_license: true },
+      });
+      expect((await post(ctx.doctor.token, route, body)).status).toBe(201);
+      await prisma.visitDocument.deleteMany({ where: { encounter_id: encounterId } });
+      await prisma.organization.update({ where, data: { country: 'EG' } });
+      expect((await post(ctx.ownerToken, route, body)).status).toBe(403);
+      expect((await post(ctx.doctor.token, route, { ...body, rest_end: '2026-02-30' })).status).toBe(400);
+      expect((await post(ctx.doctor.token, route, { ...body, rest_start: '2000-01-01' })).status).toBe(400);
+      const result = await post(ctx.doctor.token, route, body);
+      expect(result.status).toBe(201);
+      const doc = result.body.data;
+      expect(doc).toMatchObject({ kind: body.kind, rest_start: day, rest_end: day, patient_id_number: null, body_en: null, body_ar: null });
+      expect(doc.number).toMatch(/^RR-\d{4}-\d{5}$/);
+      expect(doc.fixed_line.en).toContain('does not grant statutory sick leave');
+      expect(doc.rest_template).toMatchObject({ country: 'EG', id: 'EG_MEDICAL_REST_RECOMMENDATION_V1', layout: 'standard' });
+      const correction = await post(ctx.doctor.token, `visit-documents/${doc.id}/correct`, { reason: 'Update the recommendation' });
+      expect(correction.status).toBe(200);
+      expect(correction.body.data.cancelled).toMatchObject({ status: 'cancelled', rest_start: day, rest_end: day });
+      expect((await issue(ctx.doctor.token, encounterId, { supersedes_id: doc.id })).status).toBe(409);
+      const replacement = await post(ctx.doctor.token, route, { ...body, supersedes_id: doc.id });
+      expect(replacement.status).toBe(201);
+      expect(replacement.body.data.supersedes_id).toBe(doc.id);
+    } finally {
+      await prisma.organization.update({ where, data: { country: organization.country } });
+    }
+  });
+
+  it('lets only the Owner select a matching clinic template and preserves the issued bilingual snapshot', async () => {
+    const org = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { country: 'EG', visit_document_rest_template_id: 'EG_MEDICAL_REST_RECOMMENDATION_V1' } });
+    const admin = await createUserWithRoles(app, ctx, ['admin']);
+    const catalogPath = 'visit-document-templates/medical-rest-recommendation/catalog';
+    const selectionPath = 'visit-document-templates/medical-rest-recommendation/selection';
+    const initial = await get(ctx.ownerToken, catalogPath);
+    expect(initial.status).toBe(200);
+    expect(initial.body.data).toMatchObject({ country: 'EG', selected_id: 'EG_MEDICAL_REST_RECOMMENDATION_V1' });
+    expect(initial.body.data.templates).toHaveLength(2);
+    expect((await get(admin.token, catalogPath)).status).toBe(200);
+    expect((await put(admin.token, selectionPath, { template_id: 'EG_MEDICAL_REST_PATIENT_COPY_V1' })).status).toBe(403);
+    expect((await put(ctx.ownerToken, selectionPath, { template_id: 'SA_MEDICAL_REST_RECOMMENDATION_V1' })).status).toBe(400);
+    const chosen = await put(ctx.ownerToken, selectionPath, { template_id: 'EG_MEDICAL_REST_PATIENT_COPY_V1' });
+    expect(chosen.status).toBe(200);
+    expect(chosen.body.data.selected_id).toBe('EG_MEDICAL_REST_PATIENT_COPY_V1');
+    const selectionAudit = await waitForAudit({ organization_id: ctx.organizationId, entity_type: 'visit_document_template', entity_id: ctx.organizationId, action: 'update' });
+    expect(selectionAudit.changes).toMatchObject({ medical_rest_template: { before: 'EG_MEDICAL_REST_RECOMMENDATION_V1', after: 'EG_MEDICAL_REST_PATIENT_COPY_V1' } });
+
+    const encounterId = await visitOf(ctx.doctor.token);
+    const day = (await prisma.encounter.findUniqueOrThrow({ where: { id: encounterId } })).encounter_date.toISOString().slice(0, 10);
+    const path = `encounters/${encounterId}/visit-documents`;
+    const issuedDoc = await post(ctx.doctor.token, path, { kind: 'medical_rest_recommendation', rest_start: day, rest_end: day });
+    expect(issuedDoc.status).toBe(201);
+    expect(issuedDoc.body.data.rest_template).toMatchObject({
+      id: 'EG_MEDICAL_REST_PATIENT_COPY_V1',
+      country: 'EG',
+      layout: 'compact',
+      title_en: 'Egypt · Patient copy',
+      wording_en: expect.stringContaining('patient copy'),
+      disclaimer_en: expect.stringContaining('does not grant statutory sick leave'),
+    });
+
+    await put(ctx.ownerToken, selectionPath, { template_id: 'EG_MEDICAL_REST_RECOMMENDATION_V1' });
+    const reprint = await get(ctx.doctor.token, `visit-documents/${issuedDoc.body.data.id}`);
+    expect(reprint.body.data.rest_template).toEqual(issuedDoc.body.data.rest_template);
+    await prisma.organization.update({ where: { id: ctx.organizationId }, data: { country: org.country, visit_document_rest_template_id: org.visit_document_rest_template_id } });
   });
 
   describe('immutable once issued: cancel and correct', () => {

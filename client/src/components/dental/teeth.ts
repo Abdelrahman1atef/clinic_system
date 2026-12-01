@@ -334,3 +334,13 @@ export const blankTeeth = (dentition: 'permanent' | 'deciduous' | 'mixed'): Toot
     procedures: [],
     procedure_count: 0,
   }));
+
+export const isUnrecordedTooth = (tooth: Tooth): boolean => 'unrecorded' in tooth && tooth.unrecorded === true;
+
+export function visitChartTeeth(teeth: Tooth[]): Tooth[] {
+  const recorded = new Set(teeth.map((tooth) => tooth.tooth_number));
+  const unrecorded = blankTeeth('mixed')
+    .filter((tooth) => !recorded.has(tooth.tooth_number))
+    .map((tooth) => ({ ...tooth, unrecorded: true }));
+  return [...teeth, ...unrecorded];
+}

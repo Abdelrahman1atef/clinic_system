@@ -7,43 +7,19 @@ import { dateLocale } from '../../utils/date';
 import { formatMoney } from '../../utils/money';
 import { namePair } from '../../utils/names';
 import { useAuth } from '../../context/AuthContext';
-import { usePermissions } from '../../hooks/usePermissions';
 import {
-  Badge, Button, Modal, Popover, SegmentedControl, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
+  Badge, Button, Modal, Popover, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, cn,
 } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
-import { rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
-import { cardPatientName, cardProviderName, groupOf, isDoctorBoard, timerOf, type TodayGroup } from './todayGroups';
+import { providerVisitCategory, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { usePermissions } from '../../hooks/usePermissions';
+import { cardPatientName, cardProviderName, groupOf, timerOf } from './todayGroups';
 import { useTodayActions, type TodayAction } from './useTodayActions';
-import { ALERTS, byTicket } from './waitingShared';
+import { WaitingFilters } from './WaitingFilters';
+import { ALERTS, OPEN_ARRIVALS, WAITING_GROUPS, byTicket, type WaitingFilter } from './waitingShared';
 
-/** 041 (MVP v1.40 §8 rule 27): the arrivals the table lists; *Not arrived* and *No-show / Cancelled* stay as cards. */
-export const ARRIVED_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair', 'done'];
-
-type Filter = 'all' | 'awaiting_payment' | 'waiting' | 'in_chair' | 'done' | 'open' | 'closed';
-const FILTERS: readonly Filter[] = ['all', 'awaiting_payment', 'waiting', 'in_chair', 'done'];
-/**
- * 051 (MVP v1.49 §8 rule 27): the doctor's table opens on *Open* (awaiting payment, waiting, in chair) beside *Closed visits (n)*
- * and *All*; reception, the Owner and the Admin keep *All* and the per-status filters (`isDoctorBoard`).
- */
-const DOCTOR_FILTERS: readonly Filter[] = ['open', 'closed', 'all'];
-const OPEN_VISIT_GROUPS: readonly TodayGroup[] = ['awaiting_payment', 'waiting', 'in_chair'];
-
-const inFilter = (filter: Filter, group: TodayGroup) => {
-  if (filter === 'all') return true;
-  if (filter === 'open') return OPEN_VISIT_GROUPS.includes(group);
-  if (filter === 'closed') return group === 'done';
-  return group === filter;
-};
-
-/** How many action icons a row shows before the rest go under *More* (the patient file is always an icon). */
+const ROW_ACTIONS = ['call', 'open_visit', 'close_visit', 'receipt', 'open_invoice', 'rx_print'] as const;
 const VISIBLE_ICONS = 3;
-
-
-const STATUS_VARIANT: Record<TodayGroup, 'warning' | 'info' | 'success' | 'neutral' | 'secondary'> = {
-  not_arrived: 'secondary', awaiting_payment: 'warning', waiting: 'info', in_chair: 'success', done: 'neutral', closed: 'neutral',
-};
-
 
 const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language: string) => {
   if (!staff) return null;
@@ -53,8 +29,10 @@ const staffLabel = (staff: appointmentsApi.StaffRef | null | undefined, language
 
 export interface WaitingTableProps {
   cards: appointmentsApi.TodayCard[];
+  filter?: WaitingFilter;
   /** The board's day (YYYY-MM-DD). */
   boardDate: string;
+  clinicToday?: string;
   /** The clock the waiting times read (ms). */
   now: number;
   /** Another day (reception notes N11/N19; v1.52 §8 rule 27): only the past-day actions of `useTodayActions`. */
@@ -66,71 +44,57 @@ export interface WaitingTableProps {
 
 /**
  * 041 (MVP v1.40 §8 rule 27; spec US2–US4): the day's arrivals as one table ordered by ticket — ticket, actions (icons with
- * their names; the rest under *More*), file number, patient, doctor and room, visit, arrival, waiting time, status (with *Called*),
+ * their names; the rest under *More*), file number, patient, doctor and room, visit date and time, waiting time,
  * payment, who checked in and — for payment readers — who took the fee. The actions are the card's (`useTodayActions`).
  */
-export function WaitingTable({ cards, boardDate, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
+export function WaitingTable({ cards, filter, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen }: WaitingTableProps) {
   const { t } = useTranslation();
-  const { isProvider, canFully } = usePermissions();
-  const doctorBoard = isDoctorBoard(isProvider, canFully('appointments', 'read'));
-  const filters = doctorBoard ? DOCTOR_FILTERS : FILTERS;
-  const [filter, setFilter] = useState<Filter>(doctorBoard ? 'open' : 'all');
-  const arrived = useMemo(() => cards.filter((c) => ARRIVED_GROUPS.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
-  const counts = useMemo(() => {
-    const out = {} as Record<Filter, number>;
-    for (const f of [...FILTERS, ...DOCTOR_FILTERS]) out[f] = arrived.filter((c) => inFilter(f, groupOf(c.appointment.status))).length;
-    return out;
-  }, [arrived]);
-  const shown = arrived.filter((c) => inFilter(filter, groupOf(c.appointment.status)));
+  const [localFilter, setLocalFilter] = useState<WaitingFilter>('waiting');
+  const selectedFilter = filter ?? localFilter;
+  const arrived = useMemo(() => cards.filter((c) => WAITING_GROUPS.all.includes(groupOf(c.appointment.status))).sort(byTicket), [cards]);
+  const shown = arrived.filter((c) => WAITING_GROUPS[selectedFilter].includes(groupOf(c.appointment.status)));
+  const openByPatient = new Map<string, number>();
+  for (const card of arrived) {
+    if (OPEN_ARRIVALS.includes(groupOf(card.appointment.status))) {
+      openByPatient.set(card.patient.id, (openByPatient.get(card.patient.id) ?? 0) + 1);
+    }
+  }
   // Fee details travel only to payment readers (`null` for everyone else) — the column follows the answer.
   const showFee = arrived.some((c) => c.fee_payments != null);
 
   return (
     <div className="space-y-ds-3">
-      <SegmentedControl
-        name="waiting_filter"
-        aria-label={t('waiting.filter_label')}
-        size="sm"
-        value={filter}
-        wrap
-        options={filters.map((f) => ({
-          value: f,
-          label: (
-            <span className="inline-flex items-center gap-ds-1">
-              {t(`waiting.filters.${f}`)}
-              <span className="tabular-nums text-text-secondary">{counts[f]}</span>
-            </span>
-          ),
-        }))}
-        onChange={(value) => value && setFilter(value)}
-      />
-      <Table aria-label={t('waiting.table_label')}>
+      {filter === undefined && <WaitingFilters cards={arrived} value={localFilter} onChange={setLocalFilter} />}
+      {clinicToday && boardDate < clinicToday && shown.some((card) => card.coverage !== undefined) && (
+        <p className="text-sm text-text-secondary">{t('coverage.history.day_precision')}</p>
+      )}
+      <Table numbered={false} aria-label={t('waiting.table_label')}>
         <TableHead>
           <TableRow>
             <TableHeaderCell className={STICKY_FIRST}>{t('waiting.columns.ticket')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.actions')}</TableHeaderCell>
             <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.file')}</TableHeaderCell>
             <TableHeaderCell className="max-sm:hidden">{t('waiting.columns.patient')}</TableHeaderCell>
+            <TableHeaderCell>{t('waiting.columns.visit_at')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.provider')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.visit')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.arrived')}</TableHeaderCell>
+            <TableHeaderCell>{t('coverage.fields.file_type')}</TableHeaderCell>
+            {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
             <TableHeaderCell>{t('waiting.columns.waiting')}</TableHeaderCell>
-            <TableHeaderCell>{t('waiting.columns.status')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.payment')}</TableHeaderCell>
             <TableHeaderCell>{t('waiting.columns.checked_in_by')}</TableHeaderCell>
-            {showFee && <TableHeaderCell>{t('waiting.columns.fee_taken_by')}</TableHeaderCell>}
           </TableRow>
         </TableHead>
         <TableBody>
           {shown.length === 0 ? (
             <TableRow>
               <TableCell colSpan={showFee ? 12 : 11} className="text-center text-text-secondary">
-                {t('waiting.empty')}
+                {t(`waiting.empty_${selectedFilter}`)}
               </TableCell>
             </TableRow>
           ) : (
             shown.map((card) => (
-              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} />
+              <WaitingRow key={card.appointment.id} card={card} boardDate={boardDate} clinicToday={clinicToday} now={now} readOnly={readOnly} onChanged={onChanged} onOpen={onOpen} showFee={showFee} duplicateArrival={(openByPatient.get(card.patient.id) ?? 0) > 1 && OPEN_ARRIVALS.includes(groupOf(card.appointment.status))} />
             ))
           )}
         </TableBody>
@@ -143,39 +107,62 @@ export function WaitingTable({ cards, boardDate, now, readOnly = false, onChange
 // (their own columns hide) and the actions are the first column to scroll — pinning them too left no room for the rest.
 const STICKY_FIRST = 'sticky start-0 z-10 bg-surface max-sm:w-32 max-sm:min-w-32 max-sm:max-w-32';
 
-interface WaitingRowProps extends Omit<WaitingTableProps, 'cards'> {
+interface WaitingRowProps extends Omit<WaitingTableProps, 'cards' | 'filter'> {
   card: appointmentsApi.TodayCard;
   showFee: boolean;
+  duplicateArrival: boolean;
 }
 
-function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen, showFee }: WaitingRowProps) {
+function WaitingRow({ card, boardDate, clinicToday, now, readOnly = false, onChanged, onOpen, showFee, duplicateArrival }: WaitingRowProps) {
   const { t, i18n } = useTranslation();
+  const { isProvider } = usePermissions();
   const fmt = useFormatTime();
-  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly });
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom: true });
   const { appointment } = card;
   const group = groupOf(appointment.status);
-  const category = rowCategoryOf(appointment.type, card.visit_category);
-  const showType = !category || typeShownBy(category) !== appointment.type;
+  const category = isProvider ? providerVisitCategory(card.visit_category) : rowCategoryOf(appointment.type, card.visit_category);
+  const showType = !isProvider && (!category || typeShownBy(category) !== appointment.type);
+  const followUp = isProvider ? null : chips.followUp;
   const timer = timerOf(card, now);
-  const arrivedAt = appointment.check_in_time ? new Date(appointment.check_in_time) : null;
+  const locale = dateLocale(i18n.language);
+  const dayOf = (value: Date) => value.toLocaleDateString(locale, { timeZone: card.timezone, day: 'numeric', month: 'short' });
+  const timeOf = (value: Date) => fmt(new Intl.DateTimeFormat('en-GB', {
+    timeZone: card.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(value));
+  const openedAt = card.encounter ? new Date(card.encounter.start_time) : null;
+  const bookedDay = new Date(`${boardDate}T00:00:00Z`);
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
   // 049 (MVP v1.47 §8 rule 22): a fee not set says why the row offers no *Check in*.
   const payment = chips.feeMissing ?? chips.einvoiceBlocker ?? chips.checkIn ?? chips.invoice ?? chips.billing;
 
-  // The primary actions as icons and the rest under *More*. v1.52 (clinic feedback 2026-10-30): a past day keeps the card's
-  // past-day actions (`useTodayActions` with `readOnly`) — *Open visit*, *Close visit*, *Patient file* — instead of none.
-  const patientFile = actions.find((a) => a.key === 'patient');
-  const primary = actions.filter((a) => a.primary && a.key !== 'patient');
-  const icons = primary.slice(0, VISIBLE_ICONS);
-  const more = [...primary.slice(VISIBLE_ICONS), ...actions.filter((a) => !a.primary)];
+  const patientFile = actions.find((action) => action.key === 'patient');
+  const rowActions = ROW_ACTIONS.flatMap((key) => actions.filter((action) => action.key === key));
+  const extras = actions.filter((action) => action !== patientFile && !rowActions.includes(action));
+  const primaryExtras = extras.filter((action) => action.primary);
+  const icons = [...rowActions, ...primaryExtras.slice(0, Math.max(0, VISIBLE_ICONS - rowActions.length))];
+  const more = extras.filter((action) => !icons.includes(action));
 
   return (
-    <TableRow className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
+    <TableRow openOnClick className={cn(group === 'waiting' && calledAt && 'bg-warning-bg')}>
       <TableCell className={STICKY_FIRST}>
         <span className="text-lg font-bold tabular-nums text-text">{appointment.ticket_number ?? '—'}</span>
         {/* Narrow screens: the name and file number ride with the ticket (their own columns are hidden). */}
-        <span className="block truncate text-sm font-semibold text-text sm:hidden">{name}</span>
+        {onOpen ? (
+          <div className="sm:hidden">
+            <Button
+              variant="ghost" size="sm" data-row-details
+              aria-label={t('waiting.open_patient_details', { name })}
+              className="h-auto w-full justify-start p-0 text-text"
+              onClick={() => onOpen(card)}
+            >
+              <span className="truncate">{name}</span>
+            </Button>
+          </div>
+        ) : (
+          <span className="block truncate text-sm font-semibold text-text sm:hidden">{name}</span>
+        )}
         <span dir="ltr" className="block truncate text-xs tabular-nums text-text-secondary sm:hidden">{card.patient.patient_number}</span>
+        {duplicateArrival && <Badge variant="warning" title={t('doctorQueue.twice_hint')}>{t('doctorQueue.twice')}</Badge>}
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-ds-1">
@@ -193,7 +180,7 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
       <TableCell className="max-sm:hidden">
         <div className="flex items-center gap-ds-2">
           {onOpen ? (
-            <Button variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
+            <Button data-row-details variant="ghost" size="sm" className="h-auto whitespace-nowrap p-0 font-semibold text-text underline-offset-2 hover:underline" onClick={() => onOpen(card)}>
               {cardPatientName(card, i18n.language)}
             </Button>
           ) : (
@@ -207,64 +194,63 @@ function WaitingRow({ card, boardDate, now, readOnly = false, onChanged, onOpen,
           {card.has_intake && <CheckCircle2 className="h-4 w-4 text-success" role="img" aria-label={t('today.intake_recorded')} />}
         </div>
       </TableCell>
+      <TableCell className="whitespace-nowrap tabular-nums">
+        {openedAt && Number.isFinite(openedAt.getTime()) ? (
+          <><span className="block">{dayOf(openedAt)}</span><span className="block text-sm text-text-secondary">{timeOf(openedAt)}</span></>
+        ) : (
+          <>
+            <span className="block">{bookedDay.toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'short' })}</span>
+            <span className="block text-sm text-text-secondary">{fmt(appointment.start_time)}</span>
+          </>
+        )}
+      </TableCell>
       <TableCell>
         <span className="whitespace-nowrap">{cardProviderName(card.provider, i18n.language)}</span>
         {card.room && <span className="block text-sm text-text-secondary">{card.room.name}</span>}
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-ds-1">
-          {category && <VisitCategoryBadge category={category} />}
+          {category && <VisitCategoryBadge category={category} providerView={isProvider} />}
+          {isProvider && card.visit_category === 'pending_classification' && <Badge variant="warning">{t('visitCategory.review_needed')}</Badge>}
+          {isProvider && appointment.type === 'emergency' && <Badge variant="danger">{t('appointments.types.emergency')}</Badge>}
           {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
-        </div>
-      </TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">
-        {arrivedAt ? (
-          <>
-            <span className="block">{arrivedAt.toLocaleDateString(dateLocale(i18n.language), { day: 'numeric', month: 'short' })}</span>
-            <span className="block text-sm text-text-secondary">{fmt(arrivedAt.toTimeString().slice(0, 5))}</span>
-          </>
-        ) : (
-          '—'
-        )}
-      </TableCell>
-      <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
-        {timer ? (timer.kind === 'in_chair' ? t('waiting.in_chair_for', { count: timer.minutes }) : t('waiting.minutes', { count: timer.minutes })) : '—'}
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-wrap items-center gap-ds-1">
-          <Badge variant={STATUS_VARIANT[group]}>{t(`appointments.statuses.${appointment.status}`)}</Badge>
-          {calledAt && (
-            <span className="inline-flex items-center gap-ds-1 whitespace-nowrap text-sm text-warning-text">
-              <Megaphone className="h-3 w-3" aria-hidden="true" />
-              {t('waiting.called', { time: calledAt })}
-              {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}
-            </span>
-          )}
-          {/* 053 phase 1b (MVP v1.51 §28 RX16): the visit's prescription is issued — *Print* / *Send* are the row's actions. */}
           {chips.prescription && <Badge variant={chips.prescription.variant}>{chips.prescription.label}</Badge>}
         </div>
       </TableCell>
-      <TableCell>
-        <span className="flex flex-wrap items-center gap-ds-1">
-          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : chips.followUp || chips.session ? null : '—'}
-          {chips.session && (
-            <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
-              {chips.session.label}
-            </Badge>
-          )}
-          {chips.followUp && (
-            <Badge variant={chips.followUp.variant} title={chips.followUp.title}>
-              {chips.followUp.label}
-            </Badge>
-          )}
-        </span>
+      <TableCell className="whitespace-nowrap">
+        {card.coverage === undefined ? '—' : t(`coverage.file_type.${card.coverage?.file_type ?? 'cash'}`)}
       </TableCell>
-      <TableCell className="whitespace-nowrap">{staffLabel(card.checked_in_by, i18n.language) ?? '—'}</TableCell>
       {showFee && (
         <TableCell className="whitespace-nowrap">
           <FeeTakenBy payments={card.fee_payments ?? null} />
         </TableCell>
       )}
+      <TableCell className={cn('whitespace-nowrap', timer?.warning && 'font-medium text-warning-text')}>
+        {timer && timer.kind !== 'in_chair' ? t('waiting.minutes', { count: timer.minutes }) : '—'}
+        {calledAt && (
+          <div className="mt-1 flex items-center gap-ds-1 text-sm text-warning-text">
+            <Megaphone className="h-3 w-3" aria-hidden="true" />
+            {t('waiting.called', { time: calledAt })}
+            {(appointment.call_count ?? 0) > 1 && <span className="tabular-nums">{t('waiting.called_times', { count: appointment.call_count })}</span>}
+          </div>
+        )}
+      </TableCell>
+      <TableCell>
+        <span className="flex flex-wrap items-center gap-ds-1">
+          {payment ? <Badge variant={payment.variant}>{payment.label}</Badge> : followUp || chips.session ? null : '—'}
+          {chips.session && (
+            <Badge variant={chips.session.variant} title={chips.session.title} data-testid="session-chip">
+              {chips.session.label}
+            </Badge>
+          )}
+          {followUp && (
+            <Badge variant={followUp.variant} title={followUp.title}>
+              {followUp.label}
+            </Badge>
+          )}
+        </span>
+      </TableCell>
+      <TableCell className="whitespace-nowrap"><bdi>{card.checked_in_by?.employee_number || '—'}</bdi></TableCell>
     </TableRow>
   );
 }
@@ -329,7 +315,7 @@ function FeeTakenBy({ payments }: { payments: appointmentsApi.FeePayment[] | nul
   const currency = user?.organization?.currency ?? 'SAR';
   return (
     <span className="inline-flex items-center gap-ds-1">
-      <span>{staffLabel(payments[0].received_by, i18n.language) ?? '—'}</span>
+      <bdi>{payments[0].received_by?.employee_number || '—'}</bdi>
       {payments.length > 1 && (
         <Button variant="ghost" size="sm" className="h-auto px-ds-1 py-0" onClick={() => setOpen(true)}>
           {`+${payments.length - 1}`}

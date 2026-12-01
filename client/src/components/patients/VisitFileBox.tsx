@@ -4,13 +4,16 @@ import type { AppointmentType, VisitCategory } from '../../api/appointments';
 import type { Coverage } from '../../api/coverage';
 import { Button, Card, DetailRow, Skeleton } from '../ui';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
+import { providerVisitCategory } from '../encounters/visitCategory';
 import { STATUS_TEXT, companyName, formatDay } from './coverage';
 
 export interface VisitFileBoxProps {
+  providerView?: boolean;
   /** The appointment's type, category and follow-up count — when the panel was opened from an appointment. */
   visit?: {
     type: AppointmentType;
     category: VisitCategory | null;
+    checkedIn: boolean;
     followUpsSince: number;
     /** The follow-up date the doctor set on the last visit (`undefined` while it loads). */
     lastFollowUpDate?: string | null;
@@ -26,13 +29,18 @@ export interface VisitFileBoxProps {
  * type with, for insurance, the company, class, policy, card expiry (red once expired, US19), co-pay and medication
  * co-pay, the follow-ups since the last consultation and the follow-up date, and *Insurance details*.
  */
-export function VisitFileBox({ visit, coverage, onInsuranceDetails }: VisitFileBoxProps) {
+export function VisitFileBox({ visit, coverage, onInsuranceDetails, providerView = false }: VisitFileBoxProps) {
   const { t, i18n } = useTranslation();
   const arabic = i18n.language.startsWith('ar');
   const none = <span className="text-text-faint">—</span>;
   const text = (value: string | null | undefined) => (value ? value : none);
   const pct = (value: number | null | undefined) => (value == null ? none : <span className="tabular-nums">{`${value}%`}</span>);
   const title = t('previsit.file_box');
+  const category = providerView ? providerVisitCategory(visit?.category) : visit?.category;
+  const pending = visit?.category === 'pending_classification';
+  const categoryHint = pending
+    ? (visit?.checkedIn ? 'previsit.classification_required' : 'previsit.classification_expected')
+    : visit?.checkedIn ? null : 'previsit.category_preview';
 
   return (
     <Card
@@ -51,10 +59,19 @@ export function VisitFileBox({ visit, coverage, onInsuranceDetails }: VisitFileB
       <dl className="grid grid-cols-1 gap-ds-3 sm:grid-cols-2">
         {visit && (
           <>
-            <DetailRow label={t('previsit.visit_type')} value={t(`appointments.types.${visit.type}`)} />
+            {!providerView && <DetailRow label={t('previsit.visit_type')} value={t(`appointments.types.${visit.type}`)} />}
             <DetailRow
-              label={t('previsit.visit_category')}
-              value={visit.category ? <VisitCategoryBadge category={visit.category} /> : none}
+              label={t(providerView ? 'waiting.columns.visit' : 'previsit.visit_category')}
+              value={visit.category ? (
+                <>
+                  {category && <VisitCategoryBadge category={category} providerView={providerView} />}
+                  {categoryHint && (
+                    <div className="mt-1 text-sm text-text-secondary">
+                      {t(categoryHint)}
+                    </div>
+                  )}
+                </>
+              ) : none}
             />
           </>
         )}

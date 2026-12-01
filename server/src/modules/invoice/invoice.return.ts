@@ -63,6 +63,24 @@ export const guardProcedureChange = async (ctx: GuardProcedureChangeContext): Pr
   }
 };
 
+export const reconcileProcedureRemoval = async ({ tx, actor, procedure }: GuardProcedureChangeContext) => {
+  const lines = await rrepo.lockLinesOfProcedure(tx, actor.organization_id, procedure, true);
+  const issued = lines.find((line) => line.invoice_number || BILLED_STATUSES.includes(line.invoice_status));
+  if (issued) {
+    throw new AppError(409, 'procedure.billed_locked', {
+      code: 'billed_locked', invoice_id: issued.invoice_id, invoice_number: issued.invoice_number, changes: ['remove'],
+    }, { number: issued.invoice_number ?? '' });
+  }
+  const drafts = new Map<string, string[]>();
+  for (const line of lines) {
+    if (line.invoice_status !== 'draft' || line.procedure_id !== procedure.id) continue;
+    const items = drafts.get(line.invoice_id) ?? [];
+    items.push(line.item_id);
+    drafts.set(line.invoice_id, items);
+  }
+  for (const [id, items] of drafts) await invoiceService.removeDraftProcedureLines(tx, id, items);
+};
+
 // ---- presentation --------------------------------------------------------------------------------------------------------
 
 type UserName = { id: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null;

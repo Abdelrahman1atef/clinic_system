@@ -105,6 +105,8 @@ export default function AdminOrg() {
     try {
       const updated = await organizationsApi.update(user.organization_id, {
         name: org.name,
+        // Send blank explicitly as null; the API uses omission to mean "leave unchanged".
+        license_number: org.license_number?.trim() || null,
         email: org.email ?? undefined,
         phone: org.phone ?? undefined,
         patient_number_prefix: org.patient_number_prefix ?? undefined,
@@ -113,7 +115,6 @@ export default function AdminOrg() {
         services_need_diagnosis: org.services_need_diagnosis ?? false,
         services_need_record: org.services_need_record ?? false,
         // 053 (MVP v1.51 §5, §28 RX15): the clinic's licence on the prescription letterhead, and its paper.
-        license_number: org.license_number?.trim() || null,
         prescription_paper_size: org.prescription_paper_size ?? 'a5',
       });
       loaded(updated);

@@ -79,4 +79,17 @@ describe('organization module (FR-010, FR-011, contracts/endpoints.md)', () => {
     expect(res.body.data.currency).toBe('USD');
     expect(res.body.data.created_at).not.toBe('2000-01-01T00:00:00.000Z');
   });
+
+  it('saves the clinic licence number and returns it on the next read', async () => {
+    const updated = await request(app)
+      .put(`/api/v1/organizations/${ctx.organizationId}`)
+      .set(bearer(token))
+      .send({ name: 'Clinic', license_number: 'CLINIC-LIC-123' });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.license_number).toBe('CLINIC-LIC-123');
+
+    const loaded = await request(app).get(`/api/v1/organizations/${ctx.organizationId}`).set(bearer(token));
+    expect(loaded.status).toBe(200);
+    expect(loaded.body.data.license_number).toBe('CLINIC-LIC-123');
+  });
 });

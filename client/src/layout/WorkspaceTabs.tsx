@@ -1,8 +1,9 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { cn } from '../components/ui';
+import { Badge, cn } from '../components/ui';
 import { usePermissions } from '../hooks/usePermissions';
 import { isUnder, visibleWorkspaceTabs } from './navigation';
+import { useSetupState } from '../components/setup/useSetupState';
 
 /**
  * Reception walk (owner request 2026-10-19): Dashboard, Appointments, Waitlist, Follow-ups and Visits are one place.
@@ -13,6 +14,7 @@ import { isUnder, visibleWorkspaceTabs } from './navigation';
 export function WorkspaceTabs() {
   const { t } = useTranslation();
   const { canAny } = usePermissions();
+  const { state: setupState } = useSetupState();
   const { pathname } = useLocation();
   const tabs = visibleWorkspaceTabs(canAny);
   if (tabs.length < 2) return null;
@@ -36,6 +38,11 @@ export function WorkspaceTabs() {
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {t(tab.labelKey)}
+                {tab.to === '/clinic-setup' && setupState && !setupState.ready && (
+                  <Badge variant="warning" className="px-2 py-0 text-xs" aria-label={t('setup.banner', { count: setupState.items.filter((item) => item.required && !item.done).length })}>
+                    {setupState.items.filter((item) => item.required && !item.done).length}
+                  </Badge>
+                )}
               </Link>
             </li>
           );

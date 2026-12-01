@@ -68,7 +68,7 @@ export function DiscountRequestsDialog({ userId, canApprove, onClose }: {
           options={[{ value: 'all', label: t('settlement.awaiting_approval') }, { value: 'mine', label: t('settlement.my_requests') }]} />}
         {data && data.items.length > 0 ? (
           <>
-            <Table>
+            <Table rowOffset={(page - 1) * PAGE_SIZE}>
               <TableHead><TableRow>
                 <TableHeaderCell>{t('procedureReturns.col.invoice')}</TableHeaderCell>
                 <TableHeaderCell>{t('invoice.amount')}</TableHeaderCell>
@@ -77,8 +77,8 @@ export function DiscountRequestsDialog({ userId, canApprove, onClose }: {
                 <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
               </TableRow></TableHead>
               <TableBody>{data.items.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell><Link className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
+                <TableRow openOnClick key={row.id}>
+                  <TableCell><Link data-row-details className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
                     {row.invoice_number || t('settlement.open_invoice')}
                   </Link></TableCell>
                   <TableCell className="whitespace-nowrap">{formatMoney(row.patient_amount, currency, i18n.language)}</TableCell>

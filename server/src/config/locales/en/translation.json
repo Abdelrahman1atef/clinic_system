@@ -13,6 +13,8 @@
     "forbidden": "Insufficient permissions",
     "internal_server_error": "Internal Server Error",
     "validation_error": "Validation failed",
+    "provider_asset_size": "The signature or stamp must be 256 KB or smaller.",
+    "provider_asset_missing": "The selected signature or stamp is no longer saved. Update your selection and try again.",
     "invalid_json": "Request body is not valid JSON",
     "invalid_reference": "A referenced record does not exist",
     "conflict": "The request conflicts with existing data",
@@ -97,6 +99,9 @@
     "appointment_patient_mismatch": "The patient does not match the appointment",
     "encounter_exists": "An active encounter already exists for this appointment",
     "encounter_not_editable": "Only an in-progress encounter can be edited",
+    "duplicate_tooth_service": "This service is already recorded for this tooth in this visit.",
+    "duplicate_tooth_finding": "This tooth finding is already recorded in this visit. Edit the existing finding to add teeth.",
+    "execution_progress_only": "Save procedure status separately from other service changes.",
     "encounter_empty": "Record at least a complaint, note, diagnosis or procedure before closing the visit",
     "diagnosis_link_invalid": "Choose a diagnosis of this patient from this visit or an earlier one that was not cancelled",
     "procedure_diagnosis_required": "This clinic links every service to a diagnosis — choose the diagnosis it treats",
@@ -972,7 +977,8 @@
     "walk_in": "Walk-in appointment created with its visit",
     "payment_required": "The consultation must be paid before the waiting room — take the payment, or let the patient in without payment",
     "admitted_paid": "Moved to the waiting room: the check-in invoice is paid",
-    "not_callable": "Only a patient waiting in the waiting room can be called",
+    "not_callable": "A patient can be called while checked in or while their visit is in progress",
+    "call_other_day": "Only patients on today's waiting list can be called",
     "patient_already_arrived": "This patient is already checked in today (ticket {{ticket}}). Check in again only for another visit today.",
     "second_arrival": "Checked in a second time today — the earlier check-in is still open.",
     "not_today": "This appointment is booked for {{date}} — confirm the check-in today: it moves to today and must be paid before the visit",
@@ -1382,6 +1388,23 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
+    "activity": {
+      "scheduled": "Appointment returned to scheduled",
+      "confirmed": "Appointment confirmed",
+      "awaiting_payment": "Patient arrived and is awaiting payment",
+      "checked_in": "Patient checked in",
+      "in_progress": "Appointment in progress",
+      "completed": "Appointment completed",
+      "cancelled": "Appointment cancelled",
+      "no_show": "Patient marked as no-show",
+      "visit_started": "Visit opened",
+      "visit_completed": "Visit completed",
+      "visit_cancelled": "Visit cancelled",
+      "visit_reopened": "Visit reopened",
+      "payment": "Payment recorded",
+      "refund": "Refund recorded",
+      "body": "Patient: {{patient}}"
+    },
     "staff_chat": {
       "title": "New staff message",
       "body": "Open the conversation to read your message."
@@ -2062,6 +2085,7 @@
     "not_correctable": "This report cannot be corrected: it is not a cancelled report of this visit, or it was already corrected",
     "no_follow_up": "The visit has no follow-up date and the patient has no later booked appointment",
     "template_not_found": "Wording not found",
-    "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes"
+    "statement_slot_missing": "The medical report wording must keep the statement placeholder, where the doctor's text goes",
+    "rest_unavailable": "The treating clinician must issue this recommendation, and both clinician and clinic licences must be recorded."
   }
 }

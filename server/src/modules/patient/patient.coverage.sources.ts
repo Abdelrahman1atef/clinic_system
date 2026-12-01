@@ -31,7 +31,9 @@ registerTodayCardField({
   key: 'coverage',
   fallback: null,
   load: async (appointments) => {
-    const rows = await repo.findCurrentForPatients([...new Set(appointments.map((a) => a.patient_id))]);
+    const day = appointments[0]?.date;
+    if (!day) return new Map();
+    const rows = await repo.findOnForPatients([...new Set(appointments.map((a) => a.patient_id))], parseDate(day));
     const byPatient = new Map(rows.map((row) => [row.patient_id, row]));
     const values = new Map<string, unknown>();
     for (const appointment of appointments) {

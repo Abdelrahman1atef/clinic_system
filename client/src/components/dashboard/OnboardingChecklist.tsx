@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CheckCircle2, Circle } from 'lucide-react';
+import { CheckCircle2, Circle, ClipboardCheck } from 'lucide-react';
 import * as onboardingApi from '../../api/onboarding';
 import * as usersApi from '../../api/users';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -92,7 +92,7 @@ const MissingList = ({ item }: { item: onboardingApi.OnboardingItem }) => {
  * card comes back by itself when a required step is undone. §5 SR10 (2026-10-29): recommended steps list their branches and
  * members too, and the card also comes back for a branch or member added after *Hide* that still needs setup.
  */
-export const OnboardingChecklist = ({ compact = false }: { compact?: boolean } = {}) => {
+export const OnboardingChecklist = ({ compact = false, alwaysVisible = false }: { compact?: boolean; alwaysVisible?: boolean } = {}) => {
   const { t } = useTranslation();
   const toast = useToast();
   const { hash } = useLocation();
@@ -101,14 +101,31 @@ export const OnboardingChecklist = ({ compact = false }: { compact?: boolean } =
   const { state, setState } = useSetupState();
   const [hiding, setHiding] = useState(false);
   const [marking, setMarking] = useState(false);
-  const shown = !!state && !state.hidden && state.items.length > 0;
+  const shown = !!state && (alwaysVisible || !state.hidden) && state.items.length > 0;
+  const hasHiddenTasks = !alwaysVisible && !!state?.hidden && state.items.length > 0;
 
   // The banner's *Finish setup* lands here (`/dashboard#setup`).
   useEffect(() => {
     if (shown && hash === '#setup') document.getElementById('setup')?.scrollIntoView?.({ block: 'start' });
   }, [shown, hash]);
 
-  if (!state || !shown) return null;
+  if (!state || (!shown && !hasHiddenTasks)) return null;
+
+  if (hasHiddenTasks) {
+    return (
+      <Card className="flex h-full min-h-12 items-center p-ds-4" aria-label={t('onboarding.title')}>
+        <div className="flex w-full items-center justify-between gap-ds-3">
+          <div className="flex min-w-0 items-center gap-ds-2">
+            <ClipboardCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate text-md font-semibold text-text">{t('onboarding.title')}</span>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => setState({ ...state, hidden: false })}>
+            {t('onboarding.show_tasks')}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
 
   const required = state.items.filter((item) => item.required);
   const recommended = state.items.filter((item) => !item.required);
@@ -151,20 +168,18 @@ export const OnboardingChecklist = ({ compact = false }: { compact?: boolean } =
   return (
     <Card
       id="setup"
-      className="mb-ds-6"
+      className="mb-ds-8"
       title={t('onboarding.title')}
-      actions={
-        ready && !compact && (
-          <Button variant="ghost" size="sm" isLoading={hiding} onClick={hide}>
-            {t('onboarding.hide')}
-          </Button>
-        )
-      }
+      actions={ready && !compact && !alwaysVisible && (
+        <Button variant="ghost" size="sm" isLoading={hiding} onClick={hide}>
+          {t('onboarding.hide')}
+        </Button>
+      )}
       data-testid="onboarding-checklist"
     >
-      <p className="mb-ds-3 text-sm text-text-secondary">{t(ready ? 'onboarding.intro_ready' : 'onboarding.intro')}</p>
       <p className="mb-ds-1 text-sm text-text-secondary">{t('onboarding.progress', { done: doneCount, total: state.items.length })}</p>
       <ProgressBar value={doneCount} max={state.items.length} />
+      <p className="mb-ds-3 text-sm text-text-secondary">{t(ready ? 'onboarding.intro_ready' : 'onboarding.intro')}</p>
 
       {visibleRequired.length > 0 && (
         <section aria-labelledby="setup-required-title" className="mt-ds-4">

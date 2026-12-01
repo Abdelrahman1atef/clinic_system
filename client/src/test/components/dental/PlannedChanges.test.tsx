@@ -9,8 +9,8 @@ const planned = (dental_kind: PlannedToothItem['dental_kind'], plan_number = 'TP
   id: `p-${dental_kind}-${plan_number}`, plan_id: plan_number, plan_number, name, dental_kind, surfaces: [], status: 'planned', scheduled_date: null,
 });
 
-const rowOf = (label: string) => screen.getByRole('row', { name: new RegExp(`^${label}\\b`) });
-const cellsOf = (label: string) => within(rowOf(label)).getAllByRole('cell').map((cell) => cell.textContent);
+const rowOf = (label: string) => screen.getByRole('row', { name: new RegExp(`^\\d+ ${label}\\b`) });
+const cellsOf = (label: string) => within(rowOf(label)).getAllByRole('cell').slice(1).map((cell) => cell.textContent);
 
 /**
  * 021 US8 (FR-056, MVP v1.16 §10 rule 22, research R17): per tooth with open planned work, the state now and the state
@@ -43,7 +43,7 @@ describe('<PlannedChanges>', () => {
 
   it('lists the teeth in the chart’s reading order and in its notation', () => {
     render(<PlannedChanges teeth={teeth()} labelMode="fdi" />);
-    const firstCells = screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent);
+    const firstCells = screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].textContent);
     // Upper 16 (3) and 11 (8), then the lower band from the patient's right: 46 (30), 36 (19).
     expect(firstCells).toEqual(['16', '11', '46', '36']);
   });

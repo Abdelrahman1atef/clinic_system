@@ -12,6 +12,7 @@ export interface NotificationItem {
   id: string;
   type: NotificationType;
   title: string;
+  audible?: true;
   body: string;
   action_url: string | null;
   is_read: boolean;

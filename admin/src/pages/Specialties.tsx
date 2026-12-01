@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowRightLeft, Mail, MapPin, Pencil, Plus, ExternalLink } from 'lucide-react';
 import {
@@ -92,7 +92,7 @@ export default function Specialties() {
   const rating = (value: number | null) => (value === null ? t('registry.not_rated') : `${value}/5`);
 
   const renderRow = (s: Specialty, depth: number): ReactNode[] => [
-    <TableRow key={s.id} data-testid={`specialty-${s.slug}`}>
+    <TableRow openOnClick key={s.id} data-testid={`specialty-${s.slug}`}>
       <TableCell>
         <div style={{ paddingInlineStart: `${depth * 1.25}rem` }}>
           <div>{nameOf(s)}</div>
@@ -125,7 +125,7 @@ export default function Specialties() {
       {canWrite && (
         <TableCell align="end">
           <TableActions>
-            <Button size="sm" variant="secondary" onClick={() => setEditing(s)}>
+            <Button data-row-details size="sm" variant="secondary" onClick={() => setEditing(s)}>
               <Pencil className="h-4 w-4" aria-hidden="true" />
               {t('registry.edit')}
             </Button>
@@ -186,9 +186,14 @@ export default function Specialties() {
               <TableBody>
                 {tree.length === 0 && <TableEmpty colSpan={columns} message={t('registry.empty')} />}
                 {groups.map((group) => (
-                  <GroupRows key={group.id} title={group.title} colSpan={columns}>
+                  <Fragment key={group.id}>
+                    <TableRow>
+                      <TableCell colSpan={columns} className="bg-surface-subtle text-sm font-semibold text-text-secondary">
+                        {group.title}
+                      </TableCell>
+                    </TableRow>
                     {group.items.flatMap((s) => renderRow(s, 0))}
-                  </GroupRows>
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
@@ -207,14 +212,14 @@ export default function Specialties() {
               <TableBody>
                 {flatRegions.length === 0 && <TableEmpty colSpan={canWrite ? 4 : 3} message={t('registry.regions.empty')} />}
                 {flatRegions.map((r) => (
-                  <TableRow key={r.id} data-testid={`region-${r.slug}`}>
+                  <TableRow openOnClick key={r.id} data-testid={`region-${r.slug}`}>
                     <TableCell>{nameOf(r)}</TableCell>
                     <TableCell><span dir="ltr" className="text-sm">{r.slug}</span></TableCell>
                     <TableCell><span dir="ltr" className="text-sm text-text-secondary">{r.anchor_key ?? '—'}</span></TableCell>
                     {canWrite && (
                       <TableCell align="end">
                         <TableActions>
-                          <Button size="sm" variant="secondary" onClick={() => setRegionDialog(r)}>
+                          <Button data-row-details size="sm" variant="secondary" onClick={() => setRegionDialog(r)}>
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                             {t('registry.edit')}
                           </Button>
@@ -260,20 +265,6 @@ export default function Specialties() {
           void load();
         }}
       />
-    </>
-  );
-}
-
-/** A heading row followed by the rows of its group. */
-function GroupRows({ title, colSpan, children }: { title: string; colSpan: number; children: ReactNode }) {
-  return (
-    <>
-      <TableRow>
-        <TableCell colSpan={colSpan} className="bg-surface-subtle text-sm font-semibold text-text-secondary">
-          {title}
-        </TableCell>
-      </TableRow>
-      {children}
     </>
   );
 }

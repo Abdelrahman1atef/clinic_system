@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ClipboardList } from 'lucide-react';
 import * as treatmentPlansApi from '../api/treatment-plans';
@@ -21,7 +21,6 @@ const TAKE = 20;
 /** T047 — branch-scoped treatment plan list, reachable from the sidebar. */
 export default function TreatmentPlans() {
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const { can } = usePermissions();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -149,7 +148,7 @@ export default function TreatmentPlans() {
       </FilterBar>
 
       <TableCard title={t('treatment_plans.title')}>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('treatment_plans.columns.number')}</TableHeaderCell>
@@ -172,8 +171,8 @@ export default function TreatmentPlans() {
               <TableEmpty message={t('treatment_plans.empty')} colSpan={6} icon={<ClipboardList />} />
             ) : (
               items.map((p) => (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/treatment-plans/${p.id}?from=list`)}>
-                  <TableCell><span dir="ltr">{p.plan_number}</span></TableCell>
+                <TableRow openOnClick key={p.id}>
+                  <TableCell><Link data-row-details to={`/treatment-plans/${p.id}?from=list`} className="text-primary hover:underline" dir="ltr">{p.plan_number}</Link></TableCell>
                   <TableCell><AvatarCell name={`${p.patient.first_name} ${p.patient.last_name}`} sub={p.patient.patient_number} /></TableCell>
                   <TableCell>{p.provider.first_name} {p.provider.last_name}</TableCell>
                   <TableCell><Badge variant={PLAN_STATUS_VARIANT[p.status]}>{t(`treatment_plan.status.${p.status}`)}</Badge></TableCell>

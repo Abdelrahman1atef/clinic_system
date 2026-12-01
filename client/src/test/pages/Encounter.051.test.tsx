@@ -22,7 +22,9 @@ import { switchLanguage } from '../setup';
 import { intake as intakeFixture } from '../components/intake/fixtures';
 
 vi.mock('../../api/images', () => ({ fetchImage: vi.fn() }));
-vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn() }));
+vi.mock('../../api/patients', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(), update: vi.fn(),
+}));
 vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn() }));
 vi.mock('../../api/dental');
 vi.mock('../../api/perio', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/perio')>()), create: vi.fn(), list: vi.fn() }));
@@ -143,18 +145,18 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
   });
 
   describe('064 compact diagnosis', () => {
-    it('places the complaint beside the intake, then signs and diagnosis side by side, before the notes (owner 2026-11-23)', async () => {
+    it('places the complaint, signs and diagnosis in one row before the intake and notes', async () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       const headings = step('diagnosis').getAllByRole('heading').map((heading) => heading.textContent);
-      const titles = ['Chief complaint', 'Intake', 'Signs and symptoms', 'Diagnosis', 'Notes'];
+      const titles = ['Chief complaint', 'Signs and symptoms', 'Diagnosis', 'Vital signs', 'Chronic conditions', 'Allergies', 'Notes'];
       const positions = titles.map((title) => headings.indexOf(title));
       expect(positions.every((position) => position >= 0)).toBe(true);
       expect([...positions].sort((a, b) => a - b)).toEqual(positions);
       const complaint = step('diagnosis').getByRole('heading', { name: 'Chief complaint' });
-      expect(complaint.closest('[data-layout="complaint-row"]')).toHaveClass('grid-cols-1', 'lg:grid-cols-2');
+      expect(complaint.closest('[data-layout="diagnosis-grid"]')).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
       const signs = step('diagnosis').getByRole('heading', { name: 'Signs and symptoms' });
-      expect(signs.closest('[data-layout="diagnosis-grid"]')).toHaveClass('grid-cols-1', 'lg:grid-cols-2');
+      expect(signs.closest('[data-layout="diagnosis-grid"]')).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
       expect(step('diagnosis').getByRole('textbox', { name: 'Chief complaint' })).toHaveValue('Pain on 30');
       expect(step('diagnosis').getByRole('button', { name: 'Save notes' })).toBeInTheDocument();
     });
@@ -461,16 +463,17 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
     });
 
     describe('consultation layout', () => {
-      it('puts the complaint beside the intake, signs beside the diagnoses, and the notes in a row of their own below (owner 2026-11-23)', async () => {
+      it('puts the three primary fields together and the notes in a row below', async () => {
         renderVisit();
         await screen.findByText('Visit ENC-00001');
-        const top = document.querySelector('#step-diagnosis [data-layout="complaint-row"]') as HTMLElement;
-        expect(top).toHaveClass('grid-cols-1', 'lg:grid-cols-2');
-        expect([...top.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Intake']);
         const grid = document.querySelector('#step-diagnosis [data-layout="diagnosis-grid"]') as HTMLElement;
-        expect(grid).toHaveClass('grid-cols-1', 'lg:grid-cols-2');
-        expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Signs and symptoms', 'Diagnosis']);
-        for (const cell of [...top.children, ...grid.children]) expect(cell).toHaveClass('min-w-0');
+        expect(grid).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
+        expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Signs and symptoms', 'Diagnosis']);
+        for (const cell of [...grid.children]) expect(cell).toHaveClass('min-w-0');
+        const clinicalContext = document.querySelector('#step-diagnosis [data-layout="clinical-context"]') as HTMLElement;
+        expect(clinicalContext).toHaveClass('grid-cols-1', 'lg:grid-cols-3');
+        expect([...clinicalContext.children].map((cell) => cell.querySelector('h2')?.textContent))
+          .toEqual(['Vital signs', 'Chronic conditions', 'Allergies']);
         const notes = document.querySelector('#step-diagnosis [data-layout="notes-row"]') as HTMLElement;
         expect(grid.contains(notes)).toBe(false);
         expect(grid.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -491,6 +494,27 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
         expect(step('diagnosis').queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
         for (const name of ['chief_complaint', 'clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toBeDisabled();
         expect(step('diagnosis').queryByRole('button', { name: 'Save notes' })).toBeNull();
+      });
+
+      it('saves allergies against the current patient version without dropping visit details', async () => {
+        const patient: patientsApi.Patient = {
+          id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali', phone: '+966500000001',
+          status: 'active', allergies: [], updated_at: '2026-11-27T09:00:00.000Z', photo_url: null,
+        };
+        vi.mocked(patientsApi.get).mockResolvedValue(patient);
+        vi.mocked(patientsApi.update).mockResolvedValue({ ...patient, allergies: ['Latex'] });
+        const user = userEvent.setup();
+        renderVisit(adminUser);
+        await screen.findByText('Visit ENC-00001');
+        const notes = step('diagnosis').getByRole('textbox', { name: 'Visit details' });
+        await user.type(notes, 'Unsaved details');
+        await user.click(step('diagnosis').getByRole('button', { name: 'Edit' }));
+        const dialog = within(await screen.findByRole('dialog', { name: 'Allergies' }));
+        await user.type(dialog.getByRole('combobox', { name: 'Allergies' }), 'Latex');
+        await user.click(await dialog.findByText('Add "Latex"'));
+        await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
+        expect(patientsApi.update).toHaveBeenCalledWith('p1', { allergies: ['Latex'], expected_updated_at: patient.updated_at });
+        expect(notes).toHaveValue('Unsaved details');
       });
 
       it('keeps the notes read-only with the current controls on a completed visit', async () => {
@@ -536,7 +560,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       expect(stepButton('diagnosis')).toHaveAttribute('aria-pressed', 'true');
       expect(stepButton('diagnosis')).toHaveTextContent('Diagnosis');
       const headings = step('diagnosis').getAllByRole('heading').map((h) => h.textContent);
-      const order = ['Chief complaint', 'Intake', 'Signs and symptoms', 'Diagnosis', 'Notes'].map((title) => headings.indexOf(title));
+      const order = ['Chief complaint', 'Signs and symptoms', 'Diagnosis', 'Vital signs', 'Chronic conditions', 'Allergies', 'Notes'].map((title) => headings.indexOf(title));
       expect(order.every((at) => at >= 0)).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
       expect(step('diagnosis').getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
@@ -551,8 +575,8 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       renderVisit();
       await screen.findByText('Visit ENC-00001');
       const grid = document.querySelector('#step-diagnosis [data-layout="diagnosis-grid"]') as HTMLElement;
-      expect(grid).toHaveClass('lg:grid-cols-2');
-      expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Signs and symptoms', 'Diagnosis']);
+      expect(grid).toHaveClass('lg:grid-cols-3');
+      expect([...grid.children].map((cell) => cell.querySelector('h2')?.textContent)).toEqual(['Chief complaint', 'Signs and symptoms', 'Diagnosis']);
       for (const name of ['clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toHaveAttribute('rows', '2');
     });
 

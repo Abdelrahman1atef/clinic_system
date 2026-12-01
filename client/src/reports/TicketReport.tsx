@@ -9,6 +9,8 @@ import { registerReportFonts, FONT_FAMILY } from './fonts';
 import { renderPdfBlob } from './pdf';
 import type { QrPath } from './qr';
 import type { ReportOrganizationHeader } from './builders';
+import type { Invoice } from '../api/invoices';
+import type { NoChargeTicketVisit } from '../components/billing/ticketPdf';
 import type { PaymentTicket } from '../api/payments';
 import { formatMoney } from '../utils/money';
 import { personName, type Translate } from '../components/billing/status';
@@ -83,13 +85,13 @@ const percent = (value: string, language: string): string =>
   `${new Intl.NumberFormat(language === 'ar' ? 'ar-SA-u-nu-arab' : 'en-GB', { maximumFractionDigits: 2 }).format(Number(value))}%`;
 
 /** The clinic's name in both languages (the interface language first); one line when it has no Arabic name or both are the same. */
-export const clinicNames = (org: PaymentTicket['organization'], rtl: boolean): string[] => {
+export const clinicNames = (org: Pick<PaymentTicket['organization'], 'name' | 'name_ar'>, rtl: boolean): string[] => {
   const names = rtl ? [org.name_ar, org.name] : [org.name, org.name_ar];
   return names.filter((n, i): n is string => !!n && names.indexOf(n) === i);
 };
 
 /** The letterhead lines under the clinic's name: the licence and the VAT number - a missing value prints nothing. */
-export const letterheadLines = (org: PaymentTicket['organization'], { t }: TicketContext): string[] => [
+export const letterheadLines = (org: Partial<Pick<PaymentTicket['organization'], 'license_number' | 'tax_id'>>, { t }: TicketContext): string[] => [
   ...(org.license_number ? [`${t('reports.ticket.license')}: ${org.license_number}`] : []),
   ...(org.tax_id ? [`${t('reports.tax_number')}: ${org.tax_id}`] : []),
 ];
@@ -200,14 +202,21 @@ const rowHeight = (line: TicketLine): number =>
 export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; copy?: boolean; language?: string; t?: Translate } = {}): number => {
   // the real labels decide which rows stack and how long the names run: the component passes its own language and translator
   const ctx: TicketContext = { language: options.language ?? 'en', t: options.t ?? ((key) => key) };
-  const org = ticket.organization;
-  const blocks = ticketBlocks(ticket, ctx);
+  return rollHeight(ticket.organization, ticketBlocks(ticket, ctx), ctx, { ...options, qr: !!ticket.qr });
+};
+
+type TicketOrganization = Parameters<typeof clinicNames>[0] & Parameters<typeof letterheadLines>[0];
+
+const rollHeight = (
+  org: TicketOrganization, blocks: TicketBlock[], ctx: TicketContext,
+  options: { logo?: boolean; copy?: boolean; qr?: boolean },
+): number => {
   const lines = blocks.reduce((n, b) => n + b.lines.reduce((m, line) => m + rowHeight(line), 0), 0);
   // a clinic name wraps over several lines when it is long (the Arabic and the English one each)
   const names = [...clinicNames(org, false), ...(org.name_ar ? [org.name_ar] : [])].filter((n, i, all) => all.indexOf(n) === i);
   const head = names.reduce((n, name) => n + wrapped(name, NAME_CHARS) * NAME_ROW, 0) + letterheadLines(org, ctx).length * ROW + (options.logo ? LOGO : 0);
   const title = (TITLE_ROWS + (options.copy ? 1 : 0)) * ROW;
-  const body = lines + (blocks.length + 1) * SEPARATOR + (ticket.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
+  const body = lines + (blocks.length + 1) * SEPARATOR + (options.qr ? QR_BLOCK + SEPARATOR : 0) + (getPrintContext() ? ROW : 0);
   return Math.max(MIN_HEIGHT, Math.ceil((MARGIN * 2 + head + title + body) * SLACK + EXTRA));
 };
 
@@ -217,9 +226,19 @@ export const ticketHeight = (ticket: PaymentTicket, options: { logo?: boolean; c
  * the interface language, right to left in Arabic.
  */
 export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, language, t }: TicketReportProps) => {
-  const ctx: TicketContext = { language, t };
-  const org = ticket.organization;
-  const blocks = ticketBlocks(ticket, ctx);
+  return rollTicket({
+    org: ticket.organization, organization, qr, showQr: !!ticket.qr, testQr: ticket.qr?.test, copy, rtl, language, t,
+    title: t(ticket.kind === 'refund' ? 'reports.ticket.refund_title' : 'reports.ticket.title'),
+    blocks: ticketBlocks(ticket, { language, t }),
+  });
+};
+
+function rollTicket({
+  org, organization, qr, showQr, testQr, copy, rtl, language, t, title, blocks,
+}: Omit<TicketReportProps, 'ticket'> & {
+  org: TicketOrganization; showQr?: boolean; testQr?: boolean; title: string; blocks: TicketBlock[];
+}) {
+  const ctx = { language, t };
   const labelStyle: Style[] = [s.label, rtl ? s.labelEnd : s.labelStart, ...(rtl ? [s.textRtl] : [])];
   // a value with no Arabic letter (a date and time, an invoice number) keeps its left-to-right order inside the right-to-left ticket
   const valueStyle = (strong?: boolean, value = ''): Style[] => [s.value, rtl ? s.valueEnd : s.valueStart, ...(rtl && ARABIC_LETTER.test(value) ? [s.textRtl] : []), ...(strong ? [s.strong] : [])];
@@ -227,7 +246,7 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
 
   return (
     <Document>
-      <Page size={{ width: TICKET_WIDTH, height: ticketHeight(ticket, { logo: !!organization?.logo, copy, language, t }) }} style={rtl ? [s.page, s.pageRtl] : s.page}>
+      <Page size={{ width: TICKET_WIDTH, height: rollHeight(org, blocks, ctx, { logo: !!organization?.logo, copy, qr: showQr }) }} style={rtl ? [s.page, s.pageRtl] : s.page}>
         {organization?.logo && <Image src={organization.logo} style={s.logo} />}
         {clinicNames(org, rtl).map((name) => (
           <Text key={name} style={s.clinicName}>
@@ -240,7 +259,7 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
           </Text>
         ))}
         {separator('head')}
-        <Text style={s.title}>{ticket.kind === 'refund' ? t('reports.ticket.refund_title') : t('reports.ticket.title')}</Text>
+        <Text style={s.title}>{title}</Text>
         <Text style={s.notTaxInvoice}>{t('reports.ticket.not_tax_invoice')}</Text>
         {copy && <Text style={s.copyLine}>{t('reports.ticket.copy')}</Text>}
         {blocks.map((block) => (
@@ -262,7 +281,7 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
             )}
           </View>
         ))}
-        {ticket.qr && (
+        {showQr && (
           // the QR on its own line, centred, the caption beneath it inside the 80 mm width; the paper around the code is its quiet zone
           <View wrap={false}>
             {separator('sep-qr')}
@@ -273,7 +292,7 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
                 </Svg>
               )}
               <Text style={s.qrCaption}>{t('reports.einvoice.scan')}</Text>
-              {ticket.qr.test && <Text style={[s.qrCaption, s.strong]}>{t('reports.einvoice.test_document')}</Text>}
+              {testQr && <Text style={[s.qrCaption, s.strong]}>{t('reports.einvoice.test_document')}</Text>}
             </View>
           </View>
         )}
@@ -281,6 +300,32 @@ export const TicketReport = ({ ticket, organization, qr, copy = false, rtl, lang
       </Page>
     </Document>
   );
-};
+}
 
 export const buildTicketReportBlob = (props: TicketReportProps) => renderPdfBlob(<TicketReport {...props} />);
+
+type NoChargeTicketReportProps = Omit<TicketReportProps, 'ticket' | 'qr' | 'copy'> & {
+  invoice: Pick<Invoice, 'provider' | 'patient' | 'visit_date' | 'invoice_date' | 'invoice_number' | 'total' | 'currency'>;
+  visit: NoChargeTicketVisit;
+};
+
+export const NoChargeTicketReport = ({ invoice, visit, organization, rtl, language, t }: NoChargeTicketReportProps) => {
+  const lines: TicketLine[] = [];
+  if (visit.ticketNumber != null) lines.push({ label: t('reports.ticket.ticket_number'), value: localDigits(String(visit.ticketNumber), rtl) });
+  if (visit.room) lines.push({ label: t('reports.ticket.room'), value: visit.room });
+  if (invoice.provider) lines.push({ label: t('reports.ticket.doctor'), value: personName(invoice.provider, language) });
+  lines.push(
+    { label: t('reports.ticket.patient'), value: personName(invoice.patient, language) },
+    { label: t('reports.ticket.file_number'), value: invoice.patient.patient_number },
+    { label: t('reports.ticket.visit_date'), value: formatLongDay(invoice.visit_date ?? invoice.invoice_date, language) },
+    { label: t('reports.ticket.invoice'), value: invoice.invoice_number ?? '—' },
+    { label: t('reports.ticket.total'), value: formatMoney(invoice.total, invoice.currency, language), strong: true },
+  );
+  const org = { name: organization?.name ?? '', name_ar: organization?.name_ar ?? null, tax_id: organization?.tax_id };
+  return rollTicket({
+    org, organization, qr: null, rtl, language, t, title: t('reports.ticket.no_charge_title'), blocks: [{ key: 'visit', lines }],
+  });
+};
+
+export const buildNoChargeTicketReportBlob = (props: NoChargeTicketReportProps) =>
+  renderPdfBlob(<NoChargeTicketReport {...props} />);

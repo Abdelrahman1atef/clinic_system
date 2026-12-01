@@ -26,6 +26,22 @@ describe('<MyProfileDialog> — own photo', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it('lets a provider manage their own saved stamp', async () => {
+    vi.mocked(usersApi.getMyDocumentAssets).mockResolvedValue({ signature: false, stamp: false });
+    vi.mocked(usersApi.uploadMyDocumentAsset).mockResolvedValue({ signature: false, stamp: true });
+    vi.mocked(usersApi.removeMyDocumentAsset).mockResolvedValue({ signature: false, stamp: false });
+    renderPage(<MyProfileDialog open onClose={vi.fn()} />, { user: { ...me, is_provider: true } });
+    fireEvent.click(screen.getByRole('button', { name: 'Manage signature and stamp' }));
+    await screen.findByText('Stamp');
+    const file = png();
+    fireEvent.change(screen.getByTestId('provider_stamp-input'), { target: { files: [file] } });
+    expect(await screen.findByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    expect(usersApi.uploadMyDocumentAsset).toHaveBeenCalledWith('stamp', file);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull());
+    expect(usersApi.removeMyDocumentAsset).toHaveBeenCalledWith('stamp');
+  });
+
   it('shows the photo and the employee number, uploads a new photo and keeps it in the session', async () => {
     renderPage(<MyProfileDialog open onClose={vi.fn()} />, { route: '/dashboard', path: '/dashboard', user: me });
     await waitFor(() => expect(screen.getByRole('img', { name: 'Dina Doctor' })).toHaveAttribute('src', 'blob:me-1'));

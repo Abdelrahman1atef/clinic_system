@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { resetPreferences, snapshotPreferences } from '../preferences/store';
 import i18n from '../i18n';
+import { resetCacheForTests } from '../api/cache';
 import en from '../../public/locales/en/translation.json';
 import ar from '../../public/locales/ar/translation.json';
 import helpEn from '../../public/locales/en/help.json';
@@ -19,6 +20,7 @@ i18n.addResourceBundle('ar', 'help', helpAr, true, true);
 
 export const switchLanguage = async (lng: 'en' | 'ar') => {
   await i18n.changeLanguage(lng);
+  if (typeof document === 'undefined') return;
   document.documentElement.dir = lng === 'ar' ? 'rtl' : 'ltr';
   document.documentElement.lang = lng;
 };
@@ -72,6 +74,8 @@ vi.mock('../api/users', async (importOriginal) => {
 afterEach(async () => {
   cleanup();
   resetPreferences();
+  // 069: no kept answer outlives its test.
+  resetCacheForTests();
   await switchLanguage('en');
 });
 

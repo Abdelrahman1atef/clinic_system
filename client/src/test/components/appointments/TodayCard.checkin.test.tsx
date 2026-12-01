@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import Today from '../../../pages/Today';
 import * as appointmentsApi from '../../../api/appointments';
 import * as invoicesApi from '../../../api/invoices';
+import * as paymentsApi from '../../../api/payments';
 import { renderPage } from '../../render';
 import { adminUser, doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -72,6 +73,25 @@ describe('<TodayCard> — 037 Check in and pay', () => {
     expect(await screen.findByRole('dialog', { name: /payment/i })).toBeInTheDocument();
   });
 
+  it('reviews and issues a zero-fee follow-up without recording a payment', async () => {
+    const user = userEvent.setup();
+    const free = { ...draft, patient_balance: '0.00', total: '0.00' };
+    vi.mocked(appointmentsApi.today).mockResolvedValue(board([card('a1', {
+      visit_category: 'follow_up', consultation_fee: '0.00', checkin_invoice: null,
+    })]));
+    vi.mocked(appointmentsApi.checkInInvoice).mockResolvedValue({ invoice: free, created: true });
+    vi.mocked(invoicesApi.get).mockResolvedValue(free);
+    vi.mocked(invoicesApi.issue).mockResolvedValue({ ...free, status: 'paid', invoice_number: 'INV-001' });
+    vi.mocked(paymentsApi.create).mockClear();
+    renderPage(<Today />, { route: '/today', path: '/today', user: desk as typeof adminUser });
+    await user.click((await cardOf('Patient a1')).getByRole('button', { name: 'Check in and invoice' }));
+    expect(await screen.findByTestId('payment-review')).toHaveTextContent('0.00');
+    await user.click(screen.getByRole('button', { name: 'Issue invoice' }));
+    expect(await screen.findByText(/nothing is due/i)).toBeInTheDocument();
+    expect(invoicesApi.issue).toHaveBeenCalledWith('ci1');
+    expect(paymentsApi.create).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['the fee is 0', { consultation_fee: '0.00' }, desk],
     ['the user cannot take payments', { consultation_fee: '200.00' }, withGrants(adminUser, ['invoices:read', 'invoices:create'])],
@@ -91,6 +111,7 @@ describe('<TodayCard> — 037 Check in and pay', () => {
         card('a2', { status: 'checked_in', checkin_invoice: { id: 'ci2', status: 'partially_paid', patient_balance: '30.00' } }),
         card('a3', { status: 'checked_in', checkin_invoice: { id: 'ci3', status: 'issued', patient_balance: '230.00' } }),
         card('a4', { status: 'checked_in', checkin_invoice: { id: 'ci4', status: 'paid', patient_balance: '0.00' } }),
+        card('a5', { status: 'checked_in', checkin_invoice: { id: 'ci5', status: 'draft', patient_balance: '0.00' } }),
       ])
     );
     renderPage(<Today />, { route: '/today', path: '/today', user: desk as typeof adminUser });
@@ -104,6 +125,7 @@ describe('<TodayCard> — 037 Check in and pay', () => {
     const paid = await cardOf('Patient a4');
     expect(paid.getByText('Paid')).toBeInTheDocument();
     expect(paid.queryByRole('button', { name: 'Take payment' })).toBeNull();
+    expect((await cardOf('Patient a5')).getByRole('button', { name: 'Issue invoice' })).toBeInTheDocument();
   });
 
   it('shows the doctor the chip only', async () => {

@@ -90,6 +90,18 @@ describe('<EncounterFindingsCard>', () => {
   });
 
   describe('search and picking (US1)', () => {
+    it('selects the sole available filter and hides All', async () => {
+      renderCard({ kinds: ['diagnosis'], title: 'Diagnosis' });
+      const filters = within(await screen.findByRole('radiogroup', { name: 'Diagnosis' }));
+      expect(filters.getByRole('radio', { name: 'Diagnosis', checked: true })).toBeInTheDocument();
+      expect(filters.queryByRole('radio', { name: 'All' })).not.toBeInTheDocument();
+    });
+
+    it('offers All when multiple filters are available', async () => {
+      renderCard({ kinds: ['symptom', 'sign'] });
+      expect(await screen.findByRole('radio', { name: 'All', checked: true })).toBeInTheDocument();
+    });
+
     it('shows the most used entries when the box is focused', async () => {
       vi.mocked(catalogApi.mostUsed).mockResolvedValue([item()]);
       const user = userEvent.setup();

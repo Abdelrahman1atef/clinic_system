@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, CalendarCheck, Check, Clock, Megaphone, RotateCcw, ShieldAlert, X, type LucideIcon } from 'lucide-react';
 import { alertsApi, type AlertItem, type Alerts, type AlertSeverity } from '../api/alerts';
 import { notificationsApi, type NotificationItem, type NotificationPage } from '../api/notifications';
 import { POLL_INTERVAL_MS } from '../components/appointments/todayGroups';
-import { Button, Popover, cn } from '../components/ui';
+import { ACTIVITY_POLL_MS, BILLING_ACTIVITY_EVENT, VISIT_ACTIVITY_EVENT } from '../components/appointments/clinicActivity';
+import { RecordListItem, Button, Popover, cn, useToast } from '../components/ui';
+import { playChime, unlockSound } from '../components/appointments/callSound';
+import { usePreference } from '../preferences/store';
 import { timeAgo, dateLocale } from '../utils/date';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -34,10 +37,14 @@ const LINK_ROW = `${ROW} transition-colors duration-base ease-ds hover:bg-sideba
  *
  * 023 US7 (contracts/ui.md *AlertsBell*): the caller's stored notifications join it — one count (alerts + unread
  * notifications); the panel lists *Notifications* (unread in bold, how long ago) above the alerts. Opening one marks it
- * read and follows its link; *Mark all as read*. The same poll asks for both (one notifications request per poll).
+ * read and follows its link; *Mark all as read*. Visit activity is polled more frequently than the alerts.
  */
 export default function AlertsBell() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const chatSound = usePreference('staff_chat_sound');
+  const seen = useRef<Set<string> | null>(null);
   const [alerts, setAlerts] = useState<Alerts | null>(null);
   const [notifications, setNotifications] = useState<NotificationPage | null>(null);
   const [open, setOpen] = useState(false);
@@ -72,18 +79,33 @@ export default function AlertsBell() {
 
   useEffect(() => {
     load();
-    const timer = setInterval(() => {
-      if (visible()) load();
+    const alertsTimer = setInterval(() => {
+      if (visible()) void loadAlerts();
     }, POLL_INTERVAL_MS);
+    const activityTimer = setInterval(() => {
+      if (visible()) void loadNotifications();
+    }, ACTIVITY_POLL_MS);
     const onVisibility = () => {
       if (visible()) load();
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onVisibility);
     return () => {
-      clearInterval(timer);
+      clearInterval(alertsTimer);
+      clearInterval(activityTimer);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onVisibility);
     };
-  }, [load]);
+  }, [load, loadAlerts, loadNotifications]);
+
+  useEffect(() => {
+    window.addEventListener('pointerdown', unlockSound, { once: true });
+    window.addEventListener('keydown', unlockSound, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+    };
+  }, []);
 
   const arabic = i18n.language.startsWith('ar');
   const formatDate = (date: string) =>
@@ -128,7 +150,7 @@ export default function AlertsBell() {
   };
 
   /** Read at once on screen; the server is told in the background and a refusal (not the caller's any more) reloads. */
-  const markRead = async (note: NotificationItem) => {
+  const markRead = useCallback(async (note: NotificationItem) => {
     if (note.is_read) return;
     notificationsSequence.current += 1; // a poll already on its way must not bring the old state back
     setNotifications((prev) =>
@@ -145,7 +167,39 @@ export default function AlertsBell() {
     } catch {
       void loadNotifications();
     }
-  };
+  }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!notifications) return;
+    const previous = seen.current;
+    if (previous && !visible()) return;
+    const focused = document.hasFocus();
+    const isChat = (note: NotificationItem) => note.type === 'system' && note.action_url?.startsWith('/staff-chat?conversation=');
+    const arrivals = previous ? notifications.items.filter((note) => !note.is_read && !previous.has(note.id)) : [];
+    const acknowledged = notifications.items.filter((note) => !previous || focused || !isChat(note));
+    seen.current = new Set([...(previous ?? []), ...acknowledged.map((note) => note.id)].slice(-250));
+
+    const chat = focused ? arrivals.find(isChat) : undefined;
+    const href = chat?.action_url;
+    if (chat && href) {
+      toast.show({
+        variant: 'info',
+        message: chat.title,
+        action: {
+          label: t('staffChat.openConversation'),
+          onClick: () => {
+            setOpen(false);
+            void markRead(chat);
+            navigate(href);
+          },
+        },
+      });
+    }
+    const activity = arrivals.filter((note) => note.audible);
+    if (activity.length > 0) window.dispatchEvent(new Event(VISIT_ACTIVITY_EVENT));
+    if (activity.some((note) => note.type === 'payment')) window.dispatchEvent(new Event(BILLING_ACTIVITY_EVENT));
+    if ((chat && chatSound) || activity.length > 0) playChime({ quiet: true });
+  }, [chatSound, markRead, navigate, notifications, t, toast]);
 
   const markAllRead = async () => {
     notificationsSequence.current += 1;
@@ -214,10 +268,10 @@ export default function AlertsBell() {
             ) : (
               <ul className="space-y-ds-1">
                 {notes.map((note) => (
-                  <li key={note.id} data-testid={`notification-${note.id}`} data-read={note.is_read} className="flex items-start gap-ds-1">
+                  <RecordListItem key={note.id} data-testid={`notification-${note.id}`} data-read={note.is_read} className="flex items-start gap-ds-1">
                     {!note.is_read && <span aria-hidden="true" className="mt-ds-3 h-2 w-2 shrink-0 rounded-pill bg-primary" />}
                     {note.action_url ? (
-                      <Link
+                      <Link data-row-details
                         to={note.action_url}
                         onClick={() => {
                           void markRead(note);
@@ -235,7 +289,7 @@ export default function AlertsBell() {
                         <Check className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     )}
-                  </li>
+                  </RecordListItem>
                 ))}
               </ul>
             )}
@@ -269,15 +323,15 @@ export default function AlertsBell() {
                     );
                   }
                   return (
-                    <li key={`${item.kind}-${item.link}-${index}`}>
-                      <Link to={item.link} data-severity={item.severity} onClick={() => setOpen(false)} className={LINK_ROW}>
+                    <RecordListItem key={`${item.kind}-${item.link}-${index}`}>
+                      <Link data-row-details to={item.link} data-severity={item.severity} onClick={() => setOpen(false)} className={LINK_ROW}>
                         <Icon className={cn('mt-[2px] h-4 w-4 shrink-0', SEVERITY_TEXT[item.severity])} aria-hidden="true" />
                         <span>
                           <span className="sr-only">{t(`alerts.severity.${item.severity}`)}: </span>
                           {textOf(item)}
                         </span>
                       </Link>
-                    </li>
+                    </RecordListItem>
                   );
                 })}
               </ul>

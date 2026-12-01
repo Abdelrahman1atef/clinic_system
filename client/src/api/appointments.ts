@@ -63,6 +63,7 @@ export interface Appointment {
   chief_complaint: string | null;
   notes: string | null;
   check_in_time: string | null;
+  ticket_number?: number | null;
   check_out_time: string | null;
   cancellation_reason: string | null;
   source: AppointmentSource;
@@ -326,6 +327,8 @@ export const checkInInvoice = async (id: string): Promise<{ invoice: Invoice; cr
 // ---- 021 Today board (MVP v1.16 §8 rule 18) -------------------------------------------------------------------
 
 export interface TodayCard {
+  timezone?: string;
+  opened_by?: StaffRef | null;
   appointment: {
     id: string;
     appointment_number: string;
@@ -437,6 +440,8 @@ export type CallMode = 'table' | 'sound' | 'display';
 
 export interface TodayData {
   date: string;
+  /** Current clinic day even when the board shows another date. */
+  today?: string;
   branch_id: string;
   holiday: { name: string } | null;
   providers: { id: string; name: string; name_ar: string | null }[];

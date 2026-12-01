@@ -26,7 +26,7 @@ export interface ChartTouchOptions {
 type PointerLike = Pick<PointerEvent<Element>, 'pointerId' | 'pointerType' | 'clientX' | 'clientY' | 'target'>;
 
 const toothTargetOf = (e: PointerLike): ChartTouchTarget | null => {
-  const element = e.target instanceof Element ? e.target.closest('[data-tooth-number]') : null;
+  const element = e.target instanceof Element ? e.target.closest('[data-tooth-number][role="button"]') : null;
   const toothNumber = Number(element?.getAttribute('data-tooth-number'));
   return element && Number.isFinite(toothNumber) ? { toothNumber, element, point: { x: e.clientX, y: e.clientY } } : null;
 };

@@ -174,6 +174,8 @@ describe('<Campaign>', () => {
     vi.mocked(campaignsApi.get).mockResolvedValue(campaign({ status: 'scheduled', started_at: null, matched_count: 0, eligible_count: 0, released_count: 0, excluded_counts: {} }));
     const view = renderCampaign();
     expect(await screen.findByText(t('campaigns.page.scheduled_note'))).toBeInTheDocument();
+    await screen.findByTestId('recipient-P-00001');
+    expect(vi.getTimerCount()).toBe(1);
     expect(campaignsApi.get).toHaveBeenCalledTimes(1);
     vi.mocked(campaignsApi.get).mockResolvedValue(campaign({ status: 'completed', completed_at: '2026-10-08T09:00:00.000Z' }));
     await act(async () => {

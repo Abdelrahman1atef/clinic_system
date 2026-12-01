@@ -11,6 +11,8 @@ export interface FormFieldProps {
   /** 040: a small control at the end of the label row (the clinic app's *Suggestions* button). */
   action?: ReactNode;
   className?: string;
+  /** Inline controls (e.g. toolbar switches) size to their content instead of filling a row. */
+  inline?: boolean;
   children: ReactNode;
 }
 
@@ -25,7 +27,7 @@ export const describedBy = (id: string | undefined, hint?: string, error?: strin
  * Label + control + hint/error stack shared by Input, Select and Textarea
  * (reference: .form-group / .form-label / .form-hint / .field-error).
  */
-export const FormField = ({ htmlFor, label, hint, error, required, action, className, children }: FormFieldProps) => {
+export const FormField = ({ htmlFor, label, hint, error, required, action, className, inline = false, children }: FormFieldProps) => {
   const labelNode = label && (
     <label htmlFor={htmlFor} className={cn(!action && 'mb-[6px]', 'block text-sm font-semibold text-text')}>
       {label}
@@ -37,7 +39,7 @@ export const FormField = ({ htmlFor, label, hint, error, required, action, class
     </label>
   );
   return (
-    <div className={cn('w-full', className)}>
+    <div className={cn(inline ? 'inline-block' : 'w-full', className)}>
       {action ? (
         // The action's own height is pulled back into the row, so the field lines up with its neighbours.
         <div className="mb-[6px] flex min-h-5 flex-wrap items-center justify-between gap-x-ds-2">

@@ -1,12 +1,35 @@
 import api from './client';
+import type { DocumentAssetSelection, DocumentAssetSnapshot } from './users';
 
 /**
- * v1.63.14 (MVP §29.3): visit documents - the medical report (issued, numbered, signed, immutable), the review notice and the detailed doctor's report (both printed from the live
- * visit), and the clinic's wording of the first two. The sick leave is NOT built (VD4, VD8): there is no such kind and no rest-days field.
+ * MVP §29.3: issued medical reports and country-specific non-statutory rest recommendations, visit exports, and clinic wording.
  */
 
 export type VisitDocumentStatus = 'issued' | 'cancelled';
 export type TemplateKind = 'medical_report' | 'review_notice';
+
+export interface MedicalRestTemplate {
+  id: string;
+  country: 'EG' | 'SA';
+  document_type: 'medical_rest_recommendation';
+  layout: 'standard' | 'compact';
+  title_en: string;
+  title_ar: string;
+  purpose_en: string;
+  purpose_ar: string;
+  required_fields_en: string[];
+  required_fields_ar: string[];
+  use_notes_en: string;
+  use_notes_ar: string;
+  wording_en: string;
+  wording_ar: string;
+  sections: { patient: true; recommendation_period: true; treating_clinician: true };
+}
+
+export interface MedicalRestTemplateSnapshot extends MedicalRestTemplate {
+  disclaimer_en: string;
+  disclaimer_ar: string;
+}
 
 export interface PersonName {
   id: string;
@@ -33,10 +56,16 @@ export interface Letterhead {
 }
 
 export interface VisitDocument {
+  provider_assets?: DocumentAssetSnapshot | null;
+  has_provider_assets?: boolean;
   id: string;
-  kind: 'medical_report';
+  kind: 'medical_report' | 'medical_rest_recommendation';
+  rest_start?: string;
+  rest_end?: string;
+  rest_letterhead?: Pick<Letterhead, 'clinic' | 'branch'> & { patient_name: string; patient_name_ar: string };
+  rest_template?: MedicalRestTemplateSnapshot | null;
   status: VisitDocumentStatus;
-  /** `MR-YYYY-NNNNN`. */
+  /** `MR-YYYY-NNNNN` or `RR-YYYY-NNNNN`. */
   number: string;
   issued_at: string;
   branch_id: string;
@@ -61,6 +90,12 @@ export type VisitDocumentWithLetterhead = VisitDocument & { letterhead: Letterhe
 
 export interface VisitDocumentList {
   documents: VisitDocument[];
+  rest_available?: boolean;
+  can_recommend_rest?: boolean;
+  /** The server's distinct issue prerequisites, so the UI can guide the user to the missing setting. */
+  rest_requirements?: { treating_provider: boolean; provider_license: boolean; clinic_license: boolean };
+  rest_template?: MedicalRestTemplate | null;
+  encounter_date?: string;
   window_open: boolean;
   issuer: { is_provider: boolean; has_license: boolean };
   letterhead: Letterhead;
@@ -69,8 +104,10 @@ export interface VisitDocumentList {
   prefill: { body_en: string; body_ar: string };
 }
 
-export interface IssueInput {
-  kind: 'medical_report';
+export interface IssueInput extends DocumentAssetSelection {
+  kind: VisitDocument['kind'];
+  rest_start?: string;
+  rest_end?: string;
   body_en?: string | null;
   body_ar?: string | null;
   /** The cancelled report this one corrects (VD11). */
@@ -135,16 +172,26 @@ export interface VisitDocumentTemplate {
   updated_at: string;
 }
 
+export interface MedicalRestTemplateCatalog {
+  country: string | null;
+  templates: MedicalRestTemplate[];
+  selected_id: string | null;
+}
+
 export const visitDocumentsApi = {
-  forEncounter: async (encounterId: string): Promise<VisitDocumentList> => (await api.get(`/encounters/${encounterId}/visit-documents`)).data.data,
-  forPatient: async (patientId: string): Promise<VisitDocument[]> => (await api.get(`/patients/${patientId}/visit-documents`)).data.data,
-  get: async (id: string): Promise<VisitDocumentWithLetterhead> => (await api.get(`/visit-documents/${id}`)).data.data,
-  issue: async (encounterId: string, input: IssueInput): Promise<VisitDocument> => (await api.post(`/encounters/${encounterId}/visit-documents`, input)).data.data,
-  cancel: async (id: string, reason: string): Promise<VisitDocument> => (await api.post(`/visit-documents/${id}/cancel`, { reason })).data.data,
-  correct: async (id: string, reason: string): Promise<CorrectionPrefill> => (await api.post(`/visit-documents/${id}/correct`, { reason })).data.data,
-  reviewNotice: async (encounterId: string): Promise<ReviewNotice> => (await api.get(`/encounters/${encounterId}/visit-documents/review-notice`)).data.data,
-  detailedReport: async (encounterId: string): Promise<DetailedReport> => (await api.get(`/encounters/${encounterId}/detailed-report`)).data.data,
-  templates: async (): Promise<VisitDocumentTemplate[]> => (await api.get('/visit-document-templates')).data.data,
-  updateTemplate: async (kind: TemplateKind, input: { body_en: string; body_ar: string }): Promise<VisitDocumentTemplate> => (await api.put(`/visit-document-templates/${kind}`, input)).data.data,
-  confirmTemplate: async (kind: TemplateKind): Promise<VisitDocumentTemplate> => (await api.post(`/visit-document-templates/${kind}/confirm`)).data.data,
+  forEncounter: async (encounterId: string) => (await api.get<VisitDocumentList>(`/encounters/${encounterId}/visit-documents`)).data,
+  forPatient: async (patientId: string) => (await api.get<VisitDocument[]>(`/patients/${patientId}/visit-documents`)).data,
+  get: async (id: string) => (await api.get<VisitDocumentWithLetterhead>(`/visit-documents/${id}`)).data,
+  issue: async (encounterId: string, input: IssueInput) => (await api.post<VisitDocument>(`/encounters/${encounterId}/visit-documents`, input)).data,
+  cancel: async (id: string, reason: string) => (await api.post<VisitDocument>(`/visit-documents/${id}/cancel`, { reason })).data,
+  correct: async (id: string, reason: string) => (await api.post<CorrectionPrefill>(`/visit-documents/${id}/correct`, { reason })).data,
+  reviewNotice: async (encounterId: string) => (await api.get<ReviewNotice>(`/encounters/${encounterId}/visit-documents/review-notice`)).data,
+  detailedReport: async (encounterId: string) => (await api.get<DetailedReport>(`/encounters/${encounterId}/detailed-report`)).data,
+  templates: async () => (await api.get<VisitDocumentTemplate[]>('/visit-document-templates')).data,
+  updateTemplate: async (kind: TemplateKind, input: { body_en: string; body_ar: string }) =>
+    (await api.put<VisitDocumentTemplate>(`/visit-document-templates/${kind}`, input)).data,
+  confirmTemplate: async (kind: TemplateKind) => (await api.post<VisitDocumentTemplate>(`/visit-document-templates/${kind}/confirm`)).data,
+  medicalRestCatalog: async () => (await api.get<MedicalRestTemplateCatalog>('/visit-document-templates/medical-rest-recommendation/catalog')).data,
+  selectMedicalRestTemplate: async (template_id: string) =>
+    (await api.put<MedicalRestTemplateCatalog>('/visit-document-templates/medical-rest-recommendation/selection', { template_id })).data,
 };

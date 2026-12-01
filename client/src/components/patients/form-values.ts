@@ -74,9 +74,12 @@ const LIST_FIELDS = ['allergies', 'chronic_conditions', 'current_medications', '
 type ListField = (typeof LIST_FIELDS)[number];
 const isListField = (field: string): field is ListField => (LIST_FIELDS as readonly string[]).includes(field);
 
+// The form's legacy comma-separated values still work with catalogue labels containing commas.
+export const joinList = (values: string[]) =>
+  values.some((value) => value.includes(',')) ? `\u0000${values.join('\u0000')}` : values.join(', ');
+
 export const splitList = (value: string) =>
-  value
-    .split(',')
+  (value.startsWith('\u0000') ? value.slice(1).split('\u0000') : value.split(','))
     .map((v) => v.trim())
     .filter(Boolean);
 
@@ -100,8 +103,8 @@ export const toFormValues = (p: patientsApi.Patient): PatientFormValues => ({
   nationality: p.nationality ?? '',
   emergency_contact_name: p.emergency_contact_name ?? '',
   emergency_contact_phone: p.emergency_contact_phone ?? '',
-  allergies: (p.allergies ?? []).join(', '),
-  chronic_conditions: (p.chronic_conditions ?? []).join(', '),
+  allergies: joinList(p.allergies ?? []),
+  chronic_conditions: joinList(p.chronic_conditions ?? []),
   current_medications: (p.current_medications ?? []).join(', '),
   tags: (p.tags ?? []).join(', '),
   medical_notes: p.medical_notes ?? '',

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, useLocation } from 'react-router-dom';
 import Encounter from '../../pages/Encounter';
@@ -115,7 +115,7 @@ const Where = () => {
 };
 
 const renderVisit = (user: typeof doctorUser = full, route = '/encounters/e1') =>
-  renderPage(<Encounter />, {
+  renderPage(<main id="app-main"><Encounter /></main>, {
     route,
     path: '/encounters/:id',
     user,
@@ -162,8 +162,88 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
   });
   afterEach(() => sessionStorage.clear());
 
+  it('sends one versioned autosave for edits across the complaint and notes fields', async () => {
+    const initialVersion = '2026-10-04T09:00:00.000Z';
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: initialVersion }));
+    vi.mocked(encountersApi.update).mockResolvedValue(detail({
+      chief_complaint: 'Gum pain', clinical_notes: 'Swelling', examination_notes: 'Tenderness',
+      updated_at: '2026-10-04T09:01:00.000Z',
+    }));
+    renderVisit();
+    await screen.findByRole('textbox', { name: 'Chief complaint' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Chief complaint' }), { target: { value: 'Gum pain' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Visit details' }), { target: { value: 'Swelling' } });
+      fireEvent.change(document.getElementsByName('examination_notes')[0], { target: { value: 'Tenderness' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(1999); });
+      expect(encountersApi.update).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      expect(encountersApi.update).toHaveBeenCalledExactlyOnceWith('e1', {
+        chief_complaint: 'Gum pain', clinical_notes: 'Swelling', examination_notes: 'Tenderness', expected_updated_at: initialVersion,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for the in-flight save before sending newer notes and leaves failed text for manual retry', async () => {
+    const firstVersion = '2026-10-04T09:00:00.000Z';
+    const secondVersion = '2026-10-04T09:01:00.000Z';
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ updated_at: firstVersion }));
+    let finishFirst: (saved: encountersApi.EncounterDetail) => void = () => undefined;
+    vi.mocked(encountersApi.update)
+      .mockImplementationOnce(() => new Promise((resolve) => { finishFirst = resolve; }))
+      .mockRejectedValueOnce(new Error('Save failed'));
+    renderVisit();
+    const field = await screen.findByRole('textbox', { name: 'Chief complaint' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(field, { target: { value: 'First draft' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      fireEvent.change(field, { target: { value: 'Newer draft' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+      expect(encountersApi.update).toHaveBeenCalledTimes(1);
+      await act(async () => { finishFirst(detail({ chief_complaint: 'First draft', updated_at: secondVersion })); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+      expect(encountersApi.update).toHaveBeenCalledTimes(2);
+      expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({
+        chief_complaint: 'Newer draft', expected_updated_at: secondVersion,
+      }));
+      expect(field).toHaveValue('Newer draft');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // ---- FR-026: the patient strip -----------------------------------------------------------------------------
   describe('patient strip', () => {
+    it('collapses after scrolling and lets the user reopen details without changing the scroll position', async () => {
+      renderVisit();
+      const main = screen.getByRole('main');
+      await screen.findByText('Visit ENC-00001');
+
+      main.scrollTop = 250;
+      fireEvent.scroll(main);
+      const toggle = screen.getByRole('button', { name: 'Show visit details' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveAccessibleDescription('Clinical alerts');
+      expect(screen.getByTestId('visit-header')).toHaveAttribute('data-collapsed', 'true');
+      expect(screen.queryByRole('heading', { name: 'Visit ENC-00001' })).not.toBeInTheDocument();
+
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('visit-header')).toHaveAttribute('data-collapsed', 'false');
+      expect(screen.getByRole('heading', { name: 'Visit ENC-00001' })).toBeInTheDocument();
+      expect(main.scrollTop).toBe(250);
+
+      main.scrollTop = 0;
+      fireEvent.scroll(main);
+      expect(toggle).not.toBeInTheDocument();
+      expect(screen.getByTestId('visit-header')).toHaveAttribute('data-collapsed', 'false');
+    });
+
     // 064 (MVP v1.63.10 §9 rule 16): the strip keeps the clinical alerts; who the patient is, the intake and the appointment moved to their cards.
     it('sits in the sticky header, above the section buttons, with the clinical alerts only', async () => {
       renderVisit();

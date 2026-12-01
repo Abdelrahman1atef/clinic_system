@@ -38,6 +38,7 @@ export interface EncounterFindingsCardProps {
   /** 051: the card's title and its search box's name (default *Findings* / *Search findings*). */
   title?: string;
   searchLabel?: string;
+  recordedSummary?: string | null;
   /** 053 (MVP v1.51 §9 rule 16): *Prescribe* on each diagnosis row — opens the *Prescription* section with it linked. */
   onPrescribe?: (finding: encountersApi.Diagnosis) => void;
 }
@@ -53,7 +54,7 @@ const suggestionKey = (s: Pick<encountersApi.FindingSuggestion, 'rule_key' | 'to
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
 export function EncounterFindingsCard({
-  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, onPrescribe,
+  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, recordedSummary, onPrescribe,
 }: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
@@ -70,7 +71,9 @@ export function EncounterFindingsCard({
   const shownKinds = KIND_ORDER.filter((k) => kinds.includes(k));
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
-  const [filter, setFilter] = useState<KindFilter>('all');
+  const [searchActive, setSearchActive] = useState(false);
+  const [selectedFilter, setFilter] = useState<KindFilter>('all');
+  const filter = writable.length === 1 ? writable[0] : selectedFilter;
   const [dialog, setDialog] = useState<{ open: boolean; finding: encountersApi.Diagnosis | null; kind: encountersApi.FindingKind; name: string }>({
     open: false, finding: null, kind: 'diagnosis', name: '',
   });
@@ -117,12 +120,19 @@ export function EncounterFindingsCard({
   const acceptSuggestion = async (s: encountersApi.FindingSuggestion) => {
     setSuggestionBusy(suggestionKey(s));
     try {
-      const saved = await encountersApi.addDiagnosis(encounter.id, {
-        kind: s.catalog_item.kind,
-        catalog_item_id: s.catalog_item.id,
-        tooth_numbers: [s.tooth_number],
-        ...(s.catalog_item.kind === 'diagnosis' && !hasPrimary ? { type: 'primary' as const } : {}),
-      });
+      const existing = findings.find((finding) => finding.kind === s.catalog_item.kind && !finding.laterality
+        && (finding.catalog_item_id === s.catalog_item.id || finding.code?.toUpperCase() === s.catalog_item.code.toUpperCase()));
+      const saved = existing
+        ? await encountersApi.updateDiagnosis(existing.id, {
+          tooth_numbers: [...new Set([...existing.tooth_numbers, s.tooth_number])],
+          expected_updated_at: existing.updated_at,
+        })
+        : await encountersApi.addDiagnosis(encounter.id, {
+          kind: s.catalog_item.kind,
+          catalog_item_id: s.catalog_item.id,
+          tooth_numbers: [s.tooth_number],
+          ...(s.catalog_item.kind === 'diagnosis' && !hasPrimary ? { type: 'primary' as const } : {}),
+        });
       onChange((rows) => upsert(rows, saved));
       setSuggestions((list) => list.filter((x) => suggestionKey(x) !== suggestionKey(s)));
     } catch (err) {
@@ -155,10 +165,23 @@ export function EncounterFindingsCard({
 
   const onThisVisit = (item: catalogApi.CatalogItem) => {
     const folded = foldSearchText(item.name);
-    return findings.some((f) => f.catalog_item_id === item.id || (f.kind === item.kind && foldSearchText(f.name) === folded));
+    const code = item.code?.toUpperCase();
+    return findings.find((finding) => finding.kind === item.kind && (
+      finding.catalog_item_id === item.id
+      || (finding.code && code ? finding.code.toUpperCase() === code : foldSearchText(finding.name) === folded)
+    ));
   };
 
   const pick = async (item: catalogApi.CatalogItem) => {
+    const existing = onThisVisit(item);
+    if (existing) {
+      if (existing.kind === 'chronic_condition' || existing.laterality) {
+        setDialog({ open: true, finding: existing, kind: existing.kind, name: existing.name });
+      } else {
+        setPickingFor(existing);
+      }
+      return;
+    }
     try {
       const saved = await encountersApi.addDiagnosis(encounter.id, {
         kind: item.kind,
@@ -220,8 +243,8 @@ export function EncounterFindingsCard({
     setDialog({ open: true, finding: null, kind, name });
   };
 
-  const kindOptions = [
-    { value: 'all', label: t('encounter.findings.kind.all') },
+  const kindOptions: { value: KindFilter; label: string }[] = [
+    ...(writable.length > 1 ? [{ value: 'all' as const, label: t('encounter.findings.kind.all') }] : []),
     ...writable.map((k) => ({ value: k, label: t(`encounter.findings.kind.${k}`) })),
   ];
 
@@ -261,18 +284,24 @@ export function EncounterFindingsCard({
         )}
 
         {writable.length > 0 && (
-          <div className="space-y-ds-3">
-            <SegmentedControl
-              name="finding_kind"
+          <div
+            className="space-y-ds-3"
+            onFocusCapture={() => setSearchActive(true)}
+            onBlurCapture={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setSearchActive(false);
+            }}
+          >
+            <SegmentedControl<KindFilter>
+              name={`finding-kind-${suggestedId}`}
               wrap
               aria-label={title ?? t('encounter.findings.title')}
               value={filter}
-              onChange={(value) => value && setFilter(value as KindFilter)}
+              onChange={(value) => value && setFilter(value)}
               options={kindOptions}
             />
             <Combobox<catalogApi.CatalogItem>
               key={filter}
-              name="finding_search"
+              name={`finding-search-${suggestedId}`}
               label={searchLabel ?? t('encounter.findings.search_label')}
               labelHidden
               placeholder={t('encounter.findings.search_placeholder')}
@@ -294,13 +323,15 @@ export function EncounterFindingsCard({
                 );
               }}
             />
-            {/* Owner's request 2026-11-23: the whole list under the search, to choose from without typing. */}
-            <CatalogChecklist kinds={kindsToSearch} onThisVisit={onThisVisit} onPick={pick} />
+            {/* Mount the full catalogue only while the clinician is working in this field. */}
+            {searchActive && <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />}
           </div>
         )}
 
         {listed.length === 0 ? (
-          <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
+          recordedSummary
+            ? <p dir="auto" className="break-words text-sm text-text-secondary">{recordedSummary}</p>
+            : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
         ) : (
           shownKinds.map((kind) => {
             const rows = listed.filter((f) => f.kind === kind);

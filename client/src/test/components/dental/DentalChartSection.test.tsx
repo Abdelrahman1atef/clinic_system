@@ -8,6 +8,7 @@ import { ToastProvider } from '../../../components/ui/Toast';
 import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
 import { adultTeeth, conditionFor, workFor } from './fixtures';
+import { blankTeeth } from '../../../components/dental/teeth';
 import * as documentsApi from '../../../api/documents';
 import * as usersApi from '../../../api/users';
 import * as treatmentPlansApi from '../../../api/treatment-plans';
@@ -71,6 +72,20 @@ describe('<DentalChartSection> — amendment A', () => {
     vi.mocked(dentalApi.getChart).mockReset();
     vi.mocked(dentalApi.listTeeth).mockReset();
     vi.mocked(dentalApi.addConditionsBulk).mockReset().mockResolvedValue([]);
+  });
+
+  it.each(['basic', 'advanced'] as const)('shows both dentitions in the %s visit chart without writing records', async (chart_style) => {
+    const primary = blankTeeth('deciduous').map((tooth) => ({ ...tooth, id: `record-${tooth.tooth_number}` }));
+    await renderSection(chart_style === 'basic' ? adultTeeth() : primary, { ...reader, preferences: { chart_style } });
+
+    const unrecorded = chart_style === 'basic' ? toothButton(51) : toothButton(11);
+    const recorded = chart_style === 'basic' ? toothButton(11) : toothButton(51);
+    expect(recorded).toHaveAttribute('role', 'button');
+    expect(unrecorded).toHaveAttribute('aria-label', expect.stringContaining('unrecorded'));
+    expect(unrecorded).not.toHaveAttribute('tabindex');
+    await userEvent.click(unrecorded.querySelector('[data-cross-surface]') ?? unrecorded);
+    expect(pressedTeeth()).toEqual([]);
+    expect(dentalApi.updateChart).not.toHaveBeenCalled();
   });
 
   it('selects the lower anterior teeth with two quick filters and shows the selection card (FR-028/FR-029)', async () => {

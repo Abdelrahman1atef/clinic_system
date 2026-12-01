@@ -4,7 +4,8 @@ import { CheckCircle2, HeartPulse, Megaphone, Pill, ShieldAlert, UserX } from 'l
 import type * as appointmentsApi from '../../api/appointments';
 import { useFormatTime } from '../../utils/time';
 import { Badge, Button, cn } from '../ui';
-import { CATEGORY_TONE, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { CATEGORY_TONE, providerVisitCategory, rowCategoryOf, typeShownBy } from '../encounters/visitCategory';
+import { usePermissions } from '../../hooks/usePermissions';
 import { VisitCategoryBadge } from '../encounters/VisitCategoryBadge';
 import { invoicePath } from '../billing/status';
 import { cardProviderName, timerOf } from './todayGroups';
@@ -15,6 +16,7 @@ export interface TodayCardProps {
   card: appointmentsApi.TodayCard;
   /** The board's day (YYYY-MM-DD): check-in and the desk's intake are for today's appointments only. */
   boardDate: string;
+  clinicToday?: string;
   /** The clock the timers read (ms). */
   now: number;
   /** Name the provider on the card — when no column names them (stacked and compact layouts). */
@@ -29,6 +31,7 @@ export interface TodayCardProps {
    * rule 27) so does *Close visit* of a visit left open that day.
    */
   readOnly?: boolean;
+  waitingRoom?: boolean;
 }
 
 const ALERTS = [
@@ -45,17 +48,18 @@ const ALERTS = [
  * 021 US16 (FR-107): coloured by visit category, which it also names (the type badge only when it says more).
  * 041 (MVP v1.40 §8 rules 24, 26): the ticket and *Called hh:mm*.
  */
-export function TodayCard({ card, boardDate, now, showProvider = false, onChanged, onOpen, readOnly = false }: TodayCardProps) {
+export function TodayCard({ card, boardDate, clinicToday, now, showProvider = false, onChanged, onOpen, readOnly = false, waitingRoom = false }: TodayCardProps) {
   const { t, i18n } = useTranslation();
   const fmt = useFormatTime();
   const navigate = useNavigate();
-  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, onChanged, readOnly });
+  const { isProvider } = usePermissions();
+  const { name, actions, dialogs, chips } = useTodayActions(card, { boardDate, clinicToday, onChanged, readOnly, waitingRoom });
 
   const { appointment } = card;
   const timer = timerOf(card, now);
   // 021 US16 (FR-107): the row's colour and label — the visit category, or Emergency for an emergency booking.
-  const category = rowCategoryOf(appointment.type, card.visit_category);
-  const showType = !category || typeShownBy(category) !== appointment.type;
+  const category = isProvider ? providerVisitCategory(card.visit_category) : rowCategoryOf(appointment.type, card.visit_category);
+  const showType = !isProvider && (!category || typeShownBy(category) !== appointment.type);
   const calledAt = appointment.called_at ? fmt(new Date(appointment.called_at).toTimeString().slice(0, 5)) : null;
 
   return (
@@ -96,7 +100,9 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
             {card.room && <span>{card.room.name}</span>}
             {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
-            {category && <VisitCategoryBadge category={category} />}
+            {category && <VisitCategoryBadge category={category} providerView={isProvider} />}
+            {isProvider && card.visit_category === 'pending_classification' && <Badge variant="warning">{t('visitCategory.review_needed')}</Badge>}
+            {isProvider && appointment.type === 'emergency' && <Badge variant="danger">{t('appointments.types.emergency')}</Badge>}
             {showType && <Badge variant="secondary">{t(`appointments.types.${appointment.type}`)}</Badge>}
             {chips.invoice && <Badge variant={chips.invoice.variant}>{chips.invoice.label}</Badge>}
             {chips.billing && chips.planInvoiceId && (
@@ -123,7 +129,7 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
                 {chips.session.label}
               </Badge>
             )}
-            {chips.followUp && (
+            {!isProvider && chips.followUp && (
               <Badge variant={chips.followUp.variant} title={chips.followUp.title}>
                 {chips.followUp.label}
               </Badge>
@@ -144,7 +150,8 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
             )}
           </div>
 
-          {timer && (
+          {waitingRoom && appointment.status === 'in_progress' && <Badge variant="info">{t('appointments.statuses.in_progress')}</Badge>}
+          {timer && !(waitingRoom && timer.kind === 'in_chair') && (
             <p
               className={cn('text-sm font-medium', timer.warning ? 'text-warning-text' : 'text-text-secondary')}
               data-warning={timer.warning ? 'true' : undefined}
@@ -156,7 +163,6 @@ export function TodayCard({ card, boardDate, now, showProvider = false, onChange
 
         <div className="flex flex-wrap gap-ds-1">
           {actions
-            .filter((action) => !action.tableOnly)
             .map(({ key, label, icon: Icon, run, busy, variant }) => (
               <Button key={key} size="sm" variant={variant} isLoading={busy} onClick={run}>
                 <Icon className="h-4 w-4" aria-hidden="true" />

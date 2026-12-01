@@ -50,15 +50,16 @@ export interface NewAuditLog {
  * written idempotently - a retry of a job whose insert committed but whose acknowledgement was lost (worker killed, Redis blip), the reconcile run,
  * or the direct fallback after a queue error finds the primary key taken and answers null: already written. A duplicate could never be removed.
  */
-export const create = async ({ changes, ...data }: NewAuditLog) => {
+export const createWithin = (tx: Prisma.TransactionClient, { changes, ...data }: NewAuditLog) =>
+  tx.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } });
+
+export const create = async (entry: NewAuditLog) => {
   try {
     // 028: an entry always names its organisation - it is written as that organisation (row-level security).
-    return await runAsOrganization(data.organization_id, () =>
-      prisma.auditLog.create({ data: { ...data, changes: changes == null ? Prisma.JsonNull : (changes as Prisma.InputJsonValue) } })
-    );
+    return await runAsOrganization(entry.organization_id, () => createWithin(prisma, entry));
   } catch (err) {
     // The only unique constraint of the table is its primary key, so P2002 with an id supplied means this very entry is already stored.
-    if (data.id && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
+    if (entry.id && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
     throw err;
   }
 };

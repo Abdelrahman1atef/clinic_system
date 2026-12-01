@@ -12,13 +12,22 @@ import { holding, template } from '../components/visit-documents/fixtures';
 vi.mock('../../api/visit-documents', () => ({
   visitDocumentsApi: {
     forEncounter: vi.fn(), forPatient: vi.fn(), get: vi.fn(), issue: vi.fn(), cancel: vi.fn(), correct: vi.fn(), reviewNotice: vi.fn(), detailedReport: vi.fn(),
-    templates: vi.fn(), updateTemplate: vi.fn(), confirmTemplate: vi.fn(),
+    templates: vi.fn(), updateTemplate: vi.fn(), confirmTemplate: vi.fn(), medicalRestCatalog: vi.fn(), selectMedicalRestTemplate: vi.fn(),
   },
 }));
 
 const api = vi.mocked(visitDocumentsApi);
 const owner = holding('visit_documents:wording', 'visit_documents:confirm');
 const admin = holding('visit_documents:wording');
+const catalogTemplate = {
+  id: 'EG_MEDICAL_REST_RECOMMENDATION_V1', country: 'EG' as const, document_type: 'medical_rest_recommendation' as const, layout: 'standard' as const,
+  title_en: 'Egypt · Medical rest recommendation', title_ar: 'مصر · توصية بالراحة الطبية',
+  purpose_en: 'Record the clinician recommendation.', purpose_ar: 'تسجيل توصية الطبيب.',
+  required_fields_en: ['Patient name', 'Rest period'], required_fields_ar: ['اسم المريض', 'فترة الراحة'],
+  use_notes_en: 'This is not proof of statutory sick leave.', use_notes_ar: 'ليست إثباتاً لإجازة مرضية قانونية.',
+  wording_en: 'The clinician recommends rest.', wording_ar: 'يوصي الطبيب بالراحة.',
+  sections: { patient: true as const, recommendation_period: true as const, treating_clinician: true as const },
+};
 
 const render = (user = owner) => renderPage(<AdminDocumentWording />, { user });
 
@@ -30,6 +39,7 @@ describe('<AdminDocumentWording>', () => {
     await switchLanguage('en');
     vi.clearAllMocks();
     api.templates.mockResolvedValue([template('medical_report'), template('review_notice', { confirmed: true, confirmed_at: '2026-11-04T09:00:00.000Z' })]);
+    api.medicalRestCatalog.mockResolvedValue({ country: 'EG', templates: [catalogTemplate], selected_id: catalogTemplate.id });
   });
 
   it('explains that the sick leave is not offered and shows the confirmation state of each template', async () => {
@@ -124,6 +134,21 @@ describe('<AdminDocumentWording>', () => {
     expect(medical.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     expect(medical.queryByRole('button', { name: 'Confirm this wording' })).toBeNull();
     expect(medical.queryByRole('checkbox', { name: 'I confirm this wording has been reviewed' })).toBeNull();
+    expect(await screen.findByText('This is not proof of statutory sick leave.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use this template' })).toBeNull();
+  });
+
+  it('shows country guidance and lets the Owner select the reviewed layout', async () => {
+    const other = { ...catalogTemplate, id: 'EG_MEDICAL_REST_PATIENT_COPY_V1', title_en: 'Egypt · Patient copy' };
+    api.medicalRestCatalog.mockResolvedValue({ country: 'EG', templates: [catalogTemplate, other], selected_id: catalogTemplate.id });
+    api.selectMedicalRestTemplate.mockResolvedValue({ country: 'EG', templates: [catalogTemplate, other], selected_id: other.id });
+    render();
+    expect(await screen.findByText('Egypt · Medical rest recommendation')).toBeInTheDocument();
+    expect(screen.getAllByText('This is not proof of statutory sick leave.')).toHaveLength(2);
+    expect(screen.getAllByText('Patient name · Rest period')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Selected for this clinic' })).toBeDisabled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Use this template' }));
+    await waitFor(() => expect(api.selectMedicalRestTemplate).toHaveBeenCalledWith(other.id));
   });
 
   it('shows why the templates could not be read', async () => {

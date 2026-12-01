@@ -425,6 +425,6 @@ describe('<Invoice> — 052: bill as, received by', () => {
     renderInvoice(cashier as typeof adminUser);
     await screen.findByRole('heading', { name: 'Invoice INV-2026-00010' });
     expect(screen.getByRole('columnheader', { name: 'Received by' })).toBeInTheDocument();
-    expect(screen.getByTestId('received-by')).toHaveTextContent('Mona Desk');
+    expect(screen.getByTestId('received-by')).toHaveTextContent('Mona Desk · R-7');
   });
 });

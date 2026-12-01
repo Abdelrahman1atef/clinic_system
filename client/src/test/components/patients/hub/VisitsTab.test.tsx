@@ -7,6 +7,7 @@ import * as encountersApi from '../../../../api/encounters';
 import * as providersApi from '../../../../api/providers';
 import { renderPage } from '../../../render';
 import { switchLanguage } from '../../../setup';
+import { adminUser } from '../../../mocks/api';
 import { encounterRow } from './fixtures';
 
 vi.mock('../../../../api/encounters', async (importOriginal) => {
@@ -26,11 +27,12 @@ const Where = () => {
   return <p>visit page {location.pathname}{location.search}</p>;
 };
 
-const render = () =>
+const render = (user: typeof adminUser = adminUser) =>
   renderPage(<VisitsTab patientId="p1" />, {
     route: '/patients/p1?tab=visits',
     path: '/patients/:id',
     extraRoutes: <Route path="/encounters/:id" element={<Where />} />,
+    user,
   });
 
 /** 021 US1 (FR-006, ui §2): the hub's *Visits* tab. */
@@ -50,9 +52,24 @@ describe('<VisitsTab>', () => {
     expect(within(row).getByText('Dina Doctor')).toBeInTheDocument();
     expect(within(row).getByText('Completed')).toBeInTheDocument();
     expect(within(row).getByText('Pain on 14')).toBeInTheDocument();
-    expect(within(row).getByText('2')).toBeInTheDocument();
-    expect(within(row).getByText('1')).toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    const headers = table.getAllByRole('columnheader');
+    const cells = within(row).getAllByRole('cell');
+    expect(cells[headers.indexOf(table.getByRole('columnheader', { name: 'Findings' }))]).toHaveTextContent(/^2$/);
+    expect(cells[headers.indexOf(table.getByRole('columnheader', { name: 'Procedures' }))]).toHaveTextContent(/^1$/);
     expect(screen.getByText('ENC-00002').closest('tr')).toHaveTextContent('Cancelled');
+  });
+
+  it('shows the sick leave action on an older visit row when available from the list API', async () => {
+    vi.mocked(encountersApi.list).mockResolvedValue({
+      items: [encounterRow(), encounterRow({ id: 'e2', encounter_number: 'ENC-00002', rest_available: true })],
+      total: 2, skip: 0, take: 20,
+    });
+    const user = { ...adminUser, permissions: [...adminUser.permissions, 'visit_documents:read'] };
+    render(user);
+    const row = (await screen.findByText('ENC-00002')).closest('tr') as HTMLElement;
+    await userEvent.click(within(row).getByRole('button', { name: 'Documents of visit ENC-00002' }));
+    expect(await screen.findByRole('menuitem', { name: 'Sick leave' })).toBeInTheDocument();
   });
 
   it('shows the diagnosis names and the notes excerpt beside each visit, and a dash when the server sent none', async () => {

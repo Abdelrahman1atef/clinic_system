@@ -6,7 +6,8 @@ import { useFieldErrors } from '../hooks/useFieldErrors';
 import * as catalogApi from '../api/clinical-catalog';
 import { isApiError } from '../api/client';
 import type { ToothConditionType, ToothStatus } from '../api/dental';
-import type { FindingKind } from '../api/encounters';
+import { useSearchParams } from 'react-router-dom';
+import type { CatalogKind } from '../api/clinical-catalog';
 import {
   Alert,
   Badge,
@@ -35,7 +36,7 @@ import {
 
 const PAGE_SIZE = 25;
 const COLUMNS = 7;
-const KINDS: FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
+const KINDS: CatalogKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition', 'allergy'];
 const CONDITIONS: ToothConditionType[] = [
   'caries', 'root_caries', 'pulpitis', 'pulp_necrosis', 'periapical_lesion', 'abscess', 'periodontitis', 'fracture', 'erosion',
   'attrition', 'abrasion', 'abfraction', 'calculus', 'discoloration', 'resorption', 'retained_root', 'other',
@@ -53,7 +54,7 @@ const mappingFields = (value: string) => ({
 });
 
 interface FormState {
-  kind: FindingKind;
+  kind: CatalogKind;
   code: string;
   name: string;
   name_ar: string;
@@ -74,16 +75,17 @@ export default function AdminClinicalCatalog() {
   const toast = useToast();
   const canWrite = can('clinical_catalog', 'write');
 
-  const [items, setItems] = useState<catalogApi.CatalogItem[]>([]);
+  const [params] = useSearchParams();
+  const [items, setItems] = useState<catalogApi.CatalogItem<CatalogKind>[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState<FindingKind | ''>('');
+  const [kind, setKind] = useState<CatalogKind | ''>(() => KINDS.find((entry) => entry === params.get('kind')) ?? '');
   const [status, setStatus] = useState<StatusFilter>('active');
   const [page, setPage] = useState(1);
 
-  const [editing, setEditing] = useState<catalogApi.CatalogItem | 'new' | null>(null);
+  const [editing, setEditing] = useState<catalogApi.CatalogItem<CatalogKind> | 'new' | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
@@ -106,16 +108,16 @@ export default function AdminClinicalCatalog() {
     void load();
   }, [load]);
 
-  const kindLabel = (k: string) => t(`encounter.findings.kind.${k}`);
-  const mappingLabel = (item: catalogApi.CatalogItem) =>
+  const kindLabel = (k: CatalogKind) => k === 'allergy' ? t('add_patient.allergies') : t(`encounter.findings.kind.${k}`);
+  const mappingLabel = (item: catalogApi.CatalogItem<CatalogKind>) =>
     item.dental_condition ? t(`dental.condition_type.${item.dental_condition}`) : item.tooth_status ? t(`dental.tooth_status.${item.tooth_status}`) : '—';
 
   const openNew = () => {
     reset();
-    setForm(emptyForm);
+    setForm({ ...emptyForm, kind: kind || emptyForm.kind });
     setEditing('new');
   };
-  const openEdit = (item: catalogApi.CatalogItem) => {
+  const openEdit = (item: catalogApi.CatalogItem<CatalogKind>) => {
     reset();
     setForm({ kind: item.kind, code: item.code ?? '', name: item.name, name_ar: item.name_ar, synonyms: item.synonyms, synonymDraft: '', mapping: mappingValue(item) });
     setEditing(item);
@@ -142,7 +144,7 @@ export default function AdminClinicalCatalog() {
     setSaving(true);
     reset();
     try {
-      const mapping = mappingFields(form.mapping);
+      const mapping = mappingFields(form.kind === 'allergy' ? '' : form.mapping);
       if (editing === 'new') {
         await catalogApi.create({
           kind: form.kind, ...(form.code.trim() ? { code: form.code.trim() } : {}), name: form.name.trim(), name_ar: form.name_ar.trim(),
@@ -165,7 +167,7 @@ export default function AdminClinicalCatalog() {
     }
   };
 
-  const toggleActive = async (item: catalogApi.CatalogItem) => {
+  const toggleActive = async (item: catalogApi.CatalogItem<CatalogKind>) => {
     try {
       const updated = await (item.is_active ? catalogApi.deactivate(item.id) : catalogApi.activate(item.id));
       setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
@@ -222,7 +224,7 @@ export default function AdminClinicalCatalog() {
             label={t('catalog.kind')}
             value={kind}
             onChange={(e) => {
-              setKind(e.target.value as FindingKind | '');
+              setKind(e.target.value as CatalogKind | '');
               setPage(1);
             }}
             options={[{ value: '', label: t('encounter.findings.kind.all') }, ...KINDS.map((k) => ({ value: k, label: kindLabel(k) }))]}
@@ -245,7 +247,7 @@ export default function AdminClinicalCatalog() {
       </FilterBar>
 
       <TableCard footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('catalog.code')}</TableHeaderCell>
@@ -268,7 +270,7 @@ export default function AdminClinicalCatalog() {
               <TableEmpty message={t('catalog.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               items.map((item) => (
-                <TableRow key={item.id}>
+                <TableRow openOnClick key={item.id}>
                   <TableCell>{item.code ?? '—'}</TableCell>
                   <TableCell>
                     <div>{item.name}</div>
@@ -287,7 +289,7 @@ export default function AdminClinicalCatalog() {
                   <TableCell>
                     {canWrite && (
                       <TableActions>
-                        <Button size="sm" variant="ghost" onClick={() => openEdit(item)}>
+                        <Button data-row-details size="sm" variant="ghost" onClick={() => openEdit(item)}>
                           {t('common.edit')}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => void toggleActive(item)}>
@@ -386,7 +388,9 @@ export default function AdminClinicalCatalog() {
               </div>
             )}
           </div>
-          <Select name="mapping" label={t('catalog.mapping')} value={form.mapping} options={mappingOptions} onChange={(e) => set('mapping', e.target.value)} />
+          {form.kind !== 'allergy' && (
+            <Select name="mapping" label={t('catalog.mapping')} value={form.mapping} options={mappingOptions} onChange={(e) => set('mapping', e.target.value)} />
+          )}
         </form>
       </Modal>
     </div>

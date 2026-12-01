@@ -63,13 +63,14 @@ describe('bills to collect — card, pop-up and chime (060)', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('lists the bills (patient, file number, doctor, source, amount) with Show all above five', async () => {
+  it('lists the bills with patient, file number, doctor and amount and offers Show all above five', async () => {
     vi.mocked(billingApi.toCollect).mockResolvedValue(page([row('a', 'Sara Ali')], 8));
     renderPage(<Harness />, { user: deskUser });
     expect(await screen.findByText('Bills to collect (8)')).toBeInTheDocument();
     expect(screen.getByText(/Sara Ali/)).toBeInTheDocument();
-    expect(screen.getByText(/Bill sent from the visit/)).toBeInTheDocument();
-    expect(screen.getByText('350.00 SAR')).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'P-a' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Dina Doctor' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: '350.00 SAR' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Take payment' })).toHaveAttribute('href', '/billing/invoices/a');
     expect(screen.getByRole('link', { name: 'Show all (8)' })).toHaveAttribute('href', '/billing/invoices?view=to-collect');
   });

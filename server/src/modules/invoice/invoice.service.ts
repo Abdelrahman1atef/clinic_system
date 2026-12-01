@@ -327,6 +327,11 @@ const reprice = async (tx: repo.Tx, id: string) => {
   await repo.updateInvoice(tx, id, totals);
 };
 
+export const removeDraftProcedureLines = async (tx: repo.Tx, invoiceId: string, itemIds: string[]) => {
+  await repo.deleteItems(tx, itemIds);
+  await reprice(tx, invoiceId);
+};
+
 type AuditChanges = Record<string, { before: unknown; after: unknown }> | null;
 
 /** An audit entry about an invoice that its own service records (the middleware cannot see it, or would record it wrongly). */
@@ -540,8 +545,8 @@ const checkInFee = async (apt: repo.BillingAppointment, settings: BillingSetting
 /**
  * `POST /appointments/:id/invoice` (037, owner decision D4 — the consultation paid at reception before the doctor): the appointment's
  * live check-in invoice, or a new draft with one consultation line at the provider's fee for the visit category (the visit's fixed
- * category once it started, else the rule's answer for the day). Refused when the fee is 0, when the appointment is not today's or no
- * longer open, and when its visit already bills the consultation. Then an ordinary invoice (issue, pay, cancel, credit).
+ * category once it started, else the rule's answer for the day). A zero-fee follow-up issues as settled under rule 17.
+ * Other zero fees, appointments outside today's open statuses, and visits already billing the consultation are refused.
  */
 export const invoiceForAppointment = async (appointmentId: string, actor: Actor, meta: RequestMeta) => {
   const apt = await repo.findAppointment(appointmentId, actor.organization_id);
@@ -561,9 +566,9 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
   if (visit && (await repo.visitHasConsultation(visit.id))) throw conflict('invoice.visit_already_invoiced');
 
   const { category, fee } = await checkInFee(apt, settings, day, actor);
-  // 049 (MVP v1.47 §12 rule 28, §5 SR5 c): a fee never chosen is refused with the link to it; a chosen 0 has nothing to collect.
+  // 049 (MVP v1.47 §12 rule 28, §5 SR5 c): a fee never chosen is refused with the link to it.
   if (fee === null) throw setupRequired('consultation_fees', setupProviderOf(apt.provider_id, apt.provider));
-  if (fee <= 0) throw fieldError('appointment_id', 'invoice.no_consultation_fee');
+  if (fee < 0 || (fee === 0 && category !== 'follow_up')) throw fieldError('appointment_id', 'invoice.no_consultation_fee');
 
   const patient = await requireActivePatient(apt.patient_id, actor.organization_id);
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings);
@@ -576,9 +581,10 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
       { organization_id: actor.organization_id, branch_id: apt.branch_id, patient_id: apt.patient_id, encounter_id: null, treatment_plan_id: null, appointment_id: apt.id, invoice_date: day, created_by: actor.id },
       snapshot,
       async (tx) => {
-        // Audit C5-16: the check above ran outside the patient's billing lock - a completion draft written meanwhile may already bill the
-        // consultation, so it is checked again here, under the lock, before this line is written.
-        if (visit && (await repo.visitHasConsultation(visit.id, tx))) throw conflict('invoice.visit_already_invoiced');
+        // The visit may have started and billed the consultation since the first appointment read.
+        const current = await repo.findAppointment(apt.id, actor.organization_id, tx);
+        const currentVisit = current?.encounters[0];
+        if (currentVisit && (await repo.visitHasConsultation(currentVisit.id, tx))) throw conflict('invoice.visit_already_invoiced');
         return [line];
       }
     );
@@ -685,7 +691,7 @@ export const assertWalkInFeeSet = async (query: WalkInVisitQuery): Promise<void>
  * (`appointmentService.admitAfterPayment`, audited there). Runs after the write committed and never fails it: a failure is logged
  * and the desk can still check the patient in again or let them in.
  */
-export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: RequestMeta = NO_META) => {
+export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: RequestMeta = NO_META, paymentNotifies = false) => {
   try {
     const invoice = await repo.findCheckInState(invoiceId, actor.organization_id);
     if (!invoice?.appointment_id) return;
@@ -695,7 +701,7 @@ export const admitIfPaid = async (invoiceId: string, actor: Actor, meta: Request
       const [, incoming] = await findAppliedCredit(undefined, actor.organization_id, invoiceId);
       if (!admitsPatient(settings.checkin_payment_rule, invoice, toUnits(incoming._sum.amount?.toString() ?? '0'))) return;
     }
-    await appointmentService.admitAfterPayment(invoice.appointment_id, invoice.invoice_number, actor, meta);
+    await appointmentService.admitAfterPayment(invoice.appointment_id, invoice.invoice_number, actor, meta, paymentNotifies);
   } catch (error) {
     logger.error('billing: admission after payment failed', { invoice_id: invoiceId, ...errorFields(error) });
   }
@@ -1097,6 +1103,8 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
   encounter_id: r.encounter_id,
   treatment_plan_id: r.treatment_plan_id,
   // 037 (MVP v1.33 §12 rule 28): a check-in invoice's appointment — the consultation paid at reception.
+  visit_date: r.encounter ? isoDate(r.encounter.encounter_date) : null,
+  issued_at: r.issued_at,
   appointment_id: r.appointment_id,
   appointment: r.appointment ? { id: r.appointment.id, start_time: r.appointment.start_time } : null,
   // §15 attribution (`shared/attribution.ts`): the visit's provider, else — a plan invoice — the plan's, else — a check-in invoice
@@ -1110,6 +1118,7 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
         : null,
   insurance_company: r.insurance_company,
   file_type: r.file_type,
+  paid_amount: moneyOf(r.paid_amount),
   total: moneyOf(r.total),
   patient_total: moneyOf(r.patient_total),
   insurer_total: moneyOf(r.insurer_total),
@@ -1192,7 +1201,6 @@ const presentDetail = (r: repo.InvoiceDetailRow, scope: Scope) => ({
   insurer_paid: moneyOf(r.insurer_paid),
   credit_patient: moneyOf(r.credit_patient),
   credit_insurer: moneyOf(r.credit_insurer),
-  paid_amount: moneyOf(r.paid_amount),
   balance: moneyOf(r.balance),
   issued_at: r.issued_at,
   cancelled_at: r.cancelled_at,
@@ -1284,7 +1292,20 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
   const skip = q.skip ?? 0;
   const take = q.take ?? 20;
   const [rows, total] = await Promise.all([repo.findMany(filters, skip, take), repo.count(filters)]);
-  return { items: rows.map(summaryOf), total, skip, take };
+  const items = rows.map((row) => {
+    const collection = scope === 'all' ? row.payments?.[0] : undefined;
+    return {
+      ...summaryOf(row),
+      timezone: row.organization.timezone,
+      latest_collection: collection ? {
+        id: collection.id,
+        number: collection.payment_number,
+        recorded_at: collection.created_at,
+        collector: personRef(collection.receiver),
+      } : null,
+    };
+  });
+  return { items, total, skip, take };
 };
 
 // ---- editing a draft -----------------------------------------------------------------------------------------------
@@ -1833,8 +1854,8 @@ const collectorsOf = (payments: Awaited<ReturnType<typeof repo.findInvoicePaymen
  * `GET /encounters/:encounterId/billing` (052, MVP v1.50 §12 rules 35, 38 — *Collected by*): the visit's services and the invoices
  * that bill them, read like the consultation row (Invoices Read; a doctor's summary scope reaches their own visits only, another's is
  * 404). Each completed service maps to the live invoice that bills it — a line of its own, or a plan invoice of its planned item —
- * or to none; each invoice carries its state, balances and, **for Payments Read holders only**, who recorded its patient payments
- * (`collected_by`, `null` for everyone else — a doctor sees the state only). Also whether *Send insurance bill* applies (an insurance
+ * or to none. Payments Read holders see the full collection details. The assigned provider sees collector identities
+ * for the visit's own and check-in invoices. Also whether *Send insurance bill* applies (an insurance
  * coverage in force on the visit day) and whether the sent bill misses services (*Send again*).
  */
 export const visitBilling = async (encounterId: string, actor: Actor, scope: Scope) => {
@@ -1872,7 +1893,11 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
   }
 
   const readsPayments = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');
-  const collectors = readsPayments ? collectorsOf(await repo.findInvoicePayments([...refs.keys()])) : null;
+  const collectorInvoiceIds = [...refs.values()]
+    .filter((r) => readsPayments || (enc.provider_id === actor.id && (r.source === 'visit' || r.source === 'check_in')))
+    .map((r) => r.id);
+  const collectorInvoices = new Set(collectorInvoiceIds);
+  const collectors = collectorsOf(await repo.findInvoicePayments(collectorInvoiceIds));
   // The visit's first live invoice (oldest) carries the consultation; every later one is supplementary (rule 39).
   const firstVisitInvoice = visitInvoices.at(-1)?.id ?? null;
   return {
@@ -1891,7 +1916,11 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
       supplementary: r.source === 'visit' && r.id !== firstVisitInvoice,
       patient_balance: moneyOf(r.patient_balance),
       insurer_balance: moneyOf(r.insurer_balance),
-      collected_by: collectors ? (collectors.get(r.id) ?? []) : null,
+      collected_by: collectorInvoices.has(r.id)
+        ? (collectors.get(r.id) ?? []).map((c) => readsPayments ? c : {
+            id: c.id, name: c.name, name_ar: c.name_ar, employee_number: c.employee_number,
+          })
+        : null,
     })),
     consultation,
     rows,

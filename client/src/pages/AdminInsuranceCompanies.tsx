@@ -146,7 +146,7 @@ export default function AdminInsuranceCompanies() {
               <TableEmpty message={t('insuranceCompanies.empty')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               companies.map((company) => (
-                <TableRow key={company.id}>
+                <TableRow openOnClick key={company.id}>
                   <TableCell>{company.name}</TableCell>
                   <TableCell>{company.name_ar ? <span dir="rtl">{company.name_ar}</span> : '—'}</TableCell>
                   <TableCell>
@@ -165,7 +165,7 @@ export default function AdminInsuranceCompanies() {
                   </TableCell>
                   <TableCell>
                     <TableActions>
-                      <Button size="sm" variant="ghost" onClick={() => openEdit(company)}>
+                      <Button data-row-details size="sm" variant="ghost" onClick={() => openEdit(company)}>
                         {t('common.edit')}
                       </Button>
                     </TableActions>

@@ -91,6 +91,9 @@ const assertCodeFree = async (organization_id: string, code_system: 'icd10_cm' |
 export const createItem = async (body: Record<string, unknown>, organization_id: string) => {
   const data = pick(body, CATALOG_CREATE_FIELDS) as Record<string, unknown>;
   assertOneMapping(data);
+  if (data.kind === 'allergy' && (data.dental_condition || data.tooth_status || data.code_system === 'icd10_cm')) {
+    throw badRequest('errors.catalog_item_kind_mismatch');
+  }
   const code_system = (data.code_system ?? 'local') as 'icd10_cm' | 'local';
   const code = normaliseCode(data.code);
   await assertCodeFree(organization_id, code_system, code);
@@ -118,6 +121,10 @@ export const updateItem = async (id: string, body: Record<string, unknown>, orga
   if (locked.length || 'code_system' in data) throw badRequest('errors.catalog_system_field');
 
   const merged = { ...existing, ...data } as typeof existing;
+  if ((existing.kind === 'allergy') !== (merged.kind === 'allergy') ||
+      (merged.kind === 'allergy' && (merged.dental_condition || merged.tooth_status))) {
+    throw badRequest('errors.catalog_item_kind_mismatch');
+  }
   assertOneMapping(merged);
   const patch = { ...data } as Prisma.ClinicalCatalogItemUncheckedUpdateInput;
   if ('code' in data) {

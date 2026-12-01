@@ -141,7 +141,7 @@ export default function FollowUps() {
       </FilterBar>
 
       <TableCard>
-        <Table>
+        <Table rowOffset={(page - 1) * TAKE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('follow_ups.columns.patient')}</TableHeaderCell>
@@ -170,11 +170,11 @@ export default function FollowUps() {
               items.map((row) => {
                 const name = patientName(row);
                 return (
-                  <TableRow key={`${row.kind}:${row.id}`}>
+                  <TableRow openOnClick key={`${row.kind}:${row.id}`}>
                     <TableCell>
                       <div className="min-w-0">
                         {canOpenPatient ? (
-                          <Link to={`/patients/${row.patient.id}`} className="font-medium text-primary underline-offset-2 hover:underline">{name}</Link>
+                          <Link data-row-details to={`/patients/${row.patient.id}`} className="font-medium text-primary underline-offset-2 hover:underline">{name}</Link>
                         ) : (
                           <span className="font-medium text-text">{name}</span>
                         )}

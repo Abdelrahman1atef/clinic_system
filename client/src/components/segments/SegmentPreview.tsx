@@ -35,10 +35,10 @@ export const PreviewStats = ({ count, marketing }: { count: number; marketing: s
 };
 
 /** The patients table shared by the preview's sample and a saved segment's pages. */
-export const PatientRowsTable = ({ items }: { items: segmentsApi.PatientRow[] }) => {
+export const PatientRowsTable = ({ items, rowOffset = 0 }: { items: segmentsApi.PatientRow[]; rowOffset?: number }) => {
   const { t, i18n } = useTranslation();
   return (
-    <Table>
+    <Table rowOffset={rowOffset}>
       <TableHead>
         <tr>
           <TableHeaderCell>{t('segments.preview.number')}</TableHeaderCell>
@@ -57,7 +57,7 @@ export const PatientRowsTable = ({ items }: { items: segmentsApi.PatientRow[] })
         {items.map((p) => {
           const names = namePair(p.name, p.name_ar, i18n.language);
           return (
-            <TableRow key={p.id} data-testid={`segment-patient-${p.patient_number}`}>
+            <TableRow openOnClick key={p.id} data-testid={`segment-patient-${p.patient_number}`}>
               <TableCell>
                 <span dir="ltr" className="tabular-nums">
                   {p.patient_number}
@@ -87,7 +87,7 @@ export const PatientRowsTable = ({ items }: { items: segmentsApi.PatientRow[] })
                 )}
               </TableCell>
               <TableCell align="end">
-                <Link
+                <Link data-row-details
                   to={`/patients/${p.id}`}
                   className={buttonClassName({ variant: 'ghost', size: 'sm', iconOnly: true })}
                   aria-label={t('segments.preview.open_patient_named', { name: names.primary })}

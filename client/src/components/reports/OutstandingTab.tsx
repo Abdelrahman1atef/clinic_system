@@ -191,7 +191,7 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
           emptyLabel={t('reports.outstanding.empty')}
           className="mb-ds-4"
         />
-        <Table>
+        <Table rowOffset={(page - 1) * OUTSTANDING_PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('reports.outstanding.patient')}</TableHeaderCell>
@@ -217,10 +217,10 @@ export function OutstandingTab({ filters, onGenerated, onError, onPrintable }: R
               data.items.map((item) => {
                 const name = personName(item.patient, language);
                 return (
-                  <TableRow key={item.patient.id}>
+                  <TableRow openOnClick key={item.patient.id}>
                     <TableCell>
                       {mayOpenPatient ? (
-                        <Link
+                        <Link data-row-details
                           className="font-medium text-primary underline-offset-2 hover:underline"
                           to={hubPath(item.patient.id, 'billing')}
                           title={t('reports.outstanding.open_billing', { name })}

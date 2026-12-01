@@ -117,7 +117,7 @@ export default function AdminServices() {
     return services.filter(
       (s) =>
         (!categoryFilter || s.category_id === categoryFilter) &&
-        (!needle || [s.name, s.name_ar, s.code].some((v) => (v ?? '').toLowerCase().includes(needle)))
+        (!needle || [s.name, s.name_ar, s.code, s.catalogue_code].some((v) => (v ?? '').toLowerCase().includes(needle)))
     );
   }, [services, query, categoryFilter]);
 
@@ -314,8 +314,8 @@ export default function AdminServices() {
                   <TableEmpty message={t('services.empty')} colSpan={canWrite ? 9 : 8} icon={<Inbox />} />
                 ) : (
                   visible.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell>{s.code ?? '—'}</TableCell>
+                    <TableRow openOnClick key={s.id}>
+                      <TableCell>{s.code ?? s.catalogue_code ?? '—'}</TableCell>
                       <TableCell>
                         {s.name}
                         {s.name_ar && <span dir="rtl" className="block text-sm text-text-secondary">{s.name_ar}</span>}
@@ -342,7 +342,7 @@ export default function AdminServices() {
                       {canWrite && (
                         <TableCell>
                           <TableActions>
-                            <Button size="sm" variant="ghost" onClick={() => openEdit(s)}>{t('common.edit')}</Button>
+                            <Button data-row-details size="sm" variant="ghost" onClick={() => openEdit(s)}>{t('common.edit')}</Button>
                           </TableActions>
                         </TableCell>
                       )}
@@ -370,7 +370,7 @@ export default function AdminServices() {
                 <TableEmpty message={t('services.categories_empty')} colSpan={canWrite ? 5 : 4} icon={<Inbox />} />
               ) : (
                 categories.map((c) => (
-                  <TableRow key={c.id}>
+                  <TableRow openOnClick key={c.id}>
                     <TableCell>{c.name}</TableCell>
                     <TableCell>{c.name_ar ? <span dir="rtl">{c.name_ar}</span> : '—'}</TableCell>
                     <TableCell>{c.sort_order}</TableCell>
@@ -378,7 +378,7 @@ export default function AdminServices() {
                     {canWrite && (
                       <TableCell>
                         <TableActions>
-                          <Button size="sm" variant="ghost" onClick={() => openEditCategory(c)}>{t('common.edit')}</Button>
+                          <Button data-row-details size="sm" variant="ghost" onClick={() => openEditCategory(c)}>{t('common.edit')}</Button>
                         </TableActions>
                       </TableCell>
                     )}

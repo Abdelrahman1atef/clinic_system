@@ -250,7 +250,7 @@ export default function AdminCommunication() {
                     <TableEmpty message={t('communication.no_templates')} colSpan={7} icon={<Inbox />} />
                   ) : (
                     templates.map((tpl) => (
-                      <TableRow key={tpl.id}>
+                      <TableRow openOnClick key={tpl.id}>
                         <TableCell>
                           <span dir="auto">{tpl.name}</span>
                         </TableCell>
@@ -272,7 +272,7 @@ export default function AdminCommunication() {
                         </TableCell>
                         <TableCell>
                           <TableActions>
-                            <Button size="sm" variant="ghost" aria-label={t('communication.edit_named', { name: tpl.name })} onClick={() => setEditing(tpl)}>
+                            <Button data-row-details size="sm" variant="ghost" aria-label={t('communication.edit_named', { name: tpl.name })} onClick={() => setEditing(tpl)}>
                               {t('common.edit')}
                             </Button>
                           </TableActions>

@@ -166,7 +166,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                 <TableEmpty message={t('billing.no_invoices')} colSpan={6} icon={<Inbox />} />
               ) : (
                 invoices.map((invoice) => (
-                  <TableRow key={invoice.id}>
+                  <TableRow openOnClick key={invoice.id}>
                     <TableCell><span dir="ltr">{invoiceLabel(invoice, t('invoice.draft'))}</span></TableCell>
                     <TableCell><span dir="ltr">{invoice.invoice_date}</span></TableCell>
                     <TableCell>{money(invoice.total)}</TableCell>
@@ -182,7 +182,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                             {t('payment.record')}
                           </Button>
                         )}
-                        <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
+                        <Button data-row-details size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: invoiceLabel(invoice, t('invoice.draft')) })} onClick={() => navigate(invoicePath(invoice.id))}>
                           {t('invoice.open')}
                         </Button>
                       </TableActions>
@@ -249,7 +249,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
               </TableHead>
               <TableBody>
                 {creditNotes.map((c) => (
-                  <TableRow key={c.id}>
+                  <TableRow openOnClick key={c.id}>
                     <TableCell><span dir="ltr">{c.credit_number}</span></TableCell>
                     <TableCell><span dir="ltr">{c.created_at.slice(0, 10)}</span></TableCell>
                     <TableCell><span dir="ltr">{c.invoice_number ?? '—'}</span></TableCell>
@@ -257,7 +257,7 @@ export function BillingTab({ patient, onChanged }: BillingTabProps) {
                     <TableCell>{`− ${money(String(Number(c.patient_amount) + Number(c.insurer_amount)))}`}</TableCell>
                     <TableCell>
                       <TableActions>
-                        <Button size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: c.invoice_number ?? '' })} onClick={() => navigate(invoicePath(c.invoice_id))}>
+                        <Button data-row-details size="sm" variant="ghost" aria-label={t('invoice.open_named', { number: c.invoice_number ?? '' })} onClick={() => navigate(invoicePath(c.invoice_id))}>
                           {t('invoice.open')}
                         </Button>
                       </TableActions>

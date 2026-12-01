@@ -6,6 +6,8 @@ import { DEFAULT_SERVICES, type ServiceSeed } from './service.seed';
 import { SERVICE_FIELDS } from './service.constants';
 import { runAsOrganization } from '../../shared/request-context';
 import { amount } from '../../shared/currency-context';
+import * as serviceCategoryService from '../service-category/service-category.service';
+import { DENTAL_CATALOGUE, DENTAL_CATEGORIES, dentalDefaultPrice, dentalReferencePrice } from './dental-catalogue.seed';
 
 export interface Actor {
   branch_id: string;
@@ -33,8 +35,25 @@ export const present = (s: ServiceRow) => ({
 });
 
 export const listServices = async (q: { status?: 'active' | 'inactive'; include_inactive?: boolean; category_id?: string; q?: string }, actor: Actor) => {
-  const items = await repo.findMany({ branch_id: actor.branch_id, status: q.status, include_inactive: q.include_inactive === true, category_id: q.category_id, q: q.q });
-  return { items: items.map(present) };
+  const [items, codedServices] = await Promise.all([
+    repo.findMany({ branch_id: actor.branch_id, status: q.status, include_inactive: q.include_inactive === true, category_id: q.category_id }),
+    repo.findCodedNamesOfOrganization(actor.organization_id),
+  ]);
+  const codeByName = new Map<string, string>();
+  for (const service of codedServices) {
+    const key = normalizedServiceName(service.name);
+    if (service.code && !codeByName.has(key)) codeByName.set(key, service.code);
+  }
+  const needle = normalizedServiceName(q.q ?? '');
+  const listed = items.map((service) => {
+    const catalogue_code = service.code ?? codeByName.get(normalizedServiceName(service.name)) ?? null;
+    return { ...present(service), catalogue_code };
+  });
+  const filtered = needle
+    ? listed.filter((service) => [service.name, service.name_ar, service.code, service.catalogue_code]
+        .some((value) => normalizedServiceName(value ?? '').includes(needle)))
+    : listed;
+  return { items: filtered };
 };
 
 const codeTaken = () => new AppError(409, 'service.code_taken', [{ field: 'code', key: 'service.code_taken' }]);
@@ -92,18 +111,88 @@ export const deactivateService = async (id: string, organization_id: string) => 
   return present(await repo.update(id, { status: 'inactive' }));
 };
 
-/** The default services a branch does not have yet (by name) are added; existing ones are never changed. Returns how
- * many were added. */
-const seedBranchServicesIn = async (branch_id: string, organization_id: string, list: readonly ServiceSeed[] = DEFAULT_SERVICES): Promise<number> => {
-  const have = await repo.findNamesOfBranch(branch_id);
-  const missing = list.filter((s) => !have.has(s.name));
-  if (missing.length > 0) await repo.createMany(missing.map((s) => ({ branch_id, organization_id, ...s })));
-  return missing.length;
+/** Add missing defaults by English name and fill only missing Arabic labels on matching rows. Prices, statuses,
+ * categories, and non-empty clinic-edited names remain untouched. Returns how many services were added. */
+const normalizedServiceName = (name: string) => name.trim().toLocaleLowerCase('en').replace(/\s+/g, ' ');
+
+const seedBranchServicesIn = async (
+  branch_id: string,
+  organization_id: string,
+  list: readonly ServiceSeed[] = DEFAULT_SERVICES,
+  includeDentalCatalogue = false,
+): Promise<number> => {
+  let existing = await repo.findSeedCandidatesOfBranch(branch_id);
+  const byName = new Set(existing.map((row) => row.name));
+  const missingDefaults = list.filter((seed) => !byName.has(seed.name));
+  if (missingDefaults.length) {
+    await repo.createMany(missingDefaults.map((seed) => ({ branch_id, organization_id, ...seed })));
+  }
+  let added = missingDefaults.length;
+  if (!includeDentalCatalogue) return added;
+
+  const categoryIds = await serviceCategoryService.seedDentalCategories(organization_id, DENTAL_CATEGORIES);
+  const currency = await repo.findOrganizationCurrency(organization_id);
+  const useSarReferencePrices = currency?.toUpperCase() === 'SAR';
+  const usedCodes = await repo.findCodesOfOrganization(organization_id);
+  existing = await repo.findSeedCandidatesOfBranch(branch_id);
+  const claimed = new Set<string>();
+
+  for (const seed of DENTAL_CATALOGUE) {
+    const candidates = new Set([seed.name, ...(seed.aliases ?? [])].map(normalizedServiceName));
+    const row = existing.find((candidate) => !claimed.has(candidate.id) && candidates.has(normalizedServiceName(candidate.name)));
+    const categoryId = categoryIds.get(seed.category.toLowerCase());
+    if (!categoryId) throw new AppError(500, 'service.category_not_found');
+    const referenceRange = dentalReferencePrice(seed.price);
+    const referenceTextEn = referenceRange
+      ? `Approximate source reference: ${referenceRange}. ${useSarReferencePrices ? 'Editable default uses the range midpoint.' : 'Set the local price before activation.'}`
+      : 'No source price was supplied. Set a clinic price before activation.';
+    const referenceTextAr = referenceRange
+      ? `السعر التقريبي في المصدر: ${referenceRange}. ${useSarReferencePrices ? 'السعر الافتراضي القابل للتعديل هو منتصف النطاق.' : 'يُحدد السعر المحلي قبل التفعيل.'}`
+      : 'لم يرد سعر في المصدر. يُحدد سعر العيادة قبل التفعيل.';
+    const sourceNameNote = `Source catalogue name: ${seed.name} / ${seed.name_ar}. ${seed.code ? `Source code: ${seed.code}. ` : ''}${referenceTextEn}\nاسم الخدمة في القائمة: ${seed.name} / ${seed.name_ar}. ${seed.code ? `كود المصدر: ${seed.code}. ` : ''}${referenceTextAr}`;
+
+    if (row) {
+      claimed.add(row.id);
+      if (!row.name_ar?.trim()) await repo.fillMissingArabicName(row.id, branch_id, seed.name_ar);
+      if (!row.category_id) await repo.fillMissingCategory(row.id, branch_id, categoryId);
+      if (seed.code && !row.code && !usedCodes.has(seed.code)) {
+        const result = await repo.fillMissingCode(row.id, branch_id, seed.code);
+        if (result.count) usedCodes.add(seed.code);
+      }
+      await repo.fillMissingDescription(row.id, branch_id, sourceNameNote);
+      continue;
+    }
+
+    const description = seed.review
+      ? `${seed.review.en}\n${seed.review.ar}\n${referenceTextEn}\n${referenceTextAr}`
+      : `${referenceTextEn}\n${referenceTextAr}`;
+    const code = seed.code && !usedCodes.has(seed.code) ? seed.code : null;
+    const default_price = useSarReferencePrices ? dentalDefaultPrice(seed) : 0;
+    const status = useSarReferencePrices && seed.price && !seed.review ? 'active' : 'inactive';
+    await repo.createMany([{
+      branch_id,
+      organization_id,
+      name: seed.name,
+      name_ar: seed.name_ar,
+      code,
+      category_id: categoryId,
+      description,
+      default_price,
+      duration: seed.duration ?? 30,
+      status,
+    }]);
+    added += 1;
+    if (code) usedCodes.add(code);
+  }
+  return added;
 };
 
 /** 028: seeds one branch's services as its organisation (row-level security). */
 export const seedBranchServices = (branch_id: string, organization_id: string): Promise<number> =>
-  runAsOrganization(organization_id, () => seedBranchServicesIn(branch_id, organization_id));
+  runAsOrganization(organization_id, async () => {
+    const includeDentalCatalogue = (await repo.findOrganizationType(organization_id)) === 'dental_clinic';
+    return seedBranchServicesIn(branch_id, organization_id, DEFAULT_SERVICES, includeDentalCatalogue);
+  });
 
 /** 038 (§27.1 DM3): a specialty module's starter services in every branch of the organisation (insert-only by name). */
 export const seedOrganizationServiceList = (organization_id: string, list: readonly ServiceSeed[]): Promise<number> =>

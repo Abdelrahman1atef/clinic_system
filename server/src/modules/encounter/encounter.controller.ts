@@ -20,7 +20,7 @@ const scopeOf = (req: Request): encounterService.Scope => (resolvedPermission(re
  * who holds `encounters:record_findings` with scope `all` (an assistant) also reaches the in-progress visits of
  * their branch; diagnoses and chronic conditions additionally need `encounters:update`.
  */
-const findingAccessOf = async (req: Request): Promise<encounterService.FindingAccess> => {
+const findingAccessOf = async (req: Request): Promise<encounterService.FindingAccess & { permissions: string[] }> => {
   const held = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
   const grant = (action: string) => held.find((p) => p.resource === 'encounters' && p.action === action)?.scope;
   const read = grant('read') === 'own' || grant('read') === undefined ? 'own' : 'all';
@@ -29,6 +29,7 @@ const findingAccessOf = async (req: Request): Promise<encounterService.FindingAc
     scope: (update ?? read) === 'own' ? 'own' : 'all',
     widen: read === 'own' && grant('record_findings') === 'all',
     canDiagnose: update !== undefined,
+    permissions: held.map((permission) => `${permission.resource}:${permission.action}`),
   };
 };
 
@@ -48,7 +49,9 @@ export const listEncounters = async (req: Request, res: Response) => {
   const access = await findingAccessOf(req);
   const i18n = req as AuthRequest & { language?: string };
   const reader = { language: i18n.language?.toLowerCase().startsWith('ar') ? ('ar' as const) : ('en' as const), supportSession: Boolean(i18n.supportSession) };
-  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actorOf(req), scopeOf(req), access.widen, reader));
+  const actor = actorOf(req);
+  actor.permissions = access.permissions;
+  return successResponse(res, await encounterService.listEncounters(queryOf<encounterService.ListQuery>(req), actor, scopeOf(req), access.widen, reader));
 };
 
 export const getEncounter = async (req: Request, res: Response) => {
@@ -144,3 +147,8 @@ export const updateProcedure = async (req: Request, res: Response) => {
   const procedure = await encounterService.updateProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req));
   return successResponse(res, procedure, 'messages.procedure_updated');
 };
+
+export const removeProcedure = async (req: AuthRequest, res: Response) =>
+  successResponse(res, await encounterService.removeProcedure(req.params.id as string, req.body, actorOf(req), scopeOf(req), {
+    ...requestMeta(req), impersonator_id: req.supportSession?.adminId ?? null, support_session_id: req.supportSession?.id ?? null,
+  }));

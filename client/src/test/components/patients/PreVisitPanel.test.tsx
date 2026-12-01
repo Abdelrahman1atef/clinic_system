@@ -111,6 +111,26 @@ describe('<PreVisitPanel>', () => {
     URL.revokeObjectURL = vi.fn();
   });
 
+  it.each([
+    { appointment: { ...CARD.appointment, status: 'scheduled' as const, check_in_time: null }, hint: 'The doctor may need to classify this visit after check-in.' },
+    { appointment: CARD.appointment, hint: 'The doctor must classify this visit before completing it.' },
+  ])('explains pending classification for a $appointment.status appointment', async ({ appointment, hint }) => {
+    renderPanel({ card: { ...CARD, appointment, visit_category: 'pending_classification' } });
+    const file = await waitFor(() => region('Visit and file'));
+    expect(valueOf(file, 'Visit')).toHaveTextContent(hint);
+    expect(within(file).queryByText('Pending classification')).toBeNull();
+  });
+
+  it.each([
+    { category: 'new_consultation' as const, label: 'New visit' },
+    { category: 'treatment_session' as const, label: 'Follow-up' },
+  ])('shows $label to a provider for $category', async ({ category, label }) => {
+    renderPanel({ card: { ...CARD, visit_category: category } });
+    const file = await waitFor(() => region('Visit and file'));
+    expect(valueOf(file, 'Visit')).toHaveTextContent(label);
+    expect(within(file).queryByText('Appointment type at booking')).toBeNull();
+  });
+
   it('shows the patient card, the visit-and-file box and the doctor card, and creates no visit until Open visit', async () => {
     renderPanel();
     expect(await screen.findByRole('dialog', { name: 'Before the visit' })).toBeInTheDocument();
@@ -131,8 +151,8 @@ describe('<PreVisitPanel>', () => {
     expect(screen.queryByText(/debt|balance/i)).toBeNull();
 
     const file = region('Visit and file');
-    expect(valueOf(file, 'Visit type')).toHaveTextContent('Follow-up');
-    expect(valueOf(file, 'Visit category')).toHaveTextContent('Follow-up');
+    expect(within(file).queryByText('Appointment type at booking')).toBeNull();
+    expect(valueOf(file, 'Visit')).toHaveTextContent('Follow-up');
     expect(valueOf(file, 'File type')).toHaveTextContent('Insurance');
     expect(valueOf(file, 'Insurance company')).toHaveTextContent('Gulf Health');
     expect(valueOf(file, 'Class')).toHaveTextContent('Gold');
@@ -142,8 +162,8 @@ describe('<PreVisitPanel>', () => {
     expect(valueOf(file, 'Card expiry').querySelector('.text-danger')).not.toBeNull();
     expect(valueOf(file, 'Co-pay (%)')).toHaveTextContent('20%');
     expect(valueOf(file, 'Medication co-pay (%)')).toHaveTextContent('10%');
-    expect(valueOf(file, 'Follow-ups since the consultation')).toHaveTextContent('2');
-    await waitFor(() => expect(valueOf(file, 'Follow-up date')).not.toHaveTextContent('—'));
+    expect(valueOf(file, 'Previous follow-ups since the consultation')).toHaveTextContent('2');
+    await waitFor(() => expect(valueOf(file, 'Planned follow-up date')).not.toHaveTextContent('—'));
     expect(appointmentsApi.visitCategory).toHaveBeenCalledWith({ patient_id: 'p1', provider_id: 'u2', date: localToday() });
 
     const doctor = region('Treating doctor');
@@ -260,6 +280,10 @@ describe('waiting-list panel → pre-visit panel (FR-113)', () => {
     vi.mocked(imagesApi.fetchImage).mockReset().mockResolvedValue(new Blob(['img']));
     renderPage(<QueueDrawerButton />, { route: '/dashboard', path: '/dashboard', user: receptionistUser });
     await userEvent.click(screen.getByRole('button', { name: 'Waiting room' }));
+    expect(screen.queryByRole('link', { name: /open today/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Table' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Cards' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sara Ali' }));
     expect(await screen.findByRole('dialog', { name: 'Before the visit' })).toBeInTheDocument();
     expect(encountersApi.create).not.toHaveBeenCalled();

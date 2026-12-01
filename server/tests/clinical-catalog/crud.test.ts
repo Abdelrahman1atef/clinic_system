@@ -43,6 +43,26 @@ describe('clinical catalogue: create / update / deactivate', () => {
     expect(audited).toBeTruthy();
   });
 
+  it('exposes only active patient options to reception and protects catalogue writes', async () => {
+    const input = { kind: 'allergy', name: 'Clinic allergen', name_ar: 'مسبب حساسية' };
+    expect((await post(input, receptionistToken)).status).toBe(403);
+    const created = await post(input);
+    expect(created.status).toBe(201);
+    const id = created.body.data.id as string;
+    const options = () => request(app).get('/api/v1/clinical-catalog/patient-options?kind=allergy').set(bearer(receptionistToken));
+    const rename = await request(app).put(`/api/v1/clinical-catalog/${id}`).set(bearer(token)).send({ name: 'Updated allergen' });
+    expect(rename.status).toBe(200);
+    const listed = await options();
+    expect(listed.status).toBe(200);
+    expect(listed.body.data.items).toEqual([expect.objectContaining({ id, name: 'Updated allergen', name_ar: input.name_ar })]);
+
+    const clinicalSearch = await request(app).get('/api/v1/clinical-catalog?q=updated+allergen').set(bearer(doctorToken));
+    expect(clinicalSearch.body.data.items).toEqual([]);
+    const removed = await request(app).post(`/api/v1/clinical-catalog/${id}/deactivate`).set(bearer(token));
+    expect(removed.status).toBe(200);
+    expect((await options()).body.data.items).toEqual([]);
+  });
+
   it('allows several entries without a code, and refuses a duplicate code (409)', async () => {
     expect((await post({ kind: 'symptom', name: 'No code one', name_ar: 'بلا رمز 1' })).status).toBe(201);
     expect((await post({ kind: 'symptom', name: 'No code two', name_ar: 'بلا رمز 2' })).status).toBe(201);

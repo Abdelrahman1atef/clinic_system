@@ -1,5 +1,6 @@
 import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
+import { conflict } from '../../shared/errors';
 import { nextSequence } from '../../shared/sequence';
 import { beforeDay, type TimelinePage } from '../../shared/timeline-page';
 import { ENCOUNTER_NUMBER_PREFIX, ENCOUNTER_NUMBER_WIDTH } from './encounter.constants';
@@ -40,6 +41,7 @@ export const DETAIL_INCLUDE = {
   reopened_by_user: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
   diagnoses: { where: { deleted_at: null }, orderBy: { created_at: 'asc' as const }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } },
   procedures: {
+    where: { removed_at: null },
     orderBy: { created_at: 'asc' as const },
     include: {
       provider: { select: { id: true, first_name: true, last_name: true } },
@@ -214,7 +216,11 @@ export type SummaryDiagnosis = { name: string; name_ar: string | null };
 export const findMany = async (filters: ListFilters, skip: number, take: number, withSummary = false) => {
   const rows = await prisma.encounter.findMany({
     where: whereOf(filters),
-    include: { ...LIST_INCLUDE, _count: { select: LIVE_COUNTS }, ...(withSummary ? { diagnoses: SUMMARY_DIAGNOSES } : {}) },
+    include: {
+      ...LIST_INCLUDE,
+      _count: { select: LIVE_COUNTS },
+      ...(withSummary ? { diagnoses: SUMMARY_DIAGNOSES } : {}),
+    },
     orderBy: [{ encounter_date: 'desc' }, { created_at: 'desc' }],
     skip,
     take,
@@ -279,8 +285,39 @@ export const findConsultationFees = async (provider_id: string, organization_id:
 
 // ---- diagnoses ----------------------------------------------------------------------------------
 
+const lockVisitFindings = async (tx: Prisma.TransactionClient, encounterId: string) => {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`visit-findings:${encounterId}`}, 0))`;
+};
+
+const assertUniqueToothFinding = async (
+  tx: Prisma.TransactionClient,
+  finding: {
+    id: string; encounter_id: string; kind: $Enums.ClinicalFindingKind;
+    catalog_item_id: string | null; code: string | null; name: string; tooth_numbers: number[];
+  },
+) => {
+  if (!finding.tooth_numbers.length || finding.kind === 'chronic_condition') return;
+  const sameFinding: Prisma.DiagnosisWhereInput[] = [];
+  if (finding.catalog_item_id) sameFinding.push({ catalog_item_id: finding.catalog_item_id });
+  if (finding.code) sameFinding.push({ code: { equals: finding.code, mode: 'insensitive' } });
+  sameFinding.push({ ...(finding.code ? { code: null } : {}), name: { equals: finding.name, mode: 'insensitive' } });
+  const duplicate = await tx.diagnosis.findFirst({
+    where: {
+      encounter_id: finding.encounter_id, kind: finding.kind, deleted_at: null,
+      id: { not: finding.id }, tooth_numbers: { isEmpty: false }, OR: sameFinding,
+    },
+    select: { id: true },
+  });
+  if (duplicate) throw conflict('errors.duplicate_tooth_finding');
+};
+
 export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
-  prisma.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+  prisma.$transaction(async (tx) => {
+    await lockVisitFindings(tx, data.encounter_id);
+    const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+    await assertUniqueToothFinding(tx, created);
+    return created;
+  });
 
 /**
  * 017 research R4: a chronic-condition finding and the patient's chronic-conditions list change together.
@@ -308,14 +345,22 @@ export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ wh
 export const findDiagnosesByEncounter = (encounter_id: string) =>
   prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
-export const updateDiagnosis = (id: string, data: Prisma.DiagnosisUncheckedUpdateInput) =>
-  prisma.diagnosis.update({ where: { id }, data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
-
-/** Audit CLN-04: a finding update only at the version the writer read; `null` when someone changed it first. */
-export const updateDiagnosisIfCurrent = async (id: string, expected: Date, data: Prisma.DiagnosisUncheckedUpdateInput) => {
-  const claimed = await prisma.diagnosis.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.DiagnosisUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } }) : null;
-};
+export const updateDiagnosis = (id: string, encounterId: string, expected: Date | undefined, data: Prisma.DiagnosisUncheckedUpdateInput) =>
+  prisma.$transaction(async (tx) => {
+    await lockVisitFindings(tx, encounterId);
+    const before = await tx.diagnosis.findFirst({ where: { id, deleted_at: null } });
+    if (!before) return null;
+    const claimed = await tx.diagnosis.updateMany({
+      where: { id, updated_at: expected, deleted_at: null },
+      data: data as Prisma.DiagnosisUncheckedUpdateManyInput,
+    });
+    if (claimed.count !== 1) return null;
+    const updated = await tx.diagnosis.findUniqueOrThrow({ where: { id }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
+    const identityChanged = before.name !== updated.name || before.code !== updated.code;
+    const addedTeeth = updated.tooth_numbers.some((tooth) => !before.tooth_numbers.includes(tooth));
+    if (identityChanged || addedTeeth) await assertUniqueToothFinding(tx, updated);
+    return updated;
+  });
 
 export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
 
@@ -401,40 +446,104 @@ const PROCEDURE_INCLUDE = {
   additional_cost_request: { select: { id: true, status: true } },
 } as const;
 
-export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
-  prisma.procedure.create({ data, include: PROCEDURE_INCLUDE });
+const lockVisitProcedures = async (tx: Prisma.TransactionClient, encounterId: string) => {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`visit-procedures:${encounterId}`}, 0))`;
+};
 
-export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id } });
+const assertAvailableToothService = async (tx: Prisma.TransactionClient, row: {
+  id: string; encounter_id: string; service_id: string | null; tooth_number: number | null; covered_teeth: number[]; status: $Enums.ProcedureStatus;
+}) => {
+  if (row.status !== 'completed' || row.service_id == null || row.tooth_number == null) return;
+  const teeth = [row.tooth_number, ...row.covered_teeth];
+  const duplicate = await tx.procedure.findFirst({
+    where: {
+      encounter_id: row.encounter_id, service_id: row.service_id,
+      status: 'completed', tooth_number: { not: null }, id: { not: row.id },
+      OR: [{ tooth_number: { in: teeth } }, { covered_teeth: { hasSome: teeth } }],
+    },
+    select: { id: true },
+  });
+  if (duplicate) throw conflict('errors.duplicate_tooth_service');
+};
+
+export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
+  prisma.$transaction(async (tx) => {
+    await lockVisitProcedures(tx, data.encounter_id);
+    const created = await tx.procedure.create({ data, include: PROCEDURE_INCLUDE });
+    await assertAvailableToothService(tx, created);
+    return created;
+  });
+
+export const findProcedureById = (id: string) => prisma.procedure.findUnique({ where: { id, removed_at: null } });
 
 export const findProcedureDetail = (id: string) => prisma.procedure.findUnique({ where: { id }, include: PROCEDURE_INCLUDE });
 
+export const setProcedureExecutionProgress = (
+  id: string, encounterId: string, doctorId: string, expected: Date, execution_progress: $Enums.ProcedureExecutionProgress,
+) =>
+  prisma.$transaction(async (tx) => {
+    await lockVisitProcedures(tx, encounterId);
+    const visits = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM encounters WHERE id = ${encounterId}::uuid AND provider_id = ${doctorId}::uuid
+      AND status <> 'cancelled' FOR UPDATE`;
+    if (!visits.length) return null;
+    const changed = await tx.procedure.updateMany({
+      where: { id, encounter_id: encounterId, updated_at: expected, status: 'completed' },
+      data: { execution_progress },
+    });
+    return changed.count ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+  });
+
 export const findProceduresByEncounter = (encounter_id: string) =>
   prisma.procedure.findMany({
-    where: { encounter_id },
+    where: { encounter_id, removed_at: null },
     orderBy: { created_at: 'asc' },
     include: PROCEDURE_INCLUDE,
   });
 
-export const updateProcedure = (id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
-  prisma.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
-
-/** Audit CLN-04: a procedure update only at the version the writer read; `null` when someone changed it first. */
-export const updateProcedureIfCurrent = async (id: string, expected: Date, data: Prisma.ProcedureUncheckedUpdateInput) => {
-  const claimed = await prisma.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
-};
-
-/**
- * v1.63.8 (spec §12 rule 44): the same write inside one transaction that first runs `guard` (billing locks the procedure's invoices there and may refuse), so the check and the
- * write cannot be separated by an issue. `expected` is the optimistic-lock stamp (null = last write wins); a stale stamp answers null.
- */
-export const updateProcedureGuarded = (id: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput, guard: (tx: Prisma.TransactionClient) => Promise<void>) =>
+/** Keep billing's guard and the tooth/service uniqueness check in the same transaction as the write. */
+export const updateProcedureGuarded = (
+  id: string, encounterId: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput,
+  guard?: (tx: Prisma.TransactionClient) => Promise<void>,
+) =>
   prisma.$transaction(async (tx) => {
-    await guard(tx);
-    if (!expected) return tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
-    const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
-    return claimed.count === 1 ? tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE }) : null;
+    await lockVisitProcedures(tx, encounterId);
+    const previous = await tx.procedure.findUnique({ where: { id, removed_at: null } });
+    if (!previous) return null;
+    if (expected && previous.updated_at.getTime() !== expected.getTime()) return null;
+    await guard?.(tx);
+    let updated: Awaited<ReturnType<typeof findProcedureDetail>>;
+    if (expected) {
+      const claimed = await tx.procedure.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ProcedureUncheckedUpdateManyInput });
+      if (claimed.count === 0) return null;
+      updated = await tx.procedure.findUniqueOrThrow({ where: { id }, include: PROCEDURE_INCLUDE });
+    } else {
+      updated = await tx.procedure.update({ where: { id }, data, include: PROCEDURE_INCLUDE });
+    }
+    // Preserve editing of older records whose service/tooth combination predates this check.
+    if (updated.service_id !== previous.service_id || updated.tooth_number !== previous.tooth_number ||
+        updated.status !== previous.status || updated.covered_teeth.join(',') !== previous.covered_teeth.join(',')) {
+      await assertAvailableToothService(tx, updated);
+    }
+    return updated;
   });
+
+export const removeProcedure = (
+  id: string,
+  encounterId: string,
+  expected: Date,
+  reconcile: (tx: Prisma.TransactionClient, previous: NonNullable<Awaited<ReturnType<typeof findProcedureById>>>) => Promise<void>,
+) => prisma.$transaction(async (tx) => {
+  await lockVisitProcedures(tx, encounterId);
+  const visits = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM encounters WHERE id = ${encounterId}::uuid AND status = 'in_progress' FOR UPDATE`;
+  if (!visits.length) return false;
+  const previous = await tx.procedure.findUnique({ where: { id, encounter_id: encounterId, removed_at: null } });
+  if (!previous || previous.updated_at.getTime() !== expected.getTime()) return false;
+  await tx.procedure.update({ where: { id }, data: { status: 'cancelled', removed_at: new Date() } });
+  await reconcile(tx, previous);
+  return true;
+});
 
 /** v1.63.8: the cancel of a procedure written inside the caller's transaction (a whole-line return, spec §12 rule 44). */
 export const cancelProcedureWithin = (tx: Prisma.TransactionClient, id: string, data: Prisma.ProcedureUncheckedUpdateInput) =>
@@ -539,7 +648,7 @@ export const findForTimeline = (patient_id: string, page: TimelinePage) =>
     take: page.limit,
     include: {
       diagnoses: { where: { deleted_at: null }, select: { name: true, name_ar: true, kind: true, type: true } },
-      procedures: { select: { name: true } },
+      procedures: { where: { removed_at: null }, select: { name: true } },
       // Audit 2026-10-19 (AUD-20): the provider, so the hub opens only the visits the reader may open.
       provider: { select: { id: true, first_name: true, last_name: true } },
       // 046 (MVP v1.44 §9 rule 25): the visit's latest reopen after completion.

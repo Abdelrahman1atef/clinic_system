@@ -103,7 +103,7 @@ export default function Plans() {
             <TableBody>
               {plans.length === 0 && <TableEmpty colSpan={canWrite ? 9 : 8} message={t('plans.empty')} />}
               {plans.map((plan) => (
-                <TableRow key={plan.id} data-testid={`plan-${plan.code}`}>
+                <TableRow openOnClick key={plan.id} data-testid={`plan-${plan.code}`}>
                   <TableCell>
                     <span dir="ltr" className="font-data text-sm">{plan.code}</span>
                   </TableCell>
@@ -128,7 +128,7 @@ export default function Plans() {
                   {canWrite && (
                     <TableCell align="end">
                       <TableActions>
-                        <Button size="sm" variant="secondary" onClick={() => setEditing(plan)}>
+                        <Button data-row-details size="sm" variant="secondary" onClick={() => setEditing(plan)}>
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                           {t('plans.edit')}
                         </Button>

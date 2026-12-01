@@ -6,14 +6,23 @@ import {
 
 export const validateCatalogId = [uuidParam('id')];
 
+const pageAndLimit = [
+  query('page').optional().isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'page')).toInt(),
+  query('limit').optional().isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'limit')).toInt(),
+];
+
+export const validatePatientOptions = [
+  query('kind').optional().isIn(['allergy', 'chronic_condition']).withMessage(msg('validation.invalid_value', 'kind')),
+  ...pageAndLimit,
+];
+
 export const validateSearchCatalog = [
   query('q').optional().isString().trim().isLength({ max: MAX_QUERY_LENGTH }).withMessage(msg('validation.max_length', 'q', { max: MAX_QUERY_LENGTH })),
   query('kind').optional().isIn(FINDING_KINDS as string[]).withMessage(msg('validation.invalid_value', 'kind', { values: FINDING_KINDS.join(', ') })),
   query('include_inactive').optional().isBoolean().withMessage(msg('validation.invalid_value', 'include_inactive')).toBoolean(),
   query('all').optional().isBoolean().withMessage(msg('validation.invalid_value', 'all')).toBoolean(),
   query('status').optional().isIn(CATALOG_STATUSES as unknown as string[]).withMessage(msg('validation.invalid_value', 'status', { values: CATALOG_STATUSES.join(', ') })),
-  query('page').optional().isInt({ min: 1 }).withMessage(msg('validation.invalid_value', 'page')).toInt(),
-  query('limit').optional().isInt({ min: 1, max: 100 }).withMessage(msg('validation.invalid_value', 'limit')).toInt(),
+  ...pageAndLimit,
 ];
 
 const synonyms = () =>

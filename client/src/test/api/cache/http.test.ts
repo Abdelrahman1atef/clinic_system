@@ -1,0 +1,125 @@
+import axios from 'axios';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import api, { clearSession, currentCacheScope, setActiveBranchHeader, setTokenGetter } from '../../../api/client';
+import { cachedAdapter, type AdapterResponse, type CacheableRequest } from '../../../api/cache/http';
+import { cacheStats } from '../../../api/cache/store';
+
+type Config = CacheableRequest & Record<string, unknown>;
+
+let identity = 'org1:u1:';
+let variant = 'b1|en';
+let served: Record<string, unknown> = {};
+const network = vi.fn(async (config: Config): Promise<AdapterResponse> => {
+  const key = `${config.method?.toUpperCase()} ${config.url}`;
+  if (key in served && served[key] instanceof Error) throw served[key];
+  return { data: JSON.stringify({ status: 'success', data: served[key] ?? null }), status: 200, statusText: 'OK', headers: {}, config };
+});
+
+const jwt = (claims: Record<string, unknown>) => `h.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`;
+
+beforeEach(() => {
+  identity = 'org1:u1:';
+  variant = 'b1|en';
+  served = { 'GET /services': { items: [{ id: 's1', name: 'Cleaning' }] }, 'GET /patients': { items: [{ id: 'p1' }] } };
+  network.mockClear();
+  api.defaults.adapter = cachedAdapter(network, { identity: () => identity, variant: () => variant }) as never;
+});
+
+afterEach(() => {
+  api.defaults.adapter = axios.defaults.adapter;
+});
+
+describe('069 the API client keeps listed reads', () => {
+  it('answers a catalogue read from memory, each caller with its own copy', async () => {
+    const first = (await api.get<{ items: Array<{ name: string }> }>('/services')).data;
+    first.items[0].name = 'changed by one screen';
+    const second = (await api.get<{ items: Array<{ name: string }> }>('/services')).data;
+    expect(second.items[0].name).toBe('Cleaning');
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends every unlisted read to the network, as before', async () => {
+    await api.get('/patients');
+    await api.get('/patients');
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+
+  it('a saved change to the resource makes the next read ask again', async () => {
+    await api.get('/services');
+    await api.post('/services', { name: 'Whitening' });
+    served['GET /services'] = { items: [{ id: 's1' }, { id: 's2' }] };
+    const after = (await api.get<{ items: unknown[] }>('/services')).data;
+    expect(after.items).toHaveLength(2);
+    expect(network.mock.calls.filter(([c]) => c.method === 'get')).toHaveLength(2);
+  });
+
+  it('a background save keeps the lists built from its resource; a real change to it does not', async () => {
+    const gets = () => network.mock.calls.filter(([c]) => c.method === 'get').length;
+    await api.get('/providers');
+    await api.put('/users/me/preferences', { theme: 'dark' });
+    await api.get('/providers');
+    expect(gets()).toBe(1);
+    await api.put('/users/u2', { first_name: 'Dina' });
+    await api.get('/providers');
+    expect(gets()).toBe(2);
+  });
+
+  it('a refused write changes nothing', async () => {
+    await api.get('/services');
+    served['POST /services'] = Object.assign(new Error('refused'), { isAxiosError: true, response: { status: 422, data: {}, headers: {} } });
+    await expect(api.post('/services', {})).rejects.toBeTruthy();
+    await api.get('/services');
+    expect(network.mock.calls.filter(([c]) => c.method === 'get')).toHaveLength(1);
+  });
+
+  it('never shares an answer between clinics, people, branches or languages', async () => {
+    await api.get('/services');
+    variant = 'b2|en';
+    await api.get('/services');
+    variant = 'b1|ar';
+    await api.get('/services');
+    identity = 'org2:u1:';
+    await api.get('/services');
+    expect(network).toHaveBeenCalledTimes(4);
+  });
+
+  it('honours a per-request choice: `false`, a preset, and a fresh recompute', async () => {
+    await api.get('/services', { cache: false });
+    await api.get('/services', { cache: false });
+    expect(network).toHaveBeenCalledTimes(2);
+    await api.get('/patients', { cache: 'list' });
+    await api.get('/patients', { cache: 'list' });
+    expect(network).toHaveBeenCalledTimes(3);
+    await api.get('/services', { params: { fresh: true } });
+    expect(network).toHaveBeenCalledTimes(4);
+  });
+
+  it('never keeps files', async () => {
+    await api.get('/services', { responseType: 'blob' });
+    await api.get('/services', { responseType: 'blob' });
+    expect(network).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('069 scope and session', () => {
+  afterEach(() => {
+    setTokenGetter();
+    setActiveBranchHeader(null);
+  });
+
+  it('keys by the clinic, person and support session in the token, the branch and the language', () => {
+    setTokenGetter(() => jwt({ organization_id: 'o1', id: 'u1' }));
+    expect(currentCacheScope()).toBe('o1:u1:||en');
+    setActiveBranchHeader('b2');
+    expect(currentCacheScope()).toBe('o1:u1:|b2|en');
+    setTokenGetter(() => jwt({ organization_id: 'o2', id: 'u1', sid: 'sup1' }));
+    expect(currentCacheScope()).toBe('o2:u1:sup1|b2|en');
+  });
+
+  it('forgets every kept answer when the session ends', async () => {
+    await api.get('/services');
+    expect(cacheStats().entries).toBe(1);
+    clearSession({ broadcast: false });
+    expect(cacheStats().entries).toBe(0);
+  });
+});

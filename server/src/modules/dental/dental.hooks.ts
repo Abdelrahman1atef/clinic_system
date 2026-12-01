@@ -2,6 +2,7 @@ import { forbidden } from '../../shared/errors';
 import { registerClinicalHooks } from '../../shared/clinical-hooks';
 import * as dentalService from './dental.service';
 import * as permissionService from '../permission/permission.service';
+import { removeChartWorkWithin } from './dental.repository';
 
 registerClinicalHooks({
   // Research R2: every encounter is dental in the MVP — ensure the chart exists as soon as one opens.
@@ -22,4 +23,5 @@ registerClinicalHooks({
   },
 
   onProcedureSaved: (ctx) => dentalService.reconcileProcedure(ctx),
+  onProcedureRemoved: ({ tx, procedure }) => removeChartWorkWithin(tx, procedure.id),
 });

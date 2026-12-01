@@ -209,6 +209,7 @@ enum ClinicalFindingKind {
   symptom
   sign
   chronic_condition
+  allergy
 }
 
 /// Spec §9 (v1.10) — diagnoses only.
@@ -241,6 +242,12 @@ enum DiagnosisSeverity {
 enum ProcedureStatus {
   completed
   cancelled
+}
+
+enum ProcedureExecutionProgress {
+  completed
+  partial
+  not_started
 }
 
 /// Spec §10 Module 6 — Dental Chart enums
@@ -453,6 +460,7 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  provider_document_assets ProviderDocumentAssets[]
   staff_chat_enabled Boolean @default(false)
   staff_conversations StaffConversation[]
   staff_conversation_members StaffConversationMember[]
@@ -514,6 +522,8 @@ model Organization {
   type                         OrganizationType   @default(dental_clinic)
   slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
   country                      String             @default("SA") @db.VarChar(2)
+  /// Owner-selected country-specific medical-rest recommendation template (MVP §29).
+  visit_document_rest_template_id String?           @db.VarChar(80)
   status_changed_at            DateTime?
   /// 034 (§25 L9, L12): when the deletion ran; last address-name change (one per 24 hours).
   deleted_at                   DateTime?
@@ -754,6 +764,7 @@ model Identity {
 }
 
 model User {
+  document_assets ProviderDocumentAssets?
   staff_chat_enabled Boolean @default(false)
   staff_conversations_a StaffConversation[] @relation("StaffChatParticipantA")
   staff_conversations_b StaffConversation[] @relation("StaffChatParticipantB")
@@ -1523,11 +1534,15 @@ model Procedure {
   description          String?         @db.Text
   tooth_number         Int?
   tooth_surface        String[]
+  /// 070: coverage reserved with the procedure write, before the chart reconciles.
+  covered_teeth        Int[]           @default([]) @db.SmallInt
+  removed_at           DateTime?
   quantity             Int             @default(1)
   unit_price           Decimal         @db.Decimal(13, 3)
   discount             Decimal         @default(0.00) @db.Decimal(13, 3)
   total_price          Decimal         @db.Decimal(13, 3)
   status               ProcedureStatus @default(completed)
+  execution_progress   ProcedureExecutionProgress @default(completed)
   notes                String?         @db.Text
   performed_at         DateTime        @default(now())
   created_at           DateTime        @default(now())
@@ -5730,9 +5745,10 @@ model CashCount {
   @@map("cash_counts")
 }
 
-/// v1.63.14 (MVP §29): what a patient takes away from a visit. Only the medical report is issued (numbered, signed, immutable); the sick leave is NOT built (VD4, VD8).
+/// MVP §29: numbered visit documents.
 enum VisitDocumentKind {
   medical_report
+  medical_rest_recommendation
 }
 
 enum VisitDocumentStatus {
@@ -5745,8 +5761,9 @@ enum VisitDocumentTemplateKind {
   review_notice
 }
 
-/// A medical report as issued: the text as printed and the signer's snapshot are fixed at issue; cancelled, never edited or deleted. No rest-days or leave field of any kind.
+/// The issued text, recommendation dates and signer details are fixed at issue.
 model VisitDocument {
+  provider_assets_snapshot Json?
   id                String              @id @default(uuid()) @db.Uuid
   organization_id   String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id         String              @db.Uuid
@@ -5764,6 +5781,11 @@ model VisitDocument {
   wording_confirmed Boolean             @default(false)
   body_ar           String?             @db.Text
   body_en           String?             @db.Text
+  rest_start        DateTime?           @db.Date
+  rest_end          DateTime?           @db.Date
+  rest_letterhead   Json?
+  /// Template metadata and bilingual wording fixed when the recommendation was issued.
+  rest_template_snapshot Json?
   patient_id_number String?             @db.VarChar(40)
   cancelled_at      DateTime?
   cancelled_by      String?             @db.Uuid
@@ -5785,6 +5807,19 @@ model VisitDocument {
   @@index([organization_id, encounter_id])
   @@index([organization_id, patient_id, issued_at])
   @@map("visit_documents")
+}
+
+model ProviderDocumentAssets {
+  user_id         String @id @db.Uuid
+  organization_id String @db.Uuid
+  signature       String?
+  stamp           String?
+
+  user         User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organization_id], references: [id])
+
+  @@index([organization_id])
+  @@map("provider_document_assets")
 }
 
 /// The clinic's editable wording of the medical report and the review notice (insert-only seed, confirmed by the Owner; editing a confirmed one clears the confirmation).

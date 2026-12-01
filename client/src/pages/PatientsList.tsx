@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Filter, Inbox, Search, Upload, UserPlus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { usePermissions } from '../hooks/usePermissions';
+import { useCachedQuery } from '../hooks/useCachedQuery';
 import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import {
   Alert,
   AvatarCell,
   Button,
+  Chip,
+  Combobox,
   buttonClassName,
   FilterBar,
   FilterBarItem,
@@ -19,7 +22,6 @@ import {
   Select,
   Skeleton,
   Table,
-  TableActions,
   TableBody,
   TableCard,
   TableCell,
@@ -31,15 +33,14 @@ import {
 import { IncompleteBadge } from '../components/patients/IncompleteBadge';
 import { dateLocale } from '../utils/date';
 
-const COLUMNS = 5;
+const COLUMNS = 4;
 const PAGE_SIZE = 20;
 
 // 013 B008-4: the list starts on *Active* (what the server returns by default) and *All* really means all.
-type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | 'all'; tags: string };
-const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: '' };
+type Filters = { q: string; gender: patientsApi.Gender | ''; status: patientsApi.PatientStatus | 'all'; tags: string[] };
+const EMPTY: Filters = { q: '', gender: '', status: 'active', tags: [] };
 
 export default function PatientsList() {
-  const navigate = useNavigate();
   const { can } = usePermissions();
   const { t, i18n } = useTranslation();
   // Owner's request 2026-11-23: the header search's *Show all results* opens this list on the same text (navigation
@@ -49,38 +50,32 @@ export default function PatientsList() {
   const [draft, setDraft] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [applied, setApplied] = useState<Filters>(() => ({ ...EMPTY, q: handedQ }));
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState<patientsApi.Page<patientsApi.Patient> | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const tagRequest = useRef<Promise<string[]> | null>(null);
+  const loadTags = async (term: string) => {
+    tagRequest.current ??= patientsApi.listTags().catch((err: unknown) => {
+      tagRequest.current = null;
+      throw err;
+    });
+    const tags = await tagRequest.current;
+    return tags.filter((tag) => !draft.tags.includes(tag) && tag.toLowerCase().includes(term.toLowerCase()));
+  };
 
-  const fetchPatients = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const tags = applied.tags
-        .split(/[,،]/)
-        .map((tag) => tag.trim())
-        .filter(Boolean);
-      // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
-      const data = await patientsApi.advancedSearch({
-        q: applied.q || undefined,
-        gender: applied.gender || undefined,
-        status: applied.status,
-        tags: tags.length ? tags : undefined,
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-      });
-      setResult(data);
-    } catch (err) {
-      setError(isApiError(err) ? err.message : t('errors.unexpected'));
-    } finally {
-      setLoading(false);
-    }
-  }, [applied, page, t]);
-
-  useEffect(() => {
-    void fetchPatients();
-  }, [fetchPatients]);
+  // 047 (MVP v1.45 §6 rule 35): the patient file is clinic-wide — every branch's patients.
+  const query = {
+    q: applied.q || undefined,
+    gender: applied.gender || undefined,
+    status: applied.status,
+    tags: applied.tags.length ? applied.tags : undefined,
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+  };
+  // 069: a list you come back to (from a patient's file) — the last page shows at once and is refreshed behind; a saved
+  // change anywhere marks it stale.
+  const { data: result, loading, error: loadError } = useCachedQuery(['patients', 'list', query], () => patientsApi.advancedSearch(query), {
+    policy: 'list',
+    tags: ['patients'],
+  });
+  const error = loadError ? (isApiError(loadError) ? loadError.message : t('errors.unexpected')) : null;
 
   // A second *Show all results* while the list is already open (state adjusted during render, keyed by the navigation).
   const [seenNavigation, setSeenNavigation] = useState(location.key);
@@ -190,13 +185,26 @@ export default function PatientsList() {
             />
           </FilterBarItem>
           <FilterBarItem>
-            <Input
+            <Combobox
               name="tags"
               label={t('patients.filter_tags')}
               placeholder={t('patients.filter_tags_placeholder')}
-              value={draft.tags}
-              onChange={(e) => setDraft({ ...draft, tags: e.target.value })}
+              minChars={0}
+              loadOptions={loadTags}
+              getKey={(tag) => tag}
+              renderOption={(tag) => <span dir="auto">{tag}</span>}
+              onSelect={(tag) => setDraft((prev) => ({ ...prev, tags: [...prev.tags, tag] }))}
             />
+            {draft.tags.length > 0 && (
+              <div className="mt-ds-1 flex flex-wrap gap-ds-1">
+                {draft.tags.map((tag) => (
+                  <Chip key={tag} pressed aria-label={t('patients.remove_filter_tag', { tag })}
+                    onClick={() => setDraft((prev) => ({ ...prev, tags: prev.tags.filter((value) => value !== tag) }))}>
+                    <span dir="auto">{tag}</span>
+                  </Chip>
+                ))}
+              </div>
+            )}
           </FilterBarItem>
           <Button variant="secondary" type="submit">
             {t('common.search')}
@@ -214,14 +222,13 @@ export default function PatientsList() {
       )}
 
       <TableCard title={t('patients.title')}>
-        <Table>
+        <Table rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
-              <TableHeaderCell>{t('patients.patient_id')}</TableHeaderCell>
+              <TableHeaderCell align="start">{t('patients.patient_id')}</TableHeaderCell>
               <TableHeaderCell>{t('patients.name')}</TableHeaderCell>
               <TableHeaderCell>{t('patients.contact')}</TableHeaderCell>
               <TableHeaderCell>{t('patients.last_visit')}</TableHeaderCell>
-              <TableHeaderCell align="end">{t('patients.action')}</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -229,7 +236,7 @@ export default function PatientsList() {
               <TableRow>
                 <TableCell colSpan={COLUMNS}>
                   <span className="sr-only">{t('common.loading')}</span>
-                  <div className="flex flex-col gap-ds-2 py-ds-2" aria-hidden="true">
+                  <div className="flex flex-col gap-ds-2 py-ds-2 text-start" aria-hidden="true">
                     <Skeleton />
                     <Skeleton />
                     <Skeleton />
@@ -240,9 +247,11 @@ export default function PatientsList() {
               <TableEmpty message={t('patients.no_patients')} colSpan={COLUMNS} icon={<Inbox />} />
             ) : (
               patients.map((patient) => (
-                <TableRow key={patient.id} className="cursor-pointer" onClick={() => navigate(`/patients/${patient.id}`)}>
-                  <TableCell className="font-medium text-primary tabular-nums" dir="ltr">
+                <TableRow openOnClick key={patient.id}>
+                  <TableCell className="font-medium text-primary tabular-nums">
+                    <Link data-row-details to={`/patients/${patient.id}`} className="hover:underline" aria-label={`${t('dashboard.search.open_file')}: ${personNames(patient, i18n.language).primary}`}>
                     {patient.patient_number}
+                    </Link>
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-ds-2">
@@ -251,20 +260,13 @@ export default function PatientsList() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div dir="ltr" className="text-start">
+                    <div dir="ltr" className="text-end">
                       {patient.phone}
                     </div>
                     {patient.email && <div className="text-[12px] text-text-faint">{patient.email}</div>}
                   </TableCell>
                   <TableCell className="text-text-secondary">
                     {patient.last_visit_date ? new Date(patient.last_visit_date).toLocaleDateString(dateLocale(i18n.language)) : t('patients.never')}
-                  </TableCell>
-                  <TableCell align="end">
-                    <TableActions>
-                      <Link to={`/patients/${patient.id}`} onClick={(e) => e.stopPropagation()} className={buttonClassName({ variant: 'ghost', size: 'sm' })}>
-                        {t('patients.view_profile')}
-                      </Link>
-                    </TableActions>
                   </TableCell>
                 </TableRow>
               ))

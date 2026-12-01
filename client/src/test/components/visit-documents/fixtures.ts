@@ -46,6 +46,8 @@ export const documentList = (over: Partial<VisitDocumentList> = {}): VisitDocume
   documents: [],
   window_open: true,
   issuer: { is_provider: true, has_license: true },
+  can_recommend_rest: true,
+  rest_requirements: { treating_provider: true, provider_license: true, clinic_license: true },
   letterhead,
   wording_confirmed: { medical_report: true, review_notice: true },
   prefill,

@@ -1,9 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import WaitingTable from '../../../components/appointments/WaitingTable';
+import { BILLING_ACTIVITY_EVENT } from '../../../components/appointments/clinicActivity';
 import * as appointmentsApi from '../../../api/appointments';
 import * as encountersApi from '../../../api/encounters';
+import * as invoicesApi from '../../../api/invoices';
+import * as paymentsApi from '../../../api/payments';
+import { recordReportEvent } from '../../../api/report-events';
+import { printPdf } from '../../../components/billing/reportHeaders';
+import { buildInvoicePdfBlob } from '../../../components/billing/invoicePdf';
+import { buildNoChargeTicketBlob, buildPaymentTicketBlob } from '../../../components/billing/ticketPdf';
 import { renderPage } from '../../render';
 import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -12,6 +19,17 @@ import { deskUser, waitingCard } from './waitingFixtures';
 
 vi.mock('../../../api/appointments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/appointments')>()), call: vi.fn(), checkIn: vi.fn() }));
 vi.mock('../../../api/invoices');
+vi.mock('../../../api/payments');
+vi.mock('../../../api/report-events', () => ({ recordReportEvent: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../components/billing/reportHeaders', () => ({
+  printPdf: vi.fn(async (build: () => Promise<Blob>) => { await build(); }),
+}));
+vi.mock('../../../components/billing/ticketPdf', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../components/billing/ticketPdf')>()),
+  buildPaymentTicketBlob: vi.fn(),
+  buildNoChargeTicketBlob: vi.fn(),
+}));
+vi.mock('../../../components/billing/invoicePdf', () => ({ buildInvoicePdfBlob: vi.fn() }));
 vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), complete: vi.fn() }));
 
 const today = localToday();
@@ -23,6 +41,7 @@ const renderTable = (cards: appointmentsApi.TodayCard[], o: { user?: typeof desk
 describe('<WaitingTable>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
+    vi.clearAllMocks();
     vi.mocked(appointmentsApi.call).mockReset();
   });
 
@@ -33,13 +52,12 @@ describe('<WaitingTable>', () => {
     waitingCard('b', 'completed', { ticket: 2 }),
   ];
 
-  it('orders the arrivals by ticket (none last) and shows every column', () => {
+  it('orders the open arrivals by ticket and shows visit time and doctor without duplicate columns', () => {
     renderTable(four());
-    for (const header of ['Ticket', 'Actions', 'File no.', 'Patient', 'Doctor / room', 'Visit', 'Arrived', 'Waiting', 'Status', 'Payment', 'Checked in by']) {
-      expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
-    }
-    expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '2', '3', '—']);
-    const waiting = rows()[2];
+    const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
+    expect(headers).toEqual(['Ticket', 'Actions', 'File no.', 'Patient', 'Visit date and time', 'Doctor / room', 'Visit', 'File type', 'Waiting', 'Payment', 'Checked in by']);
+    expect(rows().map((r) => within(r).getAllByRole('cell')[0].firstElementChild?.textContent)).toEqual(['1', '3', '—']);
+    const waiting = rows()[1];
     // FR-025: the name and file number have their own columns and, for narrow screens, a copy under the ticket (CSS shows one).
     expect(within(waiting).getAllByText('P-c')).toHaveLength(2);
     expect(within(waiting).getAllByText('Patient c')).toHaveLength(2);
@@ -47,17 +65,47 @@ describe('<WaitingTable>', () => {
     expect(within(ticketCell).getByText('Patient c')).toHaveClass('sm:hidden');
     expect(within(waiting).getByText(/Dina Doctor/)).toBeInTheDocument();
     expect(within(waiting).getByText(/Room 1/)).toBeInTheDocument();
-    expect(within(waiting).getByText('New consultation')).toBeInTheDocument();
+    expect(within(waiting).getByText('New visit')).toBeInTheDocument();
     expect(within(waiting).getByText(/12 min/)).toBeInTheDocument();
-    expect(within(waiting).getByText('Rana Reception · R-07')).toBeInTheDocument();
+    expect(within(waiting).getByText('R-07')).toBeInTheDocument();
+    expect(within(waiting).queryByText(/Rana Reception/)).toBeNull();
   });
 
+  it('shows a single visit label to providers and keeps emergency priority visible', () => {
+    const card = waitingCard('w', 'checked_in', { visit_category: 'treatment_session' });
+    renderTable([{ ...card, appointment: { ...card.appointment, type: 'emergency' } }], { user: doctorUser });
+    const row = within(rows()[0]);
+    expect(row.getByText('Follow-up')).toBeInTheDocument();
+    expect(row.getByText('Emergency')).toBeInTheDocument();
+    expect(row.queryByText('Treatment session')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Historical coverage is based on the clinic date.'],
+    ['ar', 'تستند التغطية السابقة إلى التاريخ المحلي للعيادة.'],
+  ] as const)('explains clinic day precision on a past board in %s', async (language, notice) => {
+    await switchLanguage(language);
+    const card = { ...waitingCard('a', 'checked_in'), coverage: null };
+    renderPage(
+      <WaitingTable cards={[card]} boardDate="2026-11-28" clinicToday="2026-11-30" now={Date.now()} readOnly onChanged={vi.fn()} />,
+      { user: deskUser },
+    );
+    expect(screen.getByText((value) => value.startsWith(notice))).toBeInTheDocument();
+  });
+
+  it('shows the booked time before opening a visit and distinguishes an unopened visit', () => {
+    renderTable([waitingCard('a', 'checked_in')]);
+    const row = rows()[0];
+    expect(within(row).getAllByRole('cell')[4]).toHaveTextContent(/0?9:00/);
+    expect(within(row).queryByText('Invalid Date')).toBeNull();
+  });
   it('filters by status with counts', async () => {
     const user = userEvent.setup();
     renderTable(four());
     await user.click(screen.getByRole('radio', { name: /^Waiting/ }));
-    expect(rows()).toHaveLength(1);
-    expect(screen.getByRole('radio', { name: /^Waiting/ })).toHaveTextContent('1');
+    expect(rows()).toHaveLength(3);
+    const waiting = screen.getByRole('radio', { name: /^Waiting/, checked: true });
+    expect(within(waiting).getByText('3')).not.toHaveClass('text-text-secondary');
     await user.click(screen.getByRole('radio', { name: /^All/ }));
     expect(rows()).toHaveLength(4);
   });
@@ -65,7 +113,7 @@ describe('<WaitingTable>', () => {
   it('offers the actions the status and the user allow, each with a name; the rest under More', async () => {
     const user = userEvent.setup();
     renderTable(four());
-    const waiting = within(rows()[2]);
+    const waiting = within(rows()[1]);
     expect(waiting.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
     expect(waiting.getByRole('button', { name: 'Open patient' })).toBeInTheDocument();
     expect(within(rows()[0]).getByRole('button', { name: 'Take payment' })).toBeInTheDocument();
@@ -80,32 +128,29 @@ describe('<WaitingTable>', () => {
     expect(screen.getByRole('button', { name: 'Call patient' })).toBeInTheDocument();
   });
 
-  // 051 (MVP v1.49 §8 rule 27; spec FR-003): the doctor's table opens on the visits still open; reception keeps every status.
-  it("a doctor's table opens on Open, beside Closed visits (n) and All; a closed visit opens from there", async () => {
+  it("gives the doctor the standard filters and can open a completed visit", async () => {
     const user = userEvent.setup();
     renderTable(four(), { user: doctorUser });
-    expect(screen.getByRole('radio', { name: /^Open/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: /^Open/ })).toHaveTextContent('3');
-    expect(screen.getByRole('radio', { name: /^Closed visits/ })).toHaveTextContent('1');
-    expect(screen.queryByRole('radio', { name: /^Waiting/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /^Waiting/, checked: true })).toBeInTheDocument();
     expect(rows()).toHaveLength(3);
-    expect(screen.queryByText('Patient b', { selector: 'span' })).toBeNull();
-
     await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
     expect(rows()).toHaveLength(1);
     expect(within(rows()[0]).getByRole('button', { name: 'Open visit' })).toBeInTheDocument();
-    expect(within(rows()[0]).queryByRole('button', { name: 'Close visit' })).toBeNull();
-    await user.click(screen.getByRole('radio', { name: /^All/ }));
-    expect(rows()).toHaveLength(4);
+    expect(within(rows()[0]).queryByRole('button', { name: 'Take payment' })).toBeNull();
   });
 
-  it('reception keeps All and the per-status filters (its payment actions live on Done rows)', () => {
+  it('flags both open arrivals of the same patient in the shared table', () => {
+    const [first, second] = four();
+    renderTable([first, { ...second, patient: first.patient }], { user: doctorUser });
+    expect(screen.getAllByText('Checked in twice')).toHaveLength(2);
+  });
+
+  it('reception gets the same three filters and starts on Waiting', () => {
     renderTable(four());
-    expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: /^Done/ })).toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: /^Open/ })).toBeNull();
-    expect(screen.queryByRole('radio', { name: /^Closed visits/ })).toBeNull();
-    expect(rows()).toHaveLength(4);
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: /^Waiting/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /^Closed visits/ })).toBeInTheDocument();
+    expect(rows()).toHaveLength(3);
   });
 
   it('Call marks the patient called and reloads; a called row shows the time and the count', async () => {
@@ -118,6 +163,133 @@ describe('<WaitingTable>', () => {
     await user.click(screen.getByRole('button', { name: 'Call patient' }));
     await waitFor(() => expect(appointmentsApi.call).toHaveBeenCalledWith('w'));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it('prints from a closed row and lets the reader choose among their own paid-invoice receipts', async () => {
+    const user = userEvent.setup();
+    const reader = { ...deskUser, scopes: { ...deskUser.scopes, 'payments:read': 'own' } };
+    vi.mocked(invoicesApi.list).mockResolvedValue({ items: [{ id: 'inv-visit' } as invoicesApi.InvoiceSummary], total: 1, skip: 0, take: 100 });
+    vi.mocked(paymentsApi.list).mockImplementation(async ({ invoice_id } = {}) => ({
+      items: [{
+        id: invoice_id, invoice_status: 'paid', payment_number: `PAY-${invoice_id}`, amount: '100.00',
+      } as paymentsApi.PaymentRow],
+      total: 1, skip: 0, take: 100,
+    }));
+    const card = waitingCard('b', 'completed', {
+      checkin_invoice: { id: 'inv-desk', status: 'paid' },
+      invoice: { id: 'inv-visit', status: 'paid', patient_balance: '0', source: 'visit' },
+    });
+    renderTable([card], { user: reader, readOnly: true });
+    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
+    const row = within(rows()[0]);
+    expect(row.getByRole('button', { name: 'Invoices' })).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Print receipts' }));
+    const picker = within(await screen.findByRole('dialog', { name: 'Print receipts' }));
+    expect(picker.getByRole('button', { name: /PAY-inv-desk/ })).toBeInTheDocument();
+    expect(paymentsApi.list).toHaveBeenCalledWith(expect.objectContaining({ invoice_id: 'inv-desk', kind: 'payment', received_by: reader.id }));
+    await user.click(picker.getByRole('button', { name: /PAY-inv-visit/ }));
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'inv-visit', copy: true })));
+    expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'ticket', patient_id: 'p-b', subject_id: 'inv-visit', format: 'pdf' });
+  });
+
+  it('prints the only paid check-in receipt in one click', async () => {
+    const user = userEvent.setup();
+    vi.mocked(paymentsApi.list).mockResolvedValue({
+      items: [{ id: 'pay-desk', invoice_id: 'inv-desk', invoice_status: 'paid', payment_number: 'PAY-1', amount: '100.00' } as paymentsApi.PaymentRow],
+      total: 1, skip: 0, take: 100,
+    });
+    renderTable([waitingCard('w', 'checked_in', { checkin_invoice: { id: 'inv-desk', status: 'paid' } })]);
+    await user.click(screen.getByRole('button', { name: 'Print receipts' }));
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-desk', copy: true })));
+    expect(printPdf).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Print receipts' })).toBeNull();
+  });
+
+  it('prints an available service receipt even when the check-in invoice lookup fails', async () => {
+    const user = userEvent.setup();
+    vi.mocked(invoicesApi.list).mockResolvedValue({
+      items: [{ id: 'inv-services' } as invoicesApi.InvoiceSummary], total: 1, skip: 0, take: 100,
+    });
+    vi.mocked(invoicesApi.get).mockRejectedValue(new Error('Could not read check-in invoice'));
+    vi.mocked(paymentsApi.list).mockImplementation(async ({ invoice_id } = {}) => {
+      const items = invoice_id === 'inv-services'
+        ? [{ id: 'pay-service', invoice_id, invoice_status: 'paid' } as paymentsApi.PaymentRow]
+        : [];
+      return { items, total: items.length, skip: 0, take: 100 };
+    });
+    renderTable([waitingCard('f', 'in_progress', { checkin_invoice: { id: 'inv-desk', status: 'paid' } })]);
+
+    await user.click(screen.getByRole('button', { name: 'Print receipts' }));
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-service' })));
+    expect(buildNoChargeTicketBlob).not.toHaveBeenCalled();
+  });
+
+  it.each(['waiting list', 'invoice list'])('prints a no-charge follow-up ticket from the %s without a payment', async (entry) => {
+    const user = userEvent.setup();
+    const invoice = {
+      id: 'inv-free', appointment_id: 'f', invoice_number: 'INV-FREE', status: 'paid', total: '0.00', currency: 'SAR',
+      patient: { id: 'p-f', patient_number: 'P-f', name: 'Patient f', name_ar: null },
+      items: [{ line_kind: 'consultation', service_id: null, description: 'Follow-up consultation', unit_price: '0.00' }],
+    } as invoicesApi.Invoice;
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice);
+    vi.mocked(paymentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 1 });
+    renderTable([waitingCard('f', 'checked_in', {
+      ticket: 3, visit_category: null, checkin_invoice: { id: invoice.id, status: 'paid' },
+    })]);
+
+    if (entry === 'invoice list') {
+      await user.click(screen.getByRole('button', { name: 'Invoices' }));
+      const dialog = within(await screen.findByRole('dialog', { name: 'Invoices' }));
+      await user.click(await dialog.findByRole('button', { name: 'Print ticket' }));
+    } else {
+      await user.click(screen.getByRole('button', { name: 'Print receipts' }));
+    }
+
+    await waitFor(() => expect(buildNoChargeTicketBlob).toHaveBeenCalledWith(expect.objectContaining({
+      invoice, visit: { ticketNumber: 3, room: 'Room 1' },
+    })));
+    expect(buildPaymentTicketBlob).not.toHaveBeenCalled();
+    expect(recordReportEvent).toHaveBeenCalledWith({ kind: 'invoice', patient_id: 'p-f', subject_id: invoice.id, format: 'pdf' });
+  });
+
+  it('opens the check-in invoice and later service invoices for a follow-up visit and prints either document', async () => {
+    const user = userEvent.setup();
+    const consultation: invoicesApi.VisitConsultation = {
+      visit_category: 'follow_up', fee: '0', amount: '0', state: 'pending', invoice: null, no_charge_reason: null,
+    };
+    const list = [
+      { id: 'inv-desk', invoice_number: 'INV-DESK', status: 'paid', source: 'check_in' },
+      { id: 'inv-later', invoice_number: 'INV-LATER', status: 'issued', source: 'visit' },
+    ] as const;
+    const billing: invoicesApi.VisitBilling = {
+      encounter_status: 'completed', can_bill_insurance: false, unbilled_count: 0, bill_out_of_date: false,
+      rows: {}, consultation,
+      invoices: list.map((invoice) => ({
+        ...invoice, bill_as: 'cash', supplementary: invoice.source === 'visit',
+        patient_balance: '0', insurer_balance: '0', collected_by: null,
+      })),
+    };
+    vi.mocked(invoicesApi.visitBilling)
+      .mockResolvedValueOnce({ ...billing, invoices: billing.invoices.slice(0, 1) })
+      .mockResolvedValue(billing);
+    const details = { id: 'inv-later', invoice_number: 'INV-LATER' } as invoicesApi.Invoice;
+    vi.mocked(invoicesApi.get).mockResolvedValue(details);
+    vi.mocked(paymentsApi.list).mockResolvedValue({
+      items: [{ id: 'pay-desk', kind: 'payment' } as paymentsApi.PaymentRow], total: 1, skip: 0, take: 1,
+    });
+    renderTable([waitingCard('f', 'completed', { visit_category: 'follow_up' })]);
+    await user.click(screen.getByRole('radio', { name: /^Closed visits/ }));
+    await user.click(screen.getByRole('button', { name: 'Invoices' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Invoices' }));
+    expect(await dialog.findByRole('link', { name: 'INV-DESK' })).toBeInTheDocument();
+    expect(dialog.queryByRole('link', { name: 'INV-LATER' })).toBeNull();
+    await act(async () => { window.dispatchEvent(new Event(BILLING_ACTIVITY_EVENT)); });
+    expect(await dialog.findByRole('link', { name: 'INV-LATER' })).toBeInTheDocument();
+    expect(invoicesApi.visitBilling).toHaveBeenCalledWith('e-f');
+    await user.click(dialog.getAllByRole('button', { name: 'Print ticket' })[0]);
+    await waitFor(() => expect(buildPaymentTicketBlob).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 'pay-desk' })));
+    await user.click(dialog.getAllByRole('button', { name: 'Print invoice' })[1]);
+    await waitFor(() => expect(buildInvoicePdfBlob).toHaveBeenCalledWith(details, expect.anything(), 'en', expect.any(Function), expect.any(String)));
   });
 
   // Clinic feedback 2026-10-30 (MVP v1.52 §8 rule 27): another day's visits keep *Open visit*, *Close visit* and *Patient file* —
@@ -155,10 +327,10 @@ describe('<WaitingTable>', () => {
     expect(screen.queryByRole('button', { name: 'Call patient' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Take payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(4);
+    expect(screen.getAllByRole('button', { name: 'Open patient' })).toHaveLength(3);
   });
 
-  it('Fee taken by names the first recorder with +n and lists every payment; absent without payment rights', async () => {
+  it('Fee taken by shows the first recorder code with +n and lists every payment; absent without payment rights', async () => {
     const user = userEvent.setup();
     const fee = [
       { id: 'pay1', kind: 'payment', amount: '100.00', payment_method: 'cash', paid_at: '2026-10-24T07:00:00.000Z', received_by: { id: 'u3', name: 'Rana Reception', name_ar: null, employee_number: 'R-07' } },
@@ -169,7 +341,8 @@ describe('<WaitingTable>', () => {
     expect(screen.getByRole('columnheader', { name: 'Fee taken by' })).toBeInTheDocument();
     const row = within(rows()[0]);
     // Checked in by and Fee taken by: the same person here.
-    expect(row.getAllByText('Rana Reception · R-07')).toHaveLength(2);
+    expect(row.getAllByText('R-07')).toHaveLength(2);
+    expect(row.queryByText(/Rana Reception/)).toBeNull();
     await user.click(row.getByRole('button', { name: '+2' }));
     const details = await screen.findByRole('dialog', { name: 'Payments of the consultation fee' });
     expect(details).toHaveTextContent('100.00');
@@ -185,6 +358,7 @@ describe('<WaitingTable>', () => {
     await switchLanguage('ar');
     renderTable(four());
     expect(screen.getByRole('columnheader', { name: 'التذكرة' })).toBeInTheDocument();
+    expect(within(rows()[1]).getByText('12 د')).toBeInTheDocument();
     expect(screen.getAllByText('مريض c')[0]).toBeInTheDocument();
   });
 });

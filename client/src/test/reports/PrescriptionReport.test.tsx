@@ -49,6 +49,8 @@ describe('PrescriptionReport', () => {
   it('prints on A5 by default and on A4 by the clinic\'s setting', () => {
     expect(render().props.size).toBe('A5');
     expect(render({}, 'a4').props.size).toBe('A4');
+    expect(render().props.compactLineSpacing).toBe(true);
+    expect(render({}, 'a4').props.compactLineSpacing).toBe(false);
   });
 
   it('runs right to left in Arabic with bilingual headings, the generic name in Latin and the directions in Arabic', () => {
@@ -84,6 +86,12 @@ describe('PrescriptionReport', () => {
   it('reprints a cancelled prescription under CANCELLED (RX8)', () => {
     expect(render({ status: 'cancelled', cancel_reason: 'Wrong drug' }).props.watermark).toMatch(/CANCELLED/);
     expect(render().props.watermark).toBeUndefined();
+  });
+
+  it.each(['en', 'ar'] as const)('embeds the issued stamp in %s', (print_language) => {
+    const stamp = 'data:image/png;base64,issued-stamp';
+    const prescriber = issued().prescriber_snapshot!;
+    expect(text(render({ print_language, prescriber_snapshot: { ...prescriber, assets: { signature: null, stamp } } }))).toContain(stamp);
   });
 
   it('gives ReportDocument the page size and the mark', () => {

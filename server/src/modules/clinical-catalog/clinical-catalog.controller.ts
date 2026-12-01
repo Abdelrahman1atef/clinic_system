@@ -15,6 +15,12 @@ export const searchCatalog = async (req: Request, res: Response) => {
   return successResponse(res, await catalogService.search(orgOf(req), query, canManage));
 };
 
+export const listPatientOptions = async (req: Request, res: Response) => {
+  const query = matchedData(req, { locations: ['query'] }) as Pick<catalogService.SearchQuery, 'kind' | 'page' | 'limit'>;
+  const options = await catalogService.search(orgOf(req), { kind: 'chronic_condition', ...query, all: true }, false);
+  return successResponse(res, options);
+};
+
 export const createCatalogItem = async (req: Request, res: Response) =>
   createdResponse(res, await catalogService.createItem(req.body, orgOf(req)), 'messages.catalog_item_added');
 

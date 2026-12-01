@@ -162,6 +162,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: (c) => `/api/v1/audit-logs/user/${c.userId}`, permission: 'audit_logs:read' },
   { method: 'get', path: () => '/api/v1/patients', permission: 'patients:read' },
   { method: 'get', path: () => '/api/v1/patients/search?q=Pro', permission: 'patients:read' },
+  { method: 'get', path: () => '/api/v1/patients/tags', permission: 'patients:read' },
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:read' },
   // 021 US1 (MVP v1.16 §7 rules 8 and 11): the hub's summary and the paged timeline
   { method: 'get', path: (c) => `/api/v1/patients/${c.patientId}/summary`, permission: 'patients:read' },
@@ -186,6 +187,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
   // 017-clinical-findings contracts/endpoints.md § Test registration
   { method: 'get', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:read' },
+  { method: 'get', path: () => '/api/v1/clinical-catalog/patient-options', permission: ['patients:create', 'patients:update'], any: true },
   { method: 'post', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:write', body: () => ({ kind: 'diagnosis', name: 'Probe entry', name_ar: 'بند اختبار', code: `X${Math.random().toString(36).slice(2, 8).toUpperCase()}` }) },
   { method: 'put', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}`, permission: 'clinical_catalog:write', body: () => ({ name_ar: 'بند اختبار معدل' }) },
   { method: 'post', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}/deactivate`, permission: 'clinical_catalog:write' },

@@ -11,6 +11,7 @@ export const styles = StyleSheet.create({
   page: { fontFamily: FONT_FAMILY, fontSize: 10, padding: 28, paddingBottom: 28 + FOOTER_ROOM },
   // direction rtl for the page and every paragraph right-aligned by default (react-pdf passes text alignment down; a cell that must sit elsewhere says so)
   pageRtl: { direction: 'rtl' as const, textAlign: 'right' as const },
+  pageCompact: { lineHeight: 1.4 },
   header: { marginBottom: 12, borderBottomWidth: 1, borderBottomColor: '#cccccc', paddingBottom: 8 },
   rowReverse: { flexDirection: 'row-reverse' as const },
   row: { flexDirection: 'row' as const },
@@ -148,6 +149,7 @@ export interface ReportDocumentProps {
   clinicLetterhead?: boolean;
   /** 062 FR-020 to FR-023: the document's own lines under the patient line - the exam or visit date, the doctor (already formatted, localised). */
   metaLines?: string[];
+  compactLineSpacing?: boolean;
   children: React.ReactNode;
 }
 
@@ -163,11 +165,15 @@ const patientName = (patient: ReportPatientHeader, rtl: boolean) => {
 };
 
 /** Shared page shell for every report: patient header, interface direction, Cairo font (R27); 053: the paper size and a mark. */
-export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, children }: ReportDocumentProps) => {
+export const ReportDocument = ({ title, patient, rtl, organization: given, notation, size = 'A4', watermark, footerClinic, latinDigits, clinicLetterhead, metaLines, compactLineSpacing, children }: ReportDocumentProps) => {
   const organization = given ?? (clinicLetterhead ? contextLetterhead() : null);
+  const page = size === 'A5' ? styles.pageA5 : styles.page;
   return (
   <Document>
-    <Page size={size} style={rtl ? [size === 'A5' ? styles.pageA5 : styles.page, styles.pageRtl] : size === 'A5' ? styles.pageA5 : styles.page}>
+    <Page size={size} style={rtl || compactLineSpacing
+      ? [page, ...(rtl ? [styles.pageRtl] : []), ...(compactLineSpacing ? [styles.pageCompact] : [])]
+      : page}
+    >
       <RtlProvider value={rtl}>
       {watermark && (
         <Text fixed style={styles.watermark}>

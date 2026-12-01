@@ -34,8 +34,9 @@ const DETAIL_INCLUDE = {
 } satisfies Prisma.InvoiceInclude;
 
 const LIST_INCLUDE = {
+  organization: { select: { timezone: true } },
   patient: { select: PATIENT_SELECT },
-  encounter: { select: { id: true, encounter_number: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  encounter: { select: { id: true, encounter_number: true, encounter_date: true, provider_id: true, provider: { select: PERSON_SELECT } } },
   // A plan invoice (no visit) belongs to its plan's provider (§15 attribution) — the list names that doctor too.
   treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
   // 037: and a check-in invoice (no visit, no plan) to its appointment's provider.
@@ -44,8 +45,15 @@ const LIST_INCLUDE = {
   einvoice_documents: { select: { status: true } },
 } satisfies Prisma.InvoiceInclude;
 
+const LATEST_COLLECTION = {
+  where: { kind: 'payment', status: 'completed' },
+  orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  take: 1,
+  select: { id: true, payment_number: true, created_at: true, receiver: { select: PERSON_SELECT } },
+} satisfies Prisma.Invoice$paymentsArgs;
+
 export type InvoiceDetailRow = Prisma.InvoiceGetPayload<{ include: typeof DETAIL_INCLUDE }>;
-export type InvoiceListRow = Prisma.InvoiceGetPayload<{ include: typeof LIST_INCLUDE }>;
+export type InvoiceListRow = Prisma.InvoiceGetPayload<{ include: Omit<typeof LIST_INCLUDE, 'organization'> }>;
 export type InvoiceRow = Prisma.InvoiceGetPayload<object>;
 export type CreditNoteRow = Prisma.CreditNoteGetPayload<object>;
 export type InvoiceItemRow = Prisma.InvoiceItemGetPayload<object>;
@@ -89,7 +97,7 @@ const whereOf = (f: ListFilters): Prisma.InvoiceWhereInput => ({
 });
 
 export const findMany = (f: ListFilters, skip: number, take: number) =>
-  prisma.invoice.findMany({ where: whereOf(f), include: LIST_INCLUDE, orderBy: [{ invoice_date: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip, take });
+  prisma.invoice.findMany({ where: whereOf(f), include: { ...LIST_INCLUDE, payments: LATEST_COLLECTION }, orderBy: [{ invoice_date: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip, take });
 
 export const count = (f: ListFilters) => prisma.invoice.count({ where: whereOf(f) });
 
@@ -252,6 +260,16 @@ export const lock = async (tx: Tx, id: string, organization_id: string) => {
   const rows = await tx.$queryRaw<{ id: string; status: string; branch_id: string }[]>`SELECT "id", "status"::text AS "status", "branch_id" FROM "invoices" WHERE "id" = ${id}::uuid AND "organization_id" = ${organization_id}::uuid FOR UPDATE`;
   return rows[0] ?? null;
 };
+
+export const findPaymentActivityContext = (tx: Tx, id: string, organization_id: string) =>
+  tx.invoice.findFirstOrThrow({
+    where: { id, organization_id },
+    select: {
+      encounter: { select: { provider_id: true, appointment: { select: { id: true, date: true } } } },
+      treatment_plan: { select: { provider_id: true } },
+      appointment: { select: { id: true, date: true, provider_id: true } },
+    },
+  });
 
 export const findPlain = (tx: Tx, id: string) => tx.invoice.findUniqueOrThrow({ where: { id } });
 

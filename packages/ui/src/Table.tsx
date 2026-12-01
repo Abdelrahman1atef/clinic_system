@@ -1,17 +1,63 @@
-import type { HTMLAttributes, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
+import { Children, Fragment, cloneElement, isValidElement } from 'react';
+import type { HTMLAttributes, MouseEvent, ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 import { cn } from './cn';
 import { Avatar } from './Avatar';
 
 // Table primitives (reference: .custom-table, .table-user, .table-actions, .table-empty).
 
+interface TableProps extends HTMLAttributes<HTMLTableElement> {
+  /** Number of records preceding this page. */
+  rowOffset?: number;
+  numbered?: boolean;
+  /** Put both horizontal and vertical scrolling on the table wrapper (for sticky table headers). */
+  scrollContainerClassName?: string;
+}
+
+type TableChildProps = { children?: ReactNode; colSpan?: number };
+
+function mapTableChildren(children: ReactNode, transform: (child: ReactNode) => ReactNode): ReactNode {
+  return Children.map(children, (child) =>
+    isValidElement<TableChildProps>(child) && child.type === Fragment
+      ? cloneElement(child, {}, mapTableChildren(child.props.children, transform))
+      : transform(child),
+  );
+}
+
 // The wrapper lets wide tables scroll inside their card instead of widening the page.
-export const Table = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableElement>) => (
-  <div className="w-full overflow-x-auto">
-    <table className={cn('w-full border-collapse text-start', className)} {...props}>
-      {children}
-    </table>
-  </div>
-);
+export const Table = ({ className = '', children, rowOffset = 0, numbered = true, scrollContainerClassName = '', ...props }: TableProps) => {
+  let rowNumber = rowOffset;
+  let hasNumberHeader = false;
+  const content = numbered ? mapTableChildren(children, (section) => {
+    if (!isValidElement<TableChildProps>(section)) return section;
+    const isHeader = section.type === TableHead || section.type === 'thead';
+    if (!isHeader && section.type !== TableBody && section.type !== 'tbody') return section;
+
+    return cloneElement(section, {}, mapTableChildren(section.props.children, (row) => {
+      if (!isValidElement<TableChildProps>(row)) return row;
+      if (row.type === TableEmpty) return cloneElement(row, { colSpan: (row.props.colSpan ?? 1) + 1 });
+      if (row.type !== TableRow && row.type !== 'tr') return row;
+
+      const cells = Children.toArray(row.props.children);
+      if (cells.length === 1 && isValidElement<TableChildProps>(cells[0]) && cells[0].props.colSpan) {
+        return cloneElement(row, {}, cloneElement(cells[0], { colSpan: cells[0].props.colSpan + 1 }));
+      }
+      if (isHeader) {
+        const numberHeader = <RowNumberHeader>{hasNumberHeader ? null : '#'}</RowNumberHeader>;
+        hasNumberHeader = true;
+        return cloneElement(row, {}, numberHeader, row.props.children);
+      }
+      return cloneElement(row, {}, <RowNumberCell rowNumber={++rowNumber} />, row.props.children);
+    }));
+  }) : children;
+
+  return (
+    <div className={cn('w-full overflow-x-auto', scrollContainerClassName)}>
+      <table className={cn('w-full border-collapse text-start', className)} {...props}>
+        {content}
+      </table>
+    </div>
+  );
+};
 
 export const TableHead = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (
   <thead className={cn('bg-transparent', className)} {...props}>
@@ -25,15 +71,56 @@ export const TableBody = ({ className = '', children, ...props }: HTMLAttributes
   </tbody>
 );
 
-export const TableRow = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableRowElement>) => (
-  <tr className={cn('transition-colors duration-fast hover:bg-surface-subtle', className)} {...props}>
+const ROW_CONTROL = [
+  'a', 'button', 'input', 'select', 'textarea', 'label', 'summary', 'audio[controls]', 'video[controls]',
+  '[contenteditable]', '[tabindex]', '[role="button"]', '[role="link"]', '[role="checkbox"]', '[data-row-control]',
+].join(',');
+
+interface RecordRowProps {
+  /** Delegate ordinary row clicks to the row's native link or button with data-row-details. */
+  openOnClick?: boolean;
+}
+
+const DETAIL_CONTROL = 'a[href][data-row-details]:not([aria-disabled="true"]),button[data-row-details]:not(:disabled,[aria-disabled="true"])';
+const DETAIL_CURSOR = 'has-[[data-row-details]:not(:disabled,[aria-disabled=true])]:cursor-pointer';
+
+const openDetails = (event: MouseEvent<HTMLElement>) => {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const { currentTarget: row, target } = event;
+  if (!(target instanceof Element) || target.closest('tr,li') !== row || target.closest(ROW_CONTROL)) return;
+  if (row.ownerDocument.getSelection()?.isCollapsed === false) return;
+  const action = row.querySelector<HTMLElement>(DETAIL_CONTROL);
+  if (action?.closest('tr,li') === row) action.click();
+};
+
+export const TableRow = ({
+  className = '', children, onClick, openOnClick = false, ...props
+}: HTMLAttributes<HTMLTableRowElement> & RecordRowProps) => (
+  <tr
+    className={cn('transition-colors duration-fast hover:bg-surface-subtle', openOnClick && DETAIL_CURSOR, className)}
+    onClick={openOnClick ? (event) => { onClick?.(event); openDetails(event); } : onClick}
+    {...props}
+  >
     {children}
   </tr>
+);
+
+export const RecordListItem = ({ className, ...props }: Omit<HTMLAttributes<HTMLLIElement>, 'onClick'>) => (
+  <li {...props} className={cn('record-list-item', DETAIL_CURSOR, className)} onClick={openDetails} />
 );
 
 export interface TableHeaderCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {
   align?: 'start' | 'end';
 }
+
+/** Leading table column for the row's position in its current result set. */
+export const RowNumberHeader = ({ children, className = '' }: { children?: ReactNode; className?: string }) => (
+  <TableHeaderCell className={cn('w-12 text-start tabular-nums', className)}>{children}</TableHeaderCell>
+);
+
+export const RowNumberCell = ({ rowNumber, className = '' }: { rowNumber: number; className?: string }) => (
+  <TableCell className={cn('w-12 text-start tabular-nums text-text-secondary', className)}>{rowNumber}</TableCell>
+);
 
 export const TableHeaderCell = ({ align = 'start', className = '', children, ...props }: TableHeaderCellProps) => (
   <th

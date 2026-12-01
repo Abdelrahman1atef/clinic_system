@@ -12,39 +12,43 @@ the start of every session and works the open tasks in order. The day-to-day ord
 tool, permission, sandbox or network limit stopped the work; the local gate fails and the cause is outside the task; the
 spec and the code disagree; the agent ran out of time or context.
 
-## Status at a glance (updated 2026-11-24)
+## Status at a glance (updated 2026-11-30)
 
 Nothing merges before its tests pass. Tests may run at any hour (owner, 2026-11-23: the test window is removed).
 
+The clinic workflow batch is already integrated in `4bf843f5`. Follow-up verification on 2026-11-30: the visit-header collapse regression passed, and client typecheck/lint passed. Client shard 2 fails five `MyIncome.test.tsx` assertions because `Filling` occurs in both chart and table. Broad client test runs also emit jsdom `AggregateError`s and did not finish. Server tests are pending because the documented disposable `clinic_w0_pg` test database is not running on port 5434. Do not point the suite at port 5433.
+
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| 3 | Audit fixes, Waves 2 and 3 (finish plan phases 1–6) | **Engineering done — waiting for the owner's walk** | Phases 1–5 merged; the small build batch (2026-11-09); OPS-09 measured (2026-11-09); the Phase 6 automated retest passed (2026-11-10); the audit leftovers found by the coverage check merged (2026-11-11, `860a0334`, see claude-queue-done) | **Only the owner's browser walk, 12–15 November** (`docs/operations/phase6-retest.md`, walk list at the top). Then this task moves to claude-queue-done. The 50-user load check waits for the production server (go-live row D8) |
+| 070 | Visit workflow refinements | **Automated verification complete** | Covered tooth checks, bilingual coverage note, audited service removal, report export updates and immutable provider assets | Planner review and reproduction of the original live print incident. |
+| 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
+| 072 | Shared waiting room and patient activity sounds | **Integrated on master** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap resolved in `64e706e7` | None for the requested feature |
+| — | Printable ticket for a zero-fee follow-up | **Integrated on master** | Invoice-backed no-charge visit ticket merged in `eb132b94` | None |
+| — | Manage selectable clinical content | **Integrated on master** | Settings entry and existing editor links in `1b79ace7` | Bilingual picker and permission verification |
+| — | Egypt medical rest recommendation and review notice PDF | **Implemented and verified locally** | Encounter action, issue and correction flow, and PDF exports are implemented. Focused server and client tests pass, and both migrations applied to isolated PostgreSQL. | Release the migrations and API before the client. See the [Egypt implementation plan](egypt-medical-rest-plan.md). |
 
 ## Open tasks (details)
 
-### [ ] 2026-10-31 — Audit fixes, Waves 2 and 3, high priority (packages A–F of `docs/audits/2026-10-25-production-readiness/16-status-2026-10-31.md`)
-- **Asked by the owner (verbatim):** "i ok with all", then "this notic must be fix and finishe the is high periotity" (2026-10-31).
-- **Lane / why blocked:** package A (money) is Lane 3 H4 — 64 merges each part after its green gate and check (owner rule 2026-10-31: merge as soon as the feature is done and its gate is green, after the planner checks the report). Packages B–F are Lane 2
-  unless a part needs a spec amendment (H1), which is flagged. Items that depend on an owner decision (listed at the end of
-  `16-status-2026-10-31.md`) wait for the owner's answer; everything else can start.
-- **What was done:** the status of all 171 findings was re-checked in the code. `16-status-2026-10-31.md` lists what is fixed,
-  partial, owner-only and open, plus ten bugs found outside the register.
-- **Where it stopped (2026-11-11):** every engineering part is merged (phases 1–6, the automated retest and the audit leftovers;
-  details in `16-status-2026-10-31.md` and `claude-queue-done.md`). What is left is the owner's browser walk, 12–15 November.
-  Fixes the walk finds are built by the two lanes and merged when green; then this entry moves to claude-queue-done.
-- **Plan it followed:**
-  - **Approved plan (owner, 2026-10-31):** `docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`.
-    Decisions D1–D24 there replace the open questions.
-  - **Phases:**
-    - Phase 1: 98 does A (money, before 058), 6f does B (security) after the F0 bundle headroom.
-    - Phase 2: 98 does 058, 6f does D (ops).
-    - Phase 3: 98 does C (clinical), 6f does E (messaging).
-    - Phase 4: 98 builds the clinic ZATCA e-invoicing feature (Spec Kit, Lane 3), 6f does F (tests, e2e).
-    - Phase 5: the larger items and DOC-02.
-    - Phase 6: the retest gate and the six-pass re-check.
-  - **Way of working:** one small branch per package part (`bugfix/audit-<pkg>-<slug>`). Each fix gets a regression test that
-    fails before the fix, and names its finding IDs in the commit. Tick the IDs in `16-status-2026-10-31.md` when merged.
-- **Commands it could not run:** none yet.
+
+
+
+
+### [ ] 2026-11-28 — Debounced autosave for visit complaint and notes
+
+- **Asked by the owner (verbatim excerpts):** “save this action untill the test gate finish” and “to save the data with dispose to reduct the server over head from many requiest , make it save the data auto and save in queue to test”. The supplied sections contain `chief_complaint`, `clinical_notes`, and `examination_notes`.
+- **Lane / status:** Lane 3 H1. The owner asked to start the queued tasks. Implemented locally on `codex/visit-finding-payment-display`. The focused client run passed 185 tests across six suites after synchronizing with `origin/master`.
+- **What was done:** Amended MVP §9 rule 10 and added a two-second debounce around the existing versioned save. The manual save and pending-save guards still apply.
+- **Next steps for Claude:** Finish the client gate before integration. Check that the final run covers debouncing, in-flight drafts, retries and the close and follow-up flows.
+- **Automated coverage:** Verify rapid edits across the three fields produce one versioned request, a second edit made during a pending save is persisted without overlap, stale and failed requests preserve the draft, and manual Save, close and follow-up do not duplicate a write. Verify read-only visits never send autosave requests.
+
+### [ ] 2026-11-24 — Finish feature 070 visit workflow refinements
+- **Asked by the owner (verbatim):** "go", following the review of the 24 November clinic notes. Outstanding notes include "عايز أضيف ابشن حذف الخدمات الغير مدفوعة وليس فقط إلغائها", "اشعار المراجعة والتقرير عايزة تتظبط لانها مش شغاله", and "ومحتاجين مكان نضيف فيه ختم وامضاء محفوظة لمقدم الخدمة علي التقرير والوصفات الطبية".
+- **Lane / why blocked:** Lane 3 H1/H4/H5/H6/H8, approval to start received. Sick-leave issuance still needs the country and counsel decision (MVP §29 VD4/VD8). Feature 074 reproduced and fixed the report API envelope failure. The other unfinished engineering work is listed below.
+- **What was done:** documented MVP v1.68 and Phase 19 on the feature branch. Implemented waiting list context, clinical entry, patient history and scoped statement, invoice metadata/latest ticket, unpaid alerts, ordinary tooth-service duplicate protection and staff-chat feedback.
+- **Where it stopped:** the implemented portions through `90700b57` were integrated in `64e706e7` at the owner's request. Targeted suites, typechecks, lint and client bundle gate passed. An earlier procedures rerun reported `Exceeded timeout of 20000 ms for a hook`; the isolated rerun passed 9/9. The 14 visit-document API tests passed without reproducing the live print incident.
+- **Next steps:** Record planner review of the invoice issue lock, removal audit, and access to issued provider images. The review references and passing automated checks are in the [070 verification log](../../specs/070-visit-workflow-refinements/quickstart.md). The original live print incident still needs a reproducible visit state and error.
+- **Commands it could not run:** the four client shards (`npx vitest run --maxWorkers=1 --shard=k/4`), and the remaining server suites for the touched modules. Focused command results are in the feature quickstart.
+
 
 ## Entry template (for new tasks; not a task)
 

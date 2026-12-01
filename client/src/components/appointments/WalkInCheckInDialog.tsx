@@ -27,7 +27,7 @@ export interface WalkInCheckInDialogProps {
   /** The walk-in was booked at the clinic's current time and checked in. */
   onDone: (appointment: appointmentsApi.Appointment) => void;
   /** 037: the consultation is to be collected now — the caller opens the payment dialog on this check-in invoice. */
-  onPay?: (invoice: invoicesApi.Invoice) => void;
+  onPay?: (invoice: invoicesApi.Invoice, appointment: appointmentsApi.Appointment) => void;
 }
 
 /**
@@ -51,7 +51,13 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   const [complaint, setComplaint] = useState('');
   // The fee answered for one patient and doctor (`key`); another pair shows none until its own answer arrives. 039: with whether the
   // clinic collects it before the waiting room.
-  const [feeOf, setFeeOf] = useState<{ key: string; fee: string | null; required: boolean; basis?: appointmentsApi.FollowUpBasis | null }>({ key: '', fee: null, required: false });
+  const [feeOf, setFeeOf] = useState<{
+    key: string;
+    fee: string | null;
+    required: boolean;
+    category?: appointmentsApi.VisitCategory;
+    basis?: appointmentsApi.FollowUpBasis | null;
+  }>({ key: '', fee: null, required: false });
   const [collect, setCollect] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,9 +68,10 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
   const feeKey = open && patient && providerId ? `${patient}:${providerId}` : '';
   const fee = feeKey && feeOf.key === feeKey ? feeOf.fee : null;
   const mayCollect = !!onPay && can('invoices', 'create') && can('payments', 'create');
-  const offerCollect = mayCollect && fee !== null && Number(fee) > 0;
+  const freeFollowUp = fee !== null && Number(fee) === 0 && feeOf.category === 'follow_up';
+  const offerCollect = mayCollect && fee !== null && (Number(fee) > 0 || freeFollowUp);
   // 039 (MVP v1.35 §8 rule 22): payment before the waiting room — the fee is then not optional (the check-in waits at the desk).
-  const collectRequired = offerCollect && feeOf.key === feeKey && feeOf.required;
+  const collectRequired = offerCollect && !freeFollowUp && feeOf.required;
   // 049 (MVP v1.47 §8 rule 23, §5 SR5): the doctor's fee is not set while the clinic collects first — the check-in would be refused
   // (before any appointment is made), so the dialog says so, with *Set the fee* for who may, and keeps *Check in* off.
   const feeMissing = !!feeKey && feeOf.key === feeKey && feeOf.fee === null && feeOf.required;
@@ -102,7 +109,12 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
     appointmentsApi
       .visitCategory({ patient_id: patient, provider_id: providerId, date: localToday() })
       .then((info) => {
-        if (!cancelled) setFeeOf({ key: feeKey, fee: info.consultation_fee ?? null, required: info.checkin_payment_required === true, basis: info.follow_up_basis ?? null });
+        if (!cancelled) {
+          setFeeOf({
+            key: feeKey, fee: info.consultation_fee ?? null, required: info.checkin_payment_required === true,
+            category: info.category, basis: info.follow_up_basis ?? null,
+          });
+        }
       })
       .catch(() => {
         if (!cancelled) setFeeOf({ key: feeKey, fee: null, required: false });
@@ -155,7 +167,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
       const atDesk = checkedIn.status === 'awaiting_payment';
       const invoice = mayCollect && (atDesk || (offerCollect && collect)) ? (await appointmentsApi.checkInInvoice(checkedIn.id)).invoice : null;
       onDone(checkedIn);
-      if (invoice) onPay?.(invoice);
+      if (invoice) onPay?.(invoice, checkedIn);
     } catch (err) {
       // 049 (MVP v1.47 §5 SR4): a setup refusal has its own toast (with *Fix it*); the dialog shows the notice below again.
       if (isSetupRefusal(err)) setFeeOf({ key: feeKey, fee: null, required: true });
@@ -225,8 +237,6 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
             )}
           </Alert>
         )}
-        {/* Owner's request 2026-11-23: a free visit (a follow-up in its window, a treatment session) shows its fee as zero like any
-            other, and the collect box stays in place, off - there is nothing to take (MVP §12: the zero invoice has no payment). */}
         {fee !== null && (
           <p className="text-md text-text" data-testid="walk-in-fee">
             {t('patient_profile.walk_in_checkin.fee', { amount: formatMoney(fee, user?.organization?.currency ?? 'SAR', i18n.language) })}
@@ -242,7 +252,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
           <div>
             <Checkbox
               name="walk_in_collect"
-              label={t('patient_profile.walk_in_checkin.collect')}
+              label={t(freeFollowUp ? 'patient_profile.walk_in_checkin.prepare_invoice' : 'patient_profile.walk_in_checkin.collect')}
               checked={collect || collectRequired}
               disabled={collectRequired}
               onChange={(e) => setCollect(e.target.checked)}

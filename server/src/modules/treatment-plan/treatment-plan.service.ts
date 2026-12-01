@@ -15,7 +15,7 @@ import { invalidatePatient } from '../patient/patient.service';
 import { runGuardProcedureChange } from '../../shared/clinical-hooks';
 import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
-  BeforeProcedureSaveContext, EncounterCancelledContext, ProcedureDerivations, ProcedureSavedContext,
+  BeforeProcedureSaveContext, EncounterCancelledContext, GuardProcedureChangeContext, ProcedureDerivations, ProcedureSavedContext,
 } from '../../shared/clinical-hooks';
 import {
   assertDiscountBound, assertItemTransition, assertPlanTransition, editPolicy, isClosedPlan, refusalFor,
@@ -1182,6 +1182,20 @@ const completeItemFromProcedure = async (item: LinkItem, ctx: ProcedureSavedCont
   });
 
   await invalidatePatient(plan.patient_id, plan.branch_id);
+};
+
+/** Reopen the completed plan item before the procedure removal transaction commits. */
+export const reconcileRemovedProcedure = async ({ tx, actor, procedure }: GuardProcedureChangeContext) => {
+  const linked = await repo.findItemByProcedureId(procedure.id, actor.organization_id, tx);
+  if (!linked) return;
+  const planId = linked.treatment_phase.treatment_plan.id;
+  const plan = await repo.lockPlanCorrectionState(tx, planId);
+  const item = await repo.findItemByProcedureId(procedure.id, actor.organization_id, tx);
+  if (!item) return;
+  const status = isClosedPlan(plan) ? 'cancelled' : item.scheduled_date ? 'scheduled' : 'planned';
+  assertItemTransition(item.status, status, { correction: true });
+  await repo.updateItemFields(tx, item.id, { status, procedure_id: null, completed_date: null });
+  await repo.recompute(tx, planId, { clampDiscount: true });
 };
 
 /** `onProcedureSaved` handler (research R3/R4) — idempotent reconcile after every procedure write. */

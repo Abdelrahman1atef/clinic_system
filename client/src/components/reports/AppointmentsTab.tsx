@@ -134,7 +134,7 @@ function NoShowsSection({ filters, register }: { filters: ReportTabFilters; regi
           !report.error && <Skeleton variant="block" />
         ) : (
           <>
-            <Table>
+            <Table rowOffset={(page - 1) * NO_SHOWS_PAGE_SIZE}>
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('reports.appointments.date')}</TableHeaderCell>
@@ -450,10 +450,10 @@ export function AppointmentsTab({ filters, scope, onGenerated, onError, onFilter
                 <TableCell>{t('reports.appointments.settled')}</TableCell>
                 <TableCell align="end">{count(data.settled)}</TableCell>
               </TableRow>
-              <TableRow className={RECONCILING}>
+              <TableRow openOnClick className={RECONCILING}>
                 <TableCell>
                   {notClosedLink ? (
-                    <Link className="text-primary underline-offset-2 hover:underline" to={notClosedLink}>
+                    <Link data-row-details className="text-primary underline-offset-2 hover:underline" to={notClosedLink}>
                       {t('reports.appointments.not_closed')}
                     </Link>
                   ) : (

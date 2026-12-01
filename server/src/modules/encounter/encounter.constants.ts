@@ -3,9 +3,10 @@ import { $Enums } from '@prisma/client';
 export const ENCOUNTER_STATUSES = Object.values($Enums.EncounterStatus) as readonly $Enums.EncounterStatus[];
 export const DIAGNOSIS_TYPES = Object.values($Enums.DiagnosisType) as readonly $Enums.DiagnosisType[];
 export const DIAGNOSIS_SEVERITIES = Object.values($Enums.DiagnosisSeverity) as readonly $Enums.DiagnosisSeverity[];
-export const FINDING_KINDS = Object.values($Enums.ClinicalFindingKind) as readonly $Enums.ClinicalFindingKind[];
+export const FINDING_KINDS = ['diagnosis', 'symptom', 'sign', 'chronic_condition'] as const;
 export const CERTAINTIES = Object.values($Enums.DiagnosisCertainty) as readonly $Enums.DiagnosisCertainty[];
 export const PROCEDURE_STATUSES = Object.values($Enums.ProcedureStatus) as readonly $Enums.ProcedureStatus[];
+export const PROCEDURE_EXECUTION_PROGRESS = Object.values($Enums.ProcedureExecutionProgress);
 
 export type EncounterStatus = $Enums.EncounterStatus;
 export type DiagnosisType = $Enums.DiagnosisType;
