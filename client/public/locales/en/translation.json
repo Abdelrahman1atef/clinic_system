@@ -2389,13 +2389,24 @@
       "invalid_dates": "Choose dates on or after the visit date, with the end date on or after the start date.",
       "period": "Recommended rest period",
       "patient_name": "Patient name",
-      "download_pdf": "Download PDF"
+      "download_pdf": "Download PDF",
+      "template_library": "Medical rest recommendation templates",
+      "template_library_help": "Review the purpose, required information and country-specific use notes. The selected template is used for new recommendations in this clinic.",
+      "country_eg": "Egypt",
+      "country_sa": "Saudi Arabia",
+      "document_type_medical_rest": "Medical rest recommendation",
+      "required_fields": "Required information",
+      "use_notes": "Use notes",
+      "select_template": "Use this template",
+      "selected_template": "Selected for this clinic",
+      "selected_for_issue": "Template used for new recommendations",
+      "no_country_template": "No reviewed medical rest recommendation template is available for the clinic country ({{country}})."
     },
     "menu": {
       "label": "Documents",
       "encounter_label": "Visit documents {{number}}",
       "review_notice": "Review notice",
-      "medical_rest_recommendation": "Sick leave",
+      "medical_rest_recommendation": "Medical rest recommendation",
       "medical_report": "Medical report",
       "detailed_report": "Detailed report",
       "for_visit": "Documents of visit {{number}}"

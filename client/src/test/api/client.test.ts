@@ -31,6 +31,8 @@ describe('api client', () => {
     await expect(visitDocumentsApi.reviewNotice('visit')).resolves.toEqual({ route: '/encounters/visit/visit-documents/review-notice' });
     await expect(visitDocumentsApi.detailedReport('visit')).resolves.toEqual({ route: '/encounters/visit/detailed-report' });
     await expect(visitDocumentsApi.get('report')).resolves.toEqual({ route: '/visit-documents/report' });
+    await expect(visitDocumentsApi.medicalRestCatalog()).resolves.toEqual({ route: '/visit-document-templates/medical-rest-recommendation/catalog' });
+    await expect(visitDocumentsApi.selectMedicalRestTemplate('EG_TEMPLATE')).resolves.toEqual({ route: '/visit-document-templates/medical-rest-recommendation/selection' });
   });
 
   it('sends Accept-Language and Authorization headers', async () => {

@@ -45,3 +45,7 @@ export const validateTemplate = [
 ];
 
 export const validateKind = [param('kind').isIn([...TEMPLATE_KINDS]).withMessage(msg('validation.invalid_value', 'kind'))];
+
+export const validateRestTemplateSelection = [
+  body('template_id').isString().withMessage(msg('validation.required', 'template_id')).bail().isLength({ min: 1, max: 80 }).withMessage(msg('validation.invalid_value', 'template_id')),
+];

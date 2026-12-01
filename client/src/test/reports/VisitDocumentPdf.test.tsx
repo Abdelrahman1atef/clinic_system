@@ -23,6 +23,32 @@ describe('visit document PDF generation', () => {
     }));
   });
 
+  it.each(['en', 'ar'] as const)('generates the selected bilingual rest template in %s', async (language) => {
+    await switchLanguage(language);
+    const base = medicalDocument();
+    const blob = await medicalReportPdf({
+      ...base,
+      kind: 'medical_rest_recommendation',
+      number: 'RR-2026-00001',
+      rest_start: '2026-11-19',
+      rest_end: '2026-11-20',
+      rest_letterhead: { clinic: base.letterhead.clinic, branch: base.letterhead.branch, patient_name: base.patient.name, patient_name_ar: base.patient.name_ar ?? base.patient.name },
+      rest_template: {
+        id: 'SA_MEDICAL_REST_PATIENT_COPY_V1', country: 'SA', document_type: 'medical_rest_recommendation', layout: 'compact',
+        title_en: 'Saudi Arabia · Patient copy', title_ar: 'السعودية · نسخة المريض',
+        purpose_en: 'Patient handover.', purpose_ar: 'نسخة المريض.', required_fields_en: [], required_fields_ar: [],
+        use_notes_en: 'Not statutory.', use_notes_ar: 'ليست قانونية.', wording_en: 'This patient copy records the recommendation.', wording_ar: 'تسجل نسخة المريض التوصية.',
+        disclaimer_en: 'This document does not grant statutory sick leave.', disclaimer_ar: 'هذه الوثيقة لا تمنح إجازة مرضية قانونية.',
+        sections: { patient: true, recommendation_period: true, treating_clinician: true },
+      },
+      body_ar: null,
+      body_en: null,
+      fixed_line: { en: 'This document does not grant statutory sick leave.', ar: 'هذه الوثيقة لا تمنح إجازة مرضية قانونية.' },
+    }, false);
+    expect(blob.type).toBe('application/pdf');
+    expect(blob.size).toBeGreaterThan(1000);
+  });
+
   it.each(['en', 'ar'] as const)('turns document API responses into three PDF files in %s', async (language) => {
     await switchLanguage(language);
     const payloads = new Map<string, unknown>([

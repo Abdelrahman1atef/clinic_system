@@ -379,3 +379,8 @@ Work resumed on the remaining service rules, document workflows and automated ve
 - [X] **24.2** Numbered service table, collection columns, and doctor-recorded execution progress.
 - [X] **24.3** Show permanent and deciduous positions automatically in both visit chart styles (076, MVP v1.77).
 - [X] **24.4** Add the Egyptian medical rest recommendation and the review notice PDF download (MVP §29).
+
+## Phase 25 — Country-specific medical rest templates (077, MVP v1.78)
+
+- [x] **25.1** Add Egypt and Saudi Arabia template catalog entries, Owner selection with audit, country-specific guidance, and immutable issued wording snapshots.
+- [x] **25.2** Render the selected bilingual layout side by side on one A4 page and cover owner access, selection, snapshot stability and PDF sections with automated checks.

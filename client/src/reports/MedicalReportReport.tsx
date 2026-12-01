@@ -33,7 +33,36 @@ const local = StyleSheet.create({
   fixedEn: { fontSize: 10, fontWeight: 700, textAlign: 'left' as const },
   fixedAr: { fontSize: 10, fontWeight: 700, textAlign: 'right' as const, direction: 'rtl' as const, marginTop: 3 },
   visitCancelled: { marginTop: 8, fontSize: 11, fontWeight: 700, color: '#b00020' },
+  bilingualSection: { marginTop: 6 },
+  bilingualTitle: { fontSize: 10, fontWeight: 700, marginBottom: 3 },
+  bilingualRow: { flexDirection: 'row' as const, borderWidth: 0.75, borderColor: '#999999' },
+  bilingualCell: { width: '50%', padding: 5 },
+  bilingualCellAr: { width: '50%', padding: 5, direction: 'rtl' as const, borderLeftWidth: 0.5, borderLeftColor: '#bbbbbb' },
+  bilingualLabel: { fontSize: 8, color: '#555555' },
+  bilingualValue: { fontSize: 10, marginTop: 2 },
 });
+
+const BilingualSection = ({ titleEn, titleAr, rows, compact = false }: { titleEn: string; titleAr: string; rows: { labelEn: string; labelAr: string; valueEn: string; valueAr: string }[]; compact?: boolean }) => (
+  <View style={local.bilingualSection}>
+    <Text style={local.bilingualTitle}>{titleEn} / {titleAr}</Text>
+    {rows.map((row, index) => (
+      <View key={index} style={local.bilingualRow} wrap={false}>
+        <View style={local.bilingualCell}>
+          {compact ? <Text style={local.bilingualValue}>{row.labelEn}: {row.valueEn}</Text> : <>
+            <Text style={local.bilingualLabel}>{row.labelEn}</Text>
+            <Text style={local.bilingualValue}>{row.valueEn}</Text>
+          </>}
+        </View>
+        <View style={local.bilingualCellAr}>
+          {compact ? <Text style={[local.bilingualValue, { textAlign: 'right', direction: 'rtl' }]}>{row.labelAr}: {row.valueAr}</Text> : <>
+            <Text style={[local.bilingualLabel, { textAlign: 'right' }]}>{row.labelAr}</Text>
+            <Text style={[local.bilingualValue, { textAlign: 'right', direction: 'rtl' }]}>{row.valueAr}</Text>
+          </>}
+        </View>
+      </View>
+    ))}
+  </View>
+);
 
 export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, language }: MedicalReportProps) => {
   const tr = { tEn, tAr };
@@ -75,12 +104,22 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
       }}
     >
       <LetterheadBlock letterhead={letterhead} logo={logo} tr={tr} />
-      <TitleBlock title={pairOf(tr, ' - ')(rest ? 'visitDocuments.rest.title' : 'visitDocumentReports.title_medical')} number={doc.number} subline={subline} />
+      <TitleBlock
+        title={rest && doc.rest_template
+          ? `${doc.rest_template.title_en} - ${doc.rest_template.title_ar}`
+          : pairOf(tr, ' - ')(rest ? 'visitDocuments.rest.title' : 'visitDocumentReports.title_medical')}
+        number={doc.number}
+        subline={subline}
+      />
       {cancellation.length > 0 && <InfoBox title={pair('visitDocumentReports.cancelled_mark')} rows={cancellation} />}
       {visitCancelled && <Text style={local.visitCancelled}>{pair('visitDocumentReports.visit_cancelled')}</Text>}
-      <InfoBox
+      {rest ? (
+        <BilingualSection compact={doc.rest_template?.layout === 'compact'} titleEn="Patient details" titleAr="بيانات المريض" rows={[
+          { labelEn: 'Patient name', labelAr: 'اسم المريض', valueEn: snapshot?.patient_name ?? doc.patient.name, valueAr: snapshot?.patient_name_ar ?? doc.patient.name_ar ?? doc.patient.name },
+        ]} />
+      ) : <InfoBox
         title={pair('visitDocumentReports.patient')}
-        rows={rest ? [{ label: pair('visitDocuments.rest.patient_name'), value: bothNames(snapshot?.patient_name ?? doc.patient.name, snapshot?.patient_name_ar ?? doc.patient.name_ar) }] : patientRows(
+        rows={patientRows(
           {
             names: { en: doc.patient.name, ar: doc.patient.name_ar },
             file_number: doc.patient.patient_number,
@@ -91,12 +130,18 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
           },
           tr
         )}
-      />
+      />}
       {rest && doc.rest_start && doc.rest_end && (
-        <InfoBox title={pair('visitDocuments.rest.period')} rows={[
-          { label: pair('visitDocuments.rest.start'), value: dateText(doc.rest_start, language) },
-          { label: pair('visitDocuments.rest.end'), value: dateText(doc.rest_end, language) },
+        <BilingualSection compact={doc.rest_template?.layout === 'compact'} titleEn="Recommended rest period" titleAr="فترة الراحة الموصى بها" rows={[
+          { labelEn: 'Start date', labelAr: 'تاريخ البداية', valueEn: dateText(doc.rest_start, 'en'), valueAr: dateText(doc.rest_start, 'ar') },
+          { labelEn: 'End date (inclusive)', labelAr: 'تاريخ النهاية (شامل)', valueEn: dateText(doc.rest_end, 'en'), valueAr: dateText(doc.rest_end, 'ar') },
         ]} />
+      )}
+      {rest && doc.rest_template && (
+        <View style={local.wording}>
+          <Paragraphs text={doc.rest_template.wording_en} />
+          <Paragraphs text={doc.rest_template.wording_ar} rtl />
+        </View>
       )}
       {doc.body_ar && doc.body_ar.trim() !== '' && (
         <View style={local.wording}>
@@ -114,7 +159,11 @@ export const MedicalReport = ({ document: doc, visitCancelled, logo, tEn, tAr, l
       </View>
       {/* the signer, the signature and the stamp stay together: they move to the next page as one block, never alone */}
       <View wrap={false}>
-        <InfoBox title={pair('visitDocumentReports.signer')} rows={signer} />
+        {rest ? <BilingualSection compact={doc.rest_template?.layout === 'compact'} titleEn="Treating clinician" titleAr="الطبيب المعالج" rows={[
+          { labelEn: 'Clinician name', labelAr: 'اسم الطبيب', valueEn: issuer.name, valueAr: issuer.name_ar ?? issuer.name },
+          ...(issuer.specialty ? [{ labelEn: 'Specialty', labelAr: 'التخصص', valueEn: issuer.specialty, valueAr: issuer.specialty }] : []),
+          { labelEn: 'Licence number', labelAr: 'رقم الترخيص', valueEn: issuer.license_number, valueAr: issuer.license_number },
+        ]} /> : <InfoBox title={pair('visitDocumentReports.signer')} rows={signer} />}
         <SignatureBoxes tr={tr} assets={doc.provider_assets} />
       </View>
     </VisitDocumentPage>

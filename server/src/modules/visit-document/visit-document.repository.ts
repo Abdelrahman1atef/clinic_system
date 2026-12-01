@@ -43,6 +43,12 @@ export const findTimezone = async (organization_id: string): Promise<string> =>
 export const findCountry = async (organization_id: string) =>
   (await prisma.organization.findUnique({ where: { id: organization_id }, select: { country: true } }))?.country;
 
+export const findRestTemplateSelection = (organization_id: string) =>
+  prisma.organization.findUnique({ where: { id: organization_id }, select: { country: true, visit_document_rest_template_id: true } });
+
+export const updateRestTemplateSelection = (organization_id: string, template_id: string) =>
+  prisma.organization.update({ where: { id: organization_id }, data: { visit_document_rest_template_id: template_id }, select: { country: true, visit_document_rest_template_id: true } });
+
 /** The issuer: a provider with a licence signs (VD3). Read here because a doctor holds no Users Read. */
 export const findUser = (id: string, organization_id: string) =>
   prisma.user.findFirst({ where: { id, organization_id }, select: { ...PERSON_SELECT, is_provider: true, license_number: true, specialty: true } });

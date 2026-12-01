@@ -40,7 +40,7 @@ const messageOf = (err: unknown, fallback: string) => (isApiError(err) ? err.mes
  * a sick leave.
  */
 export function MedicalReportDialog({ open, kind = 'medical_report', encounterId, patientId, onClose, onChanged }: MedicalReportDialogProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
   const { bump } = useDocumentsRefresh();
   const { can } = usePermissions();
@@ -244,6 +244,11 @@ export function MedicalReportDialog({ open, kind = 'medical_report', encounterId
         {list && (
           <>
             <p className="text-sm text-text-secondary">{t(rest ? 'visitDocuments.rest.fixed_line' : 'visitDocuments.report.not_sick_leave')}</p>
+            {rest && list.rest_template && (
+              <p className="text-sm text-text-secondary">
+                {t('visitDocuments.rest.selected_for_issue')}: {i18n.language?.startsWith('ar') ? list.rest_template.title_ar : list.rest_template.title_en}
+              </p>
+            )}
 
             {!rest && canWrite && list.wording_confirmed.medical_report === false && <Alert variant="info">{t('visitDocuments.report.unconfirmed')}</Alert>}
             {!rest && editorOpen && canIssue && <DocumentAssets onSelect={setAssets} selection={assets} />}

@@ -1,5 +1,5 @@
 /**
- * MVP §29: medical reports and Egyptian rest recommendations are issued documents.
+ * MVP §29: medical reports and country-specific non-statutory rest recommendations are issued documents.
  * Review notices and detailed reports are rendered from the visit.
  */
 export const ENTITY_TYPE = 'visit_document';
