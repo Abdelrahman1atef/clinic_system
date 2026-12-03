@@ -277,54 +277,58 @@ export default function AdminRoles() {
         </div>
       ) : (
         <>
-          <div className="mb-ds-5 flex flex-wrap items-end gap-ds-4">
-            {/* 014 P2 (S003-2): role pills — one click; a dot marks unsaved edits (013 B003-1). */}
-            <SegmentedControl
-              label={t('roles.select_role')}
-              name="role"
-              wrap
-              value={selectedId || null}
-              onChange={(value) => {
-                if (!value) return;
-                setSelectedId(value);
-              }}
-              options={roles.map((r) => {
-                const name = roleDisplayName(r.slug, t);
-                const dirtyRole = dirtyIds.includes(r.id);
-                return {
-                  value: r.id,
-                  ariaLabel: dirtyRole ? t('roles.unsaved_option', { name }) : undefined,
-                  label: (
-                    <>
-                      {name}
-                      {dirtyRole && <span aria-hidden="true" className="ms-ds-1 inline-block h-2 w-2 rounded-full bg-warning" />}
-                    </>
-                  ),
-                };
-              })}
-              className="w-auto"
-            />
-            <Input
-              type="search"
-              name="permission-search"
-              label={t('roles.search_permissions')}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="w-full sm:w-56"
-            />
-            <Toggle
-              checked={grantedOnly}
-              label={t('roles.granted_only')}
-              onChange={setGrantedOnly}
-            />
-            {selected && (
-              <div className="flex flex-wrap items-center gap-ds-2 pb-ds-2">
-                <Badge variant={selected.is_system ? 'primary' : 'neutral'}>{selected.is_system ? t('roles.system_role') : t('roles.custom_role')}</Badge>
-                <Badge variant="secondary">{t('roles.users_count', { count: selected.user_count })}</Badge>
-                <span className="text-sm text-text-secondary">{t('roles.granted_count', { granted: draft.size, total })}</span>
-                {dirtyIds.includes(selected.id) && <Badge variant="warning">{t('roles.unsaved')}</Badge>}
-              </div>
-            )}
+          <div className="mb-ds-5 flex flex-col gap-ds-4 xl:flex-row xl:items-end xl:justify-between">
+            <div className="flex min-w-0 flex-wrap items-end gap-ds-4">
+              {/* 014 P2 (S003-2): role pills — one click; a dot marks unsaved edits (013 B003-1). */}
+              <SegmentedControl
+                label={t('roles.select_role')}
+                name="role"
+                wrap
+                value={selectedId || null}
+                onChange={(value) => {
+                  if (!value) return;
+                  setSelectedId(value);
+                }}
+                options={roles.map((r) => {
+                  const name = roleDisplayName(r.slug, t);
+                  const dirtyRole = dirtyIds.includes(r.id);
+                  return {
+                    value: r.id,
+                    ariaLabel: dirtyRole ? t('roles.unsaved_option', { name }) : undefined,
+                    label: (
+                      <>
+                        {name}
+                        {dirtyRole && <span aria-hidden="true" className="ms-ds-1 inline-block h-2 w-2 rounded-full bg-warning" />}
+                      </>
+                    ),
+                  };
+                })}
+                className="w-auto"
+              />
+              {selected && (
+                <div className="flex flex-wrap items-center gap-ds-2 pb-ds-2">
+                  <Badge variant={selected.is_system ? 'primary' : 'neutral'}>{selected.is_system ? t('roles.system_role') : t('roles.custom_role')}</Badge>
+                  <Badge variant="secondary">{t('roles.users_count', { count: selected.user_count })}</Badge>
+                  <span className="text-sm text-text-secondary">{t('roles.granted_count', { granted: draft.size, total })}</span>
+                  {dirtyIds.includes(selected.id) && <Badge variant="warning">{t('roles.unsaved')}</Badge>}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-end gap-ds-4 xl:justify-end">
+              <Input
+                type="search"
+                name="permission-search"
+                label={t('roles.search_permissions')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="w-full sm:w-56"
+              />
+              <Toggle
+                checked={grantedOnly}
+                label={t('roles.granted_only')}
+                onChange={setGrantedOnly}
+              />
+            </div>
           </div>
 
           {selected?.slug === 'owner' && (
