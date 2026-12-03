@@ -39,6 +39,8 @@ export interface EncounterFindingsCardProps {
   title?: string;
   searchLabel?: string;
   recordedSummary?: string | null;
+  /** Opens the patient file to edit the longitudinal history; this is distinct from the visit finding. */
+  onManagePatientHistory?: () => void;
   /** 053 (MVP v1.51 §9 rule 16): *Prescribe* on each diagnosis row — opens the *Prescription* section with it linked. */
   onPrescribe?: (finding: encountersApi.Diagnosis) => void;
 }
@@ -54,7 +56,7 @@ const suggestionKey = (s: Pick<encountersApi.FindingSuggestion, 'rule_key' | 'to
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
 export function EncounterFindingsCard({
-  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, recordedSummary, onPrescribe,
+  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, recordedSummary, onManagePatientHistory, onPrescribe,
 }: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
@@ -256,7 +258,7 @@ export function EncounterFindingsCard({
         <div className="flex min-w-0 items-center gap-ds-2">
           <Badge variant="secondary">{listed.length}</Badge>
           <span className="truncate text-sm text-text-secondary">
-            {listed.length > 0 ? t('encounter.findings.title') : recordedSummary || t('encounter.findings.no_findings')}
+            {listed.length > 0 ? t('encounter.findings.title') : t('encounter.findings.no_findings')}
           </span>
         </div>
         {writable.length > 0 && (
@@ -266,10 +268,19 @@ export function EncounterFindingsCard({
           }}>{t('encounter.findings.manage')}</Button>
         )}
       </div>
+      {recordedSummary && (
+        <section className="flex flex-wrap items-start justify-between gap-ds-3 rounded-sm border border-border p-ds-3 md:col-span-2" aria-label={t('encounter.findings.patient_history')}>
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-ds-1 text-sm font-semibold text-text">{t('encounter.findings.patient_history')}</h3>
+            <p className="m-0 break-words text-sm text-text-secondary" dir="auto">{recordedSummary}</p>
+          </div>
+          {onManagePatientHistory && (
+            <Button size="sm" variant="secondary" onClick={onManagePatientHistory}>{t('encounter.findings.manage_patient_history')}</Button>
+          )}
+        </section>
+      )}
       {listed.length === 0 ? (
-        recordedSummary
-          ? <p dir="auto" className="break-words py-ds-2 text-sm text-text-secondary">{recordedSummary}</p>
-          : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-2" />
+        <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-2 md:col-span-2" />
       ) : shownKinds.map((kind) => {
         const rows = listed.filter((f) => f.kind === kind);
         if (!rows.length) return null;

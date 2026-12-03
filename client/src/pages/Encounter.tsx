@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
@@ -129,6 +129,7 @@ const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.
 export default function Encounter() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Reception walk 2026-10-19: the open section (`?panel=`); none chosen yet = the default for the visit's status.
   const [panelChoice, setPanelChoice] = useState<PanelId | null>(() => panelOf(searchParams.get('panel')));
@@ -695,11 +696,12 @@ export default function Encounter() {
 
   const removeDiagnosis = async () => {
     if (!removeDiagnosisId) return;
+    const isChronicCondition = encounter?.diagnoses.some((finding) => finding.id === removeDiagnosisId && finding.kind === 'chronic_condition') ?? false;
     try {
       await encountersApi.removeDiagnosis(removeDiagnosisId);
       setEncounter((e) => e && { ...e, diagnoses: e.diagnoses.filter((d) => d.id !== removeDiagnosisId) });
       setRemoveDiagnosisId(null);
-      setRemoveDiagnosisFeedback({ variant: 'success', message: t('common.delete') });
+      setRemoveDiagnosisFeedback({ variant: 'success', message: t(isChronicCondition ? 'encounter.findings.removed_from_visit' : 'common.delete') });
     } catch (err) {
       setRemoveDiagnosisId(null);
       setRemoveDiagnosisFeedback({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
@@ -1251,6 +1253,10 @@ export default function Encounter() {
                   title={t('encounter.alert_chronic')}
                   searchLabel={t('encounter.search_chronic')}
                   recordedSummary={encounter.patient.alerts.chronic_conditions}
+                  onManagePatientHistory={can('patients', 'update') ? () => {
+                    const query = new URLSearchParams({ returnTo: `${location.pathname}${location.search}` });
+                    navigate(`/patients/${encounter.patient.id}/edit?${query.toString()}`);
+                  } : undefined}
                   onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
                   onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
                   onChronicSaved={refreshAlerts}
@@ -1619,7 +1625,11 @@ export default function Encounter() {
       >
         {removeDiagnosisFeedback
           ? <Alert variant={removeDiagnosisFeedback.variant}>{removeDiagnosisFeedback.message}</Alert>
-          : <p className="text-md text-text">{t('common.confirm')}</p>}
+          : <p className="text-md text-text">
+            {encounter?.diagnoses.some((finding) => finding.id === removeDiagnosisId && finding.kind === 'chronic_condition')
+              ? t('encounter.findings.remove_visit_only')
+              : t('common.confirm')}
+          </p>}
       </Modal>
     </div>
     </DocumentsRefreshProvider>

@@ -1514,6 +1514,8 @@
     "findings": {
       "title": "Clinical findings",
       "manage": "Manage diagnoses",
+      "patient_history": "Patient chronic-condition history",
+      "manage_patient_history": "Edit patient history",
       "manage": "Manage findings",
       "search_label": "Search findings",
       "signs_symptoms": "Signs and symptoms",
@@ -1552,6 +1554,8 @@
       "already_on_chart": "Already on the chart — nothing added",
       "not_on_chart": "These teeth are not on the chart: {{teeth}}",
       "chronic_hint": "It will also be added to the patient's chronic conditions.",
+      "remove_visit_only": "Remove this condition from the current visit? The patient's chronic-condition history will remain unchanged.",
+      "removed_from_visit": "Condition removed from this visit. Patient history was not changed.",
       "teeth": "Teeth",
       "most_used": "Most used",
       "name_en": "Name (English)",
