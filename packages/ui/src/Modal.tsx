@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from './cn';
@@ -103,7 +103,7 @@ export const Modal = ({
   }, [open]);
 
   // 013 K2: while open, this dialog is the top layer — toasts portal into it so they stay visible and clickable.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !ref.current) return;
     return pushLayer(ref.current);
   }, [open]);
