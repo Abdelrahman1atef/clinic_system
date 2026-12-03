@@ -8,7 +8,7 @@ import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { foldSearchText } from '../../../utils/arabic';
 import { ToothPickerDialog } from '../../dental/picker/ToothPickerDialog';
 import { TEETH, toothLabel } from '../../dental/teeth';
-import { Badge, Button, Card, Combobox, EmptyState, SegmentedControl, useToast } from '../../ui';
+import { Badge, Button, Card, Combobox, EmptyState, Modal, SegmentedControl, useToast } from '../../ui';
 import { FileText } from 'lucide-react';
 import { FindingDialog } from '../FindingDialog';
 import { TeethNotOnChartError, addToChart } from './addToChart';
@@ -73,6 +73,7 @@ export function EncounterFindingsCard({
 
   const [searchActive, setSearchActive] = useState(false);
   const [showAllOptions, setShowAllOptions] = useState(false);
+  const [managementOpen, setManagementOpen] = useState(false);
   const [selectedFilter, setFilter] = useState<KindFilter>('all');
   const filter = writable.length === 1 ? writable[0] : selectedFilter;
   const [dialog, setDialog] = useState<{ open: boolean; finding: encountersApi.Diagnosis | null; kind: encountersApi.FindingKind; name: string }>({
@@ -253,6 +254,33 @@ export function EncounterFindingsCard({
 
   return (
     <Card title={title ?? t('encounter.findings.title')} compact data-section="findings">
+      <div className="flex items-center justify-between gap-ds-3 rounded-sm border border-border bg-surface-subtle px-ds-3 py-ds-2 md:col-span-2">
+        <div className="flex min-w-0 items-center gap-ds-2">
+          <Badge variant="secondary">{listed.length}</Badge>
+          <span className="truncate text-sm text-text-secondary">
+            {listed.length > 0 ? t('encounter.findings.title') : recordedSummary || t('encounter.findings.no_findings')}
+          </span>
+        </div>
+        {writable.length > 0 && (
+          <Button size="sm" onClick={() => {
+            setManagementOpen(true);
+            setSearchActive(false);
+            setShowAllOptions(false);
+          }}>{t('common.manage')}</Button>
+        )}
+      </div>
+      <Modal
+        open={managementOpen && !dialog.open && pickingFor === null}
+        onClose={() => setManagementOpen(false)}
+        title={title ?? t('encounter.findings.title')}
+        size="lg"
+        confirmClose={false}
+      >
+      <div className="mb-ds-3 flex justify-end">
+        <Button size="sm" variant="secondary" onClick={() => { setSearchActive(false); setShowAllOptions(false); }}>
+          {t('common.view')}
+        </Button>
+      </div>
       <div className="space-y-ds-3 md:col-span-2">
         {!searchActive && shownSuggestions.length > 0 && (
           <section aria-labelledby={suggestedId} className="rounded-sm border border-border bg-surface-subtle p-ds-3">
@@ -381,7 +409,7 @@ export function EncounterFindingsCard({
                         onPickTeeth={() => setPickingFor(f)}
                         onAddToChart={() => toChart(f)}
                         onEdit={() => setDialog({ open: true, finding: f, kind: f.kind, name: '' })}
-                        onRemove={() => onRemove(f)}
+                        onRemove={() => { setManagementOpen(false); onRemove(f); }}
                         onPrescribe={onPrescribe && f.kind === 'diagnosis' ? () => onPrescribe(f) : undefined}
                       />
                     ))}
@@ -395,6 +423,7 @@ export function EncounterFindingsCard({
           )}
         </div>
       </div>
+      </Modal>
 
       <FindingDialog
         open={dialog.open}
