@@ -44,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
       { to: '/staff-chat', labelKey: 'staffChat.title', icon: MessagesSquare, permissions: ['staff_chat:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
-      { to: '/admin/clinical-catalog', labelKey: 'nav.clinical_catalog', icon: BookMarked, permissions: ['clinical_catalog:read'] },
+      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
     ],
   },
   {

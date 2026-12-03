@@ -7,7 +7,7 @@ import { ApiError } from '../../api/client';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, doctorUser } from '../mocks/api';
-import { NAV_SECTIONS } from '../../layout/navigation';
+import { CLINICAL_CONTENT_PERMISSIONS, NAV_SECTIONS } from '../../layout/navigation';
 
 vi.mock('../../api/clinical-catalog');
 
@@ -131,10 +131,12 @@ describe('<AdminClinicalCatalog>', () => {
     expect(screen.queryByRole('radio', { name: 'Inactive' })).toBeNull();
   });
 
-  it('puts the nav item in the main section, gated by clinical_catalog:read', () => {
+  it('puts the combined clinical content nav item in the main section', () => {
     const main = NAV_SECTIONS.find((s) => s.labelKey === 'nav.main');
     const keys = main?.items.map((i) => i.labelKey) ?? [];
-    expect(keys.indexOf('nav.clinical_catalog')).toBe(keys.indexOf('nav.treatment_plans') + 1);
-    expect(main?.items.find((i) => i.labelKey === 'nav.clinical_catalog')?.permissions).toEqual(['clinical_catalog:read']);
+    expect(keys.indexOf('nav.manage_clinical_options')).toBe(keys.indexOf('nav.treatment_plans') + 1);
+    expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.to).toBe('/admin/clinical-content');
+    expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.permissions).toEqual(CLINICAL_CONTENT_PERMISSIONS);
+    expect(NAV_SECTIONS.flatMap((section) => section.items).filter((item) => item.to === '/admin/clinical-content')).toHaveLength(1);
   });
 });
