@@ -223,6 +223,7 @@ export default function Encounter() {
   // Audit T2-4 (D21): why a completed visit is reopened (3-300 characters).
   const [reopenReason, setReopenReason] = useState('');
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
+  const [removeDiagnosisFeedback, setRemoveDiagnosisFeedback] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
   // Reloads the plans card after a procedure save (a link, a completion or a cancellation changes it).
@@ -698,10 +699,10 @@ export default function Encounter() {
       await encountersApi.removeDiagnosis(removeDiagnosisId);
       setEncounter((e) => e && { ...e, diagnoses: e.diagnoses.filter((d) => d.id !== removeDiagnosisId) });
       setRemoveDiagnosisId(null);
-      toast.show({ variant: 'success', message: t('common.delete') });
+      setRemoveDiagnosisFeedback({ variant: 'success', message: t('common.delete') });
     } catch (err) {
       setRemoveDiagnosisId(null);
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      setRemoveDiagnosisFeedback({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
   };
 
@@ -1601,18 +1602,24 @@ export default function Encounter() {
       />
 
       <Modal
-        open={removeDiagnosisId !== null}
-        onClose={() => setRemoveDiagnosisId(null)}
-        title={t('common.confirm')}
+        open={removeDiagnosisId !== null || removeDiagnosisFeedback !== null}
+        onClose={() => { setRemoveDiagnosisId(null); setRemoveDiagnosisFeedback(null); }}
+        title={removeDiagnosisFeedback ? t('common.status') : t('common.confirm')}
         size="sm"
         footer={
-          <>
+          removeDiagnosisFeedback ? (
+            <Button onClick={() => setRemoveDiagnosisFeedback(null)}>{t('common.done')}</Button>
+          ) : (
+            <>
             <Button variant="secondary" onClick={() => setRemoveDiagnosisId(null)}>{t('common.cancel')}</Button>
             <Button variant="danger" onClick={removeDiagnosis}>{t('common.delete')}</Button>
-          </>
+            </>
+          )
         }
       >
-        <p className="text-md text-text">{t('common.confirm')}</p>
+        {removeDiagnosisFeedback
+          ? <Alert variant={removeDiagnosisFeedback.variant}>{removeDiagnosisFeedback.message}</Alert>
+          : <p className="text-md text-text">{t('common.confirm')}</p>}
       </Modal>
     </div>
     </DocumentsRefreshProvider>
