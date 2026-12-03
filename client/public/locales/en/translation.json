@@ -643,6 +643,18 @@
     "reactivated": "{{name}}'s account was reactivated"
   },
   "roles": {
+    "category_clinic": "Clinic setup & team",
+    "category_care": "Patient care",
+    "category_finance": "Billing & finance",
+    "category_communication": "Communication",
+    "category_data": "Data & privacy",
+    "category_marketing": "Marketing",
+    "category_platform": "Subscription & platform",
+    "category_other": "Other permissions",
+    "category_grants": "{{granted}} of {{total}} enabled",
+    "search_permissions": "Search permissions",
+    "granted_only": "Granted only",
+    "no_matching_permissions": "No matching permissions.",
     "title": "Roles & permissions",
     "add_role": "New role",
     "role_name": "Role name",
@@ -943,6 +955,9 @@
     "unread_other": "{{count}} unread"
   },
   "resources": {
+    "accounting": "Accounting",
+    "accounting_payroll": "Payroll",
+    "billing_settings": "Billing settings",
     "staff_chat": "Staff chat",
     "organization": "Organization",
     "einvoicing": "E-invoicing",
@@ -985,6 +1000,11 @@
     "visit_documents": "Visit documents"
   },
   "actions": {
+    "close": "Close",
+    "disburse": "Disburse",
+    "prepare": "Prepare",
+    "reconcile": "Reconcile",
+    "setup": "Configure",
     "read": "Read",
     "write": "Write",
     "create": "Create",
