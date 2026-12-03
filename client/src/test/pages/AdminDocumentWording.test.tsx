@@ -9,6 +9,10 @@ import { switchLanguage } from '../setup';
 import { makeApiError } from '../mocks/api';
 import { holding, template } from '../components/visit-documents/fixtures';
 
+vi.mock('../../reports/pdf', () => ({
+  renderPdfBlob: vi.fn(() => Promise.resolve(new Blob(['%PDF-1.4 sample'], { type: 'application/pdf' }))),
+}));
+
 vi.mock('../../api/visit-documents', () => ({
   visitDocumentsApi: {
     forEncounter: vi.fn(), forPatient: vi.fn(), get: vi.fn(), issue: vi.fn(), cancel: vi.fn(), correct: vi.fn(), reviewNotice: vi.fn(), detailedReport: vi.fn(),
@@ -38,6 +42,8 @@ describe('<AdminDocumentWording>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.clearAllMocks();
+    URL.createObjectURL = vi.fn(() => 'blob:document-preview');
+    URL.revokeObjectURL = vi.fn();
     api.templates.mockResolvedValue([template('medical_report'), template('review_notice', { confirmed: true, confirmed_at: '2026-11-04T09:00:00.000Z' })]);
     api.medicalRestCatalog.mockResolvedValue({ country: 'EG', templates: [catalogTemplate], selected_id: catalogTemplate.id });
   });
@@ -57,9 +63,12 @@ describe('<AdminDocumentWording>', () => {
   it('previews the wording with sample data in both languages', async () => {
     render();
     const medical = await card('medical_report');
+    await waitFor(() => expect(medical.getByTitle('Document preview (A4)')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
     await waitFor(() => expect(medical.getByTestId('wording-medical_report-preview-en')).toHaveTextContent('Report on Sara Ahmed Al-Qahtani at Smile Dental Clinic.'));
     expect(medical.getByTestId('wording-medical_report-preview-en')).toHaveTextContent('Examination found a cavity');
     expect(medical.getByTestId('wording-medical_report-preview-ar')).toHaveTextContent('تقرير عن سارة أحمد القحطاني في عيادة الابتسامة.');
+    const notice = await card('review_notice');
+    await waitFor(() => expect(notice.getByTitle('Document preview (A4)')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
     // The preview follows what is typed.
     const english = medical.getByLabelText('English wording');
     await userEvent.type(english, ' End.');
