@@ -249,8 +249,8 @@ export function EncounterFindingsCard({
   ];
 
   return (
-    <Card title={title ?? t('encounter.findings.title')} data-section="findings">
-      <div className="space-y-ds-4 md:col-span-2">
+    <Card title={title ?? t('encounter.findings.title')} compact data-section="findings">
+      <div className="space-y-ds-3 md:col-span-2">
         {shownSuggestions.length > 0 && (
           <section aria-labelledby={suggestedId} className="rounded-sm border border-border bg-surface-subtle p-ds-3">
             <h3 id={suggestedId} className="text-md font-semibold text-text">{t('suggestions.title')}</h3>
@@ -291,14 +291,16 @@ export function EncounterFindingsCard({
               if (!event.currentTarget.contains(event.relatedTarget)) setSearchActive(false);
             }}
           >
-            <SegmentedControl<KindFilter>
-              name={`finding-kind-${suggestedId}`}
-              wrap
-              aria-label={title ?? t('encounter.findings.title')}
-              value={filter}
-              onChange={(value) => value && setFilter(value)}
-              options={kindOptions}
-            />
+            {kindOptions.length > 1 && (
+              <SegmentedControl<KindFilter>
+                name={`finding-kind-${suggestedId}`}
+                wrap
+                aria-label={title ?? t('encounter.findings.title')}
+                value={filter}
+                onChange={(value) => value && setFilter(value)}
+                options={kindOptions}
+              />
+            )}
             <Combobox<catalogApi.CatalogItem>
               key={filter}
               name={`finding-search-${suggestedId}`}

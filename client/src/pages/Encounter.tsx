@@ -1200,9 +1200,9 @@ export default function Encounter() {
 
           {/* 075 (MVP §9): start with the complaint and findings; group patient alerts and vital signs above the notes. */}
           <section {...sectionProps('diagnosis')}>
-            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
+            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-3 lg:grid-cols-3">
               <div className="min-w-0">
-                <Card title={t('encounter.chief_complaint')}>
+                <Card title={t('encounter.chief_complaint')} compact>
                   <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
                 </Card>
               </div>
