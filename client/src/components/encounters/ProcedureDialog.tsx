@@ -9,7 +9,7 @@ import { ApiError } from '../../api/client';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToothLabelMode } from '../../hooks/useToothLabelMode';
-import { Alert, Badge, Button, Checkbox, Input, Modal, Select } from '../ui';
+import { Alert, Badge, Button, Checkbox, Combobox, Input, Modal, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { warningKey } from '../billing/status';
 import SurfacePicker from '../dental/SurfacePicker';
@@ -75,7 +75,6 @@ export function ProcedureDialog({
   const [saving, setSaving] = useState(false);
   // 013 B010-1: typed text that is not a tooth in the chart's notation — never saved as some other tooth.
   const [toothInvalid, setToothInvalid] = useState(false);
-  const [serviceSearch, setServiceSearch] = useState('');
   // 016 US3: *Pick on chart* swaps the body for the tooth picker; every form value stays in `draft`. 021 US6: the
   // covered teeth of a denture or bar are picked the same way, several at once.
   const [picking, setPicking] = useState<false | 'tooth' | 'covered'>(false);
@@ -144,7 +143,6 @@ export function ProcedureDialog({
 
   useEffect(() => {
     form.reset();
-    setServiceSearch('');
     setToothInvalid(false);
     setConfirmingCancel(false);
     setSavedWithWarnings(null);
@@ -211,21 +209,14 @@ export function ProcedureDialog({
     return opts;
   }, [linkablePlans, allPlans, initialPlannedProcedureId, procedure, labelMode, t]);
 
-  const serviceOptions = useMemo(() => {
-    const needle = serviceSearch.trim().toLocaleLowerCase();
-    const matches = needle
-      ? services.filter((service) => [service.name, service.name_ar, service.code, service.catalogue_code]
-          .some((value) => (value ?? '').toLocaleLowerCase().includes(needle)))
-      : services;
-    return [
-      { value: '', label: t('encounter.procedure.custom') },
-      ...matches.map((service) => {
-        const code = service.code ?? service.catalogue_code;
-        const codePrefix = code ? `${code} · ` : '';
-        return { value: service.id, label: `${codePrefix}${service.name} (${service.default_price})` };
-      }),
-    ];
-  }, [services, serviceSearch, t]);
+  const serviceMatches = (query: string) => {
+    const fold = (value: string) => value.normalize('NFKC').toLocaleLowerCase(i18n.language);
+    const needle = fold(query.trim());
+    return services
+      .filter((service) => !needle || [service.name, service.name_ar, service.code, service.catalogue_code]
+        .some((value) => fold(value ?? '').includes(needle)))
+      .sort((a, b) => (a.code ?? a.catalogue_code ?? '').localeCompare(b.code ?? b.catalogue_code ?? '', undefined, { numeric: true, sensitivity: 'base' }));
+  };
 
   /** 021 US6: a new kind keeps only the material, pin and covered teeth it takes; free text stays for `other` (and a
    * legacy text is kept as recorded). */
@@ -563,7 +554,7 @@ export function ProcedureDialog({
           onCancel={() => setPicking(false)}
         />
       )}
-      <form hidden={picking !== false} id="procedure-form" onSubmit={submit} className="space-y-ds-4" noValidate>
+      <form hidden={picking !== false} id="procedure-form" onSubmit={submit} className="space-y-ds-5" noValidate>
         {savedWithWarnings && (
           <div data-testid="procedure-warnings">
             <Alert variant="warning">{warnedKeys.map((key) => t(key.startsWith('billing.') ? warningKey(key) : key)).join(' ')}</Alert>
@@ -571,6 +562,24 @@ export function ProcedureDialog({
         )}
         {savedSome.length > 0 && <Alert variant="info">{t('encounter.procedure.saved_some', { teeth: savedSome.map(labelOf).join(', ') })}</Alert>}
         {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
+        <Combobox<servicesApi.Service>
+          name="service_id"
+          label={t('encounter.procedure.service')}
+          placeholder={t('encounter.procedure.search_service')}
+          minChars={0}
+          loadOptions={async (query) => serviceMatches(query)}
+          getKey={(service) => service.id}
+          onSelect={(service) => pickService(service.id)}
+          emptyLabel={t('combobox.no_results')}
+          renderOption={(service, active) => {
+            const code = service.code ?? service.catalogue_code;
+            const name = i18n.language.startsWith('ar') ? service.name_ar || service.name : service.name;
+            return <span className={`flex flex-wrap items-baseline gap-x-ds-2${active ? ' font-semibold' : ''}`}>
+              {code && <Badge variant="secondary"><span dir="ltr">{code}</span></Badge>}
+              <span>{name}</span><span className="text-sm text-text-secondary">{service.default_price}</span>
+            </span>;
+          }}
+        />
         {canLinkPlan && (
           <Select
             name="planned_procedure_id"
@@ -581,21 +590,6 @@ export function ProcedureDialog({
             options={plannedItemOptions}
           />
         )}
-        <Input
-          type="search"
-          name="service-search"
-          label={t('encounter.procedure.search_service')}
-          placeholder={t('encounter.procedure.search_service')}
-          value={serviceSearch}
-          onChange={(e) => setServiceSearch(e.target.value)}
-        />
-        <Select
-          name="service_id"
-          label={t('encounter.procedure.service')}
-          value={draft.service_id}
-          onChange={(e) => pickService(e.target.value)}
-          options={serviceOptions}
-        />
         {/* 038 (MVP v1.34 §27.3 DM8): a dermatology service records its settings and the lesions it treated. */}
         {hasModule('derm.chart') && can('derm_chart', 'read') && services.find((s) => s.id === draft.service_id)?.specialty === 'dermatology' && (
           <DermSettingsSection
@@ -606,6 +600,7 @@ export function ProcedureDialog({
           />
         )}
         {/* 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — pre-picked, required when the clinic says so. */}
+        <section className="space-y-ds-2 rounded-md border border-border bg-surface-subtle p-ds-4" data-testid="diagnosis-picker">
         <DiagnosisPicker
           encounterId={encounterId}
           visitDiagnoses={visitDiagnoses}
@@ -623,6 +618,7 @@ export function ProcedureDialog({
           onAdded={(diagnosis) => onDiagnosisAdded?.(diagnosis)}
           onOpenDiagnosis={onOpenDiagnosis}
         />
+        </section>
         {pendingCosts.length > 0 && (
           <Select
             name="additional_cost_request_id"
@@ -636,7 +632,8 @@ export function ProcedureDialog({
             options={[{ value: '', label: t('additionalCosts.link_none') }, ...pendingCosts.map((c) => ({ value: c.id, label: `${c.description || t(`additionalCosts.kind.${c.kind}`)} - ${formatMoney(c.proposed_amount, c.currency, i18n.language)}` }))]}
           />
         )}
-        <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
+        <section className="space-y-ds-3 rounded-md border border-border bg-surface-subtle p-ds-4" aria-label={t('encounter.procedure.unit_price')}>
+        <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2 lg:grid-cols-3">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
           {quantityPerTooth ? (
@@ -652,7 +649,14 @@ export function ProcedureDialog({
             <Input type="number" name="quantity" dir="ltr" min={1} label={t('encounter.procedure.quantity')} value={draft.quantity} error={form.fieldErrors.quantity} onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value) || 1 })} />
           )}
           <Input type="number" name="discount" dir="ltr" min={0} step={units.step} label={t('encounter.procedure.discount')} value={draft.discount} error={form.fieldErrors.discount} onChange={(e) => setDraft({ ...draft, discount: e.target.value })} />
-          <div className="flex items-end gap-ds-2">
+        </div>
+        <p className="m-0 border-t border-border pt-ds-3 text-end text-md font-semibold text-text" data-testid="procedure-total">
+          {t('encounter.procedure.total')}: <span dir="ltr">{several ? t('encounter.procedure.total_teeth', { total: grandTotal, count: chosenTeeth.length, each: total }) : total}</span>
+        </p>
+        </section>
+
+        <section className="space-y-ds-3 rounded-md border border-border p-ds-4" aria-label={t('encounter.procedure.tooth_number')}>
+          <div className="flex flex-wrap items-end gap-ds-2">
             <div className="min-w-0 flex-1">
               {multiTooth ? (
                 <ToothNumbersInput
@@ -678,7 +682,6 @@ export function ProcedureDialog({
             </div>
             <PickOnChartButton onClick={() => setPicking('tooth')} />
           </div>
-        </div>
         {validTooth && (
           <div>
             <SurfacePicker
@@ -777,11 +780,11 @@ export function ProcedureDialog({
             </div>
           </div>
         )}
-        <SuggestedTextarea suggestions="procedure_notes" name="description" label={t('encounter.procedure.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
-        <SuggestedTextarea suggestions="procedure_notes" name="notes" label={t('encounter.procedure.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
-        <p className="text-md font-semibold text-text" data-testid="procedure-total">
-          {t('encounter.procedure.total')}: <span dir="ltr">{several ? t('encounter.procedure.total_teeth', { total: grandTotal, count: chosenTeeth.length, each: total }) : total}</span>
-        </p>
+        </section>
+        <section className="grid grid-cols-1 gap-ds-4 rounded-md border border-border p-ds-4 lg:grid-cols-2" aria-label={t('encounter.procedure.description')}>
+          <SuggestedTextarea suggestions="procedure_notes" name="description" label={t('encounter.procedure.description')} value={draft.description} onValueChange={(description) => setDraft({ ...draft, description })} rows={2} />
+          <SuggestedTextarea suggestions="procedure_notes" name="notes" label={t('encounter.procedure.notes')} value={draft.notes} onValueChange={(notes) => setDraft({ ...draft, notes })} rows={2} />
+        </section>
       </form>
     </Modal>
   );

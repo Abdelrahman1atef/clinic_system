@@ -655,6 +655,18 @@
     "reactivated": "تمت إعادة تفعيل حساب {{name}}"
   },
   "roles": {
+    "category_clinic": "إعداد العيادة والفريق",
+    "category_care": "رعاية المرضى",
+    "category_finance": "الفوترة والمالية",
+    "category_communication": "التواصل",
+    "category_data": "البيانات والخصوصية",
+    "category_marketing": "التسويق",
+    "category_platform": "الاشتراك والمنصة",
+    "category_other": "صلاحيات أخرى",
+    "category_grants": "المفعّل {{granted}} من {{total}}",
+    "search_permissions": "البحث في الصلاحيات",
+    "granted_only": "الصلاحيات الممنوحة فقط",
+    "no_matching_permissions": "لا توجد صلاحيات مطابقة.",
     "title": "الأدوار والصلاحيات",
     "add_role": "دور جديد",
     "role_name": "اسم الدور",
@@ -745,7 +757,7 @@
     "register_and_check_in": "تسجيل المريض وتسجيل حضوره"
   },
   "nav": {
-    "manage_clinical_options": "إدارة الخيارات السريرية",
+    "manage_clinical_options": "إدارة محتوى العيادة",
     "main": "الرئيسية",
     "administration": "الإدارة",
     "visits": "الزيارات",
@@ -963,6 +975,9 @@
     "unread_zero": "لا توجد رسائل غير مقروءة"
   },
   "resources": {
+    "accounting": "المحاسبة",
+    "accounting_payroll": "الرواتب",
+    "billing_settings": "إعدادات الفوترة",
     "staff_chat": "محادثات الموظفين",
     "organization": "المنشأة",
     "branches": "الفروع",
@@ -1005,6 +1020,11 @@
     "visit_documents": "مستندات الزيارة"
   },
   "actions": {
+    "close": "إغلاق",
+    "disburse": "صرف",
+    "prepare": "إعداد",
+    "reconcile": "مطابقة",
+    "setup": "تهيئة",
     "read": "قراءة",
     "write": "كتابة",
     "create": "إنشاء",
@@ -1513,6 +1533,9 @@
     "attach_document": "إرفاق مستند",
     "findings": {
       "title": "الموجودات السريرية",
+      "manage": "إضافة وتعديل التشخيصات",
+      "patient_history": "الحالات المزمنة في التاريخ المرضي للمريض",
+      "manage_patient_history": "تعديل التاريخ المرضي للمريض",
       "search_label": "ابحث في الموجودات",
       "signs_symptoms": "الأعراض والعلامات",
       "search_signs_symptoms": "ابحث في الأعراض والعلامات",
@@ -1550,6 +1573,8 @@
       "already_on_chart": "موجودة بالفعل على المخطط — لم تتم إضافة شيء",
       "not_on_chart": "هذه الأسنان غير موجودة في المخطط: {{teeth}}",
       "chronic_hint": "ستُضاف أيضًا إلى الأمراض المزمنة للمريض.",
+      "remove_visit_only": "إزالة هذه الحالة من الزيارة الحالية؟ ستبقى الحالة ضمن التاريخ المرضي للمريض.",
+      "removed_from_visit": "أُزيلت الحالة من هذه الزيارة، ولم يتغير التاريخ المرضي للمريض.",
       "teeth": "الأسنان",
       "most_used": "الأكثر استخدامًا",
       "name_en": "الاسم (بالإنجليزية)",
@@ -2548,6 +2573,10 @@
       "preview": "معاينة ببيانات تجريبية",
       "preview_en": "المعاينة (الإنجليزية)",
       "preview_ar": "المعاينة (العربية)",
+      "document_preview": "معاينة المستند (A4)",
+      "preview_language": "لغة المعاينة",
+      "sample_data_notice": "تُعرض بيانات تجريبية للمريض والزيارة، مع استخدام اسم العيادة والطبيب عند توفرهما.",
+      "preview_error": "تعذّر إنشاء معاينة المستند. يُرجى المحاولة مرة أخرى.",
       "save": "حفظ",
       "save_clears": "الحفظ يلغي الاعتماد: يعتمد المالك الصياغة من جديد.",
       "saved": "حُفظت الصياغة - تحتاج إلى اعتماد المالك من جديد",

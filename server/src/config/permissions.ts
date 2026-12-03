@@ -145,8 +145,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('invoices', 'request_return',               true,  true,  'own',      false,     true,      true),
   // 050 (MVP v1.48 §12 rule 37, §20 (a)): the Receptionist reads the payments and refunds she recorded in the work lists
   // (the payment list, the cash summary, *My collections*); a patient's or an invoice's payments stay whole.
-  row('payments', 'read',                         true,  true,  false,      false,     'own',     true),
-  row('payments', 'create',                       true,  true,  false,      false,     true,      true),
+  row('payments', 'read',                         true,  true,  'own',      false,     'own',     true),
+  row('payments', 'create',                       true,  true,  true,       false,     true,      true),
   row('payments', 'refund',                       true,  true,  false,      false,     false,     true),
   // 050 (MVP v1.48 §12 rules 22, 25, §20): the doctors' income, the insurer receivables and the insurer-payment list — never
   // the Receptionist or the Assistant; a doctor (a) their own. Existing organisations get it from the reception_money migration.

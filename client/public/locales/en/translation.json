@@ -643,6 +643,18 @@
     "reactivated": "{{name}}'s account was reactivated"
   },
   "roles": {
+    "category_clinic": "Clinic setup & team",
+    "category_care": "Patient care",
+    "category_finance": "Billing & finance",
+    "category_communication": "Communication",
+    "category_data": "Data & privacy",
+    "category_marketing": "Marketing",
+    "category_platform": "Subscription & platform",
+    "category_other": "Other permissions",
+    "category_grants": "{{granted}} of {{total}} enabled",
+    "search_permissions": "Search permissions",
+    "granted_only": "Granted only",
+    "no_matching_permissions": "No matching permissions.",
     "title": "Roles & permissions",
     "add_role": "New role",
     "role_name": "Role name",
@@ -733,7 +745,7 @@
     "register_and_check_in": "Register and check in"
   },
   "nav": {
-    "manage_clinical_options": "Manage clinical options",
+    "manage_clinical_options": "Clinic Content Management",
     "main": "Main",
     "administration": "Administration",
     "visits": "Visits",
@@ -943,6 +955,9 @@
     "unread_other": "{{count}} unread"
   },
   "resources": {
+    "accounting": "Accounting",
+    "accounting_payroll": "Payroll",
+    "billing_settings": "Billing settings",
     "staff_chat": "Staff chat",
     "organization": "Organization",
     "einvoicing": "E-invoicing",
@@ -985,6 +1000,11 @@
     "visit_documents": "Visit documents"
   },
   "actions": {
+    "close": "Close",
+    "disburse": "Disburse",
+    "prepare": "Prepare",
+    "reconcile": "Reconcile",
+    "setup": "Configure",
     "read": "Read",
     "write": "Write",
     "create": "Create",
@@ -1493,6 +1513,9 @@
     "attach_document": "Attach document",
     "findings": {
       "title": "Clinical findings",
+      "manage": "Manage diagnoses",
+      "patient_history": "Patient chronic-condition history",
+      "manage_patient_history": "Edit patient history",
       "search_label": "Search findings",
       "signs_symptoms": "Signs and symptoms",
       "search_signs_symptoms": "Search signs and symptoms",
@@ -1530,6 +1553,8 @@
       "already_on_chart": "Already on the chart — nothing added",
       "not_on_chart": "These teeth are not on the chart: {{teeth}}",
       "chronic_hint": "It will also be added to the patient's chronic conditions.",
+      "remove_visit_only": "Remove this condition from the current visit? The patient's chronic-condition history will remain unchanged.",
+      "removed_from_visit": "Condition removed from this visit. Patient history was not changed.",
       "teeth": "Teeth",
       "most_used": "Most used",
       "name_en": "Name (English)",
@@ -2528,6 +2553,10 @@
       "preview": "Preview with sample data",
       "preview_en": "Preview (English)",
       "preview_ar": "Preview (Arabic)",
+      "document_preview": "Document preview (A4)",
+      "preview_language": "Preview language",
+      "sample_data_notice": "Sample patient and visit details are shown; your clinic and provider names are used where available.",
+      "preview_error": "The document preview could not be rendered. Please try again.",
       "save": "Save",
       "save_clears": "Saving clears the confirmation: the owner confirms again.",
       "saved": "Wording saved - it needs the owner's confirmation again",

@@ -1,12 +1,111 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BadgeCheck, Save } from 'lucide-react';
+import { BadgeCheck, Eye, Save } from 'lucide-react';
 import i18n from '../../i18n';
 import { isApiError } from '../../api/client';
-import { visitDocumentsApi, type VisitDocumentTemplate } from '../../api/visit-documents';
-import { Alert, Badge, Button, Card, Checkbox, Chip, Textarea, useToast } from '../ui';
+import { visitDocumentsApi, type Letterhead, type ReviewNotice, type VisitDocumentTemplate, type VisitDocumentWithLetterhead } from '../../api/visit-documents';
+import type { AuthUser } from '../../api/auth';
+import { useAuth } from '../../context/AuthContext';
+import { MedicalReport } from '../../reports/MedicalReportReport';
+import { ReviewNoticeReport } from '../../reports/ReviewNoticeReport';
+import { renderPdfBlob } from '../../reports/pdf';
+import { Alert, Badge, Button, Card, Checkbox, Chip, SegmentedControl, Textarea, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { TEMPLATE_MAX, placeholdersFor, renderSample, type TemplatePlaceholder } from './visitDocuments';
+
+const sampleLetterhead = (user: AuthUser | null): Letterhead => ({
+  clinic: {
+    id: 'preview-clinic', name: user?.organization?.name ?? 'Jawda Dental Clinic',
+    name_ar: user?.organization?.name_ar ?? 'عيادات جودة لطب الأسنان', license_number: 'CLINIC-12345', phone: '+966 11 555 0100', has_logo: false,
+  },
+  branch: {
+    id: 'preview-branch', name: user?.branches?.find((branch) => branch.id === user.branch_id)?.name ?? 'Main Branch',
+    name_ar: user?.branches?.find((branch) => branch.id === user.branch_id)?.name_ar ?? 'الفرع الرئيسي',
+    address: 'King Fahd Road', city: 'Riyadh', phone: '+966 11 555 0100',
+  },
+  patient: {
+    id: 'preview-patient', patient_number: 'P-000123', first_name: 'Sara', last_name: 'Ahmed', first_name_ar: 'سارة', last_name_ar: 'أحمد',
+    date_of_birth: '1992-05-14', gender: 'female', national_id: '1000000000', status: 'active',
+  },
+});
+
+const sampleIssuer = (user: AuthUser | null) => ({
+  id: user?.id ?? 'preview-doctor', name: [user?.first_name, user?.last_name].filter(Boolean).join(' ') || 'Dr. Sample Provider',
+  name_ar: [user?.first_name_ar, user?.last_name_ar].filter(Boolean).join(' ') || 'د. طبيب تجريبي', specialty: user?.specialty ?? 'General Dentistry', license_number: user?.employee_number || 'SCFHS-123456',
+});
+
+const sampleDate = '2026-12-03T09:00:00.000Z';
+
+function sampleMedicalDocument(letterhead: Letterhead, user: AuthUser | null, bodyEn: string, bodyAr: string): VisitDocumentWithLetterhead {
+  return {
+    id: 'preview-medical-report', kind: 'medical_report', status: 'issued', number: 'MR-2026-00001', issued_at: sampleDate,
+    branch_id: letterhead.branch?.id ?? 'preview-branch', patient: { id: 'preview-patient', name: 'Sara Ahmed', name_ar: 'سارة أحمد', patient_number: 'P-000123' },
+    encounter: { id: 'preview-encounter', encounter_number: 'V-2026-00123', encounter_date: sampleDate, status: 'completed' },
+    issuer: sampleIssuer(user), wording_confirmed: false, body_ar: bodyAr, body_en: bodyEn, patient_id_number: '1000000000',
+    fixed_line: { en: 'This report is issued at the patient’s request.', ar: 'صدر هذا التقرير بناءً على طلب المريض.' }, cancelled: null,
+    supersedes_id: null, superseded_by: null, created_at: sampleDate, letterhead,
+  };
+}
+
+function sampleReviewNotice(letterhead: Letterhead, user: AuthUser | null, bodyEn: string, bodyAr: string): ReviewNotice {
+  return {
+    encounter: { id: 'preview-encounter', encounter_number: 'V-2026-00123', encounter_date: sampleDate, status: 'completed' },
+    follow_up: { date: '2026-12-17T09:00:00.000Z', time: '12:00', reason: 'Routine follow-up', source: 'visit' },
+    doctor: { id: user?.id ?? 'preview-doctor', name: sampleIssuer(user).name, name_ar: sampleIssuer(user).name_ar }, letterhead, body_en: bodyEn, body_ar: bodyAr,
+  };
+}
+
+function PdfPreview({ template, bodyEn, bodyAr, user }: { template: VisitDocumentTemplate; bodyEn: string; bodyAr: string; user: AuthUser | null }) {
+  const { t } = useTranslation();
+  const [previewLanguage, setPreviewLanguage] = useState<'en' | 'ar'>('en');
+  const [result, setResult] = useState<{ key: string; url: string } | { key: string; error: true } | null>(null);
+  const previewKey = JSON.stringify([template.kind, previewLanguage, bodyEn, bodyAr]);
+  useEffect(() => {
+    let live = true;
+    let objectUrl: string | null = null;
+    const letterhead = sampleLetterhead(user);
+    const body = { en: previewLanguage === 'en' ? bodyEn : '', ar: previewLanguage === 'ar' ? bodyAr : '' };
+    const translators = { tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar') };
+    const pdf = template.kind === 'medical_report'
+      ? renderPdfBlob(<MedicalReport document={sampleMedicalDocument(letterhead, user, body.en, body.ar)} visitCancelled={false} logo={null} {...translators} language={previewLanguage} />)
+      : renderPdfBlob(<ReviewNoticeReport notice={sampleReviewNotice(letterhead, user, body.en, body.ar)} logo={null} {...translators} language={previewLanguage} />);
+    void pdf.then((blob) => {
+      if (!live) return;
+      objectUrl = URL.createObjectURL(blob);
+      setResult({ key: previewKey, url: objectUrl });
+    }).catch(() => live && setResult({ key: previewKey, error: true }));
+    return () => {
+      live = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [template.kind, bodyEn, bodyAr, previewLanguage, previewKey, user]);
+
+  const currentResult = result?.key === previewKey ? result : null;
+
+  return (
+    <section className="space-y-ds-2" aria-label={t('visitDocuments.wording.document_preview')}>
+      <div>
+        <div className="flex items-center gap-ds-2 text-sm font-semibold text-text"><Eye className="h-4 w-4" aria-hidden="true" />{t('visitDocuments.wording.document_preview')}</div>
+        <p className="mt-ds-1 text-sm text-text-secondary">{t('visitDocuments.wording.sample_data_notice')}</p>
+      </div>
+      <SegmentedControl<'en' | 'ar'>
+        name={`wording-${template.kind}-preview-language`}
+        aria-label={t('visitDocuments.wording.preview_language')}
+        value={previewLanguage}
+        onChange={(value) => value && setPreviewLanguage(value)}
+        options={[
+          { value: 'en', label: t('visitDocuments.notice.english') },
+          { value: 'ar', label: t('visitDocuments.notice.arabic') },
+        ]}
+      />
+      <div className="overflow-hidden rounded-md border border-border bg-surface-subtle p-ds-2">
+        {currentResult && 'error' in currentResult ? <p role="alert" className="p-ds-3 text-sm text-text-secondary">{t('visitDocuments.wording.preview_error')}</p>
+          : currentResult ? <iframe title={t('visitDocuments.wording.document_preview')} src={currentResult.url} className="h-[min(78vh,900px)] w-full rounded bg-white" />
+            : <div className="flex h-48 items-center justify-center text-sm text-text-secondary">{t('common.loading')}</div>}
+      </div>
+    </section>
+  );
+}
 
 export interface WordingCardProps {
   template: VisitDocumentTemplate;
@@ -40,6 +139,7 @@ const sampleValues = (language: 'en' | 'ar'): Record<TemplatePlaceholder, string
  */
 export function WordingCard({ template, canConfirm, onChange }: WordingCardProps) {
   const { t, i18n: active } = useTranslation();
+  const { user } = useAuth();
   const toast = useToast();
   const [en, setEn] = useState(template.body_en);
   const [ar, setAr] = useState(template.body_ar);
@@ -182,6 +282,7 @@ export function WordingCard({ template, canConfirm, onChange }: WordingCardProps
             <p className="whitespace-pre-wrap text-md text-text" dir="rtl" data-testid={`wording-${template.kind}-preview-ar`}>{preview('ar', ar)}</p>
           </div>
         </div>
+        <PdfPreview template={template} bodyEn={preview('en', en)} bodyAr={preview('ar', ar)} user={user} />
 
         <div className="flex flex-wrap items-center gap-ds-3">
           <Button isLoading={busy === 'save'} disabled={!dirty} onClick={() => void save()}>

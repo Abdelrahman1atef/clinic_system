@@ -1,0 +1,18 @@
+-- Doctors can view the payments they recorded and collect payments on invoices.
+-- Keep read scope limited to the doctor's own collections.
+
+DO $$
+DECLARE org RECORD;
+BEGIN
+  FOR org IN SELECT "id" FROM "organizations" LOOP
+    PERFORM set_config('app.organization_id', org."id"::text, true);
+
+    INSERT INTO "role_permissions" ("role_id", "permission_id", "scope")
+    SELECT r."id", p."id", 'own'::"PermissionScope"
+    FROM "roles" r
+    JOIN "permissions" p ON p."resource" = 'payments' AND p."action" = 'read'
+    WHERE r."organization_id" = org."id" AND r."is_system" = true AND r."slug" = 'doctor'
+    ON CONFLICT ("role_id", "permission_id") DO NOTHING;
+  END LOOP;
+  PERFORM set_config('app.organization_id', '', true);
+END $$;

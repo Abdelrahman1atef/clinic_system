@@ -84,4 +84,16 @@ describe('<Dashboard>', () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: doctorUser });
     expect(screen.queryByRole('button', { name: 'New patient' })).toBeNull();
   });
+
+  it('places My income beside today’s date under the greeting and opens the income page', async () => {
+    renderPage(<Dashboard />, {
+      route: '/dashboard', path: '/dashboard', user: { ...doctorUser, permissions: [...doctorUser.permissions, 'income:read'], scopes: { ...doctorUser.scopes, 'income:read': 'own' } },
+      extraRoutes: <Route path="/billing/income" element={<p>My income page</p>} />,
+    });
+    const dashboard = screen.getByTestId('clinic-dashboard');
+    const income = within(dashboard).getByRole('button', { name: t('income.my_income') });
+    expect(dashboard.querySelector('time')?.parentElement).toContainElement(income);
+    await userEvent.click(income);
+    expect(await screen.findByText('My income page')).toBeInTheDocument();
+  });
 });

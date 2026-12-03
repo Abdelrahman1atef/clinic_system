@@ -51,12 +51,12 @@ export function FindingRow({
   const showAddToChart = canAddToChart && finding.tooth_numbers.length > 0 && chartActionOf(finding) !== null;
 
   return (
-    <RecordListItem data-finding-id={finding.id} data-kind={finding.kind} className="flex flex-col gap-ds-2 border-b border-border py-ds-3 last:border-b-0">
-      <div className="grid grid-cols-1 items-start gap-ds-2 lg:grid-cols-[minmax(0,1fr)_auto]">
+    <RecordListItem data-finding-id={finding.id} data-kind={finding.kind} className="flex flex-col gap-ds-1 border-b border-border py-ds-2 last:border-b-0">
+      <div className="grid grid-cols-1 items-start gap-ds-1 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 space-y-ds-1">
-          <div className="flex flex-wrap items-baseline gap-ds-2">
+          <div className="flex flex-wrap items-baseline gap-ds-1">
             {finding.code && <Badge variant="secondary"><span dir="ltr">{finding.code}</span></Badge>}
-            <span className="break-words text-md font-semibold text-text" dir="auto">{main}</span>
+            <span className="break-words text-sm font-semibold text-text" dir="auto">{main}</span>
             {finding.severity && <Badge variant="neutral">{t(`encounter.diagnosis.severity_${finding.severity}`)}</Badge>}
             {/* 021 US7 (FR-048): the side of a finding without teeth. */}
             {finding.laterality && (
@@ -93,7 +93,7 @@ export function FindingRow({
       </div>
 
       {isDiagnosis && (
-        <div className="flex flex-wrap items-center gap-ds-3">
+        <div className="flex flex-wrap items-center gap-ds-2">
           {editable ? (
             <>
               <SegmentedControl

@@ -2426,7 +2426,10 @@ Appointment → Completed
     the patient's `chronic_conditions` in the same transaction, unless an entry equal (case-insensitive, trimmed) to
     the English name, the Arabic name or that combined form is already there. The patient change is audited as a
     patient update with before/after lists and clears the patient caches. It needs no Patients grant. Removing or
-    editing the finding never changes the patient's list.
+    editing the finding never changes the patient's list. The patient list is longitudinal history; the encounter
+    finding documents this visit. The encounter UI labels and displays these scopes separately. Editing the patient
+    list uses the patient update flow and Patients Update permission; removing a visit finding never silently removes
+    a patient-history condition.
 14. *v1.10*: diagnosis and chronic-condition findings are written with Encounters **Update** (as before). Symptom and
     sign findings may also be written with Encounters **Record findings** (§20).
     - Holders whose Encounters Read is own-records-only (the Assistant) may, through this grant, list and open the

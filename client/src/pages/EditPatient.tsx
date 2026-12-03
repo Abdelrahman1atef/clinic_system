@@ -19,6 +19,7 @@ export default function EditPatient() {
   const { id = '' } = useParams();
   const [searchParams] = useSearchParams();
   const completing = searchParams.get('complete') === '1';
+  const returnTo = searchParams.get('returnTo');
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -57,7 +58,8 @@ export default function EditPatient() {
     // 021 US18: a new photo is uploaded after the fields (a refused photo keeps the saved fields).
     await savePhoto(id, extras.photo);
     toast.show({ variant: 'success', message: t('edit_patient.saved') });
-    navigate(`/patients/${id}`);
+    const safeReturnTo = returnTo?.startsWith(`/encounters/`) && !returnTo.startsWith('//') ? returnTo : `/patients/${id}`;
+    navigate(safeReturnTo);
   };
 
   return (

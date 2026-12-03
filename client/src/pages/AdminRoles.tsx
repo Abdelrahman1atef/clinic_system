@@ -18,13 +18,7 @@ import {
   SegmentedControl,
   Select,
   Skeleton,
-  Table,
-  TableBody,
   TableCard,
-  TableCell,
-  TableHead,
-  TableHeaderCell,
-  TableRow,
   Toggle,
   useToast,
 } from '../components/ui';
@@ -47,6 +41,16 @@ const sameGrants = (a: GrantMap, b: GrantMap) => {
   for (const [k, scope] of a) if (b.get(k) !== scope) return false;
   return true;
 };
+
+const PERMISSION_CATEGORIES = [
+  { key: 'clinic', resources: ['organization', 'branches', 'users', 'roles', 'services', 'billing_settings', 'insurance_companies', 'drug_catalog', 'clinical_catalog'] },
+  { key: 'care', resources: ['patients', 'appointments', 'encounters', 'follow_ups', 'treatment_plans', 'dental_chart', 'perio_chart', 'derm_chart', 'microbiology', 'prescriptions', 'documents', 'visit_documents'] },
+  { key: 'finance', resources: ['invoices', 'payments', 'income', 'cash_counts', 'additional_costs', 'accounting', 'accounting_payroll', 'reports', 'einvoicing'] },
+  { key: 'communication', resources: ['messages', 'message_templates', 'staff_chat'] },
+  { key: 'data', resources: ['audit_logs', 'clinical_data', 'data_requests'] },
+  { key: 'marketing', resources: ['segmentation'] },
+  { key: 'platform', resources: ['plan', 'subscription', 'support_access', 'tenant_data', 'domains'] },
+] as const;
 
 const emptyRole = { name: '', slug: '', description: '', copy_from_role_id: '' };
 
@@ -71,6 +75,8 @@ export default function AdminRoles() {
   const [selectedId, setSelectedId] = useState<string>('');
   // 013 B003-1: unsaved edits per role — switching roles keeps them; a role without an entry mirrors its saved grants.
   const [edits, setEdits] = useState<Record<string, GrantMap>>({});
+  const [search, setSearch] = useState('');
+  const [grantedOnly, setGrantedOnly] = useState(false);
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyRole);
@@ -92,8 +98,31 @@ export default function AdminRoles() {
     [roles, edits]
   );
   const locked = !canWrite || selected?.slug === 'owner';
-  const actions = useMemo(() => [...new Set(catalogue.flatMap((g) => g.actions.map((a) => a.action)))], [catalogue]);
-  const total = useMemo(() => catalogue.reduce((n, g) => n + g.actions.length, 0), [catalogue]);
+  const available = catalogue.filter(({ resource }) => selected?.slug === 'owner' || !OWNER_ONLY_RESOURCES.includes(resource));
+  const total = available.reduce((count, group) => count + group.actions.length, 0);
+  const query = search.trim().toLocaleLowerCase();
+  const matches = available.flatMap((group) => {
+    const category = PERMISSION_CATEGORIES.find((entry) => (entry.resources as readonly string[]).includes(group.resource));
+    const resourceMatches = [t(`resources.${group.resource}`), group.resource, ...(category ? [t(`roles.category_${category.key}`)] : [])]
+      .some((label) => label.toLocaleLowerCase().includes(query));
+    const actions = group.actions.filter(({ action }) => {
+      const granted = draft.has(key(group.resource, action));
+      return (!grantedOnly || granted) && (resourceMatches || t(`actions.${action}`).toLocaleLowerCase().includes(query)
+        || key(group.resource, action).includes(query));
+    });
+    return actions.length ? [{ ...group, actions }] : [];
+  });
+  const visibleCategories = [
+    ...PERMISSION_CATEGORIES.map((category) => ({
+      ...category,
+      groups: matches.filter((group) => (category.resources as readonly string[]).includes(group.resource)),
+    })).filter((category) => category.groups.length > 0),
+    {
+      key: 'other',
+      resources: [] as readonly string[],
+      groups: matches.filter((group) => !PERMISSION_CATEGORIES.some((category) => (category.resources as readonly string[]).includes(group.resource))),
+    },
+  ].filter((category) => category.groups.length > 0);
   const dirty = dirtyIds.length > 0;
 
   const load = useCallback(async () => {
@@ -205,7 +234,7 @@ export default function AdminRoles() {
         delete next[selected.id];
         return next;
       });
-      setSelectedId('');
+      setSelectedId(roles.find((role) => role.id !== selected.id)?.id ?? '');
       setConfirmDelete(false);
       toast.show({ variant: 'success', message: t('roles.deleted') });
     } catch (err) {
@@ -248,38 +277,59 @@ export default function AdminRoles() {
         </div>
       ) : (
         <>
-          <div className="mb-ds-5 flex flex-wrap items-end gap-ds-4">
-            {/* 014 P2 (S003-2): role pills — one click; a dot marks unsaved edits (013 B003-1). */}
-            <SegmentedControl
-              label={t('roles.select_role')}
-              name="role"
-              wrap
-              value={selectedId || null}
-              onChange={(value) => value && setSelectedId(value)}
-              options={roles.map((r) => {
-                const name = roleDisplayName(r.slug, t);
-                const dirtyRole = dirtyIds.includes(r.id);
-                return {
-                  value: r.id,
-                  ariaLabel: dirtyRole ? t('roles.unsaved_option', { name }) : undefined,
-                  label: (
-                    <>
-                      {name}
-                      {dirtyRole && <span aria-hidden="true" className="ms-ds-1 inline-block h-2 w-2 rounded-full bg-warning" />}
-                    </>
-                  ),
-                };
-              })}
-              className="w-auto"
-            />
-            {selected && (
-              <div className="flex flex-wrap items-center gap-ds-2 pb-ds-2">
-                <Badge variant={selected.is_system ? 'primary' : 'neutral'}>{selected.is_system ? t('roles.system_role') : t('roles.custom_role')}</Badge>
-                <Badge variant="secondary">{t('roles.users_count', { count: selected.user_count })}</Badge>
-                <span className="text-sm text-text-secondary">{t('roles.granted_count', { granted: draft.size, total })}</span>
-                {dirtyIds.includes(selected.id) && <Badge variant="warning">{t('roles.unsaved')}</Badge>}
+          <div className="mb-ds-5 grid gap-ds-4 rounded-lg border border-border bg-surface-subtle p-ds-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
+            <div className="flex min-w-0 flex-wrap items-end gap-ds-4">
+              {/* 014 P2 (S003-2): role pills — one click; a dot marks unsaved edits (013 B003-1). */}
+              <SegmentedControl
+                label={t('roles.select_role')}
+                name="role"
+                inline
+                wrap
+                value={selectedId || null}
+                onChange={(value) => {
+                  if (!value) return;
+                  setSelectedId(value);
+                }}
+                options={roles.map((r) => {
+                  const name = roleDisplayName(r.slug, t);
+                  const dirtyRole = dirtyIds.includes(r.id);
+                  return {
+                    value: r.id,
+                    ariaLabel: dirtyRole ? t('roles.unsaved_option', { name }) : undefined,
+                    label: (
+                      <>
+                        {name}
+                        {dirtyRole && <span aria-hidden="true" className="ms-ds-1 inline-block h-2 w-2 rounded-full bg-warning" />}
+                      </>
+                    ),
+                  };
+                })}
+                className="w-auto"
+              />
+              {selected && (
+                <div className="flex flex-wrap items-center gap-ds-2 pb-ds-2">
+                  <Badge variant={selected.is_system ? 'primary' : 'neutral'}>{selected.is_system ? t('roles.system_role') : t('roles.custom_role')}</Badge>
+                  <Badge variant="secondary">{t('roles.users_count', { count: selected.user_count })}</Badge>
+                  <span className="text-sm text-text-secondary">{t('roles.granted_count', { granted: draft.size, total })}</span>
+                  {dirtyIds.includes(selected.id) && <Badge variant="warning">{t('roles.unsaved')}</Badge>}
+                </div>
+              )}
+            </div>
+            <div className="flex w-full min-w-0 flex-nowrap items-end gap-ds-3 xl:w-auto xl:justify-end">
+              <div className="min-w-0 flex-1 xl:w-64 xl:flex-none">
+                <Input
+                  type="search"
+                  name="permission-search"
+                  label={t('roles.search_permissions')}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="w-full min-w-0"
+                />
               </div>
-            )}
+              <div className="shrink-0">
+                <Toggle checked={grantedOnly} label={t('roles.granted_only')} onChange={setGrantedOnly} />
+              </div>
+            </div>
           </div>
 
           {selected?.slug === 'owner' && (
@@ -312,54 +362,58 @@ export default function AdminRoles() {
                 )
               }
             >
-              <Table>
-                <TableHead>
-                  <TableRow>
-                    <TableHeaderCell>{t('roles.resource')}</TableHeaderCell>
-                    {actions.map((a) => (
-                      <TableHeaderCell key={a}>{t(`actions.${a}`)}</TableHeaderCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {catalogue.filter((group) => selected?.slug === 'owner' || !OWNER_ONLY_RESOURCES.includes(group.resource)).map((group) => (
-                    <TableRow key={group.resource}>
-                      <TableCell className="font-medium">{t(`resources.${group.resource}`)}</TableCell>
-                      {actions.map((action) => {
-                        const entry = group.actions.find((a) => a.action === action);
-                        if (!entry) {
-                          return (
-                            <TableCell key={action} className="text-text-faint">
-                              {t('roles.not_applicable')}
-                            </TableCell>
-                          );
-                        }
-                        const k = key(group.resource, action);
-                        const scope = draft.get(k);
-                        const cellLabel = `${t(`resources.${group.resource}`)} — ${t(`actions.${action}`)}`;
-                        return (
-                          <TableCell key={action}>
-                            <div className="flex flex-col gap-ds-1">
-                              <Toggle checked={scope !== undefined} disabled={locked} onChange={(on) => setCell(group.resource, action, on)} name={k} aria-label={cellLabel} />
-                              {scope !== undefined && entry.qualifiers.length > 0 && (
-                                <Select
-                                  aria-label={`${cellLabel}: ${t('roles.scope')}`}
-                                  name={`${k}:scope`}
-                                  value={scope}
-                                  disabled={locked}
-                                  onChange={(e) => setScope(group.resource, action, e.target.value as Scope)}
-                                  options={[{ value: 'all', label: scopeLabel('all') }, ...entry.qualifiers.map((q) => ({ value: q, label: scopeLabel(q) }))]}
-                                  className="min-w-[150px]"
-                                />
-                              )}
-                            </div>
-                          </TableCell>
-                        );
-                      })}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <div className="p-ds-4">
+                {visibleCategories.length === 0 && <p className="rounded-lg border border-dashed border-border p-ds-5 text-center text-sm text-text-secondary">{t('roles.no_matching_permissions')}</p>}
+                <div className="space-y-ds-6">
+                  {visibleCategories.map((category) => {
+                    const categoryTotal = category.groups.reduce((count, group) => count + group.actions.length, 0);
+                    const categoryGranted = category.groups.reduce((count, group) => count + group.actions.filter(({ action }) => draft.has(key(group.resource, action))).length, 0);
+                    return (
+                      <section key={category.key} aria-labelledby={`permission-category-${category.key}`}>
+                        <header className="mb-ds-3 flex flex-wrap items-center justify-between gap-ds-2 border-b border-border pb-ds-2">
+                          <h3 id={`permission-category-${category.key}`} className="font-semibold text-text">
+                            {t(`roles.category_${category.key}`)}
+                          </h3>
+                          <Badge variant="secondary">{t('roles.category_grants', { granted: categoryGranted, total: categoryTotal })}</Badge>
+                        </header>
+                        <div className="grid items-start gap-ds-3 lg:grid-cols-2">
+                          {category.groups.map((group) => (
+                            <section key={group.resource} aria-labelledby={`permission-${group.resource}`} className="min-w-0 rounded-lg border border-border bg-surface">
+                              <h4 id={`permission-${group.resource}`} className="border-b border-border bg-surface-subtle px-ds-4 py-ds-2 font-semibold">
+                                {t(`resources.${group.resource}`)}
+                              </h4>
+                              <ul className="divide-y divide-border">
+                                {group.actions.map((entry) => {
+                                  const { action } = entry;
+                                  const k = key(group.resource, action);
+                                  const scope = draft.get(k);
+                                  const actionLabel = t(`actions.${action}`);
+                                  const cellLabel = `${t(`resources.${group.resource}`)} — ${actionLabel}`;
+                                  return (
+                                    <li key={action} className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 py-ds-2">
+                                      <Toggle checked={scope !== undefined} disabled={locked || saving} onChange={(on) => setCell(group.resource, action, on)} name={k} label={actionLabel} aria-label={cellLabel} />
+                                      {scope !== undefined && entry.qualifiers.length > 0 && (
+                                        <Select
+                                          aria-label={`${cellLabel}: ${t('roles.scope')}`}
+                                          name={`${k}:scope`}
+                                          value={scope}
+                                          disabled={locked || saving}
+                                          onChange={(event) => setScope(group.resource, action, event.target.value as Scope)}
+                                          options={[{ value: 'all', label: scopeLabel('all') }, ...entry.qualifiers.map((q) => ({ value: q, label: scopeLabel(q) }))]}
+                                        />
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            </section>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
             </TableCard>
           )}
         </>
