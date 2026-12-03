@@ -157,10 +157,11 @@ export function EncounterFindingsCard({
   const kindsToSearch = filter === 'all' ? writable : [filter];
   const loadOptions = async (query: string): Promise<catalogApi.CatalogItem[]> => {
     const run = (kind?: encountersApi.FindingKind) => (query ? catalogApi.search(query, kind) : catalogApi.mostUsed(kind));
-    if (kindsToSearch.length === KIND_ORDER.length) return run();
-    const lists = await Promise.all(kindsToSearch.map((kind) => run(kind)));
+    const lists = kindsToSearch.length === KIND_ORDER.length
+      ? await run()
+      : await Promise.all(kindsToSearch.map((kind) => run(kind))).then((results) => results.flat());
     const seen = new Set<string>();
-    return lists.flat().filter((item) => !seen.has(item.id) && !!seen.add(item.id));
+    return lists.filter((item) => !onThisVisit(item) && !seen.has(item.id) && !!seen.add(item.id));
   };
 
   const onThisVisit = (item: catalogApi.CatalogItem) => {
