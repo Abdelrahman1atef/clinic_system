@@ -286,12 +286,6 @@ export function EncounterFindingsCard({
 
         <div
           className="space-y-ds-3"
-          onFocusCapture={(event) => {
-            if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) setSearchActive(true);
-          }}
-          onClickCapture={(event) => {
-            if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) setSearchActive(true);
-          }}
           onBlurCapture={(event) => {
             const next = event.relatedTarget;
             const remainsInSearch = next instanceof HTMLElement
@@ -311,6 +305,7 @@ export function EncounterFindingsCard({
                 options={kindOptions}
               />
             )}
+            <div onFocusCapture={() => setSearchActive(true)} onClickCapture={() => setSearchActive(true)}>
             <Combobox<catalogApi.CatalogItem>
               key={filter}
               name={`finding-search-${suggestedId}`}
@@ -335,6 +330,7 @@ export function EncounterFindingsCard({
                 );
               }}
             />
+            </div>
             </div>
           )}
 
