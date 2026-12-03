@@ -13,6 +13,7 @@ import { FileText } from 'lucide-react';
 import { FindingDialog } from '../FindingDialog';
 import { TeethNotOnChartError, addToChart } from './addToChart';
 import { FindingRow, KIND_VARIANT, namesOf } from './FindingRow';
+import { CatalogChecklist } from './CatalogChecklist';
 
 const KIND_ORDER: readonly encountersApi.FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
 type KindFilter = 'all' | encountersApi.FindingKind;
@@ -71,6 +72,7 @@ export function EncounterFindingsCard({
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
   const [searchActive, setSearchActive] = useState(false);
+  const [showAllOptions, setShowAllOptions] = useState(false);
   const [selectedFilter, setFilter] = useState<KindFilter>('all');
   const filter = writable.length === 1 ? writable[0] : selectedFilter;
   const [dialog, setDialog] = useState<{ open: boolean; finding: encountersApi.Diagnosis | null; kind: encountersApi.FindingKind; name: string }>({
@@ -300,11 +302,16 @@ export function EncounterFindingsCard({
                 wrap
                 aria-label={title ?? t('encounter.findings.title')}
                 value={filter}
-                onChange={(value) => value && setFilter(value)}
+                onChange={(value) => {
+                  if (!value) return;
+                  setFilter(value);
+                  setSearchActive(false);
+                  setShowAllOptions(true);
+                }}
                 options={kindOptions}
               />
             )}
-            <div onFocusCapture={() => setSearchActive(true)} onClickCapture={() => setSearchActive(true)}>
+            <div onFocusCapture={() => { setSearchActive(true); setShowAllOptions(false); }} onClickCapture={() => { setSearchActive(true); setShowAllOptions(false); }}>
             <Combobox<catalogApi.CatalogItem>
               key={filter}
               onExpandedChange={(expanded) => { if (expanded) setSearchActive(true); }}
@@ -334,7 +341,7 @@ export function EncounterFindingsCard({
             </div>
           )}
 
-          {!searchActive && (listed.length === 0 ? (
+          {!searchActive && !showAllOptions && (listed.length === 0 ? (
             recordedSummary
               ? <p dir="auto" className="break-words text-sm text-text-secondary">{recordedSummary}</p>
               : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
@@ -369,6 +376,9 @@ export function EncounterFindingsCard({
               );
             })
           ))}
+          {showAllOptions && !searchActive && writable.length > 0 && (
+            <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />
+          )}
         </div>
       </div>
 
