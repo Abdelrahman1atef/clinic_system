@@ -757,7 +757,7 @@
     "register_and_check_in": "تسجيل المريض وتسجيل حضوره"
   },
   "nav": {
-    "manage_clinical_options": "إدارة الخيارات السريرية",
+    "manage_clinical_options": "إدارة محتوى العيادة",
     "main": "الرئيسية",
     "administration": "الإدارة",
     "visits": "الزيارات",
@@ -1533,6 +1533,8 @@
     "attach_document": "إرفاق مستند",
     "findings": {
       "title": "الموجودات السريرية",
+      "manage": "إضافة وتعديل التشخيصات",
+      "manage": "إدارة الموجودات",
       "search_label": "ابحث في الموجودات",
       "signs_symptoms": "الأعراض والعلامات",
       "search_signs_symptoms": "ابحث في الأعراض والعلامات",

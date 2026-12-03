@@ -263,7 +263,7 @@ export function EncounterFindingsCard({
           <Button size="sm" onClick={() => {
             setManagementOpen(true);
             setSearchActive(false);
-          }}>{t('encounter.findings.title')}</Button>
+          }}>{t('encounter.findings.manage')}</Button>
         )}
       </div>
       {listed.length === 0 ? (

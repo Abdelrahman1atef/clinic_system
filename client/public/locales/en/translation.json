@@ -745,7 +745,7 @@
     "register_and_check_in": "Register and check in"
   },
   "nav": {
-    "manage_clinical_options": "Manage clinical options",
+    "manage_clinical_options": "Clinic Content Management",
     "main": "Main",
     "administration": "Administration",
     "visits": "Visits",
@@ -1513,6 +1513,8 @@
     "attach_document": "Attach document",
     "findings": {
       "title": "Clinical findings",
+      "manage": "Manage diagnoses",
+      "manage": "Manage findings",
       "search_label": "Search findings",
       "signs_symptoms": "Signs and symptoms",
       "search_signs_symptoms": "Search signs and symptoms",
