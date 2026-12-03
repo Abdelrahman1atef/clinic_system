@@ -308,6 +308,7 @@ export function EncounterFindingsCard({
             <div onFocusCapture={() => setSearchActive(true)} onClickCapture={() => setSearchActive(true)}>
             <Combobox<catalogApi.CatalogItem>
               key={filter}
+              onExpandedChange={setSearchActive}
               name={`finding-search-${suggestedId}`}
               label={searchLabel ?? t('encounter.findings.search_label')}
               labelHidden
