@@ -13,7 +13,6 @@ import { FileText } from 'lucide-react';
 import { FindingDialog } from '../FindingDialog';
 import { TeethNotOnChartError, addToChart } from './addToChart';
 import { FindingRow, KIND_VARIANT, namesOf } from './FindingRow';
-import { CatalogChecklist } from './CatalogChecklist';
 
 const KIND_ORDER: readonly encountersApi.FindingKind[] = ['diagnosis', 'symptom', 'sign', 'chronic_condition'];
 type KindFilter = 'all' | encountersApi.FindingKind;
@@ -156,7 +155,7 @@ export function EncounterFindingsCard({
 
   const kindsToSearch = filter === 'all' ? writable : [filter];
   const loadOptions = async (query: string): Promise<catalogApi.CatalogItem[]> => {
-    const run = (kind?: encountersApi.FindingKind) => (query ? catalogApi.search(query, kind) : catalogApi.mostUsed(kind));
+    const run = (kind?: encountersApi.FindingKind) => catalogApi.search(query, kind);
     const lists = kindsToSearch.length === KIND_ORDER.length
       ? await run()
       : await Promise.all(kindsToSearch.map((kind) => run(kind))).then((results) => results.flat());
@@ -308,12 +307,12 @@ export function EncounterFindingsCard({
             <div onFocusCapture={() => setSearchActive(true)} onClickCapture={() => setSearchActive(true)}>
             <Combobox<catalogApi.CatalogItem>
               key={filter}
-              onExpandedChange={setSearchActive}
+              onExpandedChange={(expanded) => { if (expanded) setSearchActive(true); }}
               name={`finding-search-${suggestedId}`}
               label={searchLabel ?? t('encounter.findings.search_label')}
               labelHidden
               placeholder={t('encounter.findings.search_placeholder')}
-              minChars={0}
+              minChars={1}
               loadOptions={loadOptions}
               getKey={(item) => item.id}
               onSelect={pick}
@@ -370,8 +369,6 @@ export function EncounterFindingsCard({
               );
             })
           ))}
-          {/* Keep selected records in state, but show the catalogue options alone while search is focused. */}
-          {searchActive && writable.length > 0 && <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />}
         </div>
       </div>
 
