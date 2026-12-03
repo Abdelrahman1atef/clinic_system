@@ -263,15 +263,40 @@ export function EncounterFindingsCard({
           <Button size="sm" onClick={() => {
             setManagementOpen(true);
             setSearchActive(false);
-          }}>{t('common.manage')}</Button>
+          }}>{t('encounter.findings.title')}</Button>
         )}
       </div>
+      {listed.length === 0 ? (
+        recordedSummary
+          ? <p dir="auto" className="break-words py-ds-2 text-sm text-text-secondary">{recordedSummary}</p>
+          : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-2" />
+      ) : shownKinds.map((kind) => {
+        const rows = listed.filter((f) => f.kind === kind);
+        if (!rows.length) return null;
+        return (
+          <section key={kind} aria-labelledby={`findings-${kind}`} className="md:col-span-2">
+            <h3 id={`findings-${kind}`} className="mb-ds-1 text-md font-semibold text-text-secondary">{t(`encounter.findings.groups.${kind}`)}</h3>
+            <ul>{rows.map((f) => (
+              <FindingRow
+                key={f.id} finding={f} editable={writable.includes(f.kind)} saving={saving.has(f.id)}
+                canAddToChart={canWriteChart} addingToChart={charting === f.id} addedToChart={charted.has(f.id)}
+                onRole={(type) => patch(f, { type })} onCertainty={(certainty) => patch(f, { certainty })}
+                onPickTeeth={() => setPickingFor(f)} onAddToChart={() => toChart(f)}
+                onEdit={() => setDialog({ open: true, finding: f, kind: f.kind, name: '' })}
+                onRemove={() => onRemove(f)}
+                onPrescribe={onPrescribe && f.kind === 'diagnosis' ? () => onPrescribe(f) : undefined}
+              />
+            ))}</ul>
+          </section>
+        );
+      })}
       <Modal
         open={managementOpen && !dialog.open && pickingFor === null}
         onClose={() => setManagementOpen(false)}
         title={title ?? t('encounter.findings.title')}
         size="lg"
         confirmClose={false}
+        footer={<Button onClick={() => setManagementOpen(false)}>{t('common.done')}</Button>}
       >
       <div className="space-y-ds-3 md:col-span-2">
         {!searchActive && shownSuggestions.length > 0 && (
@@ -372,41 +397,6 @@ export function EncounterFindingsCard({
             </div>
           )}
 
-          {(listed.length === 0 ? (
-            recordedSummary
-              ? <p dir="auto" className="break-words text-sm text-text-secondary">{recordedSummary}</p>
-              : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
-          ) : (
-            shownKinds.map((kind) => {
-              const rows = listed.filter((f) => f.kind === kind);
-              if (rows.length === 0) return null;
-              return (
-                <section key={kind} aria-labelledby={`findings-${kind}`}>
-                  <h3 id={`findings-${kind}`} className="mb-ds-1 text-md font-semibold text-text-secondary">{t(`encounter.findings.groups.${kind}`)}</h3>
-                  <ul>
-                    {rows.map((f) => (
-                      <FindingRow
-                        key={f.id}
-                        finding={f}
-                        editable={writable.includes(f.kind)}
-                        saving={saving.has(f.id)}
-                        canAddToChart={canWriteChart}
-                        addingToChart={charting === f.id}
-                        addedToChart={charted.has(f.id)}
-                        onRole={(type) => patch(f, { type })}
-                        onCertainty={(certainty) => patch(f, { certainty })}
-                        onPickTeeth={() => setPickingFor(f)}
-                        onAddToChart={() => toChart(f)}
-                        onEdit={() => setDialog({ open: true, finding: f, kind: f.kind, name: '' })}
-                        onRemove={() => { setManagementOpen(false); onRemove(f); }}
-                        onPrescribe={onPrescribe && f.kind === 'diagnosis' ? () => onPrescribe(f) : undefined}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              );
-            })
-          ))}
           {writable.length > 0 && (
             <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />
           )}
