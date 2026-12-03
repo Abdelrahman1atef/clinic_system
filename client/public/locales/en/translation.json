@@ -2529,6 +2529,7 @@
       "preview_en": "Preview (English)",
       "preview_ar": "Preview (Arabic)",
       "document_preview": "Document preview (A4)",
+      "preview_language": "Preview language",
       "sample_data_notice": "Sample patient and visit details are shown; your clinic and provider names are used where available.",
       "preview_error": "The document preview could not be rendered. Please try again.",
       "save": "Save",

@@ -69,6 +69,12 @@ describe('<AdminDocumentWording>', () => {
     expect(medical.getByTestId('wording-medical_report-preview-ar')).toHaveTextContent('تقرير عن سارة أحمد القحطاني في عيادة الابتسامة.');
     const notice = await card('review_notice');
     await waitFor(() => expect(notice.getByTitle('Document preview (A4)')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
+    const arabic = medical.getByRole('radio', { name: 'Arabic' });
+    const previewsBeforeSwitch = vi.mocked(URL.createObjectURL).mock.calls.length;
+    await userEvent.click(arabic);
+    await waitFor(() => expect(arabic).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(vi.mocked(URL.createObjectURL).mock.calls.length).toBeGreaterThan(previewsBeforeSwitch));
+    await userEvent.click(medical.getByRole('radio', { name: 'English' }));
     // The preview follows what is typed.
     const english = medical.getByLabelText('English wording');
     await userEvent.type(english, ' End.');

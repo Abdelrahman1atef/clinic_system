@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { MedicalReport } from '../../reports/MedicalReportReport';
 import { ReviewNoticeReport } from '../../reports/ReviewNoticeReport';
 import { renderPdfBlob } from '../../reports/pdf';
-import { Alert, Badge, Button, Card, Checkbox, Chip, Textarea, useToast } from '../ui';
+import { Alert, Badge, Button, Card, Checkbox, Chip, SegmentedControl, Textarea, useToast } from '../ui';
 import { dateLocale } from '../../utils/date';
 import { TEMPLATE_MAX, placeholdersFor, renderSample, type TemplatePlaceholder } from './visitDocuments';
 
@@ -57,17 +57,18 @@ function sampleReviewNotice(letterhead: Letterhead, user: AuthUser | null, bodyE
 
 function PdfPreview({ template, bodyEn, bodyAr, user }: { template: VisitDocumentTemplate; bodyEn: string; bodyAr: string; user: AuthUser | null }) {
   const { t } = useTranslation();
+  const [previewLanguage, setPreviewLanguage] = useState<'en' | 'ar'>('en');
   const [result, setResult] = useState<{ key: string; url: string } | { key: string; error: true } | null>(null);
-  const previewKey = JSON.stringify([template.kind, bodyEn, bodyAr]);
+  const previewKey = JSON.stringify([template.kind, previewLanguage, bodyEn, bodyAr]);
   useEffect(() => {
     let live = true;
     let objectUrl: string | null = null;
     const letterhead = sampleLetterhead(user);
-    const body = { en: bodyEn, ar: bodyAr };
+    const body = { en: previewLanguage === 'en' ? bodyEn : '', ar: previewLanguage === 'ar' ? bodyAr : '' };
     const translators = { tEn: i18n.getFixedT('en'), tAr: i18n.getFixedT('ar') };
     const pdf = template.kind === 'medical_report'
-      ? renderPdfBlob(<MedicalReport document={sampleMedicalDocument(letterhead, user, body.en, body.ar)} visitCancelled={false} logo={null} {...translators} language="en" />)
-      : renderPdfBlob(<ReviewNoticeReport notice={sampleReviewNotice(letterhead, user, body.en, body.ar)} logo={null} {...translators} language="en" />);
+      ? renderPdfBlob(<MedicalReport document={sampleMedicalDocument(letterhead, user, body.en, body.ar)} visitCancelled={false} logo={null} {...translators} language={previewLanguage} />)
+      : renderPdfBlob(<ReviewNoticeReport notice={sampleReviewNotice(letterhead, user, body.en, body.ar)} logo={null} {...translators} language={previewLanguage} />);
     void pdf.then((blob) => {
       if (!live) return;
       objectUrl = URL.createObjectURL(blob);
@@ -77,7 +78,7 @@ function PdfPreview({ template, bodyEn, bodyAr, user }: { template: VisitDocumen
       live = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [template.kind, bodyEn, bodyAr, previewKey, user]);
+  }, [template.kind, bodyEn, bodyAr, previewLanguage, previewKey, user]);
 
   const currentResult = result?.key === previewKey ? result : null;
 
@@ -87,6 +88,16 @@ function PdfPreview({ template, bodyEn, bodyAr, user }: { template: VisitDocumen
         <div className="flex items-center gap-ds-2 text-sm font-semibold text-text"><Eye className="h-4 w-4" aria-hidden="true" />{t('visitDocuments.wording.document_preview')}</div>
         <p className="mt-ds-1 text-sm text-text-secondary">{t('visitDocuments.wording.sample_data_notice')}</p>
       </div>
+      <SegmentedControl<'en' | 'ar'>
+        name={`wording-${template.kind}-preview-language`}
+        aria-label={t('visitDocuments.wording.preview_language')}
+        value={previewLanguage}
+        onChange={(value) => value && setPreviewLanguage(value)}
+        options={[
+          { value: 'en', label: t('visitDocuments.notice.english') },
+          { value: 'ar', label: t('visitDocuments.notice.arabic') },
+        ]}
+      />
       <div className="overflow-hidden rounded-md border border-border bg-surface-subtle p-ds-2">
         {currentResult && 'error' in currentResult ? <p role="alert" className="p-ds-3 text-sm text-text-secondary">{t('visitDocuments.wording.preview_error')}</p>
           : currentResult ? <iframe title={t('visitDocuments.wording.document_preview')} src={currentResult.url} className="h-[min(78vh,900px)] w-full rounded bg-white" />
