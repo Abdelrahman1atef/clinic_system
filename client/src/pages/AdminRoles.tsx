@@ -304,6 +304,19 @@ export default function AdminRoles() {
               })}
               className="w-auto"
             />
+            <Input
+              type="search"
+              name="permission-search"
+              label={t('roles.search_permissions')}
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="w-full sm:w-56"
+            />
+            <Toggle
+              checked={grantedOnly}
+              label={t('roles.granted_only')}
+              onChange={setGrantedOnly}
+            />
             {selected && (
               <div className="flex flex-wrap items-center gap-ds-2 pb-ds-2">
                 <Badge variant={selected.is_system ? 'primary' : 'neutral'}>{selected.is_system ? t('roles.system_role') : t('roles.custom_role')}</Badge>
@@ -344,24 +357,7 @@ export default function AdminRoles() {
                 )
               }
             >
-              <div className="space-y-ds-4 p-ds-4">
-                <div className="flex flex-wrap items-end gap-ds-4">
-                  <Input
-                    type="search"
-                    name="permission-search"
-                    label={t('roles.search_permissions')}
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="w-full sm:w-72"
-                  />
-                  <div className="pb-ds-2">
-                    <Toggle
-                      checked={grantedOnly}
-                      label={t('roles.granted_only')}
-                      onChange={setGrantedOnly}
-                    />
-                  </div>
-                </div>
+              <div className="p-ds-4">
                 {visibleCategories.length === 0 && <p className="rounded-lg border border-dashed border-border p-ds-5 text-center text-sm text-text-secondary">{t('roles.no_matching_permissions')}</p>}
                 <div className="space-y-ds-6">
                   {visibleCategories.map((category) => {
