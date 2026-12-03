@@ -23,6 +23,7 @@
     "prisma:baseline": "prisma migrate resolve --applied 0_init",
     "seed": "tsx scripts/seed.ts",
     "seed:dental-catalogue": "tsx scripts/seed-dental-catalogue.ts",
+    "reset:local-clinics-and-seed-dental": "tsx scripts/reset-local-clinics-and-seed-dental.ts",
     "seed:report-demo": "tsx scripts/seed-report-demo.ts",
     "clear-data": "tsx scripts/clear-patient-records.ts",
     "openapi": "tsx scripts/openapi.ts",
