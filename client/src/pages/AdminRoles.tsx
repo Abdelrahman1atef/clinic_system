@@ -315,16 +315,20 @@ export default function AdminRoles() {
                 </div>
               )}
             </div>
-            <div className="flex flex-wrap items-end gap-ds-4 xl:justify-end">
-              <Input
-                type="search"
-                name="permission-search"
-                label={t('roles.search_permissions')}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                className="w-full sm:w-64"
-              />
-              <Toggle checked={grantedOnly} label={t('roles.granted_only')} onChange={setGrantedOnly} />
+            <div className="flex w-full min-w-0 flex-nowrap items-end gap-ds-3 xl:w-auto xl:justify-end">
+              <div className="min-w-0 flex-1 xl:w-64 xl:flex-none">
+                <Input
+                  type="search"
+                  name="permission-search"
+                  label={t('roles.search_permissions')}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="w-full min-w-0"
+                />
+              </div>
+              <div className="shrink-0">
+                <Toggle checked={grantedOnly} label={t('roles.granted_only')} onChange={setGrantedOnly} />
+              </div>
             </div>
           </div>
 
