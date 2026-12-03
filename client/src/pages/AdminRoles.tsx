@@ -277,12 +277,13 @@ export default function AdminRoles() {
         </div>
       ) : (
         <>
-          <div className="mb-ds-5 flex flex-col gap-ds-4 xl:flex-row xl:items-end xl:justify-between">
+          <div className="mb-ds-5 grid gap-ds-4 rounded-lg border border-border bg-surface-subtle p-ds-4 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
             <div className="flex min-w-0 flex-wrap items-end gap-ds-4">
               {/* 014 P2 (S003-2): role pills — one click; a dot marks unsaved edits (013 B003-1). */}
               <SegmentedControl
                 label={t('roles.select_role')}
                 name="role"
+                inline
                 wrap
                 value={selectedId || null}
                 onChange={(value) => {
@@ -321,13 +322,9 @@ export default function AdminRoles() {
                 label={t('roles.search_permissions')}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                className="w-full sm:w-56"
+                className="w-full sm:w-64"
               />
-              <Toggle
-                checked={grantedOnly}
-                label={t('roles.granted_only')}
-                onChange={setGrantedOnly}
-              />
+              <Toggle checked={grantedOnly} label={t('roles.granted_only')} onChange={setGrantedOnly} />
             </div>
           </div>
 
