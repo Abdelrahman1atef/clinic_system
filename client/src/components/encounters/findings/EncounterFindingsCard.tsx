@@ -288,6 +288,9 @@ export function EncounterFindingsCard({
           onFocusCapture={(event) => {
             if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) setSearchActive(true);
           }}
+          onClickCapture={(event) => {
+            if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) setSearchActive(true);
+          }}
           onBlurCapture={(event) => {
             const next = event.relatedTarget;
             const remainsInSearch = next instanceof HTMLElement
