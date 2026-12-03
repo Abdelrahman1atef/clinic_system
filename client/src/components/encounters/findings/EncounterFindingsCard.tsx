@@ -156,6 +156,7 @@ export function EncounterFindingsCard({
   };
 
   const kindsToSearch = filter === 'all' ? writable : [filter];
+  const showCatalogueOnSearchFocus = filter === 'diagnosis' || filter === 'chronic_condition';
   const loadOptions = async (query: string): Promise<catalogApi.CatalogItem[]> => {
     const run = (kind?: encountersApi.FindingKind) => catalogApi.search(query, kind);
     const lists = kindsToSearch.length === KIND_ORDER.length
@@ -311,10 +312,23 @@ export function EncounterFindingsCard({
                 options={kindOptions}
               />
             )}
-            <div onFocusCapture={() => { setSearchActive(true); setShowAllOptions(false); }} onClickCapture={() => { setSearchActive(true); setShowAllOptions(false); }}>
+            <div
+              onFocusCapture={() => { setSearchActive(true); setShowAllOptions(showCatalogueOnSearchFocus); }}
+              onClickCapture={(event) => {
+                if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) {
+                  setSearchActive(true);
+                  setShowAllOptions(showCatalogueOnSearchFocus);
+                }
+              }}
+            >
             <Combobox<catalogApi.CatalogItem>
               key={filter}
-              onExpandedChange={(expanded) => { if (expanded) setSearchActive(true); }}
+              onExpandedChange={(expanded) => {
+                if (expanded) {
+                  setSearchActive(true);
+                  setShowAllOptions(false);
+                }
+              }}
               name={`finding-search-${suggestedId}`}
               label={searchLabel ?? t('encounter.findings.search_label')}
               labelHidden
@@ -376,7 +390,7 @@ export function EncounterFindingsCard({
               );
             })
           ))}
-          {showAllOptions && !searchActive && writable.length > 0 && (
+          {showAllOptions && writable.length > 0 && (
             <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />
           )}
         </div>
