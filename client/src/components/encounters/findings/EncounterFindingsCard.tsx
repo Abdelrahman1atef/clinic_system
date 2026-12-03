@@ -72,7 +72,6 @@ export function EncounterFindingsCard({
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
   const [searchActive, setSearchActive] = useState(false);
-  const [showAllOptions, setShowAllOptions] = useState(false);
   const [managementOpen, setManagementOpen] = useState(false);
   const [selectedFilter, setFilter] = useState<KindFilter>('all');
   const filter = writable.length === 1 ? writable[0] : selectedFilter;
@@ -157,7 +156,6 @@ export function EncounterFindingsCard({
   };
 
   const kindsToSearch = filter === 'all' ? writable : [filter];
-  const showCatalogueOnSearchFocus = filter === 'diagnosis' || filter === 'chronic_condition';
   const loadOptions = async (query: string): Promise<catalogApi.CatalogItem[]> => {
     const run = (kind?: encountersApi.FindingKind) => catalogApi.search(query, kind);
     const lists = kindsToSearch.length === KIND_ORDER.length
@@ -265,7 +263,6 @@ export function EncounterFindingsCard({
           <Button size="sm" onClick={() => {
             setManagementOpen(true);
             setSearchActive(false);
-            setShowAllOptions(false);
           }}>{t('common.manage')}</Button>
         )}
       </div>
@@ -276,11 +273,6 @@ export function EncounterFindingsCard({
         size="lg"
         confirmClose={false}
       >
-      <div className="mb-ds-3 flex justify-end">
-        <Button size="sm" variant="secondary" onClick={() => { setSearchActive(false); setShowAllOptions(false); }}>
-          {t('common.view')}
-        </Button>
-      </div>
       <div className="space-y-ds-3 md:col-span-2">
         {!searchActive && shownSuggestions.length > 0 && (
           <section aria-labelledby={suggestedId} className="rounded-sm border border-border bg-surface-subtle p-ds-3">
@@ -335,17 +327,15 @@ export function EncounterFindingsCard({
                   if (!value) return;
                   setFilter(value);
                   setSearchActive(false);
-                  setShowAllOptions(true);
                 }}
                 options={kindOptions}
               />
             )}
             <div
-              onFocusCapture={() => { setSearchActive(true); setShowAllOptions(showCatalogueOnSearchFocus); }}
+              onFocusCapture={() => setSearchActive(true)}
               onClickCapture={(event) => {
                 if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) {
                   setSearchActive(true);
-                  setShowAllOptions(showCatalogueOnSearchFocus);
                 }
               }}
             >
@@ -354,7 +344,6 @@ export function EncounterFindingsCard({
               onExpandedChange={(expanded) => {
                 if (expanded) {
                   setSearchActive(true);
-                  setShowAllOptions(false);
                 }
               }}
               name={`finding-search-${suggestedId}`}
@@ -383,7 +372,7 @@ export function EncounterFindingsCard({
             </div>
           )}
 
-          {!searchActive && !showAllOptions && (listed.length === 0 ? (
+          {(listed.length === 0 ? (
             recordedSummary
               ? <p dir="auto" className="break-words text-sm text-text-secondary">{recordedSummary}</p>
               : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
@@ -418,7 +407,7 @@ export function EncounterFindingsCard({
               );
             })
           ))}
-          {showAllOptions && writable.length > 0 && (
+          {writable.length > 0 && (
             <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />
           )}
         </div>
