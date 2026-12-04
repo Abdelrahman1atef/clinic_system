@@ -357,6 +357,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
       <div className="space-y-ds-5">
         {form.banner && <Alert variant="error">{form.banner}</Alert>}
         {notice && <Alert variant="warning">{notice}</Alert>}
+        {a.unpaid_admission_reason && <Alert variant="warning">{t('billing.admission_exception', { reason: a.unpaid_admission_reason })}</Alert>}
         {second.dialog}
         <EarlyActionConfirm
           open={confirming !== null}

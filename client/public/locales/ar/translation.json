@@ -4925,6 +4925,10 @@
     "open_skin": "افتح سجل الجلد"
   },
   "billing": {
+    "admission_exception": "تم السماح بالدخول قبل سداد رسوم الكشف. سبب الاستقبال: {{reason}}",
+    "separate_consultation": "رسوم الكشف في فاتورة استقبال مستقلة، ولا تُحتسب مرة أخرى في فاتورة الخدمات هذه.",
+    "consultation_invoice_amounts": "{{status}} · إجمالي فاتورة الكشف: {{total}} · المتبقي على المريض: {{balance}}",
+    "consultation_invoice_paid": "المبلغ المسجل لسداد الكشف: {{amount}}",
     "title": "الفوترة",
     "balance": "الرصيد",
     "outstanding": "المستحق",

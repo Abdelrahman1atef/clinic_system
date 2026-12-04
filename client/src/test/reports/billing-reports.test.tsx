@@ -88,6 +88,20 @@ describe('billing reports', () => {
     expect(invoiceTotalLines({ ...inv, insurer_total: '92.00', insurer_balance: '92.00' }, 'en', t)).toHaveLength(8);
   });
 
+  it('prints the separate reception consultation invoice without adding it to service totals', () => {
+    const inv = {
+      id: 'service-bill', invoice_number: 'INV-SERVICE', invoice_date: '2026-12-04', due_date: null, status: 'draft',
+      currency: 'SAR', subtotal: '100.00', tax_amount: '15.00', total: '115.00', patient_total: '115.00', patient_paid: '0.00',
+      patient_balance: '115.00', insurer_total: '0.00', insurer_balance: '0.00', discount_amount: '0.00', items: [],
+      consultation_invoice: { id: 'reception', invoice_number: 'INV-RECEPTION', status: 'paid', total: '230.00', patient_paid: '230.00', patient_balance: '0.00' },
+    } as unknown as Invoice;
+    const doc = JSON.stringify(InvoiceReport({ invoice: inv, patient, organization: null, rtl: false, language: 'en', t }));
+    expect(doc).toContain('INV-RECEPTION');
+    expect(doc).toContain('230.00');
+    expect(doc).toContain('billing.separate_consultation');
+    expect(invoiceTotalLines(inv, 'en', t).find((line) => line.label === 'invoice.total')?.value).toContain('115.00');
+  });
+
   it('audit FIN-05: a discounted invoice prints its invoice discount and its line discounts', async () => {
     await switchLanguage('en');
     const inv = {

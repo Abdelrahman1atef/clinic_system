@@ -23,7 +23,7 @@ import { buildInvoicePdfBlob } from '../components/billing/invoicePdf';
 import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { SendMessageDialog } from '../components/messages/SendMessageDialog';
-import { INVOICE_STATUS_VARIANT, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
+import { INVOICE_STATUS_VARIANT, invoicePath, cancellationReasonText, invoiceLabel, lineDescription, personName, warningKey } from '../components/billing/status';
 import {
   Alert, Badge, Button, DetailCard, DetailRow, Input, Modal, PageHeader, SegmentedControl, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty, TableHead,
   TableHeaderCell, TableRow, useToast,
@@ -367,6 +367,19 @@ export default function Invoice() {
           })()
         }
       />
+      {invoice.consultation_invoice && (
+        <Alert variant={Number(invoice.consultation_invoice.patient_balance) > 0 ? 'warning' : 'info'} className="mb-ds-4">
+          <p>{t('billing.separate_consultation')}</p>
+          <Link className="font-semibold text-primary hover:underline" to={invoicePath(invoice.consultation_invoice.id)}>
+            {invoice.consultation_invoice.invoice_number ?? t('encounter.consultation.open_draft')}
+          </Link>
+          <p>{t('billing.consultation_invoice_amounts', {
+            status: t(`invoice.status.${invoice.consultation_invoice.status}`),
+            total: money(invoice.consultation_invoice.total), balance: money(invoice.consultation_invoice.patient_balance),
+          })}</p>
+          {invoice.consultation_invoice.patient_paid !== null && <p>{t('billing.consultation_invoice_paid', { amount: money(invoice.consultation_invoice.patient_paid) })}</p>}
+        </Alert>
+      )}
       {vatChanged && (
         <Alert variant="warning" className="mb-ds-4">
           <p>{vatChanged.message}</p>

@@ -384,3 +384,7 @@ Work resumed on the remaining service rules, document workflows and automated ve
 
 - [x] **25.1** Add Egypt and Saudi Arabia template catalog entries, Owner selection with audit, country-specific guidance, and immutable issued wording snapshots.
 - [x] **25.2** Render the selected bilingual layout side by side on one A4 page and cover owner access, selection, snapshot stability and PDF sections with automated checks.
+
+## Unpaid admission and consultation fee visibility (MVP v1.82)
+
+- [x] Expose the required admission reason to the doctor, notify branch-authorized management, and retain the reception consultation invoice alongside the final service bill and PDF. Implemented locally; 80 focused tests, both typechecks and lints passed. Integration commit pending. See [analysis and plan](docs/agents/unpaid-admission-plan.md).

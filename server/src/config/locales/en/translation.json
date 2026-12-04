@@ -1388,6 +1388,7 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
+    "unpaid_admission": {"title": "Admitted before payment", "body": "{{patient}} was admitted by {{user}} before consultation payment on {{date}} at {{time}}. Reason: {{reason}}"},
     "activity": {
       "scheduled": "Appointment returned to scheduled",
       "confirmed": "Appointment confirmed",

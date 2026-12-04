@@ -82,6 +82,24 @@ describe('billing: the consultation among the visit\'s services (rule 35)', () =
     expect(await consultationOf(paid.encounterId)).toMatchObject({ state: 'check_in_invoice', invoice: { id: paid.checkInId } });
   });
 
+  it.each(['draft', 'paid'] as const)('keeps the %s reception fee visible on the final service invoice without charging it twice', async (checkIn) => {
+    const visit = await openVisit({ checkIn });
+    expect((await post(ctx.doctor.token, `encounters/${visit.encounterId}/procedures`, { name: 'Filling', unit_price: '100.00' })).status).toBe(201);
+    const done = await post(ctx.doctor.token, `encounters/${visit.encounterId}/complete`);
+    expect(done.status).toBe(200);
+    const invoiceId = done.body.data.invoice_id as string;
+    const detail = await request(app).get(`/api/v1/invoices/${invoiceId}`).set(bearer(ctx.accountant.token));
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.consultation_invoice).toMatchObject({
+      id: visit.checkInId, status: checkIn, patient_paid: checkIn === 'paid' ? expect.any(String) : '0.00',
+    });
+    expect(detail.body.data.items).toHaveLength(1);
+    expect(detail.body.data.items[0].line_kind).not.toBe('consultation');
+    const doctor = await request(app).get(`/api/v1/invoices/${invoiceId}`).set(bearer(ctx.doctor.token));
+    expect(doctor.body.data.consultation_invoice).toMatchObject({ id: visit.checkInId, patient_paid: null });
+    expect((await request(app).get(`/api/v1/invoices/${invoiceId}`).set(bearer(ctx.otherDoctor.token))).status).toBe(404);
+  });
+
   it('no fee for the category reads as no fee; a recorded no-charge reason as not charged', async () => {
     const { encounterId } = await openVisit({ providerToken: ctx.otherDoctor.token, providerId: ctx.otherDoctor.id });
     expect(await consultationOf(encounterId)).toMatchObject({ fee: '0.00', amount: '0.00', state: 'no_fee', invoice: null });

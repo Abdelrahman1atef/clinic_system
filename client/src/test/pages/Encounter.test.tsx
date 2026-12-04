@@ -127,6 +127,15 @@ describe('<Encounter>', () => {
     expect(screen.getByText('Cancel visit')).toBeInTheDocument();
   });
 
+  it('shows reception admission reason while the doctor works in the visit', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ appointment: {
+      id: 'apt1', appointment_number: 'APT-1', status: 'in_progress', date: '2026-10-04', start_time: '09:00',
+      unpaid_admission_reason: 'Patient will pay tomorrow',
+    } }));
+    renderEncounter();
+    expect(await screen.findByText('Admitted before consultation payment. Reception reason: Patient will pay tomorrow')).toBeInTheDocument();
+  });
+
   it('hides the documents upload action on a cancelled visit', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(detail({ status: 'cancelled' }));
     renderEncounter();

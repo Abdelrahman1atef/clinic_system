@@ -34,6 +34,20 @@ export const findActiveUserIds = async (organization_id: string, ids: readonly s
 /** A user's names (the one who changed an appointment). */
 export const findUser = (id: string) => prisma.user.findUnique({ where: { id }, select: PERSON_SELECT });
 
+/** Managers allowed to review this branch's admission exceptions. */
+export const findAdmissionReviewers = (organization_id: string, branch_id: string) =>
+  prisma.user.findMany({
+    where: {
+      organization_id, status: 'active',
+      user_roles: { some: { role: { is_system: true, slug: { in: ['owner', 'admin'] } } } },
+      OR: [
+        { branch_id }, { branches: { some: { branch_id } } },
+        { user_roles: { some: { role: { role_permissions: { some: { permission: { resource: 'branches', action: 'access_all' } } } } } } },
+      ],
+    },
+    select: { id: true },
+  });
+
 /** A patient's names (the one an appointment is for). */
 export const findPatient = (id: string) => prisma.patient.findUnique({ where: { id }, select: PERSON_SELECT });
 

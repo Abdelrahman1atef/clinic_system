@@ -149,6 +149,10 @@ export interface Invoice extends InvoiceSummary {
   payments: InvoicePayment[];
   credit_notes: InvoiceCreditNote[];
   credit_applications?: CreditApplication[];
+  consultation_invoice?: {
+    id: string; invoice_number: string | null; status: InvoiceStatus;
+    total: string; patient_balance: string; patient_paid: string | null;
+  } | null;
 }
 
 export interface CreditApplication {

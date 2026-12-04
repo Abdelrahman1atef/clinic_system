@@ -53,6 +53,23 @@ export const noticesFor = (event: AppointmentEvent): AppointmentNotice[] => {
 
 /** Rule 23 (a): an appointment booked, moved or cancelled by someone else → type `appointment`, to the provider. */
 export const onAppointmentEvent = async (event: AppointmentEvent): Promise<void> => {
+  if (event.unpaid_admission_reason) {
+    const [managers, user, patient] = await Promise.all([
+      notificationService.admissionReviewers(event.organization_id, event.branch_id),
+      notificationService.userNames(event.actor_id), notificationService.patientNames(event.patient_id),
+    ]);
+    if (user && patient) await notificationService.createForUsers(
+      [...new Set([...managers.map((m) => m.id), event.provider_id])],
+      {
+        organization_id: event.organization_id, type: 'alert',
+        title_key: 'notification.unpaid_admission.title', body_key: 'notification.unpaid_admission.body',
+        params: { user, patient, reason: event.unpaid_admission_reason, date: event.date, time: event.start_time },
+        action_url: appointmentUrl(event.date, event.id),
+        event_key: `unpaid-admission:${event.admission_event_id ?? event.id}`,
+      },
+    );
+    return;
+  }
   const notices = noticesFor(event);
   if (notices.length === 0) return;
   const [user, patient] = await Promise.all([notificationService.userNames(event.actor_id), notificationService.patientNames(event.patient_id)]);
