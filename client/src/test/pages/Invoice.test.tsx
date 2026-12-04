@@ -39,6 +39,15 @@ const renderInvoice = (user: typeof adminUser = accountant) => renderPage(<Invoi
 
 /** 022 US2 + US4 (contracts/ui.md *Invoice*): the draft editor, the coverage split, issue and cancel. */
 describe('<Invoice>', () => {
+  it('keeps the reception consultation invoice visible alongside the service bill', async () => {
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ consultation_invoice: {
+      id: 'check-in', invoice_number: 'INV-CONSULT', status: 'paid', total: '230.00', patient_paid: '230.00', patient_balance: '0.00',
+    } }));
+    renderInvoice();
+    expect(await screen.findByText(/consultation fee is on a separate reception invoice/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'INV-CONSULT' })).toHaveAttribute('href', '/billing/invoices/check-in');
+    expect(screen.getByText(/Consultation payment recorded:/)).toBeInTheDocument();
+  });
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(invoicesApi.get).mockReset().mockResolvedValue(invoice());

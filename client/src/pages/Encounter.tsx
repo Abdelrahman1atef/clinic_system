@@ -1133,6 +1133,12 @@ export default function Encounter() {
       />
       </VisitHeader>
 
+      {encounter.appointment?.unpaid_admission_reason && (
+        <Alert variant="warning" className="mb-ds-4">
+          {t('billing.admission_exception', { reason: encounter.appointment.unpaid_admission_reason })}
+        </Alert>
+      )}
+
       {showNextSteps && (
         <NextStepsPanel
           onBookFollowUp={followUpOpen && canBookFollowUp ? () => void bookFollowUp() : undefined}

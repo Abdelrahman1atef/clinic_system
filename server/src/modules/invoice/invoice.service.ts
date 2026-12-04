@@ -1243,7 +1243,15 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   // not found.
   const attributed = row.encounter ? row.encounter.provider_id : row.treatment_plan ? row.treatment_plan.provider_id : (row.appointment?.provider_id ?? null);
   if (scope === 'summary' && (!actor || attributed !== actor.id)) throw notFound('billing.invoice_not_found');
-  const detail = presentDetail(row, scope);
+  const reception = row.encounter_id ? await repo.findReceptionInvoiceForEncounter(row.encounter_id, organization_id) : null;
+  const detail = {
+    ...presentDetail(row, scope),
+    consultation_invoice: reception && reception.id !== row.id ? {
+      id: reception.id, invoice_number: reception.invoice_number, status: reception.status,
+      total: moneyOf(reception.total), patient_balance: moneyOf(reception.patient_balance),
+      patient_paid: scope === 'all' ? moneyOf(reception.patient_paid) : null,
+    } : null,
+  };
   // 063: the e-invoice block (mode + documents without content) for those who see the whole invoice; a doctor's summary view gets none.
   if (scope !== 'all') return { ...detail, credit_applications: [], einvoice: null };
   const branches = allowedBranchIds();

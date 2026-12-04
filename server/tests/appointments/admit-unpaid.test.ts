@@ -5,6 +5,7 @@ import { bearer } from '../setup/auth';
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg, msgWith } from '../setup/i18n';
 import { createAppointment, seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { settleAppointmentEvents } from '../../src/shared/appointment-events';
 
 /**
  * 039 (MVP v1.35 §8 rule 22; owner decision 3 of 2026-10-23): *Let in without payment* — anyone at the desk who may update
@@ -40,6 +41,21 @@ describe('appointments: let in without payment (§8 rule 22)', () => {
       status: { before: 'awaiting_payment', after: 'checked_in' },
       unpaid_admission_reason: { before: null, after: 'Card machine down, pays tomorrow' },
     });
+    await settleAppointmentEvents();
+    const notices = await prisma.notification.findMany({ where: { organization_id: ctx.organizationId, event_key: { startsWith: `unpaid-admission:${apt.id}:` } } });
+    expect(notices.map((n) => n.user_id).sort()).toEqual([ctx.userId, ctx.doctor.id].sort());
+    expect(notices[0].params).toMatchObject({ reason: 'Card machine down, pays tomorrow' });
+    expect(notices[0].action_url).toContain(`appointment=${apt.id}`);
+    expect((await admit(ctx.receptionist.token, apt.id, { reason: 'Another reason' })).status).toBe(409);
+    await settleAppointmentEvents();
+    expect(await prisma.notification.count({ where: { event_key: { startsWith: `unpaid-admission:${apt.id}:` } } })).toBe(2);
+
+    const visit = await request(app).post('/api/v1/encounters').set(bearer(ctx.doctor.token)).send({ appointment_id: apt.id });
+    expect(visit.status).toBe(201);
+    expect(visit.body.data.appointment.unpaid_admission_reason).toBe('Card machine down, pays tomorrow');
+    const detail = await request(app).get(`/api/v1/encounters/${visit.body.data.id}`).set(bearer(ctx.doctor.token));
+    expect(detail.body.data.appointment.unpaid_admission_reason).toBe('Card machine down, pays tomorrow');
+    expect((await request(app).get(`/api/v1/encounters/${visit.body.data.id}`).set(bearer(ctx.otherDoctor.token))).status).toBe(404);
   });
 
   it.each([

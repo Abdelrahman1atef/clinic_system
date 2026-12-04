@@ -31,6 +31,8 @@ describe('billing: the visit\'s services and their collection (rule 35)', () => 
   beforeAll(async () => {
     await resetDb();
     ctx = await seedCycleContext(app);
+    // Exercise collection redaction explicitly; the default doctor role now has Payments Read (own).
+    await prisma.rolePermission.deleteMany({ where: { role_id: ctx.roles.doctor, permission: { resource: 'payments', action: 'read' } } });
     await prisma.user.update({ where: { id: ctx.doctor.id }, data: { new_consultation_fee: 200, follow_up_fee: 0 } });
     await prisma.user.update({ where: { id: ctx.receptionist.id }, data: { employee_number: 'R-7' } });
 

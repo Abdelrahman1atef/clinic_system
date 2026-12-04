@@ -4837,6 +4837,10 @@
     "open_skin": "Open the skin record"
   },
   "billing": {
+    "admission_exception": "Admitted before consultation payment. Reception reason: {{reason}}",
+    "separate_consultation": "The consultation fee is on a separate reception invoice. It is not charged again in this service bill.",
+    "consultation_invoice_amounts": "{{status}} · Consultation invoice total: {{total}} · Patient balance: {{balance}}",
+    "consultation_invoice_paid": "Consultation payment recorded: {{amount}}",
     "title": "Billing",
     "balance": "Balance",
     "outstanding": "Outstanding",

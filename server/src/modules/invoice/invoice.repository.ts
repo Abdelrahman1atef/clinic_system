@@ -168,6 +168,13 @@ export const findPlannedPrice = (id: string) => prisma.plannedProcedure.findUniq
 export const findLiveByAppointment = (appointment_id: string, tx?: Tx) =>
   (tx ?? prisma).invoice.findFirst({ where: { appointment_id, status: { not: 'cancelled' } } });
 
+/** The separate reception charge belonging to an already authorized visit. */
+export const findReceptionInvoiceForEncounter = (encounter_id: string, organization_id: string) =>
+  prisma.invoice.findFirst({ where: {
+    organization_id, status: { not: 'cancelled' },
+    appointment: { encounters: { some: { id: encounter_id, organization_id } } },
+  } });
+
 /** 039 (MVP v1.35 §12 rule 33): what decides whether an invoice admits its appointment's patient to the waiting room. */
 export const findCheckInState = (id: string, organization_id: string) =>
   prisma.invoice.findFirst({

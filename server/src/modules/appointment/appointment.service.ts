@@ -110,7 +110,7 @@ const previousOf = (row: Pick<AnnouncedRow, 'id' | 'date' | 'start_time' | 'prov
  * once the write has committed. Never awaited — the request does not wait for, and cannot be failed by, a listener
  * (`emitAppointmentEvent` logs and swallows their errors).
  */
-const announce = (kind: AppointmentEventKind, row: AnnouncedRow, actor: Actor, previous?: AppointmentEventPrevious) => {
+const announce = (kind: AppointmentEventKind, row: AnnouncedRow, actor: Actor, previous?: AppointmentEventPrevious, unpaid_admission_reason?: string) => {
   void emitAppointmentEvent({
     kind,
     id: row.id,
@@ -122,6 +122,7 @@ const announce = (kind: AppointmentEventKind, row: AnnouncedRow, actor: Actor, p
     start_time: row.start_time,
     status: row.status,
     actor_id: actor.id,
+    ...(unpaid_admission_reason ? { unpaid_admission_reason, admission_event_id: `${row.id}:${new Date().toISOString()}` } : {}),
     ...(previous ? { previous } : {}),
   });
 };
@@ -951,6 +952,7 @@ export const admitUnpaid = async (id: string, reason: string, actor: Actor, scop
   const day = isoDate(existing.date);
   if (day !== nowInZone(await organizationTimeZone(existing.branch_id, actor.organization_id)).date) throw new AppError(409, 'appointment.not_today', { date: day }, { date: day });
   const updated = await repo.updateFromStatus(id, 'awaiting_payment', { status: 'checked_in', unpaid_admission_reason: reason.trim() }, null);
+  announce('updated', updated, actor, undefined, reason.trim());
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   await announceStatus(updated, actor, updated.status);
   return serialize(updated);

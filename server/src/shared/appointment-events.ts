@@ -31,6 +31,9 @@ export interface AppointmentEvent {
   status: string;
   /** The user who made the change. */
   actor_id: string;
+  /** Set only by the successful admit-unpaid transition. */
+  unpaid_admission_reason?: string;
+  admission_event_id?: string;
   previous?: AppointmentEventPrevious;
 }
 

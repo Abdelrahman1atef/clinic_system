@@ -1388,6 +1388,7 @@
     "retry_conflict": "سبق إرسال هذه الرسالة بنص مختلف."
   },
   "notification": {
+    "unpaid_admission": {"title": "السماح بالدخول قبل السداد", "body": "سمح {{user}} بدخول {{patient}} قبل سداد الكشف بتاريخ {{date}} الساعة {{time}}. السبب: {{reason}}"},
     "activity": {
       "scheduled": "أُعيد الموعد إلى مجدول",
       "confirmed": "تم تأكيد الموعد",
