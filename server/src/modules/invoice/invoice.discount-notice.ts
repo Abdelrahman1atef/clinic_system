@@ -13,7 +13,7 @@ export const notifyDiscount = async (row: Request, status: Notice) => {
       const [updates, discounts, services, allBranches, branchMembers] = await Promise.all([
         holdersOf(row.organization_id, 'invoices', 'update'),
         holdersOf(row.organization_id, 'invoices', 'discount'),
-        holdersOf(row.organization_id, 'services', 'write'),
+        holdersOf(row.organization_id, 'billing_settings', 'write'),
         holdersOf(row.organization_id, 'branches', 'access_all'),
         branchMemberIds(row.branch_id),
       ]);

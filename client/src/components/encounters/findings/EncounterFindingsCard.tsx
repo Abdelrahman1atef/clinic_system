@@ -253,13 +253,11 @@ export function EncounterFindingsCard({
   ];
 
   return (
-    <Card title={title ?? t('encounter.findings.title')} compact data-section="findings">
-      <div className="flex items-center justify-between gap-ds-3 rounded-sm border border-border bg-surface-subtle px-ds-3 py-ds-2 md:col-span-2">
+    <Card compact data-section="findings" className="space-y-ds-3">
+      <div className="flex items-center justify-between gap-ds-3 md:col-span-2">
         <div className="flex min-w-0 items-center gap-ds-2">
+          <h2 className="m-0 text-md font-semibold text-text">{title ?? t('encounter.findings.title')}</h2>
           <Badge variant="secondary">{listed.length}</Badge>
-          <span className="truncate text-sm text-text-secondary">
-            {listed.length > 0 ? t('encounter.findings.title') : t('encounter.findings.no_findings')}
-          </span>
         </div>
         {writable.length > 0 && (
           <Button size="sm" onClick={() => {
@@ -285,11 +283,11 @@ export function EncounterFindingsCard({
         const rows = listed.filter((f) => f.kind === kind);
         if (!rows.length) return null;
         return (
-          <section key={kind} aria-labelledby={`findings-${kind}`} className="md:col-span-2">
+          <section key={kind} aria-labelledby={`findings-${kind}`} className="md:col-span-2 space-y-ds-2 rounded-md border border-border bg-surface p-ds-3">
             <h3 id={`findings-${kind}`} className="mb-ds-1 text-md font-semibold text-text-secondary">{t(`encounter.findings.groups.${kind}`)}</h3>
-            <ul>{rows.map((f) => (
+            <ul className="list-none p-0 m-0">{rows.map((f, index) => (
               <FindingRow
-                key={f.id} finding={f} editable={writable.includes(f.kind)} saving={saving.has(f.id)}
+                key={f.id} finding={f} number={index + 1} editable={writable.includes(f.kind)} saving={saving.has(f.id)}
                 canAddToChart={canWriteChart} addingToChart={charting === f.id} addedToChart={charted.has(f.id)}
                 onRole={(type) => patch(f, { type })} onCertainty={(certainty) => patch(f, { certainty })}
                 onPickTeeth={() => setPickingFor(f)} onAddToChart={() => toChart(f)}

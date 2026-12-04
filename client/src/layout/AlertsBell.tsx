@@ -27,7 +27,7 @@ const NOTIFICATIONS_TAKE = 10;
 
 const visible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
 
-const ROW = 'flex items-start gap-ds-2 rounded-sm px-ds-2 py-ds-2 text-sm text-text';
+const ROW = 'flex items-start gap-ds-2 rounded-md px-ds-3 py-ds-2 text-sm text-text';
 const LINK_ROW = `${ROW} transition-colors duration-base ease-ds hover:bg-sidebar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`;
 
 /**
@@ -130,6 +130,9 @@ export default function AlertsBell() {
   const notes = notifications?.items ?? [];
   const unread = notifications?.unread_count ?? 0;
   const count = alertCount + unread;
+  const unreadLabel = unread > 0
+    ? t(`notifications.unread_${new Intl.PluralRules(i18n.language).select(unread)}`, { count: unread })
+    : '';
   const urgent = items.some((item) => item.severity !== 'info');
 
   /** 028 US14: hides an announcement for this user at once; a refusal (gone or not theirs) reloads the list. */
@@ -249,26 +252,26 @@ export default function AlertsBell() {
           </span>
         )}
       </Button>
-      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('alerts.title')} placement="bottom" className="w-[340px]">
-        <div className="max-h-[70vh] overflow-y-auto">
+      <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} label={t('alerts.title')} placement="bottom" className="w-[min(380px,calc(100vw-24px))] p-0">
+        <div className="space-y-0">
           <section aria-labelledby="bell-notifications">
-            <div className="mb-ds-2 flex items-center justify-between gap-ds-2 px-ds-1">
-              <h2 id="bell-notifications" className="text-md font-semibold text-text">
-                {t('notifications.title')}
-                {unread > 0 && <span className="ms-ds-2 text-sm font-medium text-text-secondary">{t('notifications.unread', { count: unread })}</span>}
-              </h2>
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-ds-2 border-b border-border bg-surface px-ds-4 py-ds-3">
+              <div className="min-w-0">
+                <h2 id="bell-notifications" className="text-md font-semibold text-text">{t('notifications.title')}</h2>
+                {unread > 0 && <span dir="auto" className="mt-1 inline-flex rounded-pill bg-surface-subtle px-ds-2 py-0.5 text-xs font-medium text-text-secondary">{unreadLabel}</span>}
+              </div>
               {unread > 0 && (
-                <Button variant="ghost" size="sm" onClick={() => void markAllRead()}>
+                <Button variant="ghost" size="sm" className="shrink-0" onClick={() => void markAllRead()}>
                   {t('notifications.mark_all_read')}
                 </Button>
               )}
             </div>
             {notes.length === 0 ? (
-              <p className="px-ds-1 pb-ds-1 text-sm text-text-secondary">{t('notifications.empty')}</p>
+              <p className="px-ds-4 py-ds-4 text-sm text-text-secondary">{t('notifications.empty')}</p>
             ) : (
-              <ul className="space-y-ds-1">
+              <ul className="divide-y divide-border px-ds-2 py-ds-1">
                 {notes.map((note) => (
-                  <RecordListItem key={note.id} data-testid={`notification-${note.id}`} data-read={note.is_read} className="flex items-start gap-ds-1">
+                  <RecordListItem key={note.id} data-testid={`notification-${note.id}`} data-read={note.is_read} className="flex items-start gap-ds-1 py-ds-1">
                     {!note.is_read && <span aria-hidden="true" className="mt-ds-3 h-2 w-2 shrink-0 rounded-pill bg-primary" />}
                     {note.action_url ? (
                       <Link data-row-details
@@ -295,12 +298,12 @@ export default function AlertsBell() {
             )}
           </section>
 
-          <section aria-labelledby="bell-alerts" className="mt-ds-3 border-t border-border pt-ds-3">
-            <h2 id="bell-alerts" className="mb-ds-2 px-ds-1 text-md font-semibold text-text">{t('alerts.title')}</h2>
+          <section aria-labelledby="bell-alerts" className="border-t border-border bg-surface-subtle/40">
+            <h2 id="bell-alerts" className="px-ds-4 pb-ds-2 pt-ds-3 text-xs font-semibold uppercase tracking-wide text-text-secondary">{t('alerts.title')}</h2>
             {items.length === 0 ? (
-              <p className="px-ds-1 pb-ds-1 text-sm text-text-secondary">{t('alerts.empty')}</p>
+              <p className="px-ds-4 pb-ds-3 text-sm text-text-secondary">{t('alerts.empty')}</p>
             ) : (
-              <ul className="space-y-ds-1">
+              <ul className="space-y-0.5 px-ds-2 pb-ds-2">
                 {items.map((item, index) => {
                   const Icon = ICONS[item.kind] ?? Bell;
                   if (item.kind === 'announcement') {
@@ -336,7 +339,7 @@ export default function AlertsBell() {
                 })}
               </ul>
             )}
-            {alertCount > items.length && <p className="mt-ds-2 px-ds-1 text-sm text-text-faint">{t('alerts.more', { count: alertCount - items.length })}</p>}
+            {alertCount > items.length && <p className="px-ds-4 pb-ds-3 text-sm text-text-faint">{t('alerts.more', { count: alertCount - items.length })}</p>}
           </section>
         </div>
       </Popover>

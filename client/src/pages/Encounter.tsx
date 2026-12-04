@@ -714,6 +714,9 @@ export default function Encounter() {
       .get(encounter.id)
       .then((fresh) => setEncounter((e) => e?.id === fresh.id ? { ...e, patient: fresh.patient } : e))
       .catch(() => undefined);
+    if (canReadPrescriptions) {
+      prescriptionsApi.forVisit(encounter.id).then(setRx).catch(() => undefined);
+    }
   };
 
   // MVP v1.5 §9 rule 10: the follow-up (and any pending notes) are saved before leaving for the booking.

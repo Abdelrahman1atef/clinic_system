@@ -126,7 +126,7 @@ export function useTodayActions(card: appointmentsApi.TodayCard, { boardDate, cl
   // 049 (MVP v1.47 §8 rule 22, §5 SR5): the doctor's fee for this visit is not set while the clinic collects first — the check-in
   // would be refused, so the card says why instead of offering it; who may set fees gets *Set the fee* (their row in Billing settings).
   const feeMissing = card.fee_missing === true && isToday && appointmentsApi.offersCheckIn(status);
-  const showSetFee = writable && feeMissing && can('services', 'write');
+  const showSetFee = writable && feeMissing && can('billing_settings', 'write');
   // 039 (MVP v1.35 §8 rule 22): never on a patient paying at the desk — the payment or *Let in without payment* admits them.
   const showCheckIn = mayUpdate && isToday && appointmentsApi.offersCheckIn(status) && !feeMissing;
   const showNoShow = mayUpdate && appointmentsApi.canTransition(status, 'no_show');

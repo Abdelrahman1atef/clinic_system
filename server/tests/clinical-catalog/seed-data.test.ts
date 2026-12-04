@@ -96,7 +96,10 @@ describe('clinical catalogue seed data', () => {
     const cond = (prefix: string) =>
       CLINICAL_CATALOG_SEED.filter((e) => e.kind === 'diagnosis' && e.code!.startsWith(prefix));
 
-    for (const e of cond('K02.')) expect(e.dental_condition).toBe(e.code === 'K02.7' ? 'root_caries' : 'caries');
+    for (const e of cond('K02.')) {
+      if (e.code === 'K02.4') expect(e.dental_condition).toBeUndefined();
+      else expect(e.dental_condition).toBe(e.code === 'K02.7' ? 'root_caries' : 'caries');
+    }
     for (const [code, expected] of [
       ['K03.0', 'attrition'], ['K03.1', 'abrasion'], ['K03.2', 'erosion'], ['K03.3', 'resorption'], ['K03.6', 'calculus'],
       ['K03.7', 'discoloration'], ['K03.81', 'fracture'], ['K04.01', 'pulpitis'], ['K04.02', 'pulpitis'],
@@ -108,6 +111,18 @@ describe('clinical catalogue seed data', () => {
     }
     for (const e of [...cond('K05.2'), ...cond('K05.3')]) expect(e.dental_condition).toBe('periodontitis');
     for (const e of [...cond('K08.1'), ...cond('K08.4')]) expect(e.tooth_status).toBe('missing');
+  });
+
+  it('includes the base ICD-10 K02 caries codes alongside ICD-10-CM detail codes', () => {
+    const k02 = new Map(ofKind('diagnosis').filter((e) => e.code?.startsWith('K02.')).map((e) => [e.code, e]));
+    for (const code of ['K02.0', 'K02.1', 'K02.2', 'K02.3', 'K02.4', 'K02.8', 'K02.9']) {
+      expect(k02.has(code)).toBe(true);
+    }
+    expect(k02.get('K02.0')).toMatchObject({ name: 'Caries limited to enamel', name_ar: 'تسوس محدود بالمينا' });
+    expect(k02.get('K02.1')).toMatchObject({ name: 'Caries of dentine', name_ar: 'تسوس العاج' });
+    expect(k02.get('K02.2')).toMatchObject({ name: 'Caries of cementum', name_ar: 'تسوس الملاط' });
+    expect(k02.get('K02.4')).toMatchObject({ name: 'Odontoclasia', name_ar: 'تخرّب الأسنان' });
+    expect(k02.get('K02.8')).toMatchObject({ name: 'Other dental caries', name_ar: 'أنواع أخرى من تسوس الأسنان' });
   });
 
   it('finds the everyday terms by name or synonym', () => {

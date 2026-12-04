@@ -41,6 +41,27 @@ export const assertLocalDatabase = (commandName: string): void => {
 };
 
 /**
+ * The Render clinic database is a development/test environment (owner instruction, 2026-11-30), but cleanup there
+ * still requires an explicit opt-in from the Render controller. Both Prisma clients must point to Render itself;
+ * a mixed local/remote setup is never accepted.
+ */
+export const assertCleanupDatabase = (commandName: string): void => {
+  if (allDatabasesLocal()) return;
+  const urls = connectedDatabaseUrls();
+  const isRenderDatabase = (url: string | undefined): boolean => {
+    if (!url) return false;
+    try {
+      return new URL(url).hostname.toLowerCase().endsWith('.render.com');
+    } catch {
+      return false;
+    }
+  };
+  if (process.env.ALLOW_RENDER_DATA_CLEANUP === '1' && urls.every(isRenderDatabase)) return;
+  logger.error('Command refused: cleanup requires a local database or explicit Render cleanup authorization', { command: commandName });
+  process.exit(1);
+};
+
+/**
  * 026 (R10, FR-009): the first call of every development-only command (the seed script, the report-demo seed, the
  * performance-data generator, the demo-clinic CLI). Refuses — printing an operator-facing message and exiting the
  * process — when this is a production deployment; a no-op otherwise. `commandName` names the command in the

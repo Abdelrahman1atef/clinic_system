@@ -4,6 +4,21 @@ Open items after feature 064 (the backlog 001–041 was merged by 2026-10-24; 04
 file's finished sections when empty. Source of detail: `docs/agents/claude-queue-done.md` (the old hand-offs are in `docs/archive/status-report-2026-11.md`) and each
 feature's `specs/NNN-*/quickstart.md`; the commands only you run are in `docs/owner-actions.md`.
 
+## New clinic provisioning
+
+- [ ] **Give every new clinic the complete starter dataset.** Inventory the approved bilingual defaults for roles, service and clinical catalogs, templates, and settings. Use one shared, repeatable seed for operator provisioning, verified signup, and bootstrap, applying the clinic’s country and specialty defaults. Test each creation path against the same expected dataset and verify that retrying preserves customizations and creates no duplicates. Start each clinic with its own empty patient, visit, treatment-plan, and financial history.
+
+## Clinic Owner follow-ups for the planned Accounting & Profitability workspace
+
+These are recommended setup tasks for each clinic Owner. Show applicable items in the workspace, with the option to return later. Keep them outside the required clinic-readiness checklist. The Owner can activate the workspace and staff can continue appointments, visits, invoicing, collections, and other accounting work with these tasks pending.
+
+- [ ] **Advance payments.** If the clinic accepts deposits, confirm with its accountant which jurisdiction applies, when tax is due, and which receipt or advance invoice to issue.
+- [ ] **Month-end corrections.** With the accountant, identify the reporting framework and document when a late item belongs in the open month and when a material error warrants revising an approved period. Review the policy when a correction needs that judgment.
+- [ ] **Insurer denials.** For each payer the clinic uses, record the contract terms and evidence permitting a denied amount to be charged to the patient. Leave an undecided amount in insurer review.
+- [ ] **Doctor compensation.** For each doctor whose pay the workspace will calculate, enter the signed terms, effective date, fixed or percentage basis, eligible payer amounts, and treatment of discounts and refunds. A clinic that records approved payroll externally can skip automated compensation setup.
+
+**Acceptance for the planned workspace.** A clinic can leave all four tasks pending and use the workspace. Skip tasks for unused workflows. When a specific transaction needs a missing policy, save it for review and identify the missing detail on that transaction. Show affected results as provisional until the underlying amounts are resolved. Completing these reminders is optional for month-end close; the close checks the actual balances, unresolved items, and approvals.
+
 ## YOUR ONE CHECKLIST — everything only you can do (2026-10-31)
 
 This is the plan you approved on 2026-10-31 (`docs/audits/2026-10-25-production-readiness/17-finish-plan-2026-10-31.md`).

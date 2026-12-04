@@ -2,6 +2,7 @@
 
 > **Document Version:** 1.82
 > Amendment (2026-12-04): §8 rule 22 / §9 / §13 — an unpaid admission preserves its required reason in visit detail and alerts the assigned doctor and active branch-authorized system Owners/Admins with patient, admitting user and reason. This is an admission exception, not a fee waiver; no advance approval is required. §12 rules 28–29 — service invoice detail and PDF must retain visible context for the separate live reception consultation invoice (reference, status, total, patient balance, and paid amount for full readers). The consultation remains charged once on its original invoice; the service invoice totals stay unchanged.
+> (1.81 — 2026-12-03, owner approved: the default Doctor role can record patient payments, §20.)
 > (1.80 — 2026-11-30, owner supplied the bilingual dental service catalogue; editable SAR reference prices, branch-safe seeding, and unresolved rows held inactive, §12.)
 > (1.79 — 2026-11-29, owner approved: manage clinic options from Clinical content, §§7, 9, 12 and 20.)
 > (1.78 — 2026-11-29, owner approved: front-desk dashboard layout and branch team management, §§5, 6 and 15.)
@@ -974,7 +975,7 @@ doctor who is also its Owner and Admin, and one receptionist.
   `billing_confirmed_at`, recorded in that save's audit entry; later saves keep it.
 - **SR4 — Refusal.** Only the actions of SR5 are refused, with 409, the message `setup.consultation_fee_not_set` (naming the
   provider) or `setup.billing_not_confirmed`, and `{ code: 'setup_required', item, provider_id?, path }`; the app shows one
-  toast with *Fix it* (to `path`) for a holder of the grant that fixes it (Services Write for fees and billing settings),
+  toast with *Fix it* (to `path`) for a holder of the grant that fixes it (Billing Settings Write for fees and billing settings),
   else "Ask an owner or an admin". Each refusal is logged as `setup.action_refused` (the step and the route only). Fee and
   billing refusals apply only to a clinic entitled to `core.billing`.
 - **SR5 — Gated actions.** (a) A check-in (§8 rule 22) or walk-in check-in (§8 rule 23) of a provider whose fee for the visit
@@ -3797,7 +3798,7 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 
 **Rules (v1.17)**
 
-12. **Billing settings** (`GET`/`PUT /billing-settings`, Services Write — Owner and Admin): the Organization fields
+12. **Billing settings** (`GET`/`PUT /billing-settings`, Billing Settings Write — Owner and Admin): the Organization fields
     above and each provider's fees (`PUT /users/:id/fees`). Changes apply to drafts prepared afterwards, never to
     issued invoices, and are audited. *v1.47*: the first save sets `billing_confirmed_at` (§5 SR3); a default fee left
     empty stays *not set* and a chosen one is never cleared; the answer carries both (`null` = not set) and lists invited
@@ -3944,8 +3945,8 @@ Builds on v1.16 (visit category §9 rule 23, `PatientCoverage` §7 rule 13, the 
 
 ```
 GET    /api/v1/billing-settings                          # rule 12 (Services Read)
-PUT    /api/v1/billing-settings                          # rule 12 (Services Write)
-PUT    /api/v1/users/:id/fees                            # provider fees (Services Write)
+PUT    /api/v1/billing-settings                          # rule 12 (Billing Settings Write)
+PUT    /api/v1/users/:id/fees                            # provider fees (Billing Settings Write)
 PUT    /api/v1/service-categories/:id                    # edit a category (Services Write)
 POST   /api/v1/encounters/:id/invoice                    # draft from an encounter, or the existing invoice (rule 13–14)
 POST   /api/v1/treatment-plans/:id/invoices              # draft from a plan (rule 21)
@@ -4016,7 +4017,7 @@ the clinic collects the consultation at reception before the doctor, as Egyptian
     unchanged values. Lines copied from the visit's procedures keep the discount the provider recorded. When `max_discount_pct`
     is set, an invoice-level discount above that percentage of the patient share before discount (a percentage
     discount above the value, or a fixed one above the amount it represents) is refused with 422
-    `invoice.discount_over_max`, except for holders of Services Write (who change the billing settings — Owner and
+    `invoice.discount_over_max`, except for holders of Billing Settings Write (who change the billing settings — Owner and
     Admin by default). The payment dialog shows a discount field on a draft only to grant holders.
 31. **Doctors' plan invoices** (D6): a doctor's (b) invoice list, invoice detail and patient outstanding cover the
     invoices of their own encounters, of their own treatment plans and of their own appointments' check-in invoices —
@@ -4036,7 +4037,7 @@ desk before waiting for the doctor (§8 rule 22).
 
 | Entity | Change |
 |---|---|
-| Organization | + `checkin_payment_required` (Boolean, default **true** — every clinic, existing ones too) and `checkin_payment_rule` (enum `full_share` (default) / `any_amount`) — billing settings (rule 12), read and changed with them (Services Write), audited |
+| Organization | + `checkin_payment_required` (Boolean, default **true** — every clinic, existing ones too) and `checkin_payment_rule` (enum `full_share` (default) / `any_amount`) — billing settings (rule 12), read and changed with them (Billing Settings Write), audited |
 
 - Rule 28 (*v1.35*): a check-in invoice may also be prepared for an appointment in **Awaiting payment**.
 33. **Payment before the waiting room** (*v1.35*): the check-in invoice **satisfies the clinic's rule** when it is issued
@@ -4046,7 +4047,7 @@ desk before waiting for the doctor (§8 rule 22).
     stays `partially_paid` while the insurer owes, and the patient is still admitted. A satisfied check-in invoice
     admits its Awaiting-payment appointment (§8 rule 22) after the payment (rule 18) or after the issue of a zero
     patient share (rule 17). A later refund or credit note does not move an admitted patient back.
-34. **The clinic currency** (*v1.37*, owner decision 2026-10-23): Owner and Admin (Services Write) choose
+34. **The clinic currency** (*v1.37*, owner decision 2026-10-23): Owner and Admin (Billing Settings Write) choose
     `Organization.currency` in *Billing settings* (`PUT /billing-settings` `currency`, also `PUT /organizations/:id`) from
     every ISO 4217 code (the runtime's `Intl` list; sent in any case, stored upper case; an unknown code → 422). Invoices,
     receipts, statements, reports and message placeholders carry no currency of their own, so the currency is **locked**
@@ -4063,7 +4064,7 @@ desk before waiting for the doctor (§8 rule 22).
     the visit's live invoice when it has one (`check_in_invoice` / `visit_invoice`, with the invoice id, number — none on a
     draft — and status), *not on the invoice* when a live invoice exists without that line (removed by hand), the encounter's
     rule-27 no-charge reason (`no_charge`), `no_fee` when the fee is 0, *v1.47* `fee_not_set` (with `fee: null`; who holds
-    Services Write gets *Set the fee* — §5 SR4) when it is not set and nothing bills it yet, else `pending` (added when the visit is completed;
+    Billing Settings Write gets *Set the fee* — §5 SR4) when it is not set and nothing bills it yet, else `pending` (added when the visit is completed;
     a completed visit without an invoice reads *Not invoiced*). The amount is the invoice line's total when it is on an
     invoice, the fee when pending, else 0. The row is read-only — the fee comes from the doctor's or the clinic's fees and is
     changed on the invoice — and is not shown on a cancelled visit or to a role without Invoices Read.
@@ -4395,7 +4396,7 @@ rule 23).
     rule 30 organisation ceiling and include prior discounts in the cap check so splitting requests cannot bypass it.
     Invoices Discount is required to request it. Issuing the discount note also needs Invoices Update. Above the ceiling,
     a different user with Invoices Update,
-    Invoices Discount and Services Write must approve. Pending or declined requests move no money. An approved discount
+    Invoices Discount and Billing Settings Write must approve. Pending or declined requests move no money. An approved discount
     issues a reasoned credit note, leaves the original issued lines intact and cannot exceed the uncredited patient share.
     The cap compares shares before tax; a percentage discount's credit note carries the tax of that share. Invoice-level
     patient credit notes count as prior discounts. A request from a user without Invoices Update always waits for that
@@ -5732,7 +5733,7 @@ migrations/
 | E-invoicing *(v1.63)* | Read   | ✅ | ✅     | ❌      | ❌         | ❌            | ✅          |
 | E-invoicing *(v1.63)* | Manage | ✅ | ❌     | ❌      | ❌         | ❌            | ❌          |
 | Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅ (a)        | ✅          |
-| Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
+| Payments          | Create | ✅     | ✅     | ✅      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Income *(v1.48)*  | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ✅          |
 | Cash counts *(v1.63.13)* | Read   | ✅ | ✅ | ✅ (a) | ✅ (a) | ✅ (a) | ✅ |
@@ -5787,10 +5788,10 @@ migrations/
 - *v1.63.19* (branch price lists): copying services into the active branch requires Services Write (§12 rule 48).
 - *v1.65* (post-payment settlement, §12 rule 49): the existing grants above apply to their respective steps.
   Discount request and application need Invoices Discount. Above-cap approval needs Invoices Discount, Invoices Update
-  and Services Write, and a different actor. Issuing a note needs Invoices Update, refunding needs Payments Refund,
+  and Billing Settings Write, and a different actor. Issuing a note needs Invoices Update, refunding needs Payments Refund,
   and applying patient credit needs Payments Create and Invoices Update. The historical refund review needs Reports Read
   with financial access and the clinic Owner role. Existing branch and own-record restrictions still apply.
-- *v1.17* (billing): billing settings and provider fees need Services Write (Owner, Admin); drafts from encounters
+- *v1.17* (billing): billing settings and provider fees need Billing Settings Write (Owner, Admin by default). Services Write manages the service catalogue and its prices. Invoice list access uses Invoices Read; drafts from encounters
   and plans, editing a draft and issuing it need Invoices Create; cancelling, credit notes and insurer payments need
   Invoices Update;
   payments need Payments Create and refunds Payments Refund; receivables need Income Read (*v1.48*; was Invoices Read);
@@ -5877,14 +5878,14 @@ migrations/
   also needs Documents Upload.
 - *v1.35* (feature 039, §8 rule 22): *Let in without payment* (`POST /appointments/:id/admit-unpaid`) is Appointments
   Update (own scope for doctors), like the check-in; *Take payment* needs Invoices Create and Payments Create as in v1.33;
-  the two settings of §12 rule 33 are billing settings (Services Write). No new row and no data step.
+  the two settings of §12 rule 33 are billing settings (Billing Settings Write).
 - *v1.36*: **Text Suggestions** (§3 *Text Suggestions Amendment* S6–S10, essential module `core.encounters`) — Read
   (every system role) lists suggestions and lets the holder create, edit and delete **their own** personal ones; Write
   (Owner, Admin) creates, edits, reorders, deactivates and deletes the clinic-wide ones and opens the management list.
   Another user's personal suggestion reads as not found. Existing organisations' system roles receive the defaults
   once, on upgrade; custom roles receive neither.
 - *v1.47* (setup readiness, §5 SR1–SR9): no new permission and no new route. The setup list is Organization Read (Owner,
-  Admin); fixing it uses existing grants — Services Write (fees, billing settings), Branches Write (hours), Users Write
+  Admin); fixing it uses existing grants — Billing Settings Write (fees, billing settings), Branches Write (hours), Users Write
   (*I treat patients myself*, *Add a doctor*). A `setup_required` refusal is not a permission refusal: it answers every role
   the same way. The Today card field `fee_missing` is read by every board reader (it says nothing about money).
 - *v1.48* (feature 050, §12 rules 22, 25, 37; owner decisions 2026-10-28):
@@ -6455,13 +6456,15 @@ Before a real clinic uses a production deployment (added to the pilot acceptance
 | Hospital Management     | Beds, admission, discharge, OR, ICU, nursing       |
 | External Integrations   | Pharmacy, laboratory, radiology, insurance, national health (*v1.16*: recording a patient's file type and insurance coverage, §7 rule 13, is in scope; claims, approvals and connections to insurers stay out) |
 | Interface theming       | *v1.16*: dark mode and colour themes (a later feature; no light/dark control until then). *v1.25*: dark mode is in scope (§3 *Theming Amendment*); further colour themes and per-clinic branding stay out |
-| Advanced Business       | Advanced accounting, procurement, HR, payroll, ERP |
+| Advanced Business       | Full ERP, statutory filing, payroll tax calculation and purchase orders remain deferred. Clinic management accounting is specified for feature 078 below. |
 | Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals (*v1.19*: one-off campaigns to a saved segment on one channel, §14 rules 12–18, are in scope; recurring or triggered campaigns, channel fallback within a campaign, A/B tests, link tracking, e-mail unsubscribe links and SMS stop replies stay out) |
 | Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI (*v1.16*: browser voice dictation of periodontal values, §10 rule P17, is in scope; free-text voice documentation stays out) |
 | Complex Inventory       | Full inventory/procurement management              |
 | Prescribing beyond the clinic | *v1.51*: prescribing itself is in scope (§28); sending a prescription to a pharmacy, national e-prescription platforms, pharmacy and insurance claims, controlled drugs and licensed drug-interaction databases stay out (phase 2 of feature 053 looks at pharmacy sending) |
 | Advanced Periodontics  | *v1.12*: plaque and gingival indices, keratinised gingiva, 2017 AAP/EFP staging and grading, peri-implant indices (periodontal charting itself is in scope, §10). *v1.16*: all of these moved **into** scope (§10 rules P10–P24); still out: periodontal charting of primary teeth |
 | Clinical AI & exchange | *v1.16*: sending patient data to third-party AI services, live integrations with other systems, importing vendor-specific PDF charts (file-based FHIR R4 exchange is in scope, §10 X1–X4); rule-based chart suggestions (§10 rule 21) are not AI diagnosis |
+
+**Clinic Accounting & Profitability amendment (078, planned).** One organization has one book and currency. The bilingual workspace recognizes delivered services, reconciles receipts and costs, and publishes versioned monthly management statements. Optional Owner follow-ups allow clinics to continue daily work. The [feature requirements](../specs/078-clinic-accounting-profitability/spec.md), [posting, close and permission rules](../specs/078-clinic-accounting-profitability/contracts/accounting.md) and [acceptance fixtures](../specs/078-clinic-accounting-profitability/quickstart.md) extend §§5, 12, 15, 17, 19, 20 and 22.
 
 ### Architecture Must Not Block
 

@@ -460,6 +460,7 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
+  accounting_book AccountingBook?
   provider_document_assets ProviderDocumentAssets[]
   staff_chat_enabled Boolean @default(false)
   staff_conversations StaffConversation[]
@@ -668,6 +669,146 @@ model Organization {
   @@map("organizations")
 }
 
+model AccountingBook {
+  id              String       @id @default(uuid()) @db.Uuid
+  organization_id String      @unique @db.Uuid
+  currency        String       @db.Char(3)
+  minor_digits    Int
+  timezone        String
+  fiscal_start_month Int
+  cutover_day     DateTime     @db.Date
+  stock_method    AccountingStockMethod
+  activated_at    DateTime?
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  periods         AccountingPeriod[]
+  accounts        AccountingAccount[]
+  events          AccountingSourceEvent[]
+
+  @@unique([organization_id, id])
+  @@map("accounting_books")
+}
+
+enum AccountingStockMethod {
+  fifo
+  moving_average
+}
+
+enum AccountingAccountType {
+  asset
+  liability
+  equity
+  revenue
+  expense
+}
+
+model AccountingAccount {
+  id              String                @id @default(uuid()) @db.Uuid
+  organization_id String               @db.Uuid
+  book_id         String               @db.Uuid
+  code            String
+  name_en         String
+  name_ar         String
+  type            AccountingAccountType
+  allows_posting  Boolean              @default(true)
+  is_control      Boolean              @default(false)
+  statement_key   String
+  retired_at      DateTime?
+  book            AccountingBook       @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  journal_lines   AccountingJournalLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, code])
+  @@map("accounting_accounts")
+}
+
+enum AccountingPeriodStatus {
+  open
+  in_review
+  published
+}
+
+model AccountingPeriod {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organization_id String                @db.Uuid
+  book_id         String                 @db.Uuid
+  start_day       DateTime               @db.Date
+  status          AccountingPeriodStatus @default(open)
+  book            AccountingBook         @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  journals        AccountingJournal[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, start_day])
+  @@map("accounting_periods")
+}
+
+enum AccountingEventStatus {
+  pending
+  posted
+  review
+}
+
+model AccountingSourceEvent {
+  id              String                @id @default(uuid()) @db.Uuid
+  organization_id String               @db.Uuid
+  book_id         String               @db.Uuid
+  source_kind     String
+  source_id       String
+  event_kind      String
+  source_version  Int
+  predecessor_id  String?              @db.Uuid
+  effective_day   DateTime             @db.Date
+  payload         Json
+  payload_hash    String
+  status          AccountingEventStatus @default(pending)
+  captured_at     DateTime             @default(now())
+  book            AccountingBook       @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  journals        AccountingJournal[]
+  predecessor     AccountingSourceEvent? @relation("AccountingEventHistory", fields: [organization_id, book_id, predecessor_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "accounting_event_predecessor_fkey")
+  successors      AccountingSourceEvent[] @relation("AccountingEventHistory")
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, source_kind, source_id, event_kind, source_version], map: "accounting_event_source_revision_key")
+  @@index([organization_id, book_id, status, effective_day], map: "accounting_event_status_day_idx")
+  @@map("accounting_source_events")
+}
+
+model AccountingJournal {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organization_id String                @db.Uuid
+  book_id         String                 @db.Uuid
+  period_id       String                 @db.Uuid
+  event_id        String                 @db.Uuid
+  effective_day   DateTime               @db.Date
+  recorded_at     DateTime               @default(now())
+  actor_id        String?                @db.Uuid
+  approval_id     String?                @db.Uuid
+  period          AccountingPeriod       @relation(fields: [organization_id, book_id, period_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  event           AccountingSourceEvent  @relation(fields: [organization_id, book_id, event_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  lines           AccountingJournalLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, event_id])
+  @@index([organization_id, book_id, period_id, effective_day], map: "accounting_journal_period_day_idx")
+  @@map("accounting_journals")
+}
+
+model AccountingJournalLine {
+  id              String            @id @default(uuid()) @db.Uuid
+  organization_id String           @db.Uuid
+  book_id         String            @db.Uuid
+  journal_id      String            @db.Uuid
+  account_id      String            @db.Uuid
+  branch_id       String            @db.Uuid
+  debit_minor     BigInt            @default(0)
+  credit_minor    BigInt            @default(0)
+  journal         AccountingJournal @relation(fields: [organization_id, book_id, journal_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  account         AccountingAccount @relation(fields: [organization_id, book_id, account_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch            @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@index([organization_id, book_id, journal_id], map: "accounting_line_journal_idx")
+  @@map("accounting_journal_lines")
+}
+
 /// 041 (MVP v1.40 §8 rule 26): table = the mark on the board only; sound = also a chime on the other open boards;
 /// display = the chime and the waiting-hall screen.
 enum CallMode {
@@ -677,6 +818,8 @@ enum CallMode {
 }
 
 model Branch {
+  accounting_journal_lines AccountingJournalLine[]
+  @@unique([organization_id, id], map: "branches_tenant_id_key")
   visit_documents VisitDocument[]
   cash_counts    CashCount[]
   einvoice_units EInvoiceUnit[]

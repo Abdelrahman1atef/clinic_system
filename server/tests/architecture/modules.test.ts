@@ -27,9 +27,9 @@ const arrays = (sql: string): string[] => [...sql.matchAll(/ARRAY\[([^\]]*)\]/g)
 
 describe('module registry (P31)', () => {
   // 034 added org.custom_domains (the 21st), 038 derm.chart (the 22nd), 053 core.prescriptions (the 23rd).
-  it('has 23 modules with unique keys and a locale name key each', () => {
-    expect(MODULES).toHaveLength(23);
-    expect(new Set(MODULE_KEYS).size).toBe(23);
+  it('has 24 modules with unique keys and a locale name key each', () => {
+    expect(MODULES).toHaveLength(24);
+    expect(new Set(MODULE_KEYS).size).toBe(24);
     expect(MODULES.every((m) => m.name_key === `modules.${m.key}.name`)).toBe(true);
   });
 
@@ -83,7 +83,9 @@ describe('module registry (P31)', () => {
     ].map((m) => m[1]);
     const have = new Set([...keysIn(enterprise!), ...later]);
     // Enterprise = every module (the four essential ones are implicit — P32); sub-feature keys are flags only.
-    expect(MODULE_KEYS.filter((key) => !have.has(key) && !ESSENTIAL_MODULE_KEYS.includes(key) && !key.startsWith('core.communication.automations'))).toEqual([]);
+    // 078 accounting rolls out by organization override after the rehearsal.
+    expect(have.has('core.accounting')).toBe(false);
+    expect(MODULE_KEYS.filter((key) => !have.has(key) && !ESSENTIAL_MODULE_KEYS.includes(key) && !key.startsWith('core.communication.automations'))).toEqual(['core.accounting']);
   });
 
   it('lists only dentistry-specific modules for the Dentistry specialty seed', () => {

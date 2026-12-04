@@ -1338,7 +1338,7 @@ const onDraft = <T>(id: string, organization_id: string, change: (tx: repo.Tx) =
 const discountRights = async (actor: Actor) => {
   const grants = (await permissionService.effectivePermissions(actor.id)) ?? [];
   const has = (resource: string, action: string) => grants.some((p) => p.resource === resource && p.action === action);
-  return { discount: has('invoices', 'discount'), aboveCap: has('services', 'write') };
+  return { discount: has('invoices', 'discount'), aboveCap: has('billing_settings', 'write') };
 };
 
 /** A line discount the request sets: a new line's above 0, an existing line's other than the stored one. */

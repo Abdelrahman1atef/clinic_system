@@ -39,7 +39,7 @@ const withGrants = (grants: string[]) => ({
   organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
 });
 const desk = withGrants(['invoices:read', 'invoices:create', 'payments:create']);
-const manager = withGrants(['invoices:read', 'invoices:create', 'payments:create', 'services:write']);
+const manager = withGrants(['invoices:read', 'invoices:create', 'payments:create', 'billing_settings:write']);
 
 const cardOf = async (patient: string) => within((await screen.findByRole('article', { name: new RegExp(patient) })) as HTMLElement);
 

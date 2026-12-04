@@ -152,7 +152,7 @@ describe('<WalkInCheckInDialog> — 037', () => {
     vi.mocked(appointmentsApi.visitCategory).mockResolvedValue({
       category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14, consultation_fee: null, checkin_payment_required: true,
     });
-    const manager = grants(['invoices:create', 'payments:create', 'services:write']);
+    const manager = grants(['invoices:create', 'payments:create', 'billing_settings:write']);
     renderPage(<WalkInCheckInDialog open patientId="p1" onClose={vi.fn()} onDone={vi.fn()} onPay={vi.fn()} />, { user: manager as typeof adminUser });
     await chooseDoctor(user, 'Dina Doctor');
     expect(await screen.findByText(/Dina Doctor's consultation fee is not set/)).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import { DRUG_ROUTES, type Dosing } from '../../api/prescriptions';
-import { DOSE_FREQUENCIES, DOSE_UNITS, DRUG_FORMS, QUANTITY_UNITS } from './dose';
+import { DOSE_FREQUENCIES, DOSE_UNITS, DRUG_FORMS } from './dose';
 import { changeLine, type LineDraft } from './lines';
 import { Badge, Button, Checkbox, Input, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
@@ -50,7 +50,7 @@ export function ItemRow({ line, position, language, disabled, errors = {}, onCha
   );
 
   return (
-    <li data-testid="prescription-item" data-position={position} className="space-y-ds-3 border-b border-border py-ds-3 last:border-b-0">
+    <li data-testid="prescription-item" data-position={position} className="space-y-ds-3 rounded-md border border-border bg-surface p-ds-4 shadow-xs">
       <div className="flex flex-wrap items-center gap-ds-2">
         <span className="text-md font-semibold text-text tabular-nums">{position}.</span>
         {typed ? (
@@ -132,16 +132,6 @@ export function ItemRow({ line, position, language, disabled, errors = {}, onCha
             onChange={(e) => set({ duration_days: e.target.value })}
           />
         )}
-        <Input name={id('quantity')} type="number" dir="ltr" inputMode="decimal" min={0} step="any" label={t('prescriptions.item.quantity')} value={line.quantity} disabled={disabled} onChange={(e) => set({ quantity: e.target.value })} />
-        <Select
-          name={id('quantity_unit')}
-          label={t('prescriptions.item.quantity_unit')}
-          value={line.quantity_unit}
-          disabled={disabled}
-          placeholder={t('prescriptions.item.choose')}
-          options={QUANTITY_UNITS.map((u) => ({ value: u, label: t(`prescriptions.quantity_units.${u}`) }))}
-          onChange={(e) => set({ quantity_unit: e.target.value as LineDraft['quantity_unit'] })}
-        />
       </div>
 
       {dosing && <ChildDoseHint line={line} dosing={dosing} disabled={disabled} onApply={set} onRecordWeight={onRecordWeight} />}
