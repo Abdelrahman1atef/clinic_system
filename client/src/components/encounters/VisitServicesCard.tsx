@@ -339,12 +339,12 @@ export function VisitServicesCard({
                         ) : (
                           editable && (
                             <>
-                              <Button data-row-details variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label={t('common.edit')} onClick={() => onEdit(p)}>
-                                <Pencil className="h-4 w-4" aria-hidden="true" />
+                              <Button data-row-details variant="ghost" size="sm" className="h-9 w-9 p-0 text-primary hover:bg-primary-light hover:text-primary-strong" aria-label={t('common.edit')} onClick={() => onEdit(p)}>
+                                <Pencil className="h-5 w-5" aria-hidden="true" />
                               </Button>
                               {onRemoved && (
-                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0 hover:text-danger" aria-label={`${t('encounter.services.remove')}: ${p.name}`} onClick={() => setRemoval(p)}>
-                                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                <Button variant="ghost" size="sm" className="h-9 w-9 p-0 text-danger hover:bg-danger-bg hover:text-danger" aria-label={`${t('encounter.services.remove')}: ${p.name}`} onClick={() => setRemoval(p)}>
+                                  <Trash2 className="h-5 w-5" aria-hidden="true" />
                                 </Button>
                               )}
                             </>
