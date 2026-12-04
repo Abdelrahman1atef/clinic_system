@@ -562,24 +562,6 @@ export function ProcedureDialog({
         )}
         {savedSome.length > 0 && <Alert variant="info">{t('encounter.procedure.saved_some', { teeth: savedSome.map(labelOf).join(', ') })}</Alert>}
         {confirmingCancel && <Alert variant="warning">{t('encounter.procedure.cancel_confirm')}</Alert>}
-        <Combobox<servicesApi.Service>
-          name="service_id"
-          label={t('encounter.procedure.service')}
-          placeholder={t('encounter.procedure.search_service')}
-          minChars={0}
-          loadOptions={async (query) => serviceMatches(query)}
-          getKey={(service) => service.id}
-          onSelect={(service) => pickService(service.id)}
-          emptyLabel={t('combobox.no_results')}
-          renderOption={(service, active) => {
-            const code = service.code ?? service.catalogue_code;
-            const name = i18n.language.startsWith('ar') ? service.name_ar || service.name : service.name;
-            return <span className={`flex flex-wrap items-baseline gap-x-ds-2${active ? ' font-semibold' : ''}`}>
-              {code && <Badge variant="secondary"><span dir="ltr">{code}</span></Badge>}
-              <span>{name}</span><span className="text-sm text-text-secondary">{service.default_price}</span>
-            </span>;
-          }}
-        />
         {canLinkPlan && (
           <Select
             name="planned_procedure_id"
@@ -633,6 +615,24 @@ export function ProcedureDialog({
           />
         )}
         <section className="space-y-ds-3 rounded-md border border-border bg-surface-subtle p-ds-4" aria-label={t('encounter.procedure.unit_price')}>
+        <Combobox<servicesApi.Service>
+          name="service_id"
+          label={t('encounter.procedure.service')}
+          placeholder={t('encounter.procedure.search_service')}
+          minChars={0}
+          loadOptions={async (query) => serviceMatches(query)}
+          getKey={(service) => service.id}
+          onSelect={(service) => pickService(service.id)}
+          emptyLabel={t('combobox.no_results')}
+          renderOption={(service, active) => {
+            const code = service.code ?? service.catalogue_code;
+            const name = i18n.language.startsWith('ar') ? service.name_ar || service.name : service.name;
+            return <span className={`flex flex-wrap items-baseline gap-x-ds-2${active ? ' font-semibold' : ''}`}>
+              {code && <Badge variant="secondary"><span dir="ltr">{code}</span></Badge>}
+              <span>{name}</span><span className="text-sm text-text-secondary">{service.default_price}</span>
+            </span>;
+          }}
+        />
         <div className="grid grid-cols-1 gap-ds-4 sm:grid-cols-2 lg:grid-cols-3">
           <Input name="name" required label={t('encounter.procedure.name')} value={draft.name} error={form.fieldErrors.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <Input type="number" name="unit_price" required dir="ltr" min={0} step={units.step} label={t('encounter.procedure.unit_price')} value={draft.unit_price} error={form.fieldErrors.unit_price} onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })} />
