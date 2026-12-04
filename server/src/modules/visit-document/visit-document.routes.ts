@@ -1,3 +1,4 @@
+import { readClinicContent } from '../../middleware/role.middleware';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
@@ -43,8 +44,8 @@ visitDocumentRoutes.post('/:id/correct', write, v.validateReason, validate422, c
 
 export const visitDocumentTemplateRoutes = Router({ caseSensitive: true });
 visitDocumentTemplateRoutes.use(authenticate);
-visitDocumentTemplateRoutes.get('/', wording, c.listTemplates);
-visitDocumentTemplateRoutes.get('/medical-rest-recommendation/catalog', wording, c.listMedicalRestTemplates);
+visitDocumentTemplateRoutes.get('/', readClinicContent, c.listTemplates);
+visitDocumentTemplateRoutes.get('/medical-rest-recommendation/catalog', readClinicContent, c.listMedicalRestTemplates);
 visitDocumentTemplateRoutes.put('/medical-rest-recommendation/selection', confirm, v.validateRestTemplateSelection, validate422, c.selectMedicalRestTemplate);
 visitDocumentTemplateRoutes.put('/:kind', wording, v.validateTemplate, validate422, c.updateTemplate);
 visitDocumentTemplateRoutes.post('/:kind/confirm', confirm, v.validateKind, validate422, c.confirmTemplate);

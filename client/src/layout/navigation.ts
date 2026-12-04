@@ -3,7 +3,7 @@ import {
   Banknote, BookMarked, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Scale, Settings, ShieldCheck, Stethoscope, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
-export const CLINICAL_CONTENT_PERMISSIONS = ['clinical_catalog:read', 'text_suggestions:write', 'services:write', 'drug_catalog:write', 'visit_documents:wording'];
+export const CLINICAL_CONTENT_PERMISSIONS = ['clinical_catalog:read', 'text_suggestions:write', 'services:read', 'services:write', 'drug_catalog:read', 'drug_catalog:write', 'visit_documents:wording'];
 
 export interface NavItem {
   to: string;
@@ -44,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
       { to: '/staff-chat', labelKey: 'staffChat.title', icon: MessagesSquare, permissions: ['staff_chat:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
-      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
+      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked },
     ],
   },
   {

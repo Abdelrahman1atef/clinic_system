@@ -87,6 +87,55 @@ describe('<AdminRoles>', () => {
     expect(screen.getByRole('checkbox', { name: 'Patients — Create' })).toBeChecked();
   });
 
+  it('collapses groups without losing role edits and saves the full draft', async () => {
+    vi.mocked(rolesApi.setPermissions).mockImplementation(async (_id, grants) => ({ ...receptionist, permissions: grants }));
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Patients — Delete' }));
+    const group = screen.getByRole('button', { name: /^Patient care/ });
+    await userEvent.click(group);
+    expect(group).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('checkbox', { name: 'Patients — Delete' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(rolesApi.setPermissions).toHaveBeenCalledWith(receptionist.id, [
+      ...receptionist.permissions, { resource: 'patients', action: 'delete', scope: 'all' },
+    ]));
+  });
+
+  it('opens matching groups when searching after collapsing all', async () => {
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByRole('checkbox', { name: 'Appointments — Read' })).toBeNull();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search permissions' }), 'appointments');
+    expect(screen.getByRole('checkbox', { name: 'Appointments — Read' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Patients — Read' })).toBeNull();
+    expect(rolesApi.setPermissions).not.toHaveBeenCalled();
+  });
+
+  it('groups clinical content editing grants together and finds them by category', async () => {
+    const resources = ['clinical_catalog', 'text_suggestions', 'services', 'drug_catalog', 'visit_documents'];
+    vi.mocked(permissionsApi.list).mockResolvedValue([...catalogue, ...resources.map((resource) => ({
+      resource, actions: [{ id: resource, action: 'write', qualifiers: [] }],
+    }))]);
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
+    const group = screen.getByRole('region', { name: /^Clinical content/ });
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(5);
+    expect(within(group).getByText(/All clinic users can view/)).toBeInTheDocument();
+    await userEvent.click(within(group).getByRole('button', { name: /^Clinical content/ }));
+    expect(within(group).queryByRole('checkbox')).toBeNull();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search permissions' }), 'clinical content');
+    expect(within(group).getAllByRole('checkbox')).toHaveLength(5);
+    expect(screen.queryByRole('checkbox', { name: 'Patients — Read' })).toBeNull();
+  });
+
   it('saves edited permissions as the full grant list', async () => {
     vi.mocked(rolesApi.setPermissions).mockResolvedValue({ ...receptionist, permissions: receptionist.permissions.filter((p) => p.action !== 'create') });
     renderRoles();
@@ -158,6 +207,10 @@ describe('<AdminRoles>', () => {
     await switchLanguage('ar');
     renderRoles();
     expect(await screen.findByRole('heading', { level: 1, name: /الأدوار والصلاحيات/ })).toBeInTheDocument();
+    expect(screen.getByText('المرضى')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'إغلاق الكل' }));
+    expect(screen.queryByRole('checkbox', { name: /المرضى/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'فتح الكل' }));
     expect(screen.getByText('المرضى')).toBeInTheDocument();
   });
 

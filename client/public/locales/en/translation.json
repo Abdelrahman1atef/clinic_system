@@ -643,6 +643,10 @@
     "reactivated": "{{name}}'s account was reactivated"
   },
   "roles": {
+    "category_clinical_content": "Clinical content",
+    "expand_all": "Expand all",
+    "collapse_all": "Collapse all",
+    "clinical_content_hint": "All clinic users can view shared clinical content. Write permissions control changes: clinical catalogue entries; clinic text suggestions; services; drugs and clinic prescription sets. Document wording and confirmation have separate permissions.",
     "category_clinic": "Clinic setup & team",
     "category_care": "Patient care",
     "category_finance": "Billing & finance",
@@ -1513,7 +1517,7 @@
     "attach_document": "Attach document",
     "findings": {
       "title": "Clinical findings",
-      "manage": "Manage diagnoses",
+      "manage": "Add",
       "patient_history": "Patient chronic-condition history",
       "manage_patient_history": "Edit patient history",
       "search_label": "Search findings",
@@ -1536,7 +1540,10 @@
         "diagnosis": "Diagnosis",
         "symptom": "Symptom",
         "sign": "Sign",
-        "chronic_condition": "Chronic condition"
+        "chronic_condition": "Chronic condition",
+        "signs": "Signs",
+        "symptoms": "Symptoms",
+        "diagnoses": "Diagnoses"
       },
       "certainty": {
         "suspected": "Suspected",
@@ -2402,12 +2409,12 @@
       "issued": "Medical rest recommendation {{number}} issued.",
       "fixed_line": "The treating clinician recommends rest for the period shown. This document does not grant statutory sick leave or determine entitlement to sick pay.",
       "eligibility": "The treating clinician must issue this recommendation, and both clinician and clinic licences must be recorded.",
-    "setup_intro": "To issue this recommendation, make sure:",
-    "treating_provider": "The signed-in user is the provider assigned to this visit.",
-    "provider_license": "The treating provider has a licence number in their user details.",
-    "clinic_license": "The clinic has a licence number in Clinic settings.",
-    "open_clinic_settings": "Open Clinic settings",
-    "open_provider_settings": "Open provider user details",
+      "setup_intro": "To issue this recommendation, make sure:",
+      "treating_provider": "The signed-in user is the provider assigned to this visit.",
+      "provider_license": "The treating provider has a licence number in their user details.",
+      "clinic_license": "The clinic has a licence number in Clinic settings.",
+      "open_clinic_settings": "Open Clinic settings",
+      "open_provider_settings": "Open provider user details",
       "empty": "No medical rest recommendations recorded.",
       "start": "Rest start date",
       "end": "Rest end date (inclusive)",

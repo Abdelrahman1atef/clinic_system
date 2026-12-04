@@ -87,7 +87,7 @@ describe('text suggestions: list, search and manage', () => {
     expect(titles(all)).toEqual(expect.arrayContaining(['Other kind of field', 'Switched off']));
     expect(titles(all)).not.toEqual(expect.arrayContaining(['Doctor phrase']));
 
-    expect((await request(app).get(`${API}/manage?context=chief_complaint`).set(bearer(doctor.token))).status).toBe(403);
+    expect((await request(app).get(`${API}/manage?context=chief_complaint`).set(bearer(doctor.token))).status).toBe(200);
     expect((await request(app).get(`${API}/manage?context=nope`).set(bearer(ownerToken))).status).toBe(400);
   });
 });

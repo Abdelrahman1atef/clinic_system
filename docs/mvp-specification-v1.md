@@ -1,6 +1,7 @@
 # Clinic Management System — MVP Specification v1
 
-> **Document Version:** 1.82
+> **Document Version:** 1.83
+> Amendment (2026-12-04, owner requested): Clinical content (§§9, 12, 20, 28, 29) shows every tab to every authenticated clinic user. Shared clinic catalogues, clinic-wide suggestions and prescription sets, and document wording are readable regardless of role. Existing write, delete, wording-edit, and confirmation permissions remain enforced; personal content stays private. This supersedes earlier edit-only access rules for these shared reference read endpoints.
 > Amendment (2026-12-04): §8 rule 22 / §9 / §13 — an unpaid admission preserves its required reason in visit detail and alerts the assigned doctor and active branch-authorized system Owners/Admins with patient, admitting user and reason. This is an admission exception, not a fee waiver; no advance approval is required. §12 rules 28–29 — service invoice detail and PDF must retain visible context for the separate live reception consultation invoice (reference, status, total, patient balance, and paid amount for full readers). The consultation remains charged once on its original invoice; the service invoice totals stay unchanged.
 > (1.81 — 2026-12-03, owner approved: the default Doctor role can record patient payments, §20.)
 > (1.80 — 2026-11-30, owner supplied the bilingual dental service catalogue; editable SAR reference prices, branch-safe seeding, and unresolved rows held inactive, §12.)

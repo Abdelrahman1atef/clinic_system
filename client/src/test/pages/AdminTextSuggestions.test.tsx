@@ -41,9 +41,16 @@ describe('<AdminTextSuggestions>', () => {
   });
 
   it('is reached from Administration with Text Suggestions Write, and has a help topic', () => {
-    const items = NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration')?.items ?? [];
-    expect(items.find((i) => i.to === '/admin/text-suggestions')).toMatchObject({ labelKey: 'nav.text_suggestions', permissions: ['text_suggestions:write'] });
+    expect(NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.to === '/admin/clinical-content')?.permissions).toBeUndefined();
     expect(HELP_TOPICS.find((topic) => topic.screens.includes('admin/text-suggestions'))).toBeTruthy();
+  });
+
+  it('lets a user without edit grants read clinic suggestions without mutation controls', async () => {
+    renderPage(<AdminTextSuggestions />, { user: { ...adminUser, permissions: [] } });
+    expect(await screen.findByText('Pain on chewing')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(textSuggestionsApi.update).not.toHaveBeenCalled();
   });
 
   it('lists the kind of field\'s suggestions in the chosen language, switched-off ones included', async () => {

@@ -1,3 +1,4 @@
+import { usePermissions } from '../../hooks/usePermissions';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BadgeCheck, Eye, Save } from 'lucide-react';
@@ -140,6 +141,8 @@ const sampleValues = (language: 'en' | 'ar'): Record<TemplatePlaceholder, string
 export function WordingCard({ template, canConfirm, onChange }: WordingCardProps) {
   const { t, i18n: active } = useTranslation();
   const { user } = useAuth();
+  const { can } = usePermissions();
+  const canWrite = can('visit_documents', 'wording');
   const toast = useToast();
   const [en, setEn] = useState(template.body_en);
   const [ar, setAr] = useState(template.body_ar);
@@ -165,6 +168,7 @@ export function WordingCard({ template, canConfirm, onChange }: WordingCardProps
   const confirmedOn = template.confirmed_at ? new Date(template.confirmed_at).toLocaleDateString(dateLocale(active.language)) : null;
 
   const insert = (name: TemplatePlaceholder) => {
+    if (!canWrite) return;
     const token = `{{${name}}}`;
     const field = refs[focus].current;
     const value = focus === 'body_en' ? en : ar;
@@ -246,7 +250,7 @@ export function WordingCard({ template, canConfirm, onChange }: WordingCardProps
         </div>
 
         <div className="grid gap-ds-3 md:grid-cols-2">
-          <Textarea
+          <Textarea readOnly={!canWrite}
             ref={refs.body_en}
             name={`wording-${template.kind}-en`}
             label={t('visitDocuments.wording.text_en')}
@@ -258,7 +262,7 @@ export function WordingCard({ template, canConfirm, onChange }: WordingCardProps
             onFocus={() => setFocus('body_en')}
             onChange={(e) => setEn(e.target.value)}
           />
-          <Textarea
+          <Textarea readOnly={!canWrite}
             ref={refs.body_ar}
             name={`wording-${template.kind}-ar`}
             label={t('visitDocuments.wording.text_ar')}
@@ -285,10 +289,10 @@ export function WordingCard({ template, canConfirm, onChange }: WordingCardProps
         <PdfPreview template={template} bodyEn={preview('en', en)} bodyAr={preview('ar', ar)} user={user} />
 
         <div className="flex flex-wrap items-center gap-ds-3">
-          <Button isLoading={busy === 'save'} disabled={!dirty} onClick={() => void save()}>
+          {canWrite && <Button isLoading={busy === 'save'} disabled={!dirty} onClick={() => void save()}>
             <Save className="h-4 w-4" aria-hidden="true" />
             {t('visitDocuments.wording.save')}
-          </Button>
+          </Button>}
           <span className="text-sm text-text-secondary">{t('visitDocuments.wording.save_clears')}</span>
         </div>
 

@@ -20,12 +20,12 @@ The clinic workflow batch is already integrated in `4bf843f5`. Follow-up verific
 
 | # | Task | Status | Done so far | Left |
 |---|---|---|---|---|
-| — | Doctor service-write permission exposes billing settings | **High priority · Local preview** | Separated the billing settings grant and redesigned Roles with searchable permission cards | Owner review on localhost before push. The hosted doctor's effective invoice grants have yet to be checked. |
+| — | Doctor service-write permission exposes billing settings | **High priority · Local preview** | Separated the billing settings grant and redesigned Roles with searchable permission cards. 2026-12-04: added collapsible permission groups, expand/collapse all, and a clinical content group; 17 focused tests pass, client typecheck/lint pass | Owner review on localhost before push. The hosted doctor's effective invoice grants have yet to be checked. |
 | 070 | Visit workflow refinements | **Automated verification complete** | Covered tooth checks, bilingual coverage note, audited service removal, report export updates and immutable provider assets | Planner review and reproduction of the original live print incident. |
 | 071 | Click rows to open details across the clinic app and console | **Integrated on master** | Shared row behavior and screen rollout merged in `c7007517` | Any remaining automated verification |
 | 072 | Shared waiting room and patient activity sounds | **Integrated on master** | Shared dashboard views and activity alerts merged in `0dbbe5b3`; overlap resolved in `64e706e7` | None for the requested feature |
 | — | Printable ticket for a zero-fee follow-up | **Integrated on master** | Invoice-backed no-charge visit ticket merged in `eb132b94` | None |
-| — | Manage selectable clinical content | **Integrated on master** | Settings entry and existing editor links in `1b79ace7` | Bilingual picker and permission verification |
+| — | Manage selectable clinical content | **Integrated on master** | Settings entry and existing editor links in `1b79ace7` | 2026-12-04 local follow-up: all roles see every content tab and shared reference reads; writes remain permission-gated. Focused client verification: 39 tests pass; client/server typechecks and lint pass (existing warnings). Server integration verification waits for disposable PostgreSQL on port 5434. |
 | — | Egypt medical rest recommendation and review notice PDF | **Implemented and verified locally** | Encounter action, issue and correction flow, and PDF exports are implemented. Focused server and client tests pass, and both migrations applied to isolated PostgreSQL. | Release the migrations and API before the client. See the [Egypt implementation plan](egypt-medical-rest-plan.md). |
 
 ## Open tasks (details)

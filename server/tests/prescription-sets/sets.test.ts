@@ -76,7 +76,9 @@ describe('prescription sets', () => {
     const manage = await request(app).get(`${API}/prescription-sets/manage`).set(bearer(ctx.adminToken));
     expect(manage.status).toBe(200);
     expect(manage.body.data.map((s: { id: string }) => s.id)).toContain(made.body.data.id);
-    expect((await request(app).get(`${API}/prescription-sets/manage`).set(bearer(ctx.doctorToken))).status).toBe(403);
+    const doctorManage = await request(app).get(`${API}/prescription-sets/manage`).set(bearer(ctx.doctorToken));
+    expect(doctorManage.status).toBe(200);
+    expect(doctorManage.body.data.map((s: { id: string }) => s.id)).toContain(made.body.data.id);
   });
 
   it('holds 1 to 10 lines, a name in one language at least, and drugs of the clinic\'s list only', async () => {

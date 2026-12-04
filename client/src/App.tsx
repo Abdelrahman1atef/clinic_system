@@ -14,7 +14,6 @@ import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
 import TreatmentPlans from './pages/TreatmentPlans';
 
-import { CLINICAL_CONTENT_PERMISSIONS } from './layout/navigation';
 import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
 
@@ -209,7 +208,7 @@ export function AppRoutes() {
         <Route path="admin/staff-chat" element={<RequirePermission permission="staff_chat:manage"><LazyPage><AdminStaffChat /></LazyPage></RequirePermission>} />
         <Route path="staff-chat" element={<RequirePermission permission="staff_chat:read"><LazyPage><StaffChat /></LazyPage></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><LazyPage><AdminOrg /></LazyPage></RequirePermission>} />
-        <Route path="admin/clinical-content" element={<RequirePermission permission={CLINICAL_CONTENT_PERMISSIONS}><LazyPage><AdminClinicalContent /></LazyPage></RequirePermission>} />
+        <Route path="admin/clinical-content" element={<LazyPage><AdminClinicalContent /></LazyPage>} />
         <Route path="admin/clinical-catalog" element={<Navigate to="/admin/clinical-content" replace />} />
         <Route path="admin/text-suggestions" element={<RequirePermission permission="text_suggestions:write"><LazyPage><AdminTextSuggestions /></LazyPage></RequirePermission>} />
         <Route path="admin/drugs" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminDrugs /></LazyPage></RequirePermission>} />

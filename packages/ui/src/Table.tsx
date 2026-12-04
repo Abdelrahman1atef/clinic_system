@@ -51,7 +51,7 @@ export const Table = ({ className = '', children, rowOffset = 0, numbered = true
   }) : children;
 
   return (
-    <div className={cn('w-full overflow-x-auto', scrollContainerClassName)}>
+    <div className={cn('w-full min-h-0 flex-1 overflow-auto', scrollContainerClassName)}>
       <table className={cn('w-full border-collapse text-start', className)} {...props}>
         {content}
       </table>
@@ -60,7 +60,7 @@ export const Table = ({ className = '', children, rowOffset = 0, numbered = true
 };
 
 export const TableHead = ({ className = '', children, ...props }: HTMLAttributes<HTMLTableSectionElement>) => (
-  <thead className={cn('bg-transparent', className)} {...props}>
+  <thead className={cn('bg-table-header', className)} {...props}>
     {children}
   </thead>
 );
@@ -126,7 +126,7 @@ export const TableHeaderCell = ({ align = 'start', className = '', children, ...
   <th
     scope="col"
     className={cn(
-      'whitespace-nowrap border-b border-border px-ds-5 py-ds-3 text-[12px] font-semibold tracking-[0.2px] text-text-secondary',
+      'sticky top-0 z-10 whitespace-nowrap border-b border-border bg-table-header px-ds-5 py-ds-3 text-[12px] font-semibold tracking-[0.2px] text-text-secondary',
       align === 'end' ? 'text-end' : 'text-start',
       className
     )}
@@ -210,7 +210,7 @@ export const TableCard = ({ title, actions, footer, className = '', children }: 
         {actions && <div className="ms-auto flex items-center gap-ds-2">{actions}</div>}
       </header>
     )}
-    <div className="overflow-x-auto">{children}</div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
     {footer && <footer className="border-t border-border px-ds-5 py-ds-3">{footer}</footer>}
   </section>
 );

@@ -129,6 +129,7 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('visit_documents', 'print',                 true,  true,  'own',      true,      true,      false),
   row('visit_documents', 'wording',               true,  true,  false,      false,     false,     false),
   row('visit_documents', 'confirm',               true,  false, false,      false,     false,     false),
+  row('drug_catalog', 'read',                     true,  true,  true,       false,     false,     false),
   row('drug_catalog', 'write',                    true,  true,  false,      false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),
   row('services', 'write',                        true,  true,  false,      false,     false,     false),

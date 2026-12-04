@@ -1,3 +1,4 @@
+import { usePermissions } from '../hooks/usePermissions';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Inbox, Plus, TextQuote } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +31,8 @@ interface FormState {
 export default function AdminTextSuggestions() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
+  const { can } = usePermissions();
+  const canWrite = can('text_suggestions', 'write');
   const [context, setContext] = useState<TextSuggestionContext>('chief_complaint');
   const [language, setLanguage] = useState<TextSuggestionLanguage>(i18n.language === 'ar' ? 'ar' : 'en');
   const [rows, setRows] = useState<TextSuggestion[]>([]);
@@ -157,10 +160,19 @@ export default function AdminTextSuggestions() {
         icon={<TextQuote />}
         subtitle={t('text_suggestions.admin.subtitle', { count: shown.length, active: offeredCount })}
         actions={
-          <Button onClick={openNew}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t('text_suggestions.admin.add')}
-          </Button>
+          <div className="grid w-full grid-cols-1 items-end gap-ds-2 sm:w-auto sm:grid-cols-[minmax(180px,1fr)_auto_auto]">
+            <div className="min-w-0 sm:min-w-[220px]">
+              <Select name="context" label={t('text_suggestions.admin.context')} value={context} options={contextOptions}
+                onChange={(e) => setContext(e.target.value as TextSuggestionContext)} />
+            </div>
+            <div className="pb-[2px]"><SegmentedControl name="language" label={t('text_suggestions.language')} value={language}
+              onChange={(next) => next && setLanguage(next)} options={languageOptions} />
+            </div>
+            {canWrite && <Button onClick={openNew}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t('text_suggestions.admin.add')}
+            </Button>}
+          </div>
         }
       />
 
@@ -169,27 +181,8 @@ export default function AdminTextSuggestions() {
         {t('text_suggestions.admin.hint')}
       </Alert>
 
-      <div className="mb-ds-4 flex flex-wrap items-end gap-ds-4">
-        <div className="w-full sm:w-[280px]">
-          <Select
-            name="context"
-            label={t('text_suggestions.admin.context')}
-            value={context}
-            options={contextOptions}
-            onChange={(e) => setContext(e.target.value as TextSuggestionContext)}
-          />
-        </div>
-        <SegmentedControl
-          name="language"
-          label={t('text_suggestions.language')}
-          value={language}
-          onChange={(next) => next && setLanguage(next)}
-          options={languageOptions}
-        />
-      </div>
-
-      <TableCard>
-        <Table>
+      <TableCard className="h-[min(68vh,720px)] flex flex-col">
+        <Table scrollContainerClassName="min-h-0 flex-1 overflow-auto">
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('text_suggestions.admin.order')}</TableHeaderCell>
@@ -218,7 +211,7 @@ export default function AdminTextSuggestions() {
                         size="sm"
                         iconOnly
                         aria-label={t('text_suggestions.admin.move_up', { title: row.title })}
-                        disabled={index === 0 || busy !== null}
+                        disabled={!canWrite || index === 0 || busy !== null}
                         onClick={() => void move(index, -1)}
                       >
                         <ArrowUp className="h-4 w-4" aria-hidden="true" />
@@ -228,7 +221,7 @@ export default function AdminTextSuggestions() {
                         size="sm"
                         iconOnly
                         aria-label={t('text_suggestions.admin.move_down', { title: row.title })}
-                        disabled={index === shown.length - 1 || busy !== null}
+                        disabled={!canWrite || index === shown.length - 1 || busy !== null}
                         onClick={() => void move(index, 1)}
                       >
                         <ArrowDown className="h-4 w-4" aria-hidden="true" />
@@ -247,7 +240,7 @@ export default function AdminTextSuggestions() {
                         name={`offered-${row.id}`}
                         aria-label={t('text_suggestions.admin.offered_for', { title: row.title })}
                         checked={row.is_active}
-                        disabled={busy === row.id}
+                        disabled={!canWrite || busy === row.id}
                         onChange={(next) => void toggleActive(row, next)}
                       />
                       <Badge variant={row.is_active ? 'success' : 'neutral'}>
@@ -257,12 +250,14 @@ export default function AdminTextSuggestions() {
                   </TableCell>
                   <TableCell>
                     <TableActions>
+                      {canWrite && <>
                       <Button data-row-details size="sm" variant="ghost" onClick={() => openEdit(row)}>
                         {t('common.edit')}
                       </Button>
                       <Button size="sm" variant="danger" onClick={() => setDeleting(row)}>
                         {t('common.delete')}
                       </Button>
+                    </>}
                     </TableActions>
                   </TableCell>
                 </TableRow>

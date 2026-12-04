@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import type { CatalogKind } from '../api/clinical-catalog';
 import { PageHeader, Skeleton, TabPanel, Tabs } from '../components/ui';
-import { usePermissions } from '../hooks/usePermissions';
 
 const ClinicalCatalog = lazy(() => import('./AdminClinicalCatalog'));
 const TextSuggestions = lazy(() => import('./AdminTextSuggestions'));
@@ -22,22 +21,21 @@ const catalogTabs: { id: CatalogKind; label: string }[] = [
 ];
 
 const editors = [
-  { id: 'chief-complaint', label: 'encounter.chief_complaint', permissions: ['text_suggestions:write'], content: <TextSuggestions /> },
+  { id: 'chief-complaint', label: 'encounter.chief_complaint', content: <TextSuggestions /> },
   ...catalogTabs.map(({ id, label }) => ({
-    id, label, permissions: ['clinical_catalog:read'], content: <ClinicalCatalog fixedKind={id} />,
+    id, label, content: <ClinicalCatalog fixedKind={id} />,
   })),
-  { id: 'services', label: 'nav.services', permissions: ['services:write'], content: <Services /> },
-  { id: 'drugs', label: 'nav.drug_catalog', permissions: ['drug_catalog:write'], content: <Drugs /> },
-  { id: 'prescription-sets', label: 'nav.prescription_sets', permissions: ['drug_catalog:write'], content: <PrescriptionSets /> },
-  { id: 'document-wording', label: 'nav.document_wording', permissions: ['visit_documents:wording'], content: <DocumentWording /> },
+  { id: 'services', label: 'nav.services', content: <Services /> },
+  { id: 'drugs', label: 'nav.drug_catalog', content: <Drugs /> },
+  { id: 'prescription-sets', label: 'nav.prescription_sets', content: <PrescriptionSets /> },
+  { id: 'document-wording', label: 'nav.document_wording', content: <DocumentWording /> },
 ];
 
 export default function AdminClinicalContent() {
   const { t } = useTranslation();
-  const { canAny } = usePermissions();
   const [params, setParams] = useSearchParams();
   const title = t('nav.manage_clinical_options');
-  const available = editors.filter(({ permissions }) => canAny(permissions));
+  const available = editors;
   const active = available.find(({ id }) => id === params.get('tab')) ?? available[0];
   const tabsId = 'clinical-content';
 

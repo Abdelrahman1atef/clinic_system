@@ -1,6 +1,7 @@
+import { readClinicContent } from '../../middleware/role.middleware';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
+import { requireAnyPermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import * as c from './prescription-set.controller';
 import * as v from './prescription-set.validator';
@@ -18,7 +19,7 @@ router.use(authenticate);
 const writers = requireAnyPermission(['prescriptions', 'write'], ['drug_catalog', 'write']);
 
 router.get('/', writers, v.validateList, validateRequest, c.list);
-router.get('/manage', requirePermission('drug_catalog', 'write'), c.manage);
+router.get('/manage', readClinicContent, c.manage);
 router.post('/', writers, v.validateCreate, validateRequest, c.create);
 router.put('/:id', writers, v.validateUpdate, validateRequest, c.update);
 router.delete('/:id', writers, v.validateId, validateRequest, c.remove);

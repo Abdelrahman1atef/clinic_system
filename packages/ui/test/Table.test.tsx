@@ -7,6 +7,20 @@ import { StatCard, StatsGrid } from '../src/StatCard';
 import { initialsOf } from '../src/Avatar';
 
 describe('table primitives', () => {
+  it('keeps column labels sticky above a vertically scrolling table', () => {
+    render(
+      <Table scrollContainerClassName="h-64 overflow-auto">
+        <TableHead>
+          <TableRow><TableHeaderCell>Name</TableHeaderCell></TableRow>
+        </TableHead>
+        <TableBody><TableRow><TableCell>Sara</TableCell></TableRow></TableBody>
+      </Table>,
+    );
+    expect(screen.getByRole('table').parentElement).toHaveClass('h-64', 'overflow-auto');
+    expect(screen.getAllByRole('rowgroup')[0].className).not.toContain('sticky');
+    expect(screen.getByRole('columnheader', { name: 'Name' })).toHaveClass('sticky', 'top-0', 'bg-table-header');
+  });
+
   it('renders a table card with a title bar, rows and an avatar cell', () => {
     render(
       <TableCard title="Patients" actions={<span>act</span>} footer={<span>foot</span>}>

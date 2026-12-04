@@ -147,3 +147,9 @@ const anyPermission = (options: { allowWhenModuleOff?: boolean }, pairs: [resour
 
 /** Narrow helper for controllers: the permission the gate resolved (routes always run `requirePermission` first). */
 export const resolvedPermission = (req: PermissionRequest): ResolvedPermission | undefined => req.permission;
+
+/** Shared clinic reference content is readable by every authenticated clinic member. Writes retain their resource gates. */
+export const readClinicContent = marked((req: AuthRequest, res: Response, next: NextFunction) => {
+  if (!req.user) return errorResponse(res, 401, 'errors.unauthorized');
+  return next();
+});

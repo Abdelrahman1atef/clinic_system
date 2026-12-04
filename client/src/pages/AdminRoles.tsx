@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { usePermissions, roleDisplayName } from '../hooks/usePermissions';
 import * as rolesApi from '../api/roles';
@@ -43,8 +43,9 @@ const sameGrants = (a: GrantMap, b: GrantMap) => {
 };
 
 const PERMISSION_CATEGORIES = [
-  { key: 'clinic', resources: ['organization', 'branches', 'users', 'roles', 'services', 'billing_settings', 'insurance_companies', 'drug_catalog', 'clinical_catalog'] },
-  { key: 'care', resources: ['patients', 'appointments', 'encounters', 'follow_ups', 'treatment_plans', 'dental_chart', 'perio_chart', 'derm_chart', 'microbiology', 'prescriptions', 'documents', 'visit_documents'] },
+  { key: 'clinic', resources: ['organization', 'branches', 'users', 'roles', 'billing_settings', 'insurance_companies'] },
+  { key: 'clinical_content', resources: ['clinical_catalog', 'text_suggestions', 'services', 'drug_catalog', 'visit_documents'] },
+  { key: 'care', resources: ['patients', 'appointments', 'encounters', 'follow_ups', 'treatment_plans', 'dental_chart', 'perio_chart', 'derm_chart', 'microbiology', 'prescriptions', 'documents'] },
   { key: 'finance', resources: ['invoices', 'payments', 'income', 'cash_counts', 'additional_costs', 'accounting', 'accounting_payroll', 'reports', 'einvoicing'] },
   { key: 'communication', resources: ['messages', 'message_templates', 'staff_chat'] },
   { key: 'data', resources: ['audit_logs', 'clinical_data', 'data_requests'] },
@@ -77,6 +78,7 @@ export default function AdminRoles() {
   const [edits, setEdits] = useState<Record<string, GrantMap>>({});
   const [search, setSearch] = useState('');
   const [grantedOnly, setGrantedOnly] = useState(false);
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyRole);
@@ -322,12 +324,12 @@ export default function AdminRoles() {
                   name="permission-search"
                   label={t('roles.search_permissions')}
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => { setSearch(event.target.value); setCollapsedCategories({}); }}
                   className="w-full min-w-0"
                 />
               </div>
               <div className="shrink-0">
-                <Toggle checked={grantedOnly} label={t('roles.granted_only')} onChange={setGrantedOnly} />
+                <Toggle checked={grantedOnly} label={t('roles.granted_only')} onChange={(value) => { setGrantedOnly(value); setCollapsedCategories({}); }} />
               </div>
             </div>
           </div>
@@ -363,6 +365,10 @@ export default function AdminRoles() {
               }
             >
               <div className="p-ds-4">
+                <div className="mb-ds-4 flex flex-wrap gap-ds-2">
+                  <Button variant="secondary" size="sm" onClick={() => setCollapsedCategories({})}>{t('roles.expand_all')}</Button>
+                  <Button variant="secondary" size="sm" onClick={() => setCollapsedCategories(Object.fromEntries(visibleCategories.map(({ key }) => [key, true])))}>{t('roles.collapse_all')}</Button>
+                </div>
                 {visibleCategories.length === 0 && <p className="rounded-lg border border-dashed border-border p-ds-5 text-center text-sm text-text-secondary">{t('roles.no_matching_permissions')}</p>}
                 <div className="space-y-ds-6">
                   {visibleCategories.map((category) => {
@@ -370,44 +376,58 @@ export default function AdminRoles() {
                     const categoryGranted = category.groups.reduce((count, group) => count + group.actions.filter(({ action }) => draft.has(key(group.resource, action))).length, 0);
                     return (
                       <section key={category.key} aria-labelledby={`permission-category-${category.key}`}>
-                        <header className="mb-ds-3 flex flex-wrap items-center justify-between gap-ds-2 border-b border-border pb-ds-2">
-                          <h3 id={`permission-category-${category.key}`} className="font-semibold text-text">
-                            {t(`roles.category_${category.key}`)}
-                          </h3>
-                          <Badge variant="secondary">{t('roles.category_grants', { granted: categoryGranted, total: categoryTotal })}</Badge>
-                        </header>
-                        <div className="grid items-start gap-ds-3 lg:grid-cols-2">
-                          {category.groups.map((group) => (
-                            <section key={group.resource} aria-labelledby={`permission-${group.resource}`} className="min-w-0 rounded-lg border border-border bg-surface">
-                              <h4 id={`permission-${group.resource}`} className="border-b border-border bg-surface-subtle px-ds-4 py-ds-2 font-semibold">
-                                {t(`resources.${group.resource}`)}
-                              </h4>
-                              <ul className="divide-y divide-border">
-                                {group.actions.map((entry) => {
-                                  const { action } = entry;
-                                  const k = key(group.resource, action);
-                                  const scope = draft.get(k);
-                                  const actionLabel = t(`actions.${action}`);
-                                  const cellLabel = `${t(`resources.${group.resource}`)} — ${actionLabel}`;
-                                  return (
-                                    <li key={action} className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 py-ds-2">
-                                      <Toggle checked={scope !== undefined} disabled={locked || saving} onChange={(on) => setCell(group.resource, action, on)} name={k} label={actionLabel} aria-label={cellLabel} />
-                                      {scope !== undefined && entry.qualifiers.length > 0 && (
-                                        <Select
-                                          aria-label={`${cellLabel}: ${t('roles.scope')}`}
-                                          name={`${k}:scope`}
-                                          value={scope}
-                                          disabled={locked || saving}
-                                          onChange={(event) => setScope(group.resource, action, event.target.value as Scope)}
-                                          options={[{ value: 'all', label: scopeLabel('all') }, ...entry.qualifiers.map((q) => ({ value: q, label: scopeLabel(q) }))]}
-                                        />
-                                      )}
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </section>
-                          ))}
+                        <h3 id={`permission-category-${category.key}`}>
+                          <button
+                            type="button"
+                            aria-expanded={!collapsedCategories[category.key]}
+                            aria-controls={`permission-category-panel-${category.key}`}
+                            onClick={() => setCollapsedCategories((previous) => ({ ...previous, [category.key]: !previous[category.key] }))}
+                            className="mb-ds-3 flex w-full flex-wrap items-center justify-between gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-3 text-start font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                          >
+                            <span>{t(`roles.category_${category.key}`)}</span>
+                            <span className="flex items-center gap-ds-2">
+                              <Badge variant="secondary">{t('roles.category_grants', { granted: categoryGranted, total: categoryTotal })}</Badge>
+                              {collapsedCategories[category.key] ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronUp className="h-4 w-4" aria-hidden="true" />}
+                            </span>
+                          </button>
+                        </h3>
+                        <div id={`permission-category-panel-${category.key}`}>
+                          {!collapsedCategories[category.key] && <>
+                            {category.key === 'clinical_content' && <p className="mb-ds-3 text-sm text-text-secondary">{t('roles.clinical_content_hint')}</p>}
+                            <div className="grid items-start gap-ds-3 lg:grid-cols-2">
+                              {category.groups.map((group) => (
+                                <section key={group.resource} aria-labelledby={`permission-${group.resource}`} className="min-w-0 rounded-lg border border-border bg-surface">
+                                  <h4 id={`permission-${group.resource}`} className="border-b border-border bg-surface-subtle px-ds-4 py-ds-2 font-semibold">
+                                    {t(`resources.${group.resource}`)}
+                                  </h4>
+                                  <ul className="divide-y divide-border">
+                                    {group.actions.map((entry) => {
+                                      const { action } = entry;
+                                      const k = key(group.resource, action);
+                                      const scope = draft.get(k);
+                                      const actionLabel = t(`actions.${action}`);
+                                      const cellLabel = `${t(`resources.${group.resource}`)} — ${actionLabel}`;
+                                      return (
+                                        <li key={action} className="flex flex-wrap items-center justify-between gap-ds-2 px-ds-4 py-ds-2">
+                                          <Toggle checked={scope !== undefined} disabled={locked || saving} onChange={(on) => setCell(group.resource, action, on)} name={k} label={actionLabel} aria-label={cellLabel} />
+                                          {scope !== undefined && entry.qualifiers.length > 0 && (
+                                            <Select
+                                              aria-label={`${cellLabel}: ${t('roles.scope')}`}
+                                              name={`${k}:scope`}
+                                              value={scope}
+                                              disabled={locked || saving}
+                                              onChange={(event) => setScope(group.resource, action, event.target.value as Scope)}
+                                              options={[{ value: 'all', label: scopeLabel('all') }, ...entry.qualifiers.map((q) => ({ value: q, label: scopeLabel(q) }))]}
+                                            />
+                                          )}
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                </section>
+                              ))}
+                            </div>
+                          </>}
                         </div>
                       </section>
                     );

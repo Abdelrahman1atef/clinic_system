@@ -1,3 +1,4 @@
+import { readClinicContent } from '../../middleware/role.middleware';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
@@ -12,12 +13,11 @@ import { validateCreate, validateList, validateManage, validateTextSuggestionId,
  * (registry `text-suggestions`, soft delete).
  */
 const readers = requirePermission('text_suggestions', 'read');
-const writers = requirePermission('text_suggestions', 'write');
 
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', readers, validateList, validateRequest, c.list);
-router.get('/manage', writers, validateManage, validateRequest, c.manage);
+router.get('/manage', readClinicContent, validateManage, validateRequest, c.manage);
 router.post('/', readers, validateCreate, validateRequest, c.create);
 router.put('/:id', readers, validateUpdate, validateRequest, c.update);
 router.delete('/:id', readers, validateTextSuggestionId, validateRequest, c.remove);

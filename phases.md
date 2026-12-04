@@ -398,3 +398,6 @@ Work resumed on the remaining service rules, document workflows and automated ve
 ## Unpaid admission and consultation fee visibility (MVP v1.82)
 
 - [x] Expose the required admission reason to the doctor, notify branch-authorized management, and retain the reception consultation invoice alongside the final service bill and PDF. Implementation `29835d87`; owner authorized merge to master on 2026-12-04. 80 focused tests, both typechecks and lints passed. See [analysis and plan](docs/agents/unpaid-admission-plan.md).
+
+- [x] 2026-12-04: Clinical content shows every tab and shared reference status to all clinic users; mutations retain resource permissions (MVP v1.83).
+- [x] 2026-12-04: Roles groups expand/collapse individually or together, search opens matching groups, and clinical content permissions are grouped with bilingual guidance. Verified by 17 Roles tests and client typecheck/lint.

@@ -7,7 +7,9 @@ import { ApiError } from '../../api/client';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, doctorUser } from '../mocks/api';
-import { CLINICAL_CONTENT_PERMISSIONS, NAV_SECTIONS } from '../../layout/navigation';
+import { receptionistUser } from '../mocks/api';
+import { NAV_SECTIONS } from '../../layout/navigation';
+import AdminClinicalContent from '../../pages/AdminClinicalContent';
 
 vi.mock('../../api/clinical-catalog');
 
@@ -122,13 +124,13 @@ describe('<AdminClinicalCatalog>', () => {
     await waitFor(() => expect(catalogApi.activate).toHaveBeenCalledWith('c2'));
   });
 
-  it('a doctor sees the list without write controls and only the active filter', async () => {
+  it('a doctor sees the list without write controls and with every status filter', async () => {
     renderCatalog(catalogDoctor);
     await screen.findByText('K02.52');
     expect(screen.queryByRole('button', { name: 'Add entry' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
-    expect(screen.queryByRole('radio', { name: 'Inactive' })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Inactive' })).toBeInTheDocument();
   });
 
   it('puts the combined clinical content nav item in the main section', () => {
@@ -136,7 +138,16 @@ describe('<AdminClinicalCatalog>', () => {
     const keys = main?.items.map((i) => i.labelKey) ?? [];
     expect(keys.indexOf('nav.manage_clinical_options')).toBe(keys.indexOf('nav.treatment_plans') + 1);
     expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.to).toBe('/admin/clinical-content');
-    expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.permissions).toEqual(CLINICAL_CONTENT_PERMISSIONS);
+    expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.permissions).toBeUndefined();
     expect(NAV_SECTIONS.flatMap((section) => section.items).filter((item) => item.to === '/admin/clinical-content')).toHaveLength(1);
+  });
+
+  it.each([doctorUser, adminUser, receptionistUser, { ...receptionistUser, permissions: [] }])('shows every content tab regardless of role or write grants ($roles)', async (user) => {
+    renderPage(<AdminClinicalContent />, { route: '/admin/clinical-content?tab=diagnosis', path: '/admin/clinical-content', user });
+    const tabs = await screen.findByRole('tablist');
+    expect(within(tabs).getAllByRole('tab')).toHaveLength(10);
+    if (!user.permissions.includes('clinical_catalog:write')) {
+      expect(screen.queryByRole('button', { name: 'Add entry' })).toBeNull();
+    }
   });
 });
