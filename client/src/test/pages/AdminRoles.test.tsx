@@ -52,7 +52,7 @@ describe('<AdminRoles>', () => {
     expect(screen.getByText('5 of 5 permissions granted')).toBeInTheDocument();
   });
 
-  it('renders the receptionist matrix from the API, with the qualifier selector on qualified cells', async () => {
+  it('renders only the available actions and shows a scope selector for qualified grants', async () => {
     renderRoles();
     await screen.findByText(/always has every permission/);
     await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
@@ -60,8 +60,7 @@ describe('<AdminRoles>', () => {
     expect(screen.getByRole('checkbox', { name: 'Patients — Delete' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Appointments — Read' })).toBeChecked();
     expect(screen.getByLabelText('Appointments — Read: Scope')).toHaveValue('own');
-    // cells the catalogue does not define show n/a
-    expect(screen.getAllByText('n/a').length).toBeGreaterThan(0);
+    expect(screen.queryByText('n/a')).toBeNull();
     expect(screen.getByText('2 users')).toBeInTheDocument();
   });
 
@@ -75,7 +74,20 @@ describe('<AdminRoles>', () => {
     expect(screen.getByRole('checkbox', { name: 'Patients — Create' })).toBeInTheDocument();
   });
 
-  it('saves an edited matrix as the full grant list', async () => {
+  it('filters permissions without removing hidden grants from the draft', async () => {
+    renderRoles();
+    await screen.findByText(/always has every permission/);
+    await userEvent.click(screen.getByRole('radio', { name: /^Receptionist/ }));
+    const search = screen.getByRole('searchbox', { name: 'Search permissions' });
+    await userEvent.type(search, 'appointments');
+    expect(screen.queryByRole('checkbox', { name: 'Patients — Create' })).toBeNull();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Granted only' }));
+    expect(screen.queryByRole('checkbox', { name: 'Appointments — Create' })).toBeNull();
+    await userEvent.clear(search);
+    expect(screen.getByRole('checkbox', { name: 'Patients — Create' })).toBeChecked();
+  });
+
+  it('saves edited permissions as the full grant list', async () => {
     vi.mocked(rolesApi.setPermissions).mockResolvedValue({ ...receptionist, permissions: receptionist.permissions.filter((p) => p.action !== 'create') });
     renderRoles();
     await screen.findByText(/always has every permission/);

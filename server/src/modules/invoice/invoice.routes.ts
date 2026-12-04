@@ -136,7 +136,7 @@ returnRequestRoutes.post('/:id/withdraw', requirePermission('invoices', 'request
 
 export const invoiceDiscountRequestRoutes = Router({ caseSensitive: true });
 invoiceDiscountRequestRoutes.use(authenticate);
-const discountApprover = requirePermissions(['invoices', 'update'], ['invoices', 'discount'], ['services', 'write']);
+const discountApprover = requirePermissions(['invoices', 'update'], ['invoices', 'discount'], ['billing_settings', 'write']);
 invoiceDiscountRequestRoutes.get('/', discountApprover, validateDiscountQueue, validate422, listInvoiceDiscounts);
 invoiceDiscountRequestRoutes.get('/mine', requirePermission('invoices', 'discount'), validateDiscountQueue, validate422, listMyInvoiceDiscounts);
 invoiceDiscountRequestRoutes.post('/:id/approve', discountApprover, validateDiscountApproval, validate422, approveInvoiceDiscount);

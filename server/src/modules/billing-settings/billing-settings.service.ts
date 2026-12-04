@@ -48,7 +48,7 @@ const feesOf = (u: FeeUser) => ({
   follow_up_fee: feeOrNull(u.follow_up_fee),
 });
 
-/** `GET /billing-settings`: the settings and the branch country; the active providers with their own fees only for a caller who may write them (Services Write). */
+/** `GET /billing-settings`: the settings and the branch country; the active providers with their own fees only for a caller who may write them (Billing Settings Write). */
 export const getSettings = async (actor: Actor, canWrite: boolean) => {
   const [org, country, providers] = await Promise.all([
     repo.findSettings(actor.organization_id),
@@ -110,7 +110,7 @@ export const writeWithCurrencyLock = async <T>(
 };
 
 /**
- * `PUT /billing-settings` (Services Write): named fields change, the rest stay; the organisation `update` is recorded here. 049 (MVP
+ * `PUT /billing-settings` (Billing Settings Write): named fields change, the rest stay; the organisation `update` is recorded here. 049 (MVP
  * v1.47 §5 SR2–SR3): a default fee sent empty (`null`) stays as it is — a choice is never un-made — and the first save, a confirming
  * one too, stamps `billing_confirmed_at` (in the same audit entry); later saves keep it.
  */
@@ -145,7 +145,7 @@ export const updateSettings = async (body: Record<string, unknown>, actor: Actor
   return { ...settingsOf(after), country: await repo.branchCountry(actor.branch_id), currency_locked: await repo.hasMoneyRecords(actor.organization_id) };
 };
 
-/** `PUT /users/:id/fees` (Services Write): providers only; `null` returns a fee to the organisation default. The audit
+/** `PUT /users/:id/fees` (Billing Settings Write): providers only; `null` returns a fee to the organisation default. The audit
  * middleware records the user update (the fee fields before and after). */
 export const updateFees = async (id: string, body: Record<string, unknown>, organization_id: string) => {
   const user = await repo.findUser(id, organization_id);

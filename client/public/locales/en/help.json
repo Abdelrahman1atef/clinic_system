@@ -1,6 +1,7 @@
 {
   "ui": {
     "title": "Help",
+    "subtitle": "Find clear, step-by-step guides for the work you do in your clinic.",
     "search_placeholder": "Search the guide",
     "your_tasks": "Your tasks",
     "all_topics": "All topics",

@@ -145,7 +145,7 @@ describe('billing: price list, categories, settings, fees', () => {
       expect(res.body.data.providers.map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining([ctx.doctor.id, ctx.otherDoctor.id]));
     });
 
-    it('hides the providers and their fees from a caller without Services Write', async () => {
+    it('hides the providers and their fees from a caller without Billing Settings Write', async () => {
       const res = await get(ctx.receptionist.token);
       expect(res.status).toBe(200);
       expect(res.body.data.vat_rate).toBe('15.00');
@@ -173,6 +173,21 @@ describe('billing: price list, categories, settings, fees', () => {
 
     it('refuses writes from other roles', async () => {
       for (const token of [ctx.receptionist.token, ctx.doctor.token, ctx.accountant.token]) expect((await put(token, { vat_rate: 1 })).status).toBe(403);
+    });
+
+    it('allows a doctor with Services Write to add services without granting billing administration', async () => {
+      const permission = await prisma.permission.findFirstOrThrow({ where: { resource: 'services', action: 'write' } });
+      const grant = { role_id: ctx.roles.doctor, permission_id: permission.id };
+      await prisma.rolePermission.create({ data: { ...grant, scope: 'all' } });
+      try {
+        expect((await createService(ctx.doctor.token, { name: 'Doctor service', default_price: 10 })).status).toBe(201);
+        expect((await get(ctx.doctor.token)).body.data).not.toHaveProperty('providers');
+        expect((await put(ctx.doctor.token, { vat_rate: 1 })).status).toBe(403);
+        const fees = await request(app).put(`/api/v1/users/${ctx.doctor.id}/fees`).set(bearer(ctx.doctor.token)).send({ follow_up_fee: 50 });
+        expect(fees.status).toBe(403);
+      } finally {
+        await prisma.rolePermission.deleteMany({ where: grant });
+      }
     });
 
     // 039 (MVP v1.35 §12 rule 33, owner decisions 1–2): payment before the waiting room — on by default, the full patient share.

@@ -219,7 +219,7 @@ export function AppRoutes() {
         <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><LazyPage><AdminClinicalExport /></LazyPage></RequirePermission>} />
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/services" element={<RequirePermission permission="services:read"><LazyPage><AdminServices /></LazyPage></RequirePermission>} />
-        <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
+        <Route path="admin/billing" element={<RequirePermission permission="billing_settings:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
         <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="admin/plan" element={<RequirePermission permission="plan:read"><LazyPage><PlanUsage /></LazyPage></RequirePermission>} />
         <Route path="admin/subscription" element={<RequirePermission permission="subscription:read"><LazyPage><Subscription /></LazyPage></RequirePermission>} />

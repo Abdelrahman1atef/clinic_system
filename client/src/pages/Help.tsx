@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Mail, MessageCircle, Phone } from 'lucide-react';
+import { ArrowUpRight, BookOpen, Mail, MessageCircle, Phone, Search } from 'lucide-react';
 import i18n from '../i18n';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -97,26 +97,50 @@ export default function Help() {
   return (
     <div className="space-y-ds-6">
       <PageHeader title={t('ui.title')} />
-      <Input
-        name="help_search"
-        label={t('ui.search_placeholder')}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <section aria-label={t('ui.your_tasks')} className="space-y-ds-2">
-        <h2 className="text-h3 font-semibold text-text">{t('ui.your_tasks')}</h2>
+      <section className="relative overflow-hidden rounded-lg border border-border bg-surface-subtle p-ds-6 md:p-ds-8">
+        <div aria-hidden="true" className="absolute -end-8 -top-10 h-40 w-40 rounded-full border-[24px] border-primary/10" />
+        <div className="relative max-w-2xl">
+          <div aria-hidden="true" className="mb-ds-3 inline-flex h-10 w-10 items-center justify-center rounded-md border border-border bg-surface text-primary">
+            <BookOpen className="h-5 w-5" />
+          </div>
+          <h2 className="text-h2 font-bold text-text">{t('ui.title')}</h2>
+          <p className="mt-ds-2 text-md text-text-secondary">{t('ui.subtitle')}</p>
+          <div className="relative mt-ds-5">
+            <Search className="pointer-events-none absolute start-3 top-[42px] z-10 h-4 w-4 text-text-faint" aria-hidden="true" />
+            <Input
+              name="help_search"
+              label={t('ui.search_placeholder')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="ps-10"
+            />
+          </div>
+        </div>
+      </section>
+      <section aria-label={t('ui.your_tasks')} className="space-y-ds-3">
+        <div className="flex items-end justify-between gap-ds-3">
+          <div>
+            <h2 className="text-h3 font-semibold text-text">{t('ui.your_tasks')}</h2>
+          </div>
+        </div>
         {filtered.length === 0 ? (
           <EmptyState title={t('ui.no_results')} />
         ) : (
-          <ul className="space-y-ds-1">
+          <ul className="grid gap-ds-3 sm:grid-cols-2 xl:grid-cols-3">
             {filtered.map((topic) => (
               <li key={topic.id}>
                 <Link
                   to={`/help/${topic.id}`}
-                  className="flex items-center gap-ds-2 rounded-sm px-ds-2 py-ds-2 text-md text-text transition-colors duration-base ease-ds hover:bg-sidebar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex h-full min-h-28 items-start gap-ds-3 rounded-md border border-border bg-surface p-ds-4 text-text shadow-xs transition-colors duration-base ease-ds hover:border-primary/40 hover:bg-sidebar-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="min-w-0 flex-1 truncate">{titleOf(topic.id)}</span>
-                  {fromTopic?.id === topic.id && <Badge variant="info">{tCommon('help.this_screen')}</Badge>}
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><BookOpen className="h-5 w-5" aria-hidden="true" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-ds-2">
+                      <span className="font-semibold leading-snug">{titleOf(topic.id)}</span>
+                      <ArrowUpRight className="h-4 w-4 shrink-0 text-text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden="true" />
+                    </span>
+                    {fromTopic?.id === topic.id && <span className="mt-ds-2 inline-block"><Badge variant="info">{tCommon('help.this_screen')}</Badge></span>}
+                  </span>
                 </Link>
               </li>
             ))}

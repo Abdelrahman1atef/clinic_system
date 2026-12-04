@@ -78,6 +78,10 @@ describe('<Plans>', () => {
     renderPage(<Plans />);
     const row = await screen.findByTestId('plan-clinic');
     await userEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+    const code = screen.getByRole('textbox', { name: 'Code' });
+    expect(code).toHaveValue('clinic');
+    expect(code).toBeDisabled();
+    expect(screen.queryByText('Code', { selector: 'label' })).not.toBeInTheDocument();
     const name = screen.getByLabelText('Name (English)');
     await userEvent.clear(name);
     await userEvent.type(name, 'Clinic Plus');

@@ -92,7 +92,7 @@ export default function ProcedureReturns() {
           {can('invoices', 'discount') && <Button variant="secondary" onClick={() => setDiscountsOpen(true)}>{t('settlement.discount_requests')}</Button>}
         </>}
       />
-      {discountsOpen && user && <DiscountRequestsDialog userId={user.id} canApprove={can('services', 'write')}
+      {discountsOpen && user && <DiscountRequestsDialog userId={user.id} canApprove={can('billing_settings', 'write')}
         onClose={() => setDiscountsOpen(false)} />}
       {error && (
         <Alert variant="error" className="mb-ds-4">

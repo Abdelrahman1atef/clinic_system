@@ -1,14 +1,16 @@
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { assertLocalDatabase, assertNotProduction } from '../src/shared/deployment';
+import { assertCleanupDatabase, assertNotProduction } from '../src/shared/deployment';
 import prisma from '../src/config/db';
+import { env } from '../src/config/env';
+import { keyBelongsTo, storage } from '../src/shared/storage';
 import { runAsOrganization } from '../src/shared/request-context';
-import { deletionOrder, keptReferencesToClear, optionalLinksToClear } from '../src/shared/tenant-tables';
+import { KEPT_COUNTERS, clearOrder, outsideLinks } from './clear-scope';
 
-// Data cleanup is permitted only on a local database. Keep this guard even when invoked through the Render controller.
+// Render cleanup requires the controller's explicit opt-in and a Render-hosted database URL.
 assertNotProduction('clear-patient-records');
-assertLocalDatabase('clear-patient-records');
+assertCleanupDatabase('clear-patient-records');
 
 type Delegate = { deleteMany(args: object): Promise<{ count: number }>; updateMany(args: object): Promise<{ count: number }> };
 const delegate = (model: string): Delegate => {
@@ -30,27 +32,45 @@ async function main() {
   const clinic = organizations.find(({ id }) => id === selection);
   if (!clinic) throw new Error('Clinic ID did not match one of the listed clinics.');
 
-  const confirmation = (await prompt(`Type CLEAR ${clinic.slug} to remove its operational data: `)).trim();
+  const confirmation = (await prompt(`Type CLEAR ${clinic.slug} to remove its visits, money, patient records and files: `)).trim();
   if (confirmation !== `CLEAR ${clinic.slug}`) return console.log('Confirmation did not match. Cancelled.');
 
+  const { required } = outsideLinks();
+  if (required.length > 0) throw new Error(`A record that stays points to one being cleared: ${required.join('; ')}`);
+
+  let fileKeys: string[] = [];
   await runAsOrganization(clinic.id, async () => {
+    // Uploaded documents and patient photos: their files are removed after the records are gone.
+    const documents = await prisma.document.findMany({ where: { organization_id: clinic.id }, select: { file_path: true } });
+    const photos = await prisma.patient.findMany({ where: { organization_id: clinic.id, photo_key: { not: null } }, select: { photo_key: true } });
+    fileKeys = [...documents.map((d) => d.file_path), ...photos.map((p) => p.photo_key)]
+      .filter((key): key is string => typeof key === 'string' && key.length > 0 && keyBelongsTo(key, clinic.id));
     await prisma.$transaction(async (tx) => {
-      for (const { model, columns } of [...optionalLinksToClear(), ...keptReferencesToClear()]) {
-        for (const column of columns) {
-          await (tx as unknown as Record<string, Delegate>)[model[0].toLowerCase() + model.slice(1)].updateMany({
-            where: { organization_id: clinic.id, [column]: { not: null } }, data: { [column]: null },
-          });
-        }
+      const db = tx as unknown as Record<string, Delegate>;
+      const counts: string[] = [];
+      // Return requests go first: an approved one must name its credit note (CHECK), so its link cannot be emptied.
+      // Other tables point at the cleared rows with optional links that the database sets to null on delete.
+      const order = ['ProcedureReturnRequest', ...clearOrder().filter((model) => model !== 'ProcedureReturnRequest')];
+      for (const model of order) {
+        const { count } = await db[model[0].toLowerCase() + model.slice(1)].deleteMany({ where: { organization_id: clinic.id } });
+        if (count > 0) counts.push(`${model}: ${count}`);
       }
-      for (const model of deletionOrder()) {
-        // The fresh-start reset preserves staff, patient records, clinic services and setup. It removes visits,
-        // appointments, billing, communications and other operational records using the tenant deletion ordering.
-        if (['Patient', 'User', 'Identity', 'Service', 'Role', 'RolePermission', 'UserRole', 'Room', 'WorkingHours', 'Holiday', 'ProviderSchedule', 'ServiceCategory', 'InsuranceCompany', 'MessageTemplate', 'MessageAutomation', 'ClinicalCatalogItem', 'DrugCatalogItem', 'PrescriptionSet', 'TextSuggestion', 'VisitDocumentTemplate', 'EInvoiceSettings', 'EInvoiceUnit', 'DermProcedureSettings'].includes(model)) continue;
-        await (tx as unknown as Record<string, Delegate>)[model[0].toLowerCase() + model.slice(1)].deleteMany({ where: { organization_id: clinic.id } });
-      }
-    });
+      await tx.patient.updateMany({ where: { organization_id: clinic.id, photo_key: { not: null } }, data: { photo_key: null, photo_bytes: null } });
+      // Numbering starts again; only patient numbers keep going.
+      const counters = await tx.sequenceCounter.findMany({ where: { organization_id: clinic.id }, select: { name: true } });
+      const reset = counters.map(({ name }) => name).filter((name) => !KEPT_COUNTERS(name));
+      if (reset.length > 0) await tx.sequenceCounter.deleteMany({ where: { organization_id: clinic.id, name: { in: reset } } });
+      console.log(`Removed -> ${counts.join(', ') || 'nothing to remove'}. Numbering reset: ${reset.join(', ') || 'none'}.`);
+    }, { timeout: 10 * 60 * 1000, maxWait: 30 * 1000 }); // many deletes over a remote database: far above the 5 s default
   });
-  console.log(`Operational records cleared for ${clinic.name}. Patients, users, services, setup, and immutable audit history were preserved.`);
+  let removed = 0;
+  const failed: string[] = [];
+  for (const key of new Set(fileKeys)) {
+    try { await storage().remove(key); removed++; } catch { failed.push(key); }
+  }
+  console.log(`Files removed: ${removed} of ${new Set(fileKeys).size} (storage driver: ${env.STORAGE_DRIVER}).${failed.length ? ` Could not remove ${failed.length}.` : ''}`);
+  if (env.STORAGE_DRIVER !== 's3' && fileKeys.length > 0) console.log('Warning: the storage driver here is not S3, so files stored on Render were not touched. Set the S3 settings in server/.env to remove them.');
+  console.log(`Records cleared for ${clinic.name}. Patients, staff, services, setup and audit history were kept.`);
 }
 
 function prompt(question: string): Promise<string> {

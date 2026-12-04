@@ -9,7 +9,7 @@ type RefusalEvent = Partial<SetupRefusalDetails> & { message?: string };
 
 /**
  * 049 (MVP v1.47 §5 SR4): one toast for every action refused because a setup step is missing — the server's message (already in
- * the reader's language, naming the doctor whose fee is not set) and, for who may fix it (Services Write: fees and billing
+ * the reader's language, naming the doctor whose fee is not set) and, for who may fix it (Billing Settings Write: fees and billing
  * settings), *Fix it* to the screen in the answer; everyone else is told to ask an owner or an admin. Callers skip their own toast
  * for these (`isSetupRefusal`).
  */
@@ -18,7 +18,7 @@ export default function SetupRefusal() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { can } = usePermissions();
-  const mayFix = can('services', 'write');
+  const mayFix = can('billing_settings', 'write');
 
   useEffect(() => {
     const onRefused = (event: Event) => {

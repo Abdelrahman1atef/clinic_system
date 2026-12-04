@@ -208,7 +208,7 @@ export function Combobox<T>({
           role="listbox"
           aria-label={label}
           aria-busy={pending || undefined}
-          className="absolute inset-x-0 top-full z-30 mt-ds-1 max-h-[320px] overflow-y-auto rounded-md border border-border bg-surface py-ds-1 shadow-md"
+          className="absolute inset-x-0 top-full z-30 mt-ds-1 max-h-[min(240px,35dvh)] overflow-y-auto rounded-md border border-border bg-surface py-ds-1 shadow-md"
         >
           {results === null ? (
             <li role="presentation" className="px-ds-4 py-ds-3 text-sm text-text-secondary">

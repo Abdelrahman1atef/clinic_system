@@ -241,8 +241,8 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/service-categories', permission: 'services:write', body: () => ({ name: `Probe category ${Math.random().toString(36).slice(2, 8)}` }) },
   { method: 'put', path: (c) => `/api/v1/service-categories/${(c as MatrixCtx).serviceCategoryId}`, permission: 'services:write', body: () => ({ name_ar: 'اختبار' }) },
   { method: 'get', path: () => '/api/v1/billing-settings', permission: 'services:read' },
-  { method: 'put', path: () => '/api/v1/billing-settings', permission: 'services:write', body: () => ({ payment_terms_days: 0 }) },
-  { method: 'put', path: (c) => `/api/v1/users/${c.userId}/fees`, permission: 'services:write', body: () => ({ follow_up_fee: 50 }) },
+  { method: 'put', path: () => '/api/v1/billing-settings', permission: 'billing_settings:write', body: () => ({ payment_terms_days: 0 }) },
+  { method: 'put', path: (c) => `/api/v1/users/${c.userId}/fees`, permission: 'billing_settings:write', body: () => ({ follow_up_fee: 50 }) },
   // 022 US2 (§20 *Invoices*): read / create / update — editing a draft's lines and header, refresh and issue need Invoices Create (owner
   // decision 2026-10-07: the front desk issues); cancel and credit notes Invoices Update. The issue, cancel and line probes may answer 409
   // once an earlier one ran, never 403
@@ -303,10 +303,10 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/decline', permission: 'invoices:update', body: () => ({ reason: 'matrix probe' }) },
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:request_return', body: () => ({}) },
   { method: 'post', path: (c) => `/api/v1/invoices/${c.invoiceId}/settlements`, permission: ['invoices:update', 'invoices:discount'], any: true },
-  { method: 'get', path: () => '/api/v1/invoice-discount-requests', permission: ['invoices:update', 'invoices:discount', 'services:write'] },
+  { method: 'get', path: () => '/api/v1/invoice-discount-requests', permission: ['invoices:update', 'invoices:discount', 'billing_settings:write'] },
   { method: 'get', path: () => '/api/v1/invoice-discount-requests/mine', permission: 'invoices:discount' },
-  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/approve', permission: ['invoices:update', 'invoices:discount', 'services:write'] },
-  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/decline', permission: ['invoices:update', 'invoices:discount', 'services:write'], body: () => ({ reason: 'matrix probe' }) },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/approve', permission: ['invoices:update', 'invoices:discount', 'billing_settings:write'] },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/decline', permission: ['invoices:update', 'invoices:discount', 'billing_settings:write'], body: () => ({ reason: 'matrix probe' }) },
   { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:discount' },
   // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
   { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },

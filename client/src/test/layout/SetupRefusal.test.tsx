@@ -15,7 +15,7 @@ const refuse = (detail: Record<string, unknown>) =>
     window.dispatchEvent(new CustomEvent(SETUP_REQUIRED_EVENT, { detail: { message: MESSAGE, code: 'setup_required', ...detail } }));
   });
 
-const billingAdmin = { ...adminUser, permissions: [...adminUser.permissions, 'services:write'] };
+const billingAdmin = { ...adminUser, permissions: [...adminUser.permissions, 'billing_settings:write'] };
 
 describe('<SetupRefusal>', () => {
   beforeEach(async () => {

@@ -136,7 +136,7 @@ export default function PlanEditor({ open, plan, modules, onClose, onSaved }: Pl
         {banner && <Alert variant="error">{banner}</Alert>}
 
         <div className="grid grid-cols-1 gap-ds-4 md:grid-cols-2">
-          <Input name="code" label={t('plans.code')} hint={editing ? t('plans.editor.code_locked') : t('plans.editor.code_hint')} value={form.code} disabled={editing} dir="ltr" error={fieldErrors.code} onChange={(e) => set('code', e.target.value)} />
+          <Input name="code" aria-label={t('plans.code')} hint={editing ? t('plans.editor.code_locked') : t('plans.editor.code_hint')} value={form.code} disabled={editing} dir="ltr" error={fieldErrors.code} onChange={(e) => set('code', e.target.value)} />
           <Input name="sort_order" type="number" min={0} label={t('plans.editor.sort_order')} value={form.sort_order} error={fieldErrors.sort_order} onChange={(e) => set('sort_order', e.target.value)} />
           <Input name="name" label={t('plans.editor.name_en')} value={form.name} error={fieldErrors.name} onChange={(e) => set('name', e.target.value)} />
           <Input name="name_ar" label={t('plans.editor.name_ar')} dir="rtl" value={form.name_ar} error={fieldErrors.name_ar} onChange={(e) => set('name_ar', e.target.value)} />

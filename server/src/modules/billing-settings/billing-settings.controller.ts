@@ -11,7 +11,7 @@ const requestMeta = (req: Request): settingsService.RequestMeta => {
 
 export const getSettings = async (req: Request, res: Response) => {
   const held = (await permissionService.effectivePermissions(currentUser(req).id)) ?? [];
-  const canWrite = held.some((p) => p.resource === 'services' && p.action === 'write');
+  const canWrite = held.some((p) => p.resource === 'billing_settings' && p.action === 'write');
   return successResponse(res, await settingsService.getSettings(currentUser(req), canWrite));
 };
 

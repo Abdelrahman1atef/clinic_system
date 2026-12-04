@@ -228,7 +228,7 @@ export function WalkInCheckInDialog({ open, patientId, providerId: presetProvide
         {feeMissing && (
           <Alert variant="warning">
             <span>{t('setup.fee_missing_walk_in', { name: providerLabel })}</span>
-            {can('services', 'write') ? (
+            {can('billing_settings', 'write') ? (
               <Link to={`/admin/billing?provider=${providerId}`} className="ms-ds-2 font-semibold underline">
                 {t('setup.set_fee')}
               </Link>
