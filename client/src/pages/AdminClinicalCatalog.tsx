@@ -69,7 +69,7 @@ const emptyForm: FormState = { kind: 'diagnosis', code: '', name: '', name_ar: '
  * Spec §9 v1.10 / 017 research R11 — the clinic's clinical catalogue: browse for `clinical_catalog:read`,
  * add / correct / deactivate for `clinical_catalog:write`. Seeded entries keep their code, English name and kind.
  */
-export default function AdminClinicalCatalog() {
+export default function AdminClinicalCatalog({ fixedKind }: { fixedKind?: CatalogKind } = {}) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
@@ -81,7 +81,8 @@ export default function AdminClinicalCatalog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState<CatalogKind | ''>(() => KINDS.find((entry) => entry === params.get('kind')) ?? '');
+  const [selectedKind, setKind] = useState<CatalogKind | ''>(() => KINDS.find((entry) => entry === params.get('kind')) ?? '');
+  const kind = fixedKind ?? selectedKind;
   const [status, setStatus] = useState<StatusFilter>('active');
   const [page, setPage] = useState(1);
 
@@ -218,18 +219,20 @@ export default function AdminClinicalCatalog() {
             }}
           />
         </FilterBarItem>
-        <FilterBarItem>
-          <Select
-            name="catalog_kind"
-            label={t('catalog.kind')}
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as CatalogKind | '');
-              setPage(1);
-            }}
-            options={[{ value: '', label: t('encounter.findings.kind.all') }, ...KINDS.map((k) => ({ value: k, label: kindLabel(k) }))]}
-          />
-        </FilterBarItem>
+        {!fixedKind && (
+          <FilterBarItem>
+            <Select
+              name="catalog_kind"
+              label={t('catalog.kind')}
+              value={kind}
+              onChange={(e) => {
+                setKind(e.target.value as CatalogKind | '');
+                setPage(1);
+              }}
+              options={[{ value: '', label: t('encounter.findings.kind.all') }, ...KINDS.map((k) => ({ value: k, label: kindLabel(k) }))]}
+            />
+          </FilterBarItem>
+        )}
         {statusOptions.length > 1 && (
           <FilterBarItem>
             <SegmentedControl
@@ -323,15 +326,17 @@ export default function AdminClinicalCatalog() {
         <form id="catalog-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
           {locked && <Alert variant="info">{t('catalog.system_hint')}</Alert>}
-          <SegmentedControl
-            name="kind"
-            label={t('catalog.kind')}
-            options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
-            value={form.kind}
-            onChange={(v) => v && set('kind', v)}
-            disabled={editing !== 'new'}
-            wrap
-          />
+          {!fixedKind && (
+            <SegmentedControl
+              name="kind"
+              label={t('catalog.kind')}
+              options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
+              value={form.kind}
+              onChange={(v) => v && set('kind', v)}
+              disabled={editing !== 'new'}
+              wrap
+            />
+          )}
           <Input name="code" label={t('catalog.code')} value={form.code} disabled={locked} error={fieldErrors.code} onChange={(e) => set('code', e.target.value)} />
           <Input
             name="name"
