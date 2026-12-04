@@ -15,23 +15,16 @@ import { useAuth } from '../context/AuthContext';
 function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigate?: () => void; unreadChat: number }) {
   const { t } = useTranslation();
   const { canAny, canFullyAny, roles } = usePermissions();
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   // 060 (MVP v1.60 §12 rule 40): the Invoices entry carries the number of bills to collect in the active branch.
   const { eligible, count } = useBillAlerts();
-  const sections = visibleSections(canAny, canFullyAny);
+  const sections = visibleSections(canAny, canFullyAny).filter(
+    (section) => !(roles.includes('owner') && section.labelKey === 'nav.administration')
+  );
 
   return (
     <nav className={cn('flex-1 overflow-y-auto overscroll-contain py-ds-4', rail ? 'px-ds-2' : 'px-[14px]')}>
-      {sections.map((section) => section.labelKey === 'nav.administration' && roles.includes('owner') ? (
-        <Button key={section.labelKey} variant="ghost" className="w-full justify-start" aria-label={t('dashboard.clinic_settings')} onClick={() => {
-          onNavigate?.();
-          navigate('/clinic-settings');
-        }}>
-          <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
-          {!rail && t('dashboard.clinic_settings')}
-        </Button>
-      ) : (
+      {sections.map((section) => (
         <div key={section.labelKey}>
           {rail ? (
             // The section names stay for screen readers; a rule separates the groups on screen.
@@ -90,6 +83,26 @@ function SidebarNav({ rail, onNavigate, unreadChat }: { rail: boolean; onNavigat
   );
 }
 
+function ClinicSettingsLink({ rail, onNavigate }: { rail: boolean; onNavigate?: () => void }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { roles } = usePermissions();
+  if (!roles.includes('owner')) return null;
+  const label = t('organization.title');
+  return (
+    <div className={cn('shrink-0 border-t border-border p-ds-3', rail && 'px-ds-2')}>
+      <Button variant="ghost" className={cn('w-full border border-border', rail ? 'justify-center px-0' : 'justify-start')} aria-label={label} title={rail ? label : undefined} onClick={() => {
+        onNavigate?.();
+        navigate('/clinic-settings');
+      }}>
+        <Settings className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {rail && <span className="sr-only">{label}</span>}
+        {!rail && label}
+      </Button>
+    </div>
+  );
+}
+
 export interface SidebarProps {
   /** Wide screens: the side menu folded to a rail of icons (the `sidebar_collapsed` preference). */
   collapsed: boolean;
@@ -142,7 +155,10 @@ export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: 
   if (!wide) {
     return (
       <Modal open={drawerOpen} onClose={onDrawerClose} variant="sheet" side="start" size="sm" title={t('topbar.menu')}>
-        <SidebarNav rail={false} onNavigate={onDrawerClose} unreadChat={unreadChat} />
+        <div className="flex h-full flex-col">
+          <SidebarNav rail={false} onNavigate={onDrawerClose} unreadChat={unreadChat} />
+          <ClinicSettingsLink rail={false} onNavigate={onDrawerClose} />
+        </div>
       </Modal>
     );
   }
@@ -158,6 +174,7 @@ export default function Sidebar({ collapsed, wide, drawerOpen, onDrawerClose }: 
       data-collapsed={collapsed ? 'true' : 'false'}
     >
       <SidebarNav rail={collapsed} unreadChat={unreadChat} />
+      <ClinicSettingsLink rail={collapsed} />
     </aside>
   );
 }

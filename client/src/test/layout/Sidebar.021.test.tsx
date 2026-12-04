@@ -113,8 +113,10 @@ describe('<Sidebar> — rail and drawer (021 US17)', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Main menu' });
     expect(drawer).toHaveAttribute('data-variant', 'sheet');
     expect(drawer).toHaveAttribute('data-side', 'start');
+    expect(within(drawer).queryByText('Administration')).not.toBeInTheDocument();
+    expect(within(drawer).queryByRole('link', { name: 'Users' })).not.toBeInTheDocument();
     // The drawer always shows the labels, whatever the rail preference.
-    expect(within(drawer).getByRole('button', { name: 'Clinic settings' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Organization Settings' })).toBeInTheDocument();
     await userEvent.click(within(drawer).getByRole('link', { name: 'Patients' }));
     expect(await screen.findByText('patients page')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Main menu' })).toBeNull());

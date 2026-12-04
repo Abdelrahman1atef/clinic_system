@@ -23,7 +23,7 @@ const workspace = (route: string, user = adminUser) =>
     user,
     extraRoutes: (
       <Route element={<WorkspaceLayout />}>
-        {['/dashboard', '/appointments', '/today', '/waitlist', '/follow-ups', '/encounters'].map((to) => (
+        {['/dashboard', '/appointments', '/today', '/waitlist', '/follow-ups', '/encounters', '/clinic-setup'].map((to) => (
           <Route key={to} path={to} element={page(`page ${to}`)} />
         ))}
       </Route>
