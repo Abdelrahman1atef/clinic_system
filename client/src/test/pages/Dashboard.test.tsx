@@ -64,9 +64,10 @@ describe('<Dashboard>', () => {
     expect(reportsApi.dashboard).not.toHaveBeenCalled();
   });
 
-  it('says so when a role opens no page at all', () => {
-    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...clerk, permissions: [], scopes: {} } });
-    expect(screen.getByText(t('dashboard.welcome.nothing'))).toBeInTheDocument();
+  it('keeps shared clinical reference access available when a role has no other pages', () => {
+    renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...clerk, permissions: ['clinical_catalog:read'], scopes: {} } });
+    expect(screen.getByRole('link', { name: t('nav.manage_clinical_options') })).toHaveAttribute('href', '/admin/clinical-content');
+    expect(screen.queryByText(t('dashboard.welcome.nothing'))).toBeNull();
   });
 
   it('opens a quick link in one click', async () => {

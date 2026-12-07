@@ -5,6 +5,7 @@ import { decideInvoiceDiscount, invoiceDiscountRequests } from '../../api/billin
 import { isApiError } from '../../api/client';
 import { useCurrency } from '../../hooks/useCurrency';
 import { formatMoney } from '../../utils/money';
+import { dateLocale } from '../../utils/date';
 import { Alert, Button, Modal, Pagination, Select, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Textarea } from '../ui';
 
 type Action = Parameters<typeof decideInvoiceDiscount>[1];
@@ -81,9 +82,21 @@ export function DiscountRequestsDialog({ userId, canApprove, onClose }: {
                   <TableCell><Link data-row-details className="text-primary underline" to={`/billing/invoices/${row.invoice_id}`}>
                     {row.invoice_number || t('settlement.open_invoice')}
                   </Link></TableCell>
-                  <TableCell className="whitespace-nowrap">{formatMoney(row.patient_amount, currency, i18n.language)}</TableCell>
-                  <TableCell dir="auto">{row.reason}</TableCell>
-                  <TableCell>{t(`procedureReturns.status.${row.status}`)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {formatMoney(row.patient_amount, currency, i18n.language)}
+                    <span className="block text-xs text-text-secondary">
+                      {t('settlement.discount_type')}: {row.discount_type === 'percentage'
+                        ? `${row.discount_value}%` : formatMoney(row.discount_value, currency, i18n.language)}
+                    </span>
+                  </TableCell>
+                  <TableCell dir="auto">
+                    {row.reason}
+                    {row.disposition && <details className="mt-ds-1 text-xs text-text-secondary">
+                      <summary className="cursor-pointer">{t('settlement.disposition')}: {t(`settlement.${row.disposition.kind}`)}</summary>
+                      <pre dir="ltr" className="mt-ds-1 whitespace-pre-wrap break-all">{JSON.stringify(row.disposition, null, 2)}</pre>
+                    </details>}
+                  </TableCell>
+                  <TableCell>{t(`procedureReturns.status.${row.status}`)}{row.status === 'requested' && <span className="block text-xs text-text-secondary">{t('procedureReturns.expires_at')}: {new Date(row.expires_at).toLocaleDateString(dateLocale(i18n.language))}</span>}</TableCell>
                   <TableCell>
                     {row.status === 'requested' && (
                       row.requested_by === userId

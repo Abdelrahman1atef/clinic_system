@@ -50,9 +50,8 @@ const instantIn = (column: Prisma.Sql, period: Period) =>
   Prisma.sql`${column} >= (${period.from}::date - 1)::timestamp AND ${column} < (${period.to}::date + 2)::timestamp
     AND ${localDay(column, period.timezone)} BETWEEN ${period.from}::date AND ${period.to}::date`;
 
-/** Definition *Attribution*: the visit's provider, else the treatment plan's (`shared/attribution.ts` is the Prisma twin). */
-// 037 (MVP v1.33 §12 rule 32): a check-in invoice (no visit, no plan) belongs to its appointment's provider.
-const ATTRIBUTED = Prisma.sql`COALESCE(e.provider_id, tp.provider_id, ap.provider_id)`;
+/** Immutable snapshots for classified invoices; legacy source-NULL rows retain the historic parent precedence. */
+const ATTRIBUTED = Prisma.sql`CASE WHEN i.financial_provider_source IS NOT NULL THEN i.financial_provider_id ELSE COALESCE(e.provider_id, tp.provider_id, ap.provider_id) END`;
 const ATTRIBUTION_JOINS = Prisma.sql`LEFT JOIN encounters e ON e.id = i.encounter_id LEFT JOIN treatment_plans tp ON tp.id = i.treatment_plan_id LEFT JOIN appointments ap ON ap.id = i.appointment_id`;
 
 /** The invoice filters every money query shares: the organisation, the branch (rule 12) and the attributed provider. */

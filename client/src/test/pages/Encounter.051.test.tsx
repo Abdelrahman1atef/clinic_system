@@ -726,7 +726,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       // Two diagnoses and no tooth yet: nothing is guessed.
       expect(dialog.getByLabelText(/^For diagnosis/)).toHaveValue('');
       await user.type(dialog.getByLabelText(/^Name/), 'Root canal');
-      await user.type(dialog.getByLabelText(/^Unit price/), '100');
+      await user.type(dialog.getByRole('spinbutton', { name: 'Unit price' }), '100');
       await user.type(dialog.getByLabelText(/^Tooth numbers/), '30, 31');
       expect(dialog.getByLabelText(/^For diagnosis/)).toHaveValue('d1');
       expect(dialog.getByLabelText(/^Quantity/)).toHaveValue('2 (one per tooth)');
@@ -752,7 +752,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       expect(within(select).getByRole('option', { name: /Irreversible pulpitis.*ENC-00007/ })).toBeInTheDocument();
       expect(within(select).getByRole('group', { name: 'Earlier visits' })).toBeInTheDocument();
       await user.type(dialog.getByLabelText(/^Name/), 'Root canal, stage 2');
-      await user.type(dialog.getByLabelText(/^Unit price/), '100');
+      await user.type(dialog.getByRole('spinbutton', { name: 'Unit price' }), '100');
       await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ diagnosis_id: 'd7' })));
     });
@@ -766,7 +766,7 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       await user.click(step('procedures').getByRole('button', { name: 'Add procedure' }));
       const dialog = within(await screen.findByRole('dialog'));
       await user.type(dialog.getByLabelText(/^Name/), 'Drainage');
-      await user.type(dialog.getByLabelText(/^Unit price/), '100');
+      await user.type(dialog.getByRole('spinbutton', { name: 'Unit price' }), '100');
       await user.click(dialog.getByRole('button', { name: 'Save Changes' }));
       expect(await dialog.findByText(/Choose the diagnosis this service treats/)).toBeInTheDocument();
       expect(encountersApi.addProcedure).not.toHaveBeenCalled();

@@ -62,7 +62,7 @@ describe('refund and credit note entry points', () => {
     expect(within(dialog).getByLabelText(/Amount/)).toHaveValue(115);
     await u.type(within(dialog).getByLabelText(/Reason/), 'Service not given');
     await u.click(within(dialog).getByRole('button', { name: 'Refund' }));
-    await waitFor(() => expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', { amount: '115.00', reason: 'Service not given' }));
+    await waitFor(() => expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', expect.objectContaining({ amount: '115.00', reason: 'Service not given', idempotency_key: expect.any(String) })));
     await waitFor(() => expect(invoicesApi.get).toHaveBeenCalledTimes(2));
   });
 
@@ -86,7 +86,7 @@ describe('refund and credit note entry points', () => {
     await u.click(dialog.getByRole('button', { name: 'Refund' }));
 
     await waitFor(() => expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', {
-      amount: '115.00', refund_kind: 'payment_error', reason: 'Receipt entered twice',
+      amount: '115.00', refund_kind: 'payment_error', reason: 'Receipt entered twice', idempotency_key: expect.any(String),
     }));
   });
 

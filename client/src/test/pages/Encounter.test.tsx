@@ -206,7 +206,7 @@ describe('<Encounter>', () => {
     await user.type(servicePicker, 'Composite');
     await user.click(await screen.findByRole('option', { name: /Composite filling/ }));
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
-    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    expect(within(dialog).getByRole('spinbutton', { name: 'Unit price' })).toHaveValue(350);
     expect(within(dialog).getByTestId('procedure-total')).toHaveTextContent('350.00');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ service_id: 's1' })));
@@ -224,10 +224,10 @@ describe('<Encounter>', () => {
     const dialog = await screen.findByRole('dialog');
     const zone = (s: string) => dialog.querySelector(`[data-surface="${s}"]`) as SVGPolygonElement | null;
     await user.type(within(dialog).getByLabelText(/^Name/), 'Filling');
-    await user.type(within(dialog).getByLabelText(/^Unit price/), '10');
+    await user.type(within(dialog).getByRole('spinbutton', { name: 'Unit price' }), '10');
     expect(within(dialog).queryByTestId('surface-picker')).toBeNull();
 
-    const toothInput = within(dialog).getByLabelText(/^Tooth number/);
+    const toothInput = within(dialog).getByLabelText(/^Tooth number/, { selector: 'input' });
     fireEvent.change(toothInput, { target: { value: '8' } });
     expect(zone('I')).not.toBeNull();
     expect(zone('O')).toBeNull();
@@ -270,7 +270,7 @@ describe('<Encounter>', () => {
 
     await chooseService('Composite filling');
     expect(kind()).toBeNull();
-    fireEvent.change(within(dialog).getByLabelText(/^Tooth number/), { target: { value: '14' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Tooth number/, { selector: 'input' }), { target: { value: '14' } });
     expect(kind()!.value).toBe('filling');
     // 021 US6: the 24 kinds of MVP v1.16 (no chart here, so no tooth state narrows them).
     expect(within(kind()!).getAllByRole('option')).toHaveLength(24);
@@ -296,7 +296,7 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByText('Add procedure'));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/^Name/), 'Custom');
-    await user.type(within(dialog).getByLabelText(/^Unit price/), '10');
+    await user.type(within(dialog).getByRole('spinbutton', { name: 'Unit price' }), '10');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText('Discount cannot exceed the total')).toBeInTheDocument();
   });
@@ -377,14 +377,14 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByRole('button', { name: 'Treat' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Add procedure' });
-    await waitFor(() => expect(within(dialog).getByLabelText(/^Tooth number/)).toHaveValue('14'));
+    await waitFor(() => expect(within(dialog).getByLabelText(/^Tooth number/, { selector: 'input' })).toHaveValue('14'));
     expect(dialog.querySelector('[data-surface="O"]')).toHaveAttribute('aria-pressed', 'true');
     expect(within(dialog).getByLabelText('Kind of work')).toHaveValue('filling');
     const resolves = await within(dialog).findByRole('checkbox', { name: /Caries/ });
     expect(resolves).toBeChecked();
 
     await user.type(within(dialog).getByLabelText(/^Name/), 'Composite filling');
-    await user.type(within(dialog).getByLabelText(/Unit price/), '350');
+    await user.type(within(dialog).getByRole('spinbutton', { name: 'Unit price' }), '350');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() =>
       expect(encountersApi.addProcedure).toHaveBeenCalledWith(
@@ -495,7 +495,7 @@ describe('<Encounter>', () => {
     await waitFor(() => expect(within(picker).getAllByRole('option').length).toBeGreaterThan(1));
     await user.selectOptions(picker, 'item1');
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
-    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    expect(within(dialog).getByRole('spinbutton', { name: 'Unit price' })).toHaveValue(350);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1' })));
   });
@@ -513,7 +513,7 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByRole('button', { name: 'Record: Composite filling' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
-    expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
+    expect(within(dialog).getByRole('spinbutton', { name: 'Unit price' })).toHaveValue(350);
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalledWith('e1', expect.objectContaining({ planned_procedure_id: 'item1', name: 'Composite filling' })));
   });
@@ -801,8 +801,8 @@ describe('<Encounter>', () => {
       await user.click(await screen.findByText('Add procedure'));
       const dialog = await screen.findByRole('dialog');
       await user.type(within(dialog).getByLabelText(/^Name/), 'Filling');
-      await user.type(within(dialog).getByLabelText(/^Unit price/), '10');
-      const tooth = within(dialog).getByLabelText(/^Tooth number/);
+      await user.type(within(dialog).getByRole('spinbutton', { name: 'Unit price' }), '10');
+      const tooth = within(dialog).getByLabelText(/^Tooth number/, { selector: 'input' });
       await user.type(tooth, '19');
       await user.tab();
       expect(within(dialog).getByText('Not a tooth in FDI numbering')).toBeInTheDocument();
@@ -886,12 +886,12 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByText('Add procedure'));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/^Name/), 'Scaling');
-    await user.type(within(dialog).getByLabelText(/^Unit price/), '100');
+    await user.type(within(dialog).getByRole('spinbutton', { name: 'Unit price' }), '100');
     await user.click(within(dialog).getByRole('button', { name: 'Save and add another' }));
     await waitFor(() => expect(within(dialog).getByLabelText(/^Name/)).toHaveValue(''));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/^Name/), 'Polishing');
-    await user.type(within(dialog).getByLabelText(/^Unit price/), '50');
+    await user.type(within(dialog).getByRole('spinbutton', { name: 'Unit price' }), '50');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(encountersApi.addProcedure).toHaveBeenCalledTimes(2);
@@ -959,6 +959,9 @@ describe('<Encounter>', () => {
 
     it('records a symptom', async () => {
       const user = userEvent.setup();
+      vi.mocked(catalogApi.search).mockResolvedValue([
+        { id: 's1', kind: 'symptom', code_system: 'local', code: null, name: 'Toothache', name_ar: 'ألم في السن', synonyms: [], dental_condition: null, tooth_status: null, is_system: true, is_active: true },
+      ]);
       vi.mocked(catalogApi.search).mockResolvedValue([
         { id: 's1', kind: 'symptom', code_system: 'local', code: null, name: 'Toothache', name_ar: 'ألم في السن', synonyms: [], dental_condition: null, tooth_status: null, is_system: true, is_active: true },
       ]);
@@ -1057,7 +1060,7 @@ describe('<Encounter>', () => {
       await user.click(await screen.findByText('Add procedure'));
       const procDialog = await screen.findByRole('dialog');
       await user.type(within(procDialog).getByLabelText(/^Name/), 'Filling');
-      await user.type(within(procDialog).getByLabelText(/^Unit price/), '100');
+      await user.type(within(procDialog).getByRole('spinbutton', { name: 'Unit price' }), '100');
       await user.click(within(procDialog).getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(done('procedures')).toBe(true));
     });

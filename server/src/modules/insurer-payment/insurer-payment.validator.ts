@@ -38,4 +38,18 @@ export const validateAdjudicateDenial = [
   body('contract_reference').trim().isLength({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'contract_reference')),
 ];
 
+export const validateInsurerAllocationRequest = [
+  uuidParam('id'),
+  body('allocations').isArray({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'allocations')),
+  body('allocations.*.invoice_id').isUUID().withMessage(msg('validation.invalid_uuid', 'allocations')),
+  clinicMoney('allocations.*.amount', { optional: false }),
+  body('allocations.*.amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'allocations')),
+  reasonText('reason', 3, 500),
+  body('idempotency_key').trim().isLength({ min: 8, max: 128 }).withMessage(msg('validation.invalid_value', 'idempotency_key')),
+];
+
+export const validateAllocationDecision = [uuidParam('requestId'), body('reason').optional({ values: 'null' }).trim().isLength({ max: 500 }).withMessage(msg('validation.max_length', 'reason', { max: 500 }))];
+
+export const validateInsurerReversalRequest = [uuidParam('id'), reasonText('reason', 3, 300), body('idempotency_key').trim().isLength({ min: 8, max: 128 }).withMessage(msg('validation.invalid_value', 'idempotency_key'))];
+
 export const validateListInsurerPayments = [optionalUuidQuery('insurance_company_id'), optionalDateQuery('from'), optionalDateQuery('to'), ...pagination()];

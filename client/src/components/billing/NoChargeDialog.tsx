@@ -10,7 +10,7 @@ export interface NoChargeDialogProps {
   /** The completed visit being waived (number and patient name, for the sentence above the reason). */
   visit: { id: string; encounter_number: string; patient: string } | null;
   onClose: () => void;
-  onSaved: (result: invoicesApi.NoChargeResult) => void;
+  onSaved: (result: invoicesApi.NoChargeResult | invoicesApi.VisitWaiverRequestResult) => void;
 }
 
 /**

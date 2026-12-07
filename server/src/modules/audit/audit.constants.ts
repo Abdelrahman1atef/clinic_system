@@ -11,6 +11,10 @@ export const DEFAULT_PAGE_SIZE = 20;
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const RESOURCE_PATH = new RegExp(`^/api/v1/([a-z-]+)(?:/(${UUID}))?(?:/([a-z-]+))?/?$`, 'i');
+const CARE_EPISODE_SELF_AUDITED = new RegExp(
+  `^/api/v1/care-episodes/(?:encounters|appointments)/${UUID}/(?:takeover-context|takeover|provider-transfers|desk-handovers|resolve-assignment)$|^/api/v1/care-episodes/transfers/${UUID}/(?:accept|reject|withdraw)$`,
+  'i',
+);
 
 export type PlannedAction = 'create' | 'update' | 'delete' | 'login' | 'logout' | 'read';
 
@@ -31,6 +35,9 @@ export interface AuditPlan {
  */
 export const resolveRoute = (method: string, path: string): AuditPlan | null => {
   const clean = path.split('?')[0];
+  // These routes resolve/audit the actual CareEpisode from an appointment/encounter/offer ID in their service transaction;
+  // the generic one-resource/one-id route parser cannot safely derive that parent from their nested paths.
+  if (CARE_EPISODE_SELF_AUDITED.test(clean) && (method === 'GET' || method === 'POST')) return null;
   if (clean === '/api/v1/auth/login' && method === 'POST') return { action: 'login', entityType: 'user', needsBefore: false };
   // 026 (R2): logout no longer carries a JWT, so the generic middleware has no actor to attribute it to — the
   // controller records its own `logout` entry from the cookie's session (self-audited, like change-password).

@@ -15,7 +15,7 @@ export interface RefundDialogProps {
   payment: { id: string; payment_number: string; refundable: string } | null;
   currency: string;
   onClose: () => void;
-  onSaved: (refund: paymentsApi.RecordedPayment) => void;
+  onSaved: (refund: paymentsApi.RefundSubmission) => void;
   onSettlement?: (initial: { amount: string; reason: string }) => void;
   invoicePath?: string;
 }
@@ -33,6 +33,7 @@ export function RefundDialog({ open, payment, currency, onClose, onSaved, onSett
   const [paymentError, setPaymentError] = useState(false);
   const [creditRequired, setCreditRequired] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState(() => globalThis.crypto.randomUUID());
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
   useEffect(() => {
@@ -42,6 +43,7 @@ export function RefundDialog({ open, payment, currency, onClose, onSaved, onSett
     setReason('');
     setPaymentError(false);
     setCreditRequired(false);
+    setIdempotencyKey(globalThis.crypto.randomUUID());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, payment?.id]);
 
@@ -54,6 +56,7 @@ export function RefundDialog({ open, payment, currency, onClose, onSaved, onSett
     try {
       onSaved(await paymentsApi.refund(payment.id, {
         amount, reason: reason.trim(), ...(paymentError ? { refund_kind: 'payment_error' } : {}),
+        idempotency_key: idempotencyKey,
       }));
     } catch (err) {
       setFromError(err);

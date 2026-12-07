@@ -257,9 +257,9 @@ export function VisitsToInvoicePanel({ providers }: VisitsToInvoicePanelProps) {
         open={!!waiving}
         visit={waiving ? { id: waiving.encounter_id, encounter_number: waiving.encounter_number, patient: personName(waiving.patient, i18n.language) } : null}
         onClose={() => setWaiving(null)}
-        onSaved={() => {
+        onSaved={(result) => {
           setWaiving(null);
-          toast.show({ variant: 'success', message: t('billing.no_charge.saved') });
+          toast.show({ variant: 'success', message: 'status' in result ? t('billing.no_charge.requested') : t('billing.no_charge.saved') });
           void load();
         }}
       />

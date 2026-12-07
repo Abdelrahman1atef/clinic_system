@@ -9,15 +9,15 @@ datasource db {
   directUrl = env("DATABASE_MIGRATION_URL")
 }
 
-// Typed value sets (Spec §5, §6, §7). Room / Service / Appointment enums are added by features 005/006/012.
+// Typed value sets (Spec Â§5, Â§6, Â§7). Room / Service / Appointment enums are added by features 005/006/012.
 enum OrganizationStatus {
   active
   suspended
-  /// 027 (MVP v1.22 §25 P10): platform-owned lifecycle.
+  /// 027 (MVP v1.22 Â§25 P10): platform-owned lifecycle.
   trialing
   past_due
   cancelled
-  /// 034 (MVP v1.30 §25 L9–L10): terminal — reached only by an executed deletion; the organisation stays as a tombstone.
+  /// 034 (MVP v1.30 Â§25 L9â€“L10): terminal â€” reached only by an executed deletion; the organisation stays as a tombstone.
   deleted
 }
 
@@ -67,7 +67,7 @@ enum BranchStatus {
   inactive
 }
 
-/// 035 (§6 rule 28): inactive = no membership of the person may open (anonymised, or stopped by the platform).
+/// 035 (Â§6 rule 28): inactive = no membership of the person may open (anonymised, or stopped by the platform).
 enum IdentityStatus {
   active
   inactive
@@ -77,7 +77,7 @@ enum UserStatus {
   active
   inactive
   suspended
-  /// 031 (MVP v1.26 §6 rule 25): created by an invitation — cannot sign in until it is accepted.
+  /// 031 (MVP v1.26 Â§6 rule 25): created by an invitation â€” cannot sign in until it is accepted.
   invited
 }
 
@@ -113,7 +113,7 @@ enum ReferralSource {
   other
 }
 
-/// Spec §20 qualifiers: (a) own records only, (b) summary only, (c) financial only.
+/// Spec Â§20 qualifiers: (a) own records only, (b) summary only, (c) financial only.
 enum PermissionScope {
   all
   own
@@ -121,7 +121,7 @@ enum PermissionScope {
   financial
 }
 
-/// Spec §5 Room.type / Room.status
+/// Spec Â§5 Room.type / Room.status
 enum RoomType {
   exam
   procedure
@@ -134,7 +134,7 @@ enum RoomStatus {
   maintenance
 }
 
-/// Spec §8 Appointment enums
+/// Spec Â§8 Appointment enums
 enum AppointmentType {
   new
   follow_up
@@ -145,7 +145,7 @@ enum AppointmentType {
 enum AppointmentStatus {
   scheduled
   confirmed
-  /// 039 (MVP v1.35 §8 rule 22): arrived, waiting at the desk to pay the consultation before the waiting room.
+  /// 039 (MVP v1.35 Â§8 rule 22): arrived, waiting at the desk to pay the consultation before the waiting room.
   awaiting_payment
   checked_in
   in_progress
@@ -166,7 +166,7 @@ enum AppointmentSource {
   referral
 }
 
-/// Spec §8 Waitlist enums
+/// Spec Â§8 Waitlist enums
 enum WaitlistPreferredTime {
   morning
   afternoon
@@ -181,18 +181,18 @@ enum WaitlistStatus {
   expired
 }
 
-/// Spec §9 Module 5 — Encounter enums
+/// Spec Â§9 Module 5 â€” Encounter enums
 enum EncounterStatus {
   in_progress
   completed
   cancelled
 }
 
-/// Spec §9 rule 23 (v1.16) — fixed on the encounter when it is created.
+/// Spec Â§9 rule 23 (v1.16) â€” fixed on the encounter when it is created.
 enum VisitCategory {
   new_consultation
   follow_up
-  /// 056 (MVP v1.56 §9 rule 23): an arrival booked or linked as a session of an open treatment plan - no consultation fee.
+  /// 056 (MVP v1.56 Â§9 rule 23): an arrival booked or linked as a session of an open treatment plan - no consultation fee.
   treatment_session
   /// 056 (owner review 2026-10-31): the patient has an open plan and the desk did not choose it - no fee, no exemption, until the doctor classifies the visit.
   pending_classification
@@ -203,7 +203,7 @@ enum DiagnosisType {
   secondary
 }
 
-/// Spec §9 (v1.10) — what a visit finding records.
+/// Spec Â§9 (v1.10) â€” what a visit finding records.
 enum ClinicalFindingKind {
   diagnosis
   symptom
@@ -212,14 +212,14 @@ enum ClinicalFindingKind {
   allergy
 }
 
-/// Spec §9 (v1.10) — diagnoses only.
+/// Spec Â§9 (v1.10) â€” diagnoses only.
 enum DiagnosisCertainty {
   suspected
   provisional
   confirmed
 }
 
-/// Spec §9 (v1.16) — side of a finding without teeth (temporomandibular joint, salivary gland, …).
+/// Spec Â§9 (v1.16) â€” side of a finding without teeth (temporomandibular joint, salivary gland, â€¦).
 enum FindingLaterality {
   left
   right
@@ -227,7 +227,7 @@ enum FindingLaterality {
   unspecified
 }
 
-/// Spec §9 (v1.10) — catalogue code systems.
+/// Spec Â§9 (v1.10) â€” catalogue code systems.
 enum ClinicalCodeSystem {
   icd10_cm
   local
@@ -250,7 +250,7 @@ enum ProcedureExecutionProgress {
   not_started
 }
 
-/// Spec §10 Module 6 — Dental Chart enums
+/// Spec Â§10 Module 6 â€” Dental Chart enums
 enum DentalChartType {
   adult
   child
@@ -291,7 +291,7 @@ enum ToothConditionType {
   peri_implantitis
 }
 
-/// Spec §10 (v1.16) Condition Details — the values allowed per condition type are in shared/dental-rules.ts (rule 14).
+/// Spec Â§10 (v1.16) Condition Details â€” the values allowed per condition type are in shared/dental-rules.ts (rule 14).
 enum ToothConditionDetail {
   reversible
   irreversible
@@ -315,14 +315,14 @@ enum ToothConditionDetail {
   wear
 }
 
-/// Spec §10 (v1.16) — `periapical_lesion` only.
+/// Spec Â§10 (v1.16) â€” `periapical_lesion` only.
 enum PeriapicalLesionType {
   granuloma
   cyst
   abscess
 }
 
-/// Spec §10 (v1.16) Dental Materials — the values allowed per kind are in shared/dental-rules.ts (rule 15).
+/// Spec Â§10 (v1.16) Dental Materials â€” the values allowed per kind are in shared/dental-rules.ts (rule 15).
 enum DentalMaterial {
   amalgam
   composite
@@ -339,13 +339,13 @@ enum DentalMaterial {
   metal_framework
 }
 
-/// Spec §10 (v1.16) — only while the tooth is missing.
+/// Spec Â§10 (v1.16) â€” only while the tooth is missing.
 enum MissingToothDetail {
   fresh_socket
   closed_gap
 }
 
-/// Spec §10 (v1.16) orthodontic markers (rule 18).
+/// Spec Â§10 (v1.16) orthodontic markers (rule 18).
 enum OrthoAppliance {
   bracket
   band
@@ -373,7 +373,7 @@ enum ToothConditionStatus {
   monitoring
 }
 
-/// Spec §10 Dental Procedure Kinds (MVP spec v1.2, 010 amendment B)
+/// Spec Â§10 Dental Procedure Kinds (MVP spec v1.2, 010 amendment B)
 enum DentalProcedureKind {
   filling
   sealant
@@ -402,7 +402,7 @@ enum DentalProcedureKind {
   bar_overdenture
 }
 
-/// Spec §11 (v1.3)
+/// Spec Â§11 (v1.3)
 enum TreatmentPlanStatus {
   draft
   presented
@@ -412,14 +412,14 @@ enum TreatmentPlanStatus {
   cancelled
 }
 
-/// Spec §11 (v1.3)
+/// Spec Â§11 (v1.3)
 enum TreatmentPhaseStatus {
   pending
   in_progress
   completed
 }
 
-/// Spec §11 (v1.3)
+/// Spec Â§11 (v1.3)
 enum PlannedProcedureStatus {
   planned
   scheduled
@@ -427,13 +427,13 @@ enum PlannedProcedureStatus {
   cancelled
 }
 
-/// Spec §11 (v1.3)
+/// Spec Â§11 (v1.3)
 enum AcknowledgmentMethod {
   verbal
   signed
 }
 
-/// Spec §16 Module 12 — Document.category
+/// Spec Â§16 Module 12 â€” Document.category
 enum DocumentCategory {
   xray
   lab_report
@@ -442,11 +442,11 @@ enum DocumentCategory {
   photo
   scan
   other
-  /// v1.16: a report generated by the system (§10 X5, §16 rule 15)
+  /// v1.16: a report generated by the system (Â§10 X5, Â§16 rule 15)
   report
 }
 
-/// Spec §17 AuditLog.action
+/// Spec Â§17 AuditLog.action
 enum AuditAction {
   create
   read
@@ -476,29 +476,29 @@ model Organization {
   follow_up_entitlements          FollowUpEntitlement[]
   follow_up_redemptions           FollowUpRedemption[]
   id                              String                  @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_lesions                    DermLesion[]
   derm_lesion_observations        DermLesionObservation[]
   derm_lesion_photos              DermLesionPhoto[]
   derm_biopsies                   DermBiopsy[]
   derm_procedure_settings         DermProcedureSettings[]
   derm_photo_consents             DermPhotoConsent[]
-  /// 040 (MVP v1.36 §3): text suggestions back-relation (no column on this table).
+  /// 040 (MVP v1.36 Â§3): text suggestions back-relation (no column on this table).
   text_suggestions                TextSuggestion[]
   waiting_displays                WaitingDisplay[]
-  /// 063 (MVP v1.63 §12 rule 43): clinic e-invoicing back-relations (no column on this table).
+  /// 063 (MVP v1.63 Â§12 rule 43): clinic e-invoicing back-relations (no column on this table).
   einvoice_settings               EInvoiceSettings?
   einvoice_units                  EInvoiceUnit[]
   einvoice_documents              EInvoiceDocument[]
   einvoice_attempts               EInvoiceAttempt[]
-  /// 047 (MVP v1.45 §6 rule 35): the branches each member works in.
+  /// 047 (MVP v1.45 Â§6 rule 35): the branches each member works in.
   user_branches                   UserBranch[]
-  /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table but `prescription_paper_size`).
+  /// 053 (MVP v1.51 Â§28): prescriptions back-relations (no column on this table but `prescription_paper_size`).
   drug_catalog_items              DrugCatalogItem[]
   prescriptions                   Prescription[]
   prescription_items              PrescriptionItem[]
   prescription_diagnoses          PrescriptionDiagnosis[]
-  /// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets.
+  /// 053 phase 1b (MVP v1.51 Â§28 RX18): favourite prescription sets.
   prescription_sets               PrescriptionSet[]
   plan_agreements                 PlanAgreement[]
   name                            String                  @db.VarChar(255)
@@ -513,66 +513,66 @@ model Organization {
   timezone                        String                  @default("Asia/Riyadh")
   locale                          String                  @default("ar")
   status                          OrganizationStatus      @default(active)
-  /// 028 (MVP v1.23 §25 P34): the plan (replaces the 027 label); NOT NULL after the migration's data step.
+  /// 028 (MVP v1.23 Â§25 P34): the plan (replaces the 027 label); NOT NULL after the migration's data step.
   plan_id                         String                  @default(dbgenerated("'00000000-0000-4000-8000-0000000000e1'::uuid")) @db.Uuid
   trial_ends_at                   DateTime?
   status_cause                    StatusCause             @default(operator)
   support_access                  SupportAccess           @default(allowed_with_notice)
-  /// 028 (§6 rule 22): Owners and Admins always need the second factor; this requires it of every user.
+  /// 028 (Â§6 rule 22): Owners and Admins always need the second factor; this requires it of every user.
   mfa_required_for_all            Boolean                 @default(false)
   logo_bytes                      Int?
-  /// 027 (MVP v1.22 §5): kind of organisation, URL-safe unique slug (never reused), ISO 3166-1 country, last status change.
+  /// 027 (MVP v1.22 Â§5): kind of organisation, URL-safe unique slug (never reused), ISO 3166-1 country, last status change.
   type                            OrganizationType        @default(dental_clinic)
   slug                            String                  @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
   country                         String                  @default("SA") @db.VarChar(2)
-  /// Owner-selected country-specific medical-rest recommendation template (MVP §29).
+  /// Owner-selected country-specific medical-rest recommendation template (MVP Â§29).
   visit_document_rest_template_id String?                 @db.VarChar(80)
   status_changed_at               DateTime?
-  /// 034 (§25 L9, L12): when the deletion ran; last address-name change (one per 24 hours).
+  /// 034 (Â§25 L9, L12): when the deletion ran; last address-name change (one per 24 hours).
   deleted_at                      DateTime?
   slug_changed_at                 DateTime?
-  /// 031 (MVP v1.26 §26 G21–G23): self-service sign-up time, first appointment booked, onboarding checklist hidden.
+  /// 031 (MVP v1.26 Â§26 G21â€“G23): self-service sign-up time, first appointment booked, onboarding checklist hidden.
   signup_at                       DateTime?
   first_appointment_at            DateTime?
   onboarding_hidden_at            DateTime?
-  /// Spec §7 rule 1: prefix of generated patient numbers (per organisation).
+  /// Spec Â§7 rule 1: prefix of generated patient numbers (per organisation).
   patient_number_prefix           String                  @default("P-") @db.VarChar(6)
-  /// Spec §5 (v1.16): browser voice dictation in periodontal exams (§10 rule P17) — Owner only.
+  /// Spec Â§5 (v1.16): browser voice dictation in periodontal exams (Â§10 rule P17) â€” Owner only.
   voice_dictation_enabled         Boolean                 @default(false)
-  /// 051 (MVP v1.49 §5, §9 rule 26): a new service must be linked to a diagnosis of the patient — Owner only, off by default.
+  /// 051 (MVP v1.49 Â§5, Â§9 rule 26): a new service must be linked to a diagnosis of the patient â€” Owner only, off by default.
   services_need_diagnosis         Boolean                 @default(false)
-  /// v1.63.10 (spec §5, §9 rule 31): no service before the consultation is recorded - a sibling of services_need_diagnosis, off by default and for every clinic.
+  /// v1.63.10 (spec Â§5, Â§9 rule 31): no service before the consultation is recorded - a sibling of services_need_diagnosis, off by default and for every clinic.
   services_need_record            Boolean                 @default(false)
-  /// Spec §5 (v1.16): the follow-up window of §9 rule 23, 1–365 days (hand-written CHECK in the hub_cycle migration).
+  /// Spec Â§5 (v1.16): the follow-up window of Â§9 rule 23, 1â€“365 days (hand-written CHECK in the hub_cycle migration).
   follow_up_window_days           Int                     @default(14) @db.SmallInt
-  /// 052 (MVP v1.50 §5, §9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
-  /// consultation; NULL = no limit (clinics that existed before v1.50). 1–20 is a hand-written CHECK in the bill_handoff
+  /// 052 (MVP v1.50 Â§5, Â§9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
+  /// consultation; NULL = no limit (clinics that existed before v1.50). 1â€“20 is a hand-written CHECK in the bill_handoff
   /// migration; the application creates new clinics with 1 (no database default).
   free_follow_ups                 Int?                    @db.SmallInt
-  /// 022 (MVP v1.17 §12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
+  /// 022 (MVP v1.17 Â§12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
   vat_rate                        Decimal                 @default(15) @db.Decimal(5, 2)
   vat_exempt_citizens             Boolean                 @default(true)
-  /// 049 (MVP v1.47 §5 SR2): NULL = not chosen (a new clinic starts with both NULL); 0 = free, chosen on purpose.
+  /// 049 (MVP v1.47 Â§5 SR2): NULL = not chosen (a new clinic starts with both NULL); 0 = free, chosen on purpose.
   default_new_consultation_fee    Decimal?                @db.Decimal(13, 3)
   default_follow_up_fee           Decimal?                @db.Decimal(13, 3)
-  /// 054 (MVP v1.54 §5, §9 rule 23): the first save of the Follow-up policy card — the Finish setup item clears once set.
+  /// 054 (MVP v1.54 Â§5, Â§9 rule 23): the first save of the Follow-up policy card â€” the Finish setup item clears once set.
   follow_up_policy_confirmed_at   DateTime?
-  /// 049 (§5 SR3): the first save of the billing settings — invoices are issued only once it is set (§12 rule 17).
+  /// 049 (Â§5 SR3): the first save of the billing settings â€” invoices are issued only once it is set (Â§12 rule 17).
   billing_confirmed_at            DateTime?
   payment_terms_days              Int                     @default(0) @db.SmallInt
-  /// 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
+  /// 037 (MVP v1.33 Â§12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
   max_discount_pct                Decimal?                @db.Decimal(5, 2)
-  /// 039 (MVP v1.35 §12 rule 33, §8 rule 22): the consultation is paid before the waiting room (on by default) and how much
-  /// of it — the full patient share or any payment.
+  /// 039 (MVP v1.35 Â§12 rule 33, Â§8 rule 22): the consultation is paid before the waiting room (on by default) and how much
+  /// of it â€” the full patient share or any payment.
   checkin_payment_required        Boolean                 @default(true)
   checkin_payment_rule            CheckinPaymentRule      @default(full_share)
-  /// 053 (MVP v1.51 §5, §28 RX15): the paper a prescription prints on — A5 unless the clinic chooses A4 (Organization Write).
+  /// 053 (MVP v1.51 Â§5, Â§28 RX15): the paper a prescription prints on â€” A5 unless the clinic chooses A4 (Organization Write).
   prescription_paper_size         PrescriptionPaperSize   @default(a5)
-  /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
+  /// 023 (MVP v1.18 Â§13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
   /// start < end are a hand-written CHECK in the communication migration.
   message_window_start            String                  @default("08:00") @db.VarChar(5)
   message_window_end              String                  @default("21:00") @db.VarChar(5)
-  /// 024 (MVP v1.19 §14 rules 16, 21): campaign messages are released only in this window (HH:mm, organisation time
+  /// 024 (MVP v1.19 Â§14 rules 16, 21): campaign messages are released only in this window (HH:mm, organisation time
   /// zone). Format and start < end are a hand-written CHECK in the segmentation migration.
   marketing_window_start          String                  @default("09:00") @db.VarChar(5)
   marketing_window_end            String                  @default("21:00") @db.VarChar(5)
@@ -631,45 +631,49 @@ model Organization {
   announcement_dismissals     AnnouncementDismissal[]
   leads                       Lead[]
 
-  rooms                         Room[]
-  working_hours                 WorkingHours[]
-  holidays                      Holiday[]
-  provider_schedules            ProviderSchedule[]
-  waitlist_entries              WaitlistEntry[]
-  documents                     Document[]
-  perio_exams                   PerioExam[]
-  perio_assessments             PerioAssessment[]
-  microbiology_samples          MicrobiologySample[]
-  visit_intakes                 VisitIntake[]
-  clinical_imports              ClinicalImport[]
-  messages                      Message[]
-  diagnoses                     Diagnosis[]
-  procedures                    Procedure[]
-  dental_charts                 DentalChart[]
-  marketing_consents            MarketingConsent[]
-  patient_coverages             PatientCoverage[]
-  tooth_records                 ToothRecord[]
-  tooth_conditions              ToothCondition[]
-  tooth_procedures              ToothProcedure[]
-  treatment_phases              TreatmentPhase[]
-  planned_procedures            PlannedProcedure[]
-  perio_tooth_readings          PerioToothReading[]
-  perio_sites                   PerioSite[]
-  invoice_items                 InvoiceItem[]
-  insurer_payment_allocations   InsurerPaymentAllocation[]
-  campaign_recipients           CampaignRecipient[]
-  finding_suggestion_dismissals FindingSuggestionDismissal[]
-  role_permissions              RolePermission[]
-  user_roles                    UserRole[]
-  // 032 (MVP v1.27 §25 part 3): subscription billing
-  subscriptions                 Subscription[]
-  subscription_events           SubscriptionEvent[]
-  saved_payment_methods         SavedPaymentMethod[]
-  platform_invoices             PlatformInvoice[]
-  platform_invoice_lines        PlatformInvoiceLine[]
-  platform_credit_notes         PlatformCreditNote[]
-  platform_payments             PlatformPayment[]
-  revenue_movements             RevenueMovement[]
+  rooms                           Room[]
+  working_hours                   WorkingHours[]
+  holidays                        Holiday[]
+  provider_schedules              ProviderSchedule[]
+  waitlist_entries                WaitlistEntry[]
+  documents                       Document[]
+  perio_exams                     PerioExam[]
+  perio_assessments               PerioAssessment[]
+  microbiology_samples            MicrobiologySample[]
+  visit_intakes                   VisitIntake[]
+  clinical_imports                ClinicalImport[]
+  messages                        Message[]
+  diagnoses                       Diagnosis[]
+  procedures                      Procedure[]
+  dental_charts                   DentalChart[]
+  marketing_consents              MarketingConsent[]
+  patient_coverages               PatientCoverage[]
+  tooth_records                   ToothRecord[]
+  tooth_conditions                ToothCondition[]
+  tooth_procedures                ToothProcedure[]
+  treatment_phases                TreatmentPhase[]
+  planned_procedures              PlannedProcedure[]
+  perio_tooth_readings            PerioToothReading[]
+  perio_sites                     PerioSite[]
+  invoice_items                   InvoiceItem[]
+  insurer_payment_allocations     InsurerPaymentAllocation[]
+  campaign_recipients             CampaignRecipient[]
+  finding_suggestion_dismissals   FindingSuggestionDismissal[]
+  role_permissions                RolePermission[]
+  user_roles                      UserRole[]
+  // 032 (MVP v1.27 Â§25 part 3): subscription billing
+  subscriptions                   Subscription[]
+  subscription_events             SubscriptionEvent[]
+  saved_payment_methods           SavedPaymentMethod[]
+  platform_invoices               PlatformInvoice[]
+  platform_invoice_lines          PlatformInvoiceLine[]
+  platform_credit_notes           PlatformCreditNote[]
+  platform_payments               PlatformPayment[]
+  revenue_movements               RevenueMovement[]
+  care_episodes                   CareEpisode[]
+  care_episode_transfer_offers    CareEpisodeTransferOffer[]
+  care_episode_assignment_history CareEpisodeAssignmentHistory[]
+  care_financial_requests         CareFinancialRequest[]
 
   @@index([status])
   @@index([plan_id])
@@ -677,35 +681,35 @@ model Organization {
 }
 
 model AccountingBook {
-  id                   String                        @id @default(uuid()) @db.Uuid
-  organization_id      String                        @unique @db.Uuid
-  currency             String                        @db.Char(3)
-  minor_digits         Int
-  timezone             String
-  fiscal_start_month   Int
-  cutover_day          DateTime                      @db.Date
-  stock_method         AccountingStockMethod
-  activated_at         DateTime?
-  pending_reminders    AccountingReminder[]          @default([])
-  organization         Organization                  @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  periods              AccountingPeriod[]
-  accounts             AccountingAccount[]
-  events               AccountingSourceEvent[]
-  plan_allocations     TreatmentPlanAllocation[]
-  suppliers            AccountingSupplier[]
-  stock_items          AccountingStockItem[]
-  stock_balances       AccountingStockBalance[]
-  stock_layers         AccountingStockLayer[]
-  stock_receipts       AccountingStockReceipt[]
-  stock_movements      AccountingStockMovement[]
-  stock_movement_lines AccountingStockMovementLine[]
-  supplier_bills       AccountingSupplierBill[]
-  supplier_payments    AccountingSupplierPayment[]
-  cost_contracts       AccountingContractSchedule[]
-  fixed_assets         AccountingFixedAsset[]
-  manual_entries       AccountingManualEntry[]
+  id                          String                        @id @default(uuid()) @db.Uuid
+  organization_id             String                        @unique @db.Uuid
+  currency                    String                        @db.Char(3)
+  minor_digits                Int
+  timezone                    String
+  fiscal_start_month          Int
+  cutover_day                 DateTime                      @db.Date
+  stock_method                AccountingStockMethod
+  activated_at                DateTime?
+  pending_reminders           AccountingReminder[]          @default([])
+  organization                Organization                  @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  periods                     AccountingPeriod[]
+  accounts                    AccountingAccount[]
+  events                      AccountingSourceEvent[]
+  plan_allocations            TreatmentPlanAllocation[]
+  suppliers                   AccountingSupplier[]
+  stock_items                 AccountingStockItem[]
+  stock_balances              AccountingStockBalance[]
+  stock_layers                AccountingStockLayer[]
+  stock_receipts              AccountingStockReceipt[]
+  stock_movements             AccountingStockMovement[]
+  stock_movement_lines        AccountingStockMovementLine[]
+  supplier_bills              AccountingSupplierBill[]
+  supplier_payments           AccountingSupplierPayment[]
+  cost_contracts              AccountingContractSchedule[]
+  fixed_assets                AccountingFixedAsset[]
+  manual_entries              AccountingManualEntry[]
   management_cost_allocations AccountingCostAllocation[]
-  cash_disbursements   CashDisbursement[]
+  cash_disbursements          CashDisbursement[]
 
   @@unique([organization_id, id])
   @@map("accounting_books")
@@ -909,17 +913,17 @@ model AccountingJournal {
 }
 
 model AccountingJournalLine {
-  id              String            @id @default(uuid()) @db.Uuid
-  organization_id String            @db.Uuid
-  book_id         String            @db.Uuid
-  journal_id      String            @db.Uuid
-  account_id      String            @db.Uuid
-  branch_id       String            @db.Uuid
-  debit_minor     BigInt            @default(0)
-  credit_minor    BigInt            @default(0)
-  journal         AccountingJournal @relation(fields: [organization_id, book_id, journal_id], references: [organization_id, book_id, id], onDelete: Restrict)
-  account         AccountingAccount @relation(fields: [organization_id, book_id, account_id], references: [organization_id, book_id, id], onDelete: Restrict)
-  branch          Branch            @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  id                         String                    @id @default(uuid()) @db.Uuid
+  organization_id            String                    @db.Uuid
+  book_id                    String                    @db.Uuid
+  journal_id                 String                    @db.Uuid
+  account_id                 String                    @db.Uuid
+  branch_id                  String                    @db.Uuid
+  debit_minor                BigInt                    @default(0)
+  credit_minor               BigInt                    @default(0)
+  journal                    AccountingJournal         @relation(fields: [organization_id, book_id, journal_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  account                    AccountingAccount         @relation(fields: [organization_id, book_id, account_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch                     Branch                    @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   management_cost_allocation AccountingCostAllocation? @relation("AccountingCostAllocationSourceLine")
 
   @@unique([organization_id, book_id, id])
@@ -1439,6 +1443,7 @@ enum AccountingManualEntryKind {
 enum AccountingCostAllocationStatus {
   draft
   approved
+
   @@map("AccountingCostAllocationStatus")
 }
 
@@ -1447,33 +1452,34 @@ enum AccountingCostDimension {
   department
   service
   doctor
+
   @@map("AccountingCostDimension")
 }
 
 /// Management-only cost allocation; it never mutates or reposts the source journal line.
 model AccountingCostAllocation {
-  id                    String                        @id @default(uuid()) @db.Uuid
-  organization_id       String                        @db.Uuid
-  book_id               String                        @db.Uuid
-  source_line_id        String                        @db.Uuid
-  source_effective_day  DateTime                      @db.Date
-  period_start          DateTime                      @db.Date
-  source_branch_id      String                        @db.Uuid
-  source_account_id     String                        @db.Uuid
+  id                   String                         @id @default(uuid()) @db.Uuid
+  organization_id      String                         @db.Uuid
+  book_id              String                         @db.Uuid
+  source_line_id       String                         @db.Uuid
+  source_effective_day DateTime                       @db.Date
+  period_start         DateTime                       @db.Date
+  source_branch_id     String                         @db.Uuid
+  source_account_id    String                         @db.Uuid
   source_amount_minor  BigInt
-  reason                String                        @db.VarChar(500)
-  status                AccountingCostAllocationStatus @default(draft)
-  prepared_by           String                        @db.Uuid
-  approved_by           String?                       @db.Uuid
-  approved_at           DateTime?                     @db.Timestamptz(6)
-  idempotency_key       String                        @db.VarChar(128)
-  request_hash          String                        @db.VarChar(64)
-  created_at            DateTime                      @default(now()) @db.Timestamptz(6)
-  book                  AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
-  source_line           AccountingJournalLine         @relation("AccountingCostAllocationSourceLine", fields: [organization_id, book_id, source_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
-  preparer              User                          @relation("AccountingCostAllocationPreparedBy", fields: [prepared_by], references: [id], onDelete: Restrict)
-  approver              User?                         @relation("AccountingCostAllocationApprovedBy", fields: [approved_by], references: [id], onDelete: Restrict)
-  lines                 AccountingCostAllocationLine[]
+  reason               String                         @db.VarChar(500)
+  status               AccountingCostAllocationStatus @default(draft)
+  prepared_by          String                         @db.Uuid
+  approved_by          String?                        @db.Uuid
+  approved_at          DateTime?                      @db.Timestamptz(6)
+  idempotency_key      String                         @db.VarChar(128)
+  request_hash         String                         @db.VarChar(64)
+  created_at           DateTime                       @default(now()) @db.Timestamptz(6)
+  book                 AccountingBook                 @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  source_line          AccountingJournalLine          @relation("AccountingCostAllocationSourceLine", fields: [organization_id, book_id, source_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  preparer             User                           @relation("AccountingCostAllocationPreparedBy", fields: [prepared_by], references: [id], onDelete: Restrict)
+  approver             User?                          @relation("AccountingCostAllocationApprovedBy", fields: [approved_by], references: [id], onDelete: Restrict)
+  lines                AccountingCostAllocationLine[]
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, source_line_id])
@@ -1482,18 +1488,18 @@ model AccountingCostAllocation {
 }
 
 model AccountingCostAllocationLine {
-  id                 String                   @id @default(uuid()) @db.Uuid
-  organization_id    String                   @db.Uuid
-  book_id            String                   @db.Uuid
-  allocation_id      String                   @db.Uuid
-  line_number        Int
-  dimension          AccountingCostDimension
-  dimension_id       String                   @db.Uuid
-  dimension_name_en  String                   @db.VarChar(255)
-  dimension_name_ar  String                   @db.VarChar(255)
-  weight             BigInt
-  amount_minor       BigInt
-  allocation         AccountingCostAllocation @relation(fields: [organization_id, book_id, allocation_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  id                String                   @id @default(uuid()) @db.Uuid
+  organization_id   String                   @db.Uuid
+  book_id           String                   @db.Uuid
+  allocation_id     String                   @db.Uuid
+  line_number       Int
+  dimension         AccountingCostDimension
+  dimension_id      String                   @db.Uuid
+  dimension_name_en String                   @db.VarChar(255)
+  dimension_name_ar String                   @db.VarChar(255)
+  weight            BigInt
+  amount_minor      BigInt
+  allocation        AccountingCostAllocation @relation(fields: [organization_id, book_id, allocation_id], references: [organization_id, book_id, id], onDelete: Restrict)
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, allocation_id, line_number], map: "accounting_cost_allocation_parent_line_key")
@@ -1518,7 +1524,7 @@ model AccountingManualEntryLine {
   @@map("accounting_manual_entry_lines")
 }
 
-/// 041 (MVP v1.40 §8 rule 26): table = the mark on the board only; sound = also a chime on the other open boards;
+/// 041 (MVP v1.40 Â§8 rule 26): table = the mark on the board only; sound = also a chime on the other open boards;
 /// display = the chime and the waiting-hall screen.
 enum CallMode {
   table
@@ -1557,17 +1563,17 @@ model Branch {
   email                                  String?
   is_main                                Boolean                      @default(false)
   status                                 BranchStatus                 @default(active)
-  /// 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches the waiting room — chosen by the Owner per branch.
+  /// 041 (MVP v1.40 Â§8 rule 26): how *Call patient* reaches the waiting room â€” chosen by the Owner per branch.
   call_mode                              CallMode                     @default(table)
   created_at                             DateTime                     @default(now())
   updated_at                             DateTime                     @updatedAt
 
   organization                 Organization               @relation(fields: [organization_id], references: [id])
-  /// 044 (MVP v1.42 §8 rule 26): the branch's waiting-hall screens.
+  /// 044 (MVP v1.42 Â§8 rule 26): the branch's waiting-hall screens.
   waiting_displays             WaitingDisplay[]
-  /// 047 (MVP v1.45 §6 rule 35): the members who work in this branch.
+  /// 047 (MVP v1.45 Â§6 rule 35): the members who work in this branch.
   members                      UserBranch[]
-  /// 053 (MVP v1.51 §28): the branch's prescriptions (the visit's branch).
+  /// 053 (MVP v1.51 Â§28): the branch's prescriptions (the visit's branch).
   prescriptions                Prescription[]
   users                        User[]
   rooms                        Room[]
@@ -1596,13 +1602,14 @@ model Branch {
   credit_applications_received PatientCreditApplication[] @relation("CreditApplicationTargetBranch")
   messages                     Message[]
   patient_imports              PatientImport[]
+  care_episodes                CareEpisode[]
 
   @@unique([organization_id, id], map: "branches_tenant_id_key")
   @@unique([organization_id, code])
   @@map("branches")
 }
 
-/// 035 (MVP v1.31 §6 rules 28–33): a person's sign-in — e-mail, password, second factor, lock-out — across the clinics
+/// 035 (MVP v1.31 Â§6 rules 28â€“33): a person's sign-in â€” e-mail, password, second factor, lock-out â€” across the clinics
 /// they belong to. Platform-level: no organisation, no row-level security; the application role has no access at all
 /// (read and written only by the identity and auth repositories through the bypass client). The unique index on
 /// lower(email) is hand-written in the migration.
@@ -1614,11 +1621,11 @@ model Identity {
   totp_last_step       BigInt?
   recovery_codes       Json?
   mfa_enrolled_at      DateTime?
-  /// §6 rule 34 (v1.39): signed in with a first-time password from the operator console — no session until a new one is chosen.
+  /// Â§6 rule 34 (v1.39): signed in with a first-time password from the operator console â€” no session until a new one is chosen.
   must_change_password Boolean        @default(false)
   status               IdentityStatus @default(active)
   last_login_at        DateTime?
-  /// The membership opened last (§6 rule 29) — a plain id, a membership may go.
+  /// The membership opened last (Â§6 rule 29) â€” a plain id, a membership may go.
   last_membership_id   String?        @db.Uuid
   anonymised_at        DateTime?
   created_at           DateTime       @default(now())
@@ -1630,18 +1637,18 @@ model Identity {
 }
 
 model User {
-  document_assets                    ProviderDocumentAssets?
-  staff_chat_enabled                 Boolean                       @default(false)
-  staff_conversations_a              StaffConversation[]           @relation("StaffChatParticipantA")
-  staff_conversations_b              StaffConversation[]           @relation("StaffChatParticipantB")
-  staff_conversation_members         StaffConversationMember[]
-  staff_messages                     StaffMessage[]
-  accounting_manual_entries_prepared AccountingManualEntry[]       @relation("AccountingManualEntryPreparedBy")
-  accounting_manual_entries_approved AccountingManualEntry[]       @relation("AccountingManualEntryApprovedBy")
-  accounting_period_publications     AccountingPeriodPublication[] @relation("AccountingPeriodPublishedBy")
-  accounting_period_reopens          AccountingPeriodReopen[]      @relation("AccountingPeriodReopenedBy")
-  accounting_cost_allocations_prepared AccountingCostAllocation[] @relation("AccountingCostAllocationPreparedBy")
-  accounting_cost_allocations_approved AccountingCostAllocation[] @relation("AccountingCostAllocationApprovedBy")
+  document_assets                      ProviderDocumentAssets?
+  staff_chat_enabled                   Boolean                       @default(false)
+  staff_conversations_a                StaffConversation[]           @relation("StaffChatParticipantA")
+  staff_conversations_b                StaffConversation[]           @relation("StaffChatParticipantB")
+  staff_conversation_members           StaffConversationMember[]
+  staff_messages                       StaffMessage[]
+  accounting_manual_entries_prepared   AccountingManualEntry[]       @relation("AccountingManualEntryPreparedBy")
+  accounting_manual_entries_approved   AccountingManualEntry[]       @relation("AccountingManualEntryApprovedBy")
+  accounting_period_publications       AccountingPeriodPublication[] @relation("AccountingPeriodPublishedBy")
+  accounting_period_reopens            AccountingPeriodReopen[]      @relation("AccountingPeriodReopenedBy")
+  accounting_cost_allocations_prepared AccountingCostAllocation[]    @relation("AccountingCostAllocationPreparedBy")
+  accounting_cost_allocations_approved AccountingCostAllocation[]    @relation("AccountingCostAllocationApprovedBy")
 
   visit_documents_issued              VisitDocument[]           @relation("VisitDocumentIssuer")
   visit_documents_cancelled           VisitDocument[]           @relation("VisitDocumentCanceller")
@@ -1665,15 +1672,15 @@ model User {
   additional_costs_withdrawn          AdditionalCostRequest[]   @relation("AdditionalCostWithdrawnBy")
   follow_up_entitlements              FollowUpEntitlement[]     @relation("FollowUpProvider")
   id                                  String                    @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_lesions_created                DermLesion[]              @relation("DermLesionCreatedBy")
   derm_observations                   DermLesionObservation[]   @relation("DermObservationRecordedBy")
   derm_biopsies_recorded              DermBiopsy[]              @relation("DermBiopsyRecordedBy")
   derm_biopsies_resulted              DermBiopsy[]              @relation("DermBiopsyResultedBy")
   derm_consents_recorded              DermPhotoConsent[]        @relation("DermConsentRecordedBy")
-  /// 040 (MVP v1.36 §3 S6): the user's own text suggestions.
+  /// 040 (MVP v1.36 Â§3 S6): the user's own text suggestions.
   text_suggestions                    TextSuggestion[]
-  /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table).
+  /// 053 (MVP v1.51 Â§28): prescriptions back-relations (no column on this table).
   prescriptions_prescribed            Prescription[]            @relation("PrescriptionPrescriber")
   prescriptions_created               Prescription[]            @relation("PrescriptionCreatedBy")
   prescriptions_cancelled             Prescription[]            @relation("PrescriptionCancelledBy")
@@ -1685,12 +1692,12 @@ model User {
   treatment_plan_allocations_approved TreatmentPlanAllocation[]
   organization_id                     String                    @db.Uuid
   branch_id                           String                    @db.Uuid
-  /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
-  /// `users_identity_fill` creates the person from the row (same id); set → a further membership of that person.
+  /// 035 (Â§6 rule 28): the person this membership belongs to. Omitted on create â†’ the database trigger
+  /// `users_identity_fill` creates the person from the row (same id); set â†’ a further membership of that person.
   identity_id                         String                    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// 035: a copy of the identity's sign-in e-mail, unique within the organisation.
   email                               String
-  /// 035: moved to the identity — kept, no longer read (removed by a later clean-up).
+  /// 035: moved to the identity â€” kept, no longer read (removed by a later clean-up).
   password_hash                       String
   first_name                          String
   last_name                           String
@@ -1698,21 +1705,21 @@ model User {
   last_name_ar                        String?
   phone                               String?
   avatar                              String?
-  /// Spec §6 (v1.16): staff number, unique within the organisation when set (hand-written partial unique index).
+  /// Spec Â§6 (v1.16): staff number, unique within the organisation when set (hand-written partial unique index).
   employee_number                     String?                   @db.VarChar(30)
-  /// Spec §6 (v1.16): the provider's usual room (same branch — checked by the service).
+  /// Spec Â§6 (v1.16): the provider's usual room (same branch â€” checked by the service).
   default_room_id                     String?                   @db.Uuid
   is_provider                         Boolean                   @default(false)
-  /// 022 (MVP v1.17 §12 rule 12): per-provider consultation fees (providers only, checked by the service).
+  /// 022 (MVP v1.17 Â§12 rule 12): per-provider consultation fees (providers only, checked by the service).
   new_consultation_fee                Decimal?                  @db.Decimal(13, 3)
   follow_up_fee                       Decimal?                  @db.Decimal(13, 3)
   specialty                           String?
   license_number                      String?
   status                              UserStatus                @default(active)
   last_login_at                       DateTime?
-  /// MVP v1.6 §6 rule 9 — per-user interface preferences (known keys only, see user.constants.ts)
+  /// MVP v1.6 Â§6 rule 9 â€” per-user interface preferences (known keys only, see user.constants.ts)
   preferences                         Json                      @default("{}")
-  /// 028 (§6 rule 22): the staff second factor — secret sealed by shared/secret-box, recovery codes hashed.
+  /// 028 (Â§6 rule 22): the staff second factor â€” secret sealed by shared/secret-box, recovery codes hashed.
   totp_secret                         Json?
   totp_last_step                      BigInt?
   recovery_codes                      Json?
@@ -1742,7 +1749,7 @@ model User {
   intakes_recorded            VisitIntake[]                @relation("VisitIntakeRecordedBy")
   intakes_updated             VisitIntake[]                @relation("VisitIntakeUpdatedBy")
   encounters_case_closed      Encounter[]                  @relation("EncounterCaseClosedBy")
-  /// 047 (MVP v1.45 §6 rule 35): the branches this member works in (`branch_id` — the default — is always one of them).
+  /// 047 (MVP v1.45 Â§6 rule 35): the branches this member works in (`branch_id` â€” the default â€” is always one of them).
   branches                    UserBranch[]
   encounters_reopened         Encounter[]                  @relation("EncounterReopenedBy")
   encounters_no_charge        Encounter[]                  @relation("EncounterNoChargeBy")
@@ -1786,9 +1793,24 @@ model User {
   campaigns_created   Campaign[]     @relation("CampaignCreatedBy")
   campaigns_cancelled Campaign[]     @relation("CampaignCancelledBy")
 
-  patient_imports_created PatientImport[] @relation("PatientImportCreatedBy")
-  patient_imports_applied PatientImport[] @relation("PatientImportAppliedBy")
-  patient_imports_undone  PatientImport[] @relation("PatientImportUndoneBy")
+  patient_imports_created                      PatientImport[]                @relation("PatientImportCreatedBy")
+  patient_imports_applied                      PatientImport[]                @relation("PatientImportAppliedBy")
+  patient_imports_undone                       PatientImport[]                @relation("PatientImportUndoneBy")
+  care_episodes_as_receptionist                CareEpisode[]                  @relation("CareEpisodeReceptionist")
+  care_episodes_as_provider                    CareEpisode[]                  @relation("CareEpisodeResponsibleProvider")
+  care_episodes_as_booked                      CareEpisode[]                  @relation("CareEpisodeBookedProvider")
+  care_episodes_as_financial                   CareEpisode[]                  @relation("CareEpisodeFinancialProvider")
+  care_episode_transfer_offers_created         CareEpisodeTransferOffer[]     @relation("CareEpisodeTransferInitiator")
+  care_episode_transfer_offers_targeted        CareEpisodeTransferOffer[]     @relation("CareEpisodeTransferTarget")
+  care_episode_transfer_offers_from            CareEpisodeTransferOffer[]     @relation("CareEpisodeTransferFrom")
+  care_episode_assignments_actor               CareEpisodeAssignmentHistory[] @relation("CareEpisodeAssignmentActor")
+  care_episode_assignments_receptionist_before CareEpisodeAssignmentHistory[] @relation("CareEpisodeAssignmentReceptionistBefore")
+  care_episode_assignments_receptionist_after  CareEpisodeAssignmentHistory[] @relation("CareEpisodeAssignmentReceptionistAfter")
+  care_episode_assignments_provider_before     CareEpisodeAssignmentHistory[] @relation("CareEpisodeAssignmentProviderBefore")
+  care_episode_assignments_provider_after      CareEpisodeAssignmentHistory[] @relation("CareEpisodeAssignmentProviderAfter")
+  care_financial_requests_created              CareFinancialRequest[]         @relation("CareFinancialRequestCreator")
+  care_financial_requests_decided              CareFinancialRequest[]         @relation("CareFinancialRequestDecider")
+  invoices_financial_attributed                Invoice[]                      @relation("InvoiceFinancialProvider")
 
   @@unique([organization_id, email])
   @@unique([organization_id, identity_id])
@@ -1813,7 +1835,7 @@ model Role {
   @@map("roles")
 }
 
-/// Catalogue of resource × action pairs (spec §6 Permission, §20 matrix). Synced from config/permissions.ts.
+/// Catalogue of resource Ã— action pairs (spec Â§6 Permission, Â§20 matrix). Synced from config/permissions.ts.
 model Permission {
   id          String   @id @default(uuid()) @db.Uuid
   resource    String
@@ -1878,7 +1900,7 @@ model Room {
 
   branch       Branch        @relation(fields: [branch_id], references: [id])
   appointments Appointment[]
-  /// Spec §6 (v1.16): users whose usual room this is.
+  /// Spec Â§6 (v1.16): users whose usual room this is.
   default_for  User[]        @relation("UserDefaultRoom")
 
   organization Organization @relation(fields: [organization_id], references: [id])
@@ -1929,7 +1951,7 @@ model Holiday {
   @@map("holidays")
 }
 
-/// 022 (MVP v1.17 §12): `code` is unique per organisation when set (hand-written partial unique index
+/// 022 (MVP v1.17 Â§12): `code` is unique per organisation when set (hand-written partial unique index
 /// `services_organization_code_key`); `organization_id` is denormalised from the branch for that index.
 model Service {
   additional_costs AdditionalCostRequest[]
@@ -1963,23 +1985,23 @@ model Service {
   @@map("services")
 }
 
-/// `patient_number` is unique per organisation (spec §7 rule 1: the counter is per organisation). `organization_id` is
-/// denormalised from the branch by the database — hand-written trigger `set_organization_from_branch` in the
+/// `patient_number` is unique per organisation (spec Â§7 rule 1: the counter is per organisation). `organization_id` is
+/// denormalised from the branch by the database â€” hand-written trigger `set_organization_from_branch` in the
 /// tenant_numbering migration (optional here only so writes need not send it; never NULL); the application never writes it.
 model Patient {
   visit_documents            VisitDocument[]
   follow_up_entitlements     FollowUpEntitlement[]
   id                         String                @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_lesions               DermLesion[]
   derm_photo_consents        DermPhotoConsent[]
-  /// 053 (MVP v1.51 §28): the patient's prescriptions.
+  /// 053 (MVP v1.51 Â§28): the patient's prescriptions.
   prescriptions              Prescription[]
   branch_id                  String                @db.Uuid
   organization_id            String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_number             String
   first_name                 String
-  /// 017 follow-up (MVP v1.13): optional second name — first · second · family.
+  /// 017 follow-up (MVP v1.13): optional second name â€” first Â· second Â· family.
   middle_name                String?
   last_name                  String
   first_name_ar              String?
@@ -1988,19 +2010,19 @@ model Patient {
   date_of_birth              DateTime?             @db.Date
   gender                     Gender?
   national_id                String?
-  /// 037 (MVP v1.33 §7 rule 13): the document the number is from; required with the number for an insurance coverage.
+  /// 037 (MVP v1.33 Â§7 rule 13): the document the number is from; required with the number for an insurance coverage.
   national_id_type           NationalIdType?
-  /// Spec §7 (v1.16): ISO 3166-1 alpha-2.
+  /// Spec Â§7 (v1.16): ISO 3166-1 alpha-2.
   nationality                String?               @db.Char(2)
-  /// Spec §7 rule 12 (v1.16): storage key of the patient's photo.
+  /// Spec Â§7 rule 12 (v1.16): storage key of the patient's photo.
   photo_key                  String?               @db.VarChar(255)
-  /// 028 (§25 P35): size of the stored photo, counted in the plan's storage limit.
+  /// 028 (Â§25 P35): size of the stored photo, counted in the plan's storage limit.
   photo_bytes                Int?
   phone                      String
-  /// MVP v1.5 §7 rule 3 (013): canonical (E.164) form for matching only — maintained by the service, never shown.
+  /// MVP v1.5 Â§7 rule 3 (013): canonical (E.164) form for matching only â€” maintained by the service, never shown.
   phone_normalized           String?
   phone_secondary            String?
-  /// Spec §7 rule 14 (v1.16): canonical forms of the secondary and WhatsApp numbers, for matching only (like
+  /// Spec Â§7 rule 14 (v1.16): canonical forms of the secondary and WhatsApp numbers, for matching only (like
   /// `phone_normalized`); backfilled with the SQL `canonical_phone()` in the hub_cycle migration.
   phone_secondary_normalized String?               @db.VarChar(20)
   whatsapp_number            String?
@@ -2019,10 +2041,10 @@ model Patient {
   referred_by_patient_id     String?               @db.Uuid
   medical_notes              String?               @db.Text
   allergies                  String[]
-  /// 053 phase 1b (MVP v1.51 §7, §28 RX21): `listed` whenever allergies exist, `none_known` when the patient said so,
+  /// 053 phase 1b (MVP v1.51 Â§7, Â§28 RX21): `listed` whenever allergies exist, `none_known` when the patient said so,
   /// `unknown` otherwise (clearing the list returns to it). Backfilled by the prescriptions_speed migration.
   allergy_status             AllergyStatus         @default(unknown)
-  /// 053 phase 1b (RX21): offered for female patients — pregnant or breastfeeding, with the day it was recorded and an
+  /// 053 phase 1b (RX21): offered for female patients â€” pregnant or breastfeeding, with the day it was recorded and an
   /// optional due date; a pregnancy recorded more than 42 weeks ago is ignored by the checks (info "confirm").
   pregnancy_status           PregnancyStatus?
   pregnancy_status_on        DateTime?             @db.Date
@@ -2037,7 +2059,7 @@ model Patient {
   created_at                 DateTime              @default(now())
   updated_at                 DateTime              @updatedAt
   created_by                 String?               @db.Uuid
-  /// 026 (D21, FR-048): the clinic's old file number, kept and searchable — trimmed, ≤ 50 chars.
+  /// 026 (D21, FR-048): the clinic's old file number, kept and searchable â€” trimmed, â‰¤ 50 chars.
   previous_file_number       String?               @db.VarChar(50)
   /// 026 (D21, FR-047/FR-049): set only by the import that created the patient (drives undo and report counts).
   import_id                  String?               @db.Uuid
@@ -2065,20 +2087,21 @@ model Patient {
   messages            Message[]
   marketing_consent   MarketingConsent?
   campaign_recipients CampaignRecipient[]
+  care_episodes       CareEpisode[]
 
   @@unique([organization_id, patient_number])
   @@index([branch_id, status])
   @@index([phone])
   @@index([phone_normalized])
-  /// Spec §7 rule 14 (v1.16): search by every identifier.
+  /// Spec Â§7 rule 14 (v1.16): search by every identifier.
   @@index([national_id])
   @@index([email])
   @@index([phone_secondary_normalized])
   @@index([whatsapp_normalized])
   @@index([first_name(ops: raw("gin_trgm_ops")), last_name(ops: raw("gin_trgm_ops"))], type: Gin)
-  /// Spec §19 (v1.20): registrations by day (reports)
+  /// Spec Â§19 (v1.20): registrations by day (reports)
   @@index([branch_id, registration_date])
-  /// 026 (§19 v1.21): undo candidates and the import's created patients.
+  /// 026 (Â§19 v1.21): undo candidates and the import's created patients.
   @@index([import_id])
   @@map("patients")
 }
@@ -2111,29 +2134,29 @@ model Appointment {
   cancellation_reason            String?              @db.Text
   cancelled_by                   String?              @db.Uuid
   no_show_marked_by              String?              @db.Uuid
-  /// 039 (MVP v1.35 §8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
+  /// 039 (MVP v1.35 Â§8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
   unpaid_admission_reason        String?              @db.Text
-  /// Audit CLN-13 (D9, MVP v1.61.1 §8 rule 16): an Owner or Admin closed this appointment with no visit - why, and who.
+  /// Audit CLN-13 (D9, MVP v1.61.1 Â§8 rule 16): an Owner or Admin closed this appointment with no visit - why, and who.
   completed_without_visit_reason String?              @db.Text
   completed_without_visit_by     String?              @db.Uuid
   source                         AppointmentSource    @default(walk_in)
-  /// Spec §8 rule 8: the appointment this one replaced.
+  /// Spec Â§8 rule 8: the appointment this one replaced.
   rescheduled_from               String?              @db.Uuid
-  /// Spec §8 rule 17 (v1.16): the past no-show or cancelled appointment this booking replaces (checked by the service).
+  /// Spec Â§8 rule 17 (v1.16): the past no-show or cancelled appointment this booking replaces (checked by the service).
   rebooked_from                  String?              @db.Uuid
-  /// 041 (MVP v1.40 §8 rule 24): the branch-day ticket, given by trigger `appointments_ticket_fill` at the first arrival.
+  /// 041 (MVP v1.40 Â§8 rule 24): the branch-day ticket, given by trigger `appointments_ticket_fill` at the first arrival.
   ticket_number                  Int?
-  /// 041 (rule 25): who made the first arrival (check-in, walk-in, start from the booking) — a plain user id, as `cancelled_by`.
+  /// 041 (rule 25): who made the first arrival (check-in, walk-in, start from the booking) â€” a plain user id, as `cancelled_by`.
   checked_in_by                  String?              @db.Uuid
-  /// 041 (rule 26): the last *Call patient* — when, by whom (plain user id), and how many calls so far.
+  /// 041 (rule 26): the last *Call patient* â€” when, by whom (plain user id), and how many calls so far.
   called_at                      DateTime?
   called_by                      String?              @db.Uuid
   call_count                     Int                  @default(0)
-  /// 046 (MVP v1.44 §8 rule 28): the day it was booked for when it was checked in on another day (and moved to that day).
+  /// 046 (MVP v1.44 Â§8 rule 28): the day it was booked for when it was checked in on another day (and moved to that day).
   early_from_date                DateTime?            @db.Date
-  /// 054 (MVP v1.54 §8 rule 18, §9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
+  /// 054 (MVP v1.54 Â§8 rule 18, Â§9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
   visit_category                 VisitCategory?
-  /// 056 (MVP v1.56 §8): the open treatment plan this appointment is a session of.
+  /// 056 (MVP v1.56 Â§8): the open treatment plan this appointment is a session of.
   treatment_plan_id              String?              @db.Uuid
   created_by                     String               @db.Uuid
   created_at                     DateTime             @default(now())
@@ -2150,28 +2173,29 @@ model Appointment {
   rebooked       Appointment?   @relation("Rebook", fields: [rebooked_from], references: [id])
   rebookings     Appointment[]  @relation("Rebook")
   encounters     Encounter[]
-  /// 037 (MVP v1.33 §12 rule 28): the check-in invoice(s) of the appointment (one live at most).
+  /// 037 (MVP v1.33 Â§12 rule 28): the check-in invoice(s) of the appointment (one live at most).
   invoices       Invoice[]
   waitlist_entry WaitlistEntry?
-  /// Spec §9 (v1.15): the intake this appointment carries (0..1).
+  /// Spec Â§9 (v1.15): the intake this appointment carries (0..1).
   intake         VisitIntake?
   treatment_plan TreatmentPlan? @relation("AppointmentSessionPlan", fields: [treatment_plan_id], references: [id], onDelete: SetNull)
+  care_episode   CareEpisode?
 
   @@unique([organization_id, appointment_number])
   @@index([branch_id, date, status])
   @@index([provider_id, date])
   @@index([patient_id])
   @@index([treatment_plan_id])
-  /// Spec §19 (v1.16)
+  /// Spec Â§19 (v1.16)
   @@index([rebooked_from])
-  /// Spec §19 (v1.20): reschedule moves (reports)
+  /// Spec Â§19 (v1.20): reschedule moves (reports)
   @@index([rescheduled_from])
   /// 041 (v1.40): the calls feed of a branch-day. The ticket's partial unique index is in the migration (Prisma has no partial index).
   @@index([branch_id, date, called_at])
   @@map("appointments")
 }
 
-/// Spec §6 ProviderSchedule — weekly availability of a provider in a branch (must fall inside branch working hours).
+/// Spec Â§6 ProviderSchedule â€” weekly availability of a provider in a branch (must fall inside branch working hours).
 model ProviderSchedule {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2195,7 +2219,7 @@ model ProviderSchedule {
   @@map("provider_schedules")
 }
 
-/// Spec §8 Waitlist (basic).
+/// Spec Â§8 Waitlist (basic).
 model WaitlistEntry {
   id              String                @id @default(uuid()) @db.Uuid
   organization_id String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2208,7 +2232,7 @@ model WaitlistEntry {
   notes           String?               @db.Text
   status          WaitlistStatus        @default(waiting)
   priority        Int                   @default(0)
-  /// Spec §8 rule 13 (v1.7): the appointment booked from this entry.
+  /// Spec Â§8 rule 13 (v1.7): the appointment booked from this entry.
   appointment_id  String?               @unique @db.Uuid
   created_at      DateTime              @default(now())
   updated_at      DateTime              @default(now()) @updatedAt
@@ -2226,25 +2250,25 @@ model WaitlistEntry {
   @@map("waitlist_entries")
 }
 
-/// Spec §9 Module 5 — Encounter (visit). No hard delete: cancelled, never removed (constitution VIII).
+/// Spec Â§9 Module 5 â€” Encounter (visit). No hard delete: cancelled, never removed (constitution VIII).
 /// "One active encounter per appointment" is enforced by a hand-written partial unique index
-/// (`encounters_appointment_active`, WHERE status <> 'cancelled') — see migration 20260923090000_encounters.
+/// (`encounters_appointment_active`, WHERE status <> 'cancelled') â€” see migration 20260923090000_encounters.
 /// `encounter_number` is unique per organisation (its counter is); `organization_id` is filled from the branch by the
 /// database (trigger, tenant_numbering migration).
 model Encounter {
   visit_documents    VisitDocument[]
   additional_costs   AdditionalCostRequest[]
   id                 String                  @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_lesions_first DermLesion[]            @relation("DermLesionFirstEncounter")
   derm_observations  DermLesionObservation[] @relation("DermObservationEncounter")
   derm_biopsies      DermBiopsy[]            @relation("DermBiopsyEncounter")
-  /// 053 (MVP v1.51 §28 RX4): the visit's prescriptions (several per visit).
+  /// 053 (MVP v1.51 Â§28 RX4): the visit's prescriptions (several per visit).
   prescriptions      Prescription[]
   branch_id          String                  @db.Uuid
   organization_id    String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   appointment_id     String?                 @db.Uuid
-  /// 056 (MVP v1.56 §9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
+  /// 056 (MVP v1.56 Â§9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
   treatment_plan_id  String?                 @db.Uuid
   patient_id         String                  @db.Uuid
   provider_id        String                  @db.Uuid
@@ -2258,21 +2282,21 @@ model Encounter {
   follow_up_needed   Boolean                 @default(false)
   follow_up_date     DateTime?               @db.Date
   follow_up_notes    String?                 @db.Text
-  /// Spec §9 rule 23 (v1.16): computed and fixed when the encounter is created, never recomputed; encounters
+  /// Spec Â§9 rule 23 (v1.16): computed and fixed when the encounter is created, never recomputed; encounters
   /// created before v1.16 are new_consultation.
   visit_category     VisitCategory           @default(new_consultation)
-  /// Spec §9 rule 24 (v1.16): *Treatment finished* — ends the provider's follow-up window.
+  /// Spec Â§9 rule 24 (v1.16): *Treatment finished* â€” ends the provider's follow-up window.
   case_closed        Boolean                 @default(false)
   case_closed_at     DateTime?
   case_closed_by     String?                 @db.Uuid
-  /// 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — shown *Edited after completion*.
+  /// 046 (MVP v1.44 Â§9 rule 25): the latest reopen of the completed visit â€” shown *Edited after completion*.
   reopened_at        DateTime?
   reopened_by        String?                 @db.Uuid
-  /// Audit T2-4 (D21, MVP v1.61.1 §9 rule 9): why the completed visit was reopened - shown with *Edited after completion* in the timeline.
+  /// Audit T2-4 (D21, MVP v1.61.1 Â§9 rule 9): why the completed visit was reopened - shown with *Edited after completion* in the timeline.
   reopen_reason      String?                 @db.Text
   status             EncounterStatus         @default(in_progress)
   cancel_reason      String?                 @db.VarChar(500)
-  /// Spec §12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
+  /// Spec Â§12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
   /// billing (the encounter module never writes these). A later fee change never alters a stored reason.
   no_charge_reason   NoChargeReason?
   no_charge_note     String?                 @db.VarChar(500)
@@ -2299,9 +2323,10 @@ model Encounter {
   treatment_plans       TreatmentPlan[]
   documents             Document[]
   perio_exams           PerioExam[]
-  /// Spec §9 (v1.15): set when the intake was saved from this visit (0..1).
+  /// Spec Â§9 (v1.15): set when the intake was saved from this visit (0..1).
   intake                VisitIntake?
   invoices              Invoice[]
+  care_episode          CareEpisode?
 
   @@unique([organization_id, encounter_number])
   @@index([patient_id, encounter_date])
@@ -2309,17 +2334,17 @@ model Encounter {
   @@index([branch_id, encounter_date])
   @@index([provider_id, status])
   @@index([appointment_id])
-  /// Spec §19 (v1.15): the follow-up list.
+  /// Spec Â§19 (v1.15): the follow-up list.
   @@index([branch_id, follow_up_needed, follow_up_date])
-  /// Spec §19 (v1.16): the visit category rule (§9 rule 23) — `started_at` in the spec is this model's `start_time`.
+  /// Spec Â§19 (v1.16): the visit category rule (Â§9 rule 23) â€” `started_at` in the spec is this model's `start_time`.
   @@index([patient_id, provider_id, visit_category, start_time])
-  /// Spec §19 (v1.17, revised 2026-10-08): the *Visits to invoice* list (completed visits by completion time).
+  /// Spec Â§19 (v1.17, revised 2026-10-08): the *Visits to invoice* list (completed visits by completion time).
   @@index([status, end_time])
   @@map("encounters")
 }
 
-/// Spec §9 rule 5: diagnoses are denormalised onto the patient for easy history reads.
-/// Spec §9 (v1.10): a visit finding — diagnosis, symptom, sign or chronic condition. `code`/`name`/`name_ar`
+/// Spec Â§9 rule 5: diagnoses are denormalised onto the patient for easy history reads.
+/// Spec Â§9 (v1.10): a visit finding â€” diagnosis, symptom, sign or chronic condition. `code`/`name`/`name_ar`
 /// are snapshots of the catalogue entry (or free text); `type` and `certainty` belong to diagnoses only.
 model Diagnosis {
   id              String              @id @default(uuid()) @db.Uuid
@@ -2336,7 +2361,7 @@ model Diagnosis {
   type            DiagnosisType?
   severity        DiagnosisSeverity?
   tooth_numbers   Int[]               @default([])
-  /// Spec §9 (v1.16): only on a finding without teeth (hand-written CHECK in the hub_cycle migration).
+  /// Spec Â§9 (v1.16): only on a finding without teeth (hand-written CHECK in the hub_cycle migration).
   laterality      FindingLaterality?
   notes           String?             @db.Text
   deleted_at      DateTime?
@@ -2349,9 +2374,9 @@ model Diagnosis {
   patient            Patient                 @relation(fields: [patient_id], references: [id])
   recorder           User?                   @relation("DiagnosisRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
   catalog_item       ClinicalCatalogItem?    @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
-  /// 051 (MVP v1.49 §9 rule 26): the services that name this diagnosis.
+  /// 051 (MVP v1.49 Â§9 rule 26): the services that name this diagnosis.
   procedures         Procedure[]             @relation("ProcedureDiagnosis")
-  /// 053 (MVP v1.51 §28 RX5): the prescriptions that name this diagnosis.
+  /// 053 (MVP v1.51 Â§28 RX5): the prescriptions that name this diagnosis.
   prescription_links PrescriptionDiagnosis[]
 
   organization Organization @relation(fields: [organization_id], references: [id])
@@ -2363,11 +2388,11 @@ model Diagnosis {
   @@map("diagnoses")
 }
 
-/// Spec §9 (v1.10): the organisation's bilingual clinical catalogue. Seeded rows (`is_system`, `seed_key`) are
+/// Spec Â§9 (v1.10): the organisation's bilingual clinical catalogue. Seeded rows (`is_system`, `seed_key`) are
 /// insert-only; entries are deactivated, never deleted. `search_text` is derived by the service (Arabic-folded).
 model ClinicalCatalogItem {
   id                    String              @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_biopsy_diagnoses DermBiopsy[]        @relation("DermBiopsyDiagnosis")
   organization_id       String              @db.Uuid
   seed_key              String?             @db.VarChar(64)
@@ -2395,14 +2420,14 @@ model ClinicalCatalogItem {
   @@map("clinical_catalog_items")
 }
 
-/// Spec §9 rule 6: price snapshot at insert time. `treatment_plan_id` is derived (never client-supplied,
-/// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history — 011 R3).
+/// Spec Â§9 rule 6: price snapshot at insert time. `treatment_plan_id` is derived (never client-supplied,
+/// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history â€” 011 R3).
 model Procedure {
-  /// 058 (MVP v1.58 §11 rule 26): the additional-cost request this (emergency) procedure waits on; left off the visit invoice until approved.
+  /// 058 (MVP v1.58 Â§11 rule 26): the additional-cost request this (emergency) procedure waits on; left off the visit invoice until approved.
   additional_cost_request_id String?                    @db.Uuid
   additional_cost_request    AdditionalCostRequest?     @relation("ProcedureAdditionalCost", fields: [additional_cost_request_id], references: [id], onDelete: SetNull)
   id                         String                     @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_biopsies              DermBiopsy[]               @relation("DermBiopsyProcedure")
   derm_settings              DermProcedureSettings?     @relation("DermProcedureSettings")
   organization_id            String                     @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2412,7 +2437,7 @@ model Procedure {
   provider_id                String                     @db.Uuid
   treatment_plan_id          String?                    @db.Uuid
   planned_procedure_id       String?                    @db.Uuid
-  /// 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — a finding of kind diagnosis of the same patient.
+  /// 051 (MVP v1.49 Â§9 rule 26): the diagnosis the service treats â€” a finding of kind diagnosis of the same patient.
   diagnosis_id               String?                    @db.Uuid
   name                       String                     @db.VarChar(255)
   description                String?                    @db.Text
@@ -2457,15 +2482,15 @@ model Procedure {
   @@map("procedures")
 }
 
-/// Spec §17 Module 13 — immutable (DB trigger refuses UPDATE/DELETE, see migration 20260921150000_audit_logs).
+/// Spec Â§17 Module 13 â€” immutable (DB trigger refuses UPDATE/DELETE, see migration 20260921150000_audit_logs).
 model AuditLog {
   id                 String      @id @default(uuid()) @db.Uuid
   organization_id    String      @db.Uuid
   branch_id          String?     @db.Uuid
   user_id            String?     @db.Uuid
-  /// 027 (§17 rule 8): the platform administrator acting as support; user_id may then be null (hand-written CHECK).
+  /// 027 (Â§17 rule 8): the platform administrator acting as support; user_id may then be null (hand-written CHECK).
   impersonator_id    String?     @db.Uuid
-  /// 028 (§17 rule 9): the support session this entry was recorded under.
+  /// 028 (Â§17 rule 9): the support session this entry was recorded under.
   support_session_id String?     @db.Uuid
   system_actor       Boolean     @default(false)
   action             AuditAction
@@ -2490,7 +2515,7 @@ model AuditLog {
   @@map("audit_logs")
 }
 
-/// Per-organisation, sequence-safe counters for human-readable numbers (spec §7 rule 1).
+/// Per-organisation, sequence-safe counters for human-readable numbers (spec Â§7 rule 1).
 model SequenceCounter {
   organization_id String   @db.Uuid
   name            String
@@ -2504,7 +2529,7 @@ model SequenceCounter {
   @@map("sequence_counters")
 }
 
-/// Spec §10 Module 6 — Dental Chart. One per patient. Created on first encounter.
+/// Spec Â§10 Module 6 â€” Dental Chart. One per patient. Created on first encounter.
 model DentalChart {
   id              String          @id @default(uuid()) @db.Uuid
   organization_id String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2523,7 +2548,7 @@ model DentalChart {
   @@map("dental_charts")
 }
 
-/// Spec §10 Tooth record. Part of a dental chart; immutable once linked to a procedure.
+/// Spec Â§10 Tooth record. Part of a dental chart; immutable once linked to a procedure.
 model ToothRecord {
   id                   String              @id @default(uuid()) @db.Uuid
   organization_id      String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2531,13 +2556,13 @@ model ToothRecord {
   tooth_number         Int
   status               ToothStatus         @default(present)
   notes                String?             @db.Text
-  /// Spec §10 (v1.16): only while `status` is missing — cleared by any status change (service).
+  /// Spec Â§10 (v1.16): only while `status` is missing â€” cleared by any status change (service).
   missing_detail       MissingToothDetail?
-  /// Spec §10 rule 17 (v1.16): 0–3 (hand-written CHECK), not on a missing tooth (service).
+  /// Spec Â§10 rule 17 (v1.16): 0â€“3 (hand-written CHECK), not on a missing tooth (service).
   mobility             Int?                @db.SmallInt
   mobility_recorded_at DateTime?
   mobility_recorded_by String?             @db.Uuid
-  /// Spec §10 rule 18 (v1.16): orthodontic markers.
+  /// Spec Â§10 rule 18 (v1.16): orthodontic markers.
   ortho_appliance      OrthoAppliance?
   ortho_drift          OrthoDrift?
   ortho_vertical       OrthoVertical?
@@ -2558,7 +2583,7 @@ model ToothRecord {
   @@map("tooth_records")
 }
 
-/// Spec §10 Tooth condition (e.g., caries, fracture). Linked to encounter if diagnosed during that visit.
+/// Spec Â§10 Tooth condition (e.g., caries, fracture). Linked to encounter if diagnosed during that visit.
 model ToothCondition {
   id                 String                 @id @default(uuid()) @db.Uuid
   organization_id    String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2567,13 +2592,13 @@ model ToothCondition {
   condition          ToothConditionType
   surfaces           String[]               @default([])
   severity           ToothConditionSeverity
-  /// Spec §10 rule 14 (v1.16): allowed values per type (shared/dental-rules.ts; hand-written CHECK).
+  /// Spec Â§10 rule 14 (v1.16): allowed values per type (shared/dental-rules.ts; hand-written CHECK).
   detail             ToothConditionDetail?
-  /// Spec §10 (v1.16): `periapical_lesion` only (hand-written CHECK).
+  /// Spec Â§10 (v1.16): `periapical_lesion` only (hand-written CHECK).
   lesion_type        PeriapicalLesionType?
-  /// Spec §10 (v1.16): `caries` only — `{ "<surface>": { icdas 0–6, radiographic_depth E1/E2/D1/D2/D3 } }`.
+  /// Spec Â§10 (v1.16): `caries` only â€” `{ "<surface>": { icdas 0â€“6, radiographic_depth E1/E2/D1/D2/D3 } }`.
   surface_details    Json?
-  /// Spec §10 (v1.16): `caries` only — at or under an existing restoration / under a crown.
+  /// Spec Â§10 (v1.16): `caries` only â€” at or under an existing restoration / under a crown.
   secondary          Boolean                @default(false)
   under_crown        Boolean                @default(false)
   description        String?                @db.Text
@@ -2600,12 +2625,12 @@ model ToothCondition {
   @@map("tooth_conditions")
 }
 
-/// Spec §10 Tooth procedure history entry. One per tooth-linked procedure. Soft-deleted with deleted_at.
+/// Spec Â§10 Tooth procedure history entry. One per tooth-linked procedure. Soft-deleted with deleted_at.
 model ToothProcedure {
   id                 String              @id @default(uuid()) @db.Uuid
   organization_id    String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   tooth_record_id    String              @db.Uuid
-  /// 021 US14 (clinical_exchange): nullable — an imported row may have no linked Procedure row (hand-written
+  /// 021 US14 (clinical_exchange): nullable â€” an imported row may have no linked Procedure row (hand-written
   /// CHECK: procedure_id IS NOT NULL OR clinical_import_id IS NOT NULL).
   procedure_id       String?             @unique @db.Uuid
   /// 021 US14 (clinical_exchange): set when the row was created by applying a clinical import.
@@ -2613,12 +2638,12 @@ model ToothProcedure {
   kind               DentalProcedureKind @default(other)
   surfaces           String[]            @default([])
   material           String?             @db.VarChar(100)
-  /// Spec §10 rule 15 (v1.16): the structured material, allowed per kind (shared/dental-rules.ts). `material` stays
+  /// Spec Â§10 rule 15 (v1.16): the structured material, allowed per kind (shared/dental-rules.ts). `material` stays
   /// free text for rows recorded before v1.16 and for kind `other`.
   material_code      DentalMaterial?
-  /// Spec §10 (v1.16): `filling` only.
+  /// Spec Â§10 (v1.16): `filling` only.
   parapulpal_pin     Boolean             @default(false)
-  /// Spec §10 rule 15 (v1.16): removable and bar kinds only — every tooth the work spans (one arch, stored numbers);
+  /// Spec Â§10 rule 15 (v1.16): removable and bar kinds only â€” every tooth the work spans (one arch, stored numbers);
   /// the row sits on the lowest of them.
   covered_teeth      Int[]               @default([]) @db.SmallInt
   shade              String?             @db.VarChar(20)
@@ -2639,7 +2664,7 @@ model ToothProcedure {
   @@map("tooth_procedures")
 }
 
-/// Spec §11 Module 7 (v1.3) — TreatmentPlan. No `created_by`: `provider_id` is "Created by" and the
+/// Spec Â§11 Module 7 (v1.3) â€” TreatmentPlan. No `created_by`: `provider_id` is "Created by" and the
 /// creating user is in the audit log (research R1/R9). `plan_number` is unique per organisation (its counter is);
 /// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model TreatmentPlan {
@@ -2663,14 +2688,14 @@ model TreatmentPlan {
   accepted_at                DateTime?
   acknowledgment_method      AcknowledgmentMethod?
   acknowledgment_note        String?                   @db.Text
-  /// Spec §11 rule 3 (v1.7): the signed consent_form document backing a `signed` acceptance.
+  /// Spec Â§11 rule 3 (v1.7): the signed consent_form document backing a `signed` acceptance.
   acknowledgment_document_id String?                   @db.Uuid
   completed_at               DateTime?
   cancelled_at               DateTime?
   cancel_reason              String?                   @db.Text
-  /// 057 (MVP v1.57 §11): per session (every plan before v1.57) or one fixed agreed price - chosen when the plan is accepted.
+  /// 057 (MVP v1.57 Â§11): per session (every plan before v1.57) or one fixed agreed price - chosen when the plan is accepted.
   pricing_mode               PlanPricingMode           @default(per_session)
-  /// 056 (MVP v1.56 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
+  /// 056 (MVP v1.56 Â§11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
   expected_session_count     Int?                      @db.SmallInt
   session_count_reason       String?                   @db.Text
   session_count_changed_at   DateTime?
@@ -2704,7 +2729,7 @@ model TreatmentPlan {
   @@map("treatment_plans")
 }
 
-/// Spec §11 Module 7 (v1.3) — TreatmentPhase. Status is derived (FR-007), never written by clients.
+/// Spec Â§11 Module 7 (v1.3) â€” TreatmentPhase. Status is derived (FR-007), never written by clients.
 model TreatmentPhase {
   id                String               @id @default(uuid()) @db.Uuid
   organization_id   String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2730,7 +2755,7 @@ model TreatmentPhase {
   @@map("treatment_phases")
 }
 
-/// Spec §11 Module 7 (v1.3) — PlannedProcedure ("item"). `procedure_id` is authoritative for
+/// Spec Â§11 Module 7 (v1.3) â€” PlannedProcedure ("item"). `procedure_id` is authoritative for
 /// "completed by this procedure" (research R3); `source_planned_procedure_id` links amendment copies.
 model PlannedProcedure {
   /// 058: set on an item an approved additional cost created.
@@ -2776,11 +2801,11 @@ model PlannedProcedure {
   @@map("planned_procedures")
 }
 
-/// Spec §16 Module 12 (v1.4)
+/// Spec Â§16 Module 12 (v1.4)
 model Document {
   additional_cost_consents AdditionalCostRequest[] @relation("AdditionalCostConsentDocument")
   id                       String                  @id @default(uuid()) @db.Uuid
-  /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
+  /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
   derm_lesion_photo        DermLesionPhoto?        @relation("DermLesionPhotoDocument")
   derm_biopsy_reports      DermBiopsy[]            @relation("DermBiopsyReport")
   derm_consent_copies      DermPhotoConsent[]      @relation("DermConsentSignedCopy")
@@ -2818,13 +2843,13 @@ model Document {
   @@map("documents")
 }
 
-/// Spec §10 (v1.12) — §18 Periodontal Exam states.
+/// Spec Â§10 (v1.12) â€” Â§18 Periodontal Exam states.
 enum PerioExamStatus {
   draft
   completed
 }
 
-/// Spec §10 (v1.12) — six probing sites (lingual = palatal on upper teeth).
+/// Spec Â§10 (v1.12) â€” six probing sites (lingual = palatal on upper teeth).
 enum PerioSiteCode {
   mb
   b
@@ -2834,7 +2859,7 @@ enum PerioSiteCode {
   dl
 }
 
-/// MVP v1.16 §10 rule P14 — the kind of periodontal exam (a custom one carries a label).
+/// MVP v1.16 Â§10 rule P14 â€” the kind of periodontal exam (a custom one carries a label).
 enum PerioExamType {
   initial
   re_evaluation
@@ -2842,7 +2867,7 @@ enum PerioExamType {
   custom
 }
 
-/// MVP v1.16 §10 rule P13 — an implant's periodontal status (implant readings only).
+/// MVP v1.16 Â§10 rule P13 â€” an implant's periodontal status (implant readings only).
 enum ImplantPerioStatus {
   healthy
   mucositis
@@ -2850,20 +2875,20 @@ enum ImplantPerioStatus {
   treated
 }
 
-/// MVP v1.16 §10 rule P12 — gingival phenotype of a tooth.
+/// MVP v1.16 Â§10 rule P12 â€” gingival phenotype of a tooth.
 enum GingivalPhenotype {
   thin
   medium
   thick
 }
 
-/// MVP v1.16 §18 — Periodontal Assessment states.
+/// MVP v1.16 Â§18 â€” Periodontal Assessment states.
 enum PerioAssessmentStatus {
   suggested
   confirmed
 }
 
-/// MVP v1.16 §10 rule P19 — 2018 classification.
+/// MVP v1.16 Â§10 rule P19 â€” 2018 classification.
 enum PerioDiagnosis {
   health
   gingivitis
@@ -2889,7 +2914,7 @@ enum PerioGrade {
   grade_c
 }
 
-/// MVP v1.16 §10 rule P19 — cigarettes a day ("10 or more" is `ten_or_more`: enum values may not start with a digit).
+/// MVP v1.16 Â§10 rule P19 â€” cigarettes a day ("10 or more" is `ten_or_more`: enum values may not start with a digit).
 enum SmokingStatus {
   none
   under_10
@@ -2902,7 +2927,7 @@ enum DiabetesStatus {
   hba1c_7_or_more
 }
 
-/// Spec §10 (v1.12) Periodontal Charting — one exam of one patient on one date.
+/// Spec Â§10 (v1.12) Periodontal Charting â€” one exam of one patient on one date.
 model PerioExam {
   id                 String          @id @default(uuid()) @db.Uuid
   organization_id    String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2912,10 +2937,10 @@ model PerioExam {
   examiner_id        String          @db.Uuid
   exam_date          DateTime        @db.Date
   status             PerioExamStatus @default(draft)
-  /// MVP v1.16 rule P14 — hand-written CHECK: a custom exam has a label, no other type has one.
+  /// MVP v1.16 rule P14 â€” hand-written CHECK: a custom exam has a label, no other type has one.
   exam_type          PerioExamType   @default(initial)
   exam_type_label    String?         @db.VarChar(60)
-  /// MVP v1.16 rule P10 — the index sets holding at least one value (plaque, pi_gi, implant_indices, recession);
+  /// MVP v1.16 rule P10 â€” the index sets holding at least one value (plaque, pi_gi, implant_indices, recession);
   /// maintained by the server after every tooth save.
   indices            String[]        @default([])
   notes              String?         @db.Text
@@ -2948,7 +2973,7 @@ model PerioExam {
   @@map("perio_exams")
 }
 
-/// Spec §10 (v1.12) - one of the 32 permanent teeth of an exam.
+/// Spec Â§10 (v1.12) - one of the 32 permanent teeth of an exam.
 model PerioToothReading {
   id              String              @id @default(uuid()) @db.Uuid
   organization_id String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -2961,9 +2986,9 @@ model PerioToothReading {
   furcation_l     Int?                @db.SmallInt
   furcation_m     Int?                @db.SmallInt
   furcation_d     Int?                @db.SmallInt
-  /// MVP v1.16 rule P13 — implant readings only (checked by the service).
+  /// MVP v1.16 rule P13 â€” implant readings only (checked by the service).
   implant_status  ImplantPerioStatus?
-  /// MVP v1.16 rule P12 — the recession set: phenotype per tooth; keratinised tissue width (0-15 mm), Miller class (1-4),
+  /// MVP v1.16 rule P12 â€” the recession set: phenotype per tooth; keratinised tissue width (0-15 mm), Miller class (1-4),
   /// CEJ visible and cervical step per side (hand-written range CHECKs).
   phenotype       GingivalPhenotype?
   ktw_b           Int?                @db.SmallInt
@@ -2974,7 +2999,7 @@ model PerioToothReading {
   cej_visible_l   Boolean?
   step_b          Boolean?
   step_l          Boolean?
-  /// MVP v1.16 rule P18 — layers copied from an earlier exam and not changed since.
+  /// MVP v1.16 rule P18 â€” layers copied from an earlier exam and not changed since.
   copied_layers   String[]            @default([])
   notes           String?             @db.Text
   updated_at      DateTime            @updatedAt
@@ -2989,7 +3014,7 @@ model PerioToothReading {
   @@map("perio_tooth_readings")
 }
 
-/// Spec §10 (v1.12) - one probing site of a tooth reading (created on the tooth's first save).
+/// Spec Â§10 (v1.12) - one probing site of a tooth reading (created on the tooth's first save).
 model PerioSite {
   id               String        @id @default(uuid()) @db.Uuid
   organization_id  String        @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -3000,7 +3025,7 @@ model PerioSite {
   /// Audit CLN-05 (D12, MVP v1.61.4): null = bleeding not recorded yet; false = recorded, none. The assessment suggests health / gingivitis only when every probed site has one.
   bleeding         Boolean?
   suppuration      Boolean       @default(false)
-  /// MVP v1.16 rule P10 — O'Leary plaque (null = not assessed); Silness–Löe plaque index and Löe–Silness gingival
+  /// MVP v1.16 rule P10 â€” O'Leary plaque (null = not assessed); Silnessâ€“LÃ¶e plaque index and LÃ¶eâ€“Silness gingival
   /// index 0-3; Mombelli modified plaque / bleeding index 0-3 on implant readings only (hand-written range CHECKs).
   plaque           Boolean?
   plaque_index     Int?          @db.SmallInt
@@ -3017,8 +3042,8 @@ model PerioSite {
   @@map("perio_sites")
 }
 
-/// MVP v1.16 §10 rule P19 — the 2018-classification assessment of a completed exam (one per exam), suggested at
-/// completion and confirmed by the clinician; §18 suggested -> confirmed -> suggested (reopen).
+/// MVP v1.16 Â§10 rule P19 â€” the 2018-classification assessment of a completed exam (one per exam), suggested at
+/// completion and confirmed by the clinician; Â§18 suggested -> confirmed -> suggested (reopen).
 model PerioAssessment {
   id                     String                @id @default(uuid()) @db.Uuid
   organization_id        String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -3060,7 +3085,7 @@ model PerioAssessment {
   @@map("perio_assessments")
 }
 
-/// MVP v1.16 §10 rule P23 — a periodontal microbiology sample: semi-quantitative counts per panel organism
+/// MVP v1.16 Â§10 rule P23 â€” a periodontal microbiology sample: semi-quantitative counts per panel organism
 /// (0 = not detected, n = 10^n). Soft-deleted.
 model MicrobiologySample {
   id              String    @id @default(uuid()) @db.Uuid
@@ -3070,7 +3095,7 @@ model MicrobiologySample {
   sample_date     DateTime  @db.Date
   sites           String?   @db.VarChar(200)
   laboratory      String?   @db.VarChar(120)
-  /// Keys ⊆ aa, pg, tf, td, pi, pm, fn, cr, en, ec, cs, total; integer values 0-9 (checked by the service).
+  /// Keys âŠ† aa, pg, tf, td, pi, pm, fn, cr, en, ec, cs, total; integer values 0-9 (checked by the service).
   counts          Json
   notes           String?   @db.Text
   recorded_by     String    @db.Uuid
@@ -3089,13 +3114,13 @@ model MicrobiologySample {
   @@map("microbiology_samples")
 }
 
-/// Spec §9 (v1.15) - when the blood-sugar reading was taken.
+/// Spec Â§9 (v1.15) - when the blood-sugar reading was taken.
 enum GlucoseTiming {
   fasting
   random
 }
 
-/// Spec §9 (v1.15) VisitIntake - vital signs and body measures recorded on the appointment or in the visit.
+/// Spec Â§9 (v1.15) VisitIntake - vital signs and body measures recorded on the appointment or in the visit.
 /// One row per appointment and one per encounter; replaced in place, never deleted (no soft delete).
 /// Hand-written CHECKs in the migration: a parent is set, diastolic < systolic, timing only with a glucose value.
 model VisitIntake {
@@ -3135,7 +3160,7 @@ model VisitIntake {
   @@map("visit_intakes")
 }
 
-/// Spec §9 rule 22 (v1.16): a chart-derived finding suggestion dismissed for one encounter. Rows are never deleted.
+/// Spec Â§9 rule 22 (v1.16): a chart-derived finding suggestion dismissed for one encounter. Rows are never deleted.
 model FindingSuggestionDismissal {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -3156,14 +3181,14 @@ model FindingSuggestionDismissal {
   @@map("finding_suggestion_dismissals")
 }
 
-/// Spec §7 (v1.16) PatientCoverage.file_type — how the patient's file is paid.
+/// Spec Â§7 (v1.16) PatientCoverage.file_type â€” how the patient's file is paid.
 enum FileType {
   cash
   discount
   insurance
 }
 
-/// Spec §7 (v1.16): the organisation's insurance companies — deactivated, never deleted.
+/// Spec Â§7 (v1.16): the organisation's insurance companies â€” deactivated, never deleted.
 model InsuranceCompany {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @db.Uuid
@@ -3182,9 +3207,9 @@ model InsuranceCompany {
   @@map("insurance_companies")
 }
 
-/// Spec §7 rule 13 (v1.16): a patient's coverage. At most one current row per patient (hand-written partial unique
+/// Spec Â§7 rule 13 (v1.16): a patient's coverage. At most one current row per patient (hand-written partial unique
 /// index `patient_coverages_patient_current_key`); replaced rows keep `valid_to` and are never deleted. Hand-written
-/// CHECKs: discount needs `discount_pct`, insurance needs a company and `card_expiry`, percentages 0–100.
+/// CHECKs: discount needs `discount_pct`, insurance needs a company and `card_expiry`, percentages 0â€“100.
 model PatientCoverage {
   id                   String    @id @default(uuid()) @db.Uuid
   organization_id      String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -3218,19 +3243,19 @@ model PatientCoverage {
   @@map("patient_coverages")
 }
 
-/// MVP v1.16 §13 Module 14 (US14 clinical exchange): a FHIR R4 Bundle preview before it is applied.
+/// MVP v1.16 Â§13 Module 14 (US14 clinical exchange): a FHIR R4 Bundle preview before it is applied.
 enum ClinicalImportStatus {
   previewed
   applied
   discarded
 }
 
-/// MVP v1.16 §13 Module 14 (US14 clinical exchange): the import's source file format.
+/// MVP v1.16 Â§13 Module 14 (US14 clinical exchange): the import's source file format.
 enum ClinicalImportFormat {
   fhir_r4
 }
 
-/// Spec §13 Module 14 (v1.16, US14): a clinical import preview — `items` holds one entry per resource found in the
+/// Spec Â§13 Module 14 (v1.16, US14): a clinical import preview â€” `items` holds one entry per resource found in the
 /// uploaded file ({ id, kind: condition|procedure|status|perio_exam, summary, mappable, reason?, accepted?,
 /// result_id? }). State machine: previewed -> applied (once) or previewed -> discarded (021 research; service-level,
 /// not a hand-written CHECK).
@@ -3278,11 +3303,11 @@ enum LineKind {
   procedure
   medication
   other
-  /// 057 (MVP v1.57 §12): a line of a fixed-price treatment plan's agreement (the whole plan, or one phase of it) - cash only.
+  /// 057 (MVP v1.57 Â§12): a line of a fixed-price treatment plan's agreement (the whole plan, or one phase of it) - cash only.
   plan_agreement
 }
 
-/// 057 (MVP v1.57 §11): how a treatment plan is priced - per planned item as before, or one agreed price.
+/// 057 (MVP v1.57 Â§11): how a treatment plan is priced - per planned item as before, or one agreed price.
 enum PlanPricingMode {
   per_session
   fixed_plan
@@ -3309,7 +3334,7 @@ enum DiscountType {
   percentage
 }
 
-/// 052 (MVP v1.50 §12 rule 16): `coverage` = the patient's coverage on the invoice day (rule 16); `cash` = billed as cash.
+/// 052 (MVP v1.50 Â§12 rule 16): `coverage` = the patient's coverage on the invoice day (rule 16); `cash` = billed as cash.
 enum InvoiceBillAs {
   coverage
   cash
@@ -3349,6 +3374,8 @@ enum InvoiceDiscountRequestStatus {
   approved
   declined
   withdrawn
+  expired
+  invalidated
 }
 
 /// v1.63.13 (MVP s12 rule 47): what a reviewer decided about a cash count's shortage or surplus - the decision, never money.
@@ -3379,13 +3406,13 @@ enum InsurerPaymentMethod {
   other
 }
 
-/// 039 (MVP v1.35 §12 rule 33): how much of the check-in invoice admits the patient to the waiting room.
+/// 039 (MVP v1.35 Â§12 rule 33): how much of the check-in invoice admits the patient to the waiting room.
 enum CheckinPaymentRule {
   full_share
   any_amount
 }
 
-/// 037 (MVP v1.33 §7 rule 13): the identity document a patient's `national_id` comes from.
+/// 037 (MVP v1.33 Â§7 rule 13): the identity document a patient's `national_id` comes from.
 enum NationalIdType {
   national_id
   iqama
@@ -3393,13 +3420,13 @@ enum NationalIdType {
   border_number
 }
 
-/// Spec §12 rule 27 (v1.17, revised 2026-10-08): why a completed visit has no invoice. `free_follow_up` and
+/// Spec Â§12 rule 27 (v1.17, revised 2026-10-08): why a completed visit has no invoice. `free_follow_up` and
 /// `covered_by_plan` are set by billing when the visit is completed with nothing billable; `waived` by a person, with a note.
 enum NoChargeReason {
   free_follow_up
   covered_by_plan
   waived
-  /// 056 (MVP v1.56 §12 rule 27): a session visit of an open plan with nothing billable.
+  /// 056 (MVP v1.56 Â§12 rule 27): a session visit of an open plan with nothing billable.
   treatment_session
 }
 
@@ -3420,7 +3447,7 @@ model ServiceCategory {
 }
 
 /// `invoice_number` is NULL until issued; unique per organisation. Hand-written: partial UNIQUE
-/// `invoices_encounter_draft_key (encounter_id) WHERE status = 'draft'` — 052 (MVP v1.50 §12 rule 39): at most one draft per
+/// `invoices_encounter_draft_key (encounter_id) WHERE status = 'draft'` â€” 052 (MVP v1.50 Â§12 rule 39): at most one draft per
 /// visit; a visit may hold several live invoices (the supplementary invoice). It replaced `invoices_encounter_live_key`.
 model Invoice {
   einvoice_documents   EInvoiceDocument[]
@@ -3430,20 +3457,20 @@ model Invoice {
   patient_id           String              @db.Uuid
   encounter_id         String?             @db.Uuid
   treatment_plan_id    String?             @db.Uuid
-  /// 037 (MVP v1.33 §12 rule 28): set only on a check-in invoice — the consultation paid at reception before the visit.
+  /// 037 (MVP v1.33 Â§12 rule 28): set only on a check-in invoice â€” the consultation paid at reception before the visit.
   /// One live (non-cancelled) invoice per appointment is a hand-written partial unique index (`invoices_appointment_live_key`).
   appointment_id       String?             @db.Uuid
   invoice_number       String?             @db.VarChar(20)
   invoice_date         DateTime            @db.Date
   due_date             DateTime?           @db.Date
-  /// 063 (MVP v1.63 §12 rule 43): none = no e-invoicing settings, phase1 = no signed document but a VAT number is entered, phase2 = has a document.
+  /// 063 (MVP v1.63 Â§12 rule 43): none = no e-invoicing settings, phase1 = no signed document but a VAT number is entered, phase2 = has a document.
   einvoice_mode        InvoiceEInvoiceMode @default(none)
   /// 063 hardening: for a Phase 1 invoice (no signed XML) the seller as named at issue and the basic QR (TLV tags 1-5) - a reprint matches the first print.
   einvoice_seller      Json?
   einvoice_qr          String?             @db.Text
   status               InvoiceStatus       @default(draft)
   file_type            FileType            @default(cash)
-  /// 052 (MVP v1.50 §12 rule 16): the route the invoice is billed by — the patient's coverage (rule 16) or cash (no insurer,
+  /// 052 (MVP v1.50 Â§12 rule 16): the route the invoice is billed by â€” the patient's coverage (rule 16) or cash (no insurer,
   /// copay or file discount, whatever coverage is on file). Kept by refresh and completion; the desk switches it on a draft.
   bill_as              InvoiceBillAs       @default(coverage)
   insurance_company_id String?             @db.Uuid
@@ -3479,27 +3506,32 @@ model Invoice {
   created_at           DateTime            @default(now())
   updated_at           DateTime            @default(now()) @updatedAt
 
-  organization          Organization                @relation(fields: [organization_id], references: [id])
-  branch                Branch                      @relation(fields: [branch_id], references: [id])
-  patient               Patient                     @relation(fields: [patient_id], references: [id])
-  encounter             Encounter?                  @relation(fields: [encounter_id], references: [id])
-  treatment_plan        TreatmentPlan?              @relation(fields: [treatment_plan_id], references: [id])
-  appointment           Appointment?                @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
-  insurance_company     InsuranceCompany?           @relation(fields: [insurance_company_id], references: [id])
-  issuer                User?                       @relation("InvoiceIssuedBy", fields: [issued_by], references: [id])
-  canceller             User?                       @relation("InvoiceCancelledBy", fields: [cancelled_by], references: [id])
-  creator               User                        @relation("InvoiceCreatedBy", fields: [created_by], references: [id])
-  items                 InvoiceItem[]
-  payments              Payment[]
-  credit_notes          CreditNote[]
-  return_requests       ProcedureReturnRequest[]
-  settlements           InvoiceSettlement[]
-  discount_requests     InvoiceDiscountRequest[]
-  credit_sent           PatientCreditApplication[]  @relation("CreditApplicationSource")
-  credit_received       PatientCreditApplication[]  @relation("CreditApplicationTarget")
-  allocations           InsurerPaymentAllocation[]
-  advance_applications  PatientAdvanceApplication[]
-  insurer_adjudications InsurerAdjudication[]
+  organization                   Organization                @relation(fields: [organization_id], references: [id])
+  branch                         Branch                      @relation(fields: [branch_id], references: [id])
+  patient                        Patient                     @relation(fields: [patient_id], references: [id])
+  encounter                      Encounter?                  @relation(fields: [encounter_id], references: [id])
+  treatment_plan                 TreatmentPlan?              @relation(fields: [treatment_plan_id], references: [id])
+  appointment                    Appointment?                @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
+  insurance_company              InsuranceCompany?           @relation(fields: [insurance_company_id], references: [id])
+  issuer                         User?                       @relation("InvoiceIssuedBy", fields: [issued_by], references: [id])
+  canceller                      User?                       @relation("InvoiceCancelledBy", fields: [cancelled_by], references: [id])
+  creator                        User                        @relation("InvoiceCreatedBy", fields: [created_by], references: [id])
+  items                          InvoiceItem[]
+  payments                       Payment[]
+  credit_notes                   CreditNote[]
+  return_requests                ProcedureReturnRequest[]
+  settlements                    InvoiceSettlement[]
+  discount_requests              InvoiceDiscountRequest[]
+  credit_sent                    PatientCreditApplication[]  @relation("CreditApplicationSource")
+  credit_received                PatientCreditApplication[]  @relation("CreditApplicationTarget")
+  allocations                    InsurerPaymentAllocation[]
+  advance_applications           PatientAdvanceApplication[]
+  insurer_adjudications          InsurerAdjudication[]
+  financial_provider_id          String?                     @db.Uuid
+  financial_provider_source      InvoiceAttributionSource?
+  financial_provider_recorded_at DateTime?
+  financial_provider             User?                       @relation("InvoiceFinancialProvider", fields: [financial_provider_id], references: [id], onDelete: Restrict)
+  care_financial_requests        CareFinancialRequest[]
 
   @@unique([organization_id, invoice_number])
   @@index([patient_id, status])
@@ -3507,10 +3539,11 @@ model Invoice {
   @@index([insurance_company_id, status])
   @@index([treatment_plan_id])
   @@index([appointment_id])
-  /// 052 (MVP v1.50 §19): a visit's invoices (the draft index is partial and hand-written).
+  /// 052 (MVP v1.50 Â§19): a visit's invoices (the draft index is partial and hand-written).
   @@index([encounter_id])
-  /// Spec §19 (v1.20): billed by issue day (reports)
+  /// Spec Â§19 (v1.20): billed by issue day (reports)
   @@index([organization_id, issued_at])
+  @@index([organization_id, financial_provider_id, status])
   @@map("invoices")
 }
 
@@ -3521,7 +3554,7 @@ model InvoiceItem {
   service_id           String?  @db.Uuid
   procedure_id         String?  @db.Uuid
   planned_procedure_id String?  @db.Uuid
-  /// 057 (MVP v1.57 §12): the agreement version and phase a `plan_agreement` line bills.
+  /// 057 (MVP v1.57 Â§12): the agreement version and phase a `plan_agreement` line bills.
   plan_agreement_id    String?  @db.Uuid
   treatment_phase_id   String?  @db.Uuid
   line_kind            LineKind @default(procedure)
@@ -3598,9 +3631,9 @@ model Payment {
   @@index([patient_id, payment_date])
   @@index([invoice_id])
   @@index([settlement_id])
-  /// Spec §19 (v1.20): collected by payment day (reports)
+  /// Spec Â§19 (v1.20): collected by payment day (reports)
   @@index([organization_id, payment_date])
-  /// Spec §19 (v1.48): one person's collections by the recorded instant (§12 rule 37)
+  /// Spec Â§19 (v1.48): one person's collections by the recorded instant (Â§12 rule 37)
   @@index([organization_id, received_by, created_at])
   @@map("payments")
 }
@@ -3772,12 +3805,12 @@ model CreditNote {
   @@unique([organization_id, credit_number])
   @@index([invoice_id])
   @@index([invoice_item_id])
-  /// Spec §19 (v1.20): credit notes by day (reports)
+  /// Spec Â§19 (v1.20): credit notes by day (reports)
   @@index([organization_id, created_at])
   @@map("credit_notes")
 }
 
-/// 066 (MVP v1.65 §12 rule 49): the confirmed, idempotent use of a patient's credit or a new credit note.
+/// 066 (MVP v1.65 Â§12 rule 49): the confirmed, idempotent use of a patient's credit or a new credit note.
 model InvoiceSettlement {
   id                String                  @id @default(uuid()) @db.Uuid
   organization_id   String                  @db.Uuid
@@ -3826,12 +3859,16 @@ model InvoiceDiscountRequest {
   decided_at      DateTime?
   created_at      DateTime                     @default(now())
 
-  organization Organization      @relation(fields: [organization_id], references: [id])
-  branch       Branch            @relation(fields: [branch_id], references: [id])
-  invoice      Invoice           @relation(fields: [invoice_id], references: [id])
-  settlement   InvoiceSettlement @relation(fields: [settlement_id], references: [id])
-  requester    User              @relation("InvoiceDiscountRequestedBy", fields: [requested_by], references: [id])
-  decider      User?             @relation("InvoiceDiscountDecidedBy", fields: [decided_by], references: [id])
+  organization              Organization          @relation(fields: [organization_id], references: [id])
+  branch                    Branch                @relation(fields: [branch_id], references: [id])
+  invoice                   Invoice               @relation(fields: [invoice_id], references: [id])
+  settlement                InvoiceSettlement     @relation(fields: [settlement_id], references: [id])
+  requester                 User                  @relation("InvoiceDiscountRequestedBy", fields: [requested_by], references: [id])
+  decider                   User?                 @relation("InvoiceDiscountDecidedBy", fields: [decided_by], references: [id])
+  expected_episode_revision Int?
+  care_financial_request_id String?               @unique @db.Uuid
+  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + interval '24 hours')"))
+  care_financial_request    CareFinancialRequest? @relation(fields: [care_financial_request_id], references: [id], onDelete: Restrict)
 
   @@index([organization_id, branch_id, status, created_at], map: "invoice_discount_requests_org_branch_status_idx")
   @@index([organization_id, requested_by, created_at], map: "invoice_discount_requests_org_requester_idx")
@@ -3916,7 +3953,7 @@ model InsurerPaymentAllocation {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 023 communication center (MVP v1.18 §13 *Communication Amendment*, §14 MarketingConsent). Hand-written in the
+// 023 communication center (MVP v1.18 Â§13 *Communication Amendment*, Â§14 MarketingConsent). Hand-written in the
 // migration: partial UNIQUEs (one default template per type, channel and language; seed keys; message dedup keys;
 // notification event keys) and CHECKs (send window, template language, attempts, automation offset and channels).
 // ---------------------------------------------------------------------------------------------------------------
@@ -3928,9 +3965,9 @@ enum MessageTemplateType {
   payment_reminder
   general
   report
-  /// 024 (MVP v1.19 §14 rule 13): used only by campaigns — common placeholders only.
+  /// 024 (MVP v1.19 Â§14 rule 13): used only by campaigns â€” common placeholders only.
   marketing
-  /// 053 phase 1b (MVP v1.51 §13, §28 RX17): an issued prescription sent to the patient as text (own migration —
+  /// 053 phase 1b (MVP v1.51 Â§13, Â§28 RX17): an issued prescription sent to the patient as text (own migration â€”
   /// `20261029160000_prescriptions_speed_enum`).
   prescription
 }
@@ -3941,7 +3978,7 @@ enum MessageChannel {
   email
 }
 
-/// §18 (v1.18) Message transitions: shared/message-status.ts `canMove`.
+/// Â§18 (v1.18) Message transitions: shared/message-status.ts `canMove`.
 enum MessageStatus {
   queued
   sent
@@ -3951,7 +3988,7 @@ enum MessageStatus {
   skipped
 }
 
-/// §13 rule 15: what created an automatic message (empty = manual).
+/// Â§13 rule 15: what created an automatic message (empty = manual).
 enum MessageTrigger {
   appointment_confirmation
   appointment_reminder_24h
@@ -3965,7 +4002,7 @@ enum MessageRelatedType {
   appointment
   invoice
   encounter
-  /// 053 phase 1b (MVP v1.51 §13, §28 RX17): the prescription a message carries (sent from the prescription only).
+  /// 053 phase 1b (MVP v1.51 Â§13, Â§28 RX17): the prescription a message carries (sent from the prescription only).
   prescription
 }
 
@@ -3976,8 +4013,8 @@ enum NotificationType {
   alert
 }
 
-/// §13 rule 10: never deleted (`is_active = false`); `variables` is derived from the body on save; at most one
-/// default per (organisation, type, channel, language) — hand-written partial UNIQUE `message_templates_default_key`.
+/// Â§13 rule 10: never deleted (`is_active = false`); `variables` is derived from the body on save; at most one
+/// default per (organisation, type, channel, language) â€” hand-written partial UNIQUE `message_templates_default_key`.
 /// `seed_key` (`<type>.<channel>.<language>`) marks a seeded template; unique per organisation when set.
 model MessageTemplate {
   id                     String              @id @default(uuid()) @db.Uuid
@@ -4007,8 +4044,8 @@ model MessageTemplate {
   @@map("message_templates")
 }
 
-/// §13 Message (v1.18): the rendered subject and body are a snapshot; never deleted (the patient's communication
-/// record). `sent_by` empty = automatic, `trigger` empty = manual. `dedup_key` is unique when set (rule 16) — hand-written
+/// Â§13 Message (v1.18): the rendered subject and body are a snapshot; never deleted (the patient's communication
+/// record). `sent_by` empty = automatic, `trigger` empty = manual. `dedup_key` is unique when set (rule 16) â€” hand-written
 /// partial UNIQUE `messages_dedup_key_key`. `error_message` holds the last error or the skip reason key.
 model Message {
   id                  String              @id @default(uuid()) @db.Uuid
@@ -4035,13 +4072,13 @@ model Message {
   related_entity_id   String?             @db.Uuid
   dedup_key           String?             @db.VarChar(160)
   resend_of_id        String?             @db.Uuid
-  /// 023 (migration message_send_params): the language the message was rendered in — the template's (`ar` / `en`,
+  /// 023 (migration message_send_params): the language the message was rendered in â€” the template's (`ar` / `en`,
   /// hand-written CHECK); the language code of an approved WhatsApp template.
   language            String              @default("ar") @db.VarChar(2)
-  /// 023 (rule 21): the rendered placeholder values in the template's `variables` order — the body parameters of an
+  /// 023 (rule 21): the rendered placeholder values in the template's `variables` order â€” the body parameters of an
   /// approved WhatsApp template. Empty for free text.
   template_params     String[]            @default([])
-  /// 024 (MVP v1.19 §13, §14 rule 16): the campaign a marketing message belongs to (empty for every other message).
+  /// 024 (MVP v1.19 Â§13, Â§14 rule 16): the campaign a marketing message belongs to (empty for every other message).
   campaign_id         String?             @db.Uuid
   /// E1 (audit MSG-03): when the send worker last put the message off to the next opening of its send window - a message's age (for its expiry)
   /// counts from the later of this and `created_at`, so the night between two windows does not use up its time.
@@ -4070,7 +4107,7 @@ model Message {
   @@map("messages")
 }
 
-/// §13 Notification (v1.18 rule 23): stored as translation keys + params, rendered in the reader's language.
+/// Â§13 Notification (v1.18 rule 23): stored as translation keys + params, rendered in the reader's language.
 /// `event_key` is unique per user when set (hand-written partial UNIQUE `notifications_user_event_key`). Read
 /// notifications older than 90 days are deleted by the daily job (UI state, not a medical record).
 model Notification {
@@ -4095,8 +4132,8 @@ model Notification {
   @@map("notifications")
 }
 
-/// §13 rule 14: one row per trigger and organisation (a missing row = off). `channels` is the ordered fallback list
-/// (1–3 distinct values, hand-written CHECK on the count); `offset_minutes` ≥ 0 (CHECK) — the invoice-issued delay or the
+/// Â§13 rule 14: one row per trigger and organisation (a missing row = off). `channels` is the ordered fallback list
+/// (1â€“3 distinct values, hand-written CHECK on the count); `offset_minutes` â‰¥ 0 (CHECK) â€” the invoice-issued delay or the
 /// overdue delay, fixed for the reminders; `enabled_at` is set when the trigger is switched on.
 model MessageAutomation {
   id              String           @id @default(uuid()) @db.Uuid
@@ -4115,7 +4152,7 @@ model MessageAutomation {
   @@map("message_automations")
 }
 
-/// §14 MarketingConsent (brought forward by v1.18 rule 13): one per patient; no row = the defaults (WhatsApp, SMS,
+/// Â§14 MarketingConsent (brought forward by v1.18 rule 13): one per patient; no row = the defaults (WhatsApp, SMS,
 /// e-mail on; marketing off). `consent_date` and `updated_by` are set on every change.
 model MarketingConsent {
   id                   String                  @id @default(uuid()) @db.Uuid
@@ -4127,7 +4164,7 @@ model MarketingConsent {
   marketing_opt_in     Boolean                 @default(false)
   consent_date         DateTime                @default(now())
   updated_by           String?                 @db.Uuid
-  /// 024 (MVP v1.19 §14 rules 19–20): how, when and by whom marketing consent was last given or withdrawn
+  /// 024 (MVP v1.19 Â§14 rules 19â€“20): how, when and by whom marketing consent was last given or withdrawn
   /// (`marketing_changed_by` empty for `patient_reply`). Rows from before 024 keep NULL (the audit log has that history).
   marketing_method     MarketingConsentMethod?
   marketing_changed_at DateTime?
@@ -4146,12 +4183,12 @@ model MarketingConsent {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 024 segmentation and marketing consent (MVP v1.19 §14 *Segmentation Amendment*). Hand-written in the migration:
+// 024 segmentation and marketing consent (MVP v1.19 Â§14 *Segmentation Amendment*). Hand-written in the migration:
 // partial UNIQUEs (segment name per organisation ignoring case among segments not deleted; one recipient per message)
-// and CHECKs (marketing window, counts ≥ 0, recipient status ↔ exclusion).
+// and CHECKs (marketing window, counts â‰¥ 0, recipient status â†” exclusion).
 // ---------------------------------------------------------------------------------------------------------------
 
-/// §18 (v1.19) Campaign transitions: shared/campaign-status.ts `canMoveCampaign`.
+/// Â§18 (v1.19) Campaign transitions: shared/campaign-status.ts `canMoveCampaign`.
 enum CampaignStatus {
   scheduled
   sending
@@ -4159,14 +4196,14 @@ enum CampaignStatus {
   cancelled
 }
 
-/// §14 rules 15–16: pending → released / pending → excluded.
+/// Â§14 rules 15â€“16: pending â†’ released / pending â†’ excluded.
 enum CampaignRecipientStatus {
   pending
   released
   excluded
 }
 
-/// §14 rules 14–16: why a matched patient gets no campaign message.
+/// Â§14 rules 14â€“16: why a matched patient gets no campaign message.
 enum CampaignExclusion {
   no_marketing_consent
   channel_opted_out
@@ -4175,17 +4212,17 @@ enum CampaignExclusion {
   patient_inactive
 }
 
-/// §14 rules 15, 18: `user` = cancelled by a person; the others by the runner at the start.
+/// Â§14 rules 15, 18: `user` = cancelled by a person; the others by the runner at the start.
 enum CampaignCancelReason {
   user
   audience_too_large
   no_eligible_recipients
   channel_unavailable
-  /// 027 (MVP v1.22 §25 P11): the platform cancelled the clinic.
+  /// 027 (MVP v1.22 Â§25 P11): the platform cancelled the clinic.
   organization_cancelled
 }
 
-/// §14 rules 19–20: `patient_reply` only from the WhatsApp webhook.
+/// Â§14 rules 19â€“20: `patient_reply` only from the WhatsApp webhook.
 enum MarketingConsentMethod {
   in_person
   phone
@@ -4193,8 +4230,8 @@ enum MarketingConsentMethod {
   patient_reply
 }
 
-/// §14 SavedSegment (v1.19 rule 9): organisation-wide, re-evaluated on demand; soft-deleted (kept for its campaigns).
-/// Name unique per organisation ignoring case among segments not deleted — hand-written partial UNIQUE
+/// Â§14 SavedSegment (v1.19 rule 9): organisation-wide, re-evaluated on demand; soft-deleted (kept for its campaigns).
+/// Name unique per organisation ignoring case among segments not deleted â€” hand-written partial UNIQUE
 /// `saved_segments_organization_id_lower_name_key`. `patient_count` / `counted_at` = the last count (computed cache).
 model SavedSegment {
   id              String    @id @default(uuid()) @db.Uuid
@@ -4219,7 +4256,7 @@ model SavedSegment {
   @@map("saved_segments")
 }
 
-/// §14 Campaign (v1.19 rules 12–18): one send of one saved segment on one channel. `filters` and `content` are copies
+/// Â§14 Campaign (v1.19 rules 12â€“18): one send of one saved segment on one channel. `filters` and `content` are copies
 /// taken at creation (later edits to the segment or the templates change neither). Never deleted.
 model Campaign {
   id              String                @id @default(uuid()) @db.Uuid
@@ -4236,7 +4273,7 @@ model Campaign {
   cancelled_at    DateTime?
   cancelled_by    String?               @db.Uuid
   cancel_reason   CampaignCancelReason?
-  /// 028 (§25 P37): a campaign at the monthly message limit is held, not cancelled.
+  /// 028 (Â§25 P37): a campaign at the monthly message limit is held, not cancelled.
   hold_reason     CampaignHoldReason?
   held_at         DateTime?
   matched_count   Int                   @default(0)
@@ -4259,7 +4296,7 @@ model Campaign {
   @@map("campaigns")
 }
 
-/// §14 CampaignRecipient (v1.19 rules 15–16): one per matched patient (unique per campaign — FR-017). `exclusion` is
+/// Â§14 CampaignRecipient (v1.19 rules 15â€“16): one per matched patient (unique per campaign â€” FR-017). `exclusion` is
 /// set exactly when `excluded` (hand-written CHECK); `message_id` unique when set (hand-written partial UNIQUE).
 model CampaignRecipient {
   id              String                  @id @default(uuid()) @db.Uuid
@@ -4286,7 +4323,7 @@ model CampaignRecipient {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// 026 pilot readiness (MVP v1.21 §7 rules 15-18, §18, §19, §20 *Patients Import*, D21/D22). The checked rows are
+// 026 pilot readiness (MVP v1.21 Â§7 rules 15-18, Â§18, Â§19, Â§20 *Patients Import*, D21/D22). The checked rows are
 // kept only while `previewed` (cleared on apply/discard/expiry); `rows = NULL` once applied, discarded or failed.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -4315,8 +4352,8 @@ model PatientImport {
   removed_count    Int                 @default(0)
   kept_count       Int                 @default(0)
   ignored_columns  String[]            @default([])
-  /// The checked rows (one element per data row, in file order) — see data-model.md for the shape. Cleared to NULL
-  /// once the import leaves `previewed` (applied, failed or discarded) — FR-050.
+  /// The checked rows (one element per data row, in file order) â€” see data-model.md for the shape. Cleared to NULL
+  /// once the import leaves `previewed` (applied, failed or discarded) â€” FR-050.
   rows             Json?
   created_by       String              @db.Uuid
   applied_by       String?             @db.Uuid
@@ -4340,7 +4377,7 @@ model PatientImport {
   @@map("patient_imports")
 }
 
-// ---- 027 platform core (MVP v1.22 §25) -----------------------------------------------------------------------
+// ---- 027 platform core (MVP v1.22 Â§25) -----------------------------------------------------------------------
 
 /// Append-only history of an organisation's lifecycle status (platform actions).
 model OrganizationStatusChange {
@@ -4349,7 +4386,7 @@ model OrganizationStatusChange {
   from_status       OrganizationStatus?
   to_status         OrganizationStatus
   reason            String              @db.VarChar(500)
-  /// 028: operator (a person) or trial_ended (the daily job — platform_admin_id is then null, actor *system*).
+  /// 028: operator (a person) or trial_ended (the daily job â€” platform_admin_id is then null, actor *system*).
   cause             StatusCause         @default(operator)
   platform_admin_id String?             @db.Uuid
   created_at        DateTime            @default(now())
@@ -4362,7 +4399,7 @@ model OrganizationStatusChange {
 }
 
 /// An operator of the SaaS platform (separate realm from clinic users). Unique on lower(email) in the migration.
-/// 030 (MVP v1.25 §3 T3): Light / Dark / System.
+/// 030 (MVP v1.25 Â§3 T3): Light / Dark / System.
 enum UiTheme {
   light
   dark
@@ -4382,7 +4419,7 @@ model PlatformAdmin {
   factor_enrolled_at DateTime?
   last_login_at      DateTime?
   created_by         String?             @db.Uuid
-  /// 030 (MVP v1.25 §3 T3): the console theme, changed only by the administrator.
+  /// 030 (MVP v1.25 Â§3 T3): the console theme, changed only by the administrator.
   theme              UiTheme             @default(system)
   created_at         DateTime            @default(now())
   updated_at         DateTime            @updatedAt
@@ -4476,7 +4513,7 @@ model TenantUsageDaily {
   @@map("tenant_usage_daily")
 }
 
-// ---- 028 (MVP v1.23 §25 part 2, §26 part 1): commerce and growth ---------------------------------------------------
+// ---- 028 (MVP v1.23 Â§25 part 2, Â§26 part 1): commerce and growth ---------------------------------------------------
 enum PlanStatus {
   active
   retired
@@ -4493,7 +4530,7 @@ enum LimitKey {
 enum StatusCause {
   operator
   trial_ended
-  /// 032 (MVP v1.27 §25 rules B2, B8–B9): past due or suspended because a subscription payment failed.
+  /// 032 (MVP v1.27 Â§25 rules B2, B8â€“B9): past due or suspended because a subscription payment failed.
   payment_failed
 }
 
@@ -4607,8 +4644,8 @@ enum CampaignHoldReason {
 
 // ---- 028 new models ----------------------------------------------------------------------------------------------
 
-/// Global. Limits JSON: { users, providers, branches, messages_per_month, storage_bytes } — integer >= 0 or null (unlimited).
-/// Unique on lower(code) — hand-written in the commerce_growth migration.
+/// Global. Limits JSON: { users, providers, branches, messages_per_month, storage_bytes } â€” integer >= 0 or null (unlimited).
+/// Unique on lower(code) â€” hand-written in the commerce_growth migration.
 model Plan {
   id            String     @id @default(uuid()) @db.Uuid
   code          String     @db.VarChar(40)
@@ -4876,7 +4913,7 @@ model SpecialtyStatusChange {
   @@map("specialty_status_changes")
 }
 
-/// Partial unique (organization_id) WHERE is_primary — hand-written in the commerce_growth migration.
+/// Partial unique (organization_id) WHERE is_primary â€” hand-written in the commerce_growth migration.
 model OrganizationSpecialty {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @db.Uuid
@@ -5000,10 +5037,10 @@ model DemoRequest {
   @@map("demo_requests")
 }
 
-// ---- 031 public site and self-service onboarding (MVP v1.26 §26 G20–G21) -------------------------------------------------
+// ---- 031 public site and self-service onboarding (MVP v1.26 Â§26 G20â€“G21) -------------------------------------------------
 
 /// Platform-level (no organisation): a sign-up waiting for its e-mail link. The password is a bcrypt hash; the token is
-/// stored as its SHA-256. One per e-mail — a new sign-up replaces it. Removed when verified or by the daily job once expired.
+/// stored as its SHA-256. One per e-mail â€” a new sign-up replaces it. Removed when verified or by the daily job once expired.
 model PendingSignup {
   id                String   @id @default(uuid()) @db.Uuid
   email_normalized  String   @unique @db.VarChar(255)
@@ -5022,7 +5059,7 @@ model PendingSignup {
   token_hash        String   @unique @db.VarChar(64)
   expires_at        DateTime
   created_at        DateTime @default(now())
-  /// 049 (MVP v1.47 §5 SR8, §26 G21): "Do you also treat patients?" — the Owner is created a provider when true.
+  /// 049 (MVP v1.47 Â§5 SR8, Â§26 G21): "Do you also treat patients?" â€” the Owner is created a provider when true.
   owner_is_provider Boolean  @default(false)
 
   specialty Specialty @relation(fields: [specialty_id], references: [id])
@@ -5032,7 +5069,7 @@ model PendingSignup {
 }
 
 /// Platform-level, anonymous first-party site analytics (G20): allow-listed names and property keys, a random per-tab
-/// session id — never personal data or an address. Rows older than 13 months are removed by the daily job.
+/// session id â€” never personal data or an address. Rows older than 13 months are removed by the daily job.
 model SiteEvent {
   id          String   @id @default(uuid()) @db.Uuid
   name        String   @db.VarChar(40)
@@ -5048,7 +5085,7 @@ model SiteEvent {
   @@map("site_events")
 }
 
-// ---- 032 (MVP v1.27 §25 part 3): subscription billing ------------------------------------------------------------------
+// ---- 032 (MVP v1.27 Â§25 part 3): subscription billing ------------------------------------------------------------------
 
 enum SubscriptionStatus {
   incomplete
@@ -5173,7 +5210,7 @@ model SubscriptionEvent {
   @@map("subscription_events")
 }
 
-/// The gateway's token (sealed — never returned) and what may be shown of the card. No card number, no security code.
+/// The gateway's token (sealed â€” never returned) and what may be shown of the card. No card number, no security code.
 model SavedPaymentMethod {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @db.Uuid
@@ -5215,7 +5252,7 @@ model PlatformInvoice {
   buyer                 Json                  @default("{}")
   einvoice_type         EInvoiceType?
   einvoice_status       EInvoiceStatus?
-  /// 044 (rule B18): the provider that issued it — `sandbox` prints as a test document.
+  /// 044 (rule B18): the provider that issued it â€” `sandbox` prints as a test document.
   einvoice_provider     String?               @db.VarChar(30)
   einvoice_uuid         String?               @db.Uuid
   einvoice_icv          BigInt?
@@ -5227,7 +5264,7 @@ model PlatformInvoice {
   einvoice_reported_at  DateTime?
   void_reason           String?               @db.VarChar(300)
   paid_at               DateTime?
-  /// 044 (rule B5, audit FIN-01): the payment that paid it — a confirmed payment that is not this one was never applied.
+  /// 044 (rule B5, audit FIN-01): the payment that paid it â€” a confirmed payment that is not this one was never applied.
   paid_by_payment_id    String?               @db.Uuid
   created_at            DateTime              @default(now())
   updated_at            DateTime              @default(now()) @updatedAt
@@ -5278,7 +5315,7 @@ model PlatformCreditNote {
   payment_id            String?         @db.Uuid
   einvoice_type         EInvoiceType?
   einvoice_status       EInvoiceStatus?
-  /// 044 (rule B18): the provider that issued it — `sandbox` prints as a test document.
+  /// 044 (rule B18): the provider that issued it â€” `sandbox` prints as a test document.
   einvoice_provider     String?         @db.VarChar(30)
   einvoice_uuid         String?         @db.Uuid
   einvoice_icv          BigInt?
@@ -5329,7 +5366,7 @@ model PlatformPayment {
   @@map("platform_payments")
 }
 
-/// Platform-level (no clinic): every gateway callback — the payload itself is never stored.
+/// Platform-level (no clinic): every gateway callback â€” the payload itself is never stored.
 model GatewayEvent {
   id              String    @id @default(uuid()) @db.Uuid
   provider        String    @db.VarChar(30)
@@ -5384,7 +5421,7 @@ model EInvoiceChain {
   @@map("einvoice_chains")
 }
 
-// ---- 034 (MVP v1.30 §25 part 4): tenant data lifecycle and domains ----------------------------------------------------
+// ---- 034 (MVP v1.30 Â§25 part 4): tenant data lifecycle and domains ----------------------------------------------------
 
 enum TenantExportStatus {
   queued
@@ -5454,7 +5491,7 @@ enum RestoreDrillResult {
   failed
 }
 
-/// 034 (§25 L12): former address names — unique, so a name is never given to another clinic; they redirect.
+/// 034 (Â§25 L12): former address names â€” unique, so a name is never given to another clinic; they redirect.
 model OrganizationSlugHistory {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @db.Uuid
@@ -5467,7 +5504,7 @@ model OrganizationSlugHistory {
   @@map("organization_slug_history")
 }
 
-/// 034 (§25 L1–L4): a whole-clinic export. User and operator ids are plain references (users are never removed).
+/// 034 (Â§25 L1â€“L4): a whole-clinic export. User and operator ids are plain references (users are never removed).
 model TenantExport {
   id                    String             @id @default(uuid()) @db.Uuid
   organization_id       String             @db.Uuid
@@ -5494,7 +5531,7 @@ model TenantExport {
   @@map("tenant_exports")
 }
 
-/// 034 (§25 L5–L10): a scheduled deletion; platform-owned, kept after it runs (the tombstone's history).
+/// 034 (Â§25 L5â€“L10): a scheduled deletion; platform-owned, kept after it runs (the tombstone's history).
 model TenantDeletion {
   id                         String               @id @default(uuid()) @db.Uuid
   organization_id            String               @db.Uuid
@@ -5523,7 +5560,7 @@ model TenantDeletion {
   @@map("tenant_deletions")
 }
 
-/// 034 (§25 L11): a patient's data-protection request recorded by the clinic (PDPL: 30 days, one extension).
+/// 034 (Â§25 L11): a patient's data-protection request recorded by the clinic (PDPL: 30 days, one extension).
 model DataSubjectRequest {
   id                  String             @id @default(uuid()) @db.Uuid
   organization_id     String             @db.Uuid
@@ -5572,7 +5609,7 @@ model DataSubjectRequestEvent {
   @@map("data_subject_request_events")
 }
 
-/// 034 (§25 L17–L18): a clinic's custom domain; host unique across clinics.
+/// 034 (Â§25 L17â€“L18): a clinic's custom domain; host unique across clinics.
 model TenantDomain {
   id                 String                      @id @default(uuid()) @db.Uuid
   organization_id    String                      @db.Uuid
@@ -5594,7 +5631,7 @@ model TenantDomain {
   @@map("tenant_domains")
 }
 
-/// 034 (§25 L19): a recorded restore drill — platform-level (no organisation, RLS-exempt).
+/// 034 (Â§25 L19): a recorded restore drill â€” platform-level (no organisation, RLS-exempt).
 model RestoreDrill {
   id                   String             @id @default(uuid()) @db.Uuid
   performed_on         DateTime           @db.Date
@@ -5608,9 +5645,9 @@ model RestoreDrill {
   @@map("restore_drills")
 }
 
-// ---- 038 (MVP v1.34 §27): dermatology module — the second specialty, in beta ----------------------------------------
+// ---- 038 (MVP v1.34 Â§27): dermatology module â€” the second specialty, in beta ----------------------------------------
 
-/// §27.2 — the British Association of Dermatologists' body-site classification (36 codes) as slugs.
+/// Â§27.2 â€” the British Association of Dermatologists' body-site classification (36 codes) as slugs.
 enum DermBodySite {
   scalp
   face
@@ -5755,7 +5792,7 @@ enum DermSettingsKind {
   injection
 }
 
-/// §27.2 DermLesion — one skin lesion of a patient; `number` is per patient and never reused (DM4).
+/// Â§27.2 DermLesion â€” one skin lesion of a patient; `number` is per patient and never reused (DM4).
 model DermLesion {
   id                 String            @id @default(uuid()) @db.Uuid
   organization_id    String            @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5796,7 +5833,7 @@ model DermLesion {
   @@map("derm_lesions")
 }
 
-/// §27.2 DermLesionObservation — a dated look at one lesion; its ABCDE answers drive `warning_abcde` (DM5).
+/// Â§27.2 DermLesionObservation â€” a dated look at one lesion; its ABCDE answers drive `warning_abcde` (DM5).
 model DermLesionObservation {
   id               String     @id @default(uuid()) @db.Uuid
   organization_id  String     @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5826,7 +5863,7 @@ model DermLesionObservation {
   @@map("derm_lesion_observations")
 }
 
-/// §27.2 DermLesionPhoto — links a patient document (category `photo`) to a lesion (DM6).
+/// Â§27.2 DermLesionPhoto â€” links a patient document (category `photo`) to a lesion (DM6).
 model DermLesionPhoto {
   id              String   @id @default(uuid()) @db.Uuid
   organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5845,7 +5882,7 @@ model DermLesionPhoto {
   @@map("derm_lesion_photos")
 }
 
-/// §27.2 DermBiopsy — a specimen from a lesion, tracked until its result is recorded and the patient told (DM7).
+/// Â§27.2 DermBiopsy â€” a specimen from a lesion, tracked until its result is recorded and the patient told (DM7).
 model DermBiopsy {
   id                   String           @id @default(uuid()) @db.Uuid
   organization_id      String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5884,7 +5921,7 @@ model DermBiopsy {
   @@map("derm_biopsies")
 }
 
-/// §27.2 DermProcedureSettings — optional settings of one visit procedure and the lesions it treated (DM8).
+/// Â§27.2 DermProcedureSettings â€” optional settings of one visit procedure and the lesions it treated (DM8).
 model DermProcedureSettings {
   id              String           @id @default(uuid()) @db.Uuid
   organization_id String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5903,7 +5940,7 @@ model DermProcedureSettings {
   @@map("derm_procedure_settings")
 }
 
-/// §27.2 DermPhotoConsent — a patient's consent to clinical photographs; the latest one applies (DM6).
+/// Â§27.2 DermPhotoConsent â€” a patient's consent to clinical photographs; the latest one applies (DM6).
 model DermPhotoConsent {
   id                 String    @id @default(uuid()) @db.Uuid
   organization_id    String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
@@ -5929,9 +5966,9 @@ model DermPhotoConsent {
   @@map("derm_photo_consents")
 }
 
-// ---- 040 (MVP v1.36 §3 Text Suggestions Amendment): ready sentences for the long free-text fields -------------------
+// ---- 040 (MVP v1.36 Â§3 Text Suggestions Amendment): ready sentences for the long free-text fields -------------------
 
-/// §3 S1: the kind of field a suggestion is for — a fixed list, mirrored in client/src/api/text-suggestions.ts.
+/// Â§3 S1: the kind of field a suggestion is for â€” a fixed list, mirrored in client/src/api/text-suggestions.ts.
 enum TextSuggestionContext {
   chief_complaint
   clinical_notes
@@ -5947,7 +5984,7 @@ enum TextSuggestionContext {
   document_notes
   message_text
   billing_notes
-  /// 053 (MVP v1.51 §28): a prescription line's directions and the prescription's notes (own migration — enum values).
+  /// 053 (MVP v1.51 Â§28): a prescription line's directions and the prescription's notes (own migration â€” enum values).
   prescription_instructions
   prescription_notes
 }
@@ -5957,7 +5994,7 @@ enum TextSuggestionLanguage {
   en
 }
 
-/// §3 TextSuggestion — `user_id` empty = clinic-wide (Text Suggestions Write), set = that user's own (S6, private).
+/// Â§3 TextSuggestion â€” `user_id` empty = clinic-wide (Text Suggestions Write), set = that user's own (S6, private).
 /// `seed_key` marks a starter row (insert-only, S8); `search_text` is title and body folded (S4), never returned.
 model TextSuggestion {
   id              String                 @id @default(uuid()) @db.Uuid
@@ -5976,7 +6013,7 @@ model TextSuggestion {
   deleted_at      DateTime?
 
   organization Organization @relation(fields: [organization_id], references: [id])
-  /// A personal suggestion goes with its person — it never turns clinic-wide (S6).
+  /// A personal suggestion goes with its person â€” it never turns clinic-wide (S6).
   user         User?        @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@unique([organization_id, seed_key])
@@ -5985,8 +6022,8 @@ model TextSuggestion {
   @@map("text_suggestions")
 }
 
-/// 044 (MVP v1.42 §8 rule 26; audit 2026-10-25 TEN-01): a waiting-hall screen's link. Its key
-/// (`<organization_id>.<id>.<secret>`, shown once) opens only the branch's calls feed — never a staff session; the secret
+/// 044 (MVP v1.42 Â§8 rule 26; audit 2026-10-25 TEN-01): a waiting-hall screen's link. Its key
+/// (`<organization_id>.<id>.<secret>`, shown once) opens only the branch's calls feed â€” never a staff session; the secret
 /// is stored as its sha-256. At most five live per branch; removed with `revoked_at`.
 model WaitingDisplay {
   id              String    @id @default(uuid()) @db.Uuid
@@ -6007,7 +6044,7 @@ model WaitingDisplay {
   @@map("waiting_displays")
 }
 
-/// 047 (MVP v1.45 §6 rule 35; audit 2026-10-25 TEN-02): the branches a member works in — `users.branch_id` is their default and
+/// 047 (MVP v1.45 Â§6 rule 35; audit 2026-10-25 TEN-02): the branches a member works in â€” `users.branch_id` is their default and
 /// always one of them. Read per request (never from the token); Users Write sets them.
 model UserBranch {
   id              String   @id @default(uuid()) @db.Uuid
@@ -6025,9 +6062,9 @@ model UserBranch {
   @@map("user_branches")
 }
 
-// ---- 053 (MVP v1.51 §28 Prescriptions, phase 1a): the drug catalogue and prescriptions issued in a visit --------------
+// ---- 053 (MVP v1.51 Â§28 Prescriptions, phase 1a): the drug catalogue and prescriptions issued in a visit --------------
 
-/// §28 DrugCatalogItem `form` (the identity of a seeded entry, with its name, strength and route).
+/// Â§28 DrugCatalogItem `form` (the identity of a seeded entry, with its name, strength and route).
 enum DrugForm {
   tablet
   capsule
@@ -6098,7 +6135,7 @@ enum DrugPregnancyAdvice {
   avoid
 }
 
-/// §28 RX8: draft → issued → cancelled (a draft is discarded with `deleted_at`).
+/// Â§28 RX8: draft â†’ issued â†’ cancelled (a draft is discarded with `deleted_at`).
 enum PrescriptionStatus {
   draft
   issued
@@ -6115,7 +6152,7 @@ enum PrescriptionPaperSize {
   a4
 }
 
-/// §28 DrugCatalogItem — one generic of the clinic's drug list (RX13). Seeded rows (`is_system`, `seed_key`) are insert-only and
+/// Â§28 DrugCatalogItem â€” one generic of the clinic's drug list (RX13). Seeded rows (`is_system`, `seed_key`) are insert-only and
 /// keep their identity (generic name, form, strength, route); entries are deactivated, never deleted. `search_text` is the
 /// folded names and brands (service-derived, never returned). `controlled` entries are never offered nor issued (RX12).
 model DrugCatalogItem {
@@ -6130,7 +6167,7 @@ model DrugCatalogItem {
   route                   DrugRoute
   /// Display text, e.g. "250 mg/5 mL".
   strength                String              @db.VarChar(60)
-  /// mg in one unit (tablet / capsule) or in `strength_per_ml` mL of a liquid — the dose arithmetic.
+  /// mg in one unit (tablet / capsule) or in `strength_per_ml` mL of a liquid â€” the dose arithmetic.
   strength_mg             Decimal?            @db.Decimal(10, 3)
   strength_per_ml         Decimal?            @db.Decimal(10, 3)
   atc_code                String?             @db.VarChar(10)
@@ -6147,7 +6184,7 @@ model DrugCatalogItem {
   paed_mg_per_kg_dose_max Decimal?            @db.Decimal(8, 2)
   paed_max_mg_per_kg_day  Decimal?            @db.Decimal(8, 2)
   paed_max_single_mg      Decimal?            @db.Decimal(8, 2)
-  /// ⊆ SAFETY_CLASSES (`shared/prescription-safety.ts`), checked by the service.
+  /// âŠ† SAFETY_CLASSES (`shared/prescription-safety.ts`), checked by the service.
   safety_classes          String[]            @default([])
   pregnancy               DrugPregnancyAdvice @default(none)
   controlled              Boolean             @default(false)
@@ -6167,7 +6204,7 @@ model DrugCatalogItem {
   @@map("drug_catalog_items")
 }
 
-/// §28 Prescription — one prescription of a visit (several per visit, RX4). Numbered `RX-YYYY-NNNNN` and given its verification
+/// Â§28 Prescription â€” one prescription of a visit (several per visit, RX4). Numbered `RX-YYYY-NNNNN` and given its verification
 /// code at issue (RX7); immutable once issued (RX8); a draft is discarded with `deleted_at`. Snapshots are taken at issue.
 model Prescription {
   id                      String                   @id @default(uuid()) @db.Uuid
@@ -6224,7 +6261,7 @@ model Prescription {
   @@map("prescriptions")
 }
 
-/// §28 PrescriptionItem — one line (1–10): a catalogue entry (optional — free text is allowed) and the snapshots of its identity
+/// Â§28 PrescriptionItem â€” one line (1â€“10): a catalogue entry (optional â€” free text is allowed) and the snapshots of its identity
 /// and classes (RX6), so catalogue edits never change a prescription.
 model PrescriptionItem {
   id                   String        @id @default(uuid()) @db.Uuid
@@ -6265,7 +6302,7 @@ model PrescriptionItem {
   @@map("prescription_items")
 }
 
-/// §28 PrescriptionDiagnosis — a diagnosis-kind finding of the same visit the prescription is for (RX5), with its code and names
+/// Â§28 PrescriptionDiagnosis â€” a diagnosis-kind finding of the same visit the prescription is for (RX5), with its code and names
 /// copied; a finding removed later is dropped from a draft at read and issue, an issued prescription keeps the copy.
 model PrescriptionDiagnosis {
   id              String   @id @default(uuid()) @db.Uuid
@@ -6287,23 +6324,23 @@ model PrescriptionDiagnosis {
   @@map("prescription_diagnoses")
 }
 
-// ---- 053 phase 1b (MVP v1.51 §28 RX14, RX18, RX21): prescribing speed ---------------------------------------------------
+// ---- 053 phase 1b (MVP v1.51 Â§28 RX14, RX18, RX21): prescribing speed ---------------------------------------------------
 
-/// §7 Patient.allergy_status (RX21).
+/// Â§7 Patient.allergy_status (RX21).
 enum AllergyStatus {
   unknown
   none_known
   listed
 }
 
-/// §7 Patient.pregnancy_status (RX21) — female patients only.
+/// Â§7 Patient.pregnancy_status (RX21) â€” female patients only.
 enum PregnancyStatus {
   pregnant
   breastfeeding
 }
 
-/// §28 PrescriptionSet (RX18) — a favourite prescription: personal (`owner_user_id`, its owner only, ≤ 50 each) or clinic-wide
-/// (no owner, Drug Catalog Write). `items` holds 1–10 validated lines (`{ drug_seed_key | drug_catalog_item_id | generic_name +
+/// Â§28 PrescriptionSet (RX18) â€” a favourite prescription: personal (`owner_user_id`, its owner only, â‰¤ 50 each) or clinic-wide
+/// (no owner, Drug Catalog Write). `items` holds 1â€“10 validated lines (`{ drug_seed_key | drug_catalog_item_id | generic_name +
 /// form, dose, dose_unit, frequency, duration_days, prn, prn_reason, mg_per_kg, instructions_en, instructions_ar }`); a seeded
 /// clinic-wide set (`seed_key`) is inserted once, never overwritten. Sets whose `diagnosis_codes` match the visit's come first.
 model PrescriptionSet {
@@ -6332,7 +6369,7 @@ model PrescriptionSet {
   @@map("prescription_sets")
 }
 
-/// 057 (MVP v1.57 §11): the pricing agreement of a treatment plan - version 1 at acceptance for both modes (per session records the plan
+/// 057 (MVP v1.57 Â§11): the pricing agreement of a treatment plan - version 1 at acceptance for both modes (per session records the plan
 /// total as a reference only); the live agreement is the latest version without `superseded_at`. Plans accepted before v1.57 have no row.
 model PlanAgreement {
   additional_costs  AdditionalCostRequest[] @relation("AdditionalCostAgreement")
@@ -6408,7 +6445,7 @@ model TreatmentPlanAllocationLine {
   @@map("treatment_plan_allocation_lines")
 }
 
-/// 058 (MVP v1.58 §11): the doctor asks, the patient's consent is recorded by staff, finance approves.
+/// 058 (MVP v1.58 Â§11): the doctor asks, the patient's consent is recorded by staff, finance approves.
 enum AdditionalCostKind {
   extra_session
   extra_procedure
@@ -6422,6 +6459,7 @@ enum AdditionalCostStatus {
   rejected
   withdrawn
   expired
+  invalidated
 }
 
 enum ConsentOutcome {
@@ -6479,19 +6517,20 @@ model AdditionalCostRequest {
   created_at           DateTime             @default(now())
   updated_at           DateTime             @updatedAt
 
-  organization      Organization       @relation(fields: [organization_id], references: [id])
-  treatment_plan    TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
-  encounter         Encounter?         @relation(fields: [encounter_id], references: [id], onDelete: SetNull)
-  service           Service?           @relation(fields: [service_id], references: [id], onDelete: SetNull)
-  requester         User               @relation("AdditionalCostRequestedBy", fields: [requested_by], references: [id])
-  consent_recorder  User?              @relation("AdditionalCostConsentRecordedBy", fields: [consent_recorded_by], references: [id], onDelete: SetNull)
-  decider           User?              @relation("AdditionalCostDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
-  withdrawer        User?              @relation("AdditionalCostWithdrawnBy", fields: [withdrawn_by], references: [id], onDelete: SetNull)
-  consent_document  Document?          @relation("AdditionalCostConsentDocument", fields: [consent_document_id], references: [id], onDelete: SetNull)
-  planned_procedure PlannedProcedure?  @relation("AdditionalCostPlannedItem", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
-  plan_agreement    PlanAgreement?     @relation("AdditionalCostAgreement", fields: [plan_agreement_id], references: [id], onDelete: SetNull)
-  procedures        Procedure[]        @relation("ProcedureAdditionalCost")
-  planned_items     PlannedProcedure[] @relation("PlannedItemAdditionalCost")
+  organization              Organization       @relation(fields: [organization_id], references: [id])
+  treatment_plan            TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
+  encounter                 Encounter?         @relation(fields: [encounter_id], references: [id], onDelete: SetNull)
+  service                   Service?           @relation(fields: [service_id], references: [id], onDelete: SetNull)
+  requester                 User               @relation("AdditionalCostRequestedBy", fields: [requested_by], references: [id])
+  consent_recorder          User?              @relation("AdditionalCostConsentRecordedBy", fields: [consent_recorded_by], references: [id], onDelete: SetNull)
+  decider                   User?              @relation("AdditionalCostDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
+  withdrawer                User?              @relation("AdditionalCostWithdrawnBy", fields: [withdrawn_by], references: [id], onDelete: SetNull)
+  consent_document          Document?          @relation("AdditionalCostConsentDocument", fields: [consent_document_id], references: [id], onDelete: SetNull)
+  planned_procedure         PlannedProcedure?  @relation("AdditionalCostPlannedItem", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
+  plan_agreement            PlanAgreement?     @relation("AdditionalCostAgreement", fields: [plan_agreement_id], references: [id], onDelete: SetNull)
+  procedures                Procedure[]        @relation("ProcedureAdditionalCost")
+  planned_items             PlannedProcedure[] @relation("PlannedItemAdditionalCost")
+  expected_episode_revision Int?
 
   @@index([treatment_plan_id, status])
   @@index([organization_id, status, expires_at])
@@ -6547,7 +6586,7 @@ model FollowUpRedemption {
   @@map("follow_up_redemptions")
 }
 
-// ---- 063 (MVP v1.63 §12 rule 43; specs/063-clinic-einvoicing/data-model.md): clinic e-invoicing -----------------------------------------
+// ---- 063 (MVP v1.63 Â§12 rule 43; specs/063-clinic-einvoicing/data-model.md): clinic e-invoicing -----------------------------------------
 
 enum EInvoiceEnvironment {
   sandbox
@@ -6738,6 +6777,8 @@ enum ProcedureReturnStatus {
   approved
   declined
   withdrawn
+  expired
+  invalidated
 }
 
 /// v1.63.8 (spec 12 rule 44): a request to take a billed service back - reception or the doctor asks, a holder of Invoices Update approves (the credit note is issued in the
@@ -6762,14 +6803,18 @@ model ProcedureReturnRequest {
   created_at      DateTime              @default(now())
   updated_at      DateTime              @default(now()) @updatedAt
 
-  organization Organization       @relation(fields: [organization_id], references: [id])
-  invoice      Invoice            @relation(fields: [invoice_id], references: [id])
-  invoice_item InvoiceItem        @relation(fields: [invoice_item_id], references: [id])
-  procedure    Procedure          @relation(fields: [procedure_id], references: [id])
-  requester    User               @relation("ReturnRequestedBy", fields: [requested_by], references: [id])
-  decider      User?              @relation("ReturnDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
-  credit_note  CreditNote?        @relation(fields: [credit_note_id], references: [id], onDelete: SetNull)
-  settlement   InvoiceSettlement?
+  organization              Organization          @relation(fields: [organization_id], references: [id])
+  invoice                   Invoice               @relation(fields: [invoice_id], references: [id])
+  invoice_item              InvoiceItem           @relation(fields: [invoice_item_id], references: [id])
+  procedure                 Procedure             @relation(fields: [procedure_id], references: [id])
+  requester                 User                  @relation("ReturnRequestedBy", fields: [requested_by], references: [id])
+  decider                   User?                 @relation("ReturnDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
+  credit_note               CreditNote?           @relation(fields: [credit_note_id], references: [id], onDelete: SetNull)
+  settlement                InvoiceSettlement?
+  expected_episode_revision Int?
+  care_financial_request_id String?               @unique @db.Uuid
+  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + interval '24 hours')"))
+  care_financial_request    CareFinancialRequest? @relation(fields: [care_financial_request_id], references: [id], onDelete: Restrict)
 
   @@index([organization_id, status, created_at])
   @@index([procedure_id])
@@ -6892,7 +6937,7 @@ model CashDisbursement {
   @@map("cash_disbursements")
 }
 
-/// MVP §29: numbered visit documents.
+/// MVP Â§29: numbered visit documents.
 enum VisitDocumentKind {
   medical_report
   medical_rest_recommendation
@@ -6991,7 +7036,7 @@ model VisitDocumentTemplate {
   @@map("visit_document_templates")
 }
 
-/// 065 (MVP §13): a private, one-to-one staff conversation. A and B are stored in UUID order.
+/// 065 (MVP Â§13): a private, one-to-one staff conversation. A and B are stored in UUID order.
 model StaffConversation {
   id               String   @id @default(uuid()) @db.Uuid
   organization_id  String   @db.Uuid
@@ -7043,4 +7088,207 @@ model StaffMessage {
   @@unique([conversation_id, sender_id, client_id], map: "staff_messages_conversation_sender_client_key")
   @@index([conversation_id, sequence], map: "staff_messages_conversation_sequence_idx")
   @@map("staff_messages")
+}
+
+enum CareEpisodeStatus {
+  active
+  assignment_required
+  closed
+}
+
+enum CareEpisodeTransferKind {
+  provider
+  receptionist
+}
+
+enum CareEpisodeTransferStatus {
+  pending
+  accepted
+  rejected
+  withdrawn
+  expired
+  invalidated
+}
+
+enum CareEpisodeAssignmentMode {
+  initial_assignment
+  provider_transfer
+  desk_handover
+  emergency_takeover
+  missing_assignment_resolution
+}
+
+enum InvoiceAttributionSource {
+  care_episode
+  treatment_plan
+  appointment
+  legacy_observed
+  explicit_unattributed
+}
+
+enum CareFinancialRequestType {
+  discount
+  refund
+  manual_credit
+  waiver
+  additional_cost
+  insurer_allocation
+  insurer_reversal
+  procedure_return
+}
+
+enum CareFinancialRequestStatus {
+  pending
+  approved_pending_execution
+  executed
+  rejected
+  withdrawn
+  expired
+  invalidated
+  execution_failed
+}
+
+model CareEpisode {
+  id                           String            @id @default(uuid()) @db.Uuid
+  organization_id              String            @db.Uuid
+  branch_id                    String            @db.Uuid
+  patient_id                   String            @db.Uuid
+  appointment_id               String?           @unique @db.Uuid
+  encounter_id                 String?           @unique @db.Uuid
+  responsible_receptionist_id  String?           @db.Uuid
+  responsible_provider_id      String            @db.Uuid
+  booked_provider_id           String            @db.Uuid
+  financial_provider_id        String?           @db.Uuid
+  financial_attribution_source String?           @db.VarChar(40)
+  status                       CareEpisodeStatus @default(active)
+  revision                     Int               @default(1)
+  created_at                   DateTime          @default(now())
+  updated_at                   DateTime          @updatedAt
+
+  organization       Organization                   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  branch             Branch                         @relation(fields: [branch_id], references: [id], onDelete: Restrict)
+  patient            Patient                        @relation(fields: [patient_id], references: [id], onDelete: Restrict)
+  appointment        Appointment?                   @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
+  encounter          Encounter?                     @relation(fields: [encounter_id], references: [id], onDelete: Restrict)
+  receptionist       User?                          @relation("CareEpisodeReceptionist", fields: [responsible_receptionist_id], references: [id], onDelete: Restrict)
+  provider           User                           @relation("CareEpisodeResponsibleProvider", fields: [responsible_provider_id], references: [id], onDelete: Restrict)
+  booked             User                           @relation("CareEpisodeBookedProvider", fields: [booked_provider_id], references: [id], onDelete: Restrict)
+  financial          User?                          @relation("CareEpisodeFinancialProvider", fields: [financial_provider_id], references: [id], onDelete: Restrict)
+  financial_requests CareFinancialRequest[]
+  transfer_offers    CareEpisodeTransferOffer[]
+  assignment_history CareEpisodeAssignmentHistory[]
+
+  @@index([organization_id, branch_id, status])
+  @@index([organization_id, patient_id, created_at])
+  @@index([organization_id, responsible_provider_id, status])
+  @@index([organization_id, responsible_receptionist_id, status])
+  @@map("care_episodes")
+}
+
+model CareEpisodeTransferOffer {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  organization_id    String                    @db.Uuid
+  episode_id         String                    @db.Uuid
+  kind               CareEpisodeTransferKind
+  status             CareEpisodeTransferStatus @default(pending)
+  from_user_id       String?                   @db.Uuid
+  target_user_id     String                    @db.Uuid
+  initiated_by_id    String                    @db.Uuid
+  expected_revision  Int
+  idempotency_key    String                    @db.VarChar(128)
+  reason_category    String                    @db.VarChar(48)
+  reason             String                    @db.VarChar(500)
+  evidence_reference String?                   @db.VarChar(255)
+  expires_at         DateTime
+  responded_at       DateTime?
+  created_at         DateTime                  @default(now())
+
+  organization       Organization                   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  episode            CareEpisode                    @relation(fields: [episode_id], references: [id], onDelete: Restrict)
+  from_user          User?                          @relation("CareEpisodeTransferFrom", fields: [from_user_id], references: [id], onDelete: Restrict)
+  target_user        User                           @relation("CareEpisodeTransferTarget", fields: [target_user_id], references: [id], onDelete: Restrict)
+  initiator          User                           @relation("CareEpisodeTransferInitiator", fields: [initiated_by_id], references: [id], onDelete: Restrict)
+  assignment_history CareEpisodeAssignmentHistory[]
+
+  @@unique([organization_id, episode_id, idempotency_key])
+  @@index([organization_id, target_user_id, status, expires_at])
+  @@index([organization_id, episode_id, status])
+  @@map("care_episode_transfer_offers")
+}
+
+model CareEpisodeAssignmentHistory {
+  id                      String                    @id @default(uuid()) @db.Uuid
+  organization_id         String                    @db.Uuid
+  episode_id              String                    @db.Uuid
+  mode                    CareEpisodeAssignmentMode
+  actor_id                String                    @db.Uuid
+  receptionist_before_id  String?                   @db.Uuid
+  receptionist_after_id   String?                   @db.Uuid
+  provider_before_id      String?                   @db.Uuid
+  provider_after_id       String?                   @db.Uuid
+  responsibility_revision Int
+  reason_category         String?                   @db.VarChar(48)
+  reason                  String?                   @db.VarChar(500)
+  evidence_reference      String?                   @db.VarChar(255)
+  offer_id                String?                   @db.Uuid
+  idempotency_key         String?                   @db.VarChar(128)
+  created_at              DateTime                  @default(now())
+
+  organization        Organization              @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  episode             CareEpisode               @relation(fields: [episode_id], references: [id], onDelete: Restrict)
+  actor               User                      @relation("CareEpisodeAssignmentActor", fields: [actor_id], references: [id], onDelete: Restrict)
+  offer               CareEpisodeTransferOffer? @relation(fields: [offer_id], references: [id], onDelete: Restrict)
+  receptionist_before User?                     @relation("CareEpisodeAssignmentReceptionistBefore", fields: [receptionist_before_id], references: [id], onDelete: Restrict)
+  receptionist_after  User?                     @relation("CareEpisodeAssignmentReceptionistAfter", fields: [receptionist_after_id], references: [id], onDelete: Restrict)
+  provider_before     User?                     @relation("CareEpisodeAssignmentProviderBefore", fields: [provider_before_id], references: [id], onDelete: Restrict)
+  provider_after      User?                     @relation("CareEpisodeAssignmentProviderAfter", fields: [provider_after_id], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, episode_id, responsibility_revision])
+  @@unique([organization_id, episode_id, idempotency_key], map: "care_episode_assignment_hist_org_episode_idempotency_key")
+  @@index([organization_id, episode_id, created_at])
+  @@map("care_episode_assignment_history")
+}
+
+model CareFinancialRequest {
+  id                        String                     @id @default(uuid()) @db.Uuid
+  organization_id           String                     @db.Uuid
+  branch_id                 String                     @db.Uuid
+  episode_id                String                     @db.Uuid
+  invoice_id                String?                    @db.Uuid
+  request_type              CareFinancialRequestType
+  status                    CareFinancialRequestStatus @default(pending)
+  payload                   Json
+  payload_hash              String                     @db.VarChar(64)
+  requester_id              String                     @db.Uuid
+  requester_grants          Json
+  requester_grant_revision  String?                    @db.VarChar(128)
+  expected_episode_revision Int
+  expected_record_version   Int?
+  idempotency_key           String                     @db.VarChar(128)
+  reason                    String                     @db.VarChar(500)
+  expires_at                DateTime
+  decided_by_id             String?                    @db.Uuid
+  decision_reason           String?                    @db.VarChar(500)
+  decided_at                DateTime?
+  execution_key             String?                    @db.VarChar(128)
+  execution_reference       String?                    @db.VarChar(255)
+  execution_error           String?                    @db.VarChar(500)
+  executed_at               DateTime?
+  created_at                DateTime                   @default(now())
+  updated_at                DateTime                   @updatedAt
+
+  organization             Organization            @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  episode                  CareEpisode             @relation(fields: [episode_id], references: [id], onDelete: Restrict)
+  invoice                  Invoice?                @relation(fields: [invoice_id], references: [id], onDelete: Restrict)
+  requester                User                    @relation("CareFinancialRequestCreator", fields: [requester_id], references: [id], onDelete: Restrict)
+  decider                  User?                   @relation("CareFinancialRequestDecider", fields: [decided_by_id], references: [id], onDelete: Restrict)
+  procedure_return_request ProcedureReturnRequest?
+  invoice_discount_request InvoiceDiscountRequest?
+
+  @@unique([organization_id, episode_id, idempotency_key])
+  @@unique([organization_id, execution_key])
+  @@index([organization_id, branch_id, status, expires_at])
+  @@index([organization_id, episode_id, status, created_at])
+  @@index([organization_id, requester_id, status, created_at])
+  @@map("care_financial_requests")
 }

@@ -1,6 +1,6 @@
 import api from './client';
-import type { InvoiceEInvoice } from './einvoicing';
 import type { ReturnRequest } from './returns';
+import type { InvoiceEInvoice } from './einvoicing';
 import type { FileTypeValue, InvoiceStatusValue, LineKindValue } from '../components/billing/math';
 
 /**
@@ -351,9 +351,27 @@ export interface NoChargeResult {
   billing_state: VisitBillingState;
 }
 
+export interface VisitWaiverRequestResult {
+  id: string;
+  episode_id: string;
+  encounter_id: string;
+  request_type: 'waiver';
+  status: 'pending' | 'executed' | 'rejected' | 'withdrawn' | 'expired' | 'invalidated';
+  reason: string;
+  requester_id: string;
+  requester?: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null;
+  expires_at: string;
+}
+
+export const visitWaiverRequests = async (mine: boolean) =>
+  (await api.get<VisitWaiverRequestResult[]>(`/invoice-waiver-requests${mine ? '/mine' : ''}`, { params: { status: 'pending' } })).data;
+
+export const decideVisitWaiverRequest = async (id: string, action: 'approve' | 'decline' | 'withdraw', reason?: string) =>
+  (await api.post<VisitWaiverRequestResult>(`/invoice-waiver-requests/${id}/${action}`, { reason })).data;
+
 /** Invoices Update (rule 27): *Mark no charge* — a completed visit without a live invoice, waived with a note (3-500 characters). */
-export const markNoCharge = async (encounterId: string, note: string): Promise<NoChargeResult> =>
-  (await api.post<NoChargeResult>(`/encounters/${encounterId}/no-charge`, { note })).data;
+export const markNoCharge = async (encounterId: string, note: string): Promise<NoChargeResult | VisitWaiverRequestResult> =>
+  (await api.post<NoChargeResult | VisitWaiverRequestResult>(`/encounters/${encounterId}/no-charge`, { note })).data;
 
 export const update = async (id: string, input: InvoiceHeaderInput): Promise<Invoice> => (await api.put<Invoice>(`/invoices/${id}`, input)).data;
 
@@ -386,9 +404,32 @@ export interface RecordedCreditNote extends InvoiceCreditNote {
   invoice: { id: string; status: InvoiceStatus; patient_balance: string; insurer_balance: string };
 }
 
+export interface ManualCreditRequest {
+  id: string;
+  invoice_id: string;
+  episode_id: string;
+  request_type: 'manual_credit';
+  status: 'pending' | 'approved_pending_execution' | 'executed' | 'rejected' | 'withdrawn' | 'invalidated' | 'expired';
+  payload: CreditNoteInput;
+  reason: string;
+  requester_id: string;
+  requester?: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null;
+  invoice_number?: string | null;
+  expires_at: string;
+  execution_reference: string | null;
+}
+
+export const manualCreditApprovalRequests = async (mine = false): Promise<ManualCreditRequest[]> =>
+  (await api.get<{ items: ManualCreditRequest[]; total: number }>(`/invoice-credit-requests${mine ? '/mine' : ''}`)).data.items;
+
+export type ManualCreditDecision = 'approve' | 'decline' | 'withdraw';
+export const decideManualCreditRequest = async (id: string, decision: ManualCreditDecision, reason?: string) =>
+  (await api.post(`/invoice-credit-requests/${id}/${decision}`, reason ? { reason } : {})).data;
+
 /** Invoices Update (022 US7): a credit note for one billed procedure or explicit amounts per share. */
-export const createCreditNote = async (invoiceId: string, input: CreditNoteInput): Promise<RecordedCreditNote> =>
-  (await api.post<RecordedCreditNote>(`/invoices/${invoiceId}/credit-notes`, input)).data;
+export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, idempotencyKey?: string): Promise<RecordedCreditNote | ManualCreditRequest | ReturnRequest> =>
+  (await api.post<RecordedCreditNote | ManualCreditRequest | ReturnRequest>(`/invoices/${invoiceId}/credit-notes`, input,
+    idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)).data;
 
 export interface PlanInvoiceInput {
   scope: 'plan' | 'phase' | 'items';

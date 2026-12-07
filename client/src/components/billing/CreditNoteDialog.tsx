@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as invoicesApi from '../../api/invoices';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
@@ -13,7 +13,7 @@ export interface CreditNoteDialogProps {
   /** A procedure to credit, already chosen (the cancelled-procedure prompt). */
   procedureId?: string | null;
   onClose: () => void;
-  onSaved: (note: invoicesApi.RecordedCreditNote) => void;
+  onSaved: (note: invoicesApi.RecordedCreditNote | invoicesApi.ManualCreditRequest | import('../../api/returns').ReturnRequest) => void;
 }
 
 type Mode = 'procedure' | 'amount';
@@ -31,6 +31,7 @@ export function CreditNoteDialog({ open, invoice, procedureId, onClose, onSaved 
   const [insurerAmount, setInsurerAmount] = useState('');
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
+  const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
 
   // Procedure lines not credited yet.
@@ -61,12 +62,13 @@ export function CreditNoteDialog({ open, invoice, procedureId, onClose, onSaved 
     setSaving(true);
     reset();
     try {
-      const note = await invoicesApi.createCreditNote(
-        invoice.id,
-        mode === 'procedure'
-          ? { reason: reason.trim(), procedure_id: procedure }
-          : { reason: reason.trim(), patient_amount: patientAmount || null, insurer_amount: insurerAmount || null }
-      );
+      const input = mode === 'procedure'
+        ? { reason: reason.trim(), procedure_id: procedure }
+        : { reason: reason.trim(), patient_amount: patientAmount || null, insurer_amount: insurerAmount || null };
+      const fingerprint = JSON.stringify([invoice.id, input]);
+      if (attempt.current?.fingerprint !== fingerprint) attempt.current = { fingerprint, key: globalThis.crypto.randomUUID() };
+      const note = await invoicesApi.createCreditNote(invoice.id, input, attempt.current.key);
+      attempt.current = null;
       onSaved(note);
     } catch (err) {
       setFromError(err);

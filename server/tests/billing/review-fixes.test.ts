@@ -346,7 +346,8 @@ describe('billing: review fixes', () => {
       // Cancel, credit notes, refunds and insurer payments stay with Invoices Update / Payments Refund.
       expect((await post(desk, `invoices/${v.invoiceId}/credit-notes`, { reason: 'No', patient_amount: '1' })).status).toBe(403);
       expect((await post(desk, `invoices/${v.invoiceId}/cancel`, { reason: 'No way' })).status).toBe(403);
-      expect((await post(ctx.doctor.token, `invoices/${v.invoiceId}/issue`)).status).toBe(403);
+      const reissue = await post(ctx.doctor.token, `invoices/${v.invoiceId}/issue`);
+      expect([reissue.status, reissue.body.message]).toEqual([409, msg('invoice.invalid_transition')]); // The Doctor has Invoices Create, but this invoice is already paid.
     });
   });
 

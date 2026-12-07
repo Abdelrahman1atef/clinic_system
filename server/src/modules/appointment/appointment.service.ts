@@ -1,5 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { announceArrival } from '../../shared/billing-events';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { assertAppointmentTeamResponsible } from '../care-episode/care-episode.policy';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
@@ -13,6 +15,7 @@ import * as repo from './appointment.repository';
 import { personRef } from '../../shared/person';
 import * as availability from './appointment.availability';
 import * as permissionService from '../permission/permission.service';
+import { invalidatePendingForAppointment } from '../care-episode/care-episode.lifecycle';
 import * as auditService from '../audit/audit.service';
 import * as waitlistRepository from '../waitlist/waitlist.repository';
 import * as onboardingService from '../onboarding/onboarding.service';
@@ -28,6 +31,7 @@ export interface Actor {
   id: string;
   organization_id: string;
   branch_id: string;
+  roles?: string[];
 }
 
 /** `own` = spec §20 qualifier (a): doctors/assistants only see and edit their own appointments. */
@@ -314,7 +318,7 @@ export const createAppointment = async (
     };
     const conflicts = (tx: Prisma.TransactionClient) => conflictKey(ctx, date, candidate, override, excludeId, tx);
     const created = opts.rescheduledFrom && opts.cancelOld
-      ? await repo.rescheduleLocked(createData, opts.rescheduledFrom, opts.cancelOld, conflicts)
+      ? await repo.rescheduleLocked(createData, opts.rescheduledFrom, opts.cancelOld, conflicts, actor.roles?.includes('receptionist') ? actor.id : null)
       : await repo.createLocked(
       createData,
       conflicts,
@@ -323,7 +327,8 @@ export const createAppointment = async (
             const { count } = await waitlistRepository.markBookedTx(tx, waitlistEntry.id, appointment.id);
             if (count === 0) throw new repo.BookingConflict('errors.waitlist_not_bookable');
           }
-        : undefined
+        : undefined,
+      actor.roles?.includes('receptionist') ? actor.id : null,
     );
     if (waitlistEntry) {
       await auditService.record({
@@ -421,8 +426,14 @@ export const getAppointment = async (id: string, actor: Actor, scope: Scope) => 
 const getAppointmentForAction = async (id: string, actor: Actor, scope: Scope) => {
   const row = await getAppointment(id, actor, scope);
   if (!worksIn(row.branch_id)) throw notFound('errors.appointment_not_found');
+  await assertAppointmentTeamResponsible(id, actor);
   return row;
 };
+
+const episodeGuard = (id: string, actor: Actor) => ({
+  organizationId: actor.organization_id,
+  authorize: (tx: Prisma.TransactionClient) => assertAppointmentTeamResponsible(id, actor, tx),
+});
 
 export interface CalendarQuery {
   view: 'day' | 'week';
@@ -634,6 +645,9 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
   const existing = await getAppointmentForAction(id, actor, scope);
   assertFresh(existing, body);
   const data = pick(body, APPOINTMENT_UPDATE_FIELDS) as Record<string, unknown>;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && typeof data.provider_id === 'string' && data.provider_id !== existing.provider_id) {
+    throw conflict('errors.care_episode_transfer_required');
+  }
 
   const nextStatus = data.status as AppointmentStatus | undefined;
   if (nextStatus && nextStatus !== existing.status) {
@@ -712,7 +726,8 @@ export const updateAppointment = async (id: string, body: Record<string, unknown
       update as Prisma.AppointmentUncheckedUpdateManyInput,
       recheck ? { provider_id: merged.provider_id, date, room_id: merged.room_id } : null,
       recheck ?? (async () => null),
-      rebooking && existing.status === 'no_show' ? existing.patient_id : null
+      rebooking && existing.status === 'no_show' ? existing.patient_id : null,
+      episodeGuard(id, actor),
     );
   } catch (err) {
     if (err instanceof repo.BookingConflict) throw conflict(err.key);
@@ -813,6 +828,7 @@ export const transition = async (
   // 039 / 060: the status the arrival ends in (the desk, or the waiting room) - read after the transaction by the desk alert.
   let target = to;
   const updated = await repo.inTransaction(async (tx) => {
+    await repo.lockAndAuthorizeEpisodeWithin(tx, id, episodeGuard(id, actor));
     const decision = arrives
       ? await decideArrival(tx, { organization_id: actor.organization_id, appointment: { id: existing.id, patient_id: existing.patient_id, provider_id: existing.provider_id, treatment_plan_id: existing.treatment_plan_id }, day: arrivalDay })
       : null;
@@ -855,7 +871,11 @@ export const transition = async (
       data.cancelled_by = actor.id;
     }
     if (to === 'no_show') data.no_show_marked_by = actor.id;
-    const row = await repo.updateFromStatusWithin(tx, id, existing.status, data, to === 'no_show' ? existing.patient_id : null);
+    const row = await repo.updateFromStatusWithin(
+      tx, id, existing.status, data, to === 'no_show' ? existing.patient_id : null, undefined,
+      ['cancelled', 'completed', 'no_show'].includes(to) ? (innerTx) => invalidatePendingForAppointment(innerTx, id) : undefined,
+      episodeGuard(id, actor),
+    );
     // Owner review 2026-10-31: the follow-up records of the arrival are written in the same transaction, under the same lock.
     if (decision) await decision.record(tx, id);
     return row;
@@ -910,7 +930,7 @@ export const undoNoShow = async (id: string, actor: Actor, scope: Scope) => {
   const warnings: string[] = [];
   const bookings = await repo.findProviderBookings(existing.provider_id, existing.date, existing.id);
   if (availability.clashes(bookings, { start: toMinutes(existing.start_time), end: toMinutes(existing.end_time) })) warnings.push('appointment.undo_overlap');
-  const updated = await repo.undoNoShow(id, existing.patient_id);
+  const updated = await repo.undoNoShow(id, existing.patient_id, episodeGuard(id, actor));
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   await announceStatus(updated, actor, updated.status);
   return { appointment: serialize(updated), warnings };
@@ -931,6 +951,7 @@ export const callPatient = async (id: string, actor: Actor, scope: Scope) => {
   }
   const updated = await repo.updateFromStatus(
     id, existing.status, { called_at: now, called_by: actor.id, call_count: { increment: 1 } }, null, existing.date,
+    undefined, episodeGuard(id, actor),
   );
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   return serialize(updated);
@@ -951,7 +972,10 @@ export const admitUnpaid = async (id: string, reason: string, actor: Actor, scop
   // 046 (review): letting in is for today's waiting room — a patient left at the desk on an earlier day is checked in again today.
   const day = isoDate(existing.date);
   if (day !== nowInZone(await organizationTimeZone(existing.branch_id, actor.organization_id)).date) throw new AppError(409, 'appointment.not_today', { date: day }, { date: day });
-  const updated = await repo.updateFromStatus(id, 'awaiting_payment', { status: 'checked_in', unpaid_admission_reason: reason.trim() }, null);
+  const updated = await repo.updateFromStatus(
+    id, 'awaiting_payment', { status: 'checked_in', unpaid_admission_reason: reason.trim() }, null, undefined, undefined,
+    episodeGuard(id, actor),
+  );
   announce('updated', updated, actor, undefined, reason.trim());
   await invalidate(actor.organization_id, existing.branch_id, existing.patient_id);
   await announceStatus(updated, actor, updated.status);
@@ -1128,7 +1152,7 @@ export const createWalkInForEncounter = async (db: Db, input: WalkInInput, actor
     // 041 (rule 25): the doctor who started the walk-in visit made the arrival.
     checked_in_by: actor.id,
     created_by: actor.id,
-  });
+  }, actor.roles?.includes('receptionist') ? actor.id : null);
   if (decision) await decision.record(db as Prisma.TransactionClient, appointment.id);
   return { appointment, warnings: availability.clashes(bookings, candidate) ? ['appointment.walk_in_overlap'] : [] };
 };
@@ -1180,7 +1204,9 @@ export const walkInCheckIn = async (body: Record<string, unknown>, actor: Actor,
       treatment_plan_id: walkInPlan,
       created_by: actor.id,
     },
-    async () => null
+    async () => null,
+    undefined,
+    actor.roles?.includes('receptionist') ? actor.id : null
   );
   announce('created', created, actor);
   await onboardingService.markFirstAppointment(actor.organization_id);
@@ -1228,6 +1254,9 @@ export const afterWalkIn = async (walkIn: WalkInResult, actor: Actor, encounterN
 /** Spec §8 rule 8: reschedule = cancel the old one + create a new one linked via rescheduled_from. */
 export const reschedule = async (id: string, body: Record<string, unknown>, actor: Actor, scope: Scope) => {
   const existing = await getAppointmentForAction(id, actor, scope);
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && typeof body.provider_id === 'string' && body.provider_id !== existing.provider_id) {
+    throw conflict('errors.care_episode_transfer_required');
+  }
   if (!['scheduled', 'confirmed'].includes(existing.status)) throw new AppError(409, 'errors.invalid_transition', undefined, { from: existing.status, to: 'cancelled' });
   // 015 R8: with scope own a doctor may only move their own appointment within their own column.
   if (scope === 'own' && body.provider_id !== undefined && body.provider_id !== actor.id) throw forbidden('errors.forbidden');
@@ -1334,7 +1363,11 @@ export const bulkReschedule = async (input: BulkRescheduleInput, actor: Actor, s
           continue;
         }
         const reason = (input.reason ?? '').trim();
-        const updated = await repo.updateFromStatus(row.id, row.status, { status: 'cancelled', cancellation_reason: reason, cancelled_by: actor.id }, null);
+        const updated = await repo.updateFromStatus(
+          row.id, row.status, { status: 'cancelled', cancellation_reason: reason, cancelled_by: actor.id }, null, undefined,
+          (tx) => invalidatePendingForAppointment(tx, row.id),
+          episodeGuard(row.id, actor),
+        );
         await recordBulk(actor, meta, row, note, { status: { before: row.status, after: 'cancelled' }, cancellation_reason: { before: null, after: reason } });
         touched.add(`${row.branch_id}:${row.patient_id}`);
         items.push({ id: row.id, result: 'cancelled', appointment: { id: updated.id, patient_id: updated.patient_id } });
@@ -1359,7 +1392,9 @@ export const bulkReschedule = async (input: BulkRescheduleInput, actor: Actor, s
         row.updated_at,
         { provider_id: targetProvider, date: parseDate(targetDate), ...(targetDate !== input.date ? { ticket_number: null, early_from_date: null } : {}) },
         { provider_id: targetProvider, date: targetDate, room_id: row.room_id },
-        (tx) => conflictKey(ctx, targetDate, candidate, false, row.id, tx)
+        (tx) => conflictKey(ctx, targetDate, candidate, false, row.id, tx),
+        null,
+        episodeGuard(row.id, actor),
       );
       taken.push({ start_time: row.start_time, end_time: fromMinutes(candidate.end) });
       const changes: Record<string, { before: unknown; after: unknown }> = {};

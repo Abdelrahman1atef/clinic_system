@@ -368,6 +368,24 @@ describe('<Encounter> — rule 27: no-charge visits', () => {
     expect(screen.queryByRole('button', { name: 'Mark no charge' })).toBeNull();
   });
 
+  it('a strict-mode waiver response stays pending and does not mark the visit no charge', async () => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.complete).mockResolvedValue(completed({ no_charge_reason: null, billing_state: { state: 'not_invoiced', reason: null } }));
+    vi.mocked(invoicesApi.markNoCharge).mockResolvedValue({
+      id: 'request-1', episode_id: 'episode-1', encounter_id: 'e1', request_type: 'waiver', status: 'pending',
+      reason: 'Staff family', requester_id: 'desk1', expires_at: '2026-12-08T09:00:00.000Z',
+    });
+    renderVisit(desk);
+    await completeNow(user);
+    await user.click(screen.getByRole('button', { name: 'Mark no charge' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Mark this visit as no charge' }));
+    await user.type(dialog.getByRole('textbox', { name: /Reason/ }), 'Staff family');
+    await user.click(dialog.getByRole('button', { name: 'Mark no charge' }));
+    expect(await screen.findByText('Waiver request sent for independent approval')).toBeInTheDocument();
+    expect(screen.getAllByText('Not invoiced')).toHaveLength(2);
+    expect(screen.queryByText('No charge — waived')).toBeNull();
+  });
+
   it('Mark no charge needs Invoices Update', async () => {
     vi.mocked(encountersApi.get).mockResolvedValue(completed());
     renderVisit(creator);

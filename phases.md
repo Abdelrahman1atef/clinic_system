@@ -1,5 +1,15 @@
 # Clinic Management System - Project Phases
 
+## Visit responsibility, emergency takeover and financial approvals (in progress; Batch A, B and initial C/D/F code)
+- [ ] Batch A — amend authoritative rules, capture baseline, complete endpoint matrix, and record roadmap/queue entry (plan: `docs/agents/visit-responsibility-implementation-plan.md`)
+- [ ] Batch B — additive care-episode schema, backfill and attribution parity
+- [ ] Batch C — central action policy and accepted assignment workflows
+- [ ] Batch D — clinical/shared-record endpoint enforcement
+- [ ] Batch E — exact financial requests and independent decisions
+- [ ] Batch F — atomic emergency takeover and continuity
+- [ ] Batch G — client capabilities and workflows
+- [ ] Batch H — combined verification and gated rollout
+
 This document tracks the progress of the Clinic Management System project based on the MVP Specification v1.
 Phases 0–6 are the MVP (features 001–026); Phases 7–11 turn it into a multi-tenant SaaS (features 027–038, from
 `docs/saas-docs/`).

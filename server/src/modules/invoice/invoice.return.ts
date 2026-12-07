@@ -12,6 +12,10 @@ import * as repo from './invoice.repository';
 import * as rrepo from './invoice.return.repository';
 import * as settlement from './invoice.settlement';
 import * as settlementRepo from './invoice.settlement.repository';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
+import * as financialRequests from '../care-episode/care-financial-request.service';
 
 /**
  * v1.63.8 (MVP §12 rule 44): a billed service is locked, and the way out is a return request. A procedure is *billed* while it is on a line of an issued invoice that still has
@@ -95,6 +99,7 @@ export const present = (row: rrepo.RequestRow) => ({
   patient_amount: row.patient_amount === null ? null : invoiceService.moneyString(row.patient_amount),
   insurer_amount: row.insurer_amount === null ? null : invoiceService.moneyString(row.insurer_amount),
   created_at: row.created_at,
+  expires_at: row.expires_at,
   decided_at: row.decided_at,
   decision_reason: row.decision_reason,
   invoice: {
@@ -112,11 +117,15 @@ export const present = (row: rrepo.RequestRow) => ({
   requested_by: nameOf(row.requester),
   decided_by: nameOf(row.decider),
   credit_note: row.credit_note ? { id: row.credit_note.id, credit_number: row.credit_note.credit_number } : null,
+  care_financial_request: row.care_financial_request ? {
+    id: row.care_financial_request.id, status: row.care_financial_request.status,
+    payload: row.care_financial_request.payload, expires_at: row.care_financial_request.expires_at,
+  } : null,
 });
 
 // ---- audit and bell ------------------------------------------------------------------------------------------------------
 
-type Event = 'requested' | 'approved' | 'declined' | 'withdrawn';
+type Event = 'requested' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'invalidated';
 
 const recordEvent = (row: rrepo.RequestRow, event: Event, actor: Actor, meta: Meta, extra: Record<string, unknown> = {}) =>
   auditService.record({
@@ -174,6 +183,23 @@ export const requestReturn = async (procedureId: string, input: RequestInput, ac
   if (scope === 'own' && procedure.encounter.provider_id !== actor.id) throw forbidden();
 
   const created = await repo.transaction(async (tx) => {
+    let expectedEpisodeRevision: number | null = null;
+    let expectedEpisodeId: string | null = null;
+    if (CARE_EPISODE_POLICY_MODE === 'strict') {
+      const episodeId = await lockCareEpisodeForEncounter(tx, procedure.encounter.id);
+      if (!episodeId) throw conflict('errors.care_episode_assignment_required');
+      expectedEpisodeId = episodeId;
+      await assertEncounterProviderResponsible(procedure.encounter.id, { id: actor.id, organization_id: actor.organization_id }, tx);
+      const currentGrants = await permissionService.effectivePermissions(actor.id) ?? [];
+      if (!currentGrants.some((grant) => grant.resource === 'invoices' && grant.action === 'request_return') ||
+          !currentGrants.some((grant) => grant.resource === 'encounters' && grant.action === 'update') ||
+          !currentGrants.some((grant) => grant.resource === 'care_episodes' && grant.action === 'financial_request')) {
+        throw forbidden();
+      }
+      const episodes = await tx.$queryRaw<{ revision: number }[]>`SELECT revision FROM care_episodes WHERE id = ${episodeId}::uuid`;
+      expectedEpisodeRevision = episodes[0]?.revision ?? null;
+      if (expectedEpisodeRevision === null) throw conflict('errors.care_episode_assignment_required');
+    }
     const line = (await billedLinesOf(tx, actor.organization_id, procedure))[0];
     if (!line) throw conflict('billing.return_nothing_billed');
     if (await rrepo.findOpenOfProcedure(tx, procedure.id)) throw conflict('billing.return_already_open');
@@ -186,7 +212,7 @@ export const requestReturn = async (procedureId: string, input: RequestInput, ac
       if (patient > line.figures.remainingPatient) throw fieldError('patient_amount', 'billing.credit_exceeds_line');
       if (insurer > line.figures.remainingInsurer) throw fieldError('insurer_amount', 'billing.credit_exceeds_line');
     }
-    return rrepo.createRequest(tx, {
+    const request = await rrepo.createRequest(tx, {
       organization_id: actor.organization_id,
       invoice_id: line.invoice_id,
       invoice_item_id: line.item_id,
@@ -196,7 +222,35 @@ export const requestReturn = async (procedureId: string, input: RequestInput, ac
       insurer_amount: insurer === null || insurer <= 0 ? null : fromUnits(insurer),
       reason: input.reason,
       requested_by: actor.id,
+      expected_episode_revision: expectedEpisodeRevision,
     });
+    if (expectedEpisodeId && expectedEpisodeRevision !== null) {
+      const grants = await permissionService.effectivePermissions(actor.id) ?? [];
+      const financial = await financialRequests.create(tx, {
+        organization_id: actor.organization_id,
+        branch_id: procedure.encounter.branch_id,
+        episode_id: expectedEpisodeId,
+        invoice_id: line.invoice_id,
+        request_type: 'procedure_return',
+        payload: {
+          legacy_request_id: request.id, procedure_id: procedure.id, invoice_id: line.invoice_id,
+          invoice_item_id: line.item_id, kind: input.kind,
+          patient_amount: request.patient_amount?.toString() ?? null,
+          insurer_amount: request.insurer_amount?.toString() ?? null, reason: input.reason,
+          disposition: { kind: 'retain' },
+        },
+        requester_id: actor.id,
+        requester_grants: grants as unknown as import('@prisma/client').Prisma.InputJsonValue,
+        expected_episode_revision: expectedEpisodeRevision,
+        idempotency_key: `procedure-return:${request.id}`,
+        reason: input.reason,
+      });
+      await tx.procedureReturnRequest.update({ where: { id: request.id }, data: {
+        care_financial_request_id: financial.id, expires_at: financial.expires_at,
+      } });
+      return (await rrepo.findRequest(request.id, actor.organization_id, tx))!;
+    }
+    return request;
   });
   await recordEvent(created, 'requested', actor, meta, { kind: { before: null, after: created.kind }, reason: { before: null, after: created.reason } });
   // "In the branch" (rule 44 (f)): the approvers who work in the invoice's branch - assigned to it, or with access to every branch.
@@ -210,7 +264,7 @@ export const requestReturn = async (procedureId: string, input: RequestInput, ac
 // ---- reads ---------------------------------------------------------------------------------------------------------------
 
 export interface ListQuery {
-  status?: 'requested' | 'approved' | 'declined' | 'withdrawn';
+  status?: 'requested' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'invalidated';
   procedure_id?: string;
   skip?: number;
   take?: number;
@@ -219,6 +273,8 @@ export interface ListQuery {
 
 /** 065: the approver’s branches scope the query before pagination and counting. */
 export const list = async (q: ListQuery, actor: Actor, can: { approve: boolean }) => {
+  await rrepo.expireRequests(actor.organization_id);
+  await repo.transaction((tx) => financialRequests.expireAll(tx, actor.organization_id));
   const branches = branchService.allowedBranchIds();
   const filters = {
     organization_id: actor.organization_id,
@@ -285,11 +341,29 @@ export interface ApproveInput {
  * line, the procedure cancelled. A whole-line request approved with stated amounts, or a part request, issues a part note and leaves the procedure billed.
  */
 export const approve = async (id: string, input: ApproveInput, actor: Actor, meta: Meta, key?: string) => {
+  await rrepo.expireRequests(actor.organization_id);
+  await repo.transaction((tx) => financialRequests.expireAll(tx, actor.organization_id));
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && input.disposition !== undefined) throw conflict('billing.return_payload_immutable');
   const options = input.disposition ? settlement.normalizeDisposition(input.disposition) : null;
   if (options && !key) throw new AppError(422, 'validation.required');
   if (options) await settlement.requireGrants(actor, settlement.movementGrants(options));
   const request = options ? await rrepo.findRequest(id, actor.organization_id) : await loadOpen(id, actor);
   if (!request || !branchService.worksIn(request.invoice.branch_id)) throw notFound('billing.return_not_found');
+  if (CARE_EPISODE_POLICY_MODE === 'strict') {
+    if (request.requested_by === actor.id) throw forbidden('billing.return_independent_approval');
+    if (request.expected_episode_revision === null) throw conflict('billing.return_not_open');
+    const requesterGrants = (await permissionService.effectivePermissions(request.requested_by)) ?? [];
+    if (!requesterGrants.some((grant) => grant.resource === 'invoices' && grant.action === 'request_return') ||
+        !requesterGrants.some((grant) => grant.resource === 'encounters' && grant.action === 'update') ||
+        !requesterGrants.some((grant) => grant.resource === 'care_episodes' && grant.action === 'financial_request')) {
+      throw conflict('billing.return_not_open');
+    }
+    if (request.kind === 'whole' && (input.patient_amount != null || input.insurer_amount != null)) throw conflict('billing.return_payload_immutable');
+    if (request.kind === 'part' && (
+      (input.patient_amount != null && toUnits(input.patient_amount) !== toUnits(request.patient_amount?.toString() ?? 0)) ||
+      (input.insurer_amount != null && toUnits(input.insurer_amount) !== toUnits(request.insurer_amount?.toString() ?? 0))
+    )) throw conflict('billing.return_payload_immutable');
+  }
   const stated = Boolean(input.patient_amount) || Boolean(input.insurer_amount);
   const wholeLine = request.kind === 'whole' && !stated;
   let patientAmount: string | number | null = null;
@@ -310,6 +384,35 @@ export const approve = async (id: string, input: ApproveInput, actor: Actor, met
   const hash = settlement.fingerprint({ id, patientAmount, insurerAmount, note: input.note ?? null, options });
 
   const done = await repo.transaction(async (tx) => {
+    if (CARE_EPISODE_POLICY_MODE === 'strict') {
+      const episodeId = await lockCareEpisodeForEncounter(tx, request.procedure.encounter_id);
+      if (!episodeId) throw conflict('billing.return_not_open');
+      const episodes = await tx.$queryRaw<{ revision: number; responsible_provider_id: string; status: string }[]>`
+        SELECT revision, responsible_provider_id, status::text AS status
+        FROM care_episodes WHERE id = ${episodeId}::uuid`;
+      const episode = episodes[0];
+      if (!episode || episode.revision !== request.expected_episode_revision || episode.responsible_provider_id !== request.requested_by || episode.status === 'closed') {
+        throw conflict('billing.return_not_open');
+      }
+      if (!request.care_financial_request_id) throw conflict('billing.return_not_open');
+      await financialRequests.expirePending(tx, actor.organization_id, request.care_financial_request_id);
+      const financial = await tx.careFinancialRequest.findFirst({ where: { id: request.care_financial_request_id, organization_id: actor.organization_id } });
+      const payload = financial?.payload;
+      if (!financial || financial.request_type !== 'procedure_return' || financial.episode_id !== episodeId ||
+          financial.expected_episode_revision !== request.expected_episode_revision || financial.requester_id !== request.requested_by ||
+          financial.invoice_id !== request.invoice_id || financial.payload_hash !== financialRequests.payloadHash(payload) ||
+          !payload || typeof payload !== 'object' || Array.isArray(payload) || payload.legacy_request_id !== request.id ||
+          payload.procedure_id !== request.procedure_id || payload.invoice_item_id !== request.invoice_item_id ||
+          payload.kind !== request.kind || payload.reason !== request.reason ||
+          financialRequests.payloadHash(payload.disposition) !== financialRequests.payloadHash({ kind: 'retain' }) ||
+          payload.patient_amount !== (request.patient_amount?.toString() ?? null) ||
+          payload.insurer_amount !== (request.insurer_amount?.toString() ?? null)) {
+        throw conflict('billing.return_not_open');
+      }
+      if (financial.status !== 'pending' || !(await financialRequests.approveForExecution(tx, actor.organization_id, financial.id, actor.id, input.note ?? null))) {
+        throw conflict('billing.return_not_open');
+      }
+    }
     if (key && options) await settlement.lockConfirmation(tx, actor, key);
     const invoices = options ? await settlement.lockInvoices(tx, request.invoice_id, options, actor) : null;
     if (key && options) {
@@ -334,6 +437,10 @@ export const approve = async (id: string, input: ApproveInput, actor: Actor, met
     const movement = entry && invoices && options ? await settlement.useCredit(tx, invoices, entry, options, actor, today) : null;
     const decided = await rrepo.decideRequest(tx, id, { status: 'approved', decided_by: actor.id, decided_at: new Date(), decision_reason: input.note ?? null, credit_note_id: credited.created.id });
     if (!decided) throw conflict('billing.return_not_open');
+    if (CARE_EPISODE_POLICY_MODE === 'strict' && request.care_financial_request_id &&
+        !(await financialRequests.markExecuted(tx, actor.organization_id, request.care_financial_request_id, credited.created.id))) {
+      throw conflict('billing.return_not_open');
+    }
     const cancelled = prepared ? await encounterService.cancelPreparedWithin(tx, prepared) : null;
     const updated = await rrepo.findRequest(id, actor.organization_id, tx);
     if (!updated) throw conflict('billing.return_not_open');
@@ -372,8 +479,14 @@ export const approve = async (id: string, input: ApproveInput, actor: Actor, met
 
 /** `POST /return-requests/:id/decline` (Invoices Update): with a reason; nothing else changes. */
 export const decline = async (id: string, input: { reason: string }, actor: Actor, meta: Meta) => {
-  await loadOpen(id, actor);
+  await rrepo.expireRequests(actor.organization_id);
+  await repo.transaction((tx) => financialRequests.expireAll(tx, actor.organization_id));
+  const request = await loadOpen(id, actor);
   const decided = await repo.transaction(async (tx) => {
+    if (request.care_financial_request_id) {
+      const closed = await financialRequests.closePending(tx, actor.organization_id, request.care_financial_request_id, 'rejected', actor.id, input.reason);
+      if (!closed.count) throw conflict('billing.return_not_open');
+    }
     const locked = await rrepo.lockRequest(tx, id, actor.organization_id);
     if (!locked[0] || locked[0].status !== 'requested') throw conflict('billing.return_not_open');
     return rrepo.decideRequest(tx, id, { status: 'declined', decided_by: actor.id, decided_at: new Date(), decision_reason: input.reason });
@@ -387,9 +500,15 @@ export const decline = async (id: string, input: { reason: string }, actor: Acto
 
 /** `POST /return-requests/:id/withdraw` (Invoices Request return): the requester, or an Owner. */
 export const withdraw = async (id: string, actor: Actor, meta: Meta) => {
+  await rrepo.expireRequests(actor.organization_id);
+  await repo.transaction((tx) => financialRequests.expireAll(tx, actor.organization_id));
   const request = await loadOpen(id, actor);
   if (request.requested_by !== actor.id && !(await permissionService.rolesOfUser(actor.id)).includes('owner')) throw forbidden();
   const decided = await repo.transaction(async (tx) => {
+    if (request.care_financial_request_id) {
+      const closed = await financialRequests.closePending(tx, actor.organization_id, request.care_financial_request_id, 'withdrawn', actor.id);
+      if (!closed.count) throw conflict('billing.return_not_open');
+    }
     const locked = await rrepo.lockRequest(tx, id, actor.organization_id);
     if (!locked[0] || locked[0].status !== 'requested') throw conflict('billing.return_not_open');
     return rrepo.decideRequest(tx, id, { status: 'withdrawn', decided_by: actor.id, decided_at: new Date() });

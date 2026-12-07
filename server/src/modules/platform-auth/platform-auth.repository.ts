@@ -116,6 +116,21 @@ redis.call('DEL', KEYS[3])
 return seconds
 `;
 
+/** Reserve an attempt and enforce an existing/new lock atomically, so a burst cannot restart the counter after lockNow clears it. */
+const RESERVE_ATTEMPT_SCRIPT = `
+local running = redis.call('TTL', KEYS[1])
+if running > 0 then return {0, running} end
+local attempt = redis.call('INCR', KEYS[3])
+redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
+if attempt <= tonumber(ARGV[1]) then return {attempt, 0} end
+local level = redis.call('INCR', KEYS[2]) - 1
+redis.call('EXPIRE', KEYS[2], 604800)
+local seconds = math.min(tonumber(ARGV[2]), tonumber(ARGV[4]) * 2 ^ level)
+redis.call('SET', KEYS[1], '1', 'EX', seconds)
+redis.call('DEL', KEYS[3])
+return {attempt, seconds}
+`;
+
 /**
  * One Redis script, so a burst of parallel attempts past the limit takes ONE lock step: the first sees no lock and sets it (and raises the level once),
  * every other returns the running lock's time (billing-lane review of C2-06: separate ttl / incr / set calls stacked the level under a burst).
@@ -136,10 +151,18 @@ export const recordFailure = async (adminId: string, max: number): Promise<{ fai
  * first failure was written). Only the first `max` attempts of a window reach the comparison; one past it locks the account and is refused.
  */
 export const reserveAttempt = async (adminId: string, max: number): Promise<{ attempt: number; lockedForSeconds: number }> => {
-  const attempt = await redis.incr(FAIL_KEY(adminId));
-  await redis.expire(FAIL_KEY(adminId), MAX_LOCK_SECONDS);
-  if (attempt > max) return { attempt, lockedForSeconds: await lockNow(adminId) };
-  return { attempt, lockedForSeconds: 0 };
+  const result = (await redis.eval(
+    RESERVE_ATTEMPT_SCRIPT,
+    3,
+    LOCK_KEY(adminId),
+    LOCK_LEVEL_KEY(adminId),
+    FAIL_KEY(adminId),
+    max,
+    MAX_LOCK_SECONDS,
+    MAX_LOCK_SECONDS,
+    BASE_LOCK_SECONDS
+  )) as [number | string, number | string];
+  return { attempt: Number(result[0]), lockedForSeconds: Number(result[1]) };
 };
 
 /** A reserved attempt whose password was right is given back (a correct password is not a failure). */

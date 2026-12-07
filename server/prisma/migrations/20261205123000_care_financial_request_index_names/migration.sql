@@ -1,0 +1,5 @@
+-- rollback-safe: renames only indexes; schema and data remain compatible with the prior application release.
+ALTER INDEX "care_financial_requests_organization_id_branch_id_status_expire" RENAME TO "care_financial_requests_organization_id_branch_id_status_ex_idx";
+ALTER INDEX "care_financial_requests_organization_id_episode_id_idempotency_" RENAME TO "care_financial_requests_organization_id_episode_id_idempote_key";
+ALTER INDEX "care_financial_requests_organization_id_episode_id_status_creat" RENAME TO "care_financial_requests_organization_id_episode_id_status_c_idx";
+ALTER INDEX "care_financial_requests_organization_id_requester_id_status_cre" RENAME TO "care_financial_requests_organization_id_requester_id_status_idx";

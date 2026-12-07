@@ -1,9 +1,11 @@
 import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
+import { attachCareEpisodeEncounter } from '../appointment/appointment.repository';
 import { conflict } from '../../shared/errors';
 import { nextSequence } from '../../shared/sequence';
 import { beforeDay, type TimelinePage } from '../../shared/timeline-page';
 import { ENCOUNTER_NUMBER_PREFIX, ENCOUNTER_NUMBER_WIDTH } from './encounter.constants';
+import { lockCareEpisodeByParent, lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 
 const PATIENT_SUMMARY_SELECT = {
   id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true,
@@ -125,8 +127,19 @@ const createCategorised = async (
 };
 
 /** 021 research R35: the visit and its category are written in one transaction — the category is never recomputed. */
-export const create = (data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf, fixed: FixedCategory = null) =>
-  prisma.$transaction((tx) => createCategorised(tx, data, organization_id, categoryOf, fixed));
+export const create = (
+  data: Prisma.EncounterUncheckedCreateInput, organization_id: string, categoryOf: CategoryOf, fixed: FixedCategory = null,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
+) =>
+  prisma.$transaction(async (tx) => {
+    if (data.appointment_id) {
+      await lockCareEpisodeByParent(tx, { type: 'appointment', id: data.appointment_id }, organization_id);
+      await authorize?.(tx);
+    }
+    const encounter = await createCategorised(tx, data, organization_id, categoryOf, fixed);
+    if (data.appointment_id) await attachCareEpisodeEncounter(tx, data.appointment_id, encounter);
+    return encounter;
+  });
 
 /**
  * 021 research R8 (MVP v1.16 §9 rule 1): a walk-in visit and its appointment are written in one transaction —
@@ -144,6 +157,7 @@ export const createWithAppointment = async <T extends { appointment: { id: strin
     // 054: the walk-in appointment fixed its category in this transaction (createWalkInForEncounter) — the visit copies it.
     const fixed = (linked.appointment as { visit_category?: FixedCategory }).visit_category ?? null;
     const encounter = await createCategorised(tx, { ...data, appointment_id: linked.appointment.id }, organization_id, categoryOf, fixed);
+    await attachCareEpisodeEncounter(tx, linked.appointment.id, encounter);
     return { encounter, linked };
   });
 
@@ -153,9 +167,12 @@ export const updateAlongside = async <T>(
   data: Prisma.EncounterUncheckedUpdateInput,
   alongside: (tx: Prisma.TransactionClient) => Promise<T>,
   /** Audit CLN-04: the status the writer read - the update is made only while the visit is still in it (else `StaleStatus`, rolling everything back). */
-  fromStatus?: Prisma.EncounterWhereInput['status']
+  fromStatus?: Prisma.EncounterWhereInput['status'],
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, id);
+    await authorize?.(tx);
     if (fromStatus) {
       const claimed = await tx.encounter.updateMany({ where: { id, status: fromStatus }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
       if (claimed.count !== 1) throw new StaleStatus();
@@ -230,20 +247,38 @@ export const findMany = async (filters: ListFilters, skip: number, take: number,
 
 export const count = (filters: ListFilters) => prisma.encounter.count({ where: whereOf(filters) });
 
-export const update = (id: string, data: Prisma.EncounterUncheckedUpdateInput) =>
-  prisma.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+export const update = (id: string, data: Prisma.EncounterUncheckedUpdateInput, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, id);
+    await authorize?.(tx);
+    return tx.encounter.update({ where: { id }, data, include: DETAIL_INCLUDE });
+  });
 
 /** Audit CLN-04: the update only when the visit is still at the version the writer read; `null` when someone changed it first. */
-export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.EncounterUncheckedUpdateInput) => {
-  const claimed = await prisma.encounter.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
-};
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.EncounterUncheckedUpdateInput, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, id);
+    await authorize?.(tx);
+    const claimed = await tx.encounter.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+    return claimed.count === 1 ? tx.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
+  });
 
 /** Audit CLN-04: a status move made only from the status the writer read (a double click or two tabs: one wins); `null` for the other. */
-export const updateFromStatus = async (id: string, from: Prisma.EncounterWhereInput['status'], data: Prisma.EncounterUncheckedUpdateInput) => {
-  const claimed = await prisma.encounter.updateMany({ where: { id, status: from }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE }) : null;
-};
+export const updateFromStatus = async (
+  id: string,
+  from: Prisma.EncounterWhereInput['status'],
+  data: Prisma.EncounterUncheckedUpdateInput,
+  afterUpdate?: (tx: Prisma.TransactionClient, updated: { id: string }) => Promise<void>,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
+) => prisma.$transaction(async (tx) => {
+  await lockCareEpisodeForEncounter(tx, id);
+  await authorize?.(tx);
+  const claimed = await tx.encounter.updateMany({ where: { id, status: from }, data: data as Prisma.EncounterUncheckedUpdateManyInput });
+  if (claimed.count !== 1) return null;
+  const updated = await tx.encounter.findUniqueOrThrow({ where: { id }, include: DETAIL_INCLUDE });
+  if (afterUpdate) await afterUpdate(tx, updated);
+  return updated;
+});
 
 /** 056 (MVP v1.56 §9): a visit's procedures that belong to a plan (an unlink is refused while there are any). */
 export const countPlanProcedures = (encounter_id: string, treatment_plan_id: string) =>
@@ -304,15 +339,17 @@ const assertUniqueToothFinding = async (
   const duplicate = await tx.diagnosis.findFirst({
     where: {
       encounter_id: finding.encounter_id, kind: finding.kind, deleted_at: null,
-      id: { not: finding.id }, tooth_numbers: { isEmpty: false }, OR: sameFinding,
+      id: { not: finding.id }, tooth_numbers: { hasSome: finding.tooth_numbers }, OR: sameFinding,
     },
     select: { id: true },
   });
   if (duplicate) throw conflict('errors.duplicate_tooth_finding');
 };
 
-export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
+export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, data.encounter_id);
+    await authorize?.(tx);
     await lockVisitFindings(tx, data.encounter_id);
     const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
     await assertUniqueToothFinding(tx, created);
@@ -327,8 +364,11 @@ export const createDiagnosis = (data: Prisma.DiagnosisUncheckedCreateInput) =>
 export const createChronicFinding = (
   data: Prisma.DiagnosisUncheckedCreateInput,
   entryFor: (existing: string[]) => string | null,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, data.encounter_id);
+    await authorize?.(tx);
     const created = await tx.diagnosis.create({ data, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
     const rows = await tx.$queryRaw<{ chronic_conditions: string[] | null }[]>`
       SELECT chronic_conditions FROM patients WHERE id = ${data.patient_id}::uuid FOR UPDATE`;
@@ -345,8 +385,10 @@ export const findDiagnosisById = (id: string) => prisma.diagnosis.findFirst({ wh
 export const findDiagnosesByEncounter = (encounter_id: string) =>
   prisma.diagnosis.findMany({ where: { encounter_id, deleted_at: null }, orderBy: { created_at: 'asc' }, include: { catalog_item: CATALOG_MAPPING, recorder: RECORDER } });
 
-export const updateDiagnosis = (id: string, encounterId: string, expected: Date | undefined, data: Prisma.DiagnosisUncheckedUpdateInput) =>
+export const updateDiagnosis = (id: string, encounterId: string, expected: Date | undefined, data: Prisma.DiagnosisUncheckedUpdateInput, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, encounterId);
+    await authorize?.(tx);
     await lockVisitFindings(tx, encounterId);
     const before = await tx.diagnosis.findFirst({ where: { id, deleted_at: null } });
     if (!before) return null;
@@ -362,7 +404,12 @@ export const updateDiagnosis = (id: string, encounterId: string, expected: Date 
     return updated;
   });
 
-export const softDeleteDiagnosis = (id: string) => prisma.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
+export const softDeleteDiagnosis = (id: string, encounterId: string, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) => prisma.$transaction(async (tx) => {
+  await lockCareEpisodeForEncounter(tx, encounterId);
+  await authorize?.(tx);
+  await lockVisitFindings(tx, encounterId);
+  return tx.diagnosis.update({ where: { id }, data: { deleted_at: new Date() } });
+});
 
 // ---- 051 (MVP v1.49 §9 rule 26): services linked to a diagnosis -----------------------------------------------------
 
@@ -470,9 +517,12 @@ type ProcedureDetail = Prisma.ProcedureGetPayload<{ include: typeof PROCEDURE_IN
 
 export const createProcedure = (
   data: Prisma.ProcedureUncheckedCreateInput,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
   afterCreate?: (tx: Prisma.TransactionClient, created: ProcedureDetail) => Promise<unknown>,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, data.encounter_id);
+    await authorize?.(tx);
     await lockVisitProcedures(tx, data.encounter_id);
     const created = await tx.procedure.create({ data, include: PROCEDURE_INCLUDE });
     await assertAvailableToothService(tx, created);
@@ -486,8 +536,11 @@ export const findProcedureDetail = (id: string) => prisma.procedure.findUnique({
 
 export const setProcedureExecutionProgress = (
   id: string, encounterId: string, doctorId: string, expected: Date, execution_progress: $Enums.ProcedureExecutionProgress,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, encounterId);
+    await authorize?.(tx);
     await lockVisitProcedures(tx, encounterId);
     const visits = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM encounters WHERE id = ${encounterId}::uuid AND provider_id = ${doctorId}::uuid
@@ -511,9 +564,12 @@ export const findProceduresByEncounter = (encounter_id: string) =>
 export const updateProcedureGuarded = (
   id: string, encounterId: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput,
   guard?: (tx: Prisma.TransactionClient) => Promise<void>,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
   afterUpdate?: (tx: Prisma.TransactionClient, previous: NonNullable<Awaited<ReturnType<typeof findProcedureById>>>, updated: ProcedureDetail) => Promise<unknown>,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, encounterId);
+    await authorize?.(tx);
     await lockVisitProcedures(tx, encounterId);
     const previous = await tx.procedure.findUnique({ where: { id, removed_at: null } });
     if (!previous) return null;
@@ -541,7 +597,10 @@ export const removeProcedure = (
   encounterId: string,
   expected: Date,
   reconcile: (tx: Prisma.TransactionClient, previous: NonNullable<Awaited<ReturnType<typeof findProcedureById>>>) => Promise<void>,
+  authorize?: (tx: Prisma.TransactionClient) => Promise<void>,
 ) => prisma.$transaction(async (tx) => {
+  await lockCareEpisodeForEncounter(tx, encounterId);
+  await authorize?.(tx);
   await lockVisitProcedures(tx, encounterId);
   const visits = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM encounters WHERE id = ${encounterId}::uuid AND status = 'in_progress' FOR UPDATE`;

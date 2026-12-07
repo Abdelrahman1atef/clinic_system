@@ -56,7 +56,7 @@ export const validateSettlement = [
 ];
 
 export const validateDiscountQueue = [
-  query('status').optional().isIn(['requested', 'approved', 'declined', 'withdrawn'])
+  query('status').optional().isIn(['requested', 'approved', 'declined', 'withdrawn', 'expired', 'invalidated'])
     .withMessage(msg('validation.invalid_value', 'status')),
   ...pagination(),
 ];

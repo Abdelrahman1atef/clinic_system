@@ -122,7 +122,7 @@ export const validateRequestReturn = [
 
 /** Filters shared by the approver's queue and the requester's own list. */
 export const validateListReturns = [
-  query('status').optional({ values: 'null' }).isIn(['requested', 'approved', 'declined', 'withdrawn']).withMessage(msg('validation.invalid_value', 'status')),
+  query('status').optional({ values: 'null' }).isIn(['requested', 'approved', 'declined', 'withdrawn', 'expired', 'invalidated']).withMessage(msg('validation.invalid_value', 'status')),
   optionalUuidQuery('procedure_id'),
   query('skip').optional().isInt({ min: 0 }).withMessage(msg('validation.invalid_value', 'skip')).toInt(),
   query('take').optional().isInt({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'take')).toInt(),

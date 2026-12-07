@@ -18,6 +18,8 @@ import * as templateService from '../message-template/message-template.service';
 import * as prescriptionSetService from '../prescription-set/prescription-set.service';
 import type { SkippedLine } from '../prescription-set/prescription-set.service';
 import * as repo from './prescription.repository';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 import {
   ACK_REASON_MAX, CODE_ALPHABET, CODE_LENGTH, COURSE_LOOKBACK_DAYS, DEFAULT_SEND_CHANNEL, MAX_DIAGNOSES, MAX_ITEMS, NUMBER_PREFIX, NUMBER_WIDTH,
   PRESCRIPTION_ENTITY, PRESCRIPTION_TEMPLATE_TYPE, SEND_CHANNELS, SEQUENCE_BASE,
@@ -333,6 +335,8 @@ const loadPrescription = async (id: string, actor: Actor) => {
 
 /** RX3 / §6 rule 35: the prescription's visit, reachable for a write by this caller (own visits for the Doctor, their branches). */
 const visitForWrite = (encounterId: string, actor: Actor, scope: Scope) => encounterService.getEncounterForAction(encounterId, actor, scope);
+const authorizeEpisodeWrite = (encounterId: string, actor: Actor) => (tx: Prisma.TransactionClient) =>
+  assertEncounterProviderResponsible(encounterId, actor, tx);
 
 // ---- lines and diagnoses (RX5, RX6) -------------------------------------------------------------------------------------
 
@@ -626,6 +630,7 @@ export const createDraft = async (encounterId: string, body: Record<string, unkn
     },
     items,
     diagnoses,
+    authorizeEpisodeWrite(visit.id, actor),
   );
   return { ...(await presentDraft(row, actor.organization_id, true)), skipped };
 };
@@ -644,7 +649,16 @@ export const updateDraft = async (id: string, body: Record<string, unknown>, act
     ...(body.print_language !== undefined ? { print_language: body.print_language === 'en' ? 'en' : 'ar' } : {}),
     ...('notes' in body ? { notes: text(body.notes) } : {}),
   };
-  const updated = await repo.updateDraft(id, actor.organization_id, new Date(body.expected_updated_at as string), data, items, diagnoses);
+  const updated = await repo.updateDraft(
+    id,
+    actor.organization_id,
+    new Date(body.expected_updated_at as string),
+    data,
+    items,
+    diagnoses,
+    row.encounter_id,
+    authorizeEpisodeWrite(row.encounter_id, actor),
+  );
   if (!updated) throw conflict('prescription.stale_update');
   return presentDraft(updated, actor.organization_id, true);
 };
@@ -655,7 +669,7 @@ export const discardDraft = async (id: string, actor: Actor, scope: Scope) => {
   const row = await loadPrescription(id, actor);
   if (row.status !== 'draft') throw conflict('prescription.not_draft');
   await visitForWrite(row.encounter_id, actor, scope);
-  if (!(await repo.discard(id, actor.organization_id))) throw conflict('prescription.not_draft');
+  if (!(await repo.discard(id, actor.organization_id, row.encounter_id, authorizeEpisodeWrite(row.encounter_id, actor)))) throw conflict('prescription.not_draft');
   return { id };
 };
 
@@ -707,7 +721,6 @@ export const issue = async (id: string, body: Record<string, unknown>, actor: Ac
   if (unavailable.length > 0) throw new AppError(409, 'prescription.drug_unavailable', { code: 'drug_unavailable', positions: unavailable.map((i) => i.position) });
 
   // RX5: a finding removed since it was linked leaves the draft before anything is checked or copied.
-  await repo.dropRemovedDiagnoses(row.id, actor.organization_id);
   const live = { ...row, diagnoses: row.diagnoses.filter((d) => d.diagnosis.deleted_at === null) };
   const warnings = warningsOf(live, ctx);
   const acknowledged = Array.isArray(body.acknowledged) ? (body.acknowledged as string[]) : [];
@@ -757,6 +770,8 @@ export const issue = async (id: string, body: Record<string, unknown>, actor: Ac
             reason,
           },
         },
+        row.encounter_id,
+        authorizeEpisodeWrite(row.encounter_id, actor),
       );
       if (!issued) throw conflict('prescription.stale_update');
       return toPrescription(issued, { in_window: true });
@@ -777,7 +792,9 @@ export const cancel = async (id: string, body: Record<string, unknown>, actor: A
   if (row.status !== 'issued') throw conflict('prescription.not_issued');
   await visitForWrite(row.encounter_id, actor, scope);
   const reason = text(body.reason) ?? '';
-  if (!(await repo.cancel(id, actor.organization_id, actor.id, reason))) throw conflict('prescription.not_issued');
+  if (!(await repo.cancel(id, actor.organization_id, actor.id, reason, row.encounter_id, authorizeEpisodeWrite(row.encounter_id, actor)))) {
+    throw conflict('prescription.not_issued');
+  }
   return toPrescription((await repo.findById(id, actor.organization_id))!);
 };
 
@@ -834,6 +851,7 @@ export const correct = async (id: string, body: Record<string, unknown>, actor: 
     },
     items,
     diagnoses,
+    authorizeEpisodeWrite(row.encounter_id, actor),
   );
   if (!result) throw conflict('prescription.not_issued');
   // The middleware records the cancel (an update of this prescription); the new draft is recorded here.
@@ -898,7 +916,12 @@ export const send = async (id: string, body: Record<string, unknown>, actor: Act
   refuseSupportSession(actor);
   const { row, channel, template } = await sendTarget(id, body, actor, full);
   if (!template) throw new AppError(409, 'prescription.no_template', undefined, { channel });
-  return messageService.send(composeOf(row, channel, template.id), actor, meta);
+  return messageService.send(composeOf(row, channel, template.id), actor, meta, new Date(), {
+    beforeCreate: async (tx) => {
+      await lockCareEpisodeForEncounter(tx, row.encounter_id);
+      await assertEncounterProviderResponsible(row.encounter_id, actor, tx);
+    },
+  });
 };
 
 // ---- the visit was cancelled (§21 Prescriptions 2) ----------------------------------------------------------------------

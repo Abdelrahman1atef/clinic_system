@@ -161,8 +161,8 @@ describe('<AdminServices>', () => {
     expect(await screen.findByRole('heading', { name: 'الخدمات' })).toBeInTheDocument();
   });
 
-  // contracts/ui.md *Sidebar*: `nav.administration` gains Services and Billing settings (not the billing section).
-  it('puts the page in the administration menu for Services Write and the front desk', () => {
+  // Recent navigation redesign exposes service and clinical catalogue management from the shared content workspace.
+  it('keeps service management inside the clinical content workspace', () => {
     const billing = NAV_SECTIONS.find((s) => s.labelKey === 'nav.billing');
     expect(billing?.items.find((i) => i.labelKey === 'nav.services')).toBeUndefined();
     const contentManagement = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/admin/clinical-content');

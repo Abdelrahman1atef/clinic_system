@@ -1,4 +1,6 @@
 import { forbidden } from '../../shared/errors';
+import { conflict } from '../../shared/errors';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { logger } from '../../config/logger';
 import { emitBulkAppointmentEvent } from '../../shared/appointment-events';
 import * as appointmentService from './appointment.service';
@@ -23,6 +25,9 @@ type Scope = appointmentService.Scope;
 type RequestMeta = appointmentService.RequestMeta;
 
 export const runBulkReschedule = async (body: BulkRescheduleBody, actor: Actor, scope: Scope, meta: RequestMeta) => {
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && body.action === 'move' && body.target_provider_id && body.target_provider_id !== body.provider_id) {
+    throw conflict('errors.care_episode_transfer_required');
+  }
   const preview = body.preview === true;
   const notify = body.notify === true && !preview;
   if (notify) {

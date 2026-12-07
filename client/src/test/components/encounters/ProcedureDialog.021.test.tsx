@@ -42,12 +42,13 @@ const saved = (dental: Partial<NonNullable<encountersApi.Procedure['dental']>>, 
 
 const optionValues = (select: HTMLElement) => Array.from((select as HTMLSelectElement).options).map((o) => o.value);
 const tooth = (n: number) => document.querySelector(`[data-testid="tooth-picker"] g[data-tooth-number="${n}"]`) as SVGGElement;
+const unitPrice = () => screen.getByRole('spinbutton', { name: 'Unit price' });
 
 /** Fills the required fields and the tooth, then waits for the chart's teeth (tooth state drives the kinds offered). */
 const start = async (u: ReturnType<typeof userEvent.setup>, toothNumber: string) => {
   await u.type(await screen.findByLabelText(/^Name/), 'Work');
-  await u.type(screen.getByLabelText(/^Unit price/), '100');
-  await u.type(screen.getByLabelText(/^Tooth number/), toothNumber);
+  await u.type(unitPrice(), '100');
+  await u.type(screen.getByLabelText(/^Tooth numbers/), toothNumber);
   await waitFor(() => expect(dentalApi.listTeeth).toHaveBeenCalled());
 };
 const kindSelect = () => screen.getByLabelText(/^Kind of work/);
@@ -135,8 +136,8 @@ describe('ProcedureDialog — restorations, prosthetics and endodontics', () => 
     expect(onGap).not.toContain('crown');
     expect(onGap).not.toContain('veneer');
 
-    await u.clear(screen.getByLabelText(/^Tooth number/));
-    await u.type(screen.getByLabelText(/^Tooth number/), '30');
+    await u.clear(screen.getByLabelText(/^Tooth numbers/));
+    await u.type(screen.getByLabelText(/^Tooth numbers/), '30');
     await waitFor(() => expect(optionValues(kindSelect())).toContain('healing_abutment'));
     expect(optionValues(kindSelect())).not.toContain('veneer');
     expect(optionValues(kindSelect())).not.toContain('removable_partial_denture');
@@ -189,7 +190,7 @@ describe('PlannedProcedureDialog — planned work is checked only for a valid ki
   it('offers every kind, whatever the tooth state, and no material', async () => {
     renderPage(<PlannedProcedureDialog open phaseId="ph1" patientId="p1" item={null} onClose={() => {}} onSaved={() => {}} />, { user });
     const u = userEvent.setup();
-    await u.type(await screen.findByLabelText(/^Tooth number/), '4');
+    await u.type(await screen.findByLabelText(/^Tooth numbers/), '4');
     const kinds = optionValues(await screen.findByLabelText(/^Kind of work/)).filter(Boolean);
     expect(kinds).toEqual([...DENTAL_PROCEDURE_KINDS]);
     expect(kinds).toHaveLength(24);

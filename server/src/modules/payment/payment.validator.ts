@@ -70,10 +70,17 @@ export const validateListPayments = [
 /** `POST /payments/:id/refund`: an amount above zero and a reason. */
 export const validateRefundPayment = [
   uuidParam('id'),
+  body('idempotency_key').optional().trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'idempotency_key')),
   clinicMoney('amount', { optional: false }),
   body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
   reasonText('reason'),
   enumIn('refund_kind', REFUND_KINDS),
+];
+
+/** Request queue decisions reference only the immutable request id and an optional audit reason. */
+export const validateRefundRequestId = [
+  uuidParam('id'),
+  body('reason').optional({ values: 'null' }).trim().isLength({ min: 3, max: 500 }).withMessage(msg('validation.max_length', 'reason', { max: 500 })),
 ];
 
 /** `GET /payments/:id/ticket`: the payment id only. */

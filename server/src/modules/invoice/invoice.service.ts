@@ -5,6 +5,7 @@ import * as entitlementService from '../entitlement/entitlement.service';
 import { invalidateDashboard } from '../../shared/cache';
 import { holdCurrency } from '../../shared/currency-lock';
 import { logger } from '../../config/logger';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import {
   checkInPaymentSatisfied, consultationFee, statusOf, taxOf, type CheckinPaymentRuleValue, type InvoiceStatusValue, type LineKindValue, type VisitCategoryValue,
 } from '../../shared/billing-math';
@@ -405,8 +406,10 @@ const persistDraft = (base: Base, snapshot: Snapshot, build: (tx: repo.Tx) => Pr
 const writeDraft = async (tx: repo.Tx, base: Base, snapshot: Snapshot, lines: NewLine[]) => {
   const header = headerOf(snapshot);
   const totals = totalColumns(lines.map((l) => priceLine(l, header)), header, ZERO);
+  const financialAttribution = await repo.invoiceAttribution(tx, base);
   const invoice = await repo.createInvoice(tx, {
     ...base,
+    ...financialAttribution,
     invoice_date: parseDate(base.invoice_date),
     // 052 (MVP v1.50 §12 rule 16): `bill_as` with the coverage it was taken for.
     ...snapshotColumns(snapshot),
@@ -972,6 +975,7 @@ const completionFor = (enc: repo.BillingEncounter, invoices: repo.VisitInvoice[]
  * by the audit middleware as one update of the encounter — the no-charge columns before and after.
  */
 export const waiveVisit = async (encounterId: string, note: string, actor: Actor) => {
+  if (CARE_EPISODE_POLICY_MODE === 'strict') throw conflict('billing.financial_approval_required');
   const enc = await repo.findEncounter(encounterId, actor.organization_id);
   if (!enc) throw notFound('errors.encounter_not_found');
   if (enc.status !== 'completed') throw conflict('invoice.encounter_not_completed');
@@ -983,7 +987,12 @@ export const waiveVisit = async (encounterId: string, note: string, actor: Actor
     // invoice of the visit (a draft, its first or a supplementary one) refuses the waiver.
     await repo.lockPatientBilling(tx, enc.patient_id);
     if ((await repo.findVisitInvoices(enc.id, tx)).length > 0) throw conflict('invoice.visit_has_invoice');
-    return repo.setNoCharge(tx, enc.id, { no_charge_reason: 'waived', no_charge_note: note, no_charge_by: actor.id, no_charge_at: new Date() });
+    const before = { no_charge_reason: enc.no_charge_reason, no_charge_note: enc.no_charge_note, no_charge_by: enc.no_charge_by, no_charge_at: enc.no_charge_at };
+    const row = await repo.setNoCharge(tx, enc.id, { no_charge_reason: 'waived', no_charge_note: note, no_charge_by: actor.id, no_charge_at: new Date() });
+    await auditService.recordWithin(tx, { organization_id: actor.organization_id, branch_id: enc.branch_id, user_id: actor.id,
+      action: 'update', entity_type: 'encounter', entity_id: enc.id, description: 'visit marked no charge',
+      changes: auditService.diff(before, { no_charge_reason: row.no_charge_reason, no_charge_note: row.no_charge_note, no_charge_by: row.no_charge_by, no_charge_at: row.no_charge_at }) });
+    return row;
   });
   return { ...row, billing_state: billingStateOf(null, row.no_charge_reason) };
 };
@@ -1108,15 +1117,16 @@ const summaryOf = (r: repo.InvoiceListRow) => ({
   issued_at: r.issued_at,
   appointment_id: r.appointment_id,
   appointment: r.appointment ? { id: r.appointment.id, start_time: r.appointment.start_time } : null,
-  // §15 attribution (`shared/attribution.ts`): the visit's provider, else — a plan invoice — the plan's, else — a check-in invoice
-  // (037) — the appointment's; a hand-made invoice has none.
-  provider: r.encounter
-    ? personRef(r.encounter.provider)
-    : r.treatment_plan
-      ? personRef(r.treatment_plan.provider)
-      : r.appointment
-        ? personRef(r.appointment.provider)
-        : null,
+  // Classified invoices use the immutable financial snapshot; source-NULL historical rows preserve legacy precedence.
+  provider: r.financial_provider_source !== null
+    ? r.financial_provider ? personRef(r.financial_provider) : null
+    : r.encounter
+      ? personRef(r.encounter.provider)
+      : r.treatment_plan
+        ? personRef(r.treatment_plan.provider)
+        : r.appointment
+          ? personRef(r.appointment.provider)
+          : null,
   insurance_company: r.insurance_company,
   file_type: r.file_type,
   paid_amount: moneyOf(r.paid_amount),
@@ -1242,7 +1252,9 @@ const detailOf = async (id: string, organization_id: string, scope: Scope, actor
   if (!row) throw notFound('billing.invoice_not_found');
   // A doctor reaches only the invoices attributed to them (037, rule 31: their visits', plans' and check-ins'); anyone else's is simply
   // not found.
-  const attributed = row.encounter ? row.encounter.provider_id : row.treatment_plan ? row.treatment_plan.provider_id : (row.appointment?.provider_id ?? null);
+  const attributed = row.financial_provider_source !== null
+    ? row.financial_provider_id
+    : row.encounter ? row.encounter.provider_id : row.treatment_plan ? row.treatment_plan.provider_id : (row.appointment?.provider_id ?? null);
   if (scope === 'summary' && (!actor || attributed !== actor.id)) throw notFound('billing.invoice_not_found');
   const reception = row.encounter_id ? await repo.findReceptionInvoiceForEncounter(row.encounter_id, organization_id) : null;
   const detail = {

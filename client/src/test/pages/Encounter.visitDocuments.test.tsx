@@ -78,7 +78,7 @@ const detail = (over: Partial<encountersApi.EncounterDetail> = {}): encountersAp
 const renderEncounter = (user: typeof doctorUser = documentist, route = '/encounters/e1') =>
   renderPage(<ToastProvider><Encounter /></ToastProvider>, { route, path: '/encounters/:id', user });
 
-/** v1.63.14 (MVP §29 VD12): the *Documents* button of the visit page's header, and the summary's medical reports row. */
+/** v1.63.14 (MVP §29 VD12): visit documents from the visit-history row and summary. */
 describe('<Encounter> - visit documents', () => {
   beforeEach(async () => {
     await switchLanguage('en');
@@ -104,12 +104,14 @@ describe('<Encounter> - visit documents', () => {
     vi.mocked(visitDocumentsApi.forEncounter).mockReset().mockResolvedValue(documentList({ documents: [visitDocument(), visitDocument({ id: 'd2', number: 'MR-2026-00002', status: 'cancelled' })] }));
   });
 
-  it('puts one Documents button in the header that opens the medical report dialog', async () => {
-    renderEncounter();
-    const header = await screen.findByTestId('visit-header');
-    await userEvent.click(within(header).getByRole('button', { name: 'Documents' }));
+  it('opens the medical report dialog from the visit-history row menu', async () => {
+    renderEncounter(documentist, '/encounters/e1?panel=history');
+    await screen.findByTestId('patient-visit-history');
+    await userEvent.click(await screen.findByRole('button', { name: 'Documents of visit ENC-00001' }));
     const menu = screen.getByRole('menu');
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Review notice', 'Medical report', 'Detailed report']);
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Review notice', 'Medical report', 'Medical rest recommendation', 'Detailed report',
+    ]);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Medical report' }));
     await act(async () => { await vi.dynamicImportSettled(); });
     expect(await screen.findByRole('dialog', { name: 'Medical report' }, { timeout: 5000 })).toBeInTheDocument();

@@ -11,6 +11,8 @@ import { assess, type AssessOptions, type AssessResult, type RiskFactors } from 
 import * as dentalService from '../dental/dental.service';
 import * as auditService from '../audit/audit.service';
 import * as repo from './perio.repository';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
+import { lockCareEpisodesForEncounters } from '../care-episode/care-episode.lock';
 import {
   EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, RECALL_INTERVALS, assertPerioTransition,
   type CopyLayer, type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
@@ -161,6 +163,17 @@ const assertEncounter = async (encounterId: string, patientId: string, actor: Ac
   }
 };
 
+const withResponsibleExamLock = <T>(
+  id: string,
+  actor: Actor,
+  fn: (tx: repo.Tx) => Promise<T>,
+  extraEncounterIds: readonly string[] = [],
+) => repo.withExamLock(id, actor.organization_id, extraEncounterIds, async (tx) => {
+  const exam = await loadExam(id, actor, tx);
+  if (exam.encounter_id) await assertEncounterProviderResponsible(exam.encounter_id, actor, tx);
+  return fn(tx);
+});
+
 // ---- exam type (P14) -------------------------------------------------------------------------------------
 
 interface ExamTypeFields {
@@ -292,7 +305,10 @@ export const startExam = async (patientId: string, body: Record<string, unknown>
     exam_type: examType.exam_type,
     exam_type_label: examType.exam_type_label,
     readings,
-  });
+  }, data.encounter_id ? async (tx) => {
+    await lockCareEpisodesForEncounters(tx, actor.organization_id, [data.encounter_id as string]);
+    await assertEncounterProviderResponsible(data.encounter_id as string, actor, tx);
+  } : undefined);
   return toDetail(exam);
 };
 
@@ -300,7 +316,7 @@ export const updateHeader = async (id: string, body: Record<string, unknown>, ac
   const data = pick(body, EXAM_FIELDS) as {
     exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null;
   } & ExamTypeFields;
-  const row = await repo.withExamLock(id, async (tx) => {
+  const row = await withResponsibleExamLock(id, actor, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertDraft(exam);
 
@@ -316,12 +332,15 @@ export const updateHeader = async (id: string, body: Record<string, unknown>, ac
       update.examiner_id = data.examiner_id;
     }
     if (data.encounter_id !== undefined) {
-      if (data.encounter_id) await assertEncounter(data.encounter_id, exam.patient_id, actor, tx);
+      if (data.encounter_id) {
+        await assertEncounter(data.encounter_id, exam.patient_id, actor, tx);
+        await assertEncounterProviderResponsible(data.encounter_id, actor, tx);
+      }
       update.encounter_id = data.encounter_id;
     }
     if (data.notes !== undefined) update.notes = data.notes;
     return repo.updateHeader(tx, id, update);
-  });
+  }, data.encounter_id ? [data.encounter_id] : []);
   return toDetail(row);
 };
 
@@ -373,7 +392,7 @@ type Changes = Record<string, { before: unknown; after: unknown }>;
 const ENTRANCES: readonly FurcationEntrance[] = ['b', 'l', 'm', 'd'];
 
 export const saveTooth = async (examId: string, toothNumber: number, body: ToothBody, actor: Actor) => {
-  const { reading, changes, overwritten } = await repo.withExamLock(examId, async (tx) => {
+  const { reading, changes, overwritten } = await withResponsibleExamLock(examId, actor, async (tx) => {
     const exam = await loadExam(examId, actor, tx);
     if (!Number.isInteger(toothNumber) || toothNumber < FIRST_TOOTH || toothNumber > LAST_TOOTH) {
       throw notFound('errors.perio_tooth_not_found');
@@ -536,7 +555,7 @@ const resuggest = async (
 };
 
 export const completeExam = async (id: string, actor: Actor) => {
-  const row = await repo.withExamLock(id, async (tx) => {
+  const row = await withResponsibleExamLock(id, actor, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertPerioTransition(exam.status, 'completed');
     const summary = summarize(inputsOf(exam.teeth));
@@ -580,7 +599,7 @@ export const completeExam = async (id: string, actor: Actor) => {
 };
 
 export const reopenExam = async (id: string, actor: Actor) => {
-  const row = await repo.withExamLock(id, async (tx) => {
+  const row = await withResponsibleExamLock(id, actor, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertPerioTransition(exam.status, 'draft');
     // P19/§18 — a confirmed assessment goes back to suggested (confirmed values are kept for review).
@@ -591,7 +610,7 @@ export const reopenExam = async (id: string, actor: Actor) => {
 };
 
 export const deleteExam = async (id: string, actor: Actor) =>
-  repo.withExamLock(id, async (tx) => {
+  withResponsibleExamLock(id, actor, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     if (exam.status !== 'draft' || exam.was_completed) throw conflict('errors.perio_exam_not_deletable');
     return repo.softDelete(tx, id);
@@ -633,7 +652,7 @@ const layerIsEmpty = (teeth: repo.ReadingRow[], layer: CopyLayer): boolean => {
  * tooth (nothing to copy). One audit entry lists the layers copied.
  */
 export const copyLayers = async (examId: string, body: { layers: CopyLayer[]; source_exam_id?: string | null }, actor: Actor) => {
-  const { source, touched } = await repo.withExamLock(examId, async (tx) => {
+  const { source, touched } = await withResponsibleExamLock(examId, actor, async (tx) => {
     const exam = await loadExam(examId, actor, tx);
     assertDraft(exam);
 
@@ -704,7 +723,7 @@ export const copyLayers = async (examId: string, body: { layers: CopyLayer[]; so
  * copied (never changed since), removes the layer from `copied_layers`, and is itself audited as an update.
  */
 export const undoCopy = async (examId: string, layers: CopyLayer[], actor: Actor) => {
-  const touched = await repo.withExamLock(examId, async (tx) => {
+  const touched = await withResponsibleExamLock(examId, actor, async (tx) => {
     const exam = await loadExam(examId, actor, tx);
     assertDraft(exam);
 
@@ -804,7 +823,7 @@ const CONFIRMABLE_FIELDS = ['diagnosis', 'stage', 'extent', 'grade'] as const;
  * needs (422 `perio.assessment_incomplete`).
  */
 export const updateAssessment = async (examId: string, body: AssessmentBody, actor: Actor) => {
-  const result = await repo.withExamLock(examId, async (tx) => {
+  const result = await withResponsibleExamLock(examId, actor, async (tx) => {
     const exam = await loadExam(examId, actor, tx);
     if (exam.status !== 'completed') throw conflict('errors.perio_exam_not_completed');
     const existing = await repo.findAssessmentByExamId(examId, tx);

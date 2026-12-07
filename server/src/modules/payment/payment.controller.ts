@@ -5,6 +5,8 @@ import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import { clientIp, userAgent } from '../../shared/request-meta';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import * as refundApproval from './payment.refund-approval';
 
 const actorOf = (req: Request): paymentService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -51,8 +53,30 @@ export const listPayments = async (req: Request, res: Response) =>
 export const listPatientAdvances = async (req: Request, res: Response) =>
   successResponse(res, await paymentService.listPatientAdvances(matchedData(req, { locations: ['query'] }) as paymentService.ListQuery, actorOf(req), scopeOf(req)));
 
-export const refundPayment = async (req: Request, res: Response) =>
-  createdResponse(res, await paymentService.refundPayment(req.params.id as string, req.body, actorOf(req)), 'messages.refund_recorded');
+export const refundPayment = async (req: Request, res: Response) => {
+  if (CARE_EPISODE_POLICY_MODE === 'strict') {
+    const pending = await refundApproval.submitEpisodeRefund(
+      req.params.id as string, req.body, actorOf(req), requestMeta(req),
+    );
+    if (pending) return createdResponse(res, pending, 'messages.financial_request_submitted');
+  }
+  return createdResponse(res, await paymentService.refundPayment(req.params.id as string, req.body, actorOf(req)), 'messages.refund_recorded');
+};
+
+export const listRefundRequests = async (req: Request, res: Response) =>
+  successResponse(res, await refundApproval.listRefundRequests(actorOf(req)));
+
+export const listMyRefundRequests = async (req: Request, res: Response) =>
+  successResponse(res, await refundApproval.listRefundRequests(actorOf(req), true));
+
+export const approveRefundRequest = async (req: Request, res: Response) =>
+  createdResponse(res, await refundApproval.approveRefundRequest(req.params.id as string, actorOf(req), req.body.reason as string | undefined), 'messages.refund_recorded');
+
+export const declineRefundRequest = async (req: Request, res: Response) =>
+  successResponse(res, await refundApproval.closeRefundRequest(req.params.id as string, actorOf(req), 'rejected', req.body.reason as string | undefined));
+
+export const withdrawRefundRequest = async (req: Request, res: Response) =>
+  successResponse(res, await refundApproval.closeRefundRequest(req.params.id as string, actorOf(req), 'withdrawn', req.body.reason as string | undefined));
 
 /** `GET /payments/:id/ticket` - v1.63.12, MVP §12 rule 46 (Payments Read; a narrower grant gets the reader's own collections' tickets only). */
 export const getTicket = async (req: Request, res: Response) => successResponse(res, await paymentService.paymentTicket(req.params.id as string, actorOf(req), scopeOf(req)));

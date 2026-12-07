@@ -261,9 +261,11 @@ describe('patient coverage API', () => {
       expect((await current(token)).status).toBe(200);
       expect((await history(token)).status).toBe(200);
     }
-    for (const token of [ctx.doctor.token, assistantToken, ctx.accountant.token]) {
-      const res = await save(token, { file_type: 'cash' });
-      expect(res.status).toBe(403);
+    // The default role matrix grants Patients Update to Doctors and Receptionists, but not Assistants or Accountants.
+    expect((await save(ctx.doctor.token, { file_type: 'cash' })).status).toBe(200);
+    expect((await save(ctx.receptionist.token, { file_type: 'cash' })).status).toBe(200);
+    for (const token of [assistantToken, ctx.accountant.token]) {
+      expect((await save(token, { file_type: 'cash' })).status).toBe(403);
     }
   });
 
