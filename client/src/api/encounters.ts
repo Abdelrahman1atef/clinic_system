@@ -192,7 +192,7 @@ export interface EncounterDetail {
   reopened_by_user?: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null } | null;
   patient: EncounterPatient;
   provider: { id: string; first_name: string; last_name: string; first_name_ar?: string | null; last_name_ar?: string | null; is_provider: boolean };
-  appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string } | null;
+  appointment: { id: string; appointment_number: string; status: string; date: string; start_time: string; unpaid_admission_reason?: string | null } | null;
   diagnoses: Diagnosis[];
   procedures: Procedure[];
   /** e.g. `appointment.walk_in_overlap` (021: a walk-in visit's appointment overlaps the provider's bookings). */

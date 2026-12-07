@@ -9,6 +9,10 @@ import { switchLanguage } from '../setup';
 import { makeApiError } from '../mocks/api';
 import { holding, template } from '../components/visit-documents/fixtures';
 
+vi.mock('../../reports/pdf', () => ({
+  renderPdfBlob: vi.fn(() => Promise.resolve(new Blob(['%PDF-1.4 sample'], { type: 'application/pdf' }))),
+}));
+
 vi.mock('../../api/visit-documents', () => ({
   visitDocumentsApi: {
     forEncounter: vi.fn(), forPatient: vi.fn(), get: vi.fn(), issue: vi.fn(), cancel: vi.fn(), correct: vi.fn(), reviewNotice: vi.fn(), detailedReport: vi.fn(),
@@ -38,8 +42,20 @@ describe('<AdminDocumentWording>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.clearAllMocks();
+    URL.createObjectURL = vi.fn(() => 'blob:document-preview');
+    URL.revokeObjectURL = vi.fn();
     api.templates.mockResolvedValue([template('medical_report'), template('review_notice', { confirmed: true, confirmed_at: '2026-11-04T09:00:00.000Z' })]);
     api.medicalRestCatalog.mockResolvedValue({ country: 'EG', templates: [catalogTemplate], selected_id: catalogTemplate.id });
+  });
+
+  it('shows wording to a reader without save, confirmation or selection controls', async () => {
+    render(holding());
+    const medical = await card('medical_report');
+    expect(medical.getByLabelText('English wording')).toHaveAttribute('readonly');
+    expect(medical.getByLabelText('Arabic wording')).toHaveAttribute('readonly');
+    expect(medical.queryByRole('button', { name: /Save/ })).toBeNull();
+    expect(api.updateTemplate).not.toHaveBeenCalled();
+    expect(api.confirmTemplate).not.toHaveBeenCalled();
   });
 
   it('explains that the sick leave is not offered and shows the confirmation state of each template', async () => {
@@ -57,9 +73,18 @@ describe('<AdminDocumentWording>', () => {
   it('previews the wording with sample data in both languages', async () => {
     render();
     const medical = await card('medical_report');
+    await waitFor(() => expect(medical.getByTitle('Document preview (A4)')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
     await waitFor(() => expect(medical.getByTestId('wording-medical_report-preview-en')).toHaveTextContent('Report on Sara Ahmed Al-Qahtani at Smile Dental Clinic.'));
     expect(medical.getByTestId('wording-medical_report-preview-en')).toHaveTextContent('Examination found a cavity');
     expect(medical.getByTestId('wording-medical_report-preview-ar')).toHaveTextContent('تقرير عن سارة أحمد القحطاني في عيادة الابتسامة.');
+    const notice = await card('review_notice');
+    await waitFor(() => expect(notice.getByTitle('Document preview (A4)')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
+    const arabic = medical.getByRole('radio', { name: 'Arabic' });
+    const previewsBeforeSwitch = vi.mocked(URL.createObjectURL).mock.calls.length;
+    await userEvent.click(arabic);
+    await waitFor(() => expect(arabic).toHaveAttribute('aria-checked', 'true'));
+    await waitFor(() => expect(vi.mocked(URL.createObjectURL).mock.calls.length).toBeGreaterThan(previewsBeforeSwitch));
+    await userEvent.click(medical.getByRole('radio', { name: 'English' }));
     // The preview follows what is typed.
     const english = medical.getByLabelText('English wording');
     await userEvent.type(english, ' End.');
@@ -157,14 +182,9 @@ describe('<AdminDocumentWording>', () => {
     expect(await screen.findByText('You do not have permission to do this')).toBeInTheDocument();
   });
 
-  it('is in the sidebar under Administration behind visit_documents:wording', () => {
-    const item = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/admin/document-wording');
-    expect(item).toMatchObject({ labelKey: 'nav.document_wording', permissions: ['visit_documents:wording'] });
-    const held = new Set<string>();
-    const canAny = (pairs: string[]) => pairs.some((p) => held.has(p));
-    const canFullyAny = canAny;
-    expect(visibleSections(canAny, canFullyAny).flatMap((s) => s.items).some((i) => i.to === '/admin/document-wording')).toBe(false);
-    held.add('visit_documents:wording');
-    expect(visibleSections(canAny, canFullyAny).flatMap((s) => s.items).some((i) => i.to === '/admin/document-wording')).toBe(true);
+  it('is reached through the clinical content entry by users without edit grants', () => {
+    const canAny = (pairs: string[]) => pairs.includes('services:read');
+    expect(visibleSections(canAny, canAny).flatMap((section) => section.items).some((item) => item.to === '/admin/clinical-content')).toBe(true);
+    expect(NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.to === '/admin/clinical-content')?.permissions).toContain('services:write');
   });
 });

@@ -17,6 +17,16 @@ describe('v1.65 rule 49: patient credit applications', () => {
   const post = (path: string, body = {}, token = ctx.accountant.token) =>
     request(app).post(`/api/v1/${path}`).set(bearer(token)).send(body);
 
+  const closePeriod = async (start: Date) => {
+    await processAccountingBatch({ now: new Date(Date.now() + 60_000), batchSize: 100 });
+    await request(app).post('/api/v1/accounting/periods/close').set(bearer(ctx.ownerToken))
+      .send({ month_start: start.toISOString().slice(0, 10) }).expect(200);
+  };
+  const reopenPeriod = async (start: Date) => {
+    await request(app).post('/api/v1/accounting/periods/reopen').set(bearer(ctx.ownerToken))
+      .send({ month_start: start.toISOString().slice(0, 10), reason: 'Resume verified retained-credit recovery test' }).expect(200);
+  };
+
   const issued = async (patientId: string) => {
     const made = await post('invoices', {
       patient_id: patientId, items: [{ description: 'Treatment', unit_price: '100.00' }],
@@ -128,7 +138,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
     const payment = await post(`invoices/${source}/payments`, { amount: '115.00', payment_method: 'cash' });
     expect(payment.status).toBe(201);
     await processAccountingBatch({ now: new Date(Date.now() + 90_000), batchSize: 100 });
-    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'published' } });
+    await closePeriod(start);
     const credit = await post(`invoices/${source}/credit-notes`, { reason: 'Retain returned service value', patient_amount: '30.00' });
     expect(credit.status).toBe(201);
     await processAccountingBatch({ now: new Date(Date.now() + 120_000), batchSize: 100 });
@@ -139,7 +149,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: creditEvent.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: creditEvent.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'open' } });
+    await reopenPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${creditEvent.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 150_000), batchSize: 100 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: creditEvent.id } })).status).toBe('posted');
@@ -167,7 +177,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
     expect(creditLines.reduce((sum, line) => sum + line.debit_minor, 0n)).toBe(3000n);
     expect(creditLines.reduce((sum, line) => sum + line.credit_minor, 0n)).toBe(3000n);
 
-    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'published' } });
+    await closePeriod(start);
     const applied = await post(`invoices/${source}/settlements`, {
       source: { kind: 'existing_credit', reason: 'Apply retained credit to eligible same-patient invoice' },
       disposition: { kind: 'apply', invoice_id: target, amount: '25.00' },
@@ -182,7 +192,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'open' } });
+    await reopenPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 240_000), batchSize: 100 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('posted');

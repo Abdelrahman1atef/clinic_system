@@ -9,7 +9,7 @@ import * as branchesApi from '../api/branches';
 import { isApiError } from '../api/client';
 import { formatMoney } from '../utils/money';
 import {
-  Alert, Badge, Button, FilterBar, FilterBarItem, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell,
+  Alert, Badge, Button, Input, Modal, PageHeader, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell,
   TableEmpty, TableHead, TableHeaderCell, TableRow, Textarea, Toggle, useToast,
 } from '../components/ui';
 import { useCurrency } from '../hooks/useCurrency';
@@ -229,7 +229,26 @@ export default function AdminServices() {
         icon={<BriefcaseMedical />}
         subtitle={t('services.subtitle', { count: services.length })}
         actions={
-          !canWrite ? undefined : tab === 'services' ? (
+          <div className="grid w-full grid-cols-1 items-end gap-ds-2 sm:w-auto sm:grid-cols-[auto_minmax(220px,1fr)_auto_auto]">
+          <SegmentedControl
+            name="services-tab"
+            aria-label={t('services.title')}
+            value={tab}
+            onChange={(v) => setTab(v ?? 'services')}
+            options={[
+              { value: 'services', label: t('services.tab_services') },
+              { value: 'categories', label: t('services.tab_categories') },
+            ]}
+          />
+          {tab === 'services' && <div className="min-w-0"><Input name="services-search" aria-label={t('services.search')} placeholder={t('services.search')} value={query} onChange={(e) => setQuery(e.target.value)} /></div>}
+          {tab === 'services' && <div className="min-w-[150px]"><Select
+            name="services-category-filter"
+            aria-label={t('services.category')}
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            options={[{ value: '', label: t('services.all_categories') }, ...categories.map((c) => ({ value: c.id, label: nameOf(c) }))]}
+          /></div>}
+          {canWrite && (tab === 'services' ? (
             <Button onClick={openNew}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('services.add')}
@@ -239,23 +258,12 @@ export default function AdminServices() {
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('services.add_category')}
             </Button>
-          )
+          ))}
+          </div>
         }
       />
 
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
-      <SegmentedControl
-        name="services-tab"
-        aria-label={t('services.title')}
-        className="mb-ds-4"
-        value={tab}
-        onChange={(v) => setTab(v ?? 'services')}
-        options={[
-          { value: 'services', label: t('services.tab_services') },
-          { value: 'categories', label: t('services.tab_categories') },
-        ]}
-      />
-
       {tab === 'services' ? (
         <>
           <Alert variant="info" className="mb-ds-4">{t('services.hint')}</Alert>
@@ -276,22 +284,8 @@ export default function AdminServices() {
               </div>
             </Alert>
           )}
-          <FilterBar>
-            <FilterBarItem>
-              <Input name="services-search" aria-label={t('services.search')} placeholder={t('services.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
-            </FilterBarItem>
-            <FilterBarItem>
-              <Select
-                name="services-category-filter"
-                aria-label={t('services.category')}
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                options={[{ value: '', label: t('services.all_categories') }, ...categories.map((c) => ({ value: c.id, label: nameOf(c) }))]}
-              />
-            </FilterBarItem>
-          </FilterBar>
-          <TableCard>
-            <Table>
+          <TableCard className="h-[min(68vh,720px)] flex flex-col">
+            <Table scrollContainerClassName="min-h-0 flex-1 overflow-auto">
               <TableHead>
                 <TableRow>
                   <TableHeaderCell>{t('services.code')}</TableHeaderCell>
@@ -354,8 +348,8 @@ export default function AdminServices() {
           </TableCard>
         </>
       ) : (
-        <TableCard>
-          <Table>
+        <TableCard className="h-[min(68vh,720px)] flex flex-col">
+          <Table scrollContainerClassName="min-h-0 flex-1 overflow-auto">
             <TableHead>
               <TableRow>
                 <TableHeaderCell>{t('services.category_name_en')}</TableHeaderCell>

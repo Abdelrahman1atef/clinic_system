@@ -1,3 +1,4 @@
+import { readClinicContent } from '../../middleware/role.middleware';
 import { Router } from 'express';
 import {
   activateCatalogItem, createCatalogItem, deactivateCatalogItem, searchCatalog, listPatientOptions, updateCatalogItem,
@@ -12,7 +13,7 @@ import { validateRequest } from '../../middleware/validate.middleware';
 /** Mounted at /api/v1/clinical-catalog (spec §9 v1.10, §20 `clinical_catalog`). */
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
-router.get('/', requirePermission('clinical_catalog', 'read'), validateSearchCatalog, validateRequest, searchCatalog);
+router.get('/', readClinicContent, validateSearchCatalog, validateRequest, searchCatalog);
 router.get('/patient-options', requireAnyPermission(['patients', 'create'], ['patients', 'update']), validatePatientOptions, validateRequest, listPatientOptions);
 router.post('/', requirePermission('clinical_catalog', 'write'), validateCreateCatalogItem, validateRequest, createCatalogItem);
 router.put('/:id', requirePermission('clinical_catalog', 'write'), validateUpdateCatalogItem, validateRequest, updateCatalogItem);

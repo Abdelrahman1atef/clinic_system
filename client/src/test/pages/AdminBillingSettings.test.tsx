@@ -22,7 +22,7 @@ const settings = (over: Partial<settingsApi.BillingSettings> = {}): settingsApi.
   ...over,
 });
 
-const billingAdmin = { ...adminUser, permissions: [...adminUser.permissions, 'services:write'], organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
+const billingAdmin = { ...adminUser, permissions: [...adminUser.permissions, 'billing_settings:write'], organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' } };
 const renderAdmin = () => renderPage(<AdminBillingSettings />, { route: '/admin/billing', path: '/admin/billing', user: billingAdmin as typeof adminUser });
 
 /** 022 US1 (contracts/ui.md *AdminBillingSettings*): VAT, citizen exemption, default fees, payment terms and provider fees. */
@@ -215,10 +215,11 @@ describe('<AdminBillingSettings>', () => {
   });
 
   // contracts/ui.md *Sidebar*: `nav.administration` gains Services and Billing settings (not the billing section).
-  it('puts the page in the administration menu for services:write', () => {
+  it('puts the page in the administration menu for billing_settings:write', () => {
     const billing = NAV_SECTIONS.find((s) => s.labelKey === 'nav.billing');
     expect(billing?.items.find((i) => i.labelKey === 'nav.billing_settings')).toBeUndefined();
+    expect(billing?.items.find((i) => i.labelKey === 'nav.invoices')?.permissions).toEqual(['invoices:read']);
     const administration = NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration');
-    expect(administration?.items.find((i) => i.labelKey === 'nav.billing_settings')).toMatchObject({ to: '/admin/billing', permissions: ['services:write'] });
+    expect(administration?.items.find((i) => i.labelKey === 'nav.billing_settings')).toMatchObject({ to: '/admin/billing', permissions: ['billing_settings:write'] });
   });
 });

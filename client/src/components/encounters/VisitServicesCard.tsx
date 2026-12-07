@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { usePermissions } from '../../hooks/usePermissions';
-import { FileText, Plus, XCircle } from 'lucide-react';
+import { FileText, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import * as encountersApi from '../../api/encounters';
 import type { VisitBilling, VisitBillingInvoice, VisitConsultation } from '../../api/invoices';
 import { noChargeLabel } from '../billing/visitBilling';
@@ -339,8 +339,14 @@ export function VisitServicesCard({
                         ) : (
                           editable && (
                             <>
-                              <Button data-row-details variant="ghost" size="sm" onClick={() => onEdit(p)}>{t('common.edit')}</Button>
-                              {onRemoved && <Button variant="ghost" size="sm" onClick={() => setRemoval(p)}>{t('encounter.services.remove')}</Button>}
+                              <Button data-row-details variant="ghost" size="sm" className="h-9 w-9 p-0 text-primary hover:bg-primary-light hover:text-primary-strong" aria-label={t('common.edit')} onClick={() => onEdit(p)}>
+                                <Pencil className="h-5 w-5" aria-hidden="true" />
+                              </Button>
+                              {onRemoved && (
+                                <Button variant="ghost" size="sm" className="h-9 w-9 p-0 text-danger hover:bg-danger-bg hover:text-danger" aria-label={`${t('encounter.services.remove')}: ${p.name}`} onClick={() => setRemoval(p)}>
+                                  <Trash2 className="h-5 w-5" aria-hidden="true" />
+                                </Button>
+                              )}
                             </>
                           )
                         )}
@@ -459,7 +465,7 @@ function ConsultationRow({
   const billingStatus = (
     <span className="flex flex-wrap items-center gap-ds-2">
       <Badge variant={tone}>{label}</Badge>
-      {c.state === 'fee_not_set' && can('services', 'write') && (
+      {c.state === 'fee_not_set' && can('billing_settings', 'write') && (
         <Link to="/admin/billing" className="text-sm font-semibold text-primary underline-offset-2 hover:underline">
           {t('setup.set_fee')}
         </Link>

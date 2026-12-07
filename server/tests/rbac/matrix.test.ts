@@ -186,7 +186,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'put', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:update', body: () => ({ city: 'Riyadh' }) },
   { method: 'delete', path: (c) => `/api/v1/patients/${c.patientId}`, permission: 'patients:delete' },
   // 017-clinical-findings contracts/endpoints.md § Test registration
-  { method: 'get', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:read' },
+  { method: 'get', path: () => '/api/v1/clinical-catalog', permission: [] },
   { method: 'get', path: () => '/api/v1/clinical-catalog/patient-options', permission: ['patients:create', 'patients:update'], any: true },
   { method: 'post', path: () => '/api/v1/clinical-catalog', permission: 'clinical_catalog:write', body: () => ({ kind: 'diagnosis', name: 'Probe entry', name_ar: 'بند اختبار', code: `X${Math.random().toString(36).slice(2, 8).toUpperCase()}` }) },
   { method: 'put', path: (c) => `/api/v1/clinical-catalog/${(c as MatrixCtx).catalogItemId}`, permission: 'clinical_catalog:write', body: () => ({ name_ar: 'بند اختبار معدل' }) },
@@ -195,7 +195,7 @@ const ROUTES: GuardedRoute[] = [
   // 040 (MVP v1.36 §3 S6–S10): every role lists and keeps its own suggestions (Read); clinic-wide rows need Write — the
   // PUT / DELETE probes hit a clinic-wide row, refused without Write even after the Owner's probe deleted it.
   { method: 'get', path: () => '/api/v1/text-suggestions?context=chief_complaint', permission: 'text_suggestions:read' },
-  { method: 'get', path: () => '/api/v1/text-suggestions/manage', permission: 'text_suggestions:write' },
+  { method: 'get', path: () => '/api/v1/text-suggestions/manage', permission: [] },
   {
     method: 'post',
     path: () => '/api/v1/text-suggestions',
@@ -231,18 +231,18 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: (c) => `/api/v1/encounters/${c.encounterId}/procedures`, permission: 'encounters:update', body: () => ({ name: 'Probe procedure', unit_price: 10 }) },
   { method: 'get', path: (c) => `/api/v1/encounters/${c.encounterId}/procedures`, permission: 'encounters:read' },
   { method: 'put', path: (c) => `/api/v1/procedures/${c.procedureId}`, permission: 'encounters:update', body: () => ({ notes: 'probe' }) },
-  { method: 'get', path: () => '/api/v1/services', permission: 'services:read' },
+  { method: 'get', path: () => '/api/v1/services', permission: [] },
   // 022 US1 (MVP v1.17 §20 *Services*): the price list, its categories, the billing settings and provider fees.
   { method: 'post', path: () => '/api/v1/services', permission: 'services:write', body: () => ({ name: `Probe service ${Math.random().toString(36).slice(2, 8)}`, default_price: 10 }) },
   { method: 'post', path: () => '/api/v1/services/copy-from-branch', permission: 'services:write', body: () => ({ from_branch_id: '00000000-0000-4000-8000-000000000000' }) },
   { method: 'put', path: (c) => `/api/v1/services/${(c as MatrixCtx).serviceId}`, permission: 'services:write', body: () => ({ description: 'probe' }) },
   { method: 'delete', path: (c) => `/api/v1/services/${(c as MatrixCtx).serviceId}`, permission: 'services:write' },
-  { method: 'get', path: () => '/api/v1/service-categories', permission: 'services:read' },
+  { method: 'get', path: () => '/api/v1/service-categories', permission: [] },
   { method: 'post', path: () => '/api/v1/service-categories', permission: 'services:write', body: () => ({ name: `Probe category ${Math.random().toString(36).slice(2, 8)}` }) },
   { method: 'put', path: (c) => `/api/v1/service-categories/${(c as MatrixCtx).serviceCategoryId}`, permission: 'services:write', body: () => ({ name_ar: 'اختبار' }) },
   { method: 'get', path: () => '/api/v1/billing-settings', permission: 'services:read' },
-  { method: 'put', path: () => '/api/v1/billing-settings', permission: 'services:write', body: () => ({ payment_terms_days: 0 }) },
-  { method: 'put', path: (c) => `/api/v1/users/${c.userId}/fees`, permission: 'services:write', body: () => ({ follow_up_fee: 50 }) },
+  { method: 'put', path: () => '/api/v1/billing-settings', permission: 'billing_settings:write', body: () => ({ payment_terms_days: 0 }) },
+  { method: 'put', path: (c) => `/api/v1/users/${c.userId}/fees`, permission: 'billing_settings:write', body: () => ({ follow_up_fee: 50 }) },
   // 022 US2 (§20 *Invoices*): read / create / update — editing a draft's lines and header, refresh and issue need Invoices Create (owner
   // decision 2026-10-07: the front desk issues); cancel and credit notes Invoices Update. The issue, cancel and line probes may answer 409
   // once an earlier one ran, never 403
@@ -303,10 +303,10 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/decline', permission: 'invoices:update', body: () => ({ reason: 'matrix probe' }) },
   { method: 'post', path: () => '/api/v1/return-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:request_return', body: () => ({}) },
   { method: 'post', path: (c) => `/api/v1/invoices/${c.invoiceId}/settlements`, permission: ['invoices:update', 'invoices:discount'], any: true },
-  { method: 'get', path: () => '/api/v1/invoice-discount-requests', permission: ['invoices:update', 'invoices:discount', 'services:write'] },
+  { method: 'get', path: () => '/api/v1/invoice-discount-requests', permission: ['invoices:update', 'invoices:discount', 'billing_settings:write'] },
   { method: 'get', path: () => '/api/v1/invoice-discount-requests/mine', permission: 'invoices:discount' },
-  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/approve', permission: ['invoices:update', 'invoices:discount', 'services:write'] },
-  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/decline', permission: ['invoices:update', 'invoices:discount', 'services:write'], body: () => ({ reason: 'matrix probe' }) },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/approve', permission: ['invoices:update', 'invoices:discount', 'billing_settings:write'] },
+  { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/decline', permission: ['invoices:update', 'invoices:discount', 'billing_settings:write'], body: () => ({ reason: 'matrix probe' }) },
   { method: 'post', path: () => '/api/v1/invoice-discount-requests/00000000-0000-4000-8000-000000000000/withdraw', permission: 'invoices:discount' },
   // 050 (MVP v1.48 §12 rule 22, §20): the receivables and the insurer-payment list are Income Read (never the Receptionist).
   { method: 'get', path: (c) => `/api/v1/insurance-companies/${(c as MatrixCtx).insuranceCompanyId}/receivables`, permission: 'income:read' },
@@ -485,11 +485,11 @@ const ROUTES: GuardedRoute[] = [
   { method: 'get', path: () => `/api/v1/visit-documents/${randomUUID()}`, permission: ['visit_documents:read', 'visit_documents:print'], any: true },
   { method: 'post', path: () => `/api/v1/visit-documents/${randomUUID()}/cancel`, permission: 'visit_documents:write', body: () => ({ reason: 'Probe reason' }) },
   { method: 'post', path: () => `/api/v1/visit-documents/${randomUUID()}/correct`, permission: 'visit_documents:write', body: () => ({ reason: 'Probe reason' }) },
-  { method: 'get', path: () => '/api/v1/visit-document-templates', permission: 'visit_documents:wording' },
+  { method: 'get', path: () => '/api/v1/visit-document-templates', permission: [] },
   { method: 'put', path: () => '/api/v1/visit-document-templates/review_notice', permission: 'visit_documents:wording', body: () => ({ body_en: 'Review on {{follow_up_date}}', body_ar: 'مراجعة {{follow_up_date}}' }) },
   { method: 'post', path: () => '/api/v1/visit-document-templates/review_notice/confirm', permission: 'visit_documents:confirm' },
-  { method: 'get', path: () => '/api/v1/drug-catalog', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
-  { method: 'get', path: () => '/api/v1/drug-catalog?all=true&status=all', permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
+  { method: 'get', path: () => '/api/v1/drug-catalog', permission: [] },
+  { method: 'get', path: () => '/api/v1/drug-catalog?all=true&status=all', permission: [] },
   {
     method: 'post',
     path: () => '/api/v1/drug-catalog',
@@ -504,7 +504,7 @@ const ROUTES: GuardedRoute[] = [
   { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/send`, permission: ['prescriptions:print', 'messages:send'], body: () => ({ channel: 'sms' }) },
   { method: 'post', path: () => `/api/v1/prescriptions/${randomUUID()}/send/preview`, permission: ['prescriptions:print', 'messages:send'], body: () => ({ channel: 'sms' }) },
   { method: 'get', path: (c) => `/api/v1/prescription-sets?encounter_id=${(c as MatrixCtx).encounterId}`, permission: ['prescriptions:write', 'drug_catalog:write'], any: true },
-  { method: 'get', path: () => '/api/v1/prescription-sets/manage', permission: 'drug_catalog:write' },
+  { method: 'get', path: () => '/api/v1/prescription-sets/manage', permission: [] },
   {
     method: 'post',
     path: () => '/api/v1/prescription-sets',

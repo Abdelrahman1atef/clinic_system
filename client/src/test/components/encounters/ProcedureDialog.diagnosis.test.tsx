@@ -157,22 +157,21 @@ describe('ProcedureDialog — service search', () => {
     });
     open();
 
-    const search = await screen.findByLabelText('Search by service name or code');
-    const picker = screen.getByLabelText('Service');
-    await waitFor(() => expect(picker).toHaveDisplayValue('Custom (no catalogue service)'));
-    expect(picker).toHaveTextContent('DENT-5 · Panoramic Radiograph');
-    expect(picker).toHaveTextContent('DENT-9 · Simple Prophylaxis');
-
+    const search = await screen.findByRole('combobox', { name: 'Service' });
+    await u.click(search);
+    await waitFor(() => expect(screen.getByRole('option', { name: /DENT-5.*Panoramic Radiograph/ })).toBeInTheDocument());
+    expect(screen.getByRole('option', { name: /DENT-9.*Simple Prophylaxis/ })).toBeInTheDocument();
     await u.type(search, 'DENT-5');
-    expect(picker).toHaveTextContent('DENT-5 · Panoramic Radiograph');
-    expect(picker).not.toHaveTextContent('DENT-9 · Simple Prophylaxis');
-    await u.selectOptions(picker, 's1');
+    await waitFor(() => expect(screen.getByRole('option', { name: /DENT-5.*Panoramic Radiograph/ })).toBeInTheDocument());
+    expect(screen.queryByRole('option', { name: /DENT-9.*Simple Prophylaxis/ })).toBeNull();
+    await u.click(screen.getByRole('option', { name: /DENT-5.*Panoramic Radiograph/ }));
     expect(screen.getByLabelText(/^Name/)).toHaveValue('Panoramic Radiograph');
     expect(screen.getByLabelText(/^Unit price/)).toHaveValue(275);
 
     await u.clear(search);
+    await u.click(search);
     await u.type(search, 'تنظيف الأسنان');
-    expect(picker).toHaveTextContent('DENT-9 · Simple Prophylaxis');
-    expect(picker).not.toHaveTextContent('DENT-5 · Panoramic Radiograph');
+    await waitFor(() => expect(screen.getByRole('option', { name: /DENT-9.*Simple Prophylaxis/ })).toBeInTheDocument());
+    expect(screen.queryByRole('option', { name: /DENT-5.*Panoramic Radiograph/ })).toBeNull();
   });
 });

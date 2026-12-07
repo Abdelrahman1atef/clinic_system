@@ -9,7 +9,7 @@ import type { PrescriptionSet } from '../../api/prescription-sets';
 import {
   isUnacknowledged, prescriptionsApi, type AllergyStatus, type DraftInput, type Dosing, type Letterhead, type PaymentRoute, type Prescription, type PrintLanguage,
 } from '../../api/prescriptions';
-import { Alert, Button, Card, Input, SegmentedControl, useToast } from '../ui';
+import { Alert, Badge, Button, Card, Input, SegmentedControl, useToast } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { DiagnosisChips, type VisitDiagnosis } from './DiagnosisChips';
 import { DrugCombobox } from './DrugCombobox';
@@ -233,13 +233,22 @@ export function PrescriptionEditor({
 
   return (
     <Card padding="none" className="space-y-ds-4 p-ds-4" data-testid="prescription-editor">
-      <div className="flex flex-wrap items-center gap-ds-2">
-        <FileText className="h-5 w-5 text-text-secondary" aria-hidden="true" />
-        <h3 className="text-md font-semibold text-text">{draft ? t('prescriptions.panel.draft_title') : t('prescriptions.panel.new_prescription')}</h3>
-        <p className="text-sm text-text-secondary">
-          {t('prescriptions.panel.allergies')}: {allergiesLine(allergies, t, allergyStatus)}
+      <div className="flex flex-wrap items-center justify-between gap-ds-2 border-b border-border pb-ds-3">
+        <div className="flex items-center gap-ds-2">
+          <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
+          <h3 className="m-0 text-md font-semibold text-text">{draft ? t('prescriptions.panel.draft_title') : t('prescriptions.panel.new_prescription')}</h3>
+        </div>
+        {draft && <Badge variant="neutral">{t('prescriptions.statuses.draft')}</Badge>}
+      </div>
+
+      <div className="flex items-start gap-ds-2 rounded-md border border-warning/30 bg-warning-bg px-ds-3 py-ds-2">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+        <p className="m-0 text-sm text-text">
+          <span className="font-semibold">{t('prescriptions.panel.allergies')}: </span>
+          {allergiesLine(allergies, t, allergyStatus)}
         </p>
       </div>
+      <SafetyWarnings warnings={warnings} />
 
       {error && <Alert variant="error">{error}</Alert>}
       {!canIssue && (
@@ -249,7 +258,7 @@ export function PrescriptionEditor({
       <DiagnosisChips diagnoses={visitDiagnoses} selected={diagnosisIds ?? draft?.diagnoses.map((d) => d.diagnosis_id) ?? []} disabled={!!busy} onToggle={toggleDiagnosis} />
 
       {lines.length > 0 && (
-        <ol>
+        <ol className="m-0 list-none space-y-ds-3 p-0">
           {lines.map((line, index) => (
             <ItemRow
               key={line.key}
@@ -280,7 +289,6 @@ export function PrescriptionEditor({
 
       {lines.length < MAX_LINES && <DrugCombobox disabled={!!busy || !!pickingSet} onPick={pick} onTyped={(name) => void addLine(lineOfTyped(name), false)} />}
 
-      <SafetyWarnings warnings={warnings} />
       {high.length > 0 && (
         <Input
           name="prescription-ack-reason"

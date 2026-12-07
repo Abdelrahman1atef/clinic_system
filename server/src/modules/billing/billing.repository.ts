@@ -220,7 +220,7 @@ const toCollectWhere = (organization_id: string, branch_id: string): Prisma.Invo
   branch_id,
   OR: [
     { status: { in: ['issued', 'partially_paid', 'overdue'] }, patient_balance: { gt: 0 } },
-    { status: 'draft', encounter_id: { not: null }, patient_total: { gt: 0 } },
+    { status: 'draft', patient_total: { gt: 0 } },
   ],
 });
 

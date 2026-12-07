@@ -33,16 +33,15 @@ const termsOf = (q: string | undefined) => (q ? foldSearchText(q).split(' ').fil
 
 /**
  * `GET /clinical-catalog` (contracts/endpoints.md). With `q`: up to 20 matches. Without `q`: the most used
- * entries of the last 90 days. `all=true`: the paginated admin listing; a status other than active needs
- * `clinical_catalog:write` (`canManage`).
+ * entries of the last 90 days. `all=true`: the paginated admin listing; every authenticated clinic member may read all statuses.
  */
-export const search = async (organization_id: string, query: SearchQuery, canManage: boolean) => {
+export const search = async (organization_id: string, query: SearchQuery, _canManage: boolean) => {
   const kind = query.kind ?? null;
   const terms = termsOf(query.q);
 
   if (query.all) {
     const wanted: CatalogStatus = query.status ?? (query.include_inactive ? 'all' : 'active');
-    const status: CatalogStatus = canManage ? wanted : 'active';
+    const status: CatalogStatus = wanted;
     const page = query.page ?? 1;
     const limit = query.limit ?? 25;
     const { items, total } = await catalogRepository.list({ organization_id, terms, kind, status, skip: (page - 1) * limit, take: limit });

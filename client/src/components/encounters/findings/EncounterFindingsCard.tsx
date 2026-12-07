@@ -8,7 +8,7 @@ import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { foldSearchText } from '../../../utils/arabic';
 import { ToothPickerDialog } from '../../dental/picker/ToothPickerDialog';
 import { TEETH, toothLabel } from '../../dental/teeth';
-import { Badge, Button, Card, Combobox, EmptyState, SegmentedControl, useToast } from '../../ui';
+import { Badge, Button, Card, Combobox, EmptyState, Modal, SegmentedControl, useToast } from '../../ui';
 import { FileText } from 'lucide-react';
 import { FindingDialog } from '../FindingDialog';
 import { TeethNotOnChartError, addToChart } from './addToChart';
@@ -39,6 +39,8 @@ export interface EncounterFindingsCardProps {
   title?: string;
   searchLabel?: string;
   recordedSummary?: string | null;
+  /** Opens the patient file to edit the longitudinal history; this is distinct from the visit finding. */
+  onManagePatientHistory?: () => void;
   /** 053 (MVP v1.51 §9 rule 16): *Prescribe* on each diagnosis row — opens the *Prescription* section with it linked. */
   onPrescribe?: (finding: encountersApi.Diagnosis) => void;
 }
@@ -54,7 +56,7 @@ const suggestionKey = (s: Pick<encountersApi.FindingSuggestion, 'rule_key' | 'to
  * An assistant (record-findings without `encounters:update`) records symptoms and signs only.
  */
 export function EncounterFindingsCard({
-  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, recordedSummary, onPrescribe,
+  encounter, onChange, onRemove, onChronicSaved, onChartChanged, chartKey, kinds = KIND_ORDER, title, searchLabel, recordedSummary, onManagePatientHistory, onPrescribe,
 }: EncounterFindingsCardProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
@@ -72,6 +74,7 @@ export function EncounterFindingsCard({
   const canWriteChart = isOpen && can('dental_chart', 'write');
 
   const [searchActive, setSearchActive] = useState(false);
+  const [managementOpen, setManagementOpen] = useState(false);
   const [selectedFilter, setFilter] = useState<KindFilter>('all');
   const filter = writable.length === 1 ? writable[0] : selectedFilter;
   const [dialog, setDialog] = useState<{ open: boolean; finding: encountersApi.Diagnosis | null; kind: encountersApi.FindingKind; name: string }>({
@@ -156,11 +159,12 @@ export function EncounterFindingsCard({
 
   const kindsToSearch = filter === 'all' ? writable : [filter];
   const loadOptions = async (query: string): Promise<catalogApi.CatalogItem[]> => {
-    const run = (kind?: encountersApi.FindingKind) => (query ? catalogApi.search(query, kind) : catalogApi.mostUsed(kind));
-    if (kindsToSearch.length === KIND_ORDER.length) return run();
-    const lists = await Promise.all(kindsToSearch.map((kind) => run(kind)));
+    const run = (kind?: encountersApi.FindingKind) => catalogApi.search(query, kind);
+    const lists = kindsToSearch.length === KIND_ORDER.length
+      ? await run()
+      : await Promise.all(kindsToSearch.map((kind) => run(kind))).then((results) => results.flat());
     const seen = new Set<string>();
-    return lists.flat().filter((item) => !seen.has(item.id) && !!seen.add(item.id));
+    return lists.filter((item) => !onThisVisit(item) && !seen.has(item.id) && !!seen.add(item.id));
   };
 
   const onThisVisit = (item: catalogApi.CatalogItem) => {
@@ -249,9 +253,62 @@ export function EncounterFindingsCard({
   ];
 
   return (
-    <Card title={title ?? t('encounter.findings.title')} data-section="findings">
-      <div className="space-y-ds-4 md:col-span-2">
-        {shownSuggestions.length > 0 && (
+    <Card compact data-section="findings" className="space-y-ds-3">
+      <div className="flex items-center justify-between gap-ds-3 md:col-span-2">
+        <div className="flex min-w-0 items-center gap-ds-2">
+          <h2 className="m-0 text-md font-semibold text-text">{title ?? t('encounter.findings.title')}</h2>
+          <Badge variant="secondary">{listed.length}</Badge>
+        </div>
+        {writable.length > 0 && (
+          <Button size="sm" onClick={() => {
+            setManagementOpen(true);
+            setSearchActive(false);
+          }}>{t('encounter.findings.manage')}</Button>
+        )}
+      </div>
+      {recordedSummary && (
+        <section className="flex flex-wrap items-start justify-between gap-ds-3 rounded-sm border border-border p-ds-3 md:col-span-2" aria-label={t('encounter.findings.patient_history')}>
+          <div className="min-w-0 flex-1">
+            <h3 className="mb-ds-1 text-sm font-semibold text-text">{t('encounter.findings.patient_history')}</h3>
+            <p className="m-0 break-words text-sm text-text-secondary" dir="auto">{recordedSummary}</p>
+          </div>
+          {onManagePatientHistory && (
+            <Button size="sm" variant="secondary" onClick={onManagePatientHistory}>{t('encounter.findings.manage_patient_history')}</Button>
+          )}
+        </section>
+      )}
+      {listed.length === 0 ? (
+        <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-2 md:col-span-2" />
+      ) : shownKinds.map((kind) => {
+        const rows = listed.filter((f) => f.kind === kind);
+        if (!rows.length) return null;
+        return (
+          <section key={kind} aria-labelledby={`findings-${kind}`} className="md:col-span-2 space-y-ds-2 rounded-md border border-border bg-surface p-ds-3">
+            <h3 id={`findings-${kind}`} className="mb-ds-1 text-md font-semibold text-text-secondary">{t(`encounter.findings.groups.${kind}`)}</h3>
+            <ul className="list-none p-0 m-0">{rows.map((f, index) => (
+              <FindingRow
+                key={f.id} finding={f} number={index + 1} editable={writable.includes(f.kind)} saving={saving.has(f.id)}
+                canAddToChart={canWriteChart} addingToChart={charting === f.id} addedToChart={charted.has(f.id)}
+                onRole={(type) => patch(f, { type })} onCertainty={(certainty) => patch(f, { certainty })}
+                onPickTeeth={() => setPickingFor(f)} onAddToChart={() => toChart(f)}
+                onEdit={() => setDialog({ open: true, finding: f, kind: f.kind, name: '' })}
+                onRemove={() => onRemove(f)}
+                onPrescribe={onPrescribe && f.kind === 'diagnosis' ? () => onPrescribe(f) : undefined}
+              />
+            ))}</ul>
+          </section>
+        );
+      })}
+      <Modal
+        open={managementOpen && !dialog.open && pickingFor === null}
+        onClose={() => setManagementOpen(false)}
+        title={title ?? t('encounter.findings.title')}
+        size="lg"
+        confirmClose={false}
+        footer={<Button onClick={() => setManagementOpen(false)}>{t('common.done')}</Button>}
+      >
+      <div className="space-y-ds-3 md:col-span-2">
+        {!searchActive && shownSuggestions.length > 0 && (
           <section aria-labelledby={suggestedId} className="rounded-sm border border-border bg-surface-subtle p-ds-3">
             <h3 id={suggestedId} className="text-md font-semibold text-text">{t('suggestions.title')}</h3>
             <p className="mb-ds-2 text-sm text-text-secondary">{t('suggestions.hint')}</p>
@@ -283,29 +340,51 @@ export function EncounterFindingsCard({
           </section>
         )}
 
-        {writable.length > 0 && (
-          <div
-            className="space-y-ds-3"
-            onFocusCapture={() => setSearchActive(true)}
-            onBlurCapture={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setSearchActive(false);
-            }}
-          >
-            <SegmentedControl<KindFilter>
-              name={`finding-kind-${suggestedId}`}
-              wrap
-              aria-label={title ?? t('encounter.findings.title')}
-              value={filter}
-              onChange={(value) => value && setFilter(value)}
-              options={kindOptions}
-            />
+        <div
+          className="space-y-ds-3"
+          onBlurCapture={(event) => {
+            const next = event.relatedTarget;
+            const remainsInSearch = next instanceof HTMLElement
+              && (next.closest('[role="combobox"]') || next.closest('[data-testid="catalog-checklist"]'));
+            if (!remainsInSearch) setSearchActive(false);
+          }}
+        >
+          {writable.length > 0 && (
+            <div className="space-y-ds-3">
+            {kindOptions.length > 1 && (
+              <SegmentedControl<KindFilter>
+                name={`finding-kind-${suggestedId}`}
+                wrap
+                aria-label={title ?? t('encounter.findings.title')}
+                value={filter}
+                onChange={(value) => {
+                  if (!value) return;
+                  setFilter(value);
+                  setSearchActive(false);
+                }}
+                options={kindOptions}
+              />
+            )}
+            <div
+              onFocusCapture={() => setSearchActive(true)}
+              onClickCapture={(event) => {
+                if (event.target instanceof HTMLElement && event.target.closest('[role="combobox"]')) {
+                  setSearchActive(true);
+                }
+              }}
+            >
             <Combobox<catalogApi.CatalogItem>
               key={filter}
+              onExpandedChange={(expanded) => {
+                if (expanded) {
+                  setSearchActive(true);
+                }
+              }}
               name={`finding-search-${suggestedId}`}
               label={searchLabel ?? t('encounter.findings.search_label')}
               labelHidden
               placeholder={t('encounter.findings.search_placeholder')}
-              minChars={0}
+              minChars={1}
               loadOptions={loadOptions}
               getKey={(item) => item.id}
               onSelect={pick}
@@ -323,47 +402,16 @@ export function EncounterFindingsCard({
                 );
               }}
             />
-            {/* Mount the full catalogue only while the clinician is working in this field. */}
-            {searchActive && <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />}
-          </div>
-        )}
+            </div>
+            </div>
+          )}
 
-        {listed.length === 0 ? (
-          recordedSummary
-            ? <p dir="auto" className="break-words text-sm text-text-secondary">{recordedSummary}</p>
-            : <EmptyState icon={<FileText />} title={t('encounter.findings.no_findings')} className="py-ds-4" />
-        ) : (
-          shownKinds.map((kind) => {
-            const rows = listed.filter((f) => f.kind === kind);
-            if (rows.length === 0) return null;
-            return (
-              <section key={kind} aria-labelledby={`findings-${kind}`}>
-                <h3 id={`findings-${kind}`} className="mb-ds-1 text-md font-semibold text-text-secondary">{t(`encounter.findings.groups.${kind}`)}</h3>
-                <ul>
-                  {rows.map((f) => (
-                    <FindingRow
-                      key={f.id}
-                      finding={f}
-                      editable={writable.includes(f.kind)}
-                      saving={saving.has(f.id)}
-                      canAddToChart={canWriteChart}
-                      addingToChart={charting === f.id}
-                      addedToChart={charted.has(f.id)}
-                      onRole={(type) => patch(f, { type })}
-                      onCertainty={(certainty) => patch(f, { certainty })}
-                      onPickTeeth={() => setPickingFor(f)}
-                      onAddToChart={() => toChart(f)}
-                      onEdit={() => setDialog({ open: true, finding: f, kind: f.kind, name: '' })}
-                      onRemove={() => onRemove(f)}
-                      onPrescribe={onPrescribe && f.kind === 'diagnosis' ? () => onPrescribe(f) : undefined}
-                    />
-                  ))}
-                </ul>
-              </section>
-            );
-          })
-        )}
+          {writable.length > 0 && (
+            <CatalogChecklist kinds={kindsToSearch} onThisVisit={(item) => !!onThisVisit(item)} onPick={pick} />
+          )}
+        </div>
       </div>
+      </Modal>
 
       <FindingDialog
         open={dialog.open}

@@ -81,7 +81,7 @@ describe('<AppShell>', () => {
     expect(active.className).toContain('inset-bar-start');
     expect(screen.getByRole('link', { name: /Dashboard/ })).not.toHaveAttribute('aria-current');
     expect(screen.getByText('patients page')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clinic settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Organization Settings' }));
     expect(await screen.findByText('clinic settings page')).toBeInTheDocument();
   });
 

@@ -42,6 +42,16 @@ describe('billing: insurer denial adjudication', () => {
       ...(resolves ? { resolves_adjudication_id: resolves } : {}),
     }, key);
 
+  const closeCurrentPeriod = async (start: Date) => {
+    await processAccountingBatch({ now: new Date(Date.now() + 60_000), batchSize: 100 });
+    await request(app).post('/api/v1/accounting/periods/close').set(bearer(ctx.ownerToken))
+      .send({ month_start: start.toISOString().slice(0, 10) }).expect(200);
+  };
+  const reopenCurrentPeriod = async (start: Date) => {
+    await request(app).post('/api/v1/accounting/periods/reopen').set(bearer(ctx.ownerToken))
+      .send({ month_start: start.toISOString().slice(0, 10), reason: 'Resume verified accounting event recovery test' }).expect(200);
+  };
+
   beforeAll(async () => {
     await resetDb();
     await startAudit();
@@ -101,7 +111,7 @@ describe('billing: insurer denial adjudication', () => {
     expect((await adjudicate(ctx.accountant.token, appealInvoice, 'appeal_upheld', '5.00', upholdKey, undefined, appealData.id)).body.data.id).toBe(uphold.body.data.id);
     const current = new Date();
     const periodStart = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1));
-    await prisma.accountingPeriod.updateMany({ where: { organization_id: ctx.organizationId, book_id: bookId, start_day: periodStart }, data: { status: 'published' } });
+    await closeCurrentPeriod(periodStart);
     const denialResolution = await adjudicate(ctx.accountant.token, appealInvoice, 'transfer_to_patient', '7.00', `adj-appeal-loss-${crypto.randomUUID()}`, undefined, appealData.id);
     expect(denialResolution.status).toBe(201);
     expect(denialResolution.body.data.resolves_adjudication_id).toBe(appealData.id);
@@ -113,7 +123,7 @@ describe('billing: insurer denial adjudication', () => {
     await processAccountingBatch({ now: new Date(Date.now() + 60_000), batchSize: 50 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: appealEvent.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: appealEvent.id } })).toBe(0);
-    await prisma.accountingPeriod.updateMany({ where: { organization_id: ctx.organizationId, book_id: bookId, start_day: periodStart }, data: { status: 'open' } });
+    await reopenCurrentPeriod(periodStart);
     await request(app).post(`/api/v1/accounting/events/${appealEvent.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 120_000), batchSize: 50 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: appealEvent.id } })).status).toBe('posted');
@@ -324,16 +334,13 @@ describe('billing: insurer denial adjudication', () => {
     const invoiceId = await makeInvoice();
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    await prisma.accountingPeriod.upsert({ where: { organization_id_book_id_start_day: { organization_id: ctx.organizationId, book_id: bookId, start_day: start } },
-      update: { status: 'published' }, create: { organization_id: ctx.organizationId, book_id: bookId, start_day: start, status: 'published' } });
+    await closeCurrentPeriod(start);
     const result = await adjudicate(ctx.accountant.token, invoiceId, 'transfer_to_patient', '10.00', `adj-closed-${crypto.randomUUID()}`);
     expect(result.status).toBe(201);
     const event = await prisma.accountingSourceEvent.findFirstOrThrow({ where: { source_kind: 'insurer_adjudication', source_id: result.body.data.id } });
     expect(event.status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenCurrentPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 60_000), batchSize: 50 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('posted');
@@ -348,9 +355,7 @@ describe('billing: insurer denial adjudication', () => {
     const invoiceId = await makeInvoice();
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    await prisma.accountingPeriod.upsert({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, update: { status: 'published' }, create: { organization_id: ctx.organizationId, book_id: bookId, start_day: start, status: 'published' } });
+    await closeCurrentPeriod(start);
     const result = await adjudicate(ctx.accountant.token, invoiceId, 'credit_loss', '92.00', `adj-closed-loss-${crypto.randomUUID()}`);
     expect(result.status).toBe(201);
     const event = await prisma.accountingSourceEvent.findFirstOrThrow({ where: {
@@ -360,9 +365,7 @@ describe('billing: insurer denial adjudication', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenCurrentPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 120_000), batchSize: 50 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('posted');
@@ -392,9 +395,7 @@ describe('billing: insurer denial adjudication', () => {
 
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, data: { status: 'published' } });
+    await closeCurrentPeriod(start);
     const note = await request(app).post(`/api/v1/invoices/${invoiceId}/credit-notes`).set(bearer(ctx.accountant.token))
       .send({ reason: 'Retain the authorized patient credit', patient_amount: '30.00' });
     expect(note.status).toBe(201);
@@ -406,9 +407,7 @@ describe('billing: insurer denial adjudication', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenCurrentPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 150_000), batchSize: 50 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('posted');
@@ -433,9 +432,7 @@ describe('billing: insurer denial adjudication', () => {
     const line = await prisma.invoiceItem.findFirstOrThrow({ where: { invoice_id: invoiceId } });
     const now = new Date();
     const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-    await prisma.accountingPeriod.upsert({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, update: { status: 'published' }, create: { organization_id: ctx.organizationId, book_id: bookId, start_day: start, status: 'published' } });
+    await closeCurrentPeriod(start);
 
     const outcome = await adjudicate(ctx.accountant.token, invoiceId, 'reprice_service', '23.00', `adj-tax-reprice-${crypto.randomUUID()}`, line.id, original.body.data.id);
     expect(outcome.status).toBe(201);
@@ -450,9 +447,7 @@ describe('billing: insurer denial adjudication', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: bookId, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenCurrentPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 120_000), batchSize: 50 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('posted');

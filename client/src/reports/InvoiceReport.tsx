@@ -117,6 +117,18 @@ export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t
         {einvoice && <Text style={{ fontSize: 8, marginTop: 6 }}>{t('reports.einvoice.includes_vat')}</Text>}
         {einvoice && <EInvoiceQr qr={einvoice.qr} scan={t('reports.einvoice.scan')} test={einvoice.test ? t('reports.einvoice.test_document') : null} rtl={rtl} />}
       </View>
+      {invoice.consultation_invoice && (
+        <View wrap={false} style={styles.section}>
+          <Text>{t('billing.separate_consultation')}</Text>
+          <ReportSection title={t('invoice.checkin')} rtl={rtl} lines={[
+            { label: t('invoice.number'), value: invoice.consultation_invoice.invoice_number ?? t('invoice.draft') },
+            { label: t('invoice.status_label'), value: t(`invoice.status.${invoice.consultation_invoice.status}`) },
+            { label: t('invoice.total'), value: money(invoice.consultation_invoice.total) },
+            ...(invoice.consultation_invoice.patient_paid !== null ? [{ label: t('reports.invoice.paid'), value: money(invoice.consultation_invoice.patient_paid) }] : []),
+            { label: t('invoice.patient_balance'), value: money(invoice.consultation_invoice.patient_balance) },
+          ]} />
+        </View>
+      )}
     </ReportDocument>
   );
 };

@@ -1,6 +1,7 @@
+import { readClinicContent } from '../../middleware/role.middleware';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
+import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import * as c from './drug-catalog.controller';
 import * as v from './drug-catalog.validator';
@@ -14,7 +15,7 @@ import './drug-catalog.seed';
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
 
-router.get('/', requireAnyPermission(['prescriptions', 'write'], ['drug_catalog', 'write']), v.validateSearch, validateRequest, c.search);
+router.get('/', readClinicContent, v.validateSearch, validateRequest, c.search);
 router.post('/', requirePermission('drug_catalog', 'write'), v.validateCreate, validateRequest, c.create);
 router.put('/:id', requirePermission('drug_catalog', 'write'), v.validateUpdate, validateRequest, c.update);
 router.post('/:id/activate', requirePermission('drug_catalog', 'write'), v.validateId, validateRequest, c.activate);

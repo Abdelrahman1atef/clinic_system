@@ -3,6 +3,13 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-12-04 — Unpaid admission reasons and consultation payment visibility
+
+- **Implementation: `29835d87`; owner authorized merge to master on 2026-12-04.** Reception admission retains its required reason, visible on the doctor's visit and appointment detail, and sends a dedicated notice to the assigned doctor and active branch-authorized system Owners/Admins.
+- Service invoice detail and PDF show the original reception consultation invoice, payment status and balance without charging the consultation again.
+- **Verification:** 26 server tests on disposable PostgreSQL 5434 and 54 focused client tests passed; both typechecks and lints passed. The broad visit suite did not complete because of repeated jsdom network errors; the new focused visit notice check passed.
+- [Analysis, scenarios and implementation plan](unpaid-admission-plan.md).
+
 ### [x] 2026-11-29 — Manage selectable clinical content from one clinic settings page
 
 - **Delivered in `1b79ace7`.** Clinical content settings link to the existing permission-aware editors. Allergy and chronic-condition options supplement patient history, and visit allergy editing uses the same catalogue.

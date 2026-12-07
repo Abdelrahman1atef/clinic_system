@@ -75,3 +75,8 @@
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
 }
+
+/* Finding rows render their own ordered number beside the name. */
+.record-list-item[data-finding-id]::before {
+  content: none;
+}

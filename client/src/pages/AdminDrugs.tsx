@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Inbox, Pill, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { usePermissions } from '../hooks/usePermissions';
 import { drugCatalogApi, type Drug, type DrugInput, type DrugStatus } from '../api/drug-catalog';
 import { DRUG_ROUTES, type DrugRoute } from '../api/prescriptions';
 import { isApiError } from '../api/client';
 import { DOSE_FREQUENCIES, DOSE_UNITS, DRUG_FORMS, type DoseFrequency, type DoseUnit, type DrugForm } from '../components/prescriptions/dose';
 import { SAFETY_CLASSES, type PregnancyAdvice } from '../components/prescriptions/safety';
 import {
-  Alert, Badge, Button, Checkbox, Chip, FilterBar, FilterBarItem, Input, Modal, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions,
+  Alert, Badge, Button, Checkbox, Chip, Input, Modal, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions,
   TableBody, TableCard, TableCell, TableEmpty, TableHead, TableHeaderCell, TableRow, Textarea, useToast,
 } from '../components/ui';
 
@@ -86,6 +87,8 @@ const inputOf = (form: FormState, seeded: boolean): DrugInput => ({
 export default function AdminDrugs() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
+  const { can } = usePermissions();
+  const canWrite = can('drug_catalog', 'write');
   const arabic = i18n.language.startsWith('ar');
   const [items, setItems] = useState<Drug[]>([]);
   const [total, setTotal] = useState(0);
@@ -164,7 +167,22 @@ export default function AdminDrugs() {
         icon={<Pill />}
         subtitle={t('prescriptions.admin.total', { count: total })}
         actions={
-          <Button
+          <div className="grid w-full grid-cols-1 items-end gap-ds-2 sm:w-auto sm:grid-cols-[minmax(220px,1fr)_auto_auto]">
+          <Input
+            name="drug_search"
+            aria-label={t('prescriptions.admin.search')}
+            placeholder={t('prescriptions.admin.search')}
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          />
+          <div className="pb-[2px]"><SegmentedControl<DrugStatus>
+            name="drug_status"
+            aria-label={t('common.status')}
+            options={(['active', 'inactive', 'all'] as DrugStatus[]).map((value) => ({ value, label: t(`prescriptions.admin.status.${value}`) }))}
+            value={status}
+            onChange={(v) => { setStatus(v ?? 'active'); setPage(1); }}
+          /></div>
+          {canWrite && <Button
             onClick={() => {
               reset();
               setForm(emptyForm);
@@ -173,40 +191,15 @@ export default function AdminDrugs() {
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t('prescriptions.admin.add')}
-          </Button>
+          </Button>}
+          </div>
         }
       />
       <Alert variant="info" className="mb-ds-4">{t('prescriptions.admin.review_notice')}</Alert>
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
-      <FilterBar>
-        <FilterBarItem grow>
-          <Input
-            name="drug_search"
-            label={t('prescriptions.admin.search')}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterBarItem>
-        <FilterBarItem>
-          <SegmentedControl<DrugStatus>
-            name="drug_status"
-            aria-label={t('common.status')}
-            options={(['active', 'inactive', 'all'] as const).map((value) => ({ value, label: t(`prescriptions.admin.status.${value}`) }))}
-            value={status}
-            onChange={(v) => {
-              setStatus(v ?? 'active');
-              setPage(1);
-            }}
-          />
-        </FilterBarItem>
-      </FilterBar>
-
-      <TableCard footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}>
-        <Table rowOffset={(page - 1) * PAGE_SIZE}>
+      <TableCard className="h-[min(68vh,720px)] flex flex-col" footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}>
+        <Table scrollContainerClassName="min-h-0 flex-1 overflow-auto" rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('prescriptions.admin.generic_name')}</TableHeaderCell>
@@ -214,18 +207,18 @@ export default function AdminDrugs() {
               <TableHeaderCell>{t('prescriptions.admin.regimen')}</TableHeaderCell>
               <TableHeaderCell>{t('prescriptions.admin.classes')}</TableHeaderCell>
               <TableHeaderCell>{t('common.status')}</TableHeaderCell>
-              <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
+              {canWrite && <TableHeaderCell>{t('common.actions')}</TableHeaderCell>}
             </TableRow>
           </TableHead>
           <TableBody>
             {loading && items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={COLUMNS}>
+                <TableCell colSpan={canWrite ? COLUMNS : COLUMNS - 1}>
                   <Skeleton />
                 </TableCell>
               </TableRow>
             ) : items.length === 0 ? (
-              <TableEmpty message={t('prescriptions.admin.empty')} colSpan={COLUMNS} icon={<Inbox />} />
+              <TableEmpty message={t('prescriptions.admin.empty')} colSpan={canWrite ? COLUMNS : COLUMNS - 1} icon={<Inbox />} />
             ) : (
               items.map((drug) => (
                 <TableRow openOnClick key={drug.id}>
@@ -243,7 +236,7 @@ export default function AdminDrugs() {
                   <TableCell>
                     <Badge variant={drug.is_active ? 'success' : 'neutral'}>{t(`prescriptions.admin.status.${drug.is_active ? 'active' : 'inactive'}`)}</Badge>
                   </TableCell>
-                  <TableCell>
+                  {canWrite && <TableCell>
                     <TableActions>
                       <Button data-row-details
                         size="sm"
@@ -260,7 +253,7 @@ export default function AdminDrugs() {
                         {drug.is_active ? t('prescriptions.admin.deactivate') : t('prescriptions.admin.activate')}
                       </Button>
                     </TableActions>
-                  </TableCell>
+                  </TableCell>}
                 </TableRow>
               ))
             )}
@@ -269,7 +262,7 @@ export default function AdminDrugs() {
       </TableCard>
 
       <Modal
-        open={editing !== null}
+        open={canWrite && editing !== null}
         onClose={() => setEditing(null)}
         title={editing === 'new' ? t('prescriptions.admin.add') : t('prescriptions.admin.edit')}
         size="lg"

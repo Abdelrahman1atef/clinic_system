@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { cn } from './cn';
@@ -103,7 +103,7 @@ export const Modal = ({
   }, [open]);
 
   // 013 K2: while open, this dialog is the top layer — toasts portal into it so they stay visible and clickable.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !ref.current) return;
     return pushLayer(ref.current);
   }, [open]);
@@ -136,9 +136,9 @@ export const Modal = ({
         'fixed border-border bg-surface p-0 text-text open:flex open:flex-col',
         sheet
           ? cn('inset-y-0 m-0 h-full max-h-none w-full shadow-xl motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]', sheetSides[side])
-          : 'inset-0 m-auto w-[calc(100%-40px)] rounded-lg border shadow-lg motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]',
+          : 'inset-x-0 top-1/2 bottom-auto mx-auto my-0 w-[calc(100%-40px)] -translate-y-1/2 rounded-lg border shadow-lg motion-safe:open:animate-[toast-in_0.22s_var(--ease-ds)]',
         sizes[size],
-        !sheet && 'h-[min(80vh,56rem)] max-h-[calc(100dvh-2rem)]',
+        !sheet && 'h-auto max-h-[calc(100dvh-2rem)]',
         className
       )}
     >

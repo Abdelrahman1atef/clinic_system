@@ -129,11 +129,13 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('visit_documents', 'print',                 true,  true,  'own',      true,      true,      false),
   row('visit_documents', 'wording',               true,  true,  false,      false,     false,     false),
   row('visit_documents', 'confirm',               true,  false, false,      false,     false,     false),
+  row('drug_catalog', 'read',                     true,  true,  true,       false,     false,     false),
   row('drug_catalog', 'write',                    true,  true,  false,      false,     false,     false),
   row('services', 'read',                         true,  true,  true,       true,      true,      true),
   row('services', 'write',                        true,  true,  false,      false,     false,     false),
+  row('billing_settings', 'write',                  true,  true,  false,      false,     false,     false),
   row('invoices', 'read',                         true,  true,  'summary',  false,     true,      true),
-  row('invoices', 'create',                       true,  true,  false,      false,     true,      true),
+  row('invoices', 'create',                       true,  true,  true,       false,     true,      true),
   row('invoices', 'update',                       true,  true,  false,      false,     false,     true),
   // 037 (MVP v1.33 §12 rule 30, §20 (d)): setting a discount on a draft; switchable per role (Receptionist off by default).
   row('invoices', 'discount',                     true,  true,  false,      false,     false,     true),
@@ -145,8 +147,8 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('invoices', 'request_return',               true,  true,  'own',      false,     true,      true),
   // 050 (MVP v1.48 §12 rule 37, §20 (a)): the Receptionist reads the payments and refunds she recorded in the work lists
   // (the payment list, the cash summary, *My collections*); a patient's or an invoice's payments stay whole.
-  row('payments', 'read',                         true,  true,  false,      false,     'own',     true),
-  row('payments', 'create',                       true,  true,  false,      false,     true,      true),
+  row('payments', 'read',                         true,  true,  'own',      false,     'own',     true),
+  row('payments', 'create',                       true,  true,  true,       false,     true,      true),
   row('payments', 'refund',                       true,  true,  false,      false,     false,     true),
   // 050 (MVP v1.48 §12 rules 22, 25, §20): the doctors' income, the insurer receivables and the insurer-payment list — never
   // the Receptionist or the Assistant; a doctor (a) their own. Existing organisations get it from the reception_money migration.

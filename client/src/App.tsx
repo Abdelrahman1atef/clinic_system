@@ -14,7 +14,6 @@ import AddPatient from './pages/AddPatient';
 import EditPatient from './pages/EditPatient';
 import TreatmentPlans from './pages/TreatmentPlans';
 
-import { CLINICAL_CONTENT_PERMISSIONS } from './layout/navigation';
 import RequirePermission from './components/RequirePermission';
 import { RouteCrashScreen } from './components/ErrorBoundary';
 
@@ -107,7 +106,6 @@ const AdminOrg = lazy(() => import('./pages/AdminOrg'));
 const AdminRoles = lazy(() => import('./pages/AdminRoles'));
 const AdminAuditLog = lazy(() => import('./pages/AdminAuditLog'));
 const AdminClinicalContent = lazy(() => import('./pages/AdminClinicalContent'));
-const AdminClinicalCatalog = lazy(() => import('./pages/AdminClinicalCatalog'));
 // 040 (MVP v1.36 §3 S7): the clinic-wide text suggestions — Text Suggestions Write (Owner, Admin).
 const AdminTextSuggestions = lazy(() => import('./pages/AdminTextSuggestions'));
 // 053 (MVP v1.51 §28 RX13): the clinic's drug list — Drug Catalog Write (Owner, Admin).
@@ -218,8 +216,8 @@ export function AppRoutes() {
         <Route path="admin/staff-chat" element={<RequirePermission permission="staff_chat:manage"><LazyPage><AdminStaffChat /></LazyPage></RequirePermission>} />
         <Route path="staff-chat" element={<RequirePermission permission="staff_chat:read"><LazyPage><StaffChat /></LazyPage></RequirePermission>} />
         <Route path="admin/org" element={<RequirePermission permission="organization:read"><LazyPage><AdminOrg /></LazyPage></RequirePermission>} />
-        <Route path="admin/clinical-content" element={<RequirePermission permission={CLINICAL_CONTENT_PERMISSIONS}><LazyPage><AdminClinicalContent /></LazyPage></RequirePermission>} />
-        <Route path="admin/clinical-catalog" element={<RequirePermission permission="clinical_catalog:read"><LazyPage><AdminClinicalCatalog /></LazyPage></RequirePermission>} />
+        <Route path="admin/clinical-content" element={<LazyPage><AdminClinicalContent /></LazyPage>} />
+        <Route path="admin/clinical-catalog" element={<Navigate to="/admin/clinical-content" replace />} />
         <Route path="admin/text-suggestions" element={<RequirePermission permission="text_suggestions:write"><LazyPage><AdminTextSuggestions /></LazyPage></RequirePermission>} />
         <Route path="admin/drugs" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminDrugs /></LazyPage></RequirePermission>} />
         <Route path="admin/prescription-sets" element={<RequirePermission permission="drug_catalog:write"><LazyPage><AdminPrescriptionSets /></LazyPage></RequirePermission>} />
@@ -228,7 +226,7 @@ export function AppRoutes() {
         <Route path="admin/clinical-export" element={<RequirePermission permission="clinical_data:export_cohort"><LazyPage><AdminClinicalExport /></LazyPage></RequirePermission>} />
         <Route path="admin/insurance-companies" element={<RequirePermission permission="insurance_companies:write"><LazyPage><AdminInsuranceCompanies /></LazyPage></RequirePermission>} />
         <Route path="admin/services" element={<RequirePermission permission="services:read"><LazyPage><AdminServices /></LazyPage></RequirePermission>} />
-        <Route path="admin/billing" element={<RequirePermission permission="services:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
+        <Route path="admin/billing" element={<RequirePermission permission="billing_settings:write"><LazyPage><AdminBillingSettings /></LazyPage></RequirePermission>} />
         <Route path="admin/communication" element={<RequirePermission permission="message_templates:write"><LazyPage><AdminCommunication /></LazyPage></RequirePermission>} />
         <Route path="admin/plan" element={<RequirePermission permission="plan:read"><LazyPage><PlanUsage /></LazyPage></RequirePermission>} />
         <Route path="admin/subscription" element={<RequirePermission permission="subscription:read"><LazyPage><Subscription /></LazyPage></RequirePermission>} />

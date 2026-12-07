@@ -58,7 +58,7 @@ describe('<Dashboard>', () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: clerk });
     expect(screen.getByRole('heading', { level: 1, name: /Welcome back, Aya Clerk/ })).toBeInTheDocument();
     const links = screen.getByRole('region', { name: t('dashboard.welcome.quick_links') });
-    expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/patients']);
+    expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/patients', '/admin/clinical-content']);
     for (const label of ["Today's Appointments", 'New Patients', 'Checked-in', "Today's Revenue"]) expect(screen.queryByText(label)).toBeNull();
     expect(screen.queryByText('0')).toBeNull();
     expect(reportsApi.dashboard).not.toHaveBeenCalled();
@@ -95,5 +95,17 @@ describe('<Dashboard>', () => {
   it('hides New patient from a doctor', () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: doctorUser });
     expect(screen.queryByRole('button', { name: 'New patient' })).toBeNull();
+  });
+
+  it('places My income beside today’s date under the greeting and opens the income page', async () => {
+    renderPage(<Dashboard />, {
+      route: '/dashboard', path: '/dashboard', user: { ...doctorUser, permissions: [...doctorUser.permissions, 'income:read'], scopes: { ...doctorUser.scopes, 'income:read': 'own' } },
+      extraRoutes: <Route path="/billing/income" element={<p>My income page</p>} />,
+    });
+    const dashboard = screen.getByTestId('clinic-dashboard');
+    const income = within(dashboard).getByRole('button', { name: t('income.my_income') });
+    expect(dashboard.querySelector('time')?.parentElement).toContainElement(income);
+    await userEvent.click(income);
+    expect(await screen.findByText('My income page')).toBeInTheDocument();
   });
 });

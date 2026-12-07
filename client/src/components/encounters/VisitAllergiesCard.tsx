@@ -48,10 +48,32 @@ export function VisitAllergiesCard({ patientId, summary, editable, onSaved }: {
     }
   };
 
+  const confirmNoneKnown = async () => {
+    setBusy(true);
+    try {
+      const fresh = await patientsApi.get(patientId);
+      if ((fresh.allergies ?? []).length > 0) {
+        setAllergies(fresh.allergies ?? []);
+        setPatient(fresh);
+        return;
+      }
+      await patientsApi.update(fresh.id, { allergy_status: 'none_known', expected_updated_at: fresh.updated_at });
+      toast.show({ variant: 'success', message: t('patients.allergy_status.none_known') });
+      onSaved();
+    } catch (error) {
+      fail(error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <Card title={title} actions={editable && <Button size="sm" variant="secondary" isLoading={busy && !patient} onClick={open}>{t('common.edit')}</Button>}>
+    <Card title={title} actions={editable && <div className="flex flex-wrap items-center gap-ds-2">
+      {!summary && <Button size="sm" variant="secondary" isLoading={busy && !patient} onClick={() => void confirmNoneKnown()}>{t('patients.allergy_status.none_known')}</Button>}
+      <Button size="sm" variant="secondary" isLoading={busy && !patient} onClick={open}>{t('common.edit')}</Button>
+    </div>}>
       <p dir="auto" className="break-words">{summary || '—'}</p>
-      <Modal open={!!patient} onClose={() => { if (!busy) setPatient(null); }} title={title}
+      <Modal open={!!patient} onClose={() => { if (!busy) setPatient(null); }} title={title} size="lg" className="min-h-[min(70dvh,640px)]"
         footer={<Button isLoading={busy} onClick={save}>{t('common.save')}</Button>}>
         <ChipListInput name="visit-allergies" label={title} hint={t('add_patient.list_hint')} options={options} value={allergies} onChange={setAllergies} disabled={busy} />
       </Modal>

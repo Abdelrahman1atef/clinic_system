@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import { Pill, Trash2 } from 'lucide-react';
+import { personNames } from '../../../utils/names';
+import { Pencil, Pill, Trash2 } from 'lucide-react';
 import * as encountersApi from '../../../api/encounters';
 import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
 import { PickOnChartButton } from '../../dental/picker/PickOnChartButton';
 import { TEETH, toothLabel } from '../../dental/teeth';
-import { personNames } from '../../../utils/names';
 import { RecordListItem, Badge, Button, Chip, SegmentedControl, type BadgeVariant } from '../../ui';
 import { chartActionOf } from './addToChart';
 
@@ -16,12 +16,13 @@ export const KIND_VARIANT: Record<encountersApi.FindingKind, BadgeVariant> = {
 export const namesOf = (f: { name: string; name_ar: string | null }, language: string) => {
   const arabic = language.startsWith('ar');
   const main = arabic ? f.name_ar || f.name : f.name;
-  const other = arabic ? f.name : f.name_ar;
-  return { main, other: other && other !== main ? other : null };
+  const alternate = arabic ? f.name : f.name_ar;
+  return { main, other: alternate && alternate !== main ? alternate : null };
 };
 
 export interface FindingRowProps {
   finding: encountersApi.Diagnosis;
+  number?: number;
   /** The user may change this finding (open visit and permitted for its kind). */
   editable: boolean;
   /** A one-click change is being saved. */
@@ -42,7 +43,7 @@ export interface FindingRowProps {
 
 /** One finding of the visit (contracts/ui.md §2). Role and certainty save on a click; teeth show in the user's notation. */
 export function FindingRow({
-  finding, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onCertainty, onPickTeeth, onAddToChart, onEdit, onRemove, onPrescribe,
+  finding, number, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onCertainty, onPickTeeth, onAddToChart, onEdit, onRemove, onPrescribe,
 }: FindingRowProps) {
   const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
@@ -51,39 +52,30 @@ export function FindingRow({
   const showAddToChart = canAddToChart && finding.tooth_numbers.length > 0 && chartActionOf(finding) !== null;
 
   return (
-    <RecordListItem data-finding-id={finding.id} data-kind={finding.kind} className="flex flex-col gap-ds-2 border-b border-border py-ds-3 last:border-b-0">
-      <div className="grid grid-cols-1 items-start gap-ds-2 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="min-w-0 space-y-ds-1">
-          <div className="flex flex-wrap items-baseline gap-ds-2">
+    <RecordListItem data-finding-id={finding.id} data-kind={finding.kind} className="flex flex-col gap-ds-1 border-b border-border py-ds-2 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-ds-1">
+        <div className="flex min-w-0 flex-nowrap items-baseline gap-ds-1" dir={i18n.dir(i18n.language)}>
+              {number !== undefined && <span className="shrink-0 text-xs text-text-secondary">{number}.</span>}
+              <span className="min-w-0 break-words text-base font-semibold text-text" dir="auto">{main}</span>
             {finding.code && <Badge variant="secondary"><span dir="ltr">{finding.code}</span></Badge>}
-            <span className="break-words text-md font-semibold text-text" dir="auto">{main}</span>
             {finding.severity && <Badge variant="neutral">{t(`encounter.diagnosis.severity_${finding.severity}`)}</Badge>}
             {/* 021 US7 (FR-048): the side of a finding without teeth. */}
             {finding.laterality && (
               <Badge variant="info" data-testid="finding-side">{t(`encounter.findings.side_named.${finding.laterality}`)}</Badge>
             )}
-          </div>
-          <div className="flex flex-wrap items-baseline gap-x-ds-3 gap-y-ds-1">
-            {other && <span className="break-words text-sm text-text-secondary" dir="auto">{other}</span>}
-            {finding.recorder && (
-              <span className="break-words text-xs text-text-secondary" data-testid="finding-recorder">
-                {t('encounter.findings.recorded_by', { name: personNames(finding.recorder, i18n.language).primary })}
-              </span>
-            )}
-          </div>
         </div>
         {(editable || onPrescribe) && (
           <span className="flex flex-wrap items-center gap-ds-1">
+            {editable && <PickOnChartButton onClick={onPickTeeth} disabled={saving} />}
             {onPrescribe && (
-              <Button variant="secondary" size="sm" onClick={onPrescribe} data-testid="prescribe-diagnosis">
+              <Button variant="secondary" size="sm" onClick={onPrescribe} data-testid="prescribe-diagnosis" aria-label={t('prescriptions.prescribe')} title={t('prescriptions.prescribe')}>
                 <Pill className="h-4 w-4" aria-hidden="true" />
-                {t('prescriptions.prescribe')}
               </Button>
             )}
             {editable && (
               <>
-                <Button data-row-details variant="ghost" size="sm" onClick={onEdit}>{t('common.edit')}</Button>
-                <Button variant="ghost" size="sm" className="hover:text-danger" aria-label={t('common.delete')} onClick={onRemove}>
+                <Button data-row-details variant="secondary" size="sm" className="text-primary" aria-label={t('common.edit')} title={t('common.edit')} onClick={onEdit}><Pencil className="h-4 w-4" aria-hidden="true" /></Button>
+                <Button variant="danger" size="sm" aria-label={t('common.delete')} title={t('common.delete')} onClick={onRemove}>
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </>
@@ -92,8 +84,19 @@ export function FindingRow({
         )}
       </div>
 
+      {(other || finding.recorder) && (
+        <div className="flex flex-wrap items-baseline gap-x-ds-3 gap-y-ds-1">
+          {other && <span className="break-words text-sm text-text-secondary" dir="auto">{other}</span>}
+          {finding.recorder && (
+            <span className="break-words text-xs text-text-secondary" data-testid="finding-recorder">
+              {t('encounter.findings.recorded_by', { name: personNames(finding.recorder, i18n.language).primary })}
+            </span>
+          )}
+        </div>
+      )}
+
       {isDiagnosis && (
-        <div className="flex flex-wrap items-center gap-ds-3">
+        <div className="flex flex-wrap items-center gap-ds-2">
           {editable ? (
             <>
               <SegmentedControl
@@ -136,7 +139,6 @@ export function FindingRow({
               </Chip>
             );
           })}
-          {editable && <PickOnChartButton onClick={onPickTeeth} disabled={saving} />}
           {showAddToChart && !addedToChart && (
             <Button size="sm" variant="secondary" isLoading={addingToChart} onClick={onAddToChart}>{t('encounter.findings.add_to_chart')}</Button>
           )}

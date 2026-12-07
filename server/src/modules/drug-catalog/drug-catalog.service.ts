@@ -59,12 +59,12 @@ const text = (value: unknown): string | null => (typeof value === 'string' && va
 /**
  * `GET /drug-catalog`. With `q`: up to 20 offerable matches. Without: the 10 most used entries of the last 180 days, filled up
  * with the first entries of the list so a new clinic still gets ten on focus (RX13). `all=true`: the administration list
- * (Drug Catalog Write — a status other than active needs it).
+ * (Drug Catalog Write — all authenticated clinic members can read every status).
  */
-export const search = async (organization_id: string, query: SearchQuery, canManage: boolean) => {
+export const search = async (organization_id: string, query: SearchQuery, _canManage: boolean) => {
   const terms = termsOf(query.q);
   if (query.all) {
-    const status: CatalogStatus = canManage ? (query.status ?? 'active') : 'active';
+    const status: CatalogStatus = query.status ?? 'active';
     const page = query.page ?? 1;
     const limit = Math.min(query.limit ?? PAGE_SIZE, MAX_PAGE_SIZE);
     const { items, total } = await repo.list({ organization_id, terms, status, skip: (page - 1) * limit, take: limit });

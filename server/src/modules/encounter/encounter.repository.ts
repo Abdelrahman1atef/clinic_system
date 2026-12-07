@@ -20,7 +20,7 @@ const CATALOG_MAPPING = { select: { dental_condition: true, tooth_status: true }
 /** Audit C4-18: who recorded a finding, shown where the visit's provider used to stand in. */
 const RECORDER = { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } as const;
 
-const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true } as const;
+const APPOINTMENT_SELECT = { id: true, appointment_number: true, status: true, date: true, start_time: true, unpaid_admission_reason: true } as const;
 
 /** 051 (MVP v1.49 §9 rule 26): what a service shows of the diagnosis it is linked to (*Linked to*). */
 const LINKED_DIAGNOSIS_SELECT = { id: true, code: true, name: true, name_ar: true, encounter_id: true } as const;

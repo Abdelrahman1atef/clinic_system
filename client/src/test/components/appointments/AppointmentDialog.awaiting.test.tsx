@@ -83,4 +83,11 @@ describe('<AppointmentDialog> — 039 Awaiting payment', () => {
     await waitFor(() => expect(appointmentsApi.admitUnpaid).toHaveBeenCalledWith('a1', 'Pays at the next visit'));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ status: 'checked_in' })));
   });
+
+  it('keeps the admission explanation visible when management opens the appointment', async () => {
+    const admitted = appt({ status: 'checked_in', unpaid_admission_reason: 'Card terminal unavailable' });
+    vi.mocked(appointmentsApi.get).mockResolvedValue(admitted);
+    renderPage(<AppointmentDialog appointment={admitted} onClose={vi.fn()} onChanged={vi.fn()} />, { user: desk as typeof adminUser });
+    expect(await screen.findByText('Admitted before consultation payment. Reception reason: Card terminal unavailable')).toBeInTheDocument();
+  });
 });

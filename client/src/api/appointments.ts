@@ -65,6 +65,7 @@ export interface Appointment {
   check_in_time: string | null;
   ticket_number?: number | null;
   check_out_time: string | null;
+  unpaid_admission_reason?: string | null;
   cancellation_reason: string | null;
   source: AppointmentSource;
   rescheduled_from: string | null;

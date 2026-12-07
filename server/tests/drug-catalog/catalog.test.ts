@@ -85,11 +85,12 @@ describe('the drug list', () => {
     expect((await bad({ form: 'injection' })).status).toBe(400);
   });
 
-  it('is kept by Drug Catalog Write only; prescribers read it, the Assistant and the desk do not', async () => {
+  it('lets clinical roles view the list while only Drug Catalog Write can change it', async () => {
     const add = (token: string) => request(app).post(`${API}/drug-catalog`).set(bearer(token)).send({ generic_name: 'Y', form: 'tablet', route: 'oral', strength: '1 mg' });
     for (const token of [ctx.doctorToken, ctx.assistantToken, ctx.receptionistToken, ctx.accountantToken]) expect((await add(token)).status).toBe(403);
-    expect((await get('', ctx.doctorToken)).status).toBe(200);
-    for (const token of [ctx.assistantToken, ctx.receptionistToken, ctx.accountantToken]) expect((await get('', token)).status).toBe(403);
+    for (const token of [ctx.doctorToken, ctx.assistantToken]) expect((await get('', token)).status).toBe(200);
+    expect((await get('', ctx.receptionistToken)).status).toBe(200);
+    expect((await get('', ctx.accountantToken)).status).toBe(200);
   });
 
   it('answers 404 to another clinic', async () => {

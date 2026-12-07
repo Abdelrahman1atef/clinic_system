@@ -23,6 +23,26 @@ describe('billing: payments', () => {
   const post = (token: string, url: string, body: Record<string, unknown> = {}) => request(app).post(`/api/v1/${url}`).set(bearer(token)).send(body);
   const invoiceOf = async (id: string) => (await request(app).get(`/api/v1/invoices/${id}`).set(bearer(ctx.accountant.token))).body.data as InvoiceBody;
   const pay = (token: string, id: string, body: Record<string, unknown>) => post(token, `invoices/${id}/payments`, body);
+  const closeAccountingPeriod = async (start: Date) => {
+    await processAccountingBatch({ now: new Date(Date.now() + 60_000), batchSize: 100 });
+    const configurationHeld = await prisma.accountingSourceEvent.findMany({ where: {
+      organization_id: ctx.organizationId, status: 'review', last_error_code: 'accounting_needs_review',
+    }, select: { id: true, source_kind: true } });
+    expect(configurationHeld.every((event) => event.source_kind === 'invoice')).toBe(true);
+    for (const event of configurationHeld) {
+      await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
+    }
+    if (configurationHeld.length) await processAccountingBatch({ now: new Date(Date.now() + 90_000), batchSize: 100 });
+    const checklist = await request(app).get('/api/v1/accounting/periods/checklist').set(bearer(ctx.ownerToken))
+      .query({ month_start: start.toISOString().slice(0, 10) });
+    expect(checklist.status).toBe(200);
+    expect(checklist.body.data).toMatchObject({ ready: true, pending_events: 0, review_events: 0, unbalanced_journals: 0 });
+    const response = await request(app).post('/api/v1/accounting/periods/close').set(bearer(ctx.ownerToken))
+      .send({ month_start: start.toISOString().slice(0, 10) });
+    if (response.status !== 200) throw new Error(`Accounting period close failed: ${JSON.stringify(response.body)}`);
+  };
+  const reopenAccountingPeriod = async (start: Date) => request(app).post('/api/v1/accounting/periods/reopen').set(bearer(ctx.ownerToken))
+    .send({ month_start: start.toISOString().slice(0, 10), reason: 'Resume verified advance recovery test' }).expect(200);
 
   const newPatient = async (status: 'active' | 'inactive' = 'active') => {
     seq += 1;
@@ -337,8 +357,10 @@ describe('billing: payments', () => {
       { source_mapping: 'cash_drawer' as const, code: 'ADV_CLOSED_DRAWER', name_en: 'Closed test cash', name_ar: 'نقد اختبار الإغلاق', type: 'asset' as const, statement_key: 'cash' },
       { source_mapping: 'patient_advance' as const, code: 'ADV_CLOSED_LIAB', name_en: 'Closed test advances', name_ar: 'سلف اختبار الإغلاق', type: 'liability' as const, statement_key: 'liabilities' },
       { source_mapping: 'patient_receivable' as const, code: 'ADV_CLOSED_AR', name_en: 'Closed test patient receivable', name_ar: 'ذمم اختبار الإغلاق', type: 'asset' as const, statement_key: 'receivables' },
+      { source_mapping: 'insurer_receivable' as const, code: 'ADV_CLOSED_INSURER_AR', name_en: 'Closed test insurer receivable', name_ar: 'ذمم شركة التأمين', type: 'asset' as const, statement_key: 'receivables' },
       { source_mapping: 'deferred_service' as const, code: 'ADV_CLOSED_DEFERRED', name_en: 'Closed test deferred service', name_ar: 'خدمات مؤجلة اختبار الإغلاق', type: 'liability' as const, statement_key: 'liabilities' },
       { source_mapping: 'tax_payable' as const, code: 'ADV_CLOSED_TAX', name_en: 'Closed test tax payable', name_ar: 'ضريبة اختبار الإغلاق', type: 'liability' as const, statement_key: 'liabilities' },
+      { source_mapping: 'service_revenue' as const, code: 'ADV_CLOSED_REVENUE', name_en: 'Closed test service revenue', name_ar: 'إيراد الخدمات', type: 'revenue' as const, statement_key: 'revenue' },
     ]) {
       if (!await prisma.accountingAccount.findUnique({ where: { organization_id_book_id_source_mapping: {
         organization_id: ctx.organizationId, book_id: book.id, source_mapping: account.source_mapping,
@@ -350,6 +372,7 @@ describe('billing: payments', () => {
       organization_id: ctx.organizationId, book_id: book.id, start_day: start,
     } }, update: { status: 'open' }, create: { organization_id: ctx.organizationId, book_id: book.id, start_day: start, status: 'open' } });
     const patient = await newPatient();
+    await prisma.accountingSourceEvent.updateMany({ where: { organization_id: ctx.organizationId, status: 'pending' }, data: { next_attempt_at: new Date() } });
     const receipt = await request(app).post(`/api/v1/payments/advances/${patient.id}`)
       .set(bearer(ctx.accountant.token)).set('Idempotency-Key', `advance-closed-receipt-${crypto.randomUUID()}`)
       .send({ amount: '8.00', payment_method: 'cash' });
@@ -361,9 +384,10 @@ describe('billing: payments', () => {
     } });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: advanceEvent.id } })).status).toBe('posted');
 
-    await prisma.accountingPeriod.upsert({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, update: { status: 'published' }, create: { organization_id: ctx.organizationId, book_id: book.id, start_day: start, status: 'published' } });
+    await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
+      reason: 'Accounting reversal recovery test', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
+    await bust(ctx.organizationId);
+    await closeAccountingPeriod(start);
 
     const reversal = await request(app).post(`/api/v1/payments/advances/${receipt.body.data.id}/reversals`)
       .set(bearer(ctx.accountant.token)).set('Idempotency-Key', `advance-closed-reversal-${crypto.randomUUID()}`)
@@ -378,12 +402,7 @@ describe('billing: payments', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'open' } });
-    await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
-      reason: 'Accounting reversal recovery test', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
-    await bust(ctx.organizationId);
+    await reopenAccountingPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 180_000), batchSize: 100 });
     const recovered = await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } });
@@ -394,9 +413,7 @@ describe('billing: payments', () => {
     expect(lines.reduce((sum, line) => sum + line.credit_minor, 0n)).toBe(800n);
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(1);
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'published' } });
+    await closeAccountingPeriod(start);
     const movementAdvance = await request(app).post(`/api/v1/payments/advances/${patient.id}`)
       .set(bearer(ctx.accountant.token)).set('Idempotency-Key', `advance-closed-application-${crypto.randomUUID()}`)
       .send({ amount: '20.00', payment_method: 'cash' });
@@ -408,9 +425,7 @@ describe('billing: payments', () => {
     } });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: movementReceipt.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: movementReceipt.id } })).toBe(0);
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenAccountingPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${movementReceipt.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 255_000), batchSize: 100 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: movementReceipt.id } })).status).toBe('posted');
@@ -420,9 +435,7 @@ describe('billing: payments', () => {
       organization_id: ctx.organizationId, source_kind: 'invoice', source_id: invoice.id, event_kind: 'issued',
     } });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: invoiceEvent.id } })).status).toBe('posted');
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'published' } });
+    await closeAccountingPeriod(start);
     const application = await request(app).post(`/api/v1/payments/advances/${movementAdvance.body.data.id}/applications`)
       .set(bearer(ctx.accountant.token)).set('Idempotency-Key', `advance-closed-apply-${crypto.randomUUID()}`)
       .send({ invoice_id: invoice.id, amount: '5.75' });
@@ -435,16 +448,12 @@ describe('billing: payments', () => {
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: applicationEvent.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: applicationEvent.id } })).toBe(0);
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenAccountingPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${applicationEvent.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 360_000), batchSize: 100 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: applicationEvent.id } })).status).toBe('posted');
 
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'published' } });
+    await closeAccountingPeriod(start);
     const refund = await request(app).post(`/api/v1/payments/advances/${movementAdvance.body.data.id}/refunds`)
       .set(bearer(ctx.accountant.token)).set('Idempotency-Key', `advance-closed-refund-${crypto.randomUUID()}`)
       .send({ amount: '1.25', payment_method: 'cash', reason: 'Correct unused amount' });
@@ -456,9 +465,7 @@ describe('billing: payments', () => {
     await processAccountingBatch({ now: new Date(Date.now() + 420_000), batchSize: 100 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: refundEvent.id } })).status).toBe('review');
     expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: refundEvent.id } })).toBe(0);
-    await prisma.accountingPeriod.update({ where: { organization_id_book_id_start_day: {
-      organization_id: ctx.organizationId, book_id: book.id, start_day: start,
-    } }, data: { status: 'open' } });
+    await reopenAccountingPeriod(start);
     await request(app).post(`/api/v1/accounting/events/${refundEvent.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
     await processAccountingBatch({ now: new Date(Date.now() + 480_000), batchSize: 100 });
     expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: refundEvent.id } })).status).toBe('posted');
@@ -532,15 +539,15 @@ describe('billing: payments', () => {
     expect(row.user_id).toBe(ctx.accountant.id);
   });
 
-  it('permissions: payments:create for owner, receptionist, accountant; not doctor or assistant', async () => {
+  it('permissions: payments:create for owner, receptionist, accountant and doctor; not assistant', async () => {
     const inv = await issued();
-    expect((await pay(ctx.doctor.token, inv.id, { amount: '1', payment_method: 'cash' })).status).toBe(403);
+    expect((await pay(ctx.doctor.token, inv.id, { amount: '1', payment_method: 'cash' })).status).toBe(201);
     expect((await pay(assistant.token, inv.id, { amount: '1', payment_method: 'cash' })).status).toBe(403);
     expect((await pay(ctx.ownerToken, inv.id, { amount: '1', payment_method: 'cash' })).status).toBe(201);
   });
 
   describe('GET /payments', () => {
-    it('lists payments with filters and a page; doctor and assistant are refused', async () => {
+    it('lists payments with filters and a page; doctor access is scoped and assistant is refused', async () => {
       const patient = await newPatient();
       const inv = await issued(patient.id);
       await pay(ctx.accountant.token, inv.id, { amount: '10', payment_method: 'card' });
@@ -560,7 +567,7 @@ describe('billing: payments', () => {
       const none = await request(app).get(`/api/v1/payments?patient_id=${patient.id}&from=2999-01-01`).set(bearer(ctx.accountant.token));
       expect(none.body.data.total).toBe(0);
 
-      expect((await request(app).get('/api/v1/payments').set(bearer(ctx.doctor.token))).status).toBe(403);
+      expect((await request(app).get('/api/v1/payments').set(bearer(ctx.doctor.token))).status).toBe(200);
       expect((await request(app).get('/api/v1/payments').set(bearer(assistant.token))).status).toBe(403);
     });
   });

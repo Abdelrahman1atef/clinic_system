@@ -123,18 +123,19 @@ export const ClinicDashboard = () => {
                 {user?.employee_number && <><span aria-hidden="true">·</span><span>{t('dashboard.employee_number')}: <bdi dir="ltr" className="font-medium">{user.employee_number}</bdi></span></>}
                 <span aria-hidden="true">·</span>
                 <time dateTime={date} className="whitespace-nowrap">{subtitle}</time>
+                {can('income', 'read') && <>
+                  <span aria-hidden="true">·</span>
+                  <Button size="sm" variant="secondary" className="px-2 py-1 text-primary border-primary/40 hover:border-primary" onClick={() => navigate('/billing/income')}>
+                    <Wallet className="h-4 w-4" aria-hidden="true" />
+                    {t('income.my_income')}
+                  </Button>
+                </>}
               </div>
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-ds-2 sm:flex-row sm:items-center">
           {searchable && <div className="min-w-0 flex-1"><PatientSearchBox inline onSelect={(patient) => setPreview({ patientId: patient.id, card: patientCardOf(board.data?.cards, patient.id) ?? undefined })} /></div>}
           <div className="flex shrink-0 items-center gap-ds-2">
-            {can('income', 'read') && (
-              <Button variant="secondary" onClick={() => navigate('/billing/income')}>
-                <Wallet className="h-4 w-4" aria-hidden="true" />
-                {t('income.my_income')}
-              </Button>
-            )}
             {newPatient}
           </div>
           </div>

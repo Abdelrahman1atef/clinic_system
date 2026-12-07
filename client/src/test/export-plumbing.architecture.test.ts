@@ -30,6 +30,7 @@ const REVOKE_ALLOWED: Record<string, string> = {
   'layout/logoStore.ts': 'image source cache (clinic logo), released on eviction',
   'components/PhotoPicker.tsx': 'preview source of the file just picked, released when it changes',
   'components/billing/reportHeaders.ts': 'printPdf: the hidden print frame keeps its PDF URL for 60 s, then releases it',
+  'components/visit-documents/WordingCard.tsx': 'PDF preview iframe source, released when the preview changes or the component unmounts',
 };
 
 /** Files that call an export helper without a `catch` of their own: path -> who handles the failure instead. */

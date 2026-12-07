@@ -101,6 +101,11 @@ const withGender = (gender: string | null) => {
 const withoutPatientsRead = { ...doctorUser, permissions: doctorUser.permissions.filter((p) => p !== 'patients:read') };
 
 const step = (id: string) => within(document.getElementById(`step-${id}`) as HTMLElement);
+const openFindingsManager = async (title: string) => {
+  const card = step('diagnosis').getByRole('heading', { name: title, level: 2 }).closest('[data-section="findings"]') as HTMLElement;
+  await userEvent.click(within(card).getByRole('button', { name: /^(Manage|Add)$/ }));
+  return within(await screen.findByRole('dialog', { name: title }));
+};
 const fileType = () => screen.getByTestId('visit-file-type');
 const visitCard = () => within(screen.getByRole('region', { name: 'This visit' }));
 const patientCard = () => within(screen.getByRole('region', { name: 'Patient' }));
@@ -490,8 +495,9 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       it('lets an assistant record signs and symptoms only: the notes and the complaint stay read-only', async () => {
         renderVisit(assistantUser);
         await screen.findByText('Visit ENC-00001');
-        expect(await step('diagnosis').findByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
-        expect(step('diagnosis').queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
+        const manager = await openFindingsManager('Signs and symptoms');
+        expect(manager.getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
+        expect(manager.queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
         for (const name of ['chief_complaint', 'clinical_notes', 'examination_notes']) expect(document.querySelector(`textarea[name="${name}"]`)).toBeDisabled();
         expect(step('diagnosis').queryByRole('button', { name: 'Save notes' })).toBeNull();
       });
@@ -563,8 +569,11 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       const order = ['Chief complaint', 'Signs and symptoms', 'Diagnosis', 'Vital signs', 'Chronic conditions', 'Allergies', 'Notes'].map((title) => headings.indexOf(title));
       expect(order.every((at) => at >= 0)).toBe(true);
       expect([...order].sort((a, b) => a - b)).toEqual(order);
-      expect(step('diagnosis').getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
-      expect(step('diagnosis').getByRole('combobox', { name: 'Search diagnoses' })).toBeInTheDocument();
+      const signs = await openFindingsManager('Signs and symptoms');
+      expect(signs.getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
+      await userEvent.click(signs.getByRole('button', { name: 'Done' }));
+      const diagnoses = await openFindingsManager('Diagnosis');
+      expect(diagnoses.getByRole('combobox', { name: 'Search diagnoses' })).toBeInTheDocument();
       expect(step('diagnosis').getByRole('button', { name: 'Save notes' })).toBeInTheDocument();
       expect(document.getElementById('step-complaint')).toBeNull();
       expect(document.getElementById('step-findings')).toBeNull();
@@ -599,8 +608,9 @@ describe('<Encounter> — the doctor’s visit flow (051)', () => {
       vi.mocked(encountersApi.get).mockResolvedValue(detail({ diagnoses: [finding()] }));
       renderVisit(assistantUser);
       await screen.findByText('Visit ENC-00001');
-      expect(await step('diagnosis').findByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
-      expect(step('diagnosis').queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
+      const manager = await openFindingsManager('Signs and symptoms');
+      expect(manager.getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
+      expect(manager.queryByRole('combobox', { name: 'Search diagnoses' })).toBeNull();
       expect(step('diagnosis').getByText('Apical periodontitis')).toBeInTheDocument();
     });
   });

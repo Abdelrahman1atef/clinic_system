@@ -13,8 +13,6 @@ import {
   Badge,
   Button,
   Chip,
-  FilterBar,
-  FilterBarItem,
   Input,
   Modal,
   PageHeader,
@@ -69,7 +67,7 @@ const emptyForm: FormState = { kind: 'diagnosis', code: '', name: '', name_ar: '
  * Spec §9 v1.10 / 017 research R11 — the clinic's clinical catalogue: browse for `clinical_catalog:read`,
  * add / correct / deactivate for `clinical_catalog:write`. Seeded entries keep their code, English name and kind.
  */
-export default function AdminClinicalCatalog() {
+export default function AdminClinicalCatalog({ fixedKind }: { fixedKind?: CatalogKind } = {}) {
   const { t } = useTranslation();
   const { can } = usePermissions();
   const toast = useToast();
@@ -81,7 +79,8 @@ export default function AdminClinicalCatalog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [kind, setKind] = useState<CatalogKind | ''>(() => KINDS.find((entry) => entry === params.get('kind')) ?? '');
+  const [selectedKind, setKind] = useState<CatalogKind | ''>(() => KINDS.find((entry) => entry === params.get('kind')) ?? '');
+  const kind = fixedKind ?? selectedKind;
   const [status, setStatus] = useState<StatusFilter>('active');
   const [page, setPage] = useState(1);
 
@@ -179,7 +178,7 @@ export default function AdminClinicalCatalog() {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const statusOptions = [
     { value: 'active' as const, label: t('catalog.status.active') },
-    ...(canWrite ? [{ value: 'inactive' as const, label: t('catalog.status.inactive') }, { value: 'all' as const, label: t('catalog.status.all') }] : []),
+    { value: 'inactive' as const, label: t('catalog.status.inactive') }, { value: 'all' as const, label: t('catalog.status.all') },
   ];
   const locked = editing !== null && editing !== 'new' && editing.is_system;
   const mappingOptions = [
@@ -195,59 +194,28 @@ export default function AdminClinicalCatalog() {
         icon={<BookMarked />}
         subtitle={t('catalog.total', { count: total })}
         actions={
-          canWrite ? (
-            <Button onClick={openNew}>
+          <div className="grid w-full grid-cols-1 items-end gap-ds-2 sm:w-auto sm:grid-cols-[minmax(220px,1fr)_auto_auto_auto]">
+            <div className="min-w-0">
+              <Input name="catalog_search" aria-label={t('catalog.search')} placeholder={t('catalog.search')} value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+            </div>
+            {!fixedKind && <div className="min-w-[150px]"><Select name="catalog_kind" label={t('catalog.kind')} value={kind}
+              onChange={(e) => { setKind(e.target.value as CatalogKind | ''); setPage(1); }}
+              options={[{ value: '', label: t('encounter.findings.kind.all') }, ...KINDS.map((k) => ({ value: k, label: kindLabel(k) }))]} /></div>}
+            {statusOptions.length > 1 && <div className="pb-[2px]"><SegmentedControl name="catalog_status" aria-label={t('common.status')}
+              options={statusOptions} value={status} onChange={(v) => { setStatus(v ?? 'active'); setPage(1); }} /></div>}
+            {canWrite && <Button className="whitespace-nowrap" onClick={openNew}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('catalog.add')}
-            </Button>
-          ) : undefined
+            </Button>}
+          </div>
         }
       />
 
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
-      <FilterBar>
-        <FilterBarItem grow>
-          <Input
-            name="catalog_search"
-            label={t('catalog.search')}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterBarItem>
-        <FilterBarItem>
-          <Select
-            name="catalog_kind"
-            label={t('catalog.kind')}
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value as CatalogKind | '');
-              setPage(1);
-            }}
-            options={[{ value: '', label: t('encounter.findings.kind.all') }, ...KINDS.map((k) => ({ value: k, label: kindLabel(k) }))]}
-          />
-        </FilterBarItem>
-        {statusOptions.length > 1 && (
-          <FilterBarItem>
-            <SegmentedControl
-              name="catalog_status"
-              aria-label={t('common.status')}
-              options={statusOptions}
-              value={status}
-              onChange={(v) => {
-                setStatus(v ?? 'active');
-                setPage(1);
-              }}
-            />
-          </FilterBarItem>
-        )}
-      </FilterBar>
-
-      <TableCard footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}>
-        <Table rowOffset={(page - 1) * PAGE_SIZE}>
+      <TableCard className="h-[min(68vh,720px)] flex flex-col" footer={<Pagination page={page} pageCount={pageCount} onChange={setPage} />}>
+        <Table scrollContainerClassName="min-h-0 flex-1 overflow-auto" rowOffset={(page - 1) * PAGE_SIZE}>
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('catalog.code')}</TableHeaderCell>
@@ -323,15 +291,17 @@ export default function AdminClinicalCatalog() {
         <form id="catalog-form" onSubmit={handleSubmit} noValidate className="flex flex-col gap-ds-4">
           {banner && <Alert variant="error">{banner}</Alert>}
           {locked && <Alert variant="info">{t('catalog.system_hint')}</Alert>}
-          <SegmentedControl
-            name="kind"
-            label={t('catalog.kind')}
-            options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
-            value={form.kind}
-            onChange={(v) => v && set('kind', v)}
-            disabled={editing !== 'new'}
-            wrap
-          />
+          {!fixedKind && (
+            <SegmentedControl
+              name="kind"
+              label={t('catalog.kind')}
+              options={KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
+              value={form.kind}
+              onChange={(v) => v && set('kind', v)}
+              disabled={editing !== 'new'}
+              wrap
+            />
+          )}
           <Input name="code" label={t('catalog.code')} value={form.code} disabled={locked} error={fieldErrors.code} onChange={(e) => set('code', e.target.value)} />
           <Input
             name="name"

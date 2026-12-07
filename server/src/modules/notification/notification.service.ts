@@ -213,6 +213,8 @@ export const userNames = async (id: string): Promise<Names | null> => namesOf(aw
 /** A patient's names, for a notification's text (null when the patient does not exist). */
 export const patientNames = async (id: string): Promise<Names | null> => namesOf(await notificationRepository.findPatient(id));
 
+export const admissionReviewers = notificationRepository.findAdmissionReviewers;
+
 const namesOf = (row: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null): Names | null =>
   row ? { name: `${row.first_name} ${row.last_name}`, name_ar: row.first_name_ar && row.last_name_ar ? `${row.first_name_ar} ${row.last_name_ar}` : null } : null;
 

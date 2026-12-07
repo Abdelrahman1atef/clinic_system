@@ -7,7 +7,7 @@ import * as branchesApi from '../../api/branches';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser, makeApiError, receptionistUser } from '../mocks/api';
-import { NAV_SECTIONS } from '../../layout/navigation';
+import { CLINICAL_CONTENT_PERMISSIONS, NAV_SECTIONS } from '../../layout/navigation';
 
 vi.mock('../../api/services');
 vi.mock('../../api/branches');
@@ -165,8 +165,9 @@ describe('<AdminServices>', () => {
   it('puts the page in the administration menu for Services Write and the front desk', () => {
     const billing = NAV_SECTIONS.find((s) => s.labelKey === 'nav.billing');
     expect(billing?.items.find((i) => i.labelKey === 'nav.services')).toBeUndefined();
-    const administration = NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration');
-    expect(administration?.items.find((i) => i.labelKey === 'nav.services')).toMatchObject({ to: '/admin/services', permissions: ['services:write', 'invoices:create'] });
+    const contentManagement = NAV_SECTIONS.flatMap((s) => s.items).find((i) => i.to === '/admin/clinical-content');
+    expect(contentManagement?.permissions).toEqual(CLINICAL_CONTENT_PERMISSIONS);
+    expect(contentManagement?.permissions).toContain('services:write');
   });
 
   // spec US1 scenario 4: a receptionist reads the price list but cannot change it.

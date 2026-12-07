@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { personNames } from '../utils/names';
 import { providerName } from '../api/providers';
@@ -130,6 +130,7 @@ const followUpOf = (e: encountersApi.EncounterDetail) => ({ follow_up_needed: e.
 export default function Encounter() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Reception walk 2026-10-19: the open section (`?panel=`); none chosen yet = the default for the visit's status.
   const [panelChoice, setPanelChoice] = useState<PanelId | null>(() => panelOf(searchParams.get('panel')));
@@ -224,6 +225,7 @@ export default function Encounter() {
   // Audit T2-4 (D21): why a completed visit is reopened (3-300 characters).
   const [reopenReason, setReopenReason] = useState('');
   const [removeDiagnosisId, setRemoveDiagnosisId] = useState<string | null>(null);
+  const [removeDiagnosisFeedback, setRemoveDiagnosisFeedback] = useState<{ variant: 'success' | 'error'; message: string } | null>(null);
   const [planDialogOpen, setPlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState<treatmentPlansApi.PlanSummary[]>([]);
   // Reloads the plans card after a procedure save (a link, a completion or a cancellation changes it).
@@ -695,14 +697,15 @@ export default function Encounter() {
 
   const removeDiagnosis = async () => {
     if (!removeDiagnosisId) return;
+    const isChronicCondition = encounter?.diagnoses.some((finding) => finding.id === removeDiagnosisId && finding.kind === 'chronic_condition') ?? false;
     try {
       await encountersApi.removeDiagnosis(removeDiagnosisId);
       setEncounter((e) => e && { ...e, diagnoses: e.diagnoses.filter((d) => d.id !== removeDiagnosisId) });
       setRemoveDiagnosisId(null);
-      toast.show({ variant: 'success', message: t('common.delete') });
+      setRemoveDiagnosisFeedback({ variant: 'success', message: t(isChronicCondition ? 'encounter.findings.removed_from_visit' : 'common.delete') });
     } catch (err) {
       setRemoveDiagnosisId(null);
-      toast.show({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
+      setRemoveDiagnosisFeedback({ variant: 'error', message: isApiError(err) ? err.message : t('errors.unexpected') });
     }
   };
 
@@ -712,6 +715,9 @@ export default function Encounter() {
       .get(encounter.id)
       .then((fresh) => setEncounter((e) => e?.id === fresh.id ? { ...e, patient: fresh.patient } : e))
       .catch(() => undefined);
+    if (canReadPrescriptions) {
+      prescriptionsApi.forVisit(encounter.id).then(setRx).catch(() => undefined);
+    }
   };
 
   // MVP v1.5 §9 rule 10: the follow-up (and any pending notes) are saved before leaving for the booking.
@@ -1137,6 +1143,12 @@ export default function Encounter() {
       />
       </VisitHeader>
 
+      {encounter.appointment?.unpaid_admission_reason && (
+        <Alert variant="warning" className="mb-ds-4">
+          {t('billing.admission_exception', { reason: encounter.appointment.unpaid_admission_reason })}
+        </Alert>
+      )}
+
       {showNextSteps && (
         <NextStepsPanel
           onBookFollowUp={followUpOpen && canBookFollowUp ? () => void bookFollowUp() : undefined}
@@ -1207,9 +1219,9 @@ export default function Encounter() {
 
           {/* 075 (MVP §9): start with the complaint and findings; group patient alerts and vital signs above the notes. */}
           <section {...sectionProps('diagnosis')}>
-            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-4 lg:grid-cols-3">
+            <div data-layout="diagnosis-grid" className="grid grid-cols-1 gap-ds-3 lg:grid-cols-3">
               <div className="min-w-0">
-                <Card title={t('encounter.chief_complaint')}>
+                <Card title={t('encounter.chief_complaint')} compact>
                   <SuggestedTextarea suggestions="chief_complaint" name="chief_complaint" aria-label={t('encounter.chief_complaint')} value={notes.chief_complaint} disabled={!isOpen || !canUpdate} onValueChange={(chief_complaint) => setNotes({ ...notes, chief_complaint })} rows={2} />
                 </Card>
               </div>
@@ -1257,6 +1269,10 @@ export default function Encounter() {
                   title={t('encounter.alert_chronic')}
                   searchLabel={t('encounter.search_chronic')}
                   recordedSummary={encounter.patient.alerts.chronic_conditions}
+                  onManagePatientHistory={can('patients', 'update') ? () => {
+                    const query = new URLSearchParams({ returnTo: `${location.pathname}${location.search}` });
+                    navigate(`/patients/${encounter.patient.id}/edit?${query.toString()}`);
+                  } : undefined}
                   onChange={(update) => setEncounter((e) => e && { ...e, diagnoses: update(e.diagnoses) })}
                   onRemove={(finding) => setRemoveDiagnosisId(finding.id)}
                   onChronicSaved={refreshAlerts}
@@ -1608,18 +1624,28 @@ export default function Encounter() {
       />
 
       <Modal
-        open={removeDiagnosisId !== null}
-        onClose={() => setRemoveDiagnosisId(null)}
-        title={t('common.confirm')}
+        open={removeDiagnosisId !== null || removeDiagnosisFeedback !== null}
+        onClose={() => { setRemoveDiagnosisId(null); setRemoveDiagnosisFeedback(null); }}
+        title={removeDiagnosisFeedback ? t('common.status') : t('common.confirm')}
         size="sm"
         footer={
-          <>
+          removeDiagnosisFeedback ? (
+            <Button onClick={() => setRemoveDiagnosisFeedback(null)}>{t('common.done')}</Button>
+          ) : (
+            <>
             <Button variant="secondary" onClick={() => setRemoveDiagnosisId(null)}>{t('common.cancel')}</Button>
             <Button variant="danger" onClick={removeDiagnosis}>{t('common.delete')}</Button>
-          </>
+            </>
+          )
         }
       >
-        <p className="text-md text-text">{t('common.confirm')}</p>
+        {removeDiagnosisFeedback
+          ? <Alert variant={removeDiagnosisFeedback.variant}>{removeDiagnosisFeedback.message}</Alert>
+          : <p className="text-md text-text">
+            {encounter?.diagnoses.some((finding) => finding.id === removeDiagnosisId && finding.kind === 'chronic_condition')
+              ? t('encounter.findings.remove_visit_only')
+              : t('common.confirm')}
+          </p>}
       </Modal>
     </div>
     </DocumentsRefreshProvider>

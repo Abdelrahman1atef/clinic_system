@@ -42,7 +42,7 @@ describe('<VisitServicesCard>', () => {
     vi.mocked(encountersApi.removeProcedure).mockResolvedValue(removed);
     renderCard({ onRemoved });
     const row = screen.getByRole('row', { name: /Filling/ });
-    await user.click(within(row).getByRole('button', { name: 'Remove service' }));
+    await user.click(within(row).getByRole('button', { name: 'Remove service: Filling' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Remove this service?' }));
     expect(encountersApi.removeProcedure).not.toHaveBeenCalled();
     await user.click(dialog.getByRole('button', { name: 'Remove service' }));

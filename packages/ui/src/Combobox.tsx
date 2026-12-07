@@ -22,6 +22,8 @@ export interface ComboboxProps<T> {
   footer?: (query: string) => { label: string; onSelect: () => void } | null;
   /** Focus left the field with text still in it (never after picking an option); true clears the field. */
   onLeave?: (query: string) => boolean;
+  /** Notifies the owner when the results popup opens or closes. */
+  onExpandedChange?: (expanded: boolean) => void;
   emptyLabel?: string;
   loadingLabel?: string;
   disabled?: boolean;
@@ -34,7 +36,7 @@ export interface ComboboxProps<T> {
  */
 export function Combobox<T>({
   name, label, labelHidden, placeholder, loadOptions, getKey, renderOption, onSelect, minChars = 1, footer, onLeave,
-  emptyLabel, loadingLabel, disabled, className,
+  emptyLabel, loadingLabel, disabled, className, onExpandedChange,
 }: ComboboxProps<T>) {
   const { t } = useTranslation();
   const listId = useId();
@@ -101,6 +103,10 @@ export function Combobox<T>({
   const expanded = eligible && (results !== null || pending);
   const lastIndex = optionCount - 1;
   const optionId = (index: number) => `${listId}-${index}`;
+
+  useEffect(() => {
+    onExpandedChange?.(expanded);
+  }, [expanded, onExpandedChange]);
 
   const reset = () => {
     requestSeq.current++; // anything still in flight is stale
@@ -202,7 +208,7 @@ export function Combobox<T>({
           role="listbox"
           aria-label={label}
           aria-busy={pending || undefined}
-          className="absolute inset-x-0 top-full z-30 mt-ds-1 max-h-[320px] overflow-y-auto rounded-md border border-border bg-surface py-ds-1 shadow-md"
+          className="absolute inset-x-0 top-full z-30 mt-ds-1 max-h-[min(240px,35dvh)] overflow-y-auto rounded-md border border-border bg-surface py-ds-1 shadow-md"
         >
           {results === null ? (
             <li role="presentation" className="px-ds-4 py-ds-3 text-sm text-text-secondary">

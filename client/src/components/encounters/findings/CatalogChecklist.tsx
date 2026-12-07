@@ -74,7 +74,7 @@ export function CatalogChecklist({ kinds, onThisVisit, onPick }: CatalogChecklis
   return (
     <section aria-label={t('encounter.findings.full_list', { count })} data-testid="catalog-checklist" className="space-y-ds-2">
       <h3 className="text-sm font-semibold text-text-secondary">{t('encounter.findings.full_list', { count })}</h3>
-      <div className="max-h-72 space-y-ds-3 overflow-y-auto rounded-md border border-border p-ds-3">
+      <div className="h-72 space-y-ds-3 overflow-y-auto rounded-md border border-border p-ds-3">
         {groups.map(({ kind, items }) => (
           <div key={kind} role="group" aria-label={t(`encounter.findings.groups.${kind}`)}>
             {groups.length > 1 && <h4 className="mb-ds-1 text-sm font-semibold text-text-secondary">{t(`encounter.findings.groups.${kind}`)}</h4>}

@@ -1,3 +1,4 @@
+import { readClinicContent } from '../../middleware/role.middleware';
 import { Router } from 'express';
 import { createCategory, listCategories, updateCategory } from './service-category.controller';
 import { validateCreateCategory, validateUpdateCategory } from './service-category.validator';
@@ -11,7 +12,7 @@ const validate422 = validateRequestWith(422);
 
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
-router.get('/', requirePermission('services', 'read'), listCategories);
+router.get('/', readClinicContent, listCategories);
 router.post('/', requirePermission('services', 'write'), validateCreateCategory, validate422, createCategory);
 router.put('/:id', requirePermission('services', 'write'), validateUpdateCategory, validate422, updateCategory);
 

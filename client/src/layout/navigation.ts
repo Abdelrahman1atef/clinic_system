@@ -1,9 +1,9 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, BriefcaseMedical, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, FileText, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Pill, Receipt, Scale, Settings, ShieldCheck, Stethoscope, TextQuote, Umbrella, Undo2, UserCog, Users, Wallet,
+  Banknote, BookMarked, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, FileText, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Scale, Settings, ShieldCheck, Stethoscope, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
-export const CLINICAL_CONTENT_PERMISSIONS = ['clinical_catalog:read', 'text_suggestions:write', 'services:write', 'drug_catalog:write', 'visit_documents:wording'];
+export const CLINICAL_CONTENT_PERMISSIONS = ['clinical_catalog:read', 'text_suggestions:write', 'services:read', 'services:write', 'drug_catalog:read', 'drug_catalog:write', 'visit_documents:wording'];
 
 export interface NavItem {
   to: string;
@@ -44,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
       { to: '/staff-chat', labelKey: 'staffChat.title', icon: MessagesSquare, permissions: ['staff_chat:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
-      { to: '/admin/clinical-catalog', labelKey: 'nav.clinical_catalog', icon: BookMarked, permissions: ['clinical_catalog:read'] },
+      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
     ],
   },
   {
@@ -101,19 +101,13 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/admin/insurance-companies', labelKey: 'nav.insurance_companies', icon: Umbrella, permissions: ['insurance_companies:write'] },
       // 022 US1 (contracts/ui.md *Sidebar*): the price list and the billing settings — Services Write (Owner, Admin) edits
       // them; the front desk (Invoices Create) reads the price list (spec US1 scenario 4). Doctors use the procedure dialog.
-      { to: '/admin/services', labelKey: 'nav.services', icon: BriefcaseMedical, permissions: ['services:write', 'invoices:create'] },
-      { to: '/admin/billing', labelKey: 'nav.billing_settings', icon: Receipt, permissions: ['services:write'] },
+      { to: '/admin/billing', labelKey: 'nav.billing_settings', icon: Receipt, permissions: ['billing_settings:write'] },
       // 023 US4 (contracts/ui.md *Navigation*): message templates and automatic messages — Message Templates Write (Owner, Admin).
       { to: '/admin/communication', labelKey: 'nav.communication', icon: MessagesSquare, permissions: ['message_templates:write'] },
       // 040 (MVP v1.36 §3 S7): the clinic's text suggestions for long text fields — Text Suggestions Write (Owner, Admin).
-      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
-      { to: '/admin/text-suggestions', labelKey: 'nav.text_suggestions', icon: TextQuote, permissions: ['text_suggestions:write'] },
       // 053 (MVP v1.51 §28 RX13): the clinic's drug list for prescriptions — Drug Catalog Write (Owner, Admin).
-      { to: '/admin/drugs', labelKey: 'nav.drug_catalog', icon: Pill, permissions: ['drug_catalog:write'] },
       // 053 phase 1b (MVP v1.51 §28 RX18): the clinic's prescription sets — Drug Catalog Write (Owner, Admin).
-      { to: '/admin/prescription-sets', labelKey: 'nav.prescription_sets', icon: Layers, permissions: ['drug_catalog:write'] },
       // v1.63.14 (MVP §29 VD7): the wording of the medical report and the review notice - Visit Documents Wording (Owner, Admin).
-      { to: '/admin/document-wording', labelKey: 'nav.document_wording', icon: FileText, permissions: ['visit_documents:wording'] },
       // 028 (FR-022): the plan, its modules and limits — Plan Read (Owner, Admin).
       { to: '/admin/plan', labelKey: 'nav.plan_usage', icon: Gauge, permissions: ['plan:read'] },
       // 032 (MVP v1.27 §25 part 3): the subscription — plan, payment, card and invoices — Subscription Read (Owner).
@@ -149,7 +143,6 @@ export const WORKSPACE_TABS: WorkspaceTab[] = [
   // 020 (MVP v1.15 §9 rule 19): its own grant — it gives no access to visits.
   { to: '/follow-ups', labelKey: 'nav.follow_ups', icon: CalendarCheck, permissions: ['follow_ups:read'] },
   { to: '/encounters', labelKey: 'nav.visits', icon: Stethoscope, permissions: ['encounters:read'] },
-  { to: '/clinic-settings', labelKey: 'dashboard.clinic_settings', icon: Settings, permissions: ['organization:read'] },
   { to: '/clinic-setup', labelKey: 'onboarding.title', icon: ClipboardList, permissions: ['organization:read'] },
 ];
 

@@ -106,7 +106,7 @@ describe('clinical catalogue: search', () => {
     expect((await request(app).get('/api/v1/clinical-catalog?q=a&kind=nope').set(bearer(token))).status).toBe(400);
   });
 
-  it('lists the admin view (all=true): paginated, and inactive entries only for a write holder', async () => {
+  it('lists the admin view (all=true): paginated, and inactive entries for every reader', async () => {
     const admin = await request(app).get('/api/v1/clinical-catalog?all=true&status=all&limit=10').set(bearer(token));
     expect(admin.status).toBe(200);
     expect(admin.body.data.items).toHaveLength(10);
@@ -117,8 +117,8 @@ describe('clinical catalogue: search', () => {
     const doctor = await createUserWithRoles(app, ctx, ['doctor']);
     const asDoctor = await request(app).get('/api/v1/clinical-catalog?all=true&status=inactive').set(bearer(doctor.token));
     expect(asDoctor.status).toBe(200);
-    // Without clinical_catalog:write the status filter falls back to active entries only.
+    // Shared reference visibility does not require write permission.
     expect(asDoctor.body.data.items.length).toBeGreaterThan(0);
-    expect(asDoctor.body.data.items.every((i: { is_active: boolean }) => i.is_active)).toBe(true);
+    expect(asDoctor.body.data.items.map((i: { code: string }) => i.code)).toEqual(['K04.02']);
   });
 });

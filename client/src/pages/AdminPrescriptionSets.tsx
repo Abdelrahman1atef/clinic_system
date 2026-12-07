@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Inbox, Layers, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useFieldErrors } from '../hooks/useFieldErrors';
+import { usePermissions } from '../hooks/usePermissions';
 import { isApiError } from '../api/client';
 import type { Drug } from '../api/drug-catalog';
 import { prescriptionSetsApi, setName, type PrescriptionSet, type SetItemInput } from '../api/prescription-sets';
@@ -98,6 +99,8 @@ const codesOf = (value: string) => [...new Set(value.split(/[,،\s]+/).map((c) =
  */
 export default function AdminPrescriptionSets() {
   const { t, i18n } = useTranslation();
+  const { can } = usePermissions();
+  const canWrite = can('drug_catalog', 'write');
   const toast = useToast();
   const arabic = i18n.language.startsWith('ar');
   const [items, setItems] = useState<PrescriptionSet[]>([]);
@@ -174,7 +177,7 @@ export default function AdminPrescriptionSets() {
         title={t('prescriptions.sets.admin_title')}
         icon={<Layers />}
         subtitle={t('prescriptions.sets.admin_subtitle')}
-        actions={
+        actions={!canWrite ? undefined : (
           <Button
             onClick={() => {
               reset();
@@ -185,31 +188,31 @@ export default function AdminPrescriptionSets() {
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t('prescriptions.sets.add')}
           </Button>
-        }
+        )}
       />
       <Alert variant="info" className="mb-ds-4">{t('prescriptions.sets.review_notice')}</Alert>
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
-      <TableCard>
-        <Table>
+      <TableCard className="h-[min(68vh,720px)] flex flex-col">
+        <Table scrollContainerClassName="min-h-0 flex-1 overflow-auto">
           <TableHead>
             <TableRow>
               <TableHeaderCell>{t('prescriptions.sets.name')}</TableHeaderCell>
               <TableHeaderCell>{t('prescriptions.sets.codes')}</TableHeaderCell>
               <TableHeaderCell>{t('prescriptions.sets.drugs')}</TableHeaderCell>
               <TableHeaderCell>{t('common.status')}</TableHeaderCell>
-              <TableHeaderCell>{t('common.actions')}</TableHeaderCell>
+              {canWrite && <TableHeaderCell>{t('common.actions')}</TableHeaderCell>}
             </TableRow>
           </TableHead>
           <TableBody>
             {loading && items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={COLUMNS}>
+                <TableCell colSpan={canWrite ? COLUMNS : COLUMNS - 1}>
                   <Skeleton />
                 </TableCell>
               </TableRow>
             ) : items.length === 0 ? (
-              <TableEmpty message={t('prescriptions.sets.empty')} colSpan={COLUMNS} icon={<Inbox />} />
+              <TableEmpty message={t('prescriptions.sets.empty')} colSpan={canWrite ? COLUMNS : COLUMNS - 1} icon={<Inbox />} />
             ) : (
               items.map((set) => (
                 <TableRow openOnClick key={set.id}>
@@ -233,7 +236,7 @@ export default function AdminPrescriptionSets() {
                   <TableCell>
                     <Badge variant={set.is_active ? 'success' : 'neutral'}>{t(`prescriptions.admin.status.${set.is_active ? 'active' : 'inactive'}`)}</Badge>
                   </TableCell>
-                  <TableCell>
+                  {canWrite && <TableCell>
                     <TableActions>
                       <Button data-row-details
                         size="sm"
@@ -253,7 +256,7 @@ export default function AdminPrescriptionSets() {
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </TableActions>
-                  </TableCell>
+                  </TableCell>}
                 </TableRow>
               ))
             )}
@@ -262,7 +265,7 @@ export default function AdminPrescriptionSets() {
       </TableCard>
 
       <Modal
-        open={editing !== null}
+        open={canWrite && editing !== null}
         onClose={() => setEditing(null)}
         title={editing === 'new' ? t('prescriptions.sets.add') : t('prescriptions.sets.edit')}
         size="lg"
@@ -353,7 +356,7 @@ export default function AdminPrescriptionSets() {
       </Modal>
 
       <Modal
-        open={removing !== null}
+        open={canWrite && removing !== null}
         onClose={() => setRemoving(null)}
         title={t('prescriptions.sets.delete_title')}
         size="sm"
