@@ -44,8 +44,20 @@ describe('<RefundDialog>', () => {
     expect(screen.getByLabelText(/Amount/)).toHaveValue(85);
     await u.type(screen.getByLabelText(/Reason/), 'Overcharged');
     await u.click(screen.getByRole('button', { name: 'Refund' }));
-    await waitFor(() => expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', { amount: '85.00', reason: 'Overcharged' }));
+    await waitFor(() => expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', expect.objectContaining({ amount: '85.00', reason: 'Overcharged', idempotency_key: expect.any(String) })));
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it('passes an approval request response through to the caller', async () => {
+    const u = userEvent.setup();
+    const submitted = { approval_request: { id: 'fr1', request_type: 'refund', status: 'pending', expires_at: '2026-12-07T12:00:00.000Z', amount: '85.00', replayed: false } } as const;
+    vi.mocked(paymentsApi.refund).mockResolvedValue(submitted);
+    const onSaved = vi.fn();
+    renderPage(<RefundDialog open payment={{ id: 'pay1', payment_number: 'PAY-00001', refundable: '85.00' }} currency="SAR" onClose={vi.fn()} onSaved={onSaved} />);
+    await u.type(screen.getByLabelText(/Reason/), 'Overcharged');
+    await u.click(screen.getByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(submitted));
+    expect(paymentsApi.refund).toHaveBeenCalledWith('pay1', expect.objectContaining({ amount: '85.00', reason: 'Overcharged', idempotency_key: expect.any(String) }));
   });
 
   it('shows the server field error on the amount and stays open', async () => {
@@ -74,7 +86,7 @@ describe('<CreditNoteDialog>', () => {
     expect(screen.getByLabelText('Procedure')).toHaveValue('proc1');
     expect(screen.getByText(/credited at/)).toHaveTextContent(/115\.00/);
     await u.click(screen.getByRole('button', { name: 'Save credit note' }));
-    await waitFor(() => expect(invoicesApi.createCreditNote).toHaveBeenCalledWith('inv1', { reason: 'Procedure cancelled', procedure_id: 'proc1' }));
+    await waitFor(() => expect(invoicesApi.createCreditNote).toHaveBeenCalledWith('inv1', { reason: 'Procedure cancelled', procedure_id: 'proc1' }, expect.any(String)));
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ credit_number: 'CN-2026-00001' }));
   });
 
@@ -86,7 +98,7 @@ describe('<CreditNoteDialog>', () => {
     await u.type(screen.getByLabelText('Patient share'), '40');
     await u.type(screen.getByLabelText(/Reason/), 'Price correction');
     await u.click(screen.getByRole('button', { name: 'Save credit note' }));
-    await waitFor(() => expect(invoicesApi.createCreditNote).toHaveBeenCalledWith('inv1', { reason: 'Price correction', patient_amount: '40', insurer_amount: null }));
+    await waitFor(() => expect(invoicesApi.createCreditNote).toHaveBeenCalledWith('inv1', { reason: 'Price correction', patient_amount: '40', insurer_amount: null }, expect.any(String)));
   });
 
   it('a procedure already credited is not offered again', () => {

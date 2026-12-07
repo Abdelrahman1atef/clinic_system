@@ -9,6 +9,7 @@ import { useCurrency } from '../../hooks/useCurrency';
 import { usePermissions } from '../../hooks/usePermissions';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
 import { formatMoney } from '../../utils/money';
+import { dateLocale } from '../../utils/date';
 import { Alert, Button, Input, Modal, SegmentedControl, Select } from '../ui';
 import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 import { useReturnLine } from './useReturnLine';
@@ -44,6 +45,7 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
   const { can } = usePermissions();
   const mayRefund = can('payments', 'refund');
   const mayApply = can('payments', 'create');
+  const immutableDecision = Boolean(request?.care_financial_request);
   const [mode, setMode] = useState<Mode>('as_asked');
   const [patientAmount, setPatientAmount] = useState('');
   const [insurerAmount, setInsurerAmount] = useState('');
@@ -57,7 +59,7 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
   const [targets, setTargets] = useState<InvoiceSummary[]>([]);
   const intent = useRef<{ request: string; key: string } | null>(null);
   const { fieldErrors, banner, setFromError, clearField, reset } = useFieldErrors();
-  const { invoice, line, insurerShown, loading } = useReturnLine(open && (mayApply || mayRefund || (mode === 'less' && request?.kind === 'whole')),
+  const { invoice, line, insurerShown, loading } = useReturnLine(open && !immutableDecision && (mayApply || mayRefund || (mode === 'less' && request?.kind === 'whole')),
     request?.invoice.id, 'item', request?.line.id);
 
   const minor = (value: string | undefined | null) => toMinor(value || '0', units.digits);
@@ -81,7 +83,7 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
     toRefund -= amount;
     return [payment.id, fromMinor(amount, units.digits)];
   }));
-  const disposition = choice ?? (mayRefund && whole && available > 0 && payments.length ? 'refund' : 'retain');
+  const disposition = immutableDecision ? 'retain' : choice ?? (mayRefund && whole && available > 0 && payments.length ? 'refund' : 'retain');
   const waitingForRefund = mayRefund && whole && loading;
   const patientId = request?.invoice.patient.id;
   const sourceId = invoice?.id;
@@ -196,9 +198,13 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
               {t('procedureReturns.approve_intro', { service: request.procedure.name, number: request.invoice.invoice_number ?? '' })}
             </p>
             <p className="text-sm text-text-secondary">{t('procedureReturns.asked_line', { asked: askedText(request, units.currency, i18n.language, t) })}</p>
+            {request.care_financial_request && <>
+              <p className="text-sm text-text-secondary">{t('settlement.disposition')}: {t('settlement.retain')}</p>
+              <p className="text-xs text-text-secondary">{t('procedureReturns.expires_at')}: {new Date(request.care_financial_request.expires_at).toLocaleDateString(dateLocale(i18n.language))}</p>
+            </>}
           </>
         )}
-        <SegmentedControl
+        {!immutableDecision && <SegmentedControl
           name="approve-mode"
           label={t('procedureReturns.approve_amount')}
           value={mode}
@@ -207,8 +213,8 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
             { value: 'as_asked' as const, label: t('procedureReturns.as_asked') },
             { value: 'less' as const, label: t('procedureReturns.approve_less') },
           ]}
-        />
-        {mode === 'less' && (
+        />}
+        {!immutableDecision && mode === 'less' && (
           <>
             {showPatient && (
               <Input
@@ -246,7 +252,7 @@ export function ApproveReturnDialog({ open, request, onClose, onApproved }: Appr
             )}
           </>
         )}
-        {invoice && available > 0 && (mayApply || (mayRefund && payments.length > 0)) && (
+        {!immutableDecision && invoice && available > 0 && (mayApply || (mayRefund && payments.length > 0)) && (
           <>
             <p>{t('settlement.debt_reduction', { amount: monetary(Math.max(0, Math.min(adjustment, before))) })}</p>
             <p>{t('settlement.available', { amount: monetary(available) })}</p>

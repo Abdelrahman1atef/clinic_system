@@ -1,0 +1,9 @@
+-- rollback-safe: renames only indexes; schema and data remain compatible with the prior application release.
+-- Match Prisma's deterministic 63-byte index names (PostgreSQL silently truncates longer custom names).
+ALTER INDEX "care_episodes_organization_id_responsible_provider_id_status_id" RENAME TO "care_episodes_organization_id_responsible_provider_id_statu_idx";
+ALTER INDEX "care_episodes_organization_id_responsible_receptionist_id_statu" RENAME TO "care_episodes_organization_id_responsible_receptionist_id_s_idx";
+ALTER INDEX "care_episode_transfer_offers_organization_id_target_user_id_sta" RENAME TO "care_episode_transfer_offers_organization_id_target_user_id_idx";
+ALTER INDEX "care_episode_transfer_offers_organization_id_episode_id_status_" RENAME TO "care_episode_transfer_offers_organization_id_episode_id_sta_idx";
+ALTER INDEX "care_episode_transfer_offers_organization_id_episode_id_idempot" RENAME TO "care_episode_transfer_offers_organization_id_episode_id_ide_key";
+ALTER INDEX "care_episode_assignment_history_organization_id_episode_id_crea" RENAME TO "care_episode_assignment_history_organization_id_episode_id__idx";
+ALTER INDEX "care_episode_assignment_history_organization_id_episode_id_resp" RENAME TO "care_episode_assignment_history_organization_id_episode_id__key";

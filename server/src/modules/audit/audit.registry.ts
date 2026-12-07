@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'visitDocument';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'visitDocument' | 'careEpisode' | 'careFinancialRequest';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -37,6 +37,7 @@ export interface AuditedResource {
 }
 
 export const AUDITED_RESOURCES: readonly AuditedResource[] = [
+  { route: 'care-episodes', entityType: 'care_episode', model: 'careEpisode', sensitiveRead: false },
   { route: 'organizations', entityType: 'organization', model: 'organization', sensitiveRead: false },
   // 044 (§8 rule 26): hall-screen links are recorded by their service — the key must never reach the log.
   { route: 'branches', entityType: 'branch', model: 'branch', sensitiveRead: false, selfAudited: ['displays'] },
@@ -100,7 +101,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   // or update (header and lines before and after), or a read of the invoice it answers with; never an update of the visit.
   // 053 (MVP v1.51 §28): POST /:id/prescriptions creates a `prescription` (nested); the visit's list is not recorded.
   {
-    route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice', 'bill'],
+    route: 'encounters', entityType: 'encounter', model: 'encounter', sensitiveRead: true, readSubs: ['intake'], selfAudited: ['intake', 'invoice', 'bill', 'no-charge'],
     nested: { prescriptions: 'prescriptions', 'visit-documents': 'visit-documents' },
   },
   { route: 'diagnoses', entityType: 'diagnosis', model: 'diagnosis', include: { catalog_item: { select: { dental_condition: true, tooth_status: true } } }, sensitiveRead: false },
@@ -192,10 +193,11 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
     sensitiveRead: true,
     nested: { items: 'invoice-items', payments: 'payments' },
     readSubs: ['credit-notes'],
-    selfAudited: ['refresh', 'issue', 'credit-and-reissue', 'settlements'],
+    selfAudited: ['refresh', 'issue', 'credit-and-reissue', 'settlements', 'credit-requests'],
   },
   // 066: discount decisions audit the related invoice through the discount request service.
   { route: 'invoice-discount-requests', entityType: 'invoice', model: 'invoice', sensitiveRead: false, selfAudited: ['approve', 'decline', 'withdraw'] },
+  { route: 'invoice-credit-requests', entityType: 'care_financial_request', model: 'careFinancialRequest', sensitiveRead: false, selfAudited: ['approve', 'decline', 'withdraw'] },
   // A draft's line is removed for good: the entry keeps the removed line.
   { route: 'invoice-items', entityType: 'invoice_item', model: 'invoiceItem', sensitiveRead: false, hardDelete: true },
   // 022 US3: POST /invoices/:id/payments = a `payment` create (nested above); a refund is `POST /payments/:id/refund` — an update of the payment.
@@ -203,7 +205,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'payments', entityType: 'payment', model: 'payment', sensitiveRead: false, nested: { refund: 'payments' } },
   // 022 US7: POST /invoices/:id/credit-notes = a `credit_note` create. US8: POST /insurer-payments = an `insurer_payment` create.
   { route: 'credit-notes', entityType: 'credit_note', model: 'creditNote', sensitiveRead: false },
-  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse'] },
+  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse', 'allocation-requests', 'reversal-requests'] },
   // v1.63.13 (§12 rule 47): POST /cash-counts is the create; the review and the void are recorded by the cash-count service with their before and after.
   { route: 'cash-counts', entityType: 'cash_count', model: 'cashCount', sensitiveRead: false, selfAudited: ['review', 'void'] },
   // v1.63.14 (§29 VD13): a medical report is a sensitive read; POST /encounters/:id/visit-documents is the nested create; cancel and correct are recorded by the service with their reason;

@@ -69,7 +69,7 @@ describe('<VisitsTab>', () => {
     render(user);
     const row = (await screen.findByText('ENC-00002')).closest('tr') as HTMLElement;
     await userEvent.click(within(row).getByRole('button', { name: 'Documents of visit ENC-00002' }));
-    expect(await screen.findByRole('menuitem', { name: 'Sick leave' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Medical rest recommendation' })).toBeInTheDocument();
   });
 
   it('shows the diagnosis names and the notes excerpt beside each visit, and a dash when the server sent none', async () => {

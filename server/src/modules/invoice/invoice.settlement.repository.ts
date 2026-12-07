@@ -48,6 +48,19 @@ export const issuedDiscount = (tx: Tx, organization_id: string, invoice_id: stri
 export const createDiscountRequest = (tx: Tx, data: Prisma.InvoiceDiscountRequestUncheckedCreateInput) =>
   tx.invoiceDiscountRequest.create({ data });
 
+export const expireDiscountRequests = async (organization_id: string, tx: Tx | undefined = undefined) => {
+  const db = tx ?? prisma;
+  const now = new Date();
+  const result = await db.invoiceDiscountRequest.updateMany({ where: { organization_id, status: 'requested', expires_at: { lte: now } }, data: { status: 'expired' } });
+  const linked = await db.invoiceDiscountRequest.findMany({
+    where: { organization_id, status: 'expired', expires_at: { lte: now }, care_financial_request_id: { not: null } },
+    select: { care_financial_request_id: true },
+  });
+  const ids = linked.flatMap((row) => row.care_financial_request_id ? [row.care_financial_request_id] : []);
+  if (ids.length) await db.careFinancialRequest.updateMany({ where: { organization_id, id: { in: ids }, status: 'pending' }, data: { status: 'expired' } });
+  return result;
+};
+
 export const findDiscountRequest = (organization_id: string, id: string, tx?: Tx) =>
   (tx ?? prisma).invoiceDiscountRequest.findFirst({ where: { organization_id, id }, include: { settlement: true } });
 
@@ -59,7 +72,7 @@ export const listDiscountRequests = async (where: Prisma.InvoiceDiscountRequestW
   const [items, total] = await Promise.all([
     prisma.invoiceDiscountRequest.findMany({
       where, skip, take, orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-      include: { invoice: { select: { invoice_number: true } } },
+      include: { invoice: { select: { invoice_number: true } }, settlement: { select: { disposition: true } } },
     }),
     prisma.invoiceDiscountRequest.count({ where }),
   ]);

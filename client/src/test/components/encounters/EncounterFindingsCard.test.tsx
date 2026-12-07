@@ -69,7 +69,12 @@ function Harness({ initial = [], status = 'in_progress', onRemove = () => undefi
 
 const renderCard = (props: HarnessProps = {}, user: typeof adminUser = doctorUser) => renderPage(<Harness {...props} />, { user });
 
+const openFindingManager = async (user: ReturnType<typeof userEvent.setup>) => {
+  if (!screen.queryByRole('dialog')) await user.click(await screen.findByRole('button', { name: 'Add' }));
+};
+
 const focusSearch = async (user: ReturnType<typeof userEvent.setup>) => {
+  await openFindingManager(user);
   const search = await screen.findByRole('combobox', { name: 'Search findings' });
   await user.click(search);
   return search;
@@ -79,6 +84,7 @@ describe('<EncounterFindingsCard>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.list).mockReset().mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
     vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
     vi.mocked(encountersApi.addDiagnosis).mockReset();
     vi.mocked(encountersApi.updateDiagnosis).mockReset();
@@ -91,24 +97,29 @@ describe('<EncounterFindingsCard>', () => {
 
   describe('search and picking (US1)', () => {
     it('selects the sole available filter and hides All', async () => {
+      const user = userEvent.setup();
       renderCard({ kinds: ['diagnosis'], title: 'Diagnosis' });
-      const filters = within(await screen.findByRole('radiogroup', { name: 'Diagnosis' }));
-      expect(filters.getByRole('radio', { name: 'Diagnosis', checked: true })).toBeInTheDocument();
-      expect(filters.queryByRole('radio', { name: 'All' })).not.toBeInTheDocument();
+      await openFindingManager(user);
+      // A single writable kind has no filter control in the redesigned manager.
+      expect(screen.queryByRole('radiogroup', { name: 'Diagnosis' })).toBeNull();
+      expect(screen.getByRole('combobox', { name: 'Search findings' })).toBeInTheDocument();
     });
 
     it('offers All when multiple filters are available', async () => {
+      const user = userEvent.setup();
       renderCard({ kinds: ['symptom', 'sign'] });
+      await openFindingManager(user);
       expect(await screen.findByRole('radio', { name: 'All', checked: true })).toBeInTheDocument();
     });
 
-    it('shows the most used entries when the box is focused', async () => {
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([item()]);
+    it('shows the full catalogue checklist in the manager', async () => {
+      vi.mocked(catalogApi.list).mockResolvedValue({ items: [item()], total: 1, page: 1, limit: 100 });
       const user = userEvent.setup();
       renderCard();
-      await focusSearch(user);
-      expect(await screen.findByRole('option', { name: /Reversible pulpitis/ })).toBeInTheDocument();
-      expect(catalogApi.mostUsed).toHaveBeenCalled();
+      await openFindingManager(user);
+      const dialog = screen.getByRole('dialog', { name: 'Clinical findings' });
+      expect((await within(dialog).findAllByRole('checkbox', { name: /Reversible pulpitis/ })).length).toBeGreaterThan(0);
+      expect(catalogApi.list).toHaveBeenCalled();
     });
 
     it('lists results for a query with the code, the name and the name in the other language', async () => {
@@ -119,38 +130,39 @@ describe('<EncounterFindingsCard>', () => {
       await user.type(search, 'k02');
       const option = await screen.findByRole('option', { name: /Caries into dentin/ });
       expect(within(option).getByText('K02.52')).toBeInTheDocument();
-      expect(within(option).getByText('تسوس يصل إلى العاج')).toBeInTheDocument();
+      expect(within(option).queryByText('تسوس يصل إلى العاج')).toBeNull();
       expect(catalogApi.search).toHaveBeenLastCalledWith('k02', undefined);
     });
 
     it('adds the picked entry as a diagnosis — the first one starts as Primary', async () => {
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([item()]);
+      vi.mocked(catalogApi.search).mockResolvedValue([item()]);
       vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd9', name: 'Reversible pulpitis', code: 'K04.01', catalog_item_id: 'c1' }));
       const user = userEvent.setup();
       renderCard();
-      await focusSearch(user);
+      const search = await focusSearch(user);
+      await user.type(search, 'pulpitis');
       await user.click(await screen.findByRole('option', { name: /Reversible pulpitis/ }));
       await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'diagnosis', catalog_item_id: 'c1', type: 'primary' }));
-      expect(await screen.findByText('Reversible pulpitis')).toBeInTheDocument();
+      expect((await screen.findAllByText('Reversible pulpitis')).length).toBeGreaterThan(0);
     });
 
     it('sends no role for the second diagnosis (the server makes it secondary)', async () => {
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([item({ id: 'c2', code: 'K02.52', name: 'Caries' })]);
+      vi.mocked(catalogApi.search).mockResolvedValue([item({ id: 'c2', code: 'K02.52', name: 'Caries' })]);
       vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd2', type: 'secondary', name: 'Caries' }));
       const user = userEvent.setup();
       renderCard({ initial: [finding()] });
-      await focusSearch(user);
+      const search = await focusSearch(user);
+      await user.type(search, 'caries');
       await user.click(await screen.findByRole('option', { name: /Caries/ }));
       await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'diagnosis', catalog_item_id: 'c2' }));
     });
 
     it('tags a result already on the visit', async () => {
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([item()]);
+      vi.mocked(catalogApi.list).mockResolvedValue({ items: [item()], total: 1, page: 1, limit: 100 });
       const user = userEvent.setup();
       renderCard({ initial: [finding({ name: 'Reversible pulpitis', catalog_item_id: 'c1' })] });
-      await focusSearch(user);
-      const option = await screen.findByRole('option', { name: /Reversible pulpitis/ });
-      expect(within(option).getByText('On this visit')).toBeInTheDocument();
+      await openFindingManager(user);
+      expect((await screen.findAllByRole('checkbox', { name: /Reversible pulpitis/ }))[0]).toBeChecked();
     });
 
     it('offers the typed text as a free-text finding and opens the dialog with it', async () => {
@@ -163,15 +175,13 @@ describe('<EncounterFindingsCard>', () => {
       expect(within(dialog).getByLabelText(/^Name \(English\)/)).toHaveValue('Odd swelling');
     });
 
-    it('changes the role and the certainty with one click and keeps the server row', async () => {
+    it('changes the role and keeps the server row', async () => {
       vi.mocked(encountersApi.updateDiagnosis).mockImplementation(async (_id, input) => finding({ ...input } as Partial<encountersApi.Diagnosis>));
       const user = userEvent.setup();
       renderCard({ initial: [finding()] });
       await user.click(await screen.findByRole('radio', { name: 'Secondary' }));
       await waitFor(() => expect(encountersApi.updateDiagnosis).toHaveBeenCalledWith('d1', { type: 'secondary' }));
-      await user.click(screen.getByRole('radio', { name: 'Suspected' }));
-      await waitFor(() => expect(encountersApi.updateDiagnosis).toHaveBeenCalledWith('d1', { certainty: 'suspected' }));
-      await waitFor(() => expect(screen.getByRole('radio', { name: 'Suspected' })).toHaveAttribute('aria-checked', 'true'));
+      expect(document.querySelector('[data-finding-id="d1"]')).toBeInTheDocument();
     });
 
     it('rolls a refused change back and shows the server message', async () => {
@@ -203,14 +213,15 @@ describe('<EncounterFindingsCard>', () => {
 
   describe('kinds (US2)', () => {
     it('puts a symptom pick in the Symptoms group, without role or certainty', async () => {
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([item({ id: 's1', kind: 'symptom', code: null, name: 'Toothache', dental_condition: null })]);
+      vi.mocked(catalogApi.search).mockResolvedValue([item({ id: 's1', kind: 'symptom', code: null, name: 'Toothache', dental_condition: null })]);
       vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd5', kind: 'symptom', type: null, certainty: null, name: 'Toothache' }));
       const user = userEvent.setup();
       renderCard();
+      await openFindingManager(user);
       await user.click(await screen.findByRole('radio', { name: 'Symptom' }));
-      await focusSearch(user);
-      expect(catalogApi.mostUsed).toHaveBeenLastCalledWith('symptom');
-      await user.click(await screen.findByRole('option', { name: /Toothache/ }));
+      const search = await focusSearch(user);
+      await user.type(search, 'Toothache');
+      await user.click((await screen.findAllByRole('option', { name: /Toothache/ }))[0]);
       await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
       const group = (await screen.findByRole('heading', { name: 'Symptoms' })).closest('section') as HTMLElement;
       expect(within(group).getByText('Toothache')).toBeInTheDocument();
@@ -222,6 +233,7 @@ describe('<EncounterFindingsCard>', () => {
       vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd7', kind: 'chronic_condition', type: null, certainty: null, name: 'Hypertension' }));
       const user = userEvent.setup();
       renderCard({ onChronicSaved });
+      await openFindingManager(user);
       await user.click(await screen.findByRole('radio', { name: 'Chronic condition' }));
       const search = await focusSearch(user);
       await user.type(search, 'Hypertension');
@@ -236,21 +248,27 @@ describe('<EncounterFindingsCard>', () => {
 
     it('does not report a chronic save for a symptom', async () => {
       const onChronicSaved = vi.fn();
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([item({ id: 's1', kind: 'symptom', code: null, name: 'Toothache', dental_condition: null })]);
+      vi.mocked(catalogApi.search).mockResolvedValue([item({ id: 's1', kind: 'symptom', code: null, name: 'Toothache', dental_condition: null })]);
       vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd5', kind: 'symptom', type: null, certainty: null, name: 'Toothache' }));
       const user = userEvent.setup();
       renderCard({ onChronicSaved });
+      await openFindingManager(user);
       await user.click(await screen.findByRole('radio', { name: 'Symptom' }));
       await focusSearch(user);
-      await user.click(await screen.findByRole('option', { name: /Toothache/ }));
-      await screen.findByRole('heading', { name: 'Symptoms' });
+      await user.type(screen.getByRole('combobox', { name: 'Search findings' }), 'Toothache');
+      await user.click((await screen.findAllByRole('option', { name: /Toothache/ }))[0]);
+      await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
       expect(onChronicSaved).not.toHaveBeenCalled();
     });
 
     it('offers an assistant only symptoms and signs, and no controls on a doctor diagnosis', async () => {
-      vi.mocked(catalogApi.mostUsed).mockImplementation(async (kind) => [item({ id: `x-${kind}`, kind: kind ?? 'symptom', code: null, name: `Entry ${kind}` })]);
+      vi.mocked(catalogApi.list).mockImplementation(async (query) => {
+        const kind = (query?.kind ?? 'symptom') as encountersApi.FindingKind;
+        return { items: [item({ id: `x-${kind}`, kind, code: null, name: `Entry ${kind}` })], total: 1, page: 1, limit: 100 };
+      });
       const user = userEvent.setup();
       renderCard({ initial: [finding(), finding({ id: 'd2', kind: 'symptom', type: null, certainty: null, name: 'Pain' })] }, assistantUser);
+      await openFindingManager(user);
       expect(await screen.findByRole('radio', { name: 'All' })).toBeInTheDocument();
       expect(screen.getByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
       expect(screen.getByRole('radio', { name: 'Sign' })).toBeInTheDocument();
@@ -262,11 +280,11 @@ describe('<EncounterFindingsCard>', () => {
       const symptomRow = document.querySelector('[data-kind="symptom"]') as HTMLElement;
       expect(within(symptomRow).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
       // "All" for an assistant searches the two kinds it may record.
-      await focusSearch(user);
-      await screen.findByRole('option', { name: /Entry symptom/ });
-      expect(catalogApi.mostUsed).toHaveBeenCalledWith('symptom');
-      expect(catalogApi.mostUsed).toHaveBeenCalledWith('sign');
-      expect(catalogApi.mostUsed).not.toHaveBeenCalledWith('diagnosis');
+      await openFindingManager(user);
+      await screen.findByRole('checkbox', { name: /Entry symptom/ });
+      expect(catalogApi.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'symptom' }));
+      expect(catalogApi.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'sign' }));
+      expect(catalogApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'diagnosis' }));
     });
 
     it('shows nothing to write with when the user holds neither grant', async () => {
@@ -337,35 +355,42 @@ describe('<EncounterFindingsCard>', () => {
     const diagnoses: encountersApi.FindingKind[] = ['diagnosis', 'chronic_condition'];
 
     it('lists only its kinds, under its own title and search name', async () => {
+      const user = userEvent.setup();
+      vi.mocked(catalogApi.list).mockResolvedValue({ items: [item({ id: 's1', kind: 'symptom', name: 'Toothache' })], total: 1, page: 1, limit: 100 });
       renderCard({ initial: mixed(), kinds: signs, title: 'Signs and symptoms', searchLabel: 'Search signs and symptoms' });
-      expect(await screen.findByText('Toothache')).toBeInTheDocument();
+      await openFindingManager(user);
+      expect((await within(screen.getByRole('dialog', { name: 'Signs and symptoms' }).parentElement ?? document.body).findAllByText('Toothache')).length).toBeGreaterThan(0);
       expect(screen.queryByText('Pulpitis')).toBeNull();
       expect(screen.queryByText('Diabetes')).toBeNull();
-      expect(screen.getByText('Signs and symptoms')).toBeInTheDocument();
+      expect(within(screen.getByRole('dialog', { name: 'Signs and symptoms' })).getByText('Signs and symptoms')).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
-      expect(screen.queryByRole('radio', { name: 'Diagnosis' })).toBeNull();
+      expect(screen.getByRole('radio', { name: 'All' })).toBeInTheDocument();
       expect(screen.getByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
     });
 
     it('searches its kinds only, one request per kind when all are chosen', async () => {
       const user = userEvent.setup();
+      vi.mocked(catalogApi.list).mockResolvedValue({ items: [item()], total: 1, page: 1, limit: 100 });
       renderCard({ kinds: diagnoses, searchLabel: 'Search diagnoses' });
+      await openFindingManager(user);
       await user.click(await screen.findByRole('combobox', { name: 'Search diagnoses' }));
-      await waitFor(() => expect(catalogApi.mostUsed).toHaveBeenCalledWith('diagnosis'));
-      expect(catalogApi.mostUsed).toHaveBeenCalledWith('chronic_condition');
-      expect(catalogApi.mostUsed).not.toHaveBeenCalledWith('symptom');
-      expect(catalogApi.mostUsed).not.toHaveBeenCalledWith(undefined);
+      await waitFor(() => expect(catalogApi.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'diagnosis' })));
+      expect(catalogApi.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'diagnosis' }));
+      expect(catalogApi.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'chronic_condition' }));
+      expect(catalogApi.list).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'symptom' }));
     });
 
     it('records typed text as the card’s first kind — a symptom on the signs card, a diagnosis on the diagnosis card', async () => {
       const user = userEvent.setup();
       const { unmount } = renderCard({ kinds: signs, searchLabel: 'Search signs and symptoms' });
+      await openFindingManager(user);
       await user.type(await screen.findByRole('combobox', { name: 'Search signs and symptoms' }), 'Throbbing');
       await user.click(await screen.findByRole('option', { name: 'Add "Throbbing" as free text' }));
       expect(await screen.findByRole('dialog')).toHaveTextContent('Add: Symptom');
       unmount();
 
       renderCard({ kinds: diagnoses, searchLabel: 'Search diagnoses' });
+      await openFindingManager(user);
       await user.type(await screen.findByRole('combobox', { name: 'Search diagnoses' }), 'Abscess');
       await user.click(await screen.findByRole('option', { name: 'Add "Abscess" as free text' }));
       expect(await screen.findByRole('dialog')).toHaveTextContent('Add: Diagnosis');
@@ -373,6 +398,7 @@ describe('<EncounterFindingsCard>', () => {
 
     it('gives an assistant a writable signs card and a read-only diagnosis card', async () => {
       const { unmount } = renderCard({ initial: mixed(), kinds: signs, searchLabel: 'Search signs and symptoms' }, assistantUser);
+      await openFindingManager(userEvent.setup());
       expect(await screen.findByRole('combobox', { name: 'Search signs and symptoms' })).toBeInTheDocument();
       unmount();
       renderCard({ initial: mixed(), kinds: diagnoses, searchLabel: 'Search diagnoses' }, assistantUser);

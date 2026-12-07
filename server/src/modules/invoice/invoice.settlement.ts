@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
 import { fromUnits, toUnits } from '../../shared/currency-context';
@@ -14,6 +15,9 @@ import * as repo from './invoice.repository';
 import * as settlements from './invoice.settlement.repository';
 import { CREDITABLE_STATUSES } from './invoice.constants';
 import { notifyDiscount } from './invoice.discount-notice';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { lockCareEpisode } from '../care-episode/care-episode.lock';
+import * as financialRequests from '../care-episode/care-financial-request.service';
 
 type Amount = string | number;
 export type Disposition =
@@ -87,6 +91,27 @@ export const lockInvoices = async (tx: repo.Tx, sourceId: string, disposition: D
   // Currency cannot change once the clinic has issued billing records. Both rows are scoped to this same clinic.
   if (target && target.patient_id !== source.patient_id) throw notFound('billing.invoice_not_found');
   return { source, target };
+};
+
+/** In strict mode episode-linked financial requests serialize with clinical responsibility changes. */
+export const lockInvoiceEpisode = async (tx: repo.Tx, invoiceId: string, actor: Pick<Actor, 'id' | 'organization_id'>) => {
+  if (CARE_EPISODE_POLICY_MODE !== 'strict') return null;
+  const rows = await tx.$queryRaw<{ id: string; revision: number; status: string; responsible_provider_id: string; responsible_receptionist_id: string | null }[]>`
+    SELECT ce.id, ce.revision, ce.status::text AS status, ce.responsible_provider_id, ce.responsible_receptionist_id
+    FROM invoices i JOIN care_episodes ce ON ce.encounter_id = i.encounter_id OR ce.appointment_id = i.appointment_id
+    WHERE i.organization_id = ${actor.organization_id}::uuid AND i.id = ${invoiceId}::uuid
+    LIMIT 1`;
+  const episode = rows[0];
+  if (!episode) return null;
+  if (!(await lockCareEpisode(tx, episode.id))) throw conflict('errors.care_episode_assignment_required');
+  const locked = await tx.$queryRaw<typeof rows>`SELECT id, revision, status::text AS status, responsible_provider_id, responsible_receptionist_id FROM care_episodes WHERE id = ${episode.id}::uuid`;
+  const current = locked[0];
+  if (!current) throw conflict('errors.care_episode_assignment_required');
+  if (current.status === 'closed') throw conflict('errors.care_episode_closed');
+  if (current.responsible_provider_id !== actor.id && current.responsible_receptionist_id !== actor.id) {
+    throw forbidden('errors.care_episode_not_responsible');
+  }
+  return current;
 };
 
 type LockedInvoices = Awaited<ReturnType<typeof lockInvoices>>;
@@ -277,8 +302,24 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
   const hash = fingerprint({ invoiceId, source, disposition });
   const today = await invoice.organizationToday(actor.organization_id);
   const done = await repo.transaction(async (tx) => {
+    const episode = CARE_EPISODE_POLICY_MODE === 'strict' ? await lockInvoiceEpisode(tx, invoiceId, actor) : null;
+    if (episode && source.kind === 'post_payment_discount') await requireGrants(actor, [['care_episodes', 'financial_request']]);
     await lockConfirmation(tx, actor, key);
     const invoices = await lockInvoices(tx, invoiceId, disposition, actor);
+    // A visit team may apply its own invoice credit within that episode. Moving the credit to a different or
+    // unassigned episode needs coordinated approval from both teams; until that workflow exists, fail closed.
+    if (CARE_EPISODE_POLICY_MODE === 'strict' && episode && source.kind === 'existing_credit' && disposition.kind === 'apply') {
+      const targetEpisodes = await tx.careEpisode.findMany({
+        where: { organization_id: actor.organization_id, OR: [
+          ...(invoices.target?.encounter_id ? [{ encounter_id: invoices.target.encounter_id }] : []),
+          ...(invoices.target?.appointment_id ? [{ appointment_id: invoices.target.appointment_id }] : []),
+        ] },
+        select: { id: true },
+      });
+      if (targetEpisodes.length !== 1 || targetEpisodes[0].id !== episode.id) {
+        throw conflict('billing.financial_approval_required');
+      }
+    }
     const replay = await replayOf(tx, actor, key, hash);
     if (replay) {
       if (!canIssue && typeof replay === 'object' && 'credit_note' in replay) throw forbidden();
@@ -308,7 +349,7 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
     const { amount, overCap } = await discountFigures(tx, invoices.source, source);
     // Above the ceiling, or asked by someone who may not issue the note: a second user decides (rule 49 (b)). What the
     // request would do with the new credit is checked now, so that an approval can carry it out.
-    if (overCap || !canIssue) {
+    if (overCap || !canIssue || (CARE_EPISODE_POLICY_MODE === 'strict' && episode != null && source.kind === 'post_payment_discount')) {
       const credit = Math.max(0, toUnits(amount) - toUnits(invoices.source.patient_balance.toString()));
       await checkMovement(tx, invoices, disposition, credit, actor);
       const pending = await settlements.createDiscountRequest(tx, {
@@ -317,11 +358,35 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
         invoice_id: invoiceId,
         settlement_id: settlement.id,
         requested_by: actor.id,
+        expected_episode_revision: episode?.revision ?? null,
         discount_type: source.amount != null ? 'fixed' : 'percentage',
         discount_value: source.amount ?? source.percentage ?? 0,
         patient_amount: amount,
         reason: source.reason,
       });
+      if (episode) {
+        const financial = await financialRequests.create(tx, {
+          organization_id: actor.organization_id,
+          branch_id: invoices.source.branch_id,
+          episode_id: episode.id,
+          invoice_id: invoiceId,
+          request_type: 'discount',
+          payload: {
+            legacy_request_id: pending.id, settlement_id: settlement.id, invoice_id: invoiceId,
+            discount_type: source.amount != null ? 'fixed' : 'percentage',
+            discount_value: String(source.amount ?? source.percentage ?? 0),
+            patient_amount: amount, reason: source.reason, disposition,
+          },
+          requester_id: actor.id,
+          requester_grants: effective as unknown as Prisma.InputJsonValue,
+          expected_episode_revision: episode.revision,
+          idempotency_key: `discount:${pending.id}`,
+          reason: source.reason,
+        });
+        await tx.invoiceDiscountRequest.update({ where: { id: pending.id }, data: {
+          care_financial_request_id: financial.id, expires_at: financial.expires_at,
+        } });
+      }
       const result = { id: settlement.id, discount_request: { id: pending.id, status: pending.status } };
       await settlements.finishSettlement(tx, actor.organization_id, settlement.id, result, amount);
       return { result, pending };

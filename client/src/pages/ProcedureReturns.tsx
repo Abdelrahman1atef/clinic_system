@@ -21,6 +21,8 @@ const STATUS_VARIANT: Record<returnsApi.ReturnStatus, BadgeVariant> = {
   approved: 'success',
   declined: 'danger',
   withdrawn: 'neutral',
+  expired: 'neutral',
+  invalidated: 'neutral',
 };
 
 const COLUMNS = 8;
@@ -92,7 +94,8 @@ export default function ProcedureReturns() {
           {can('invoices', 'discount') && <Button variant="secondary" onClick={() => setDiscountsOpen(true)}>{t('settlement.discount_requests')}</Button>}
         </>}
       />
-      {discountsOpen && user && <DiscountRequestsDialog userId={user.id} canApprove={can('billing_settings', 'write')}
+      {discountsOpen && user && <DiscountRequestsDialog userId={user.id}
+        canApprove={can('invoices', 'update') && can('care_episodes', 'financial_decide')}
         onClose={() => setDiscountsOpen(false)} />}
       {error && (
         <Alert variant="error" className="mb-ds-4">
@@ -156,7 +159,7 @@ export default function ProcedureReturns() {
                   <TableCell>{askedText(r, units.currency, i18n.language, t)}</TableCell>
                   <TableCell className="whitespace-pre-wrap break-words" dir="auto">{r.reason}</TableCell>
                   <TableCell>{r.requested_by ? personName(r.requested_by, i18n.language) : '—'}</TableCell>
-                  <TableCell>{day(r.created_at)}</TableCell>
+                  <TableCell>{day(r.created_at)}{r.status === 'requested' && <span className="block text-xs text-text-secondary">{t('procedureReturns.expires_at')}: {day(r.expires_at)}</span>}</TableCell>
                   <TableCell align="end">
                     {r.status === 'requested' ? (
                       <TableActions>

@@ -15,6 +15,7 @@ const REQUEST_INCLUDE = {
   requester: NAME,
   decider: NAME,
   credit_note: { select: { id: true, credit_number: true } },
+  care_financial_request: { select: { id: true, status: true, payload: true, expires_at: true } },
 } as const;
 
 export type RequestRow = Prisma.ProcedureReturnRequestGetPayload<{ include: typeof REQUEST_INCLUDE }>;
@@ -73,6 +74,18 @@ export const findProceduresOfEncounter = (encounter_id: string, organization_id:
 
 export const createRequest = (tx: Tx, data: Prisma.ProcedureReturnRequestUncheckedCreateInput) => tx.procedureReturnRequest.create({ data, include: REQUEST_INCLUDE });
 
+export const expireRequests = async (organization_id: string, tx: Tx = prisma) => {
+  const now = new Date();
+  const result = await tx.procedureReturnRequest.updateMany({ where: { organization_id, status: 'requested', expires_at: { lte: now } }, data: { status: 'expired' } });
+  const linked = await tx.procedureReturnRequest.findMany({
+    where: { organization_id, status: 'expired', expires_at: { lte: now }, care_financial_request_id: { not: null } },
+    select: { care_financial_request_id: true },
+  });
+  const ids = linked.flatMap((row) => row.care_financial_request_id ? [row.care_financial_request_id] : []);
+  if (ids.length) await tx.careFinancialRequest.updateMany({ where: { organization_id, id: { in: ids }, status: 'pending' }, data: { status: 'expired' } });
+  return result;
+};
+
 export const findRequest = (id: string, organization_id: string, tx?: Tx) =>
   (tx ?? prisma).procedureReturnRequest.findFirst({ where: { id, organization_id }, include: REQUEST_INCLUDE });
 
@@ -84,7 +97,7 @@ export const findOpenOfProcedure = (tx: Tx, procedure_id: string) => tx.procedur
 
 export interface RequestFilters {
   organization_id: string;
-  status?: 'requested' | 'approved' | 'declined' | 'withdrawn';
+  status?: 'requested' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'invalidated';
   procedure_id?: string;
   procedure_ids?: string[];
   requested_by?: string;

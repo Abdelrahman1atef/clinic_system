@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict } from '../../shared/errors';
 import { INTAKE_FIELD_NAMES, bmi, isEmptyIntake, type GlucoseTiming, type IntakeFieldName } from '../../shared/intake';
 import { nowInZone } from '../../shared/time';
@@ -7,6 +8,7 @@ import * as auditService from '../audit/audit.service';
 import * as encounterService from '../encounter/encounter.service';
 import * as repo from './intake.repository';
 import { INTAKE_ENTITY_TYPE, canSaveInVisit, canSaveOnAppointment } from './intake.constants';
+import { assertAppointmentTeamResponsible, assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 
 /**
  * Spec §9 `VisitIntake` (v1.15, rules 17–18) — the vital signs and body measures recorded on the appointment or in
@@ -149,23 +151,24 @@ const assertActivePatient = async (patientId: string) => {
 
 /** Creates the parent's row on the first save, replaces it in place afterwards (rule 17: never a second row). */
 const persist = async (
+  tx: Prisma.TransactionClient,
   parent: Parent,
-  find: () => Promise<repo.IntakeRow | null>,
+  find: (tx: Prisma.TransactionClient) => Promise<repo.IntakeRow | null>,
   data: IntakeData,
   actor: Actor,
   meta: RequestMeta,
   /** Audit CLN-04: the version of the row the writer read (`expected_updated_at`); none = no check. */
   expected: Date | null = null
 ): Promise<SaveResult> => {
-  let existing = await find();
+  let existing = await find(tx);
   if (!existing) {
-    const created = await repo.create({ ...parent, ...data, recorded_by: actor.id });
+    const created = await repo.create({ ...parent, ...data, recorded_by: actor.id }, tx);
     if (created) {
       await audit('create', created.id, actor, meta, changesBetween(null, data));
       return { intake: toIntake(created), created: true };
     }
     // Another request recorded the first intake a moment earlier: replace that one.
-    existing = await find();
+    existing = await find(tx);
     if (!existing) throw conflict();
   }
 
@@ -180,7 +183,7 @@ const persist = async (
     ...(valuesChanged ? { ...data, updated_by: actor.id } : {}),
     ...(relinked ? { encounter_id: parent.encounter_id } : {}),
   };
-  const updated = expected ? await repo.updateIfCurrent(existing.id, expected, patch) : await repo.update(existing.id, patch);
+  const updated = expected ? await repo.updateIfCurrent(existing.id, expected, patch, tx) : await repo.update(existing.id, patch, tx);
   if (!updated) throw staleWrite();
   if (relinked) changes.encounter_id = { before: existing.encounter_id, after: parent.encounter_id };
   await audit('update', updated.id, actor, meta, changes);
@@ -241,14 +244,18 @@ export const saveForAppointment = async (
   if (!canSaveOnAppointment(appointment, today)) throw conflict('errors.intake_not_editable');
   await assertActivePatient(appointment.patient_id);
 
-  return persist(
-    { branch_id: appointment.branch_id, patient_id: appointment.patient_id, appointment_id: appointment.id, encounter_id: null },
-    () => repo.findByAppointment(appointment.id),
-    data,
-    actor,
-    meta,
-    expectedVersion(body)
-  );
+  return repo.withEpisodeWriteLock({ type: 'appointment', id: appointment.id }, actor.organization_id, async (tx) => {
+    await assertAppointmentTeamResponsible(appointment.id, actor, tx);
+    return persist(
+      tx,
+      { branch_id: appointment.branch_id, patient_id: appointment.patient_id, appointment_id: appointment.id, encounter_id: null },
+      (client) => repo.findByAppointment(appointment.id, client),
+      data,
+      actor,
+      meta,
+      expectedVersion(body),
+    );
+  });
 };
 
 // ---- visit routes -------------------------------------------------------------------------------------------
@@ -257,8 +264,8 @@ export const saveForAppointment = async (
 type VisitRef = { id: string; appointment_id: string | null };
 
 /** A visit with an appointment reads and writes the appointment's row; a visit without one has its own. */
-const findForEncounter = (encounter: VisitRef) =>
-  encounter.appointment_id ? repo.findByAppointment(encounter.appointment_id) : repo.findByEncounter(encounter.id);
+const findForEncounter = (encounter: VisitRef, client?: Prisma.TransactionClient) =>
+  encounter.appointment_id ? repo.findByAppointment(encounter.appointment_id, client) : repo.findByEncounter(encounter.id, client);
 
 /**
  * The intake of a visit, or `null` — resolved at read time (research R2), so a visit started from an appointment
@@ -297,12 +304,16 @@ export const saveForEncounter = async (
   if (!canSaveInVisit(encounter)) throw conflict('errors.intake_not_editable');
   await assertActivePatient(encounter.patient_id);
 
-  return persist(
-    { branch_id: encounter.branch_id, patient_id: encounter.patient_id, appointment_id: encounter.appointment_id, encounter_id: encounter.id },
-    () => findForEncounter(encounter),
-    data,
-    actor,
-    meta,
-    expectedVersion(body)
-  );
+  return repo.withEpisodeWriteLock({ type: 'encounter', id: encounter.id }, actor.organization_id, async (tx) => {
+    await assertEncounterProviderResponsible(encounter.id, actor, tx);
+    return persist(
+      tx,
+      { branch_id: encounter.branch_id, patient_id: encounter.patient_id, appointment_id: encounter.appointment_id, encounter_id: encounter.id },
+      (client) => findForEncounter(encounter, client),
+      data,
+      actor,
+      meta,
+      expectedVersion(body),
+    );
+  });
 };

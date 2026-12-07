@@ -5,10 +5,16 @@ import { Inbox, Landmark } from 'lucide-react';
 import * as insurerApi from '../api/insurer-payments';
 import * as insuranceApi from '../api/insurance-companies';
 import { isApiError } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../hooks/usePermissions';
+import { useCurrency } from '../hooks/useCurrency';
 import { formatMoney, magnitude } from '../utils/money';
+import { toMinor } from '../utils/currencyUnits';
 import { InsurerPaymentDialog } from '../components/billing/InsurerPaymentDialog';
 import { ReverseInsurerPaymentDialog } from '../components/billing/ReverseInsurerPaymentDialog';
+import { InsurerAllocationRequestDialog } from '../components/billing/InsurerAllocationRequestDialog';
+import { InsurerReversalRequestDialog } from '../components/billing/InsurerReversalRequestDialog';
+import { InsurerApprovalRequestsDialog } from '../components/billing/InsurerApprovalRequestsDialog';
 import { CreditDueAmount } from '../components/billing/CreditDueAmount';
 import { invoicePath } from '../components/billing/status';
 import {
@@ -25,6 +31,8 @@ export default function InsurerReceivables() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { can } = usePermissions();
+  const { user } = useAuth();
+  const { digits } = useCurrency();
   const [companies, setCompanies] = useState<insuranceApi.InsuranceCompany[]>([]);
   const [companyId, setCompanyId] = useState('');
   const [data, setData] = useState<insurerApi.Receivables | null>(null);
@@ -33,6 +41,11 @@ export default function InsurerReceivables() {
   const [paying, setPaying] = useState(false);
   const [payments, setPayments] = useState<insurerApi.InsurerPayment[]>([]);
   const [reversing, setReversing] = useState<insurerApi.InsurerPayment | null>(null);
+  const [allocating, setAllocating] = useState<insurerApi.InsurerPayment | null>(null);
+  const [requestingReversal, setRequestingReversal] = useState<insurerApi.InsurerPayment | null>(null);
+  const [approvalQueueOpen, setApprovalQueueOpen] = useState(false);
+  const canRequestInsurerDecisions = can('invoices', 'update') && can('care_episodes', 'financial_request');
+  const canApproveInsurerDecisions = can('invoices', 'update') && can('care_episodes', 'financial_decide');
 
   useEffect(() => {
     // Every company, inactive ones too: a company that stopped being offered may still owe money.
@@ -77,11 +90,14 @@ export default function InsurerReceivables() {
         icon={<Landmark />}
         subtitle={t('receivables.subtitle')}
         actions={
-          can('invoices', 'update') && (
-            <Button size="sm" disabled={owed.length === 0} onClick={() => setPaying(true)}>
+          <div className="flex gap-ds-2">
+            {can('invoices', 'update') && <Button size="sm" disabled={owed.length === 0} onClick={() => setPaying(true)}>
               {t('receivables.record')}
-            </Button>
-          )
+            </Button>}
+            {(canRequestInsurerDecisions || canApproveInsurerDecisions) && <Button size="sm" variant="secondary" onClick={() => setApprovalQueueOpen(true)}>
+              {t('insurerApproval.queueTitle')}
+            </Button>}
+          </div>
         }
       />
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
@@ -186,9 +202,13 @@ export default function InsurerReceivables() {
                           {p.reversal_reason && <span className="text-sm text-text-secondary">{p.reversal_reason}</span>}
                         </div>
                       ) : (
-                        can('invoices', 'update') && (
-                          <Button size="sm" variant="secondary" onClick={() => setReversing(p)}>{t('receivables.reverse')}</Button>
-                        )
+                        <div className="flex flex-wrap gap-ds-2">
+                          {can('invoices', 'update') && <Button size="sm" variant="secondary" onClick={() => setReversing(p)}>{t('receivables.reverse')}</Button>}
+                          {canRequestInsurerDecisions && p.allocations.reduce((sum, item) => sum + toMinor(item.amount, digits), 0) < toMinor(p.amount, digits) &&
+                            <Button size="sm" variant="secondary" onClick={() => setAllocating(p)}>{t('insurerApproval.requestAllocation')}</Button>}
+                          {canRequestInsurerDecisions && p.allocations.length > 0 &&
+                            <Button size="sm" variant="secondary" onClick={() => setRequestingReversal(p)}>{t('insurerApproval.requestReversal')}</Button>}
+                        </div>
                       )}
                     </TableCell>
                   </TableRow>
@@ -210,6 +230,23 @@ export default function InsurerReceivables() {
           void load();
         }}
       />
+
+      <InsurerAllocationRequestDialog open={!!allocating} payment={allocating} receivables={data} onClose={() => setAllocating(null)}
+        onSaved={() => {
+          setAllocating(null);
+          toast.show({ variant: 'success', message: t('insurerApproval.requestSubmitted') });
+          void load();
+        }} />
+
+      <InsurerReversalRequestDialog open={!!requestingReversal} payment={requestingReversal} currency={data?.currency ?? 'SAR'}
+        onClose={() => setRequestingReversal(null)} onSaved={() => {
+          setRequestingReversal(null);
+          toast.show({ variant: 'success', message: t('insurerApproval.requestSubmitted') });
+          void load();
+        }} />
+
+      {approvalQueueOpen && <InsurerApprovalRequestsDialog userId={user?.id ?? ''} canApprove={canApproveInsurerDecisions}
+        canRequest={canRequestInsurerDecisions} onClose={() => setApprovalQueueOpen(false)} onChanged={() => { void load(); }} />}
 
       <InsurerPaymentDialog
         open={paying}

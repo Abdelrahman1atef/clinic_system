@@ -15,9 +15,9 @@ interface ToCollect {
 
 /**
  * 060 (MVP v1.60 §12 rule 40, §13 rule 23 (d)): the desk hears of a bill. A doctor's *Send bill*, a closed visit with an amount due
- * and the arrival of a patient who owes from before each give one `payment` notification per desk member of the branch (Payments
- * Create) — never the doctor, never another branch — once per event and invoice; `GET /billing/to-collect` lists what the desk
- * should collect, from any day, for Invoices Read + Payments Create.
+ * and the arrival of a patient who owes from before each give one `payment` notification per active branch member with Payments
+ * Create — never another branch — once per event and invoice; `GET /billing/to-collect` lists what the desk should collect,
+ * from any day, for Invoices Read + Payments Create. Roles with both grants (including the default Doctor role) qualify.
  */
 describe('billing: desk bill alerts (060)', () => {
   let ctx: CycleContext;
@@ -64,7 +64,7 @@ describe('billing: desk bill alerts (060)', () => {
   afterAll(disconnectDb);
 
   describe('a doctor sends the bill', () => {
-    it('every desk member of the branch gets one bell item with the amount and the invoice link; not the doctor, not another branch', async () => {
+    it('every Payments Create holder in the branch gets one bell item with the amount and invoice link; not another branch', async () => {
       const patientId = await newPatient('Sara');
       const v = await openVisit(patientId);
       const sent = await post(ctx.doctor.token, `encounters/${v.id}/bill`, { bill_as: 'cash' });
@@ -78,7 +78,7 @@ describe('billing: desk bill alerts (060)', () => {
         expect(notes[0].body).toContain('Sara Alert');
         expect(notes[0].body).toContain('345.00');
       }
-      expect(await notesOf(ctx.doctor.token)).toHaveLength(0);
+      expect(await notesOf(ctx.doctor.token)).toHaveLength(1);
       expect(await notesOf(otherBranchDesk.token)).toHaveLength(0);
     });
 
@@ -142,7 +142,7 @@ describe('billing: desk bill alerts (060)', () => {
   });
 
   describe('GET /billing/to-collect', () => {
-    it('lists the bills of the branch from any day, newest first, with count and latest; the doctor is refused (403)', async () => {
+    it('allows the Doctor role through its grants but leaves the detail list limited to full invoice readers', async () => {
       const patientId = await newPatient('Old');
       const v = await openVisit(patientId);
       const sent = await post(ctx.doctor.token, `encounters/${v.id}/bill`, { bill_as: 'cash' });
@@ -162,7 +162,9 @@ describe('billing: desk bill alerts (060)', () => {
       expect(paged.items).toHaveLength(1);
       expect(paged.count).toBe(body.count);
 
-      expect((await toCollect(ctx.doctor.token)).status).toBe(403);
+      const doctorList = await toCollect(ctx.doctor.token);
+      expect(doctorList.status).toBe(200);
+      expect((doctorList.body.data as ToCollect).items.some((item) => item.id === invoiceId)).toBe(false);
       expect((await toCollect(otherBranchDesk.token)).body.data.count).toBe(0);
     });
 

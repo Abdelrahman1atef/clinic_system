@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { lockCareEpisodeByParent } from '../care-episode/care-episode.lock';
 
 /** The only file touching Prisma for visit intakes (constitution VI). Rows are never deleted (020 research R1). */
 
@@ -13,12 +14,24 @@ export const INTAKE_INCLUDE = {
 export type IntakeRow = Prisma.VisitIntakeGetPayload<{ include: typeof INTAKE_INCLUDE }>;
 
 /** The row an appointment carries (unique `appointment_id`). */
-export const findByAppointment = (appointment_id: string) =>
-  prisma.visitIntake.findUnique({ where: { appointment_id }, include: INTAKE_INCLUDE });
+export const findByAppointment = (appointment_id: string, client: Prisma.TransactionClient = prisma) =>
+  client.visitIntake.findUnique({ where: { appointment_id }, include: INTAKE_INCLUDE });
 
 /** The row of a visit that has no appointment (unique `encounter_id`). */
-export const findByEncounter = (encounter_id: string) =>
-  prisma.visitIntake.findUnique({ where: { encounter_id }, include: INTAKE_INCLUDE });
+export const findByEncounter = (encounter_id: string, client: Prisma.TransactionClient = prisma) =>
+  client.visitIntake.findUnique({ where: { encounter_id }, include: INTAKE_INCLUDE });
+
+/** Serialize intake edits with responsibility changes, always locking the episode before the intake row. */
+export const withEpisodeWriteLock = <T>(
+  parent: { type: 'appointment' | 'encounter'; id: string },
+  organizationId: string,
+  run: (tx: Prisma.TransactionClient) => Promise<T>,
+) => prisma.$transaction(async (tx) => {
+  await lockCareEpisodeByParent(tx, parent, organizationId);
+  const table = parent.type === 'appointment' ? 'appointments' : 'encounters';
+  await tx.$queryRaw`SELECT id FROM ${Prisma.raw(table)} WHERE id = ${parent.id}::uuid FOR UPDATE`;
+  return run(tx);
+});
 
 /** 021 research R10: which of these appointments carry an intake — one query for the whole Today board. */
 export const findAppointmentIdsWithIntake = async (appointmentIds: readonly string[]): Promise<string[]> => {
@@ -39,22 +52,22 @@ export const latestWeightForPatient = (patient_id: string) =>
  * First save. Answers `null` when another request created the row for the same parent a moment earlier (the
  * unique index refused this one) — the caller then replaces that row instead.
  */
-export const create = async (data: Prisma.VisitIntakeUncheckedCreateInput): Promise<IntakeRow | null> => {
+export const create = async (data: Prisma.VisitIntakeUncheckedCreateInput, client: Prisma.TransactionClient = prisma): Promise<IntakeRow | null> => {
   try {
-    return await prisma.visitIntake.create({ data, include: INTAKE_INCLUDE });
+    return await client.visitIntake.create({ data, include: INTAKE_INCLUDE });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
     throw err;
   }
 };
 
-export const update = (id: string, data: Prisma.VisitIntakeUncheckedUpdateInput) =>
-  prisma.visitIntake.update({ where: { id }, data, include: INTAKE_INCLUDE });
+export const update = (id: string, data: Prisma.VisitIntakeUncheckedUpdateInput, client: Prisma.TransactionClient = prisma) =>
+  client.visitIntake.update({ where: { id }, data, include: INTAKE_INCLUDE });
 
 /** Audit CLN-04: the replace only when the row is still at the version the writer read; `null` when someone saved first. */
-export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.VisitIntakeUncheckedUpdateInput) => {
-  const claimed = await prisma.visitIntake.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.VisitIntakeUncheckedUpdateManyInput });
-  return claimed.count === 1 ? prisma.visitIntake.findUniqueOrThrow({ where: { id }, include: INTAKE_INCLUDE }) : null;
+export const updateIfCurrent = async (id: string, expected: Date, data: Prisma.VisitIntakeUncheckedUpdateInput, client: Prisma.TransactionClient = prisma) => {
+  const claimed = await client.visitIntake.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.VisitIntakeUncheckedUpdateManyInput });
+  return claimed.count === 1 ? client.visitIntake.findUniqueOrThrow({ where: { id }, include: INTAKE_INCLUDE }) : null;
 };
 
 // ---- lookups the save rules need ----------------------------------------------------------------------------

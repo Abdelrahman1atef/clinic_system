@@ -44,13 +44,13 @@ describe('<DocumentsMenu>', () => {
   it('offers the rest recommendation only when the visit row reports availability and the reader has Read', async () => {
     renderPage(<DocumentsMenu restAvailable onChoose={vi.fn()} />, { user: holding('visit_documents:read') });
     await userEvent.click(screen.getByRole('button', { name: 'Documents' }));
-    expect(await screen.findByRole('menuitem', { name: 'Sick leave' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'Medical rest recommendation' })).toBeInTheDocument();
   });
 
   it('does not offer the rest recommendation to a print-only member', async () => {
     renderPage(<DocumentsMenu restAvailable onChoose={vi.fn()} />, { user: holding('visit_documents:print') });
     await userEvent.click(screen.getByRole('button', { name: 'Documents' }));
-    expect(screen.queryByRole('menuitem', { name: 'Sick leave' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Medical rest recommendation' })).toBeNull();
   });
 
   it('names the visit on a row button', async () => {

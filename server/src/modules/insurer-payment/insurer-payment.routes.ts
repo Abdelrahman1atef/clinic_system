@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { createInsurerPayment, getReceivables, listInsurerPayments, reverseInsurerPayment } from './insurer-payment.controller';
-import { validateCreateInsurerPayment, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
+import { approveAllocationRequest, approveReversalRequest, createInsurerPayment, getReceivables, listAllocationRequests, listInsurerPayments, listReversalRequests, rejectAllocationRequest, rejectReversalRequest, reverseInsurerPayment, submitAllocationRequest, submitReversalRequest, withdrawAllocationRequest, withdrawReversalRequest } from './insurer-payment.controller';
+import { validateAllocationDecision, validateCreateInsurerPayment, validateInsurerAllocationRequest, validateInsurerReversalRequest, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requirePermission } from '../../middleware/role.middleware';
+import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
 
 /** The contract names 422 for field errors. */
@@ -14,6 +14,18 @@ const validate422 = validateRequestWith(422);
  */
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
+router.get('/allocation-requests/mine', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), listAllocationRequests);
+router.get('/allocation-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), listAllocationRequests);
+router.post('/allocation-requests/:requestId/approve', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, approveAllocationRequest);
+router.post('/allocation-requests/:requestId/reject', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, rejectAllocationRequest);
+router.post('/allocation-requests/:requestId/withdraw', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), validateAllocationDecision, validate422, withdrawAllocationRequest);
+router.post('/:id/allocation-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), validateInsurerAllocationRequest, validate422, submitAllocationRequest);
+router.get('/reversal-requests/mine', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), listReversalRequests);
+router.get('/reversal-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), listReversalRequests);
+router.post('/reversal-requests/:requestId/approve', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, approveReversalRequest);
+router.post('/reversal-requests/:requestId/reject', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, rejectReversalRequest);
+router.post('/reversal-requests/:requestId/withdraw', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), validateAllocationDecision, validate422, withdrawReversalRequest);
+router.post('/:id/reversal-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), validateInsurerReversalRequest, validate422, submitReversalRequest);
 router.get('/', requirePermission('income', 'read'), validateListInsurerPayments, validate422, listInsurerPayments);
 router.post('/', requirePermission('invoices', 'update'), validateCreateInsurerPayment, validate422, createInsurerPayment);
 // Audit C5-17 (D15): a reversal with a reason - never a delete.

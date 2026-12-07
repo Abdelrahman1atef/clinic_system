@@ -78,10 +78,12 @@ describe('parseToothList / surfacesOnTooth (owner 2026-10-23)', () => {
   });
 });
 
+const unitPrice = () => screen.getByRole('spinbutton', { name: 'Unit price' });
+
 describe('ProcedureDialog — several teeth at once (owner 2026-10-23)', () => {
   const fill = async (u: ReturnType<typeof userEvent.setup>, teeth: string) => {
     await u.type(await screen.findByLabelText(/^Name/), 'Filling');
-    await u.type(screen.getByLabelText(/^Unit price/), '100');
+    await u.type(unitPrice(), '100');
     await u.type(screen.getByLabelText(/^Tooth numbers/), teeth);
   };
 
@@ -136,7 +138,7 @@ describe('ProcedureDialog — several teeth at once (owner 2026-10-23)', () => {
 
   it('keeps one tooth when editing a recorded procedure', async () => {
     renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={procedureOn(3)} onClose={() => {}} onSaved={() => {}} />, { user });
-    expect(await screen.findByLabelText(/^Tooth number$/)).toHaveValue('3');
+    expect(await screen.findByLabelText('Tooth number', { selector: 'input' })).toHaveValue('3');
     expect(screen.queryByLabelText(/^Tooth numbers/)).not.toBeInTheDocument();
   });
 
@@ -162,7 +164,7 @@ describe('PlannedProcedureDialog — several teeth at once (owner 2026-10-23)', 
     const onSaved = vi.fn();
     renderPage(<PlannedProcedureDialog open phaseId="ph1" patientId="p1" item={null} onClose={() => {}} onSaved={onSaved} />, { user });
     await u.type(await screen.findByLabelText(/^Name/), 'Crown');
-    await u.type(screen.getByLabelText(/^Unit price/), '900');
+    await u.type(unitPrice(), '900');
     await u.type(screen.getByLabelText(/^Tooth numbers/), '3, 8, 14');
     expect(screen.getByTestId('item-final-price')).toHaveTextContent('2700.00 (3 × 900.00)');
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));

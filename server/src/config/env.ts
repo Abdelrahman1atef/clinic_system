@@ -73,6 +73,9 @@ export type EmailProvider = (typeof CHANNEL_PROVIDERS.email)[number];
 
 const nodeEnv = optional('NODE_ENV', 'development');
 
+/** Responsibility enforcement stays dormant until the data and endpoint rollout gates pass. */
+export const CARE_EPISODE_POLICY_MODE = oneOf('CARE_EPISODE_POLICY_MODE', ['legacy', 'strict'] as const, 'legacy');
+
 /** 026 (R10, App. B v1.21): production | staging | development — never defaulted from NODE_ENV except to `production`. */
 export const APP_ENVS = ['production', 'staging', 'development'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
@@ -124,6 +127,7 @@ export const SELLER_PLACEHOLDERS = {
 const redisUrl = parseRedisUrl(process.env.REDIS_URL);
 
 export const env = {
+  CARE_EPISODE_POLICY_MODE,
   NODE_ENV: nodeEnv,
   PORT: parseInt(optional('PORT', '5000'), 10),
   /** D3 P3: `all` (default) = HTTP + workers in one process; `api` = HTTP only; `worker` = queue workers and schedulers only. */

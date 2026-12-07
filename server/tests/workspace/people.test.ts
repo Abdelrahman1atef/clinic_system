@@ -332,9 +332,11 @@ describe('patient nationality and photo (POST/PUT /patients, POST/GET /patients/
     expect(entry.changes).toMatchObject({ photo_key: { before: previous, after: next } });
   });
 
-  it('needs Patients Update to upload (doctor, assistant and accountant refused, §20)', async () => {
+  it('needs Patients Update to upload (assistant and accountant refused, §20)', async () => {
     const assistant = (await createUserWithRoles(app, ctx, ['assistant'])).token;
-    for (const token of [ctx.doctor.token, assistant, ctx.accountant.token]) {
+    expect((await upload(ctx.doctor.token, ctx.patientId, { buffer: png(), name: 'doctor.png' })).status).toBe(200);
+    expect((await upload(ctx.receptionist.token, ctx.patientId, { buffer: png(), name: 'desk.png' })).status).toBe(200);
+    for (const token of [assistant, ctx.accountant.token]) {
       expect((await upload(token, ctx.patientId, { buffer: png(), name: 'x.png' })).status).toBe(403);
     }
   });

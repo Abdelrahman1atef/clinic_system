@@ -1,6 +1,8 @@
 import path from 'path';
 import os from 'os';
 import dotenv from 'dotenv';
+import Redis from 'ioredis';
+import { RedisConnection } from 'bullmq';
 
 /**
  * Loaded by Jest `setupFiles` before every test file (and imported by the
@@ -72,3 +74,11 @@ process.env.TEST_DATABASE_URL = TEST_DATABASE_URL;
 process.env.DATABASE_URL = TEST_APP_DATABASE_URL;
 process.env.DATABASE_BYPASS_URL = TEST_BYPASS_DATABASE_URL;
 process.env.DATABASE_MIGRATION_URL = TEST_DATABASE_URL;
+
+// BullMQ's lazy CommonJS require can be unavailable inside Jest's module VM.
+// Supply the same ioredis adapter it would load itself, using our direct dependency.
+type BullMqRedisClient = ReturnType<NonNullable<typeof RedisConnection.clientFactory>>;
+const { createIORedisClient } = require('bullmq/dist/cjs/classes/ioredis-client') as {
+  createIORedisClient: (client: Redis) => BullMqRedisClient;
+};
+RedisConnection.clientFactory = (options) => createIORedisClient(new Redis(options));

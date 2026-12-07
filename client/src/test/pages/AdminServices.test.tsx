@@ -161,12 +161,13 @@ describe('<AdminServices>', () => {
     expect(await screen.findByRole('heading', { name: 'الخدمات' })).toBeInTheDocument();
   });
 
-  // contracts/ui.md *Sidebar*: `nav.administration` gains Services and Billing settings (not the billing section).
-  it('puts the page in the administration menu for Services Write and the front desk', () => {
+  // Recent navigation redesign exposes service and clinical catalogue management from the shared content workspace.
+  it('keeps service management inside the clinical content workspace', () => {
     const billing = NAV_SECTIONS.find((s) => s.labelKey === 'nav.billing');
     expect(billing?.items.find((i) => i.labelKey === 'nav.services')).toBeUndefined();
     const administration = NAV_SECTIONS.find((s) => s.labelKey === 'nav.administration');
-    expect(administration?.items.find((i) => i.labelKey === 'nav.services')).toMatchObject({ to: '/admin/services', permissions: ['services:write', 'invoices:create'] });
+    expect(administration?.items.find((i) => i.labelKey === 'nav.services')).toBeUndefined();
+    expect(NAV_SECTIONS.flatMap((section) => section.items).find((i) => i.to === '/admin/clinical-content')).toBeDefined();
   });
 
   // spec US1 scenario 4: a receptionist reads the price list but cannot change it.

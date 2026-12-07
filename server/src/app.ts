@@ -28,6 +28,7 @@ import textSuggestionRoutes from './modules/text-suggestion/text-suggestion.rout
 import workingHoursRoutes, { branchWorkingHoursRoutes } from './modules/working-hours/working-hours.routes';
 import holidayRoutes, { branchHolidayRoutes } from './modules/holiday/holiday.routes';
 import appointmentRoutes from './modules/appointment/appointment.routes';
+import careEpisodeRoutes from './modules/care-episode/care-episode.routes';
 import waitlistRoutes from './modules/waitlist/waitlist.routes';
 import providerRoutes from './modules/provider/provider.routes';
 import encounterRoutes, { appointmentVisitCategoryRoutes, diagnosisRoutes, procedureRoutes } from './modules/encounter/encounter.routes';
@@ -35,7 +36,7 @@ import serviceRoutes from './modules/service/service.routes';
 import serviceCategoryRoutes from './modules/service-category/service-category.routes';
 import invoiceRoutes, {
   invoiceItemRoutes, appointmentInvoiceRoutes, encounterBillingRoutes, encounterBillRoutes, encounterConsultationRoutes, encounterInvoiceRoutes, encounterNoChargeRoutes, patientBillingRoutes,
-  planInvoiceRoutes, procedureReturnRoutes, returnRequestRoutes, invoiceDiscountRequestRoutes,
+  planInvoiceRoutes, procedureReturnRoutes, returnRequestRoutes, invoiceDiscountRequestRoutes, invoiceCreditRequestRoutes, invoiceWaiverRequestRoutes,
 } from './modules/invoice/invoice.routes';
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
@@ -186,6 +187,7 @@ app.use('/api/v1/appointments/:appointmentId/intake', appointmentIntakeRoutes);
 app.use('/api/v1/appointments/:appointmentId/invoice', appointmentInvoiceRoutes);
 app.use('/api/v1/appointments/visit-category', appointmentVisitCategoryRoutes);
 app.use('/api/v1/appointments', appointmentRoutes);
+app.use('/api/v1/care-episodes', careEpisodeRoutes);
 app.use('/api/v1/waitlist', waitlistRoutes);
 app.use('/api/v1/providers', providerRoutes);
 app.use('/api/v1/users', userFactorRoutes);
@@ -236,6 +238,8 @@ app.use('/api/v1/procedures/:procedureId/derm-settings', procedureDermRoutes);
 app.use('/api/v1/procedures/:procedureId/return-requests', procedureReturnRoutes);
 app.use('/api/v1/return-requests', returnRequestRoutes);
 app.use('/api/v1/invoice-discount-requests', invoiceDiscountRequestRoutes);
+app.use('/api/v1/invoice-credit-requests', invoiceCreditRequestRoutes);
+app.use('/api/v1/invoice-waiver-requests', invoiceWaiverRequestRoutes);
 app.use('/api/v1/procedures', procedureRoutes);
 app.use('/api/v1/derm-lesions', dermLesionRoutes);
 app.use('/api/v1/derm-biopsies', dermBiopsyRoutes);

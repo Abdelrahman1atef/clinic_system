@@ -63,6 +63,19 @@ export const enrolmentOf = async (ids: string[]): Promise<Map<string, Date | nul
 export const identityIdOf = async (userId: string): Promise<string | null> =>
   (await bypassDb.user.findUnique({ where: { id: userId }, select: { identity_id: true } }))?.identity_id ?? null;
 
+/**
+ * Episode assignment checks run with the tenant application role, which cannot read `identities` by design. Resolve the
+ * one already tenant-scoped membership through this allow-listed repository rather than joining the global identity
+ * table from an application transaction.
+ */
+export const hasActiveIdentity = async (userId: string, organizationId: string): Promise<boolean> => {
+  const membership = await bypassDb.user.findFirst({
+    where: { id: userId, organization_id: organizationId },
+    select: { identity: { select: { status: true } } },
+  });
+  return membership?.identity.status === 'active';
+};
+
 /** A password the person chose — it also ends a first-time password (§6 rule 34). */
 export const setPassword = (id: string, password_hash: string) =>
   bypassDb.identity.update({ where: { id }, data: { password_hash, must_change_password: false }, select: { id: true } });

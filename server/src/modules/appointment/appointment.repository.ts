@@ -4,6 +4,8 @@ import { AppError } from '../../shared/errors';
 import { PERSON_SELECT } from '../../shared/person';
 import { worksInBranch } from '../../shared/provider-branch';
 import { nextSequence, nextSequenceTx, padSequence } from '../../shared/sequence';
+import { invalidatePendingForAppointment } from '../care-episode/care-episode.lifecycle';
+import { lockCareEpisodeByParent } from '../care-episode/care-episode.lock';
 import { BLOCKING_STATUSES, type AppointmentStatus } from './appointment.constants';
 
 export const APPOINTMENT_INCLUDE = {
@@ -33,6 +35,19 @@ export const APPOINTMENT_INCLUDE = {
 
 /** A Prisma client or the transaction a caller runs in (021: the walk-in and the cancelled-visit moves). */
 type Db = Prisma.TransactionClient;
+
+export interface AppointmentEpisodeGuard {
+  organizationId: string;
+  authorize: (tx: Prisma.TransactionClient) => Promise<void>;
+}
+
+const lockAndAuthorizeEpisode = async (tx: Prisma.TransactionClient, appointmentId: string, guard?: AppointmentEpisodeGuard) => {
+  if (!guard) return;
+  await lockCareEpisodeByParent(tx, { type: 'appointment', id: appointmentId }, guard.organizationId);
+  await guard.authorize(tx);
+};
+
+export const lockAndAuthorizeEpisodeWithin = lockAndAuthorizeEpisode;
 
 export interface ListFilters {
   /** 047 (MVP v1.45 §6 rule 35): absent = every branch (a patient's own appointments — the patient file is clinic-wide). */
@@ -155,13 +170,15 @@ const lockSlot = async (tx: Prisma.TransactionClient, slot: { provider_id: strin
 export const createLocked = (
   data: Prisma.AppointmentUncheckedCreateInput,
   conflicts: (tx: Db) => Promise<string | null>,
-  afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>
+  afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>,
+  responsibleReceptionistId: string | null = null,
 ) =>
   prisma.$transaction(async (tx) => {
     await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+    await createInitialCareEpisode(tx, created.id, data, responsibleReceptionistId);
     if (afterCreate) await afterCreate(tx, created);
     return created;
   });
@@ -175,17 +192,88 @@ export const rescheduleLocked = (
   data: Prisma.AppointmentUncheckedCreateInput,
   oldId: string,
   cancelData: Prisma.AppointmentUncheckedUpdateManyInput,
-  conflicts: (tx: Db) => Promise<string | null>
+  conflicts: (tx: Db) => Promise<string | null>,
+  responsibleReceptionistId: string | null = null,
 ) =>
   prisma.$transaction(async (tx) => {
     await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+    await createInitialCareEpisode(tx, created.id, data, responsibleReceptionistId);
     const { count } = await tx.appointment.updateMany({ where: { id: oldId, status: { in: ['scheduled', 'confirmed'] } }, data: cancelData });
     if (count === 0) throw new AppError(409, 'errors.invalid_transition');
+    await invalidatePendingForAppointment(tx, oldId);
     return created;
   });
+
+/** Establish the responsibility root at the same commit as every newly booked appointment. */
+export const createInitialCareEpisode = async (
+  tx: Prisma.TransactionClient,
+  appointmentId: string,
+  data: Prisma.AppointmentUncheckedCreateInput,
+  responsibleReceptionistId: string | null = null,
+) => {
+  const result = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO care_episodes (
+      id, organization_id, branch_id, patient_id, appointment_id,
+      responsible_receptionist_id, responsible_provider_id, booked_provider_id,
+      financial_provider_id, financial_attribution_source, status, revision, created_at, updated_at
+    )
+    SELECT gen_random_uuid(), b.organization_id, ${data.branch_id}::uuid, ${data.patient_id}::uuid, ${appointmentId}::uuid,
+      ${responsibleReceptionistId}::uuid,
+      ${data.provider_id}::uuid, ${data.provider_id}::uuid, ${data.provider_id}::uuid, 'appointment',
+      CASE WHEN ${responsibleReceptionistId}::uuid IS NULL THEN 'assignment_required'::"CareEpisodeStatus" ELSE 'active'::"CareEpisodeStatus" END,
+      1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+    FROM branches b WHERE b.id = ${data.branch_id}::uuid
+    RETURNING id`;
+  const episode = result[0];
+  if (!episode) throw new Error('Failed to establish care episode for appointment');
+  await tx.$executeRaw`
+    INSERT INTO care_episode_assignment_history (
+      id, organization_id, episode_id, mode, actor_id, receptionist_after_id,
+      provider_after_id, responsibility_revision, created_at
+    ) VALUES (
+      gen_random_uuid(), (SELECT organization_id FROM branches WHERE id = ${data.branch_id}::uuid), ${episode.id}::uuid,
+      'initial_assignment'::"CareEpisodeAssignmentMode", ${data.created_by}::uuid,
+      (SELECT responsible_receptionist_id FROM care_episodes WHERE id = ${episode.id}::uuid),
+      ${data.provider_id}::uuid, 1, CURRENT_TIMESTAMP
+    )`;
+};
+
+/** Attach a started visit to its appointment's responsibility root; legacy appointments are made explicitly unresolved. */
+export const attachCareEpisodeEncounter = async (
+  tx: Prisma.TransactionClient,
+  appointmentId: string,
+  encounter: { id: string; created_by: string },
+) => {
+  const inserted = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO care_episodes (
+      id, organization_id, branch_id, patient_id, appointment_id,
+      responsible_receptionist_id, responsible_provider_id, booked_provider_id,
+      financial_provider_id, financial_attribution_source, status, revision, created_at, updated_at
+    )
+    SELECT gen_random_uuid(), ap.organization_id, ap.branch_id, ap.patient_id, ap.id,
+      NULL, ap.provider_id, ap.provider_id, ap.provider_id, 'appointment',
+      'assignment_required'::"CareEpisodeStatus", 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+    FROM appointments ap
+    WHERE ap.id = ${appointmentId}::uuid
+      AND NOT EXISTS (SELECT 1 FROM care_episodes ce WHERE ce.appointment_id = ap.id)
+    ON CONFLICT (appointment_id) DO NOTHING
+    RETURNING id`;
+  if (inserted[0]) {
+    await tx.$executeRaw`
+      INSERT INTO care_episode_assignment_history (
+        id, organization_id, episode_id, mode, actor_id, provider_after_id, responsibility_revision, created_at
+      ) SELECT gen_random_uuid(), ce.organization_id, ce.id, 'initial_assignment'::"CareEpisodeAssignmentMode",
+        ${encounter.created_by}::uuid, ce.responsible_provider_id, 1, CURRENT_TIMESTAMP
+        FROM care_episodes ce WHERE ce.id = ${inserted[0].id}::uuid`;
+  }
+  const attached = await tx.$executeRaw`
+    UPDATE care_episodes SET encounter_id = ${encounter.id}::uuid, updated_at = CURRENT_TIMESTAMP
+    WHERE appointment_id = ${appointmentId}::uuid AND (encounter_id IS NULL OR encounter_id = ${encounter.id}::uuid)`;
+  if (attached !== 1) throw new Error('Care episode is already linked to a different visit');
+};
 
 export class BookingConflict extends Error {
   constructor(public readonly key: string) {
@@ -211,9 +299,11 @@ export const updateLocked = (
   lockOn: { provider_id: string; date: string; room_id?: string | null } | null,
   conflicts: (tx: Db) => Promise<string | null>,
   /** 046 (MVP v1.44 §8 rule 29): a no-show re-booked in place lowers this patient's count in the same transaction. */
-  noShowUndoneOf: string | null = null
+  noShowUndoneOf: string | null = null,
+  guard?: AppointmentEpisodeGuard,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockAndAuthorizeEpisode(tx, id, guard);
     if (lockOn) {
       await lockSlot(tx, lockOn);
       const clash = await conflicts(tx);
@@ -233,8 +323,9 @@ const lowerNoShowCount = (tx: Db, patient_id: string) =>
  * 046 (MVP v1.44 §8 rule 29): *Undo no-show* — No-show → Scheduled at its own day and time, the marker cleared and the
  * patient's count lowered in the same transaction; written only while it is still a no-show (else 409 stale_update).
  */
-export const undoNoShow = (id: string, patient_id: string) =>
+export const undoNoShow = (id: string, patient_id: string, guard?: AppointmentEpisodeGuard) =>
   prisma.$transaction(async (tx) => {
+    await lockAndAuthorizeEpisode(tx, id, guard);
     // What the re-book in place clears (rule 17) — the ticket and who made the arrival are kept (rule 24).
     const { count } = await tx.appointment.updateMany({
       where: { id, status: 'no_show' },
@@ -246,7 +337,11 @@ export const undoNoShow = (id: string, patient_id: string) =>
   });
 
 /** 021 research R8: the walk-in appointment of a visit, written in the visit's transaction. */
-export const createWithin = (db: Db, data: Prisma.AppointmentUncheckedCreateInput) => db.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+export const createWithin = async (db: Db, data: Prisma.AppointmentUncheckedCreateInput, responsibleReceptionistId: string | null = null) => {
+  const appointment = await db.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+  await createInitialCareEpisode(db as Prisma.TransactionClient, appointment.id, data, responsibleReceptionistId);
+  return appointment;
+};
 
 /**
  * Live walk 2026-10-20 (spec §8 transitions): a status change is written only while the appointment still has the status
@@ -260,16 +355,23 @@ export const updateFromStatusWithin = async (
   data: Prisma.AppointmentUncheckedUpdateManyInput,
   noShowOf: string | null,
   date?: Date,
+  afterUpdate?: (tx: Prisma.TransactionClient, updated: { id: string }) => Promise<void>,
+  guard?: AppointmentEpisodeGuard,
 ) => {
+  await lockAndAuthorizeEpisode(tx, id, guard);
   const { count } = await tx.appointment.updateMany({ where: { id, status: from, date }, data: { ...data, updated_at: new Date() } });
   if (count === 0) throw new AppError(409, 'errors.stale_update');
   if (noShowOf) await tx.patient.update({ where: { id: noShowOf }, data: { no_show_count: { increment: 1 } } });
-  return tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+  const updated = await tx.appointment.findUniqueOrThrow({ where: { id }, include: APPOINTMENT_INCLUDE });
+  if (afterUpdate) await afterUpdate(tx, updated);
+  return updated;
 };
 
 export const updateFromStatus = (
   id: string, from: AppointmentStatus, data: Prisma.AppointmentUncheckedUpdateManyInput, noShowOf: string | null, date?: Date,
-) => prisma.$transaction((tx) => updateFromStatusWithin(tx, id, from, data, noShowOf, date));
+  afterUpdate?: (tx: Prisma.TransactionClient, updated: { id: string }) => Promise<void>,
+  guard?: AppointmentEpisodeGuard,
+) => prisma.$transaction((tx) => updateFromStatusWithin(tx, id, from, data, noShowOf, date, afterUpdate, guard));
 
 /** 054 (MVP v1.54 §9 rule 23): an arrival's decision (history read under the lock) and its status write commit together. */
 export const inTransaction = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(run);

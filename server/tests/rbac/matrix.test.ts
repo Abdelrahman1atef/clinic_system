@@ -931,18 +931,19 @@ describe('spec §20 permission matrix', () => {
 
   it('transcribes §20 faithfully (spot checks on every column)', () => {
     const roleGrants = PERMISSION_CATALOGUE.filter((permission) => permission.resource !== 'staff_chat' || permission.action === 'manage');
-    expect(grants('owner').size).toBe(roleGrants.length);
+    // 2026-12: a care-episode role default is an explicit capability, not the old Owner/Admin all-permissions bypass.
+    const noDefaultCareEpisodeGrants = roleGrants.filter((permission) => permission.resource === 'care_episodes'
+      && !['read_context', 'resolve_assignment'].includes(permission.action)).length;
+    const scopeOf = (slug: (typeof SYSTEM_ROLE_SLUGS)[number], resource: string, action: string) =>
+      DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === resource && g.action === action)?.scope ?? null;
+    expect(grants('owner').size).toBe(roleGrants.length - noDefaultCareEpisodeGrants);
     expect(grants('owner').has('staff_chat:manage')).toBe(true);
     expect(grants('owner').has('staff_chat:read')).toBe(false);
     expect(grants('owner').has('staff_chat:send')).toBe(false);
     expect(grants('admin').has('organization:write')).toBe(false);
-    // Admin lacks `organization:write`, since 028 `support_access:read|manage`, since 032 `subscription:read|manage` (Owner
-    // only) and since 034 `tenant_data:export|delete_confirm` and `domains:write` (Owner only; Admin reads domains).
-    // 058: nor `additional_costs:record_consent` / `approve` (Owner-led; the Owner may grant `approve` to the Admin role in the role editor).
-    // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
-    // v1.63.14: nor `visit_documents:confirm` (Owner only - confirming the wording of a medical report).
-    // v1.63.13: nor `cash_counts:record` / `void` (the Owner and the Accountant count, only the Owner voids; Admin reads and reviews).
-    expect(grants('admin').size).toBe(roleGrants.length - 15);
+    // Admin lacks the 26 Owner-only defaults (including Accounting and its lifecycle grants) and the six care-episode
+    // capabilities that no system role receives by default. The two allowed Owner/Admin episode defaults are counted.
+    expect(grants('admin').size).toBe(roleGrants.length - 26 - noDefaultCareEpisodeGrants);
     expect(grants('admin').has('staff_chat:manage')).toBe(false);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);
@@ -971,14 +972,21 @@ describe('spec §20 permission matrix', () => {
     expect(grants('receptionist').has('appointments:delete')).toBe(true);
     expect(grants('accountant').has('payments:refund')).toBe(true);
     expect(grants('accountant').has('appointments:read')).toBe(false);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'care_episodes', 'read_context'))).toEqual([
+      'all', 'all', 'all', null, 'all', null,
+    ]);
+    expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'care_episodes', 'resolve_assignment'))).toEqual([
+      'all', 'all', null, null, null, null,
+    ]);
+    expect(SYSTEM_ROLE_SLUGS.every((slug) => !grants(slug).has('care_episodes:takeover'))).toBe(true);
+    expect(grants('accountant').has('care_episodes:financial_decide')).toBe(true);
+    expect(SYSTEM_ROLE_SLUGS.filter((slug) => grants(slug).has('care_episodes:financial_request'))).toEqual([]);
     // Qualifiers (a)/(b)/(c)
     expect(DEFAULT_ROLE_GRANTS.doctor.find((g) => g.resource === 'appointments' && g.action === 'read')?.scope).toBe('own');
     expect(DEFAULT_ROLE_GRANTS.receptionist.find((g) => g.resource === 'treatment_plans' && g.action === 'read')?.scope).toBe('summary');
     expect(DEFAULT_ROLE_GRANTS.accountant.find((g) => g.resource === 'reports')?.scope).toBe('financial');
     // 050 (§20 v1.48): Income Read — Owner, Admin, Accountant; the Doctor (a); never the Receptionist or the Assistant. The
     // Receptionist's Payments Read is (a), so the role editor offers `own` on it.
-    const scopeOf = (slug: (typeof SYSTEM_ROLE_SLUGS)[number], resource: string, action: string) =>
-      DEFAULT_ROLE_GRANTS[slug].find((g) => g.resource === resource && g.action === action)?.scope ?? null;
     expect(SYSTEM_ROLE_SLUGS.map((slug) => scopeOf(slug, 'income', 'read'))).toEqual(['all', 'all', 'own', null, null, 'all']);
     expect(scopeOf('receptionist', 'payments', 'read')).toBe('own');
     // v1.63.13 (§20, §12 rule 47): cash counts - everyone who collects cash reads their own (a); Owner and Accountant count; Owner and Admin review; only the Owner voids.

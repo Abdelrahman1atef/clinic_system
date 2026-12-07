@@ -40,7 +40,10 @@ function Harness({ initial = [], status = 'in_progress' }: { initial?: encounter
   return <EncounterFindingsCard encounter={{ ...baseEncounter, status, diagnoses }} onChange={(update) => setDiagnoses(update)} onRemove={() => undefined} />;
 }
 
-const group = () => screen.findByRole('region', { name: 'Suggested from the chart' });
+const group = async () => {
+  if (!screen.queryByRole('dialog')) await userEvent.click(await screen.findByRole('button', { name: /^(Add|إضافة)$/ }));
+  return screen.findByRole('region', { name: /^(Suggested from the chart|مقترح من المخطط)$/ });
+};
 
 /**
  * 021 US8 (FR-055, MVP v1.16 §9 rule 22, research R12): the Findings step offers the chart's coded suggestions — the rule,
@@ -135,8 +138,11 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
 
   it('reads in Arabic with the Arabic name first', async () => {
     await switchLanguage('ar');
+    vi.mocked(encountersApi.findingSuggestions).mockResolvedValue([
+      suggestion({ catalog_item: { ...suggestion().catalog_item, name: 'تسوس الأسنان على سطح الحفر والشقوق، يخترق العاج' } }),
+    ]);
     renderPage(<Harness />, { user: charting });
-    const region = await screen.findByRole('region', { name: 'مقترح من المخطط' });
+    const region = await group();
     const [first] = await within(region).findAllByRole('listitem');
     expect(first).toHaveTextContent('تسوس عاجي، الحفر والشقوق');
     expect(first).toHaveTextContent('السن 3');

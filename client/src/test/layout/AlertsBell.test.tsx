@@ -128,7 +128,8 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     await screen.findByRole('button', { name: 'Alerts: 5' });
     const panel = await openPanel('Alerts: 5');
     const headings = panel.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Notifications3 unread', 'Alerts']);
+    expect(headings).toEqual(['Notifications', 'Alerts']);
+    expect(panel.getByText('3 unread')).toBeInTheDocument();
 
     const booked = within(panel.getByTestId('notification-n1'));
     expect(booked.getByRole('link', { name: /Unread: New appointment.*booked Sara Ali.*5 minutes ago/ })).toHaveAttribute('href', '/appointments?date=2026-10-09&appointment=a1');
@@ -240,7 +241,8 @@ describe('<AlertsBell> — notifications (023 US7)', () => {
     await switchLanguage('ar');
     renderBell();
     const panel = await openPanel('التنبيهات: 4');
-    expect(panel.getByRole('heading', { name: /الإشعارات/ })).toHaveTextContent('إشعاران غير مقروءين');
+    expect(panel.getByRole('heading', { name: 'الإشعارات' })).toBeInTheDocument();
+    expect(panel.getByText('إشعاران غير مقروءين')).toBeInTheDocument();
     expect(panel.getByRole('heading', { name: 'التنبيهات' })).toBeInTheDocument();
     expect(within(panel.getByTestId('notification-n1')).getByRole('link', { name: /غير مقروء: موعد جديد/ })).toBeInTheDocument();
     await userEvent.click(panel.getByRole('button', { name: 'تعليم الكل كمقروء' }));

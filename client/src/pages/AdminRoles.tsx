@@ -120,7 +120,7 @@ export default function AdminRoles() {
       groups: matches.filter((group) => (category.resources as readonly string[]).includes(group.resource)),
     })).filter((category) => category.groups.length > 0),
     {
-      key: 'other',
+      key: 'miscellaneous',
       resources: [] as readonly string[],
       groups: matches.filter((group) => !PERMISSION_CATEGORIES.some((category) => (category.resources as readonly string[]).includes(group.resource))),
     },
@@ -377,7 +377,9 @@ export default function AdminRoles() {
                     return (
                       <section key={category.key} aria-labelledby={`permission-category-${category.key}`}>
                         <h3 id={`permission-category-${category.key}`}>
-                          <button
+                          <Button
+                            variant="ghost"
+                            size="md"
                             type="button"
                             aria-expanded={!collapsedCategories[category.key]}
                             aria-controls={`permission-category-panel-${category.key}`}
@@ -389,7 +391,7 @@ export default function AdminRoles() {
                               <Badge variant="secondary">{t('roles.category_grants', { granted: categoryGranted, total: categoryTotal })}</Badge>
                               {collapsedCategories[category.key] ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronUp className="h-4 w-4" aria-hidden="true" />}
                             </span>
-                          </button>
+                          </Button>
                         </h3>
                         <div id={`permission-category-panel-${category.key}`}>
                           {!collapsedCategories[category.key] && <>

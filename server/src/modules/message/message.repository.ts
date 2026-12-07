@@ -112,7 +112,13 @@ const MESSAGE_INCLUDE = {
 
 export type MessageRow = Prisma.MessageGetPayload<{ include: typeof MESSAGE_INCLUDE }>;
 
-export const create = (data: Prisma.MessageUncheckedCreateInput) => prisma.message.create({ data, include: MESSAGE_INCLUDE });
+export const create = (data: Prisma.MessageUncheckedCreateInput, beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  beforeCreate
+    ? prisma.$transaction(async (tx) => {
+        await beforeCreate(tx);
+        return tx.message.create({ data, include: MESSAGE_INCLUDE });
+      })
+    : prisma.message.create({ data, include: MESSAGE_INCLUDE });
 
 /** Rule 16: an automatic message whose `dedup_key` exists already is "already done" (`P2002` on the partial UNIQUE). */
 export const isDuplicateKey = (err: unknown): boolean => err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';

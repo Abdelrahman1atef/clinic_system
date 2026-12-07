@@ -2,6 +2,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { ClinicDashboard } from '../components/dashboard/ClinicDashboard';
 import { FinanceDashboard } from '../components/dashboard/FinanceDashboard';
 import { WelcomeDashboard } from '../components/dashboard/WelcomeDashboard';
+import { TransferOffersInbox } from '../components/care-episodes/TransferOffersInbox';
 
 /**
  * 021 research R37 / 025 research R11 (MVP v1.20 §15 rule 2, D5): `/dashboard` stays everyone's home; what it shows
@@ -11,7 +12,9 @@ import { WelcomeDashboard } from '../components/dashboard/WelcomeDashboard';
  */
 export default function Dashboard() {
   const { can } = usePermissions();
-  if (can('appointments', 'read')) return <ClinicDashboard />;
-  if (can('reports', 'read')) return <FinanceDashboard />;
-  return <WelcomeDashboard />;
+  const content = can('appointments', 'read') ? <ClinicDashboard /> : can('reports', 'read') ? <FinanceDashboard /> : <WelcomeDashboard />;
+  return <>
+    <div className="flex justify-end"><TransferOffersInbox /></div>
+    {content}
+  </>;
 }

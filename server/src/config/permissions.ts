@@ -45,6 +45,15 @@ const row = (resource: string, action: string, ...cells: Cell[]): MatrixRow => (
 
 // Columns:                                        owner  admin  doctor      assistant  reception  accountant
 export const PERMISSION_MATRIX: readonly MatrixRow[] = [
+  // 2026-12 visit responsibility: grants are capability-specific; role membership never implies episode write authority.
+  row('care_episodes', 'read_context',       true,  true,  true,       false,     true,      false),
+  row('care_episodes', 'transfer',           false, false, true,       false,     false,     false),
+  row('care_episodes', 'accept_transfer',    false, false, true,       false,     true,      false),
+  row('care_episodes', 'handover_desk',      false, false, false,      false,     true,      false),
+  row('care_episodes', 'resolve_assignment', true,  true,  false,      false,     false,     false),
+  row('care_episodes', 'takeover',           false, false, false,      false,     false,     false),
+  row('care_episodes', 'financial_request',  false, false, false,      false,     false,     false),
+  row('care_episodes', 'financial_decide',   false, false, false,      false,     false,     true),
   // 065 (MVP §20): the two conversation grants come from the clinic and member settings, never from a role.
   row('staff_chat', 'read',                        false, false, false,      false,     false,     false),
   row('staff_chat', 'send',                        false, false, false,      false,     false,     false),

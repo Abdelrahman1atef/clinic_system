@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as insurerService from './insurer-payment.service';
+import * as insurerApproval from './insurer-payment.approval';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -28,6 +29,39 @@ export const reverseInsurerPayment = async (req: Request, res: Response) =>
     await insurerService.reverseInsurerPayment(req.params.id as string, req.body.reason as string, actorOf(req), { ip_address: clientIp(req), user_agent: userAgent(req) }),
     'messages.insurer_payment_reversed'
   );
+
+export const submitAllocationRequest = async (req: Request, res: Response) =>
+  createdResponse(res, await insurerApproval.submitAllocationRequest(req.params.id as string, req.body, actorOf(req)), 'messages.insurer_allocation_request_submitted');
+
+export const submitReversalRequest = async (req: Request, res: Response) =>
+  createdResponse(res, await insurerApproval.submitReversalRequest(req.params.id as string, req.body, actorOf(req)), 'messages.insurer_reversal_request_submitted');
+
+export const listAllocationRequests = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.listAllocationRequests(actorOf(req), req.path.endsWith('/mine')));
+
+export const decideAllocationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideAllocationRequest(req.params.requestId as string, actorOf(req), req.params.action as 'approve' | 'reject' | 'withdraw', req.body.reason));
+
+export const approveAllocationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideAllocationRequest(req.params.requestId as string, actorOf(req), 'approve', req.body.reason));
+
+export const rejectAllocationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideAllocationRequest(req.params.requestId as string, actorOf(req), 'reject', req.body.reason));
+
+export const withdrawAllocationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideAllocationRequest(req.params.requestId as string, actorOf(req), 'withdraw', req.body.reason));
+
+export const listReversalRequests = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.listReversalRequests(actorOf(req), req.path.endsWith('/mine')));
+
+export const approveReversalRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideReversalRequest(req.params.requestId as string, actorOf(req), 'approve', req.body.reason));
+
+export const rejectReversalRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideReversalRequest(req.params.requestId as string, actorOf(req), 'reject', req.body.reason));
+
+export const withdrawReversalRequest = async (req: Request, res: Response) =>
+  successResponse(res, await insurerApproval.decideReversalRequest(req.params.requestId as string, actorOf(req), 'withdraw', req.body.reason));
 
 export const listInsurerPayments = async (req: Request, res: Response) =>
   successResponse(res, await insurerService.listInsurerPayments(matchedData(req, { locations: ['query'] }) as insurerService.ListQuery, actorOf(req), scopeOf(req)));

@@ -692,9 +692,9 @@ export default function Invoice() {
           setSettlement({ mode: 'discount', initial });
         } : undefined}
         onClose={() => setRefunding(null)}
-        onSaved={() => {
+        onSaved={(result) => {
           setRefunding(null);
-          toast.show({ variant: 'success', message: t('refund.recorded') });
+          toast.show({ variant: 'success', message: t('approval_request' in result ? 'refund.request_submitted' : 'refund.recorded') });
           void load();
         }}
       />
@@ -714,7 +714,9 @@ export default function Invoice() {
         onClose={() => setCreditOpen(false)}
         onSaved={(note) => {
           setCreditOpen(false);
-          toast.show({ variant: 'success', message: t('creditNote.created', { number: note.credit_number }) });
+          toast.show({ variant: 'success', message: 'credit_number' in note
+            ? t('creditNote.created', { number: note.credit_number })
+            : t('creditNote.requested') });
           void load();
         }}
       />

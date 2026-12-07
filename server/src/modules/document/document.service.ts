@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import type { AuthUser } from '../../middleware/auth.middleware';
+import type { Prisma } from '@prisma/client';
 import * as permissionService from '../permission/permission.service';
 import * as limitService from '../limit/limit.service';
 import * as repo from './document.repository';
@@ -9,6 +10,8 @@ import { PREVIEWABLE_MIME } from '../../shared/file-signature';
 import { notFound, forbidden, conflict, validationError, badRequest } from '../../shared/errors';
 import { logger } from '../../config/logger';
 import { TOOTH_CATEGORIES, type ArchivedFilter, type DocumentCategory } from './document.constants';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
+import { lockCareEpisodesForEncounters } from '../care-episode/care-episode.lock';
 
 export interface Viewer {
   id: string;
@@ -34,6 +37,12 @@ export const viewerOf = async (user: AuthUser): Promise<Viewer> => {
 };
 
 type DocumentRow = Awaited<ReturnType<typeof repo.findById>>;
+
+const authorizeLinkedEpisodes = (encounterIds: readonly string[], viewer: Viewer) => async (tx: Prisma.TransactionClient) => {
+  const ids = [...new Set(encounterIds.filter(Boolean))];
+  await lockCareEpisodesForEncounters(tx, viewer.organization_id, ids);
+  for (const id of ids) await assertEncounterProviderResponsible(id, viewer, tx);
+};
 
 /** [data-model.md → DocumentDto] — never exposes `file_path`. */
 export const toDto = (row: NonNullable<DocumentRow>) => ({
@@ -150,7 +159,7 @@ export const upload = async (
         description: input.description ?? null,
         tooth_numbers: teeth,
         is_private: input.is_private === true,
-      });
+      }, input.encounter_id ? authorizeLinkedEpisodes([input.encounter_id], viewer) : undefined);
       return toDto(row);
     } catch (err) {
       await storage()
@@ -263,7 +272,8 @@ export const update = async (id: string, body: UpdateInput, viewer: Viewer) => {
   if (body.is_private !== undefined) data.is_private = body.is_private;
   if (body.encounter_id !== undefined) data.encounter_id = body.encounter_id;
 
-  const updated = await repo.update(id, data);
+  const affectedEpisodes = [row.encounter_id, body.encounter_id ?? null].filter((id): id is string => !!id);
+  const updated = await repo.update(id, data, affectedEpisodes.length > 0 ? authorizeLinkedEpisodes(affectedEpisodes, viewer) : undefined);
   return toDto(updated);
 };
 
@@ -278,7 +288,7 @@ export const archive = async (id: string, viewer: Viewer) => {
   if (!row) throw notFound('errors.document_not_found');
   assertArchiveRights(row, viewer);
   if (row.archived_at) throw conflict('errors.document_archived');
-  const updated = await repo.archive(id, viewer.id);
+  const updated = await repo.archive(id, viewer.id, row.encounter_id ? authorizeLinkedEpisodes([row.encounter_id], viewer) : undefined);
   return toDto(updated);
 };
 
@@ -287,6 +297,6 @@ export const restore = async (id: string, viewer: Viewer) => {
   if (!row) throw notFound('errors.document_not_found');
   assertArchiveRights(row, viewer);
   if (!row.archived_at) throw conflict('errors.document_not_archived');
-  const updated = await repo.restore(id);
+  const updated = await repo.restore(id, row.encounter_id ? authorizeLinkedEpisodes([row.encounter_id], viewer) : undefined);
   return toDto(updated);
 };

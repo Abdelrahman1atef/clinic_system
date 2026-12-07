@@ -1,4 +1,4 @@
-import type { CampaignExclusion, MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger } from '@prisma/client';
+import type { CampaignExclusion, MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType, MessageTrigger, Prisma } from '@prisma/client';
 import i18next from '../../config/i18n';
 import { logger } from '../../config/logger';
 import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
@@ -353,7 +353,13 @@ export const presentMessage = (m: messageRepository.MessageRow, withheld = false
  * template inactive or on another channel; 409 inactive patient, channel not set up, opted out; 422 recipient missing or
  * invalid, unfilled placeholder, subject, body too long; 429 rate limits (only a send that passed every other check counts).
  */
-export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta, now: Date = new Date(), options: { bulk?: boolean } = {}) => {
+export const send = async (
+  input: ComposeInput,
+  actor: Actor,
+  meta: RequestMeta,
+  now: Date = new Date(),
+  options: { bulk?: boolean; beforeCreate?: (tx: Prisma.TransactionClient) => Promise<void> } = {},
+) => {
   if (!input.template_id && !(typeof input.body === 'string' && input.body.trim() !== '')) {
     throw refuse(422, 'message.template_or_body_required', 'body');
   }
@@ -391,7 +397,7 @@ export const send = async (input: ComposeInput, actor: Actor, meta: RequestMeta,
       template_params: c.rendered.params,
       related_entity_type: c.related?.type ?? null,
       related_entity_id: c.related?.id ?? null,
-    });
+    }, options.beforeCreate);
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);

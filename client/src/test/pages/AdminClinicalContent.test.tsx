@@ -14,14 +14,16 @@ describe('clinical content settings', () => {
     vi.mocked(catalogApi.list).mockReset().mockResolvedValue({ items: [], total: 0, limit: 25, page: 1 });
   });
 
-  it('switches the catalogue table in place and hides tabs without the corresponding permission', async () => {
+  it('shows every reference tab and switches the catalogue table in place without edit grants', async () => {
     await switchLanguage('en');
     renderPage(<AdminClinicalContent />, {
+      route: '/admin/clinical-content?tab=sign',
+      path: '/admin/clinical-content',
       user: { ...adminUser, permissions: ['clinical_catalog:read'] },
     });
 
-    expect(screen.queryByRole('tab', { name: 'Chief complaint' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Services' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Chief complaint' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Services' })).toBeInTheDocument();
     await within(screen.getByRole('tabpanel', { name: 'Sign' })).findByRole('table');
     expect(catalogApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'sign' }));
 

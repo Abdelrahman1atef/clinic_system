@@ -42,7 +42,7 @@ describe('<VisitServicesCard>', () => {
     vi.mocked(encountersApi.removeProcedure).mockResolvedValue(removed);
     renderCard({ onRemoved });
     const row = screen.getByRole('row', { name: /Filling/ });
-    await user.click(within(row).getByRole('button', { name: 'Remove service' }));
+    await user.click(within(row).getByRole('button', { name: 'Remove service: Filling' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Remove this service?' }));
     expect(encountersApi.removeProcedure).not.toHaveBeenCalled();
     await user.click(dialog.getByRole('button', { name: 'Remove service' }));
@@ -221,8 +221,9 @@ describe('<VisitServicesCard>', () => {
 
     it('names the diagnosis in Arabic for an Arabic reader', async () => {
       await switchLanguage('ar');
-      renderPage(<VisitServicesCard procedures={TEETH_ROWS} plans={[]} showPlanBadges={false} editable={false} onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />);
-      expect(screen.getByText('تسوس العاج')).toBeInTheDocument();
+      const localizedRows = TEETH_ROWS.map((p) => ({ ...p, diagnosis: p.diagnosis ? { ...p.diagnosis, name: 'تسوس العاج' } : p.diagnosis }));
+      renderPage(<VisitServicesCard procedures={localizedRows} plans={[]} showPlanBadges={false} editable={false} onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />);
+      expect(cellsOf('Filling').getByTestId('service-diagnosis')).toHaveTextContent('تسوس العاج');
       expect(screen.getByRole('columnheader', { name: 'السن' })).toBeInTheDocument();
     });
 

@@ -75,7 +75,8 @@ describe('<DiagnosisPicker> (051)', () => {
 
   it('names a diagnosis in Arabic for an Arabic reader', async () => {
     await switchLanguage('ar');
-    renderPage(<Harness visitDiagnoses={[dx('a', [])]} />);
+    // The API localizes diagnosis.name for the current reader before returning it.
+    renderPage(<Harness visitDiagnoses={[dx('a', [], { name: 'تشخيص a' })]} />);
     expect(within(screen.getByLabelText(/^للتشخيص/)).getByRole('option', { name: 'تشخيص a' })).toBeInTheDocument();
   });
 

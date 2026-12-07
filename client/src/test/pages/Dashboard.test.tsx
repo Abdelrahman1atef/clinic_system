@@ -46,15 +46,16 @@ describe('<Dashboard>', () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: clerk });
     expect(screen.getByRole('heading', { level: 1, name: /Welcome back, Aya Clerk/ })).toBeInTheDocument();
     const links = screen.getByRole('region', { name: t('dashboard.welcome.quick_links') });
-    expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/patients']);
+    expect(within(links).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/patients', '/admin/clinical-content']);
     for (const label of ["Today's Appointments", 'New Patients', 'Checked-in', "Today's Revenue"]) expect(screen.queryByText(label)).toBeNull();
     expect(screen.queryByText('0')).toBeNull();
     expect(reportsApi.dashboard).not.toHaveBeenCalled();
   });
 
-  it('says so when a role opens no page at all', () => {
+  it('keeps shared clinical reference access available when a role has no other pages', () => {
     renderPage(<Dashboard />, { route: '/dashboard', path: '/dashboard', user: { ...clerk, permissions: [], scopes: {} } });
-    expect(screen.getByText(t('dashboard.welcome.nothing'))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: t('nav.manage_clinical_options') })).toHaveAttribute('href', '/admin/clinical-content');
+    expect(screen.queryByText(t('dashboard.welcome.nothing'))).toBeNull();
   });
 
   it('opens a quick link in one click', async () => {

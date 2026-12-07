@@ -101,7 +101,7 @@ function PdfPreview({ template, bodyEn, bodyAr, user }: { template: VisitDocumen
       />
       <div className="overflow-hidden rounded-md border border-border bg-surface-subtle p-ds-2">
         {currentResult && 'error' in currentResult ? <p role="alert" className="p-ds-3 text-sm text-text-secondary">{t('visitDocuments.wording.preview_error')}</p>
-          : currentResult ? <iframe title={t('visitDocuments.wording.document_preview')} src={currentResult.url} className="h-[min(78vh,900px)] w-full rounded bg-white" />
+          : currentResult ? <iframe title={t('visitDocuments.wording.document_preview')} src={currentResult.url} className="h-[min(78vh,900px)] w-full rounded bg-surface" />
             : <div className="flex h-48 items-center justify-center text-sm text-text-secondary">{t('common.loading')}</div>}
       </div>
     </section>
