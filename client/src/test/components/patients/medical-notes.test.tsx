@@ -8,6 +8,11 @@ import { EMPTY_PATIENT_FORM, changedFields, toCreateInput, toFormValues } from '
 import { renderPage } from '../../render';
 import { PATIENT } from './hub/fixtures';
 
+vi.mock('../../../api/clinical-catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../api/clinical-catalog')>()),
+  patientOptions: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 100 })),
+}));
+
 /**
  * MVP v1.41 §7 rule 7 (audit 2026-10-25 CLN-01, P1): imported "Medical Notes" (anticoagulants, a pacemaker) were stored in
  * `patients.medical_notes` and shown nowhere. They are an alert wherever allergies are, and the patient form edits them.

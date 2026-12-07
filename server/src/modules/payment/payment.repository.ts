@@ -19,6 +19,17 @@ export type PaymentRow = Prisma.PaymentGetPayload<object>;
 
 export const createPayment = (tx: Tx, data: Prisma.PaymentUncheckedCreateInput) => tx.payment.create({ data });
 
+export const listAdvances = (where: Prisma.PatientAdvanceWhereInput, skip: number, take: number) => prisma.patientAdvance.findMany({
+  where, include: { patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+    applications: { include: { invoice: { select: { invoice_number: true } } } }, refunds: true, reversals: true }, orderBy: [{ received_on: 'desc' }, { created_at: 'desc' }], skip, take,
+});
+
+export const listAdvancePostingEvents = (organization_id: string, sourceIds: string[]) => prisma.accountingSourceEvent.findMany({
+  where: { organization_id, source_kind: 'patient_advance', event_kind: 'movement', source_id: { in: sourceIds } },
+  select: { source_id: true, source_version: true, status: true, last_error_code: true },
+  orderBy: { source_version: 'desc' },
+});
+
 /** Audit FIN-13 (D6): the payment an `Idempotency-Key` was first used for in this organisation. */
 export const findByIdempotencyKey = (tx: Tx, organization_id: string, idempotency_key: string) =>
   tx.payment.findFirst({ where: { organization_id, idempotency_key } });

@@ -21,7 +21,7 @@ import { intake as intakeFixture, partialIntake } from '../components/intake/fix
 
 vi.mock('../../api/dental');
 // 064: the visit's cards read the patient (photo) and the coverage with Patients Read - answered here so no test reaches the network.
-vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) }));
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never), appointments: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })) }));
 vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
@@ -44,7 +44,7 @@ vi.mock('../../api/providers', async (importOriginal) => {
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   return {
-    ...actual,
+    ...actual, list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })),
     get: vi.fn(), update: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(),
     addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), removeDiagnosis: vi.fn(), addProcedure: vi.fn(), updateProcedure: vi.fn(),
     // 021 US8: the chart's suggestions are read on an open visit with the chart grant.
@@ -154,13 +154,22 @@ describe('<Encounter>', () => {
     expect(screen.getByText('Reopen visit')).toBeInTheDocument();
   });
 
+  const openFindingManager = async (title: string) => {
+    const heading = await screen.findByRole('heading', { name: title, level: 2 });
+    const card = heading.closest('[data-section="findings"]') as HTMLElement;
+    await userEvent.click(within(card).getByRole('button', { name: /^(Manage|Add)$/ }));
+    return within(await screen.findByRole('dialog', { name: title }));
+  };
+
   /** Types `text` in the findings search and takes the free-text option — opens the finding dialog. */
   const openFreeText = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
-    const search = await screen.findByRole('combobox', { name: 'Search diagnoses' });
+    const manager = await openFindingManager('Diagnosis');
+    const search = manager.getByRole('combobox', { name: 'Search diagnoses' });
     await user.click(search);
     await user.type(search, text);
     await user.click(await screen.findByRole('option', { name: 'Add "' + text + '" as free text' }));
-    return screen.findByRole('dialog');
+    const dialogs = await screen.findAllByRole('dialog');
+    return dialogs[dialogs.length - 1];
   };
 
   it('adds a diagnosis from the free-text option of the findings search', async () => {
@@ -193,7 +202,9 @@ describe('<Encounter>', () => {
     renderEncounter();
     await user.click(await screen.findByText('Add procedure'));
     const dialog = await screen.findByRole('dialog');
-    await user.selectOptions(within(dialog).getByLabelText('Service'), 's1');
+    const servicePicker = within(dialog).getByRole('combobox', { name: 'Service' });
+    await user.type(servicePicker, 'Composite');
+    await user.click(await screen.findByRole('option', { name: /Composite filling/ }));
     expect(within(dialog).getByLabelText(/^Name/)).toHaveValue('Composite filling');
     expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue(350);
     expect(within(dialog).getByTestId('procedure-total')).toHaveTextContent('350.00');
@@ -250,21 +261,25 @@ describe('<Encounter>', () => {
     await user.click(await screen.findByText('Add procedure'));
     const dialog = await screen.findByRole('dialog');
     const kind = () => within(dialog).queryByLabelText(/^Kind of work/) as HTMLSelectElement | null;
-    const serviceSelect = within(dialog).getByLabelText(/^Service/);
-    await waitFor(() => expect(within(serviceSelect).getAllByRole('option')).toHaveLength(5));
+    const serviceSelect = within(dialog).getByRole('combobox', { name: 'Service' });
+    const chooseService = async (name: string) => {
+      await user.clear(serviceSelect);
+      await user.type(serviceSelect, name);
+      await user.click(await screen.findByRole('option', { name: new RegExp(name) }));
+    };
 
-    await user.selectOptions(serviceSelect, 's1');
+    await chooseService('Composite filling');
     expect(kind()).toBeNull();
     fireEvent.change(within(dialog).getByLabelText(/^Tooth number/), { target: { value: '14' } });
     expect(kind()!.value).toBe('filling');
     // 021 US6: the 24 kinds of MVP v1.16 (no chart here, so no tooth state narrows them).
     expect(within(kind()!).getAllByRole('option')).toHaveLength(24);
 
-    await user.selectOptions(serviceSelect, 's2');
+    await chooseService('Porcelain crown');
     expect(kind()!.value).toBe('crown');
-    await user.selectOptions(serviceSelect, 's3');
+    await chooseService('Consultation');
     expect(kind()!.value).toBe('other');
-    await user.selectOptions(serviceSelect, 's4');
+    await chooseService('Tooth extraction');
     expect(kind()!.value).toBe('extraction');
     expect(within(dialog).getByTestId('procedure-kind-hint')).toHaveTextContent('Saving marks the tooth as missing.');
 
@@ -525,7 +540,7 @@ describe('<Encounter>', () => {
     renderEncounter(withPlanWrite);
     await screen.findByText('Visit ENC-00001');
     await step('procedures').findByText('Composite filling');
-    await user.click(screen.getAllByText('Edit')[0]);
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
     const dialog = await screen.findByRole('dialog');
     const picker = await within(dialog).findByLabelText(/From treatment plan/) as HTMLSelectElement;
     await waitFor(() => expect(picker.value).toBe('item1'));
@@ -663,10 +678,12 @@ describe('<Encounter>', () => {
     renderWithRoutes();
     await user.click(await screen.findByLabelText('Follow-up needed'));
     fireEvent.change(screen.getByLabelText(/^Follow-up date/), { target: { value: '2026-10-18' } });
-    await user.click(screen.getByRole('button', { name: 'Book follow-up' }));
+    const followUp = step('summary');
+    const followUpCard = within(followUp.getByRole('heading', { name: 'Follow-up' }).closest('section') as HTMLElement);
+    await user.click(followUpCard.getByRole('button', { name: 'Book follow-up' }));
     expect(await screen.findByText('Invalid date')).toBeInTheDocument();
     expect(screen.queryByText('appointments page')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Book follow-up' }));
+    await user.click(followUpCard.getByRole('button', { name: 'Book follow-up' }));
     expect(await screen.findByText('appointments page')).toBeInTheDocument();
     expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ follow_up_needed: true, follow_up_date: '2026-10-18' }));
   });
@@ -907,8 +924,8 @@ describe('<Encounter>', () => {
       }));
     renderEncounter();
     const box = await typeNotes(user, 'Draft note');
-    await user.click(await screen.findByRole('radio', { name: 'Chronic condition' }));
-    const search = await screen.findByRole('combobox', { name: 'Search diagnoses' });
+    const manager = await openFindingManager('Chronic conditions');
+    const search = manager.getByRole('combobox', { name: 'Search chronic conditions' });
     await user.click(search);
     await user.type(search, 'Hypertension');
     await user.click(await screen.findByRole('option', { name: 'Add "Hypertension" as free text' }));
@@ -927,8 +944,9 @@ describe('<Encounter>', () => {
     it('offers symptoms and signs only, and hides every write control of the visit', async () => {
       renderEncounter(assistantUser);
       await screen.findByText('Visit ENC-00001');
-      expect(await screen.findByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Sign' })).toBeInTheDocument();
+      const manager = await openFindingManager('Signs and symptoms');
+      expect(manager.getByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
+      expect(manager.getByRole('radio', { name: 'Sign' })).toBeInTheDocument();
       expect(screen.queryByRole('radio', { name: 'Diagnosis' })).toBeNull();
       expect(screen.queryByRole('radio', { name: 'Chronic condition' })).toBeNull();
       expect(screen.queryByText('Close visit')).toBeNull();
@@ -941,15 +959,17 @@ describe('<Encounter>', () => {
 
     it('records a symptom', async () => {
       const user = userEvent.setup();
-      vi.mocked(catalogApi.mostUsed).mockResolvedValue([
+      vi.mocked(catalogApi.search).mockResolvedValue([
         { id: 's1', kind: 'symptom', code_system: 'local', code: null, name: 'Toothache', name_ar: 'ألم في السن', synonyms: [], dental_condition: null, tooth_status: null, is_system: true, is_active: true },
       ]);
       vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd6', kind: 'symptom', type: null, certainty: null, name: 'Toothache' }));
       renderEncounter(assistantUser);
-      await user.click(await screen.findByRole('radio', { name: 'Symptom' }));
-      const search = await screen.findByRole('combobox', { name: 'Search signs and symptoms' });
+      const manager = await openFindingManager('Signs and symptoms');
+      await user.click(manager.getByRole('radio', { name: 'Symptom' }));
+      const search = manager.getByRole('combobox', { name: 'Search signs and symptoms' });
       await user.click(search);
-      await user.click(await screen.findByRole('option', { name: /Toothache/ }));
+      await user.type(search, 'Toothache');
+      await user.click((await screen.findAllByRole('option', { name: /Toothache/ }))[0]);
       await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', { kind: 'symptom', catalog_item_id: 's1' }));
       expect(await screen.findByRole('heading', { name: 'Symptoms' })).toBeInTheDocument();
     });
@@ -1031,6 +1051,7 @@ describe('<Encounter>', () => {
       const dialog = await openFreeText(user, 'Pulpitis');
       await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
       await waitFor(() => expect(done('diagnosis')).toBe(true));
+      await user.click(within(await screen.findByRole('dialog', { name: 'Diagnosis' })).getByRole('button', { name: 'Done' }));
 
       expect(done('procedures')).toBe(false);
       await user.click(await screen.findByText('Add procedure'));
@@ -1280,7 +1301,8 @@ describe('<Encounter>', () => {
       expect(summary.getByLabelText('Follow-up needed')).toBeDisabled();
       expect(summary.queryByRole('button', { name: 'Save Changes' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Mark chart reviewed' })).toBeNull();
-      expect(await screen.findByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
+      const manager = await openFindingManager('Signs and symptoms');
+      expect(manager.getByRole('radio', { name: 'Symptom' })).toBeInTheDocument();
     });
   });
 

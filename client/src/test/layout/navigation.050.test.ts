@@ -17,7 +17,13 @@ const grantsOf = (scopes: Record<string, Scope>) => {
 
 const billingOf = (scopes: Record<string, Scope>): string[] => {
   const { canAny, canFullyAny } = grantsOf(scopes);
-  return visibleSections(canAny, canFullyAny).find((s) => s.labelKey === 'nav.billing')?.items.map((i) => i.to) ?? [];
+  return visibleSections(canAny, canFullyAny).find((s) => s.labelKey === 'nav.billing')?.items.map((i) => i.to)
+    .filter((to) => !to.startsWith('/billing/accounting')) ?? [];
+};
+const accountingLinksOf = (scopes: Record<string, Scope>): string[] => {
+  const { canAny, canFullyAny } = grantsOf(scopes);
+  return visibleSections(canAny, canFullyAny).find((s) => s.labelKey === 'nav.billing')?.items
+    .map((item) => item.to).filter((to) => to.startsWith('/billing/accounting')) ?? [];
 };
 
 // The §20 cells of the billing rows (config/permissions.ts) for each system role.
@@ -52,5 +58,13 @@ describe('navigation — 050 reception money', () => {
   it('the Assistant has no billing section at all', () => {
     const { canAny, canFullyAny } = grantsOf({ 'patients:read': 'all' });
     expect(visibleSections(canAny, canFullyAny).some((s) => s.labelKey === 'nav.billing')).toBe(false);
+  });
+
+  it('shows accounting workspaces only under their read/setup/payroll grants', () => {
+    expect(accountingLinksOf({ 'accounting:read': 'financial' })).toEqual([
+      '/billing/accounting/review', '/billing/accounting/allocations', '/billing/accounting/operations', '/billing/accounting/reports',
+    ]);
+    expect(accountingLinksOf({ 'accounting:setup': 'all' })).toEqual(['/billing/accounting']);
+    expect(accountingLinksOf({ 'accounting_payroll:read': 'financial' })).toEqual(['/billing/accounting/payroll']);
   });
 });

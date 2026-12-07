@@ -42,7 +42,7 @@ vi.mock('../../api/services', async (importOriginal) => {
 });
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
-  return { ...actual, get: vi.fn(), update: vi.fn(), setCase: vi.fn() };
+  return { ...actual, get: vi.fn(), list: vi.fn(), findingSuggestions: vi.fn(), update: vi.fn(), setCase: vi.fn() };
 });
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
@@ -89,6 +89,8 @@ describe('<Encounter> — visit category and Treatment finished', () => {
     await switchLanguage('en');
     sessionStorage.clear();
     vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(encountersApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(encountersApi.findingSuggestions).mockReset().mockResolvedValue([]);
     vi.mocked(encountersApi.setCase).mockReset();
     vi.mocked(appointmentsApi.get).mockReset();
     vi.mocked(patientsApi.appointments).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);

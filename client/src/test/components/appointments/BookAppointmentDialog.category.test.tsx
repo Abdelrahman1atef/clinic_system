@@ -16,6 +16,10 @@ vi.mock('../../../api/appointments', async (importOriginal) => {
   return { ...actual, slots: vi.fn(), nextAvailable: vi.fn(), book: vi.fn(), visitCategory: vi.fn() };
 });
 vi.mock('../../../api/patients');
+vi.mock('../../../api/treatment-plans', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../api/treatment-plans')>()),
+  listForPatient: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })),
+}));
 // Audit A2-2: the dialog's Service select lists the branch's services.
 vi.mock('../../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/services')>();

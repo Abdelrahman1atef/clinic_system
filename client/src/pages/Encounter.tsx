@@ -76,6 +76,7 @@ import {
 import { EditedMark } from '../components/encounters/EditedMark';
 import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
 import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
+import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
 import type { DocumentKind } from '../components/visit-documents/visitDocuments';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -1072,6 +1073,12 @@ export default function Encounter() {
                 <Paperclip className="h-4 w-4" aria-hidden="true" />
                 {t('encounter.attach_document')}
               </FileTrigger>
+            )}
+            {canReadVisitDocuments && (
+              <DocumentsMenu
+                onChoose={(kind) => setDocumentDialog(kind)}
+                restAvailable={restAvailableFor === encounter.id}
+              />
             )}
             {/* v1.63.14 (MVP §29 VD12): review notice, medical report, detailed report - one button, one menu. */}
             <Button variant="secondary" size="sm" onClick={() => navigate(back.to)}>

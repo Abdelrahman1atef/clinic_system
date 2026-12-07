@@ -41,6 +41,11 @@ function Harness({ initial = [], status = 'in_progress' }: { initial?: encounter
 }
 
 const group = () => screen.findByRole('region', { name: 'Suggested from the chart' });
+const openFindings = async (language: 'en' | 'ar' = 'en') => {
+  const user = userEvent.setup();
+  renderPage(<Harness />, { user: charting });
+  await user.click(await screen.findByRole('button', { name: language === 'ar' ? 'إضافة' : 'Add' }));
+};
 
 /**
  * 021 US8 (FR-055, MVP v1.16 §9 rule 22, research R12): the Findings step offers the chart's coded suggestions — the rule,
@@ -61,7 +66,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
   });
 
   it('lists each suggestion with its rule, tooth, code and name, and adds nothing by itself', async () => {
-    renderPage(<Harness />, { user: charting });
+    await openFindings();
     const region = await group();
     expect(encountersApi.findingSuggestions).toHaveBeenCalledWith('e1');
     const rows = await within(region).findAllByRole('listitem');
@@ -77,7 +82,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
   it('adds one as a finding with its code and tooth — the first diagnosis as Primary — and takes it off the list', async () => {
     vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd9' }));
     const user = userEvent.setup();
-    renderPage(<Harness />, { user: charting });
+    await openFindings();
     const region = await group();
     const [first] = await within(region).findAllByRole('listitem');
     await user.click(within(first).getByRole('button', { name: 'Add' }));
@@ -92,6 +97,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
     vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(finding({ id: 'd9', type: 'secondary', code: 'K04.02', tooth_numbers: [14] }));
     const user = userEvent.setup();
     renderPage(<Harness initial={[finding({ id: 'd0', code: 'K05.10', tooth_numbers: [] })]} />, { user: charting });
+    await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
     const region = await group();
     const rows = await within(region).findAllByRole('listitem');
     await user.click(within(rows[1]).getByRole('button', { name: 'Add' }));
@@ -102,6 +108,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
     const existing = finding({ tooth_numbers: [2], updated_at: '2026-11-27T09:00:00.000Z' });
     vi.mocked(encountersApi.updateDiagnosis).mockResolvedValueOnce({ ...existing, tooth_numbers: [2, 3] });
     renderPage(<Harness initial={[existing]} />, { user: charting });
+    await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
     const [first] = await within(await group()).findAllByRole('listitem');
     await userEvent.click(within(first).getByRole('button', { name: 'Add' }));
     expect(encountersApi.updateDiagnosis).toHaveBeenCalledWith(existing.id, {
@@ -113,7 +120,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
 
   it('dismisses one for the visit and takes it off the list', async () => {
     const user = userEvent.setup();
-    renderPage(<Harness />, { user: charting });
+    await openFindings();
     const region = await group();
     const [first] = await within(region).findAllByRole('listitem');
     await user.click(within(first).getByRole('button', { name: 'Dismiss' }));
@@ -125,7 +132,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
   it('keeps a suggestion whose add was refused and shows why', async () => {
     vi.mocked(encountersApi.addDiagnosis).mockRejectedValue(makeApiError(400, 'This catalogue entry is no longer active'));
     const user = userEvent.setup();
-    renderPage(<Harness />, { user: charting });
+    await openFindings();
     const region = await group();
     const [first] = await within(region).findAllByRole('listitem');
     await user.click(within(first).getByRole('button', { name: 'Add' }));
@@ -135,7 +142,7 @@ describe('<EncounterFindingsCard> — suggested from the chart', () => {
 
   it('reads in Arabic with the Arabic name first', async () => {
     await switchLanguage('ar');
-    renderPage(<Harness />, { user: charting });
+    await openFindings('ar');
     const region = await screen.findByRole('region', { name: 'مقترح من المخطط' });
     const [first] = await within(region).findAllByRole('listitem');
     expect(first).toHaveTextContent('تسوس عاجي، الحفر والشقوق');

@@ -377,19 +377,20 @@ export default function AdminRoles() {
                     return (
                       <section key={category.key} aria-labelledby={`permission-category-${category.key}`}>
                         <h3 id={`permission-category-${category.key}`}>
-                          <button
+                          <Button
                             type="button"
                             aria-expanded={!collapsedCategories[category.key]}
                             aria-controls={`permission-category-panel-${category.key}`}
                             onClick={() => setCollapsedCategories((previous) => ({ ...previous, [category.key]: !previous[category.key] }))}
-                            className="mb-ds-3 flex w-full flex-wrap items-center justify-between gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-3 text-start font-semibold text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                            variant="ghost"
+                            className="mb-ds-3 flex w-full flex-wrap items-center justify-between gap-ds-2 rounded-md border border-border bg-surface-subtle p-ds-3 text-start font-semibold text-text"
                           >
-                            <span>{t(`roles.category_${category.key}`)}</span>
+                    <span>{t(category.key === 'other' ? 'roles.category_general' : `roles.category_${category.key}`)}</span>
                             <span className="flex items-center gap-ds-2">
-                              <Badge variant="secondary">{t('roles.category_grants', { granted: categoryGranted, total: categoryTotal })}</Badge>
+                              <Badge variant="secondary">{t('roles.category_grants', { count: categoryGranted, granted: categoryGranted, total: categoryTotal })}</Badge>
                               {collapsedCategories[category.key] ? <ChevronDown className="h-4 w-4" aria-hidden="true" /> : <ChevronUp className="h-4 w-4" aria-hidden="true" />}
                             </span>
-                          </button>
+                          </Button>
                         </h3>
                         <div id={`permission-category-panel-${category.key}`}>
                           {!collapsedCategories[category.key] && <>

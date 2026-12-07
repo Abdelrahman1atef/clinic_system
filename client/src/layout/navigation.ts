@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Banknote, BookMarked, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, Globe, Filter, Gauge, HandCoins, History, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Scale, Settings, ShieldCheck, Stethoscope, Umbrella, Undo2, UserCog, Users, Wallet,
+  Banknote, BookMarked, Building2, CalendarCheck, CalendarDays, ChartColumn, ClipboardList, Coins, CreditCard, Download, Archive, FileCheck2, FileLock2, FileText, Globe, Filter, Gauge, HandCoins, History, Layers, LifeBuoy, Landmark, LayoutDashboard, ListOrdered, Megaphone, MessageSquareText, MessagesSquare, Receipt, Scale, Settings, ShieldCheck, Stethoscope, Umbrella, Undo2, UserCog, Users, Wallet,
 } from 'lucide-react';
 
 export const CLINICAL_CONTENT_PERMISSIONS = ['clinical_catalog:read', 'text_suggestions:write', 'services:read', 'services:write', 'drug_catalog:read', 'drug_catalog:write', 'visit_documents:wording'];
@@ -44,7 +44,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/messages', labelKey: 'nav.messages', icon: MessageSquareText, permissions: ['messages:read'], fullScope: true },
       { to: '/staff-chat', labelKey: 'staffChat.title', icon: MessagesSquare, permissions: ['staff_chat:read'] },
       { to: '/treatment-plans', labelKey: 'nav.treatment_plans', icon: ClipboardList, permissions: ['treatment_plans:read'] },
-      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked },
+      { to: '/admin/clinical-content', labelKey: 'nav.manage_clinical_options', icon: BookMarked, permissions: CLINICAL_CONTENT_PERMISSIONS },
     ],
   },
   {
@@ -53,6 +53,14 @@ export const NAV_SECTIONS: NavSection[] = [
     // Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
     labelKey: 'nav.billing',
     items: [
+      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'] },
+      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
+      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'] },
+      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'] },
+      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'] },
       // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
       { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
       // 050 (§12 rule 37): what I recorded today and the hand-over slip — Payments Read below full scope (the Receptionist's (a)).

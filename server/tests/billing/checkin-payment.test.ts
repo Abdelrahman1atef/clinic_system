@@ -81,7 +81,7 @@ describe('billing: payment before the waiting room (§8 rule 22, §12 rule 33)',
       })).status).toBe(201);
 
       const applied = await post(ctx.accountant.token, `invoices/${source}/settlements`, {
-        source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target.id, amount: '25.00' },
+        source: { kind: 'existing_credit', reason: 'Apply retained patient credit to treatment invoice' }, disposition: { kind: 'apply', invoice_id: target.id, amount: '25.00' },
       }).set('Idempotency-Key', 'waiting-credit-01');
       expect(applied.status).toBe(201);
       expect(await statusOf(appointment.id)).toBe('checked_in');

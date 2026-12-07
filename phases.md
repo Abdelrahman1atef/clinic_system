@@ -385,7 +385,7 @@ Work resumed on the remaining service rules, document workflows and automated ve
 - [x] **25.1** Add Egypt and Saudi Arabia template catalog entries, Owner selection with audit, country-specific guidance, and immutable issued wording snapshots.
 - [x] **25.2** Render the selected bilingual layout side by side on one A4 page and cover owner access, selection, snapshot stability and PDF sections with automated checks.
 
-## Phase 26 — Bilingual dental service catalogue (078, MVP v1.80)
+## Phase 26 — Bilingual dental service catalogue (backlog ID pending, MVP v1.80)
 
 - [ ] **26.1** Seed the owner-supplied bilingual categories and services without duplicates; preserve existing clinic values and assign organization-unique `DENT-*` codes.
 - [ ] **26.2** Apply SAR reference prices only to SAR clinics; keep unpriced, non-SAR and unresolved-overlap services inactive until locally reviewed.
@@ -394,6 +394,10 @@ Work resumed on the remaining service rules, document workflows and automated ve
 ## Phase 27 — Doctor payment collection default (MVP v1.81)
 
 - [x] **27.1** Grant the system Doctor role Payments Create by default for new and existing clinics; keep invoice creation, refund permissions and custom-role grants separate.
+
+## Completed Feature 078 — Clinic accounting and profitability
+
+- [x] Complete and verify T001–T025, including the two-month journal-backed rehearsal, isolated migrations, server accounting/security suites, the full client regression, typechecks, and production builds. Hostinger VPS deployment and live operational checks remain release-stage work; see `docs/operations/feature-078-release-evidence.md`.
 
 ## Unpaid admission and consultation fee visibility (MVP v1.82)
 

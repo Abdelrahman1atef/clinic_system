@@ -3,6 +3,7 @@ import { BookMarked } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import type { CatalogKind } from '../api/clinical-catalog';
+import { usePermissions } from '../hooks/usePermissions';
 import { PageHeader, Skeleton, TabPanel, Tabs } from '../components/ui';
 
 const ClinicalCatalog = lazy(() => import('./AdminClinicalCatalog'));
@@ -33,9 +34,17 @@ const editors = [
 
 export default function AdminClinicalContent() {
   const { t } = useTranslation();
+  const { canAny } = usePermissions();
   const [params, setParams] = useSearchParams();
   const title = t('nav.manage_clinical_options');
-  const available = editors;
+  const available = editors.filter(({ id }) => {
+    const permission = id === 'chief-complaint' ? 'text_suggestions:write'
+      : catalogTabs.some((tab) => tab.id === id) ? 'clinical_catalog:read'
+        : id === 'services' ? 'services:read'
+          : id === 'drugs' || id === 'prescription-sets' ? 'drug_catalog:read'
+            : 'visit_documents:wording';
+    return canAny([permission]);
+  });
   const active = available.find(({ id }) => id === params.get('tab')) ?? available[0];
   const tabsId = 'clinical-content';
 

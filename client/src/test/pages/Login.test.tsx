@@ -9,15 +9,18 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui';
 import { SESSION_EXPIRED_EVENT, noteExpiryReason } from '../../api/client';
 import * as authApi from '../../api/auth';
+import * as publicApi from '../../api/public';
 import { renderAnonymous } from '../render';
 import { makeApiError, adminUser } from '../mocks/api';
 import { switchLanguage, t } from '../setup';
 
 vi.mock('../../api/auth');
+vi.mock('../../api/public', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/public')>()), tenantHost: vi.fn(async () => ({ main: true })) }));
 
 describe('<Login>', () => {
   beforeEach(() => {
     vi.mocked(authApi.login).mockReset();
+    vi.mocked(publicApi.tenantHost).mockReset().mockResolvedValue({ main: true });
   });
 
   it('submits credentials and opens the session on success (026: no token in page storage)', async () => {

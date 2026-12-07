@@ -12,6 +12,7 @@ import { makeApiError } from '../mocks/api';
 vi.mock('../../api/patients');
 vi.mock('../../api/coverage');
 vi.mock('../../api/insurance-companies');
+vi.mock('../../api/clinical-catalog', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/clinical-catalog')>()), patientOptions: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 100 })) }));
 
 const stored: patientsApi.Patient = {
   id: 'p1',

@@ -11,6 +11,7 @@ import { doctorUser, makeApiError } from '../../mocks/api';
 import { switchLanguage, t } from '../../setup';
 
 vi.mock('../../../api/auth');
+vi.mock('../../../api/public', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/public')>()), tenantHost: vi.fn(async () => ({ main: true })) }));
 
 type Organization = QuickLoginUser['organization'];
 

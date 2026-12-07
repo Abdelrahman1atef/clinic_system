@@ -11,6 +11,7 @@ import { switchLanguage } from '../setup';
 
 vi.mock('../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/treatment-plans')>()), get: vi.fn() }));
 vi.mock('../../api/invoices');
+vi.mock('../../api/additional-costs', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/additional-costs')>()), forPlan: vi.fn(async () => []) }));
 vi.mock('../../api/services', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/services')>()), list: vi.fn().mockResolvedValue({ items: [] }) }));
 vi.mock('../../api/providers', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/providers')>()), list: vi.fn().mockResolvedValue([]) }));
 vi.mock('../../api/patients', async (importOriginal) => {

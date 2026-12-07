@@ -11,6 +11,7 @@ import { adminUser, makeApiError } from '../mocks/api';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/consent');
+vi.mock('../../api/clinical-catalog', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/clinical-catalog')>()), patientOptions: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 100 })) }));
 
 const BookingProbe = () => {
   const state = useLocation().state as { bookPatient?: { patient_number: string } } | null;

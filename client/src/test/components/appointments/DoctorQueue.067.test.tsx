@@ -20,6 +20,7 @@ vi.mock('../../../api/appointments', async (importOriginal) => ({
   walkIn: vi.fn(),
   visitCategory: vi.fn(),
 }));
+vi.mock('../../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/treatment-plans')>()), listForPatient: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })) }));
 
 /** A doctor who may also call their own patients (Appointments Update, own). */
 const callingDoctor = {

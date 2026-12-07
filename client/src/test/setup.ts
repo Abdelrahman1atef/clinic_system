@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach, vi } from 'vitest';
+import { afterAll, afterEach, vi } from 'vitest';
+import { assertNoUnmockedRequests, closeTestBroadcastChannels } from './test-runtime';
 import { resetPreferences, snapshotPreferences } from '../preferences/store';
 import i18n from '../i18n';
 import { resetCacheForTests } from '../api/cache';
@@ -77,6 +78,9 @@ afterEach(async () => {
   // 069: no kept answer outlives its test.
   resetCacheForTests();
   await switchLanguage('en');
+  assertNoUnmockedRequests();
 });
+
+afterAll(closeTestBroadcastChannels);
 
 await switchLanguage('en');

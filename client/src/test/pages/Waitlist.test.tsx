@@ -10,6 +10,7 @@ import ProviderScheduleDialog from '../../components/appointments/ProviderSchedu
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
 import * as appointmentsApi from '../../api/appointments';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 import { adminUser, makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 import { timeValue } from '../timeField';
@@ -32,8 +33,9 @@ vi.mock('../../api/branches', async (importOriginal) => {
 });
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
-  return { ...actual, slots: vi.fn(), book: vi.fn(), nextAvailable: vi.fn() };
+  return { ...actual, slots: vi.fn(), book: vi.fn(), nextAvailable: vi.fn(), visitCategory: vi.fn() };
 });
+vi.mock('../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/treatment-plans')>()), listForPatient: vi.fn(async () => ({ items: [] })) }));
 // Audit A2-2: the booking dialog lists the branch's services (its Service select).
 vi.mock('../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/services')>();
@@ -61,6 +63,8 @@ describe('<Waitlist>', () => {
     vi.mocked(providersApi.list).mockReset().mockResolvedValue([{ id: 'u2', first_name: 'Dina', last_name: 'Doctor', first_name_ar: null, last_name_ar: null, email: '', specialty: null, branch_id: 'br1' }]);
     vi.mocked(patientsApi.search).mockReset();
     vi.mocked(branchesApi.listRooms).mockReset().mockResolvedValue([]);
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
+    vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 });
   });
 
   const renderWaitlist = () => renderPage(<ToastProvider><Waitlist /></ToastProvider>, { route: '/waitlist', path: '/waitlist' });

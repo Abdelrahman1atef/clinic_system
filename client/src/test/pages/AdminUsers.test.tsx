@@ -10,6 +10,7 @@ import { makeApiError } from '../mocks/api';
 
 vi.mock('../../api/users');
 vi.mock('../../api/roles');
+vi.mock('../../api/branches', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/branches')>()), listRooms: vi.fn(async () => []) }));
 
 const roleRows: rolesApi.Role[] = [
   { id: 'r-owner', organization_id: 'org1', name: 'Owner', slug: 'owner', description: null, is_system: true, permissions: [], user_count: 1, created_at: '', updated_at: '' },

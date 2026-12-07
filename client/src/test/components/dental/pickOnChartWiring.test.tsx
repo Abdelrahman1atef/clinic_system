@@ -14,6 +14,7 @@ import { adminUser } from '../../mocks/api';
 import { adultTeeth } from './fixtures';
 
 vi.mock('../../../api/dental');
+vi.mock('../../../api/encounters', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/encounters')>()), list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })) }));
 vi.mock('../../../api/services', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/services')>()), list: vi.fn() }));
 vi.mock('../../../api/providers', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/providers')>()), list: vi.fn() }));
 vi.mock('../../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/treatment-plans')>()), listForPatient: vi.fn() }));

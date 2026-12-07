@@ -55,7 +55,7 @@ vi.mock('../../api/services', async (importOriginal) => {
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   // 021 US8: the chart's suggestions are read on an open visit with the chart grant.
-  return { ...actual, get: vi.fn(), update: vi.fn(), updateFollowUp: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(), findingSuggestions: vi.fn(async () => []) };
+  return { ...actual, get: vi.fn(), list: vi.fn(), update: vi.fn(), updateFollowUp: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(), findingSuggestions: vi.fn(async () => []) };
 });
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
@@ -140,6 +140,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
     await switchLanguage('en');
     sessionStorage.clear();
     vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(encountersApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(encountersApi.update).mockReset();
     vi.mocked(encountersApi.updateFollowUp).mockReset();
     vi.mocked(encountersApi.complete).mockReset();

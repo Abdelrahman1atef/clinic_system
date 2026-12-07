@@ -36,6 +36,7 @@ export interface NewAuditLog {
   user_id: string | null;
   impersonator_id?: string | null;
   support_session_id?: string | null;
+  system_actor?: boolean;
   action: Prisma.AuditLogUncheckedCreateInput['action'];
   entity_type: string;
   entity_id: string;

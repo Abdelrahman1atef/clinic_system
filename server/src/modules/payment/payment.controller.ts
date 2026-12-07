@@ -22,11 +22,34 @@ export const createPayment = async (req: Request, res: Response) =>
     'messages.payment_recorded'
   );
 
+export const createPatientAdvance = async (req: Request, res: Response) =>
+  createdResponse(res, await paymentService.createPatientAdvance(
+    req.params.patientId as string, req.body, actorOf(req), (req.get('Idempotency-Key') ?? '').trim() || undefined,
+  ), 'messages.payment_recorded');
+
+export const applyPatientAdvance = async (req: Request, res: Response) =>
+  createdResponse(res, await paymentService.applyPatientAdvance(
+    req.params.id as string, req.body, actorOf(req), (req.get('Idempotency-Key') ?? '').trim(),
+  ), 'messages.payment_recorded');
+
+export const refundPatientAdvance = async (req: Request, res: Response) =>
+  createdResponse(res, await paymentService.refundPatientAdvance(
+    req.params.id as string, req.body, actorOf(req), (req.get('Idempotency-Key') ?? '').trim(),
+  ), 'messages.refund_recorded');
+
+export const reversePatientAdvance = async (req: Request, res: Response) =>
+  createdResponse(res, await paymentService.reversePatientAdvance(
+    req.params.id as string, req.body, actorOf(req), (req.get('Idempotency-Key') ?? '').trim(),
+  ), 'messages.refund_recorded');
+
 /** 050 (MVP v1.48 §20 note, FR-004): only a full Payments Read lists everyone's payments — a narrower grant lists the reader's own. */
 const scopeOf = (req: Request): paymentService.ListScope => (resolvedPermission(req)?.scope === 'all' ? 'all' : 'self');
 
 export const listPayments = async (req: Request, res: Response) =>
   successResponse(res, await paymentService.listPayments(matchedData(req, { locations: ['query'] }) as paymentService.ListQuery, actorOf(req), scopeOf(req)));
+
+export const listPatientAdvances = async (req: Request, res: Response) =>
+  successResponse(res, await paymentService.listPatientAdvances(matchedData(req, { locations: ['query'] }) as paymentService.ListQuery, actorOf(req), scopeOf(req)));
 
 export const refundPayment = async (req: Request, res: Response) =>
   createdResponse(res, await paymentService.refundPayment(req.params.id as string, req.body, actorOf(req)), 'messages.refund_recorded');

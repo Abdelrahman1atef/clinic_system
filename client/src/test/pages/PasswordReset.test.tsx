@@ -11,6 +11,10 @@ import { makeApiError } from '../mocks/api';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/auth');
+vi.mock('../../api/public', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/public')>()),
+  tenantHost: vi.fn(async () => ({ main: true })),
+}));
 
 describe('<ForgotPassword>', () => {
   beforeEach(async () => {

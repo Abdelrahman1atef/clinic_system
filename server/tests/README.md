@@ -4,15 +4,21 @@ Jest + ts-jest + Supertest against a **dedicated PostgreSQL test database** (nam
 
 ## Running
 
-Run **one folder or one file at a time**, on **your own** test database and Redis index — never the whole suite in
+Run **one folder or one file at a time**, on the dedicated worktree test database `clinic_078_accounting_wt_test`
+on local port 5434 and the isolated test Redis container on local port 6381 — never the whole suite in
 one process on a small machine (one Jest process holding many folders grows until hooks time out or the heap runs
 out). The shared-machine rules are in `AGENTS.md` (§3 *Shared machine*).
 
 ```powershell
-docker compose up -d                                   # from the repo root: postgres (5433) + redis
+docker compose up -d                                   # from the repo root; the worktree test service exposes PostgreSQL on 5434
+docker run --detach --name clinic_078_accounting_wt_redis --publish 127.0.0.1:6381:6379 redis:7-alpine
 cd server
-$env:DATABASE_URL = '<the .env.test URL, database renamed to clinic_system_<you>_test>'
-$env:REDIS_DB = '<an index nobody else uses>'
+$pgEnv = docker inspect clinic_w0_pg --format '{{range .Config.Env}}{{println .}}{{end}}'
+$pgPassLine = $pgEnv | Where-Object { $_ -like 'POSTGRES_PASSWORD=*' } | Select-Object -First 1
+$pgPass = $pgPassLine.Substring('POSTGRES_PASSWORD='.Length)
+$env:TEST_DATABASE_URL = 'postgresql://postgres:{0}@localhost:5434/clinic_078_accounting_wt_test?schema=public' -f [uri]::EscapeDataString($pgPass)
+$env:TEST_DB_ROLE_PASSWORD = [guid]::NewGuid().ToString('N')  # ephemeral password for disposable app/bypass roles
+$env:REDIS_URL = 'redis://127.0.0.1:6381/0'
 $env:TEST_UPLOAD_DIR = '<a throw-away folder of your own>'   # optional; default: <os tmp>/clinic-system-test-uploads
 npx jest tests/patients --maxWorkers=1 --forceExit      # one folder
 npx jest tests/patients/phone.test.ts --forceExit       # one file
@@ -21,8 +27,11 @@ npx jest tests/patients/phone.test.ts -t "<test name>"  # one test by name
 
 ## How the database is handled
 
-- `tests/setup/env.ts` loads `server/.env.test`, keeps a `DATABASE_URL` / `REDIS_DB` already set in the environment,
-  and **refuses to run** unless the database name ends in `_test` — the development database is never touched.
+- `tests/setup/env.ts` requires an explicit `TEST_DATABASE_URL`; it never falls back to `DATABASE_URL`. It only
+  accepts PostgreSQL loopback on port 5434 and a `clinic_078_accounting_*_test` database. Before migration or reset,
+  the harness checks `current_database()` against the URL. Credentials are never included in guard errors.
+- The worktree test process uses its own Redis instance on loopback port 6381 and database 0. Do not point it at the
+  development Redis service: `resetDb()` clears the selected test database between suites.
 - `tests/setup/global-setup.ts` runs once per Jest process: empties `TEST_UPLOAD_DIR`, creates the database if missing,
   creates the `clinic_app` / `clinic_bypass` roles, applies the recorded migrations (`prisma migrate deploy`) and
   truncates every table.

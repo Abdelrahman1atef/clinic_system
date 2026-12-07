@@ -11,18 +11,20 @@ export interface CountFigures {
   opening: number;
   received: number;
   refunded: number;
+  /** Net cash handed out of the drawer since its last opening count. */
+  custodyOutflow?: number;
   counted: number;
   handedOver: number;
 }
 
 /** Opening + cash received - cash refunded. May be negative: a refund of another person's payment lowers the refunder's custody. */
-export const expectedOf = (opening: number, received: number, refunded: number): number => opening + received - refunded;
+export const expectedOf = (opening: number, received: number, refunded: number, custodyOutflow = 0): number => opening + received - refunded - custodyOutflow;
 
 /** The float is what stays in the drawer after the hand-over; it is the next count's opening. */
 export const floatOf = (counted: number, handedOver: number): number => counted - handedOver;
 
 /** `counted - expected` (negative = shortage, positive = surplus, zero = balanced); a baseline compares nothing. */
-export const differenceOf = (f: CountFigures): number | null => (f.baseline ? null : f.counted - expectedOf(f.opening, f.received, f.refunded));
+export const differenceOf = (f: CountFigures): number | null => (f.baseline ? null : f.counted - expectedOf(f.opening, f.received, f.refunded, f.custodyOutflow));
 
 export interface StateInput {
   is_baseline: boolean;

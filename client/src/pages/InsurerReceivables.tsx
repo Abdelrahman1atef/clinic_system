@@ -130,15 +130,16 @@ export default function InsurerReceivables() {
               <TableHeaderCell>{t('invoice.patient')}</TableHeaderCell>
               <TableHeaderCell>{t('receivables.age')}</TableHeaderCell>
               <TableHeaderCell>{t('invoice.insurer_balance')}</TableHeaderCell>
+              <TableHeaderCell>{t('accounting.payer_review.title')}</TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {loading && !data ? (
               <TableRow>
-                <TableCell colSpan={5}><Skeleton /></TableCell>
+                <TableCell colSpan={6}><Skeleton /></TableCell>
               </TableRow>
             ) : !data || data.invoices.length === 0 ? (
-              <TableEmpty message={t('receivables.empty')} colSpan={5} icon={<Inbox />} />
+              <TableEmpty message={t('receivables.empty')} colSpan={6} icon={<Inbox />} />
             ) : (
               data.invoices.map((inv) => (
                 <TableRow openOnClick key={inv.id}>
@@ -151,6 +152,8 @@ export default function InsurerReceivables() {
                   <TableCell>
                     {Number(inv.insurer_balance) < 0 ? <CreditDueAmount amount={inv.insurer_balance} currency={data.currency} /> : money(inv.insurer_balance)}
                   </TableCell>
+                  <TableCell>{can('invoices', 'update') && Number(inv.insurer_balance) > 0 && <Link data-row-details className="text-primary underline-offset-2 hover:underline"
+                    to={{ pathname: '/billing/accounting/payers', search: `?invoice=${encodeURIComponent(inv.id)}` }}>{t('accounting.payer_review.open_invoice')}</Link>}</TableCell>
                 </TableRow>
               ))
             )}

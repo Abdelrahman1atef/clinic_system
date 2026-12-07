@@ -23,7 +23,8 @@ const IDENTIFIER = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 const firstLine = (message: string): string => {
   const line = message.split('\n').map((part) => part.trim()).find((part) => part.length > 0) ?? '';
-  return line.slice(0, MAX_MESSAGE);
+  // Prisma connection errors can echo a full datasource URI. Keep it useful for diagnosis without credentials.
+  return line.replace(/([a-z][a-z0-9+.-]*:\/\/)[^@\s]+@/gi, '$1[REDACTED]@').slice(0, MAX_MESSAGE);
 };
 
 const framesOf = (stack: string | undefined): string | undefined => {
@@ -33,7 +34,10 @@ const framesOf = (stack: string | undefined): string | undefined => {
 };
 
 const codeOf = (err: Record<string, unknown>): string | undefined => {
-  const candidates = [err.code, (err.cause as Record<string, unknown> | undefined)?.code];
+  // Prisma engine initialization errors expose P1000/P1001/... as `errorCode`, unlike
+  // known-request errors which use `code`. Preserve only the identifier so connection
+  // failures are actionable without logging a datasource URL or other connection data.
+  const candidates = [err.code, err.errorCode, (err.cause as Record<string, unknown> | undefined)?.code];
   const code = candidates.find((value) => typeof value === 'string' && IDENTIFIER.test(value));
   return code as string | undefined;
 };

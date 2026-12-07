@@ -17,6 +17,20 @@ export type InsurerPaymentRow = Prisma.InsurerPaymentGetPayload<{ include: typeo
 export const findCompany = (id: string, organization_id: string) =>
   prisma.insuranceCompany.findFirst({ where: { id, organization_id }, select: { id: true, name: true, name_ar: true } });
 
+export const listAdjudications = (organization_id: string, branch_ids?: readonly string[]) => prisma.insurerAdjudication.findMany({
+  where: { organization_id, ...(branch_ids ? { invoice: { branch_id: { in: [...branch_ids] } } } : {}) },
+  include: { invoice: { select: { id: true, invoice_number: true, status: true, branch_id: true, patient_balance: true, insurer_balance: true,
+    patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
+    insurance_company: { select: { id: true, name: true, name_ar: true } } } },
+    actor: { select: PERSON_SELECT }, resolutions: { orderBy: [{ decided_on: 'asc' }, { created_at: 'asc' }] } },
+  orderBy: [{ decided_on: 'desc' }, { created_at: 'desc' }], take: 200,
+});
+
+export const listAdjudicationPostingEvents = (organization_id: string, sourceIds: string[]) => prisma.accountingSourceEvent.findMany({
+  where: { organization_id, source_kind: 'insurer_adjudication', event_kind: 'decision', source_id: { in: sourceIds } },
+  select: { source_id: true, status: true, last_error_code: true },
+});
+
 const RECEIVABLE = ['issued', 'partially_paid', 'overdue'] as const;
 /** Every issued, not cancelled status — a credit due can sit on a `paid` (or `refunded`) invoice. */
 const BILLED = ['issued', 'partially_paid', 'overdue', 'paid', 'refunded'] as const;

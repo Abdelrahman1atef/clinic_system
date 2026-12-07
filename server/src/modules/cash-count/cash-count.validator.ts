@@ -1,4 +1,4 @@
-import { query } from 'express-validator';
+import { body, header, query } from 'express-validator';
 import { clinicMoney, enumIn, msg, optionalString, pagination, reasonText, uuidBody, uuidParam } from '../../shared/validation';
 import { NOTE_MAX, NOTE_MIN, RESOLUTIONS } from './cash-count.constants';
 
@@ -34,3 +34,10 @@ export const validateReview = [uuidParam('id'), enumIn('resolution', RESOLUTIONS
 
 /** `POST /cash-counts/:id/void`: a mandatory reason (3-300). */
 export const validateVoid = [uuidParam('id'), reasonText('reason', NOTE_MIN, NOTE_MAX)];
+
+/** Reverse a recorded physical handover as a new immutable custody event. */
+export const validateHandoverCorrection = [
+  uuidParam('id'),
+  header('Idempotency-Key').isString().bail().trim().isLength({ min: 8, max: 128 }).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  body('reason').isString().bail().trim().isLength({ min: NOTE_MIN, max: NOTE_MAX }).withMessage(msg('validation.invalid_value', 'reason')),
+];

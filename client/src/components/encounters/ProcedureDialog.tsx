@@ -614,7 +614,7 @@ export function ProcedureDialog({
             options={[{ value: '', label: t('additionalCosts.link_none') }, ...pendingCosts.map((c) => ({ value: c.id, label: `${c.description || t(`additionalCosts.kind.${c.kind}`)} - ${formatMoney(c.proposed_amount, c.currency, i18n.language)}` }))]}
           />
         )}
-        <section className="space-y-ds-3 rounded-md border border-border bg-surface-subtle p-ds-4" aria-label={t('encounter.procedure.unit_price')}>
+        <section className="space-y-ds-3 rounded-md border border-border bg-surface-subtle p-ds-4">
         <Combobox<servicesApi.Service>
           name="service_id"
           label={t('encounter.procedure.service')}
@@ -657,7 +657,7 @@ export function ProcedureDialog({
         </p>
         </section>
 
-        <section className="space-y-ds-3 rounded-md border border-border p-ds-4" aria-label={t('encounter.procedure.tooth_number')}>
+        <section className="space-y-ds-3 rounded-md border border-border p-ds-4">
           <div className="flex flex-wrap items-end gap-ds-2">
             <div className="min-w-0 flex-1">
               {multiTooth ? (

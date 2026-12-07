@@ -183,8 +183,8 @@ describe('<AdminDocumentWording>', () => {
   });
 
   it('is reached through the clinical content entry by users without edit grants', () => {
-    const canAny = () => false;
+    const canAny = (pairs: string[]) => pairs.includes('services:read');
     expect(visibleSections(canAny, canAny).flatMap((section) => section.items).some((item) => item.to === '/admin/clinical-content')).toBe(true);
-    expect(NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.to === '/admin/clinical-content')?.permissions).toBeUndefined();
+    expect(NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.to === '/admin/clinical-content')?.permissions).toContain('services:write');
   });
 });

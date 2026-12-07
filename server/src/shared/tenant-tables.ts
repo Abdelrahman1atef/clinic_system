@@ -41,7 +41,7 @@ export const DELETE = [
   // 038 (MVP v1.34 §27 DM11): dermatology records leave with the clinic.
   'DermLesion', 'DermLesionObservation', 'DermLesionPhoto', 'DermBiopsy', 'DermProcedureSettings', 'DermPhotoConsent',
   'FindingSuggestionDismissal', 'InsuranceCompany', 'PatientCoverage', 'ClinicalImport', 'ServiceCategory', 'Invoice',
-  'InvoiceItem', 'Payment', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation', 'MessageTemplate', 'Message',
+  'InvoiceItem', 'Payment', 'PatientAdvance', 'PatientAdvanceApplication', 'PatientAdvanceRefund', 'PatientAdvanceReversal', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation', 'MessageTemplate', 'Message',
   'Notification', 'MessageAutomation', 'MarketingConsent', 'SavedSegment', 'Campaign', 'CampaignRecipient',
   'PatientImport', 'TenantChannelSetting', 'TenantLimitOverride', 'TenantFeatureOverride', 'AnnouncementDismissal',
   'OrganizationSpecialty', 'SavedPaymentMethod', 'TenantExport', 'DataSubjectRequest', 'DataSubjectRequestEvent',
@@ -65,7 +65,7 @@ export const DELETE = [
   // 066 (MVP v1.65 §12 rule 49): settlement records leave with the other clinic billing records.
   'InvoiceSettlement', 'InvoiceDiscountRequest', 'PatientCreditApplication',
   // v1.63.13 (MVP §12 rule 47): the cash counts and the reviews of their differences - exported, and they leave with the clinic.
-  'CashCount',
+  'CashCount', 'CashCustodyMovement', 'CashDisbursement',
   // v1.63.14 (MVP §29 VD13): the issued medical reports and the clinic's wording of them and of the review notice - exported, and they leave with the clinic.
   'VisitDocument', 'VisitDocumentTemplate',
   'ProviderDocumentAssets',
@@ -75,6 +75,17 @@ export const DELETE = [
   // (deleted with the clinic after the retention period). Documents and settings are exported; the unit holds the sealed signing key and is never exported.
   'EInvoiceSettings', 'EInvoiceUnit', 'EInvoiceDocument', 'EInvoiceAttempt',
   'StaffConversation', 'StaffConversationMember', 'StaffMessage',
+  'TreatmentPlanAllocation', 'TreatmentPlanAllocationLine', 'InsurerAdjudication',
+  'AccountingBook', 'AccountingAccount', 'AccountingPeriod', 'AccountingSourceEvent', 'AccountingJournal', 'AccountingJournalLine',
+  'AccountingSupplier', 'AccountingStockItem', 'AccountingStockBalance', 'AccountingStockLayer', 'AccountingStockReceipt', 'AccountingStockReceiptLine',
+  'AccountingStockMovement', 'AccountingStockMovementLine',
+  'AccountingSupplierBill', 'AccountingSupplierBillLine', 'AccountingSupplierPayment',
+  'AccountingContractSchedule', 'AccountingContractScheduleLine', 'AccountingFixedAsset', 'AccountingAssetScheduleLine',
+  'AccountingManualEntry', 'AccountingManualEntryLine',
+  'AccountingCostAllocation', 'AccountingCostAllocationLine',
+  'AccountingCompensationVersion', 'AccountingPayrollBatch', 'AccountingPayrollRow',
+  'BankStatement', 'BankStatementLine', 'BankReconciliationMatch',
+  'AccountingPeriodPublication', 'AccountingPeriodReopen',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */
@@ -84,6 +95,8 @@ export const NOT_EXPORTED = [
   'WaitingDisplay',
   // 063: the unit holds the sealed private key and API secrets; the attempts are operational noise.
   'EInvoiceUnit', 'EInvoiceAttempt',
+  // 078: payroll detail requires its explicit payroll permission and does not enter general tenant exports.
+  'AccountingCompensationVersion', 'AccountingPayrollBatch', 'AccountingPayrollRow',
   // 070: the reusable originals are private to the provider. Issued copies follow their documents.
   'ProviderDocumentAssets',
   // 065: conversations stay private to their participants, including in clinic-wide exports.
@@ -95,6 +108,26 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   User: ['password_hash', 'totp_secret', 'recovery_codes', 'totp_last_step', 'identity_id'],
   // Audit FIN-13: the request digest of an Idempotency-Key is bookkeeping for the 24-hour replay window, not clinic data.
   Payment: ['idempotency_hash'],
+  PatientAdvance: ['idempotency_hash'],
+  PatientAdvanceApplication: ['idempotency_hash'],
+  PatientAdvanceRefund: ['idempotency_hash'],
+  PatientAdvanceReversal: ['idempotency_hash'],
+  InsurerAdjudication: ['idempotency_hash'],
+  AccountingSourceEvent: ['payload_hash'],
+  AccountingCostAllocation: ['request_hash'],
+  // A publication digest is only an internal integrity check; do not expose it through tenant data exports.
+  AccountingPeriodPublication: ['snapshot_hash'],
+  // Statement content digests support import deduplication and are not part of the clinic's portable business records.
+  BankStatement: ['content_hash'],
+  AccountingStockReceipt: ['request_hash'],
+  AccountingStockMovement: ['request_hash'],
+  AccountingSupplierBill: ['request_hash'],
+  AccountingSupplierPayment: ['request_hash'],
+  AccountingContractSchedule: ['request_hash'],
+  AccountingFixedAsset: ['request_hash', 'disposal_request_hash'],
+  AccountingManualEntry: ['request_hash'],
+  CashDisbursement: ['request_hash'],
+  AccountingPayrollBatch: ['request_hash'],
   // 066: the same for a settlement's confirmation digest (rule 49 (d) replay of one confirmed settlement).
   InvoiceSettlement: ['request_hash'],
   TenantDomain: ['verification_token'],
@@ -183,7 +216,9 @@ export const optionalLinksToClear = (): Array<{ model: ModelName; columns: strin
       .filter((link) => order.includes(link.target) && (link.target === name || at(link.target) < at(name)))
       .map((link) => {
         if (link.required) throw new Error(`tenant-tables: required link ${name}.${link.columns.join(',')} cannot be ordered`);
-        return { model: name, columns: link.columns };
+        // A composite optional relation can share required tenant and parent keys.
+        const nullable = new Set(modelInfo(name).fields.filter((field) => !field.isRequired).map((field) => field.name));
+        return { model: name, columns: link.columns.filter((column) => nullable.has(column)) };
       })
   );
 };

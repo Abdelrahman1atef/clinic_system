@@ -1,7 +1,9 @@
 import appDb from '../../src/config/db';
 import { captureAccountingSource, postAccountingSource } from '../../src/modules/accounting/accounting.service';
 import { writeWithCurrencyLock } from '../../src/modules/billing-settings/billing-settings.service';
+import { clearLink, deleteAll } from '../../src/modules/tenant-deletion/tenant-deletion.repository';
 import { runAsOrganization } from '../../src/shared/request-context';
+import { deletionOrder, optionalLinksToClear } from '../../src/shared/tenant-tables';
 import { disconnectDb, prisma, seedReferenceRows } from '../setup/db';
 
 beforeAll(seedReferenceRows);
@@ -56,6 +58,10 @@ it('captures and posts once under concurrent replay, with an atomic journal audi
   expect(posted.map(({ replayed }) => replayed).sort()).toEqual([false, true]);
   expect(posted[1].journalId).toBe(posted[0].journalId);
   expect(await prisma.auditLog.count({ where: { ...scope, entity_type: 'accounting_journal', entity_id: posted[0].journalId } })).toBe(1);
+  await expect(runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
+    captureAccountingSource(tx, { ...evidence, source_id: 'before-cutover', effective_day: new Date('2026-11-30') }),
+  ))).rejects.toMatchObject({ status: 409 });
+  expect(await prisma.accountingSourceEvent.count({ where: { ...bookScope, source_id: 'before-cutover' } })).toBe(0);
 
   await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'published' } });
   const lateEvent = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
@@ -63,4 +69,28 @@ it('captures and posts once under concurrent replay, with an atomic journal audi
   ));
   expect(lateEvent.status).toBe('review');
   await expect(post()).resolves.toMatchObject({ replayed: true });
+
+  const revision = await runAsOrganization(organization.id, () => appDb.$transaction((tx) =>
+    captureAccountingSource(tx, { ...evidence, source_version: 2, predecessor_id: event.id }),
+  ));
+  await expect(runAsOrganization(organization.id, () => deleteAll('AccountingJournalLine', organization.id)))
+    .rejects.toThrow('Accounting record is immutable');
+
+  await prisma.organization.update({ where: { id: organization.id }, data: { status: 'cancelled' } });
+  await prisma.tenantDeletion.create({
+    data: { ...scope, scheduled_for: day, retention_ends_at: day, scheduled_by_admin_id: actor.id,
+      scheduled_reason: 'Accounting tenant deletion test', owner_confirmed_by_user_id: actor.id,
+      owner_confirmed_at: day, started_at: day, status: 'running' },
+  });
+  const eventLink = optionalLinksToClear().find(({ model }) => model === 'AccountingSourceEvent');
+  expect(eventLink?.columns).toEqual(['predecessor_id']);
+  await runAsOrganization(organization.id, async () => {
+    await clearLink('AccountingSourceEvent', organization.id, eventLink!.columns);
+    for (const model of deletionOrder().filter((name) => name.startsWith('Accounting'))) {
+      await deleteAll(model, organization.id);
+    }
+  });
+  expect(await prisma.accountingSourceEvent.findUnique({ where: { id: revision.id } })).toBeNull();
+  expect(await prisma.accountingBook.findUnique({ where: { id: book.id } })).toBeNull();
+  expect(await prisma.auditLog.count({ where: { ...scope, entity_type: 'accounting_journal' } })).toBe(1);
 });

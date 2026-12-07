@@ -37,6 +37,8 @@ vi.mock('../../api/reports', async (importOriginal) => {
     noShows: vi.fn(), outstanding: vi.fn(),
   };
 });
+vi.mock('../../api/insurance-companies', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurance-companies')>()), list: vi.fn(async () => []) }));
+vi.mock('../../api/waitlist', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/waitlist')>()), list: vi.fn(async () => []) }));
 
 const OTHER_DOCTOR = '55555555-5555-4555-8555-555555555555';
 const PROVIDERS = [{ id: '33333333-3333-4333-8333-333333333333', name: 'Sara Ali', name_ar: null }];

@@ -6,7 +6,7 @@ import * as textSuggestionsApi from '../../api/text-suggestions';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 import { adminUser } from '../mocks/api';
-import { NAV_SECTIONS } from '../../layout/navigation';
+import { CLINICAL_CONTENT_PERMISSIONS, NAV_SECTIONS } from '../../layout/navigation';
 import { HELP_TOPICS } from '../../components/help/helpTopics';
 
 vi.mock('../../api/text-suggestions', async (importOriginal) => {
@@ -41,7 +41,7 @@ describe('<AdminTextSuggestions>', () => {
   });
 
   it('is reached from Administration with Text Suggestions Write, and has a help topic', () => {
-    expect(NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.to === '/admin/clinical-content')?.permissions).toBeUndefined();
+    expect(NAV_SECTIONS.flatMap((section) => section.items).find((item) => item.to === '/admin/clinical-content')?.permissions).toEqual(CLINICAL_CONTENT_PERMISSIONS);
     expect(HELP_TOPICS.find((topic) => topic.screens.includes('admin/text-suggestions'))).toBeTruthy();
   });
 

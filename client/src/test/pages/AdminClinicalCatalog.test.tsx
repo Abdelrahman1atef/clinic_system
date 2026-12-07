@@ -138,14 +138,25 @@ describe('<AdminClinicalCatalog>', () => {
     const keys = main?.items.map((i) => i.labelKey) ?? [];
     expect(keys.indexOf('nav.manage_clinical_options')).toBe(keys.indexOf('nav.treatment_plans') + 1);
     expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.to).toBe('/admin/clinical-content');
-    expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.permissions).toBeUndefined();
+    expect(main?.items.find((i) => i.labelKey === 'nav.manage_clinical_options')?.permissions).toContain('clinical_catalog:read');
     expect(NAV_SECTIONS.flatMap((section) => section.items).filter((item) => item.to === '/admin/clinical-content')).toHaveLength(1);
   });
 
-  it.each([doctorUser, adminUser, receptionistUser, { ...receptionistUser, permissions: [] }])('shows every content tab regardless of role or write grants ($roles)', async (user) => {
+  it.each([doctorUser, adminUser, receptionistUser, { ...receptionistUser, permissions: [] }])('shows only content tabs allowed by the user\'s read grants ($roles)', async (user) => {
     renderPage(<AdminClinicalContent />, { route: '/admin/clinical-content?tab=diagnosis', path: '/admin/clinical-content', user });
-    const tabs = await screen.findByRole('tablist');
-    expect(within(tabs).getAllByRole('tab')).toHaveLength(10);
+    const tabs = screen.queryByRole('tablist');
+    if (!tabs) {
+      expect(user.permissions.some((permission) => ['clinical_catalog:read', 'text_suggestions:write', 'services:read', 'drug_catalog:read', 'visit_documents:wording'].includes(permission))).toBe(false);
+      return;
+    }
+    const visible = within(tabs).getAllByRole('tab');
+    const canCatalog = user.permissions.includes('clinical_catalog:read');
+    const canServices = user.permissions.includes('services:read');
+    const canDrugs = user.permissions.includes('drug_catalog:read');
+    const canDocuments = user.permissions.includes('visit_documents:wording');
+    expect(visible.length).toBe(Number(user.permissions.includes('text_suggestions:write')) + (canCatalog ? 5 : 0) + Number(canServices) + (canDrugs ? 2 : 0) + Number(canDocuments));
+    expect(visible.some((tab) => tab.textContent === 'Sign')).toBe(canCatalog);
+    expect(visible.some((tab) => tab.textContent === 'Services')).toBe(canServices);
     if (!user.permissions.includes('clinical_catalog:write')) {
       expect(screen.queryByRole('button', { name: 'Add entry' })).toBeNull();
     }

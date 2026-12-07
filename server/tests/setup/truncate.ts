@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { assertTestDatabaseIdentity } from './env';
 
 /**
  * Finish plan B4: `audit_logs` refuses TRUNCATE (migration 20261102200000) - so the test reset, the one place that really means to
@@ -20,6 +21,7 @@ const TRIGGER_STATE = (action: 'DISABLE' | 'ENABLE') => `
 export const TRUNCATE_TIMEOUT_MS = 60_000;
 
 export const truncateTables = async (client: PrismaClient, list: string): Promise<void> => {
+  await assertTestDatabaseIdentity(client);
   await client.$transaction(
     async (tx) => {
       await tx.$executeRawUnsafe(TRIGGER_STATE('DISABLE'));

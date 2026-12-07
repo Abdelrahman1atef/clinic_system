@@ -21,6 +21,7 @@ export interface AuditEntry {
   impersonator_id?: string | null;
   /** 028 (P50): the support session a request was made in. */
   support_session_id?: string | null;
+  system_actor?: boolean;
   action: AuditAction;
   entity_type: string;
   entity_id: string;

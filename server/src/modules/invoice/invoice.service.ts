@@ -1,4 +1,5 @@
 import { AppError, conflict, forbidden, notFound, setupRequired, type SetupProvider } from '../../shared/errors';
+import { captureIssuedInvoice } from '../accounting/accounting.service';
 import * as permissionService from '../permission/permission.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { invalidateDashboard } from '../../shared/cache';
@@ -2028,6 +2029,7 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
       issued_by: actor.id,
       due_date: invoice.due_date ?? parseDate(addDays(today, settings.payment_terms_days)),
     });
+    await captureIssuedInvoice(tx, { ...invoice, invoice_date: parseDate(today) }, issuedItems, locked.branch_id);
     // 063: LAST in the transaction - the e-invoice document(s) and the unit's chain row (a row lock lasts until COMMIT; data-model.md, locking order).
     const einvoice = await runOnIssued({ tx, organization_id: actor.organization_id, actor_id: actor.id, branch_id: locked.branch_id, kind: 'invoice', record_id: id, issued_at: now });
     if (einvoice.mode !== 'none') await repo.setInvoiceEInvoice(tx, id, einvoice);
@@ -2074,22 +2076,27 @@ export const settle = async (tx: repo.Tx, id: string) => {
   const invoice = await repo.findPlain(tx, id);
   // Audit 2026-10-19 (AUD-14): read inside the caller's transaction — on the app client it held a second connection.
   const org = await settingsOrThrow(invoice.organization_id, tx);
-  const [moved, [sent, receivedCredit]] = await Promise.all([
+  const [moved, [sent, receivedCredit], advanceApplied, adjudications] = await Promise.all([
     repo.sumMoney(tx, id),
     findAppliedCredit(tx, invoice.organization_id, id),
+    tx.patientAdvanceApplication.aggregate({ where: { organization_id: invoice.organization_id, invoice_id: id }, _sum: { amount: true } }),
+    tx.insurerAdjudication.groupBy({ by: ['decision'], where: { organization_id: invoice.organization_id, invoice_id: id }, _sum: { amount: true } }),
   ]);
-  const applied = toUnits(receivedCredit._sum.amount?.toString() ?? '0') - toUnits(sent._sum.amount?.toString() ?? '0');
+  const transferred = toUnits(adjudications.find((row) => row.decision === 'transfer_to_patient')?._sum.amount?.toString() ?? '0');
+  const loss = toUnits(adjudications.find((row) => row.decision === 'credit_loss')?._sum.amount?.toString() ?? '0');
+  const applied = toUnits(receivedCredit._sum.amount?.toString() ?? '0') - toUnits(sent._sum.amount?.toString() ?? '0')
+    + toUnits(advanceApplied._sum.amount?.toString() ?? '0');
   const received = toUnits(moved.received);
   const refunded = toUnits(moved.refunded);
   const insurerPaid = toUnits(moved.insurer_paid);
   const patientTotal = toUnits(invoice.patient_total.toString());
   const insurerTotal = toUnits(invoice.insurer_total.toString());
   const patientPaid = received - refunded;
-  const patientBalance = patientTotal - patientPaid - toUnits(invoice.credit_patient.toString()) - applied;
-  const insurerBalance = insurerTotal - insurerPaid - toUnits(invoice.credit_insurer.toString());
+  const patientBalance = patientTotal + transferred - patientPaid - toUnits(invoice.credit_patient.toString()) - applied;
+  const insurerBalance = insurerTotal - transferred - loss - insurerPaid - toUnits(invoice.credit_insurer.toString());
   const status = statusOf({
-    patient_total: patientTotal,
-    insurer_total: insurerTotal,
+    patient_total: patientTotal + transferred,
+    insurer_total: insurerTotal - transferred - loss,
     patient_received: received,
     patient_refunded: refunded,
     patient_credit_applied: applied,

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderPage } from '../../render';
@@ -44,6 +44,8 @@ const doc = (over: Partial<documentsApi.DocumentDto> = {}): documentsApi.Documen
 });
 
 describe('<PatientDocumentsSection>', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => vi.resetAllMocks());
 
   it('readers see the list: title fallback to file name, size, date, uploader, category badge', async () => {
@@ -137,6 +139,7 @@ describe('<PatientDocumentsSection>', () => {
 
   // ---- 014 US5 (S012-4, S012-7) — act on the row ------------------------------------------------------
   it('downloads from the row without opening the viewer', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     URL.createObjectURL = vi.fn(() => 'blob:x');
     URL.revokeObjectURL = vi.fn();
     vi.mocked(documentsApi.list).mockResolvedValue({ items: [doc({ id: 'd7', title: 'Panoramic' })], total: 1, skip: 0, take: 20 });
@@ -144,6 +147,7 @@ describe('<PatientDocumentsSection>', () => {
     renderPage(<PatientDocumentsSection patientId="p1" />, { user: adminUser });
     await userEvent.click(await screen.findByRole('button', { name: 'Download: Panoramic' }));
     await waitFor(() => expect(documentsApi.fetchFile).toHaveBeenCalledWith('d7', {}));
+    await waitFor(() => expect(click).toHaveBeenCalled());
     expect(documentsApi.get).not.toHaveBeenCalled();
   });
 

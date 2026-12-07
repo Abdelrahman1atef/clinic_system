@@ -11,12 +11,16 @@ import { alertsApi } from '../../api/alerts';
 import { notificationsApi } from '../../api/notifications';
 import { flushPreferences, getPreference } from '../../preferences/store';
 import { adminUser, makeApiError } from '../mocks/api';
+import * as authApi from '../../api/auth';
+import * as devClockApi from '../../api/dev-clock';
 
 vi.mock('../../api/alerts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/alerts')>();
   const fns = { list: vi.fn() };
   return { ...actual, ...fns, alertsApi: fns };
 });
+vi.mock('../../api/auth', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/auth')>()), memberships: vi.fn(async () => []), tenantStatus: vi.fn(async () => ({ status: 'active' })) }));
+vi.mock('../../api/dev-clock', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/dev-clock')>()), getClock: vi.fn() }));
 // 023 US7: the bell also reads the stored notifications.
 vi.mock('../../api/notifications', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/notifications')>();
@@ -62,6 +66,8 @@ const narrowScreen = () =>
 /** 021 US17 (FR-109; research R31; contracts/ui.md §11): the side menu collapses to a rail and is a drawer on narrow screens. */
 describe('<Sidebar> — rail and drawer (021 US17)', () => {
   beforeEach(() => {
+    vi.mocked(authApi.memberships).mockReset().mockResolvedValue([]);
+    vi.mocked(devClockApi.getClock).mockReset().mockRejectedValue(new Error('Development clock is not enabled in this fixture'));
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
     vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));

@@ -5,23 +5,23 @@ import DevClockControl from '../../layout/DevClockControl';
 import * as devClockApi from '../../api/dev-clock';
 import { renderPage } from '../render';
 import { switchLanguage, t } from '../setup';
+import * as reloadApi from '../../utils/reloadPage';
 
 vi.mock('../../api/dev-clock');
+vi.mock('../../utils/reloadPage', () => ({ reloadPage: vi.fn() }));
 
 const DAY = 86_400_000;
 const real = { offset_ms: 0, now: '2026-10-30T10:00:00.000Z', today: '2026-10-30' };
 const shifted = { offset_ms: 5 * DAY, now: '2026-11-04T10:00:00.000Z', today: '2026-11-04' };
 
 const reload = vi.fn();
-const originalLocation = window.location;
 
 beforeEach(() => {
   reload.mockReset();
-  Object.defineProperty(window, 'location', { configurable: true, value: { ...originalLocation, reload } });
+  vi.mocked(reloadApi.reloadPage).mockReset().mockImplementation(reload);
 });
 
 afterEach(() => {
-  Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
   vi.resetAllMocks();
 });
 

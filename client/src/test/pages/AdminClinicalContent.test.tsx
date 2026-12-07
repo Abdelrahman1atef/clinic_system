@@ -2,16 +2,22 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as catalogApi from '../../api/clinical-catalog';
+import * as textSuggestionsApi from '../../api/text-suggestions';
 import AdminClinicalContent from '../../pages/AdminClinicalContent';
 import { adminUser } from '../mocks/api';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
 
 vi.mock('../../api/clinical-catalog');
+vi.mock('../../api/text-suggestions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/text-suggestions')>()),
+  manage: vi.fn().mockResolvedValue([]),
+}));
 
 describe('clinical content settings', () => {
   beforeEach(() => {
     vi.mocked(catalogApi.list).mockReset().mockResolvedValue({ items: [], total: 0, limit: 25, page: 1 });
+    vi.mocked(textSuggestionsApi.manage).mockReset().mockResolvedValue([]);
   });
 
   it('switches the catalogue table in place and hides tabs without the corresponding permission', async () => {

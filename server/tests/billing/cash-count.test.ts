@@ -22,12 +22,14 @@ interface Count {
   counted_by: { id: string };
   resolution: { resolution: string; note: string } | null;
   voided: { reason: string } | null;
+  custody_movements: { id: string; kind: string; amount: string; recorded_at: string; reason: string }[];
 }
 interface Position {
   baseline: boolean;
   opening_amount: string | null;
   cash_received: string | null;
   cash_refunded: string | null;
+  cash_custody_outflow?: string;
   expected_amount: string | null;
   non_cash: { method: string; received: string; refunded: string }[];
   period_from: string | null;
@@ -54,13 +56,36 @@ describe('billing: the cash count (§12 rule 47)', () => {
     post(token, 'cash-counts', { cashier_id: cashier, branch_id: ctx.branchId, counted_amount: counted, handed_over_amount: handed, ...(note ? { note } : {}) });
   const counted = async (token: string, cashier: string, c: string, h: string): Promise<Count> => {
     const res = await count(token, cashier, c, h);
-    expect(res.status).toBe(201);
+    if (res.status !== 201) throw new Error(`cash count failed: ${res.status} ${JSON.stringify(res.body)}`);
     return res.body.data;
   };
   const position = async (token: string, cashier: string): Promise<Position> => {
     const res = await get(token, `billing/cash-position?cashier_id=${cashier}&branch_id=${ctx.branchId}`);
-    expect(res.status).toBe(200);
+    if (res.status !== 200) throw new Error(`cash position failed: ${res.status} ${JSON.stringify(res.body)}`);
     return res.body.data;
+  };
+  const holdCustody = async (cashierId: string) => {
+    const key = `custody:${ctx.organizationId}:${cashierId}:${ctx.branchId}`;
+    let release!: () => void;
+    let acquired!: () => void;
+    const ready = new Promise<void>((resolve) => { acquired = resolve; });
+    const done = prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+      acquired();
+      await new Promise<void>((resolve) => { release = resolve; });
+    }, { timeout: 30_000 });
+    await ready;
+    return { release: () => release(), done };
+  };
+  const waitForCustodyWaiters = async (expected: number) => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const rows = await prisma.$queryRaw<{ count: bigint }[]>`SELECT count(*)::bigint AS count FROM pg_locks
+        WHERE locktype = 'advisory' AND granted = false
+          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+      if (Number(rows[0]?.count ?? 0n) >= expected) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(`Timed out waiting for ${expected} cashier custody lock waiter(s)`);
   };
   /** A fresh cashier holding the given role, so every scenario starts with no count of theirs. */
   const cashier = async (role: 'receptionist' | 'admin' | 'accountant' = 'receptionist') => {
@@ -180,21 +205,156 @@ describe('billing: the cash count (§12 rule 47)', () => {
     })).status).toBe(201);
     const before = await position(ctx.ownerToken, clerk.userId);
     const applied = await post(clerk.token, `invoices/${source}/settlements`, {
-      source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target.id, amount: '25.00' },
+      source: { kind: 'existing_credit', reason: 'Apply retained patient credit to treatment invoice' }, disposition: { kind: 'apply', invoice_id: target.id, amount: '25.00' },
     }).set('Idempotency-Key', 'cash-application-066');
     expect(applied.status).toBe(201);
     expect(await position(ctx.ownerToken, clerk.userId)).toEqual(before);
   });
 
-  it('a payment recorded while the count runs falls in this period or the next - never in neither, never in both', async () => {
+  it('forces both receipt/count lock orders so cash belongs to exactly one count period', async () => {
+    const receiptFirst = await cashier();
+    await counted(ctx.accountant.token, receiptFirst.userId, '0.00', '0.00');
+    const heldReceipt = await holdCustody(receiptFirst.userId);
+    let paymentFirstResult!: Awaited<ReturnType<typeof post>>;
+    let countAfterResult!: Awaited<ReturnType<typeof count>>;
+    const receiptFirstPending: PromiseLike<unknown>[] = [];
+    try {
+      const paymentFirst = post(receiptFirst.token, `invoices/${invoiceId}/payments`, { amount: '7.00', payment_method: 'cash' }).then((response) => response);
+      receiptFirstPending.push(paymentFirst);
+      await waitForCustodyWaiters(1);
+      const countAfter = count(ctx.accountant.token, receiptFirst.userId, '7.00', '0.00').then((response) => response);
+      receiptFirstPending.push(countAfter);
+      await waitForCustodyWaiters(2);
+      heldReceipt.release();
+      [paymentFirstResult, countAfterResult] = await Promise.all([paymentFirst, countAfter]);
+    } finally { heldReceipt.release(); await heldReceipt.done; await Promise.allSettled(receiptFirstPending); }
+    expect(paymentFirstResult.status).toBe(201);
+    expect(countAfterResult.status).toBe(201);
+    expect((countAfterResult.body.data as Count).cash_received).toBe('7.00');
+    expect((await position(ctx.accountant.token, receiptFirst.userId)).cash_received).toBe('0.00');
+
+    const countFirstCashier = await cashier();
+    await counted(ctx.accountant.token, countFirstCashier.userId, '0.00', '0.00');
+    const heldCount = await holdCustody(countFirstCashier.userId);
+    let countBeforeResult!: Awaited<ReturnType<typeof count>>;
+    let paymentAfterResult!: Awaited<ReturnType<typeof post>>;
+    const countFirstPending: PromiseLike<unknown>[] = [];
+    try {
+      const countBefore = count(ctx.accountant.token, countFirstCashier.userId, '0.00', '0.00').then((response) => response);
+      countFirstPending.push(countBefore);
+      await waitForCustodyWaiters(1);
+      const paymentAfter = post(countFirstCashier.token, `invoices/${invoiceId}/payments`, { amount: '9.00', payment_method: 'cash' }).then((response) => response);
+      countFirstPending.push(paymentAfter);
+      await waitForCustodyWaiters(2);
+      heldCount.release();
+      [countBeforeResult, paymentAfterResult] = await Promise.all([countBefore, paymentAfter]);
+    } finally { heldCount.release(); await heldCount.done; await Promise.allSettled(countFirstPending); }
+    expect(countBeforeResult.status).toBe(201);
+    expect(paymentAfterResult.status).toBe(201);
+    const before = countBeforeResult.body.data as Count;
+    expect(before.cash_received).toBe('0.00');
+    expect(Number(before.cash_received) + Number((await position(ctx.accountant.token, countFirstCashier.userId)).cash_received)).toBe(9);
+  });
+
+  it('forces count/void lock ordering so voiding never loses or double counts the receipt', async () => {
+    const c = await cashier();
+    const baseline = await counted(ctx.accountant.token, c.userId, '0.00', '0.00');
+    const paid = await pay(c.token, '10.00');
+    const receiptCount = await counted(ctx.accountant.token, c.userId, '10.00', '0.00');
+
+    const countFirstLock = await holdCustody(c.userId);
+    let nextCount!: Awaited<ReturnType<typeof count>>;
+    let voided!: Awaited<ReturnType<typeof post>>;
+    const countVoidPending: PromiseLike<unknown>[] = [];
+    try {
+      const nextCountRequest = count(ctx.accountant.token, c.userId, '10.00', '0.00').then((response) => response);
+      countVoidPending.push(nextCountRequest);
+      await waitForCustodyWaiters(1);
+      const voidAfterRequest = post(ctx.ownerToken, `cash-counts/${receiptCount.id}/void`, { reason: 'Concurrent close correction' }).then((response) => response);
+      countVoidPending.push(voidAfterRequest);
+      await waitForCustodyWaiters(2);
+      countFirstLock.release();
+      [nextCount, voided] = await Promise.all([nextCountRequest, voidAfterRequest]);
+    } finally { countFirstLock.release(); await countFirstLock.done; await Promise.allSettled(countVoidPending); }
+
+    expect(nextCount.status).toBe(201);
+    expect(voided.status).toBe(409);
+    expect(await prisma.payment.count({ where: { id: paid.id } })).toBe(1);
+    const countedPeriod = nextCount.body.data as Count;
+    expect(Number(countedPeriod.opening_amount ?? 0) + Number(countedPeriod.cash_received ?? 0)).toBe(10);
+    expect(countedPeriod.expected_amount).toBe('10.00');
+    expect((await get(ctx.ownerToken, `cash-counts/${baseline.id}`)).body.data.state).toBe('baseline');
+    expect((await get(ctx.ownerToken, `cash-counts/${receiptCount.id}`)).body.data.state).toBe('balanced');
+    expect(countedPeriod.period_from).toBe(receiptCount.counted_at);
+
+    const voidFirstCashier = await cashier();
+    const voidFirstBaseline = await counted(ctx.accountant.token, voidFirstCashier.userId, '0.00', '0.00');
+    const voidFirstPayment = await pay(voidFirstCashier.token, '11.00');
+    const voidFirstCount = await counted(ctx.accountant.token, voidFirstCashier.userId, '11.00', '0.00');
+    const voidFirstLock = await holdCustody(voidFirstCashier.userId);
+    let voidFirstResult!: Awaited<ReturnType<typeof post>>;
+    let recountResult!: Awaited<ReturnType<typeof count>>;
+    const voidFirstPending: PromiseLike<unknown>[] = [];
+    try {
+      const voidRequest = post(ctx.ownerToken, `cash-counts/${voidFirstCount.id}/void`, { reason: 'Void before recount' }).then((response) => response);
+      voidFirstPending.push(voidRequest);
+      await waitForCustodyWaiters(1);
+      const recountRequest = count(ctx.accountant.token, voidFirstCashier.userId, '11.00', '0.00').then((response) => response);
+      voidFirstPending.push(recountRequest);
+      await waitForCustodyWaiters(2);
+      voidFirstLock.release();
+      [voidFirstResult, recountResult] = await Promise.all([voidRequest, recountRequest]);
+    } finally { voidFirstLock.release(); await voidFirstLock.done; await Promise.allSettled(voidFirstPending); }
+    expect(voidFirstResult.status).toBe(200);
+    expect(recountResult.status).toBe(201);
+    expect(await prisma.payment.count({ where: { id: voidFirstPayment.id } })).toBe(1);
+    const recount = recountResult.body.data as Count;
+    expect(recount.period_from).toBe(voidFirstBaseline.counted_at);
+    expect(recount.cash_received).toBe('11.00');
+    expect(recount.expected_amount).toBe('11.00');
+    expect((await get(ctx.ownerToken, `cash-counts/${voidFirstCount.id}`)).body.data.state).toBe('voided');
+  });
+
+  it('keeps a real handover in safe custody when its count is voided, and carries it into the next drawer count once', async () => {
     const c = await cashier();
     await counted(ctx.accountant.token, c.userId, '0.00', '0.00');
-    const [made, paid] = await Promise.all([count(ctx.accountant.token, c.userId, '0.00', '0.00'), post(c.token, `invoices/${invoiceId}/payments`, { amount: '7.00', payment_method: 'cash' })]);
-    expect(made.status).toBe(201);
-    expect(paid.status).toBe(201);
-    const inCount = Number((made.body.data as Count).cash_received);
-    const after = Number((await position(ctx.accountant.token, c.userId)).cash_received);
-    expect(inCount + after).toBe(7);
+    const paid = await pay(c.token, '100.00');
+    const handed = await counted(ctx.accountant.token, c.userId, '100.00', '80.00');
+    expect(handed.custody_movements).toHaveLength(1);
+    expect(handed.custody_movements[0]).toMatchObject({ kind: 'handover_to_safe', amount: '80.00' });
+    expect((await prisma.cashCustodyMovement.aggregate({ where: { cashier_id: c.userId }, _sum: { amount: true } }))._sum.amount?.toString()).toBe('80');
+
+    const voided = await post(ctx.ownerToken, `cash-counts/${handed.id}/void`, { reason: 'Count was recorded against the wrong till' });
+    expect(voided.status).toBe(200);
+    expect((await get(ctx.ownerToken, `cash-counts/${handed.id}`)).body.data).toMatchObject({ state: 'voided', handed_over_amount: '80.00' });
+    expect(await position(ctx.ownerToken, c.userId)).toMatchObject({ cash_received: '100.00', cash_custody_outflow: '80.00', expected_amount: '20.00' });
+
+    const recount = await counted(ctx.accountant.token, c.userId, '20.00', '0.00');
+    expect(recount).toMatchObject({ state: 'balanced', expected_amount: '20.00', cash_received: '100.00', handed_over_amount: '0.00' });
+    expect(recount.period_from).not.toBeNull();
+    expect(await prisma.payment.count({ where: { id: paid.id } })).toBe(1);
+    expect((await prisma.cashCustodyMovement.aggregate({ where: { cashier_id: c.userId }, _sum: { amount: true } }))._sum.amount?.toString()).toBe('80');
+  });
+
+  it('corrects a handover only with an independently approved, exact, idempotent inverse movement', async () => {
+    const c = await cashier();
+    const handed = await counted(ctx.accountant.token, c.userId, '100.00', '75.00');
+    const movementId = handed.custody_movements[0].id;
+    const route = `cash-counts/handovers/${movementId}/corrections`;
+    const body = { reason: 'The safe receipt was entered against this count in error' };
+    const correction = await post(ctx.ownerToken, route, body).set('Idempotency-Key', 'custody-correction-001');
+    expect(correction.status).toBe(201);
+    expect(correction.body.data).toMatchObject({ kind: 'correction', reverses_id: movementId, amount: '75.00', replayed: false });
+    const replay = await post(ctx.ownerToken, route, body).set('Idempotency-Key', 'custody-correction-001');
+    expect(replay.status).toBe(201);
+    expect(replay.body.data).toMatchObject({ id: correction.body.data.id, replayed: true });
+    expect((await post(ctx.ownerToken, route, body).set('Idempotency-Key', 'custody-correction-002')).status).toBe(409);
+    expect(await position(ctx.ownerToken, c.userId)).toMatchObject({ cash_custody_outflow: '-75.00', expected_amount: '100.00' });
+    const original = await prisma.cashCustodyMovement.findUniqueOrThrow({ where: { id: movementId } });
+    expect(original.kind).toBe('handover_to_safe');
+    expect(original.amount.toString()).toBe('75');
+    expect(original.reason).toBe(`Count handover ${handed.id}`);
+    expect((await get(ctx.ownerToken, `cash-counts/${handed.id}`)).body.data.handed_over_amount).toBe('75.00');
   });
 
   it('a difference is open until a reviewer, who is never the cashier or the counter, decides - the Owner excepted; the review creates no money', async () => {

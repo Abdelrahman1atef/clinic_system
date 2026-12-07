@@ -1,6 +1,6 @@
 // 026 (R23 CI shards): imported first so its `dotenv.config()` runs before `@prisma/client`'s own auto-load of
 // `server/.env` can set `DATABASE_URL` to the development database — see the comment in ./env.
-import { TEST_DATABASE_URL, TEST_UPLOAD_DIR, TEST_DB_ROLE_PASSWORD } from './env';
+import { assertTestDatabaseIdentity, TEST_DATABASE_URL, TEST_UPLOAD_DIR, TEST_DB_ROLE_PASSWORD } from './env';
 import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -25,6 +25,10 @@ export default async function globalSetup() {
   adminUrl.pathname = '/postgres';
   const admin = new PrismaClient({ datasources: { db: { url: adminUrl.toString() } } });
   try {
+    const identity = await admin.$queryRaw<{ database_name: string }[]>`SELECT current_database() AS database_name`;
+    if (identity[0]?.database_name !== 'postgres') {
+      throw new Error('Test database maintenance connection has an unexpected database identity.');
+    }
     const rows = await admin.$queryRawUnsafe<{ exists: boolean }[]>(
       `SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname = $1) AS "exists"`,
       dbName
@@ -41,6 +45,14 @@ export default async function globalSetup() {
     await admin.$disconnect();
   }
 
+  // Verify the actual target session before role creation, migrations, or truncation.
+  const identityClient = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+  try {
+    await assertTestDatabaseIdentity(identityClient);
+  } finally {
+    await identityClient.$disconnect();
+  }
+
   // 2. 028: the application roles first (default privileges cover the tables the migrations create), then the
   //    recorded migration history as the owner, then the grants again for tables that already existed.
   const passwords = { app: TEST_DB_ROLE_PASSWORD, bypass: TEST_DB_ROLE_PASSWORD };
@@ -48,13 +60,19 @@ export default async function globalSetup() {
   execSync('npx prisma migrate deploy', {
     cwd: path.resolve(__dirname, '../..'),
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL, DATABASE_MIGRATION_URL: TEST_DATABASE_URL },
+    env: {
+      ...process.env,
+      TEST_DATABASE_URL,
+      DATABASE_URL: TEST_DATABASE_URL,
+      DATABASE_MIGRATION_URL: TEST_DATABASE_URL,
+    },
   });
   await ensureRoles(TEST_DATABASE_URL, passwords);
 
   // 3. Start from a clean slate.
   const prisma = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
   try {
+    await assertTestDatabaseIdentity(prisma);
     const tables = await prisma.$queryRawUnsafe<{ tablename: string }[]>(
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`
     );

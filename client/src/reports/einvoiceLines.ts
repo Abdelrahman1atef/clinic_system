@@ -1,6 +1,7 @@
 import type { ReportLine } from './builders';
 import type { EInvoicePrint, EInvoiceSeller } from '../api/einvoicing';
 import { formatMoney } from '../utils/money';
+import { fromMinor, minorDigits, toMinor } from '../utils/currencyUnits';
 import { dateLocale } from '../utils/date';
 import { ident, localDigits, verbatim } from './digits';
 
@@ -54,10 +55,15 @@ export interface VatRateRow {
 }
 
 /** Phase 1 has no signed breakdown: the whole record is one rate - taxable = total less VAT, at the invoice's rate (zero for a citizen). */
-export const phase1RateRows = (totalInclVat: string, vat: string, rate: string, citizenExempt: boolean): VatRateRow[] => [
-  { rate: citizenExempt ? '0.00' : Number(rate).toFixed(2), taxable: (Number(totalInclVat) - Number(vat)).toFixed(2), vat: Number(vat).toFixed(2), exemption: null },
-];
-
+export const phase1RateRows = (totalInclVat: string, vat: string, rate: string, citizenExempt: boolean, currency = 'SAR'): VatRateRow[] => {
+  const digits = minorDigits(currency);
+  return [{
+    rate: citizenExempt ? '0.00' : Number(rate).toFixed(2),
+    taxable: fromMinor(toMinor(totalInclVat, digits) - toMinor(vat, digits), digits),
+    vat: fromMinor(toMinor(vat, digits), digits),
+    exemption: null,
+  }];
+};
 /** The VAT-by-rate lines of a print (Annex 2: taxable amount and tax amount per rate), as report lines. */
 export const rateLines = (rows: VatRateRow[], currency: string, language: string, t: (key: string, options?: Record<string, unknown>) => string): ReportLine[] =>
   rows.map((row) => ({

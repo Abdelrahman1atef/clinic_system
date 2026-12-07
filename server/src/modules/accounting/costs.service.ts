@@ -1,0 +1,534 @@
+import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { conflict, notFound } from '../../shared/errors';
+import { recordWithin } from '../audit/audit.service';
+import { captureAccountingSource } from './accounting.service';
+import { allocateLateVariance, issueFifo, issueMovingAverage } from './costing';
+
+type ReceiptLineInput = { item_id: string; quantity_milli: string; unit_cost_minor: string; lot_number?: string; expires_on?: string };
+type ReceiptInput = { supplier_id: string; branch_id: string; receipt_number: string; received_on: string; lines: ReceiptLineInput[] };
+type StockMovementInput = { branch_id: string; target_branch_id?: string; supplier_bill_id?: string;
+  movement_kind: 'consumption' | 'transfer' | 'return' | 'write_down' | 'loss'; effective_day: string; reason: string;
+  lines: Array<{ item_id: string; quantity_milli: string; supplier_bill_line_id?: string }> };
+const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+const totalMinor = (quantityMilli: bigint, unitCostMinor: bigint) => (quantityMilli * unitCostMinor + 500n) / 1000n;
+const roundPart = (total: bigint, part: bigint, whole: bigint) => whole <= 0n ? 0n : (total * part + whole / 2n) / whole;
+
+async function activeBook(tx: Prisma.TransactionClient, organizationId: string) {
+  const book = await tx.accountingBook.findFirst({ where: { organization_id: organizationId, activated_at: { not: null } } });
+  if (!book) throw conflict('accounting.book_not_activated');
+  return book;
+}
+
+export async function createSupplier(tx: Prisma.TransactionClient, input: { organizationId: string; actorId: string; code: string; name: string; taxReference?: string }) {
+  const book = await activeBook(tx, input.organizationId);
+  const supplier = await tx.accountingSupplier.create({ data: {
+    organization_id: input.organizationId, book_id: book.id, code: input.code, name: input.name, tax_reference: input.taxReference ?? null,
+  } });
+  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_supplier',
+    entity_id: supplier.id, description: `create accounting supplier ${supplier.code}`, changes: { code: { before: null, after: supplier.code } } });
+  return supplier;
+}
+
+export async function listSuppliers(tx: Prisma.TransactionClient, organizationId: string) {
+  const book = await activeBook(tx, organizationId);
+  return tx.accountingSupplier.findMany({ where: { organization_id: organizationId, book_id: book.id, active: true }, orderBy: { name: 'asc' }, take: 500 });
+}
+
+export async function createStockItem(tx: Prisma.TransactionClient, input: { organizationId: string; actorId: string; sku: string; name: string; unit: string }) {
+  const book = await activeBook(tx, input.organizationId);
+  const item = await tx.accountingStockItem.create({ data: {
+    organization_id: input.organizationId, book_id: book.id, sku: input.sku, name: input.name, unit: input.unit,
+  } });
+  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_stock_item',
+    entity_id: item.id, description: `create accounting stock item ${item.sku}`, changes: { sku: { before: null, after: item.sku } } });
+  return item;
+}
+
+export async function listStockItems(tx: Prisma.TransactionClient, organizationId: string) {
+  const book = await activeBook(tx, organizationId);
+  return tx.accountingStockItem.findMany({ where: { organization_id: organizationId, book_id: book.id, active: true },
+    select: { id: true, sku: true, name: true, unit: true }, orderBy: { sku: 'asc' }, take: 1000 });
+}
+
+export async function listStockBalances(tx: Prisma.TransactionClient, organizationId: string, branchIds?: readonly string[]) {
+  const book = await activeBook(tx, organizationId);
+  const rows = await tx.accountingStockBalance.findMany({
+    where: { organization_id: organizationId, book_id: book.id, ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}) },
+    include: { item: { select: { id: true, sku: true, name: true, unit: true } }, branch: { select: { id: true, name: true, name_ar: true } } },
+    orderBy: [{ branch_id: 'asc' }, { item: { sku: 'asc' } }], take: 1000,
+  });
+  return rows.map((row) => ({ ...row, quantity_milli: row.quantity_milli.toString(), value_minor: row.value_minor.toString() }));
+}
+
+export async function listStockMovements(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[];
+  branchId?: string; itemId?: string; movementKind?: StockMovementInput['movement_kind']; skip: number; take: number }) {
+  const book = await activeBook(tx, input.organizationId);
+  if (input.branchId && input.branchIds && !input.branchIds.includes(input.branchId)) throw notFound('errors.branch_not_found');
+  const allowed = input.branchIds;
+  const where: Prisma.AccountingStockMovementWhereInput = {
+    organization_id: input.organizationId, book_id: book.id,
+    ...(input.movementKind ? { movement_kind: input.movementKind } : {}),
+    ...(input.itemId ? { lines: { some: { item_id: input.itemId } } } : {}),
+    ...(input.branchId ? { branch_id: input.branchId } : allowed ? {
+      AND: [{ branch_id: { in: [...allowed] } }, { OR: [{ target_branch_id: null }, { target_branch_id: { in: [...allowed] } }] }],
+    } : {}),
+  };
+  const [rows, total] = await Promise.all([
+    tx.accountingStockMovement.findMany({ where, include: { lines: { include: {
+      supplier_bill_line: { select: { id: true, bill_id: true, net_minor: true, tax_minor: true } } }, orderBy: { line_number: 'asc' } } },
+      orderBy: [{ effective_day: 'desc' }, { created_at: 'desc' }, { id: 'desc' }], skip: input.skip, take: input.take }),
+    tx.accountingStockMovement.count({ where }),
+  ]);
+  const events = rows.length ? await tx.accountingSourceEvent.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+    source_kind: 'stock_movement', source_id: { in: rows.map((row) => row.id) } },
+    select: { id: true, source_id: true, status: true, last_error_code: true, attempt_count: true, processed_at: true } }) : [];
+  const itemIds = [...new Set(rows.flatMap((row) => row.lines.map((line) => line.item_id)))];
+  const items = itemIds.length ? await tx.accountingStockItem.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+    id: { in: itemIds } }, select: { id: true, sku: true, name: true, unit: true } }) : [];
+  const itemById = new Map(items.map((item) => [item.id, item]));
+  const eventByMovement = new Map(events.map((event) => [event.source_id, event]));
+  return { items: rows.map((row) => ({ ...row, supplier_credit_minor: row.supplier_credit_minor.toString(),
+    supplier_tax_minor: row.supplier_tax_minor.toString(), total_minor: row.lines.reduce((sum, line) => sum + line.value_minor, 0n).toString(),
+    lines: row.lines.map((line) => ({ ...line, item: itemById.get(line.item_id) ?? null,
+      quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString(),
+      supplier_bill_line: line.supplier_bill_line ? { ...line.supplier_bill_line, net_minor: line.supplier_bill_line.net_minor.toString(),
+        tax_minor: line.supplier_bill_line.tax_minor.toString() } : null })), event: eventByMovement.get(row.id) ?? null })),
+    total, skip: input.skip, take: input.take };
+}
+
+/** Record a physical receipt, update the serialized stock valuation pool and capture its durable GL source together. */
+export async function receiveStock(tx: Prisma.TransactionClient, input: {
+  organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: ReceiptInput;
+}) {
+  const book = await activeBook(tx, input.organizationId);
+  const body = input.body;
+  if (input.branchIds && !input.branchIds.includes(body.branch_id)) throw notFound('errors.branch_not_found');
+  const branch = await tx.branch.findFirst({ where: { id: body.branch_id, organization_id: input.organizationId }, select: { id: true } });
+  const supplier = await tx.accountingSupplier.findFirst({ where: { id: body.supplier_id, organization_id: input.organizationId, book_id: book.id, active: true } });
+  if (!branch || !supplier) throw notFound();
+
+  const normalized = {
+    supplier_id: body.supplier_id, branch_id: body.branch_id, receipt_number: body.receipt_number.trim(), received_on: body.received_on,
+    lines: body.lines.map((line) => ({ item_id: line.item_id, quantity_milli: BigInt(line.quantity_milli).toString(),
+      unit_cost_minor: BigInt(line.unit_cost_minor).toString(), lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ?? null })),
+  };
+  const requestHash = hash(normalized);
+  await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78001, hashtext(${`${input.organizationId}:stock-receipt:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
+  const prior = await tx.accountingStockReceipt.findFirst({ where: {
+    organization_id: input.organizationId, book_id: book.id, idempotency_key: input.idempotencyKey,
+  }, include: { lines: true } });
+  if (prior) {
+    if (prior.request_hash !== requestHash) throw conflict('accounting.idempotency_conflict');
+    return { ...prior, replayed: true };
+  }
+
+  const itemIds = [...new Set(body.lines.map((line) => line.item_id))];
+  const items = await tx.accountingStockItem.findMany({ where: { id: { in: itemIds }, organization_id: input.organizationId, book_id: book.id, active: true }, select: { id: true } });
+  if (items.length !== itemIds.length) throw notFound('accounting.stock_item_not_found');
+  const computed = body.lines.map((line, index) => {
+    const quantity = BigInt(line.quantity_milli);
+    const unitCost = BigInt(line.unit_cost_minor);
+    return { ...line, line_number: index + 1, quantity, unitCost, value: totalMinor(quantity, unitCost) };
+  });
+  const total = computed.reduce((sum, line) => sum + line.value, 0n);
+  const receipt = await tx.accountingStockReceipt.create({ data: {
+    organization_id: input.organizationId, book_id: book.id, supplier_id: supplier.id, branch_id: branch.id,
+    receipt_number: normalized.receipt_number, received_on: day(body.received_on), actor_id: input.actorId,
+    idempotency_key: input.idempotencyKey, request_hash: requestHash,
+  } });
+  await tx.accountingStockReceiptLine.createMany({ data: computed.map((line) => ({
+    organization_id: input.organizationId, book_id: book.id, receipt_id: receipt.id, item_id: line.item_id, line_number: line.line_number,
+    quantity_milli: line.quantity, unit_cost_minor: line.unitCost, value_minor: line.value,
+    lot_number: line.lot_number?.trim() || null, expires_on: line.expires_on ? day(line.expires_on) : null,
+  })) });
+  const receiptLines = await tx.accountingStockReceiptLine.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+    receipt_id: receipt.id }, orderBy: { line_number: 'asc' } });
+  await tx.accountingStockLayer.createMany({ data: receiptLines.map((line) => ({
+    organization_id: input.organizationId, book_id: book.id, item_id: line.item_id, branch_id: branch.id,
+    receipt_line_id: line.id, received_on: day(body.received_on), original_quantity_milli: line.quantity_milli,
+    original_value_minor: line.value_minor, remaining_quantity_milli: line.quantity_milli, remaining_value_minor: line.value_minor,
+  })) });
+
+  for (const itemId of itemIds) {
+    await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78002, hashtext(${`${input.organizationId}:${book.id}:${itemId}:${branch.id}`}))) SELECT true AS locked FROM held`;
+    const itemLines = computed.filter((line) => line.item_id === itemId);
+    const quantity = itemLines.reduce((sum, line) => sum + line.quantity, 0n);
+    const value = itemLines.reduce((sum, line) => sum + line.value, 0n);
+    const key = { organization_id_book_id_item_id_branch_id: {
+      organization_id: input.organizationId, book_id: book.id, item_id: itemId, branch_id: branch.id,
+    } };
+    const balance = await tx.accountingStockBalance.findUnique({ where: key });
+    await tx.accountingStockBalance.upsert({
+      where: key,
+      create: { organization_id: input.organizationId, book_id: book.id, item_id: itemId, branch_id: branch.id,
+        quantity_milli: quantity, value_minor: value },
+      update: { quantity_milli: (balance?.quantity_milli ?? 0n) + quantity, value_minor: (balance?.value_minor ?? 0n) + value },
+    });
+  }
+
+  const payload = { receipt_id: receipt.id, branch_id: branch.id, supplier_id: supplier.id, total_minor: total.toString(),
+    lines: receiptLines.map((line) => ({ line_id: line.id, item_id: line.item_id, quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString() })) };
+  const payloadHash = hash(payload);
+  await captureAccountingSource(tx, {
+    organization_id: input.organizationId, book_id: book.id, source_kind: 'supplier_receipt', source_id: receipt.id,
+    event_kind: 'received', source_version: 1, predecessor_id: null, effective_day: day(body.received_on), payload,
+    payload_hash: payloadHash, attempt_count: 0, next_attempt_at: new Date(),
+  });
+  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_stock_receipt',
+    entity_id: receipt.id, description: `receive stock ${receipt.receipt_number}`, changes: { total_minor: { before: null, after: total.toString() } } });
+  return { ...receipt, lines: receiptLines, total_minor: total.toString(), replayed: false };
+}
+
+/** Capture an immutable stock consumption, loss or write-down and its exact cost basis. */
+export async function recordStockMovement(tx: Prisma.TransactionClient, input: {
+  organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: StockMovementInput;
+}) {
+  const book = await activeBook(tx, input.organizationId);
+  const body = input.body;
+  if (input.branchIds && !input.branchIds.includes(body.branch_id)) throw notFound('errors.branch_not_found');
+  const branch = await tx.branch.findFirst({ where: { id: body.branch_id, organization_id: input.organizationId }, select: { id: true } });
+  if (!branch) throw notFound('errors.branch_not_found');
+  const isTransfer = body.movement_kind === 'transfer';
+  const isReturn = body.movement_kind === 'return';
+  if (isTransfer !== Boolean(body.target_branch_id) || body.target_branch_id === body.branch_id) throw conflict('accounting.stock_transfer_target_invalid');
+  if (isReturn !== Boolean(body.supplier_bill_id) || body.supplier_bill_id && isTransfer) throw conflict('accounting.supplier_return_bill_required');
+  const targetBranch = isTransfer ? await tx.branch.findFirst({ where: { id: body.target_branch_id!, organization_id: input.organizationId }, select: { id: true } }) : null;
+  if (isTransfer && (!targetBranch || (input.branchIds && !input.branchIds.includes(targetBranch.id)))) throw notFound('errors.branch_not_found');
+  if (new Set(body.lines.map((line) => line.item_id)).size !== body.lines.length) throw conflict('accounting.stock_movement_duplicate_item');
+  const normalized = { ...body, reason: body.reason.trim(), lines: body.lines.map((line) => ({ item_id: line.item_id,
+    quantity_milli: BigInt(line.quantity_milli).toString(), supplier_bill_line_id: line.supplier_bill_line_id ?? null })) };
+  const requestHash = hash(normalized);
+  await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78005, hashtext(${`${input.organizationId}:stock-movement:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
+  const prior = await tx.accountingStockMovement.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+    idempotency_key: input.idempotencyKey }, include: { lines: true } });
+  if (prior) {
+    if (prior.request_hash !== requestHash) throw conflict('accounting.idempotency_conflict');
+    return { ...prior, total_minor: prior.lines.reduce((sum, line) => sum + line.value_minor, 0n).toString(),
+      lines: prior.lines.map((line) => ({ ...line, quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString() })), replayed: true };
+  }
+  const itemIds = body.lines.map((line) => line.item_id);
+  const items = await tx.accountingStockItem.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+    id: { in: itemIds }, active: true }, select: { id: true } });
+  if (items.length !== itemIds.length) throw notFound('accounting.stock_item_not_found');
+
+  // Serialize all balance, layer, and bill-credit calculations against receipts, bills, and other movements.
+  const itemBranchKeys = [...new Set(itemIds.flatMap((itemId) => [branch.id, ...(targetBranch ? [targetBranch.id] : [])]
+    .map((branchId) => `${input.organizationId}:${book.id}:${itemId}:${branchId}`)))].sort();
+  for (const key of itemBranchKeys) {
+    await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78002, hashtext(${key}))) SELECT true AS locked FROM held`;
+  }
+  for (const lockBranchId of [branch.id, ...(targetBranch ? [targetBranch.id] : [])].sort()) {
+    await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78006, hashtext(${`${input.organizationId}:${book.id}:${lockBranchId}`}))) SELECT true AS locked FROM held`;
+  }
+
+  let supplierCreditMinor = 0n;
+  let supplierTaxMinor = 0n;
+  let supplierBill: Awaited<ReturnType<typeof tx.accountingSupplierBill.findFirst>> = null;
+  if (isReturn) {
+    if (body.lines.some((line) => !line.supplier_bill_line_id)
+      || new Set(body.lines.map((line) => line.supplier_bill_line_id)).size !== body.lines.length) throw conflict('accounting.supplier_return_lines_invalid');
+    await tx.$queryRaw`SELECT id FROM accounting_supplier_bills WHERE id = ${body.supplier_bill_id!}::uuid
+      AND organization_id = ${input.organizationId}::uuid AND book_id = ${book.id}::uuid FOR UPDATE`;
+    supplierBill = await tx.accountingSupplierBill.findFirst({ where: { id: body.supplier_bill_id!, organization_id: input.organizationId,
+      book_id: book.id, branch_id: branch.id } });
+    if (!supplierBill) throw notFound('accounting.supplier_bill_not_found');
+    for (const line of body.lines) {
+      const billLine = await tx.accountingSupplierBillLine.findFirst({ where: { id: line.supplier_bill_line_id!, organization_id: input.organizationId,
+        book_id: book.id, bill_id: supplierBill.id }, include: { receipt_line: { select: { item_id: true } } } });
+      const quantity = BigInt(line.quantity_milli);
+      if (!billLine || billLine.receipt_line.item_id !== line.item_id || quantity <= 0n) throw notFound('accounting.supplier_return_line_not_found');
+      const priorLines = await tx.accountingStockMovementLine.aggregate({ where: { organization_id: input.organizationId, book_id: book.id,
+        supplier_bill_line_id: billLine.id, movement: { movement_kind: 'return' } }, _sum: { quantity_milli: true } });
+      const priorQuantity = priorLines._sum.quantity_milli ?? 0n;
+      if (priorQuantity + quantity > billLine.quantity_milli) throw conflict('accounting.supplier_return_quantity_exceeded');
+      const priorNet = roundPart(billLine.net_minor, priorQuantity, billLine.quantity_milli);
+      const nextNet = roundPart(billLine.net_minor, priorQuantity + quantity, billLine.quantity_milli);
+      const priorTax = roundPart(billLine.tax_minor, priorQuantity, billLine.quantity_milli);
+      const nextTax = roundPart(billLine.tax_minor, priorQuantity + quantity, billLine.quantity_milli);
+      supplierCreditMinor += nextNet - priorNet + nextTax - priorTax;
+      supplierTaxMinor += nextTax - priorTax;
+    }
+    const paid = await tx.accountingSupplierPayment.aggregate({ where: { organization_id: input.organizationId, book_id: book.id,
+      bill_id: supplierBill.id }, _sum: { amount_minor: true } });
+    const credited = await tx.accountingStockMovement.aggregate({ where: { organization_id: input.organizationId, book_id: book.id,
+      supplier_bill_id: supplierBill.id, movement_kind: 'return' }, _sum: { supplier_credit_minor: true } });
+    if ((paid._sum.amount_minor ?? 0n) + (credited._sum.supplier_credit_minor ?? 0n) + supplierCreditMinor > supplierBill.total_minor) {
+      throw conflict('accounting.supplier_credit_over_balance');
+    }
+  }
+
+  const movement = await tx.accountingStockMovement.create({ data: { organization_id: input.organizationId, book_id: book.id,
+    branch_id: branch.id, target_branch_id: targetBranch?.id ?? null, supplier_bill_id: supplierBill?.id ?? null,
+    movement_kind: body.movement_kind, reason: normalized.reason, effective_day: day(body.effective_day), actor_id: input.actorId,
+    idempotency_key: input.idempotencyKey, request_hash: requestHash, supplier_credit_minor: supplierCreditMinor, supplier_tax_minor: supplierTaxMinor } });
+  const postingLines: Array<{ item_id: string; quantity_milli: string; value_minor: string }> = [];
+  const persistentLines: Array<{ organization_id: string; book_id: string; movement_id: string; item_id: string; layer_id: string | null;
+    supplier_bill_line_id?: string | null; line_number: number; quantity_milli: bigint; value_minor: bigint }> = [];
+  for (const [index, requested] of body.lines.entries()) {
+    const quantity = BigInt(requested.quantity_milli);
+    const balanceKey = { organization_id_book_id_item_id_branch_id: { organization_id: input.organizationId, book_id: book.id,
+      item_id: requested.item_id, branch_id: branch.id } };
+    const balance = await tx.accountingStockBalance.findUnique({ where: balanceKey });
+    if (!balance || quantity <= 0n || quantity > balance.quantity_milli) throw conflict('accounting.stock_insufficient');
+    if (book.stock_method === 'moving_average') {
+      const cost = issueMovingAverage({ quantity_milli: balance.quantity_milli, value_minor: balance.value_minor }, quantity).cost_minor;
+      await tx.accountingStockBalance.update({ where: balanceKey, data: { quantity_milli: balance.quantity_milli
+        - (body.movement_kind === 'write_down' ? 0n : quantity), value_minor: balance.value_minor - cost } });
+      if (isTransfer && targetBranch) {
+        const targetKey = { organization_id_book_id_item_id_branch_id: { organization_id: input.organizationId, book_id: book.id,
+          item_id: requested.item_id, branch_id: targetBranch.id } };
+        const targetBalance = await tx.accountingStockBalance.findUnique({ where: targetKey });
+        await tx.accountingStockBalance.upsert({ where: targetKey,
+          create: { organization_id: input.organizationId, book_id: book.id, item_id: requested.item_id, branch_id: targetBranch.id,
+            quantity_milli: quantity, value_minor: cost },
+          update: { quantity_milli: (targetBalance?.quantity_milli ?? 0n) + quantity, value_minor: (targetBalance?.value_minor ?? 0n) + cost } });
+      }
+      persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
+        layer_id: null, supplier_bill_line_id: requested.supplier_bill_line_id ?? null, line_number: persistentLines.length + 1,
+        quantity_milli: quantity, value_minor: cost });
+      postingLines.push({ item_id: requested.item_id, quantity_milli: quantity.toString(), value_minor: cost.toString() });
+      continue;
+    }
+    const layers = await tx.accountingStockLayer.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+      item_id: requested.item_id, branch_id: branch.id, remaining_quantity_milli: { gt: 0n } }, orderBy: [{ received_on: 'asc' }, { created_at: 'asc' }] });
+    const layerTotalQuantity = layers.reduce((sum, layer) => sum + layer.remaining_quantity_milli, 0n);
+    const layerTotalValue = layers.reduce((sum, layer) => sum + layer.remaining_value_minor, 0n);
+    if (!layers.length || layerTotalQuantity !== balance.quantity_milli || layerTotalValue !== balance.value_minor) {
+      throw conflict('accounting.stock_layer_reconciliation_required');
+    }
+
+    let issueCost: bigint;
+    let nextLayerStates: Array<{ layerId: string; quantity: bigint; value: bigint }>;
+    if (book.stock_method === 'fifo') {
+      const issued = issueFifo(layers.map((layer) => ({ quantity_milli: layer.remaining_quantity_milli, value_minor: layer.remaining_value_minor })), quantity);
+      issueCost = issued.cost_minor;
+      let remainingQuantity = quantity;
+      nextLayerStates = layers.map((layer) => {
+        const take = remainingQuantity < layer.remaining_quantity_milli ? remainingQuantity : layer.remaining_quantity_milli;
+        const retainedValue = take === layer.remaining_quantity_milli ? 0n : (take * layer.remaining_value_minor + layer.remaining_quantity_milli / 2n) / layer.remaining_quantity_milli;
+        remainingQuantity -= take;
+        return { layerId: layer.id, quantity: layer.remaining_quantity_milli - take, value: layer.remaining_value_minor - retainedValue };
+      });
+    } else throw conflict('accounting.stock_method_invalid');
+    const quantityDelta = body.movement_kind === 'write_down' ? 0n : quantity;
+    for (const state of nextLayerStates) {
+      const before = layers.find((layer) => layer.id === state.layerId)!;
+      const usedQuantity = before.remaining_quantity_milli - state.quantity;
+      const usedValue = before.remaining_value_minor - state.value;
+      if (usedQuantity === 0n && usedValue === 0n) continue;
+      await tx.accountingStockLayer.update({ where: { organization_id_book_id_id: { organization_id: input.organizationId, book_id: book.id,
+        id: state.layerId } }, data: { remaining_quantity_milli: before.remaining_quantity_milli - (body.movement_kind === 'write_down' ? 0n : usedQuantity),
+        remaining_value_minor: state.value } });
+      if (isTransfer && targetBranch && usedQuantity > 0n) {
+        const targetLayerKey = { organization_id_book_id_receipt_line_id_branch_id: { organization_id: input.organizationId,
+          book_id: book.id, receipt_line_id: before.receipt_line_id, branch_id: targetBranch.id } };
+        const targetLayer = await tx.accountingStockLayer.findUnique({ where: targetLayerKey });
+        await tx.accountingStockLayer.upsert({ where: targetLayerKey,
+          create: { organization_id: input.organizationId, book_id: book.id, item_id: requested.item_id, branch_id: targetBranch.id,
+            receipt_line_id: before.receipt_line_id, received_on: before.received_on, original_quantity_milli: usedQuantity,
+            original_value_minor: usedValue, remaining_quantity_milli: usedQuantity, remaining_value_minor: usedValue },
+          update: { original_quantity_milli: (targetLayer?.original_quantity_milli ?? 0n) + usedQuantity,
+            original_value_minor: (targetLayer?.original_value_minor ?? 0n) + usedValue,
+            remaining_quantity_milli: (targetLayer?.remaining_quantity_milli ?? 0n) + usedQuantity,
+            remaining_value_minor: (targetLayer?.remaining_value_minor ?? 0n) + usedValue } });
+      }
+      persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
+        layer_id: state.layerId, supplier_bill_line_id: requested.supplier_bill_line_id ?? null,
+        line_number: persistentLines.length + 1, quantity_milli: usedQuantity, value_minor: usedValue });
+      postingLines.push({ item_id: requested.item_id, quantity_milli: usedQuantity.toString(), value_minor: usedValue.toString() });
+    }
+    await tx.accountingStockBalance.update({ where: balanceKey, data: { quantity_milli: balance.quantity_milli - quantityDelta,
+      value_minor: balance.value_minor - issueCost } });
+    if (isTransfer && targetBranch) {
+      const targetKey = { organization_id_book_id_item_id_branch_id: { organization_id: input.organizationId, book_id: book.id,
+        item_id: requested.item_id, branch_id: targetBranch.id } };
+      const targetBalance = await tx.accountingStockBalance.findUnique({ where: targetKey });
+      await tx.accountingStockBalance.upsert({ where: targetKey,
+        create: { organization_id: input.organizationId, book_id: book.id, item_id: requested.item_id, branch_id: targetBranch.id,
+          quantity_milli: quantity, value_minor: issueCost },
+        update: { quantity_milli: (targetBalance?.quantity_milli ?? 0n) + quantity, value_minor: (targetBalance?.value_minor ?? 0n) + issueCost } });
+    }
+    if (body.movement_kind === 'write_down') {
+      // A write-down affects only value. The requested quantity records the affected stock subset, not a physical issue.
+      const totalRecorded = persistentLines.slice(-layers.length).reduce((sum, line) => sum + line.value_minor, 0n);
+      if (totalRecorded !== issueCost) throw conflict('accounting.stock_layer_reconciliation_required');
+    }
+    if (persistentLines.length === 0) {
+      persistentLines.push({ organization_id: input.organizationId, book_id: book.id, movement_id: movement.id, item_id: requested.item_id,
+        layer_id: null, supplier_bill_line_id: requested.supplier_bill_line_id ?? null, line_number: persistentLines.length + 1,
+        quantity_milli: quantity, value_minor: issueCost });
+      postingLines.push({ item_id: requested.item_id, quantity_milli: quantity.toString(), value_minor: issueCost.toString() });
+    }
+  }
+  await tx.accountingStockMovementLine.createMany({ data: persistentLines });
+  const total = postingLines.reduce((sum, line) => sum + BigInt(line.value_minor), 0n);
+  const payload = { movement_id: movement.id, branch_id: branch.id, destination_branch_id: targetBranch?.id ?? null,
+    supplier_bill_id: supplierBill?.id ?? null, supplier_credit_minor: supplierCreditMinor.toString(), supplier_tax_minor: supplierTaxMinor.toString(),
+    movement_kind: movement.movement_kind, total_minor: total.toString(), lines: postingLines };
+  const predecessor = await tx.accountingSourceEvent.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+    source_kind: { in: ['supplier_receipt', 'supplier_bill', 'stock_movement'] } }, orderBy: [{ captured_at: 'desc' }, { id: 'desc' }] });
+  await captureAccountingSource(tx, { organization_id: input.organizationId, book_id: book.id, source_kind: 'stock_movement', source_id: movement.id,
+    event_kind: 'movement', source_version: 1, predecessor_id: predecessor?.id ?? null, effective_day: day(body.effective_day), payload,
+    payload_hash: hash(payload), attempt_count: 0, next_attempt_at: new Date() });
+  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_stock_movement',
+    entity_id: movement.id, description: `${body.movement_kind} stock: ${normalized.reason}`, changes: { total_minor: { before: null, after: total.toString() } } });
+  return { ...movement, total_minor: total.toString(), lines: persistentLines.map((line) => ({ ...line,
+    quantity_milli: line.quantity_milli.toString(), value_minor: line.value_minor.toString() })), replayed: false };
+}
+
+type SupplierBillInput = {
+  receipt_id: string; supplier_number: string; invoice_day: string; due_day: string; net_minor: string; tax_minor: string;
+  lines: Array<{ receipt_line_id: string; quantity_milli: string; net_minor: string; tax_minor: string }>;
+};
+
+/** Match one supplier invoice to received quantities, freeze tax and cost evidence, and capture the posting predecessor. */
+export async function issueSupplierBill(tx: Prisma.TransactionClient, input: {
+  organizationId: string; actorId: string; idempotencyKey: string; branchIds?: readonly string[]; body: SupplierBillInput;
+}) {
+  const book = await activeBook(tx, input.organizationId);
+  const body = input.body;
+  const normalized = { ...body, supplier_number: body.supplier_number.trim(),
+    net_minor: BigInt(body.net_minor).toString(), tax_minor: BigInt(body.tax_minor).toString(),
+    lines: body.lines.map((line) => ({ receipt_line_id: line.receipt_line_id, quantity_milli: BigInt(line.quantity_milli).toString(),
+      net_minor: BigInt(line.net_minor).toString(), tax_minor: BigInt(line.tax_minor).toString() })) };
+  const requestHash = hash(normalized);
+  await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78003, hashtext(${`${input.organizationId}:supplier-bill:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
+  const prior = await tx.accountingSupplierBill.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+    idempotency_key: input.idempotencyKey }, include: { lines: true } });
+  if (prior) {
+    if (prior.request_hash !== requestHash) throw conflict('accounting.idempotency_conflict');
+    return { ...prior, replayed: true };
+  }
+  const receipt = await tx.accountingStockReceipt.findFirst({ where: { id: body.receipt_id, organization_id: input.organizationId, book_id: book.id },
+    include: { lines: true } });
+  if (!receipt || (input.branchIds && !input.branchIds.includes(receipt.branch_id))) throw notFound();
+  if (day(body.invoice_day) < receipt.received_on || day(body.due_day) < day(body.invoice_day)) throw conflict('accounting.supplier_bill_dates_invalid');
+  if (new Set(body.lines.map((line) => line.receipt_line_id)).size !== body.lines.length) throw conflict('accounting.supplier_bill_line_duplicate');
+  const netMinor = BigInt(body.net_minor);
+  const taxMinor = BigInt(body.tax_minor);
+  const total = netMinor + taxMinor;
+  const lines: Array<{ receiptLineId: string; itemId: string; quantity: bigint; provisional: bigint; net: bigint; tax: bigint }> = [];
+  for (const line of body.lines) {
+    await tx.$queryRaw`SELECT id FROM accounting_stock_receipt_lines WHERE id = ${line.receipt_line_id}::uuid AND organization_id = ${input.organizationId}::uuid AND book_id = ${book.id}::uuid FOR UPDATE`;
+    const receiptLine = receipt.lines.find((row) => row.id === line.receipt_line_id);
+    if (!receiptLine) throw notFound();
+    const quantity = BigInt(line.quantity_milli);
+    const billed = await tx.accountingSupplierBillLine.aggregate({ where: { organization_id: input.organizationId, book_id: book.id,
+      receipt_line_id: receiptLine.id }, _sum: { quantity_milli: true } });
+    if (quantity + (billed._sum.quantity_milli ?? 0n) > receiptLine.quantity_milli) throw conflict('accounting.supplier_quantity_overbilled');
+    lines.push({ receiptLineId: receiptLine.id, itemId: receiptLine.item_id, quantity,
+      provisional: totalMinor(quantity, receiptLine.unit_cost_minor), net: BigInt(line.net_minor), tax: BigInt(line.tax_minor) });
+  }
+  if (!lines.length || total <= 0n || lines.reduce((sum, line) => sum + line.net, 0n) !== netMinor
+    || lines.reduce((sum, line) => sum + line.tax, 0n) !== taxMinor) throw conflict('accounting.supplier_bill_totals_invalid');
+
+  const bill = await tx.accountingSupplierBill.create({ data: { organization_id: input.organizationId, book_id: book.id,
+    supplier_id: receipt.supplier_id, receipt_id: receipt.id, branch_id: receipt.branch_id, supplier_number: normalized.supplier_number,
+    invoice_day: day(body.invoice_day), due_day: day(body.due_day), net_minor: netMinor, tax_minor: taxMinor, total_minor: total,
+    actor_id: input.actorId, idempotency_key: input.idempotencyKey, request_hash: requestHash } });
+  await tx.accountingSupplierBillLine.createMany({ data: lines.map((line, index) => ({ organization_id: input.organizationId, book_id: book.id,
+    bill_id: bill.id, receipt_line_id: line.receiptLineId, line_number: index + 1, quantity_milli: line.quantity, net_minor: line.net, tax_minor: line.tax })) });
+
+  const varianceLines: Array<{ receipt_line_id: string; item_id: string; provisional_minor: string; net_minor: string; tax_minor: string;
+    variance_minor: string; inventory_variance_minor: string; consumed_variance_minor: string }> = [];
+  for (const line of lines) {
+    const netVariance = line.net - line.provisional;
+    await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78002, hashtext(${`${input.organizationId}:${book.id}:${line.itemId}:${receipt.branch_id}`}))) SELECT true AS locked FROM held`;
+    const stockKey = { organization_id_book_id_item_id_branch_id: { organization_id: input.organizationId,
+      book_id: book.id, item_id: line.itemId, branch_id: receipt.branch_id } };
+    const balance = await tx.accountingStockBalance.findUnique({ where: stockKey });
+    const layer = await tx.accountingStockLayer.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+      branch_id: receipt.branch_id, receipt_line_id: line.receiptLineId } });
+    if (!balance || !layer) throw conflict('accounting.stock_layer_missing');
+    const receiptQuantity = receipt.lines.find((row) => row.id === line.receiptLineId)!.quantity_milli;
+    const remainingQuantity = book.stock_method === 'fifo' ? layer.remaining_quantity_milli
+      : (balance.quantity_milli < receiptQuantity ? balance.quantity_milli : receiptQuantity);
+    const allocated = allocateLateVariance(netVariance < 0n ? -netVariance : netVariance, receiptQuantity, remainingQuantity);
+    const sign = netVariance < 0n ? -1n : 1n;
+    const inventoryVariance = allocated.inventory_minor * sign;
+    const consumedVariance = allocated.consumed_expense_minor * sign;
+    if (balance.value_minor + inventoryVariance < 0n || layer.remaining_value_minor + inventoryVariance < 0n
+      || layer.original_value_minor + netVariance < 0n) throw conflict('accounting.stock_value_insufficient');
+    await tx.accountingStockBalance.update({ where: stockKey, data: { value_minor: balance.value_minor + inventoryVariance } });
+    if (netVariance !== 0n) await tx.accountingStockLayer.update({ where: { organization_id_book_id_id: {
+      organization_id: input.organizationId, book_id: book.id, id: layer.id,
+    } }, data: { original_value_minor: layer.original_value_minor + netVariance,
+      remaining_value_minor: layer.remaining_value_minor + inventoryVariance } });
+    varianceLines.push({ receipt_line_id: line.receiptLineId, item_id: line.itemId, provisional_minor: line.provisional.toString(),
+      net_minor: line.net.toString(), tax_minor: line.tax.toString(), variance_minor: netVariance.toString(),
+      inventory_variance_minor: inventoryVariance.toString(), consumed_variance_minor: consumedVariance.toString() });
+  }
+
+  const predecessor = await tx.accountingSourceEvent.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+    source_kind: 'supplier_receipt', source_id: receipt.id, event_kind: 'received' }, orderBy: { source_version: 'desc' } });
+  if (!predecessor) throw conflict('accounting.receipt_event_missing');
+  const payload = { bill_id: bill.id, receipt_id: receipt.id, branch_id: receipt.branch_id, total_minor: total.toString(),
+    net_minor: netMinor.toString(), tax_minor: taxMinor.toString(), lines: varianceLines };
+  await captureAccountingSource(tx, { organization_id: input.organizationId, book_id: book.id, source_kind: 'supplier_bill', source_id: bill.id,
+    event_kind: 'issued', source_version: 1, predecessor_id: predecessor.id, effective_day: day(body.invoice_day), payload,
+    payload_hash: hash(payload), attempt_count: 0, next_attempt_at: new Date() });
+  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_supplier_bill',
+    entity_id: bill.id, description: `record supplier bill ${bill.supplier_number}`, changes: { total_minor: { before: null, after: total.toString() } } });
+  return { ...bill, lines: await tx.accountingSupplierBillLine.findMany({ where: { organization_id: input.organizationId, book_id: book.id, bill_id: bill.id } }), replayed: false };
+}
+
+export async function recordSupplierPayment(tx: Prisma.TransactionClient, input: {
+  organizationId: string; actorId: string; billId: string; idempotencyKey: string; branchIds?: readonly string[];
+  amountMinor: bigint; paymentMethod: 'bank_transfer'; paidOn: string;
+}) {
+  const book = await activeBook(tx, input.organizationId);
+  await tx.$queryRaw`SELECT id FROM accounting_supplier_bills WHERE id = ${input.billId}::uuid
+    AND organization_id = ${input.organizationId}::uuid AND book_id = ${book.id}::uuid FOR UPDATE`;
+  const bill = await tx.accountingSupplierBill.findFirst({ where: { id: input.billId, organization_id: input.organizationId, book_id: book.id } });
+  if (!bill || (input.branchIds && !input.branchIds.includes(bill.branch_id))) throw notFound();
+  const normalized = { bill_id: bill.id, amount_minor: input.amountMinor.toString(), payment_method: input.paymentMethod, paid_on: input.paidOn };
+  const requestHash = hash(normalized);
+  await tx.$queryRaw`WITH held AS MATERIALIZED (SELECT pg_advisory_xact_lock(78004, hashtext(${`${input.organizationId}:supplier-payment:${input.idempotencyKey}`}))) SELECT true AS locked FROM held`;
+  const prior = await tx.accountingSupplierPayment.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+    idempotency_key: input.idempotencyKey } });
+  if (prior) {
+    if (prior.request_hash !== requestHash) throw conflict('accounting.idempotency_conflict');
+    return { ...prior, amount_minor: prior.amount_minor.toString(), replayed: true };
+  }
+  const paid = await tx.accountingSupplierPayment.aggregate({ where: { organization_id: input.organizationId, book_id: book.id, bill_id: bill.id },
+    _sum: { amount_minor: true } });
+  const credits = await tx.accountingStockMovement.aggregate({ where: { organization_id: input.organizationId, book_id: book.id,
+    supplier_bill_id: bill.id, movement_kind: 'return' }, _sum: { supplier_credit_minor: true } });
+  if (input.amountMinor <= 0n || (paid._sum.amount_minor ?? 0n) + (credits._sum.supplier_credit_minor ?? 0n) + input.amountMinor > bill.total_minor) {
+    throw conflict('accounting.supplier_payment_over_balance');
+  }
+  const payment = await tx.accountingSupplierPayment.create({ data: { organization_id: input.organizationId, book_id: book.id,
+    bill_id: bill.id, branch_id: bill.branch_id, amount_minor: input.amountMinor, payment_method: input.paymentMethod,
+    paid_on: day(input.paidOn), actor_id: input.actorId, idempotency_key: input.idempotencyKey, request_hash: requestHash } });
+  const billEvent = await tx.accountingSourceEvent.findFirst({ where: { organization_id: input.organizationId, book_id: book.id,
+    source_kind: 'supplier_bill', source_id: bill.id, event_kind: 'issued' }, orderBy: { source_version: 'desc' } });
+  if (!billEvent) throw conflict('accounting.supplier_bill_event_missing');
+  const payload = { payment_id: payment.id, bill_id: bill.id, branch_id: bill.branch_id, amount_minor: input.amountMinor.toString(),
+    cash_account: 'bank' as const };
+  await captureAccountingSource(tx, { organization_id: input.organizationId, book_id: book.id, source_kind: 'supplier_payment', source_id: payment.id,
+    event_kind: 'disbursement', source_version: 1, predecessor_id: billEvent.id, effective_day: day(input.paidOn), payload,
+    payload_hash: hash(payload), attempt_count: 0, next_attempt_at: new Date() });
+  await recordWithin(tx, { organization_id: input.organizationId, user_id: input.actorId, action: 'create', entity_type: 'accounting_supplier_payment',
+    entity_id: payment.id, description: `pay supplier bill ${bill.supplier_number}`, changes: { amount_minor: { before: null, after: input.amountMinor.toString() } } });
+  return { ...payment, amount_minor: payment.amount_minor.toString(), replayed: false };
+}
+
+export async function listSupplierBills(tx: Prisma.TransactionClient, input: { organizationId: string; branchIds?: readonly string[] }) {
+  const book = await activeBook(tx, input.organizationId);
+  const bills = await tx.accountingSupplierBill.findMany({ where: { organization_id: input.organizationId, book_id: book.id,
+    ...(input.branchIds ? { branch_id: { in: [...input.branchIds] } } : {}) }, include: {
+      supplier: { select: { id: true, code: true, name: true } }, receipt: { select: { id: true, receipt_number: true, received_on: true } },
+      payments: { select: { id: true, amount_minor: true, payment_method: true, paid_on: true } },
+      stock_movements: { where: { movement_kind: 'return' }, select: { id: true, supplier_credit_minor: true } },
+    }, orderBy: [{ due_day: 'asc' }, { created_at: 'desc' }], take: 500 });
+  return bills.map((bill) => {
+    const paid = bill.payments.reduce((sum, payment) => sum + payment.amount_minor, 0n);
+    const credited = bill.stock_movements.reduce((sum, movement) => sum + movement.supplier_credit_minor, 0n);
+    return { ...bill, net_minor: bill.net_minor.toString(), tax_minor: bill.tax_minor.toString(), total_minor: bill.total_minor.toString(),
+      paid_minor: paid.toString(), credited_minor: credited.toString(), outstanding_minor: (bill.total_minor - paid - credited).toString(),
+      payments: bill.payments.map((payment) => ({ ...payment, amount_minor: payment.amount_minor.toString() })),
+      stock_movements: bill.stock_movements.map((movement) => ({ ...movement, supplier_credit_minor: movement.supplier_credit_minor.toString() })) };
+  });
+}

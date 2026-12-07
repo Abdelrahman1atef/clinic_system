@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { personNames } from '../../../utils/names';
 import { Pencil, Pill, Trash2 } from 'lucide-react';
 import * as encountersApi from '../../../api/encounters';
 import { useToothLabelMode } from '../../../hooks/useToothLabelMode';
@@ -12,7 +13,12 @@ export const KIND_VARIANT: Record<encountersApi.FindingKind, BadgeVariant> = {
 };
 
 /** The finding's name in the UI language, the other language muted after it (spec §9 v1.10: names are bilingual). */
-export const namesOf = (f: { name: string; name_ar: string | null }, _language: string) => ({ main: f.name, other: null });
+export const namesOf = (f: { name: string; name_ar: string | null }, language: string) => {
+  const arabic = language.startsWith('ar');
+  const main = arabic ? f.name_ar || f.name : f.name;
+  const alternate = arabic ? f.name : f.name_ar;
+  return { main, other: alternate && alternate !== main ? alternate : null };
+};
 
 export interface FindingRowProps {
   finding: encountersApi.Diagnosis;
@@ -37,11 +43,11 @@ export interface FindingRowProps {
 
 /** One finding of the visit (contracts/ui.md §2). Role and certainty save on a click; teeth show in the user's notation. */
 export function FindingRow({
-  finding, number, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onPickTeeth, onAddToChart, onEdit, onRemove, onPrescribe,
+  finding, number, editable, saving, canAddToChart, addingToChart, addedToChart, onRole, onCertainty, onPickTeeth, onAddToChart, onEdit, onRemove, onPrescribe,
 }: FindingRowProps) {
   const { t, i18n } = useTranslation();
   const [labelMode] = useToothLabelMode();
-  const { main } = namesOf(finding, i18n.language);
+  const { main, other } = namesOf(finding, i18n.language);
   const isDiagnosis = finding.kind === 'diagnosis';
   const showAddToChart = canAddToChart && finding.tooth_numbers.length > 0 && chartActionOf(finding) !== null;
 
@@ -78,6 +84,17 @@ export function FindingRow({
         )}
       </div>
 
+      {(other || finding.recorder) && (
+        <div className="flex flex-wrap items-baseline gap-x-ds-3 gap-y-ds-1">
+          {other && <span className="break-words text-sm text-text-secondary" dir="auto">{other}</span>}
+          {finding.recorder && (
+            <span className="break-words text-xs text-text-secondary" data-testid="finding-recorder">
+              {t('encounter.findings.recorded_by', { name: personNames(finding.recorder, i18n.language).primary })}
+            </span>
+          )}
+        </div>
+      )}
+
       {isDiagnosis && (
         <div className="flex flex-wrap items-center gap-ds-2">
           {editable ? (
@@ -91,6 +108,16 @@ export function FindingRow({
                 value={finding.type}
                 onChange={(value) => value && onRole(value as encountersApi.DiagnosisType)}
                 options={encountersApi.DIAGNOSIS_TYPES.map((v) => ({ value: v, label: t(`encounter.findings.role.${v}`) }))}
+              />
+              <SegmentedControl
+                name={`certainty-${finding.id}`}
+                className="max-w-max"
+                size="sm"
+                aria-label={t('encounter.findings.certainty_label')}
+                disabled={saving}
+                value={finding.certainty}
+                onChange={(value) => value && onCertainty(value as encountersApi.DiagnosisCertainty)}
+                options={encountersApi.DIAGNOSIS_CERTAINTIES.map((v) => ({ value: v, label: t(`encounter.findings.certainty.${v}`) }))}
               />
             </>
           ) : (

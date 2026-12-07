@@ -35,6 +35,10 @@ vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
   return { ...actual, today: vi.fn() };
 });
+vi.mock('../../api/dev-clock', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/dev-clock')>()),
+  getClock: vi.fn(async () => { throw new Error('Development clock is not enabled in this fixture'); }),
+}));
 // 049: the shell's *Finish setup* bar reads the setup list — a ready clinic here (no bar).
 vi.mock('../../api/onboarding', () => ({ onboarding: vi.fn(() => Promise.resolve({ ready: true, hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null, items: [] })), hideOnboarding: vi.fn() }));
 

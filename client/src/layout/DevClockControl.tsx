@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Clock } from 'lucide-react';
 import { Badge, Button, Input, Modal } from '../components/ui';
 import * as devClock from '../api/dev-clock';
+import { reloadPage } from '../utils/reloadPage';
 
 /**
  * DEVELOPMENT ONLY (feature 055): the header dev clock — moves the API clock and the app clock together. TopHeader
@@ -40,7 +41,7 @@ export default function DevClockControl() {
     setBusy(true);
     try {
       await change();
-      window.location.reload();
+      reloadPage();
     } finally {
       setBusy(false);
     }
