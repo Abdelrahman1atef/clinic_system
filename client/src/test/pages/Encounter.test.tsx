@@ -21,7 +21,7 @@ import { intake as intakeFixture, partialIntake } from '../components/intake/fix
 
 vi.mock('../../api/dental');
 // 064: the visit's cards read the patient (photo) and the coverage with Patients Read - answered here so no test reaches the network.
-vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) }));
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never), appointments: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })) }));
 vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
@@ -44,7 +44,7 @@ vi.mock('../../api/providers', async (importOriginal) => {
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   return {
-    ...actual,
+    ...actual, list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })),
     get: vi.fn(), update: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(),
     addDiagnosis: vi.fn(), updateDiagnosis: vi.fn(), removeDiagnosis: vi.fn(), addProcedure: vi.fn(), updateProcedure: vi.fn(),
     // 021 US8: the chart's suggestions are read on an open visit with the chart grant.
@@ -654,10 +654,12 @@ describe('<Encounter>', () => {
     renderWithRoutes();
     await user.click(await screen.findByLabelText('Follow-up needed'));
     fireEvent.change(screen.getByLabelText(/^Follow-up date/), { target: { value: '2026-10-18' } });
-    await user.click(screen.getByRole('button', { name: 'Book follow-up' }));
+    const followUp = step('summary');
+    const followUpCard = within(followUp.getByRole('heading', { name: 'Follow-up' }).closest('section') as HTMLElement);
+    await user.click(followUpCard.getByRole('button', { name: 'Book follow-up' }));
     expect(await screen.findByText('Invalid date')).toBeInTheDocument();
     expect(screen.queryByText('appointments page')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Book follow-up' }));
+    await user.click(followUpCard.getByRole('button', { name: 'Book follow-up' }));
     expect(await screen.findByText('appointments page')).toBeInTheDocument();
     expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ follow_up_needed: true, follow_up_date: '2026-10-18' }));
   });

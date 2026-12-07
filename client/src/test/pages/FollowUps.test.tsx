@@ -15,6 +15,11 @@ import { switchLanguage } from '../setup';
 
 // 031: the dashboard's onboarding card — a clinic that did not sign up on its own shows none.
 vi.mock('../../api/onboarding', () => ({ onboarding: vi.fn(() => Promise.resolve({ hidden: false, signup_at: null, first_appointment_at: null, minutes_to_first_appointment: null, items: [] })), hideOnboarding: vi.fn() }));
+vi.mock('../../api/organizations', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/organizations')>()), fetchLogo: vi.fn(async () => { throw new Error('No logo'); }) }));
+vi.mock('../../api/alerts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/alerts')>()), alertsApi: { list: vi.fn(async () => ({ count: 0, items: [] })) } }));
+vi.mock('../../api/notifications', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/notifications')>()), notificationsApi: { list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 })), markRead: vi.fn(), markAllRead: vi.fn() } }));
+vi.mock('../../api/auth', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/auth')>()), memberships: vi.fn(async () => []), tenantStatus: vi.fn(async () => ({ status: 'active' })) }));
+vi.mock('../../api/dev-clock', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/dev-clock')>()), getClock: vi.fn(async () => { throw new Error('Development clock is not enabled in this fixture'); }) }));
 vi.mock('../../api/follow-ups', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/follow-ups')>();
   const fns = { list: vi.fn() };

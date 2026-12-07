@@ -35,6 +35,7 @@ vi.mock('../../api/reports', async (importOriginal) => {
 vi.mock('../../api/billing', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/billing')>()), toCollect: vi.fn() }));
 vi.mock('../../api/coverage');
 vi.mock('../../api/insurance-companies');
+vi.mock('../../api/waitlist', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/waitlist')>()), list: vi.fn(async () => []) }));
 
 type Card = appointmentsApi.TodayCard;
 

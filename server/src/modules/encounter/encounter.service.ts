@@ -2,6 +2,7 @@ import './encounter.arrival';
 import { assertSessionPlan } from '../../shared/session-plan';
 import type { $Enums, Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
+import { captureProcedureDelivery } from '../accounting/accounting.service';
 import { pick } from '../../shared/validation';
 import { assertCurrent, expectedVersion, staleWrite } from '../../shared/version';
 import { foldSearchText } from '../../shared/arabic';
@@ -1037,7 +1038,7 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     discount,
     total_price,
     notes: (data.notes as string | undefined) ?? null,
-  });
+  }, (tx, procedure) => captureProcedureDelivery(tx, procedure, null, encounter.branch_id));
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
   await runProcedureSaved({
@@ -1119,6 +1120,7 @@ export const removeProcedure = async (id: string, body: Record<string, unknown>,
   const removed = await repo.removeProcedure(id, encounter.id, expected ?? row.updated_at, async (tx, previous) => {
     const visitActor = { ...actor, branch_id: encounter.branch_id };
     await runProcedureRemoved({ tx, actor: visitActor, procedure: previous, changes: ['remove'] });
+    await captureProcedureDelivery(tx, { ...previous, status: 'cancelled' }, previous, encounter.branch_id);
     await auditService.recordWithin(tx, {
       ...meta,
       organization_id: actor.organization_id,
@@ -1259,6 +1261,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     procedureId, encounter.id, expected ?? null, update, changes.length
       ? (tx) => runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })
       : undefined,
+    (tx, previousRow, updatedRow) => captureProcedureDelivery(tx, updatedRow, previousRow, encounter.branch_id),
   );
   if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
@@ -1297,6 +1300,7 @@ export interface PreparedProcedureCancel {
   actorCtx: { id: string; organization_id: string; branch_id: string };
   encounterCtx: { id: string; patient_id: string; branch_id: string; status: string; encounter_date: Date };
   previous: Parameters<typeof runProcedureSaved>[0]['previous'];
+  sourceBefore: NonNullable<Awaited<ReturnType<typeof repo.findProcedureById>>>;
   derived: Awaited<ReturnType<typeof runBeforeProcedureSave>>;
   update: Prisma.ProcedureUncheckedUpdateInput;
 }
@@ -1330,11 +1334,16 @@ export const prepareProcedureCancel = async (procedureId: string, actor: Actor):
     status: 'cancelled',
   });
   const update: Prisma.ProcedureUncheckedUpdateInput = { status: 'cancelled', treatment_plan_id: derived.treatment_plan_id ?? null, planned_procedure_id: existing.planned_procedure_id };
-  return { procedureId, patient_id: encounter.patient_id, branch_id: encounter.branch_id, actorCtx, encounterCtx, previous, derived, update };
+  return { procedureId, patient_id: encounter.patient_id, branch_id: encounter.branch_id, actorCtx, encounterCtx, previous,
+    sourceBefore: existing, derived, update };
 };
 
 /** Step 2: the status write, inside the caller's transaction. */
-export const cancelPreparedWithin = (tx: Prisma.TransactionClient, prepared: PreparedProcedureCancel) => repo.cancelProcedureWithin(tx, prepared.procedureId, prepared.update);
+export const cancelPreparedWithin = async (tx: Prisma.TransactionClient, prepared: PreparedProcedureCancel) => {
+  const updated = await repo.cancelProcedureWithin(tx, prepared.procedureId, prepared.update);
+  await captureProcedureDelivery(tx, updated, prepared.sourceBefore, prepared.branch_id);
+  return updated;
+};
 
 /** Step 3: after the commit - the chart and plan-item reactions (best-effort, logged on failure and corrected by the next save, as for any cancel). */
 export const finishPreparedCancel = async (prepared: PreparedProcedureCancel, updated: NonNullable<Awaited<ReturnType<typeof cancelPreparedWithin>>>): Promise<void> => {

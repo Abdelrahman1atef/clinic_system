@@ -942,7 +942,11 @@ describe('spec §20 permission matrix', () => {
     // 063: nor `einvoicing:manage` (Owner only; Admin reads the e-invoicing status and documents).
     // v1.63.14: nor `visit_documents:confirm` (Owner only - confirming the wording of a medical report).
     // v1.63.13: nor `cash_counts:record` / `void` (the Owner and the Accountant count, only the Owner voids; Admin reads and reviews).
-    expect(grants('admin').size).toBe(roleGrants.length - 15);
+    // Feature 078: accounting and payroll operations are not granted to Admin by default; Owners may delegate granular grants explicitly.
+    expect(grants('admin').size).toBe(roleGrants.length - 26);
+    for (const permission of PERMISSION_CATALOGUE.filter((p) => p.resource === 'accounting' || p.resource === 'accounting_payroll')) {
+      expect(grants('admin').has(`${permission.resource}:${permission.action}`)).toBe(false);
+    }
     expect(grants('admin').has('staff_chat:manage')).toBe(false);
     expect(grants('admin').has('domains:read')).toBe(true);
     expect(grants('admin').has('domains:write')).toBe(false);

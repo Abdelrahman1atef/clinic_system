@@ -24,7 +24,7 @@ const blockList = (guard: string): string[] => {
 const blocksOf = (guard: string): string => blockList(guard).join('\n');
 const without = (guard: string): string => blockList(guard).reduce((text, block) => text.replace(block, ''), body);
 
-const WORKER_STARTS = ['startAuditWorker(', 'startBillingJobs(', 'startMessageWorker(', 'startCommunicationJobs(', 'startUsageJobs(', 'startTrialJobs(', 'startLifecycleJobs(', 'startSubscriptionBillingJobs(', 'startCampaignJobs(', 'startPatientImportJobs(', 'provisionAllOrganizations('];
+const WORKER_STARTS = ['startAccountingJobs(', 'startAuditWorker(', 'startBillingJobs(', 'startMessageWorker(', 'startCommunicationJobs(', 'startUsageJobs(', 'startTrialJobs(', 'startLifecycleJobs(', 'startSubscriptionBillingJobs(', 'startCampaignJobs(', 'startPatientImportJobs(', 'provisionAllOrganizations('];
 
 describe('server.ts process roles', () => {
   it('starts every worker, scheduler and start-up chore only inside a runsWorkers block', () => {

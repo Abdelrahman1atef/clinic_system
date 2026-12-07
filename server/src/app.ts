@@ -40,11 +40,13 @@ import invoiceRoutes, {
 import paymentRoutes, { invoicePaymentRoutes } from './modules/payment/payment.routes';
 import billingRoutes from './modules/billing/billing.routes';
 import cashCountRoutes, { cashPositionRoutes } from './modules/cash-count/cash-count.routes';
+import cashDisbursementRoutes from './modules/cash-count/cash-disbursement.routes';
 import { encounterDetailedReportRoutes, encounterVisitDocumentRoutes, patientVisitDocumentRoutes, visitDocumentRoutes, visitDocumentTemplateRoutes } from './modules/visit-document/visit-document.routes';
 import reportRoutes from './modules/report/report.routes';
 import additionalCostRoutes, { planAdditionalCostRoutes } from './modules/additional-cost/additional-cost.routes';
 import insurerPaymentRoutes, { companyReceivableRoutes } from './modules/insurer-payment/insurer-payment.routes';
 import billingSettingsRoutes, { providerFeeRoutes } from './modules/billing-settings/billing-settings.routes';
+import accountingRoutes from './modules/accounting/accounting.routes';
 import onboardingRoutes from './modules/onboarding/onboarding.routes';
 import { patientDentalChartRoutes, dentalChartRoutes, teethRoutes, toothConditionRoutes } from './modules/dental/dental.routes';
 import { patientPlanRoutes, planRoutes, phaseRoutes, plannedProcedureRoutes } from './modules/treatment-plan/treatment-plan.routes';
@@ -243,6 +245,7 @@ app.use('/api/v1/derm-photo-consents', dermConsentRoutes);
 app.use('/api/v1/services', serviceRoutes);
 app.use('/api/v1/service-categories', serviceCategoryRoutes);
 app.use('/api/v1/billing-settings', billingSettingsRoutes);
+app.use('/api/v1/accounting', accountingRoutes);
 // 031 (MVP v1.26 §26 G22): the onboarding checklist on the dashboard.
 app.use('/api/v1/onboarding', onboardingRoutes);
 app.use('/api/v1/invoices/:id/payments', invoicePaymentRoutes);
@@ -284,6 +287,7 @@ app.use('/api/v1/insurer-payments', insurerPaymentRoutes);
 // v1.63.13 (MVP §12 rule 47): the cash count; its position read sits under /billing, before the billing router.
 app.use('/api/v1/billing/cash-position', cashPositionRoutes);
 app.use('/api/v1/cash-counts', cashCountRoutes);
+app.use('/api/v1/cash-disbursements', cashDisbursementRoutes);
 app.use('/api/v1/billing', billingRoutes);
 // 025 (MVP v1.20 §15 *Reporting Amendment*): the dashboard figures and the reports (Reports Read, narrowed by scope).
 app.use('/api/v1/reports', reportRoutes);

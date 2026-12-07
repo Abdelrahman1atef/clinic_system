@@ -21,8 +21,9 @@ vi.mock('../../../api/reports', async (importOriginal) => {
 });
 vi.mock('../../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/appointments')>();
-  return { ...actual, get: vi.fn(), nextAvailable: vi.fn() };
+  return { ...actual, get: vi.fn(), nextAvailable: vi.fn(), visitCategory: vi.fn() };
 });
+vi.mock('../../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/treatment-plans')>()), listForPatient: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })) }));
 vi.mock('../../../api/messages');
 vi.mock('../../../api/message-templates');
 vi.mock('../../../api/consent');
@@ -79,6 +80,7 @@ describe('<AppointmentsTab>', () => {
     vi.mocked(reportsApi.noShows).mockReset().mockResolvedValue(noShowsAnswer());
     vi.mocked(appointmentsApi.get).mockReset().mockResolvedValue(APPOINTMENT);
     vi.mocked(appointmentsApi.nextAvailable).mockReset().mockResolvedValue({ date: '2026-10-11', start_time: '09:30', end_time: '10:00', duration: 30 });
+    vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 });
     vi.mocked(templatesApi.list).mockReset().mockResolvedValue(TEMPLATES);
     vi.mocked(messagesApi.preview).mockReset().mockImplementation(fakePreview());
     vi.mocked(consentApi.get).mockReset().mockResolvedValue({

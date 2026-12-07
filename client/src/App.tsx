@@ -69,6 +69,14 @@ const Payments = lazy(() => import('./pages/Payments'));
 const InsurerReceivables = lazy(() => import('./pages/InsurerReceivables'));
 // 022 US9-US10: the daily cash summary (Payments Read, full scope since 050) and provider income (050: Income Read).
 const CashSummary = lazy(() => import('./pages/CashSummary'));
+const AccountingSetup = lazy(() => import('./components/accounting/AccountingSetup'));
+const AccountingEvents = lazy(() => import('./components/accounting/AccountingEvents'));
+const AccountingAllocations = lazy(() => import('./components/accounting/AccountingAllocations'));
+const AccountingAdvances = lazy(() => import('./components/accounting/AccountingAdvances'));
+const AccountingPayerReview = lazy(() => import('./components/accounting/AccountingPayerReview'));
+const AccountingPayroll = lazy(() => import('./components/accounting/AccountingPayroll'));
+const AccountingOperations = lazy(() => import('./components/accounting/AccountingOperations'));
+const AccountingReports = lazy(() => import('./components/accounting/AccountingReports'));
 // v1.63.13 (MVP §12 rule 47): the cash counts and their review (Cash Counts Read).
 const CashCounts = lazy(() => import('./pages/CashCounts'));
 const MyIncome = lazy(() => import('./pages/MyIncome'));
@@ -230,6 +238,14 @@ export function AppRoutes() {
         <Route path="admin/einvoicing" element={<RequirePermission permission="einvoicing:read"><LazyPage><AdminEInvoicing /></LazyPage></RequirePermission>} />
         <Route path="admin/support-access" element={<RequirePermission permission="support_access:read"><LazyPage><SupportAccess /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices" element={<RequirePermission permission="invoices:read"><LazyPage><Invoices /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting" element={<RequirePermission permission="accounting:setup"><LazyPage><AccountingSetup /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/review" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingEvents /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/allocations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingAllocations /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/advances" element={<RequirePermission permission="payments:read"><LazyPage><AccountingAdvances /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/payers" element={<RequirePermission permission="invoices:read"><LazyPage><AccountingPayerReview /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/payroll" element={<RequirePermission permission="accounting_payroll:read"><LazyPage><AccountingPayroll /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/operations" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingOperations /></LazyPage></RequirePermission>} />
+        <Route path="billing/accounting/reports" element={<RequirePermission permission="accounting:read"><LazyPage><AccountingReports /></LazyPage></RequirePermission>} />
         <Route path="billing/invoices/:id" element={<RequirePermission permission="invoices:read"><LazyPage><Invoice /></LazyPage></RequirePermission>} />
         <Route path="billing/payments" element={<RequirePermission permission="payments:read" fullScope><LazyPage><Payments /></LazyPage></RequirePermission>} />
         <Route path="billing/receivables" element={<RequirePermission permission="income:read"><LazyPage><InsurerReceivables /></LazyPage></RequirePermission>} />

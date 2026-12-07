@@ -31,6 +31,8 @@ export const SUPPORT_SESSION_DENY_LIST: readonly DeniedRoute[] = [
   { methods: null, pattern: /^\/segments\/[^/]+\/export(\/|$)/, why: 'data export' },
   { methods: null, pattern: /^\/patient-imports(\/|$)/, why: 'patient import' },
   { methods: null, pattern: /^\/clinical-imports(\/|$)/, why: 'clinical import' },
+  // 078: clinic financial statements and exports are only available to the clinic's authorized finance users.
+  { methods: null, pattern: /^\/accounting\/reports(\/|$)/, why: 'financial reports and exports' },
   { methods: WRITES, pattern: /^\/campaigns(\/|$)/, why: 'campaigns' },
   { methods: WRITES, pattern: /^\/segments\/[^/]+\/send-message(\/|$)/, why: 'campaigns' },
   // 053 (MVP v1.51 §28 RX22): support may read prescriptions but never create, issue, cancel or correct one.

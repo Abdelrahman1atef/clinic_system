@@ -14,6 +14,7 @@ vi.mock('../../../api/appointments', async (importOriginal) => ({
   checkIn: vi.fn(),
   noShow: vi.fn(),
   undoNoShow: vi.fn(),
+  visitCategory: vi.fn(async () => ({ category: 'new_consultation', anchor: null, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 })),
 }));
 vi.mock('../../../api/intake', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/intake')>();

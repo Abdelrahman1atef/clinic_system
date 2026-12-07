@@ -10,6 +10,7 @@ describe('truncateTables', () => {
     const statements: string[] = [];
     const calls: { options: unknown }[] = [];
     const fake = {
+      $queryRaw: async () => [{ database_name: 'clinic_078_accounting_wt_test' }],
       $transaction: async (run: (tx: { $executeRawUnsafe: (sql: string) => Promise<number> }) => Promise<void>, options: unknown) => {
         calls.push({ options });
         await run({ $executeRawUnsafe: async (sql: string) => (statements.push(sql), 0) });
@@ -28,6 +29,7 @@ describe('truncateTables', () => {
   it('does not retry a failure: it reaches the caller', async () => {
     let attempts = 0;
     const fake = {
+      $queryRaw: async () => [{ database_name: 'clinic_078_accounting_wt_test' }],
       $transaction: async () => {
         attempts += 1;
         throw new Error('deadlock detected');

@@ -330,6 +330,8 @@ describe('the deny list', () => {
 
   it.each([
     ['GET', '/reports/revenue?format=csv'],
+    // 078: financial statements and exports are not exposed to an acted-as support session.
+    ['GET', '/accounting/reports/trial_balance?through=2026-12-31'],
     ['GET', '/audit-logs?format=csv'],
     ['POST', '/clinical-exports/cohort'],
     ['GET', '/patients/00000000-0000-4000-8000-0000000000aa/clinical-export'],

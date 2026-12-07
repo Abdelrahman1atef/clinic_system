@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import { BookAppointmentDialog } from '../../../components/appointments/BookAppointmentDialog';
 import * as appointmentsApi from '../../../api/appointments';
 import * as patientsApi from '../../../api/patients';
+import * as treatmentPlansApi from '../../../api/treatment-plans';
 import type * as providersApi from '../../../api/providers';
 import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
@@ -14,6 +15,7 @@ vi.mock('../../../api/appointments', async (importOriginal) => {
   return { ...actual, slots: vi.fn(), nextAvailable: vi.fn(), book: vi.fn(), visitCategory: vi.fn() };
 });
 vi.mock('../../../api/patients');
+vi.mock('../../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../api/treatment-plans')>()), listForPatient: vi.fn(async () => ({ items: [] })) }));
 // Audit A2-2: the dialog's Service select lists the branch's services.
 vi.mock('../../../api/services', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/services')>();
@@ -45,6 +47,7 @@ describe('<BookAppointmentDialog> — outstanding balance warning', () => {
     vi.mocked(appointmentsApi.slots).mockReset().mockResolvedValue({ date: day, provider_id: 'u2', duration: 30, step: 30, holiday: false, slots: [{ start_time: '11:00', end_time: '11:30' }] });
     vi.mocked(appointmentsApi.visitCategory).mockReset().mockRejectedValue(new Error('none'));
     vi.mocked(patientsApi.balance).mockReset();
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [] } as never);
   });
 
   it('warns that the patient owes an amount when the user may read invoices', async () => {

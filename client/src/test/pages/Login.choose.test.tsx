@@ -11,7 +11,7 @@ import { switchLanguage } from '../setup';
 
 vi.mock('../../api/auth', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/auth')>();
-  return { ...original, login: vi.fn(), chooseMembership: vi.fn(), followHandoff: vi.fn() };
+  return { ...original, login: vi.fn(), chooseMembership: vi.fn(), followHandoff: vi.fn(), quickLoginUsers: vi.fn(async () => []) };
 });
 vi.mock('../../api/public', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../api/public')>();

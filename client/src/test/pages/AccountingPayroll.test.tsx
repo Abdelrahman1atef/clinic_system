@@ -1,0 +1,61 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import * as accounting from '../../api/accounting';
+import * as providersApi from '../../api/providers';
+import AccountingPayroll from '../../components/accounting/AccountingPayroll';
+import { adminUser } from '../mocks/api';
+import { renderPage } from '../render';
+import { switchLanguage } from '../setup';
+
+vi.mock('../../api/accounting', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/accounting')>(),
+  listPayrollBatches: vi.fn(), setPayrollCompensation: vi.fn(), previewPayroll: vi.fn(), applyPayroll: vi.fn(),
+}));
+vi.mock('../../api/providers', async (importOriginal) => ({ ...await importOriginal<typeof import('../../api/providers')>(), list: vi.fn() }));
+afterEach(() => vi.restoreAllMocks());
+
+const provider = { id: 'provider-1', first_name: 'Nora', last_name: 'Doctor', first_name_ar: 'نورا', last_name_ar: 'طبيبة', email: 'nora@example.test', specialty: 'dentistry', branch_id: 'branch-1' };
+const user = { ...adminUser, permissions: [...adminUser.permissions, 'accounting_payroll:read', 'accounting_payroll:prepare'] };
+
+it('previews and applies payroll rows with review outcomes and bilingual labels', async () => {
+  vi.mocked(accounting.listPayrollBatches).mockResolvedValue([]);
+  vi.mocked(providersApi.list).mockResolvedValue([provider]);
+  vi.mocked(accounting.previewPayroll).mockResolvedValue({ period_start: '2026-12-01', currency: 'SAR', rows: [
+    { provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-doctor', amount_minor: '5000', expected_minor: '5000', outcome: 'create_accrual' },
+    { provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-conflict', amount_minor: '5001', expected_minor: '5000', outcome: 'review_conflict' },
+  ] });
+  vi.mocked(accounting.applyPayroll).mockResolvedValue({ id: 'batch-1', batch_key: 'batch-key', period_start: '2026-12-01', rows: [] });
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  await switchLanguage('en');
+  const actor = userEvent.setup();
+  renderPage(<AccountingPayroll />, { user });
+  await screen.findByRole('heading', { name: 'Payroll accounting' });
+  await actor.selectOptions(screen.getAllByLabelText('Provider')[0], provider.id);
+  await actor.type(screen.getByLabelText('Payroll component key'), 'dec-doctor');
+  await actor.type(screen.getByLabelText('Imported amount (minor units)'), '5000');
+  await actor.click(screen.getByRole('button', { name: 'Add import row' }));
+  await actor.type(screen.getByLabelText('Payroll component key'), 'dec-conflict');
+  await actor.type(screen.getByLabelText('Imported amount (minor units)'), '5001');
+  await actor.click(screen.getByRole('button', { name: 'Add import row' }));
+  await actor.click(screen.getByRole('button', { name: 'Preview amounts' }));
+  expect(await screen.findByText('Ready to accrue')).toBeInTheDocument();
+  expect(screen.getByText('Amount differs from approved terms')).toBeInTheDocument();
+  await actor.click(screen.getByRole('button', { name: 'Apply valid rows' }));
+  await waitFor(() => expect(accounting.applyPayroll).toHaveBeenCalledWith('2026-12-01', [
+    expect.objectContaining({ provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-doctor', amount_minor: '5000' }),
+    expect.objectContaining({ provider_id: provider.id, branch_id: provider.branch_id, component_key: 'dec-conflict', amount_minor: '5001' }),
+  ], expect.any(String)));
+  await switchLanguage('ar');
+  expect(document.documentElement.dir).toBe('rtl');
+  expect(await screen.findByRole('heading', { name: 'محاسبة الرواتب' })).toBeInTheDocument();
+});
+
+it('keeps preparation and import controls hidden from payroll readers', async () => {
+  vi.mocked(accounting.listPayrollBatches).mockResolvedValue([]);
+  vi.mocked(providersApi.list).mockResolvedValue([provider]);
+  await switchLanguage('en');
+  renderPage(<AccountingPayroll />, { user: { ...user, permissions: user.permissions.filter((permission) => permission !== 'accounting_payroll:prepare') } });
+  expect(await screen.findByRole('heading', { name: 'Payroll accounting' })).toBeInTheDocument();
+  expect(screen.queryByText('Compensation terms')).not.toBeInTheDocument();
+  expect(screen.queryByText('Review payroll import')).not.toBeInTheDocument();
+});

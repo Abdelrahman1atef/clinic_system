@@ -31,6 +31,7 @@ import { closeSubscriptionBilling, startSubscriptionBillingJobs } from './module
 import { closeEInvoice, startEInvoiceJobs } from './modules/clinic-einvoice/clinic-einvoice.queue';
 import { closeCampaigns, startCampaignJobs } from './modules/campaign/campaign.queue';
 import { closePatientImportJobs, startPatientImportJobs } from './modules/patient-import/patient-import.queue';
+import { closeAccounting, startAccountingJobs } from './modules/accounting/accounting.queue';
 
 // 029 (R9, FR-008): logged once with its stack, then the process exits only after the log line has flushed.
 process.on('uncaughtException', (err) => void onUncaughtException(err));
@@ -68,7 +69,7 @@ export const gracefulShutdown = async (signal: string, server: http.Server | und
       setTimeout(done, 10_000);
     });
   }
-  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeLifecycle(), closeSubscriptionBilling(), closeEInvoice(), closeCampaigns(), closePatientImportJobs(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
+  await Promise.allSettled([closeAudit(), closeBilling(), closeMessages(), closeCommunication(), closeUsage(), closeTrials(), closeLifecycle(), closeSubscriptionBilling(), closeEInvoice(), closeCampaigns(), closePatientImportJobs(), closeAccounting(), prisma.$disconnect(), bypassDb.$disconnect(), redisClient.quit()]);
 };
 
 process.on('SIGINT', () => void gracefulShutdown('SIGINT').then(() => process.exit(0)));
@@ -125,6 +126,9 @@ const startServer = async () => {
       startHeartbeat();
     }
     if (runsWorkers(env.PROCESS_ROLE)) {
+      await startAccountingJobs();
+      logger.info('Accounting source recovery scheduled');
+
       // Spec §17: audit entries are persisted by a queue worker so requests never wait for them.
       startAuditWorker();
       await auditQueue().waitUntilReady();

@@ -52,7 +52,7 @@ export const invoiceTotalLines = (invoice: Invoice, language: string, t: (key: s
 export const invoiceRateRows = (invoice: Invoice, print: EInvoicePrint | null | undefined): VatRateRow[] =>
   print
     ? print.subtotals.map((s) => ({ rate: s.rate, taxable: s.taxable, vat: s.vat, exemption: s.exemption }))
-    : phase1RateRows(invoice.total, invoice.tax_amount, invoice.vat_rate, invoice.vat_exempt_reason === 'citizen');
+    : phase1RateRows(invoice.total, invoice.tax_amount, invoice.vat_rate, invoice.vat_exempt_reason === 'citizen', invoice.currency);
 
 /** 022 R12: the invoice — letterhead, number and dates, the lines with their VAT, and the totals. Bilingual, RTL in Arabic. */
 export const InvoiceReport = ({ invoice, patient, organization, rtl, language, t, einvoice, toothMode = 'universal' }: InvoiceReportProps) => {

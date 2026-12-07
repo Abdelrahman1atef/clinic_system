@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Encounter from '../../pages/Encounter';
 import * as encountersApi from '../../api/encounters';
@@ -19,8 +19,8 @@ import { switchLanguage } from '../setup';
 import { documentList, visitDocument } from '../components/visit-documents/fixtures';
 
 vi.mock('../../api/dental');
-vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) }));
-vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never), appointments: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })) }));
+vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null), history: vi.fn(async () => []) }));
 vi.mock('../../api/perio', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/perio')>()), create: vi.fn(), list: vi.fn() }));
 vi.mock('../../api/clinical-catalog');
 vi.mock('../../api/documents', async (importOriginal) => ({
@@ -29,7 +29,7 @@ vi.mock('../../api/documents', async (importOriginal) => ({
 vi.mock('../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/treatment-plans')>()), listForPatient: vi.fn() }));
 vi.mock('../../api/providers', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/providers')>()), list: vi.fn() }));
 vi.mock('../../api/encounters', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../api/encounters')>()), get: vi.fn(), update: vi.fn(), findingSuggestions: vi.fn(async () => []),
+  ...(await importOriginal<typeof import('../../api/encounters')>()), get: vi.fn(), list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })), update: vi.fn(), findingSuggestions: vi.fn(async () => []),
 }));
 vi.mock('../../api/services', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/services')>()), list: vi.fn() }));
 vi.mock('../../api/intake', async (importOriginal) => {
@@ -84,6 +84,13 @@ describe('<Encounter> - visit documents', () => {
     await switchLanguage('en');
     vi.clearAllMocks();
     vi.mocked(encountersApi.get).mockReset().mockResolvedValue(detail());
+    vi.mocked(encountersApi.list).mockReset().mockResolvedValue({
+      items: [{
+        id: 'e1', encounter_number: 'ENC-00001', encounter_date: '2026-10-28T00:00:00.000Z', status: 'in_progress', chief_complaint: 'Swelling', rest_available: true,
+        follow_up_needed: false, follow_up_date: null, patient: { id: 'p1', patient_number: 'P-00001', first_name: 'Sara', last_name: 'Ali' },
+        provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' }, appointment: null, counts: { diagnoses: 0, procedures: 0 }, created_at: '', updated_at: '',
+      }], total: 1,
+    } as never);
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] });
     vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
     vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
@@ -104,7 +111,8 @@ describe('<Encounter> - visit documents', () => {
     const menu = screen.getByRole('menu');
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Review notice', 'Medical report', 'Detailed report']);
     await userEvent.click(within(menu).getByRole('menuitem', { name: 'Medical report' }));
-    expect(await screen.findByRole('dialog', { name: 'Medical report' })).toBeInTheDocument();
+    await act(async () => { await vi.dynamicImportSettled(); });
+    expect(await screen.findByRole('dialog', { name: 'Medical report' }, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('lists the issued medical reports (not the cancelled ones) in the summary', async () => {
@@ -121,9 +129,9 @@ describe('<Encounter> - visit documents', () => {
     }));
     vi.mocked(visitDocumentsApi.issue).mockResolvedValue(visitDocument({ kind: 'medical_rest_recommendation', number: 'RR-2026-00001' }));
     renderEncounter(documentist, '/encounters/e1?panel=history');
-    await screen.findByText('Visit history');
+    await screen.findByRole('region', { name: 'الزيارات' });
     await userEvent.click(await screen.findByRole('button', { name: 'مستندات الزيارة ENC-00001' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'اجازة مرضي' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'توصية باجازة مرضي' }));
     const dialog = await screen.findByRole('dialog', { name: 'توصية باجازة مرضي' });
     const start = await within(dialog).findByLabelText(/تاريخ بدء الراحة/);
     fireEvent.change(start, { target: { value: '2026-10-28' } });

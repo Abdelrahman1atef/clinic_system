@@ -20,6 +20,7 @@ import { adminUser, doctorUser, makeApiError, ownerNonProvider, receptionistUser
 import { ageParts, localToday } from '../../utils/date';
 import { hubTabFromHash } from '../../components/patients/hub/hubTabs';
 import { switchLanguage } from '../setup';
+import { microbiologyApi } from '../../api/microbiology';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
@@ -46,7 +47,7 @@ vi.mock('../../api/perio', async (importOriginal) => {
 });
 vi.mock('../../api/documents', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/documents')>();
-  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), archive: vi.fn() };
+  return { ...actual, list: vi.fn(), get: vi.fn(), fetchFile: vi.fn(), archive: vi.fn(), toothCounts: vi.fn(async () => ({})) };
 });
 // The appointment dialog reads the appointment's intake.
 vi.mock('../../api/intake', async (importOriginal) => {
@@ -58,6 +59,7 @@ vi.mock('../../api/intake', async (importOriginal) => {
 // 021 US19: the file-type chip opens the coverage dialog.
 vi.mock('../../api/coverage');
 vi.mock('../../api/insurance-companies');
+vi.mock('../../api/microbiology', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/microbiology')>()), microbiologyApi: { ...(await importOriginal<typeof import('../../api/microbiology')>()).microbiologyApi, listForPatient: vi.fn(async () => []) } }));
 
 const coverageRow = (over: Partial<coverageApi.Coverage> = {}): coverageApi.Coverage => ({
   id: 'cv1', patient_id: 'p1', file_type: 'cash', discount_pct: null, insurance_company: null, insurance_class: null, policy_number: null,
@@ -130,9 +132,11 @@ describe('<PatientHub>', () => {
     vi.mocked(dentalApi.initChart).mockReset();
     vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(documentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
+    vi.mocked(documentsApi.toothCounts).mockReset().mockResolvedValue({});
     vi.mocked(documentsApi.get).mockReset();
     vi.mocked(documentsApi.fetchFile).mockReset();
     vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(microbiologyApi.listForPatient).mockReset().mockResolvedValue([]);
     vi.mocked(perioApi.create).mockReset();
     vi.mocked(appointmentsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(appointmentsApi.get).mockReset().mockResolvedValue(appointmentRow());

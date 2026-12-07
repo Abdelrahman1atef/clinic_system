@@ -5,6 +5,8 @@ import { Route } from 'react-router-dom';
 import Dashboard from '../../pages/Dashboard';
 import * as appointmentsApi from '../../api/appointments';
 import * as reportsApi from '../../api/reports';
+import * as insuranceCompaniesApi from '../../api/insurance-companies';
+import * as waitlistApi from '../../api/waitlist';
 import { renderPage } from '../render';
 import { adminUser, doctorUser, receptionistUser } from '../mocks/api';
 import { localToday } from '../../utils/date';
@@ -22,6 +24,14 @@ vi.mock('../../api/reports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/reports')>();
   return { ...actual, dashboard: vi.fn() };
 });
+vi.mock('../../api/insurance-companies', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/insurance-companies')>()),
+  list: vi.fn(async () => []),
+}));
+vi.mock('../../api/waitlist', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/waitlist')>()),
+  list: vi.fn(async () => []),
+}));
 
 /** A custom role with neither Appointments Read nor Reports Read (025 FR-005). */
 const clerk = {
@@ -37,6 +47,8 @@ const clerk = {
 
 describe('<Dashboard>', () => {
   beforeEach(() => {
+    vi.mocked(insuranceCompaniesApi.list).mockReset().mockResolvedValue([]);
+    vi.mocked(waitlistApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({ date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [] });
     vi.mocked(appointmentsApi.todayStats).mockReset().mockResolvedValue({ booked: 0, awaiting_payment: 0, waiting: 0, in_chair: 0, done: 0, no_show: 0, new_consultations: 0, follow_ups: 0 });
     vi.mocked(reportsApi.dashboard).mockReset().mockResolvedValue(dashboardAnswer({ scope: 'financial', appointments: null, patients: null }));

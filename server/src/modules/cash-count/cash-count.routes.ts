@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import * as c from './cash-count.controller';
-import { validateCount, validateId, validateList, validatePosition, validateReview, validateVoid } from './cash-count.validator';
+import { validateCount, validateHandoverCorrection, validateId, validateList, validatePosition, validateReview, validateVoid } from './cash-count.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -20,6 +20,7 @@ const router = Router({ caseSensitive: true });
 router.use(authenticate);
 router.get('/', requirePermission('cash_counts', 'read'), validateList, validate422, c.list);
 router.post('/', requirePermission('cash_counts', 'record'), validateCount, validate422, c.count);
+router.post('/handovers/:id/corrections', requirePermission('cash_counts', 'review'), validateHandoverCorrection, validate422, c.correctHandover);
 router.get('/:id', requirePermission('cash_counts', 'read'), validateId, validate422, c.getOne);
 router.post('/:id/review', requirePermission('cash_counts', 'review'), validateReview, validate422, c.review);
 router.post('/:id/void', requirePermission('cash_counts', 'void'), validateVoid, validate422, c.voidCount);

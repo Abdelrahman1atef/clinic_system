@@ -29,5 +29,13 @@ export const reverseInsurerPayment = async (req: Request, res: Response) =>
     'messages.insurer_payment_reversed'
   );
 
+export const adjudicateInsurerDenial = async (req: Request, res: Response) =>
+  createdResponse(res, await insurerService.adjudicateInsurerDenial(
+    req.params.invoiceId as string, req.body, actorOf(req), req.header('Idempotency-Key')!,
+  ), 'messages.insurer_denial_recorded');
+
+export const listInsurerAdjudications = async (req: Request, res: Response) =>
+  successResponse(res, await insurerService.listAdjudications(actorOf(req)));
+
 export const listInsurerPayments = async (req: Request, res: Response) =>
   successResponse(res, await insurerService.listInsurerPayments(matchedData(req, { locations: ['query'] }) as insurerService.ListQuery, actorOf(req), scopeOf(req)));

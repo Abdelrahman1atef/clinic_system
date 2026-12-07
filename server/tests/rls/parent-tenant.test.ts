@@ -8,9 +8,9 @@ import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
  * it from its parent), and a foreign key says "the parent exists", not "the parent is mine" - so every single-column foreign key between two
  * clinic tables now has an AFTER ROW guard trigger `ptg_*` (see the migration for why a trigger and not composite keys).
  *
- * Three things are checked: (1) the catalogue - no eligible foreign key lacks its guard (a later migration that adds a foreign key must call
- * `SELECT public.ensure_parent_tenant_guards();` or this fails, naming the key), (2) no multi-column key slipped past the migration's filter,
- * (3) behaviour - a real insert and a real update that cross organisations are refused, and the same insert inside one organisation succeeds
+ * Three things are checked: (1) the catalogue - no eligible single-column foreign key lacks its guard (a later migration that adds a foreign key must call
+ * `SELECT public.ensure_parent_tenant_guards();` or this fails, naming the key), (2) every composite foreign key carries organization_id on both sides,
+ * so it provides the same tenant boundary directly in the database, (3) behaviour - a real insert and a real update that cross organisations are refused, and the same insert inside one organisation succeeds
  * (so a refusal can only come from the parent check).
  */
 const app = new PrismaClient({ datasources: { db: { url: process.env.DATABASE_URL } } });
@@ -84,16 +84,18 @@ describe('every foreign key between clinic tables has a parent-tenant guard (C1-
     expect(orphanFunctions.map((f) => f.proname)).toEqual([]);
   });
 
-  it('no multi-column foreign key between clinic tables exists (the guards only cover single-column keys)', async () => {
-    const rows = await prisma.$queryRawUnsafe<{ conname: string; child: string }[]>(
-      `SELECT c.conname, cl.relname AS child FROM pg_constraint c
+  it('every composite foreign key between clinic tables includes organization_id on both sides', async () => {
+    const rows = await prisma.$queryRawUnsafe<{ conname: string; child: string; parent: string }[]>(
+      `SELECT c.conname, cl.relname AS child, pl.relname AS parent FROM pg_constraint c
          JOIN pg_class cl ON cl.oid = c.conrelid JOIN pg_namespace n ON n.oid = cl.relnamespace AND n.nspname = 'public'
          JOIN pg_class pl ON pl.oid = c.confrelid
         WHERE c.contype = 'f' AND array_length(c.conkey, 1) > 1
           AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.conrelid AND x.attname = 'organization_id')
-          AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.confrelid AND x.attname = 'organization_id')`,
+          AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.confrelid AND x.attname = 'organization_id')
+          AND (NOT EXISTS (SELECT 1 FROM unnest(c.conkey) k(attnum) JOIN pg_attribute x ON x.attrelid = c.conrelid AND x.attnum = k.attnum WHERE x.attname = 'organization_id')
+            OR NOT EXISTS (SELECT 1 FROM unnest(c.confkey) k(attnum) JOIN pg_attribute x ON x.attrelid = c.confrelid AND x.attnum = k.attnum WHERE x.attname = 'organization_id'))`,
     );
-    expect(rows).toEqual([]);
+    expect(rows.map((r) => `${r.child}.${r.conname} -> ${r.parent}`)).toEqual([]);
   });
 });
 

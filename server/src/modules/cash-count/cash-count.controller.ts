@@ -5,6 +5,7 @@ import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission, type PermissionRequest } from '../../middleware/role.middleware';
 import { clientIp, userAgent } from '../../shared/request-meta';
+import { forbidden } from '../../shared/errors';
 
 const actorOf = (req: Request): service.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -29,3 +30,10 @@ export const getOne = async (req: Request, res: Response) => successResponse(res
 export const review = async (req: Request, res: Response) => successResponse(res, await service.review(req.params.id as string, req.body, actorOf(req), metaOf(req)), 'messages.cash_count_reviewed');
 
 export const voidCount = async (req: Request, res: Response) => successResponse(res, await service.voidCount(req.params.id as string, req.body, actorOf(req), metaOf(req)), 'messages.cash_count_voided');
+
+export const correctHandover = async (req: Request, res: Response) => {
+  if ((req as Request & { supportSession?: unknown }).supportSession) throw forbidden();
+  return createdResponse(res, await service.correctHandover(req.params.id as string, {
+    idempotency_key: req.get('Idempotency-Key') ?? '', reason: req.body.reason,
+  }, actorOf(req), metaOf(req)), 'messages.cash_handover_corrected');
+};

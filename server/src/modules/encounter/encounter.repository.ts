@@ -466,11 +466,17 @@ const assertAvailableToothService = async (tx: Prisma.TransactionClient, row: {
   if (duplicate) throw conflict('errors.duplicate_tooth_service');
 };
 
-export const createProcedure = (data: Prisma.ProcedureUncheckedCreateInput) =>
+type ProcedureDetail = Prisma.ProcedureGetPayload<{ include: typeof PROCEDURE_INCLUDE }>;
+
+export const createProcedure = (
+  data: Prisma.ProcedureUncheckedCreateInput,
+  afterCreate?: (tx: Prisma.TransactionClient, created: ProcedureDetail) => Promise<unknown>,
+) =>
   prisma.$transaction(async (tx) => {
     await lockVisitProcedures(tx, data.encounter_id);
     const created = await tx.procedure.create({ data, include: PROCEDURE_INCLUDE });
     await assertAvailableToothService(tx, created);
+    await afterCreate?.(tx, created);
     return created;
   });
 
@@ -505,6 +511,7 @@ export const findProceduresByEncounter = (encounter_id: string) =>
 export const updateProcedureGuarded = (
   id: string, encounterId: string, expected: Date | null, data: Prisma.ProcedureUncheckedUpdateInput,
   guard?: (tx: Prisma.TransactionClient) => Promise<void>,
+  afterUpdate?: (tx: Prisma.TransactionClient, previous: NonNullable<Awaited<ReturnType<typeof findProcedureById>>>, updated: ProcedureDetail) => Promise<unknown>,
 ) =>
   prisma.$transaction(async (tx) => {
     await lockVisitProcedures(tx, encounterId);
@@ -525,6 +532,7 @@ export const updateProcedureGuarded = (
         updated.status !== previous.status || updated.covered_teeth.join(',') !== previous.covered_teeth.join(',')) {
       await assertAvailableToothService(tx, updated);
     }
+    await afterUpdate?.(tx, previous, updated);
     return updated;
   });
 

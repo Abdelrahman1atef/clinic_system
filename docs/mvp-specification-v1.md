@@ -6451,13 +6451,15 @@ Before a real clinic uses a production deployment (added to the pilot acceptance
 | Hospital Management     | Beds, admission, discharge, OR, ICU, nursing       |
 | External Integrations   | Pharmacy, laboratory, radiology, insurance, national health (*v1.16*: recording a patient's file type and insurance coverage, §7 rule 13, is in scope; claims, approvals and connections to insurers stay out) |
 | Interface theming       | *v1.16*: dark mode and colour themes (a later feature; no light/dark control until then). *v1.25*: dark mode is in scope (§3 *Theming Amendment*); further colour themes and per-clinic branding stay out |
-| Advanced Business       | Advanced accounting, procurement, HR, payroll, ERP |
+| Advanced Business       | Full ERP, statutory filing, payroll tax calculation and purchase orders remain deferred. Clinic management accounting is specified for feature 078 below. |
 | Advanced Marketing      | Automation engine, funnels, omnichannel, AI marketing, loyalty, referrals (*v1.19*: one-off campaigns to a saved segment on one channel, §14 rules 12–18, are in scope; recurring or triggered campaigns, channel fallback within a campaign, A/B tests, link tracking, e-mail unsubscribe links and SMS stop replies stay out) |
 | Advanced Technology     | Patient mobile app, doctor mobile app, AI diagnosis, telemedicine, voice docs, BI (*v1.16*: browser voice dictation of periodontal values, §10 rule P17, is in scope; free-text voice documentation stays out) |
 | Complex Inventory       | Full inventory/procurement management              |
 | Prescribing beyond the clinic | *v1.51*: prescribing itself is in scope (§28); sending a prescription to a pharmacy, national e-prescription platforms, pharmacy and insurance claims, controlled drugs and licensed drug-interaction databases stay out (phase 2 of feature 053 looks at pharmacy sending) |
 | Advanced Periodontics  | *v1.12*: plaque and gingival indices, keratinised gingiva, 2017 AAP/EFP staging and grading, peri-implant indices (periodontal charting itself is in scope, §10). *v1.16*: all of these moved **into** scope (§10 rules P10–P24); still out: periodontal charting of primary teeth |
 | Clinical AI & exchange | *v1.16*: sending patient data to third-party AI services, live integrations with other systems, importing vendor-specific PDF charts (file-based FHIR R4 exchange is in scope, §10 X1–X4); rule-based chart suggestions (§10 rule 21) are not AI diagnosis |
+
+**Clinic Accounting & Profitability amendment (078, planned).** One organization has one book and currency. The bilingual workspace recognizes delivered services, reconciles receipts and costs, and publishes versioned monthly management statements. The ledger starts at cutover with zero balances or independently documented opening entries. Historical clinic activity stays in its original workflows. Optional Owner follow-ups allow clinics to continue daily work. The [feature requirements](../specs/078-clinic-accounting-profitability/spec.md), [posting, close and permission rules](../specs/078-clinic-accounting-profitability/contracts/accounting.md) and [acceptance fixtures](../specs/078-clinic-accounting-profitability/quickstart.md) extend §§5, 12, 15, 17, 19, 20 and 22.
 
 ### Architecture Must Not Block
 

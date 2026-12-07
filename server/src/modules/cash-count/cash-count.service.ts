@@ -38,14 +38,16 @@ interface Figures {
   /** Minor units. */
   received: number;
   refunded: number;
+  custody_outflow: number;
   /** Card, bank transfer, other: shown for information, never custody. */
   non_cash: { method: string; received: number; refunded: number }[];
 }
 
 /** Cash received and refunded, and the other methods apart, from the rows of `[from, to)`. */
-const figuresOf = async (org: string, cashier: string, branch: string, from: Date, to: Date | null, tx?: repo.Tx): Promise<Figures> => {
+const figuresOf = async (org: string, cashier: string, branch: string, from: Date, to: Date | null, excludeCountId: string, tx?: repo.Tx): Promise<Figures> => {
   const sums = await repo.sumByMethod(org, cashier, branch, from, to, tx);
-  const f: Figures = { received: 0, refunded: 0, non_cash: [] };
+  const outflow = await repo.sumCustodyOutflow({ organization_id: org, cashier_id: cashier, branch_id: branch, from, to, excludeCountId }, tx);
+  const f: Figures = { received: 0, refunded: 0, custody_outflow: toUnits(outflow), non_cash: [] };
   const other = new Map<string, { received: number; refunded: number }>();
   for (const s of sums) {
     const units = toUnits(s.total);
@@ -82,6 +84,9 @@ export const present = (c: repo.CountRow) => {
     opening_amount: money(c.opening_amount),
     cash_received: money(c.cash_received),
     cash_refunded: money(c.cash_refunded),
+    custody_movements: c.custody_movements.map((movement) => ({
+      id: movement.id, kind: movement.kind, amount: amount(movement.amount), recorded_at: movement.recorded_at, reason: movement.reason,
+    })),
     expected_amount: money(c.expected_amount),
     counted_amount: amount(c.counted_amount),
     handed_over_amount: amount(c.handed_over_amount),
@@ -107,6 +112,13 @@ const audit = (actor: Actor, meta: Meta, c: { id: string; branch_id: string }, a
     changes: changes as never,
     ip_address: meta.ip_address,
     user_agent: meta.user_agent,
+  });
+
+const auditCustody = (actor: Actor, meta: Meta, movement: { id: string; branch_id: string }, description: string, changes?: Record<string, unknown>) =>
+  void auditService.record({
+    organization_id: actor.organization_id, branch_id: movement.branch_id, user_id: actor.id, action: 'create',
+    entity_type: 'cash_custody_movement', entity_id: movement.id, description, changes: changes as never,
+    ip_address: meta.ip_address, user_agent: meta.user_agent,
   });
 
 // ---- the position (a read) -------------------------------------------------------------------------------------------
@@ -135,7 +147,7 @@ export const position = async (q: { cashier_id?: string; branch_id?: string }, a
     period_from: previous?.counted_at ?? null,
   };
   if (!previous) return { ...base, baseline: true, opening_amount: null, cash_received: null, cash_refunded: null, expected_amount: null, non_cash: [] };
-  const f = await figuresOf(actor.organization_id, cashierId, branch_id, previous.counted_at, null);
+  const f = await figuresOf(actor.organization_id, cashierId, branch_id, previous.counted_at, null, previous.id);
   const opening = toUnits(previous.float_amount.toString());
   return {
     ...base,
@@ -143,7 +155,8 @@ export const position = async (q: { cashier_id?: string; branch_id?: string }, a
     opening_amount: fromUnits(opening),
     cash_received: fromUnits(f.received),
     cash_refunded: fromUnits(f.refunded),
-    expected_amount: fromUnits(expectedOf(opening, f.received, f.refunded)),
+    expected_amount: fromUnits(expectedOf(opening, f.received, f.refunded, f.custody_outflow)),
+    cash_custody_outflow: fromUnits(f.custody_outflow),
     non_cash: nonCashOf(f),
   };
 };
@@ -186,20 +199,34 @@ export const count = async (input: CountInput, actor: Actor) => {
       float_amount: fromUnits(floatOf(counted, handedOver)),
       note: input.note?.trim() || null,
     };
-    if (!previous) return repo.create(tx, { ...common, is_baseline: true });
-    const f = await figuresOf(actor.organization_id, cashier.id, branch_id, previous.counted_at, countedAt, tx);
+    if (!previous) {
+      const baseline = await repo.create(tx, { ...common, is_baseline: true });
+      if (handedOver > 0) await repo.createCustodyMovement(tx, {
+        organization_id: actor.organization_id, branch_id, cashier_id: cashier.id, recorded_by: actor.id,
+        kind: 'handover_to_safe', amount: fromUnits(handedOver), cash_count_id: baseline.id,
+        idempotency_key: `count-handover:${baseline.id}`, reason: input.note?.trim() || `Count handover ${baseline.id}`, recorded_at: countedAt,
+      });
+      return (await repo.findById(baseline.id, actor.organization_id, tx))!;
+    }
+    const f = await figuresOf(actor.organization_id, cashier.id, branch_id, previous.counted_at, countedAt, previous.id, tx);
     const opening = toUnits(previous.float_amount.toString());
-    const figures = { baseline: false, opening, received: f.received, refunded: f.refunded, counted, handedOver };
-    return repo.create(tx, {
+    const figures = { baseline: false, opening, received: f.received, refunded: f.refunded, custodyOutflow: f.custody_outflow, counted, handedOver };
+    const created = await repo.create(tx, {
       ...common,
       is_baseline: false,
       period_from: previous.counted_at,
       opening_amount: fromUnits(opening),
       cash_received: fromUnits(f.received),
       cash_refunded: fromUnits(f.refunded),
-      expected_amount: fromUnits(expectedOf(opening, f.received, f.refunded)),
+      expected_amount: fromUnits(expectedOf(opening, f.received, f.refunded, f.custody_outflow)),
       difference: fromUnits(differenceOf(figures) ?? 0),
     });
+    if (handedOver > 0) await repo.createCustodyMovement(tx, {
+      organization_id: actor.organization_id, branch_id, cashier_id: cashier.id, recorded_by: actor.id,
+      kind: 'handover_to_safe', amount: fromUnits(handedOver), cash_count_id: created.id,
+      idempotency_key: `count-handover:${created.id}`, reason: input.note?.trim() || `Count handover ${created.id}`, recorded_at: countedAt,
+    });
+    return (await repo.findById(created.id, actor.organization_id, tx))!;
   });
   // The create is recorded by the audit middleware (registry `cash-counts`); the review and the void are recorded here, with their before and after.
   return present(created);
@@ -298,6 +325,42 @@ export const voidCount = async (id: string, input: { reason: string }, actor: Ac
   const shown = present(updated);
   audit(actor, meta, updated, 'update', `update ${ENTITY_TYPE} ${id} voided by user ${actor.id}`, { state: { before: stateBefore(row), after: 'voided' }, void_reason: { before: null, after: input.reason.trim() } });
   return shown;
+};
+
+/** Correct a real safe handover only by appending its exact inverse. The original count/slip and custody event remain immutable. */
+export const correctHandover = async (id: string, input: { idempotency_key: string; reason: string }, actor: Actor, meta: Meta = {}) => {
+  const original = await repo.findCustodyMovement(id, actor.organization_id);
+  if (!original || !branchService.worksIn(original.branch_id)) throw notFound('cash_count.not_found');
+  if (original.kind !== 'handover_to_safe' || original.cash_count_id === null) throw conflict('cash_count.handover_not_correctable');
+  if (original.recorded_by === actor.id) throw forbidden('accounting.independent_approval_required');
+  const result = await repo.transaction(async (tx) => {
+    const recordedAt = await lockCustody(tx, actor.organization_id, original.cashier_id, original.branch_id);
+    const current = await repo.findCustodyMovement(id, actor.organization_id, tx);
+    if (!current || current.kind !== 'handover_to_safe' || current.cash_count_id === null) throw notFound('cash_count.not_found');
+    const priorKey = await tx.cashCustodyMovement.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: input.idempotency_key } });
+    if (priorKey) {
+      if (priorKey.kind !== 'correction' || priorKey.reverses_id !== current.id || priorKey.reason !== input.reason.trim()) throw conflict('accounting.idempotency_conflict');
+      return { movement: priorKey, replayed: true };
+    }
+    const priorCorrection = await tx.cashCustodyMovement.findFirst({ where: { organization_id: actor.organization_id, reverses_id: current.id } });
+    if (priorCorrection) throw conflict('cash_count.handover_already_corrected');
+    const movement = await repo.createCustodyMovement(tx, {
+      organization_id: actor.organization_id, branch_id: current.branch_id, cashier_id: current.cashier_id, recorded_by: actor.id,
+      kind: 'correction', amount: current.amount, reverses_id: current.id, idempotency_key: input.idempotency_key,
+      reason: input.reason.trim(), recorded_at: recordedAt,
+    });
+    return { movement, replayed: false };
+  });
+  if (!result.replayed) auditCustody(actor, meta, result.movement, `correct cash handover ${original.id}`, {
+    reverses_id: { before: null, after: original.id }, amount: { before: null, after: amount(result.movement.amount) },
+    reason: { before: null, after: input.reason.trim() },
+  });
+  return {
+    id: result.movement.id, kind: result.movement.kind, branch_id: result.movement.branch_id,
+    cashier_id: result.movement.cashier_id, amount: amount(result.movement.amount), reverses_id: result.movement.reverses_id,
+    recorded_at: result.movement.recorded_at, recorded_by: result.movement.recorded_by, reason: result.movement.reason,
+    replayed: result.replayed,
+  };
 };
 
 const stateBefore = (c: repo.CountRow) => present(c).state;

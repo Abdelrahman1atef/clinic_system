@@ -1,4 +1,16 @@
 {
+  "accounting": {
+    "allocation_prepared": "أصبح توزيع قيمة الخطة جاهزاً لموافقة مالية مستقلة.",
+    "allocation_approved": "تمت الموافقة على توزيع قيمة الخطة.",
+    "independent_approval_required": "يجب أن يعتمد هذه العملية مستخدم مالي مخوّل ومختلف.",
+    "equal_allocation_requires_identical_deliverables": "يُتاح التوزيع المتساوي للجلسات العلاجية المتطابقة فقط.",
+    "cash_disbursement_prepared": "تم إعداد صرف نقدي للموافقة المستقلة.",
+    "cash_disbursement_approved": "تم اعتماد الصرف النقدي وتسجيله.",
+    "cash_disbursement_account_invalid": "اختر حساب مصروف أو ذمم موردين أو رواتب.",
+    "cash_disbursement_not_found": "طلب الصرف النقدي غير موجود.",
+    "cash_disbursement_not_approved": "الموافقة على الصرف النقدي غير موجودة.",
+    "period_not_open": "تاريخ الصرف ضمن فترة محاسبية مغلقة. أعد فتح الفترة قبل صرف النقدية."
+  },
   "errors": {
     "stale_write": "تم تعديل هذا السجل من قبل شخص آخر - أعد تحميله وحاول مرة أخرى",
     "patient_not_found": "المريض غير موجود",
@@ -479,6 +491,7 @@
     "credit_note_created": "تم إنشاء إشعار دائن",
     "insurer_payment_recorded": "تم تسجيل دفعة شركة التأمين",
     "insurer_payment_reversed": "تم عكس دفعة شركة التأمين",
+    "insurer_denial_recorded": "تم تسجيل قرار رفض شركة التأمين",
     "payment_recorded": "تم تسجيل الدفعة",
     "invoice_item_deleted": "تم حذف البند",
     "visit_no_charge": "سُجّلت الزيارة بدون رسوم",
@@ -490,6 +503,9 @@
     "cash_count_recorded": "تم تسجيل جرد النقدية",
     "cash_count_reviewed": "تم تسجيل المراجعة",
     "cash_count_voided": "تم إلغاء الجرد",
+    "cash_handover_corrected": "تم تسجيل تصحيح تسليم النقدية",
+    "cash_disbursement_prepared": "تم إعداد الصرف النقدي",
+    "cash_disbursement_approved": "تم اعتماد الصرف النقدي",
     "visit_document_issued": "تم إصدار التقرير الطبي",
     "visit_document_cancelled": "تم إلغاء التقرير الطبي",
     "visit_document_wording_saved": "تم حفظ الصياغة - تحتاج إلى تأكيد المالك من جديد",
@@ -1256,6 +1272,8 @@
     "credit_nothing": "لا يوجد ما يُرد: لم يكن للبند أي قيمة",
     "allocation_exceeds": "التوزيعات أكبر من الدفعة أو من مستحق شركة التأمين",
     "insurer_payment_reversed": "تم عكس دفعة شركة التأمين هذه من قبل",
+    "insurer_denial_unavailable": "لا يوجد رصيد مؤهل لشركة التأمين على هذه الفاتورة",
+    "insurer_denial_exceeds_balance": "مبلغ الرفض يتجاوز الرصيد المتبقي على شركة التأمين",
     "payment_not_found": "الدفعة غير موجودة",
     "invoice_item_not_found": "بند الفاتورة غير موجود",
     "credit_not_allowed": "لا يمكن إصدار إشعار دائن لهذه الفاتورة في حالتها الحالية",
@@ -2083,7 +2101,11 @@
     "self_count": "لا يجوز لأمين الصندوق جرد عهدته بنفسه",
     "reviewer_conflict": "لا يجوز لأمين الصندوق ولا لمن أجرى الجرد مراجعته",
     "not_latest": "لا يمكن إلغاء إلا آخر جرد لأمين الصندوق هذا في هذا الفرع",
-    "handed_over_exceeds": "لا يمكن أن يزيد المبلغ المسلَّم عن المبلغ المعدود"
+    "handed_over_exceeds": "لا يمكن أن يزيد المبلغ المسلَّم عن المبلغ المعدود",
+    "handover_not_correctable": "يمكن تصحيح عملية تسليم نقدية فعلية فقط",
+    "handover_already_corrected": "تم تصحيح عملية التسليم هذه من قبل",
+    "baseline_required": "سجّل الجرد الأساسي للصندوق قبل صرف النقدية",
+    "disbursement_exceeds_custody": "قيمة الصرف تتجاوز النقدية المتاحة لدى أمين الصندوق"
   },
   "visit_document": {
     "not_found": "المستند غير موجود",

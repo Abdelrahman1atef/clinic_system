@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createInsurerPayment, getReceivables, listInsurerPayments, reverseInsurerPayment } from './insurer-payment.controller';
-import { validateCreateInsurerPayment, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
+import { adjudicateInsurerDenial, createInsurerPayment, getReceivables, listInsurerPayments, listInsurerAdjudications, reverseInsurerPayment } from './insurer-payment.controller';
+import { validateAdjudicateDenial, validateCreateInsurerPayment, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -18,6 +18,8 @@ router.get('/', requirePermission('income', 'read'), validateListInsurerPayments
 router.post('/', requirePermission('invoices', 'update'), validateCreateInsurerPayment, validate422, createInsurerPayment);
 // Audit C5-17 (D15): a reversal with a reason - never a delete.
 router.post('/:id/reverse', requirePermission('invoices', 'update'), validateReverseInsurerPayment, validate422, reverseInsurerPayment);
+router.post('/adjudications/:invoiceId', requirePermission('invoices', 'update'), validateAdjudicateDenial, validate422, adjudicateInsurerDenial);
+router.get('/adjudications', requirePermission('invoices', 'read'), listInsurerAdjudications);
 
 /**
  * Mounted at /api/v1/insurance-companies/:id/receivables, before the insurance-company router (as the intake routes are).

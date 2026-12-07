@@ -10,6 +10,7 @@ import { CREDITABLE_STATUSES, CREDIT_PREFIX } from './invoice.constants';
 import { worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
 import * as auditService from '../audit/audit.service';
+import { captureInvoiceCreditNote } from '../accounting/accounting.service';
 
 /**
  * 022 US7 (MVP v1.17 §12 rules 19-21, §21 Billing 5): credit notes. A note lowers what the patient and / or the insurer owe
@@ -30,6 +31,8 @@ export interface CreditNoteInput {
   /** The request this approval is deciding itself: the close-on-credit below leaves it alone. */
   except_request_id?: string | null;
   settlement_id?: string;
+  /** Internal only: a parent accounting decision captures its linked credit note in the same economic event. */
+  skipAccountingCapture?: boolean;
 }
 
 /** round-half-up of a x b / d in integer cents (non-negative); 0 when there is nothing to divide by. */
@@ -176,7 +179,9 @@ export const writeCreditNoteIn = async (tx: repo.Tx, invoiceId: string, input: C
     const left = lineFigures(invoice, items, line, [...(await repo.findCreditNotes(invoiceId, tx))]);
     if (!left.billed) await returnRepo.closeOpenRequestsOfLine(tx, line.id, created.id, actor.id, input.except_request_id ?? undefined);
   }
-  return { created, after: await repo.findPlain(tx, invoiceId) };
+  const after = await repo.findPlain(tx, invoiceId);
+  if (!input.skipAccountingCapture) await captureInvoiceCreditNote(tx, { note: created, invoice: after });
+  return { created, after };
 };
 
 type WrittenCreditNote = Awaited<ReturnType<typeof writeCreditNoteIn>>;

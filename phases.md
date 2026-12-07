@@ -384,3 +384,8 @@ Work resumed on the remaining service rules, document workflows and automated ve
 
 - [x] **25.1** Add Egypt and Saudi Arabia template catalog entries, Owner selection with audit, country-specific guidance, and immutable issued wording snapshots.
 - [x] **25.2** Render the selected bilingual layout side by side on one A4 page and cover owner access, selection, snapshot stability and PDF sections with automated checks.
+
+## Phase 26 — Clinic accounting and profitability (078)
+
+- [x] **26.1** Complete T001–T025 for accounting setup, revenue allocation, advances and payer settlement, supplier/stock costing, schedules/assets/payroll, custody and reconciliation, period close, financial reporting, security and bilingual operations workspaces.
+- [x] **26.2** Verify the independent two-month rehearsal, isolated migrations, server accounting/security suites, all 1,075 client test files in four sequential shards, client typecheck and production build checks. Development implementation is complete; Hostinger VPS rollout and live operational checks remain release-stage work. See `docs/operations/feature-078-release-evidence.md`.

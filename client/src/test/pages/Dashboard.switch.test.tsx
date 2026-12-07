@@ -19,6 +19,8 @@ vi.mock('../../api/reports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/reports')>();
   return { ...actual, dashboard: vi.fn() };
 });
+vi.mock('../../api/insurance-companies', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurance-companies')>()), list: vi.fn(async () => []) }));
+vi.mock('../../api/waitlist', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/waitlist')>()), list: vi.fn(async () => []) }));
 
 beforeEach(() => {
   vi.mocked(appointmentsApi.today).mockReset().mockResolvedValue({ date: localToday(), branch_id: 'br1', holiday: null, providers: [], cards: [] });

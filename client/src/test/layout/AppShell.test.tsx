@@ -10,8 +10,10 @@ import * as authApi from '../../api/auth';
 import * as organizationsApi from '../../api/organizations';
 import { alertsApi } from '../../api/alerts';
 import { notificationsApi } from '../../api/notifications';
+import * as devClockApi from '../../api/dev-clock';
 
 vi.mock('../../api/auth');
+vi.mock('../../api/dev-clock', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/dev-clock')>()), getClock: vi.fn() }));
 vi.mock('../../api/alerts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/alerts')>();
   const fns = { list: vi.fn() };
@@ -63,6 +65,7 @@ const renderShell = async (route = '/patients', user = adminUser) => {
 
 describe('<AppShell>', () => {
   beforeEach(() => {
+    vi.mocked(devClockApi.getClock).mockReset().mockRejectedValue(new Error('Development clock is not enabled in this fixture'));
     vi.mocked(alertsApi.list).mockReset().mockResolvedValue({ count: 0, items: [] });
     vi.mocked(notificationsApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 10, unread_count: 0 });
     vi.mocked(organizationsApi.fetchLogo).mockReset().mockRejectedValue(makeApiError(404, 'No logo'));

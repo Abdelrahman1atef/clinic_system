@@ -86,6 +86,10 @@ describe('e-invoice print lines', () => {
       expect(invoiceRateRows(invoice, null)).toEqual([{ rate: '15.00', taxable: '100.00', vat: '15.00', exemption: null }]);
     });
 
+    it('keeps three-decimal currency amounts in the taxable residual', () => {
+      expect(phase1RateRows('1.235', '0.005', '5', false, 'KWD')).toEqual([{ rate: '5.00', taxable: '1.230', vat: '0.005', exemption: null }]);
+    });
+
     it('a Phase 1 credit note without VAT is at zero rate; with VAT at the invoice rate', () => {
       const invoice = { invoice_number: 'INV-1', currency: 'SAR', vat_rate: '15' };
       const note = (patient_tax: string) => ({ credit_number: 'CN-1', reason: 'x', patient_amount: '57.50', insurer_amount: '0.00', patient_tax, insurer_tax: '0.00' });

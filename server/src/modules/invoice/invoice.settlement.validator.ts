@@ -50,6 +50,8 @@ export const validateSettlement = [
     .isLength({ min: 3, max: 500 }).withMessage(msg('validation.invalid_value', 'source.reason')),
   body('source.reason').if(selected('source.kind', 'existing_credit')).if(selected('disposition.kind', 'refund')).isString().bail().trim()
     .isLength({ min: 3, max: 500 }).withMessage(msg('validation.invalid_value', 'source.reason')),
+  body('source.reason').if(selected('source.kind', 'existing_credit')).if(selected('disposition.kind', 'apply')).isString().bail().trim()
+    .isLength({ min: 3, max: 500 }).withMessage(msg('validation.invalid_value', 'source.reason')),
   ...validateDisposition(),
 ];
 

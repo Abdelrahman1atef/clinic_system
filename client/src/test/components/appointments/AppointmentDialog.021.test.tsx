@@ -19,7 +19,7 @@ vi.mock('../../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/appointments')>();
   return {
     ...actual, list: vi.fn(), calendar: vi.fn(), slots: vi.fn(), get: vi.fn(), book: vi.fn(), update: vi.fn(), cancel: vi.fn(), checkIn: vi.fn(), start: vi.fn(),
-    complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn(), nextAvailable: vi.fn(), today: vi.fn(),
+    complete: vi.fn(), noShow: vi.fn(), reschedule: vi.fn(), nextAvailable: vi.fn(), today: vi.fn(), visitCategory: vi.fn(),
   };
 });
 vi.mock('../../../api/providers', async (importOriginal) => {
@@ -28,6 +28,10 @@ vi.mock('../../../api/providers', async (importOriginal) => {
 });
 vi.mock('../../../api/branches');
 vi.mock('../../../api/patients');
+vi.mock('../../../api/treatment-plans', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../api/treatment-plans')>()),
+  listForPatient: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })),
+}));
 vi.mock('../../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../api/encounters')>();
   return { ...actual, create: vi.fn() };
@@ -84,6 +88,7 @@ describe('<AppointmentDialog> (021)', () => {
     vi.mocked(appointmentsApi.complete).mockReset();
     vi.mocked(appointmentsApi.update).mockReset();
     vi.mocked(appointmentsApi.nextAvailable).mockReset();
+    vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue({ category: 'follow_up', anchor: { appointment_id: 'e1', date: localToday() }, follow_ups_since: 0, last_follow_up_date: null, window_days: 14 });
   });
 
   it('shows the visit with its status and *Open visit*', async () => {

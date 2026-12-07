@@ -53,6 +53,14 @@ export const NAV_SECTIONS: NavSection[] = [
     // Accountant keep their five; a doctor keeps Invoices, Receivables and Provider income (their own).
     labelKey: 'nav.billing',
     items: [
+      { to: '/billing/accounting', labelKey: 'accounting.title', icon: BookMarked, permissions: ['accounting:setup'] },
+      { to: '/billing/accounting/review', labelKey: 'accounting.events.title', icon: FileCheck2, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/allocations', labelKey: 'accounting.allocations.title', icon: Scale, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/advances', labelKey: 'accounting.advances.title', icon: Wallet, permissions: ['payments:read'] },
+      { to: '/billing/accounting/payers', labelKey: 'accounting.payer_review.title', icon: FileText, permissions: ['invoices:read'] },
+      { to: '/billing/accounting/payroll', labelKey: 'accounting.payroll.title', icon: Wallet, permissions: ['accounting_payroll:read'] },
+      { to: '/billing/accounting/operations', labelKey: 'accounting.operations.title', icon: Layers, permissions: ['accounting:read'] },
+      { to: '/billing/accounting/reports', labelKey: 'accounting.reports_workspace.title', icon: ChartColumn, permissions: ['accounting:read'] },
       // 022 US2: the invoice list — Invoices Read (a doctor sees their own visits' invoices).
       { to: '/billing/invoices', labelKey: 'nav.invoices', icon: Receipt, permissions: ['invoices:read'] },
       // 050 (§12 rule 37): what I recorded today and the hand-over slip — Payments Read below full scope (the Receptionist's (a)).

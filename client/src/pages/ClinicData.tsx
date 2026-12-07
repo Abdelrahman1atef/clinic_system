@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive, Download, Inbox, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
+import { navigateExternal } from '../utils/navigateExternal';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { dateLocale } from '../utils/date';
@@ -95,7 +96,7 @@ export default function ClinicData() {
   const download = (id: string) =>
     run(`download-${id}`, async () => {
       const { url } = await lifecycleApi.downloadLink(id);
-      window.location.assign(lifecycleApi.absoluteApiUrl(url));
+      navigateExternal(lifecycleApi.absoluteApiUrl(url));
       // The deletion card then knows a copy was taken (else it would offer "kept elsewhere" for a downloaded copy).
       window.setTimeout(() => void load(), AFTER_DOWNLOAD_MS);
     });

@@ -460,121 +460,124 @@ enum AuditAction {
 
 // Module 1: Organization & Branch
 model Organization {
-  provider_document_assets ProviderDocumentAssets[]
-  staff_chat_enabled Boolean @default(false)
-  staff_conversations StaffConversation[]
+  accounting_book            AccountingBook?
+  provider_document_assets   ProviderDocumentAssets[]
+  staff_chat_enabled         Boolean                   @default(false)
+  staff_conversations        StaffConversation[]
   staff_conversation_members StaffConversationMember[]
-  staff_messages StaffMessage[]
+  staff_messages             StaffMessage[]
 
-  visit_documents               VisitDocument[]
-  visit_document_templates      VisitDocumentTemplate[]
-  cash_counts                   CashCount[]
-  additional_cost_requests      AdditionalCostRequest[]
-  follow_up_entitlements FollowUpEntitlement[]
-  follow_up_redemptions FollowUpRedemption[]
-  id                           String             @id @default(uuid()) @db.Uuid
+  visit_documents                 VisitDocument[]
+  visit_document_templates        VisitDocumentTemplate[]
+  cash_counts                     CashCount[]
+  cash_custody_movements          CashCustodyMovement[]
+  cash_disbursements              CashDisbursement[]
+  additional_cost_requests        AdditionalCostRequest[]
+  follow_up_entitlements          FollowUpEntitlement[]
+  follow_up_redemptions           FollowUpRedemption[]
+  id                              String                  @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_lesions              DermLesion[]
-  derm_lesion_observations  DermLesionObservation[]
-  derm_lesion_photos        DermLesionPhoto[]
-  derm_biopsies             DermBiopsy[]
-  derm_procedure_settings   DermProcedureSettings[]
-  derm_photo_consents       DermPhotoConsent[]
+  derm_lesions                    DermLesion[]
+  derm_lesion_observations        DermLesionObservation[]
+  derm_lesion_photos              DermLesionPhoto[]
+  derm_biopsies                   DermBiopsy[]
+  derm_procedure_settings         DermProcedureSettings[]
+  derm_photo_consents             DermPhotoConsent[]
   /// 040 (MVP v1.36 §3): text suggestions back-relation (no column on this table).
-  text_suggestions          TextSuggestion[]
-  waiting_displays          WaitingDisplay[]
+  text_suggestions                TextSuggestion[]
+  waiting_displays                WaitingDisplay[]
   /// 063 (MVP v1.63 §12 rule 43): clinic e-invoicing back-relations (no column on this table).
-  einvoice_settings         EInvoiceSettings?
-  einvoice_units            EInvoiceUnit[]
-  einvoice_documents        EInvoiceDocument[]
-  einvoice_attempts         EInvoiceAttempt[]
+  einvoice_settings               EInvoiceSettings?
+  einvoice_units                  EInvoiceUnit[]
+  einvoice_documents              EInvoiceDocument[]
+  einvoice_attempts               EInvoiceAttempt[]
   /// 047 (MVP v1.45 §6 rule 35): the branches each member works in.
-  user_branches             UserBranch[]
+  user_branches                   UserBranch[]
   /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table but `prescription_paper_size`).
-  drug_catalog_items        DrugCatalogItem[]
-  prescriptions             Prescription[]
-  prescription_items        PrescriptionItem[]
-  prescription_diagnoses    PrescriptionDiagnosis[]
+  drug_catalog_items              DrugCatalogItem[]
+  prescriptions                   Prescription[]
+  prescription_items              PrescriptionItem[]
+  prescription_diagnoses          PrescriptionDiagnosis[]
   /// 053 phase 1b (MVP v1.51 §28 RX18): favourite prescription sets.
-  prescription_sets         PrescriptionSet[]
-  plan_agreements           PlanAgreement[]
-  name                         String             @db.VarChar(255)
-  name_ar                      String?            @db.VarChar(255)
-  logo                         String?
-  email                        String?
-  phone                        String?
-  website                      String?
-  tax_id                       String?
-  license_number               String?
-  currency                     String             @default("SAR")
-  timezone                     String             @default("Asia/Riyadh")
-  locale                       String             @default("ar")
-  status                       OrganizationStatus @default(active)
+  prescription_sets               PrescriptionSet[]
+  plan_agreements                 PlanAgreement[]
+  name                            String                  @db.VarChar(255)
+  name_ar                         String?                 @db.VarChar(255)
+  logo                            String?
+  email                           String?
+  phone                           String?
+  website                         String?
+  tax_id                          String?
+  license_number                  String?
+  currency                        String                  @default("SAR")
+  timezone                        String                  @default("Asia/Riyadh")
+  locale                          String                  @default("ar")
+  status                          OrganizationStatus      @default(active)
   /// 028 (MVP v1.23 §25 P34): the plan (replaces the 027 label); NOT NULL after the migration's data step.
-  plan_id                      String             @default(dbgenerated("'00000000-0000-4000-8000-0000000000e1'::uuid")) @db.Uuid
-  trial_ends_at                DateTime?
-  status_cause                 StatusCause        @default(operator)
-  support_access               SupportAccess      @default(allowed_with_notice)
+  plan_id                         String                  @default(dbgenerated("'00000000-0000-4000-8000-0000000000e1'::uuid")) @db.Uuid
+  trial_ends_at                   DateTime?
+  status_cause                    StatusCause             @default(operator)
+  support_access                  SupportAccess           @default(allowed_with_notice)
   /// 028 (§6 rule 22): Owners and Admins always need the second factor; this requires it of every user.
-  mfa_required_for_all         Boolean            @default(false)
-  logo_bytes                   Int?
+  mfa_required_for_all            Boolean                 @default(false)
+  logo_bytes                      Int?
   /// 027 (MVP v1.22 §5): kind of organisation, URL-safe unique slug (never reused), ISO 3166-1 country, last status change.
-  type                         OrganizationType   @default(dental_clinic)
-  slug                         String             @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
-  country                      String             @default("SA") @db.VarChar(2)
+  type                            OrganizationType        @default(dental_clinic)
+  slug                            String                  @unique @default(dbgenerated("('org-'::text || substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @db.VarChar(40)
+  country                         String                  @default("SA") @db.VarChar(2)
   /// Owner-selected country-specific medical-rest recommendation template (MVP §29).
-  visit_document_rest_template_id String?           @db.VarChar(80)
-  status_changed_at            DateTime?
+  visit_document_rest_template_id String?                 @db.VarChar(80)
+  status_changed_at               DateTime?
   /// 034 (§25 L9, L12): when the deletion ran; last address-name change (one per 24 hours).
-  deleted_at                   DateTime?
-  slug_changed_at              DateTime?
+  deleted_at                      DateTime?
+  slug_changed_at                 DateTime?
   /// 031 (MVP v1.26 §26 G21–G23): self-service sign-up time, first appointment booked, onboarding checklist hidden.
-  signup_at                    DateTime?
-  first_appointment_at         DateTime?
-  onboarding_hidden_at         DateTime?
+  signup_at                       DateTime?
+  first_appointment_at            DateTime?
+  onboarding_hidden_at            DateTime?
   /// Spec §7 rule 1: prefix of generated patient numbers (per organisation).
-  patient_number_prefix        String             @default("P-") @db.VarChar(6)
+  patient_number_prefix           String                  @default("P-") @db.VarChar(6)
   /// Spec §5 (v1.16): browser voice dictation in periodontal exams (§10 rule P17) — Owner only.
-  voice_dictation_enabled      Boolean            @default(false)
+  voice_dictation_enabled         Boolean                 @default(false)
   /// 051 (MVP v1.49 §5, §9 rule 26): a new service must be linked to a diagnosis of the patient — Owner only, off by default.
-  services_need_diagnosis      Boolean            @default(false)
+  services_need_diagnosis         Boolean                 @default(false)
   /// v1.63.10 (spec §5, §9 rule 31): no service before the consultation is recorded - a sibling of services_need_diagnosis, off by default and for every clinic.
-  services_need_record Boolean @default(false)
+  services_need_record            Boolean                 @default(false)
   /// Spec §5 (v1.16): the follow-up window of §9 rule 23, 1–365 days (hand-written CHECK in the hub_cycle migration).
-  follow_up_window_days        Int                @default(14) @db.SmallInt
+  follow_up_window_days           Int                     @default(14) @db.SmallInt
   /// 052 (MVP v1.50 §5, §9 rule 23): follow-ups without a service allowed in the window before the next visit is a new
   /// consultation; NULL = no limit (clinics that existed before v1.50). 1–20 is a hand-written CHECK in the bill_handoff
   /// migration; the application creates new clinics with 1 (no database default).
-  free_follow_ups              Int?               @db.SmallInt
+  free_follow_ups                 Int?                    @db.SmallInt
   /// 022 (MVP v1.17 §12 rule 12): billing settings. `payment_terms_days` 0-365 is a hand-written CHECK.
-  vat_rate                     Decimal            @default(15) @db.Decimal(5, 2)
-  vat_exempt_citizens          Boolean            @default(true)
+  vat_rate                        Decimal                 @default(15) @db.Decimal(5, 2)
+  vat_exempt_citizens             Boolean                 @default(true)
   /// 049 (MVP v1.47 §5 SR2): NULL = not chosen (a new clinic starts with both NULL); 0 = free, chosen on purpose.
-  default_new_consultation_fee Decimal?           @db.Decimal(13, 3)
-  default_follow_up_fee        Decimal?           @db.Decimal(13, 3)
+  default_new_consultation_fee    Decimal?                @db.Decimal(13, 3)
+  default_follow_up_fee           Decimal?                @db.Decimal(13, 3)
   /// 054 (MVP v1.54 §5, §9 rule 23): the first save of the Follow-up policy card — the Finish setup item clears once set.
-  follow_up_policy_confirmed_at DateTime?
+  follow_up_policy_confirmed_at   DateTime?
   /// 049 (§5 SR3): the first save of the billing settings — invoices are issued only once it is set (§12 rule 17).
-  billing_confirmed_at         DateTime?
-  payment_terms_days           Int                @default(0) @db.SmallInt
+  billing_confirmed_at            DateTime?
+  payment_terms_days              Int                     @default(0) @db.SmallInt
   /// 037 (MVP v1.33 §12 rule 30): the largest invoice-level discount, in percent of the patient share; none = no cap.
-  max_discount_pct             Decimal?           @db.Decimal(5, 2)
+  max_discount_pct                Decimal?                @db.Decimal(5, 2)
   /// 039 (MVP v1.35 §12 rule 33, §8 rule 22): the consultation is paid before the waiting room (on by default) and how much
   /// of it — the full patient share or any payment.
-  checkin_payment_required     Boolean            @default(true)
-  checkin_payment_rule         CheckinPaymentRule @default(full_share)
+  checkin_payment_required        Boolean                 @default(true)
+  checkin_payment_rule            CheckinPaymentRule      @default(full_share)
   /// 053 (MVP v1.51 §5, §28 RX15): the paper a prescription prints on — A5 unless the clinic chooses A4 (Organization Write).
-  prescription_paper_size      PrescriptionPaperSize @default(a5)
+  prescription_paper_size         PrescriptionPaperSize   @default(a5)
   /// 023 (MVP v1.18 §13 rule 16): automatic messages are created only in this window (HH:mm, branch time). Format and
   /// start < end are a hand-written CHECK in the communication migration.
-  message_window_start         String             @default("08:00") @db.VarChar(5)
-  message_window_end           String             @default("21:00") @db.VarChar(5)
+  message_window_start            String                  @default("08:00") @db.VarChar(5)
+  message_window_end              String                  @default("21:00") @db.VarChar(5)
   /// 024 (MVP v1.19 §14 rules 16, 21): campaign messages are released only in this window (HH:mm, organisation time
   /// zone). Format and start < end are a hand-written CHECK in the segmentation migration.
-  marketing_window_start       String             @default("09:00") @db.VarChar(5)
-  marketing_window_end         String             @default("21:00") @db.VarChar(5)
-  created_at                   DateTime           @default(now())
-  updated_at                   DateTime           @updatedAt
+  marketing_window_start          String                  @default("09:00") @db.VarChar(5)
+  marketing_window_end            String                  @default("21:00") @db.VarChar(5)
+  created_at                      DateTime                @default(now())
+  updated_at                      DateTime                @updatedAt
 
   message_templates           MessageTemplate[]
   message_automations         MessageAutomation[]
@@ -585,6 +588,11 @@ model Organization {
   service_categories          ServiceCategory[]
   invoices                    Invoice[]
   payments                    Payment[]
+  patient_advances            PatientAdvance[]
+  advance_applications        PatientAdvanceApplication[]
+  advance_refunds             PatientAdvanceRefund[]
+  advance_reversals           PatientAdvanceReversal[]
+  insurer_adjudications       InsurerAdjudication[]
   credit_notes                CreditNote[]
   procedure_return_requests   ProcedureReturnRequest[]
   invoice_settlements         InvoiceSettlement[]
@@ -614,7 +622,7 @@ model Organization {
   channel_settings            TenantChannelSetting[]
   usage_daily                 TenantUsageDaily[]
   platform_audit_logs         PlatformAuditLog[]
-  plan                        Plan                       @relation(fields: [plan_id], references: [id])
+  plan                        Plan                        @relation(fields: [plan_id], references: [id])
   plan_changes                OrganizationPlanChange[]
   limit_overrides             TenantLimitOverride[]
   feature_overrides           TenantFeatureOverride[]
@@ -668,6 +676,848 @@ model Organization {
   @@map("organizations")
 }
 
+model AccountingBook {
+  id                   String                        @id @default(uuid()) @db.Uuid
+  organization_id      String                        @unique @db.Uuid
+  currency             String                        @db.Char(3)
+  minor_digits         Int
+  timezone             String
+  fiscal_start_month   Int
+  cutover_day          DateTime                      @db.Date
+  stock_method         AccountingStockMethod
+  activated_at         DateTime?
+  pending_reminders    AccountingReminder[]          @default([])
+  organization         Organization                  @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  periods              AccountingPeriod[]
+  accounts             AccountingAccount[]
+  events               AccountingSourceEvent[]
+  plan_allocations     TreatmentPlanAllocation[]
+  suppliers            AccountingSupplier[]
+  stock_items          AccountingStockItem[]
+  stock_balances       AccountingStockBalance[]
+  stock_layers         AccountingStockLayer[]
+  stock_receipts       AccountingStockReceipt[]
+  stock_movements      AccountingStockMovement[]
+  stock_movement_lines AccountingStockMovementLine[]
+  supplier_bills       AccountingSupplierBill[]
+  supplier_payments    AccountingSupplierPayment[]
+  cost_contracts       AccountingContractSchedule[]
+  fixed_assets         AccountingFixedAsset[]
+  manual_entries       AccountingManualEntry[]
+  management_cost_allocations AccountingCostAllocation[]
+  cash_disbursements   CashDisbursement[]
+
+  @@unique([organization_id, id])
+  @@map("accounting_books")
+}
+
+enum AccountingStockMethod {
+  fifo
+  moving_average
+}
+
+enum AccountingStockMovementKind {
+  consumption
+  transfer
+  return
+  write_down
+  loss
+}
+
+enum AccountingReminder {
+  deposit_tax
+  prior_corrections
+  payer_terms
+  doctor_contracts
+}
+
+enum AccountingAccountType {
+  asset
+  liability
+  equity
+  revenue
+  expense
+}
+
+enum AccountingAccountSourceKey {
+  bank
+  cash_drawer
+  processor_clearing
+  patient_receivable
+  insurer_receivable
+  unapplied_insurer
+  inventory
+  recoverable_tax
+  prepaid_expense
+  patient_advance
+  deferred_service
+  tax_payable
+  credit_payable
+  supplier_payable
+  goods_received
+  payroll_payable
+  owner_equity
+  opening_equity
+  service_revenue
+  unbilled_service
+  operating_expense
+  payroll_expense
+  depreciation_expense
+  accumulated_depreciation
+  stock_loss
+  processing_fee_expense
+}
+
+model AccountingAccount {
+  id                 String                      @id @default(uuid()) @db.Uuid
+  organization_id    String                      @db.Uuid
+  book_id            String                      @db.Uuid
+  code               String
+  name_en            String
+  name_ar            String
+  type               AccountingAccountType
+  source_mapping     AccountingAccountSourceKey?
+  allows_posting     Boolean                     @default(true)
+  is_control         Boolean                     @default(false)
+  statement_key      String
+  retired_at         DateTime?
+  book               AccountingBook              @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  journal_lines      AccountingJournalLine[]
+  manual_entry_lines AccountingManualEntryLine[]
+  cash_disbursements CashDisbursement[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, code])
+  @@unique([organization_id, book_id, source_mapping])
+  @@map("accounting_accounts")
+}
+
+enum AccountingPeriodStatus {
+  open
+  in_review
+  published
+}
+
+model AccountingPeriod {
+  id              String                        @id @default(uuid()) @db.Uuid
+  organization_id String                        @db.Uuid
+  book_id         String                        @db.Uuid
+  start_day       DateTime                      @db.Date
+  status          AccountingPeriodStatus        @default(open)
+  book            AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  journals        AccountingJournal[]
+  publications    AccountingPeriodPublication[]
+  reopens         AccountingPeriodReopen[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, start_day])
+  @@map("accounting_periods")
+}
+
+model AccountingPeriodPublication {
+  id                 String           @id @default(uuid()) @db.Uuid
+  organization_id    String           @db.Uuid
+  book_id            String           @db.Uuid
+  period_id          String           @db.Uuid
+  revision           Int
+  cutoff_at          DateTime         @db.Timestamptz(6)
+  published_at       DateTime         @default(now()) @db.Timestamptz(6)
+  published_by       String           @db.Uuid
+  journal_count      Int
+  source_event_count Int
+  snapshot_hash      String           @db.VarChar(64)
+  snapshot           Json
+  period             AccountingPeriod @relation(fields: [organization_id, book_id, period_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  publisher          User             @relation("AccountingPeriodPublishedBy", fields: [published_by], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, period_id, revision])
+  @@map("accounting_period_publications")
+}
+
+model AccountingPeriodReopen {
+  id                   String           @id @default(uuid()) @db.Uuid
+  organization_id      String           @db.Uuid
+  book_id              String           @db.Uuid
+  period_id            String           @db.Uuid
+  publication_revision Int
+  reopened_by          String           @db.Uuid
+  reason               String           @db.VarChar(500)
+  created_at           DateTime         @default(now()) @db.Timestamptz(6)
+  period               AccountingPeriod @relation(fields: [organization_id, book_id, period_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  reopener             User             @relation("AccountingPeriodReopenedBy", fields: [reopened_by], references: [id], onDelete: Restrict)
+
+  @@map("accounting_period_reopens")
+}
+
+enum AccountingEventStatus {
+  pending
+  posted
+  review
+  superseded
+}
+
+model AccountingSourceEvent {
+  id                String                  @id @default(uuid()) @db.Uuid
+  organization_id   String                  @db.Uuid
+  book_id           String                  @db.Uuid
+  source_kind       String
+  source_id         String
+  event_kind        String
+  source_version    Int
+  predecessor_id    String?                 @db.Uuid
+  effective_day     DateTime                @db.Date
+  payload           Json
+  payload_hash      String
+  status            AccountingEventStatus   @default(pending)
+  captured_at       DateTime                @default(now())
+  attempt_count     Int                     @default(0)
+  next_attempt_at   DateTime?
+  last_attempt_at   DateTime?
+  last_error_code   String?                 @db.VarChar(80)
+  processed_at      DateTime?
+  book              AccountingBook          @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  journals          AccountingJournal[]
+  predecessor       AccountingSourceEvent?  @relation("AccountingEventHistory", fields: [organization_id, book_id, predecessor_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "accounting_event_predecessor_fkey")
+  successors        AccountingSourceEvent[] @relation("AccountingEventHistory")
+  cash_disbursement CashDisbursement?
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, source_kind, source_id, event_kind, source_version], map: "accounting_event_source_revision_key")
+  @@index([organization_id, book_id, status, effective_day], map: "accounting_event_status_day_idx")
+  @@index([organization_id, book_id, next_attempt_at, effective_day, captured_at], map: "accounting_event_retry_idx")
+  @@map("accounting_source_events")
+}
+
+model AccountingJournal {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organization_id String                  @db.Uuid
+  book_id         String                  @db.Uuid
+  period_id       String                  @db.Uuid
+  event_id        String                  @db.Uuid
+  effective_day   DateTime                @db.Date
+  recorded_at     DateTime                @default(now())
+  actor_id        String?                 @db.Uuid
+  approval_id     String?                 @db.Uuid
+  period          AccountingPeriod        @relation(fields: [organization_id, book_id, period_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  event           AccountingSourceEvent   @relation(fields: [organization_id, book_id, event_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  lines           AccountingJournalLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, event_id])
+  @@index([organization_id, book_id, period_id, effective_day], map: "accounting_journal_period_day_idx")
+  @@map("accounting_journals")
+}
+
+model AccountingJournalLine {
+  id              String            @id @default(uuid()) @db.Uuid
+  organization_id String            @db.Uuid
+  book_id         String            @db.Uuid
+  journal_id      String            @db.Uuid
+  account_id      String            @db.Uuid
+  branch_id       String            @db.Uuid
+  debit_minor     BigInt            @default(0)
+  credit_minor    BigInt            @default(0)
+  journal         AccountingJournal @relation(fields: [organization_id, book_id, journal_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  account         AccountingAccount @relation(fields: [organization_id, book_id, account_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch            @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  management_cost_allocation AccountingCostAllocation? @relation("AccountingCostAllocationSourceLine")
+
+  @@unique([organization_id, book_id, id])
+  @@index([organization_id, book_id, journal_id], map: "accounting_line_journal_idx")
+  @@map("accounting_journal_lines")
+}
+
+enum BankStatementLineStatus {
+  unmatched
+  partial
+  matched
+  review
+
+  @@map("BankStatementLineStatus")
+}
+
+// Navigation is deliberately omitted: migration SQL owns the composite tenant FKs and guards.
+model BankStatement {
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @db.Uuid
+  book_id         String   @db.Uuid
+  account_id      String   @db.Uuid
+  statement_ref   String   @db.VarChar(120)
+  content_hash    String   @db.VarChar(64)
+  imported_by     String   @db.Uuid
+  imported_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, account_id, statement_ref])
+  @@map("bank_statements")
+}
+
+model BankStatementLine {
+  id              String                  @id @default(uuid()) @db.Uuid
+  organization_id String                  @db.Uuid
+  book_id         String                  @db.Uuid
+  statement_id    String                  @db.Uuid
+  account_id      String                  @db.Uuid
+  line_number     Int
+  transaction_id  String?                 @db.VarChar(200)
+  transaction_day DateTime                @db.Date
+  amount_minor    BigInt
+  reference       String?                 @db.VarChar(500)
+  description     String?                 @db.VarChar(1000)
+  status          BankStatementLineStatus @default(unmatched)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, statement_id, line_number])
+  @@unique([organization_id, account_id, transaction_id])
+  @@map("bank_statement_lines")
+}
+
+model BankReconciliationMatch {
+  id                String   @id @default(uuid()) @db.Uuid
+  organization_id   String   @db.Uuid
+  book_id           String   @db.Uuid
+  statement_line_id String   @db.Uuid
+  journal_line_id   String   @db.Uuid
+  amount_minor      BigInt
+  recorded_by       String   @db.Uuid
+  recorded_at       DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([organization_id, statement_line_id, journal_line_id])
+  @@map("bank_reconciliation_matches")
+}
+
+model AccountingSupplier {
+  id              String                   @id @default(uuid()) @db.Uuid
+  organization_id String                   @db.Uuid
+  book_id         String                   @db.Uuid
+  code            String                   @db.VarChar(64)
+  name            String                   @db.VarChar(255)
+  tax_reference   String?                  @db.VarChar(100)
+  active          Boolean                  @default(true)
+  created_at      DateTime                 @default(now())
+  book            AccountingBook           @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  receipts        AccountingStockReceipt[]
+  bills           AccountingSupplierBill[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, code])
+  @@map("accounting_suppliers")
+}
+
+model AccountingStockItem {
+  id              String                       @id @default(uuid()) @db.Uuid
+  organization_id String                       @db.Uuid
+  book_id         String                       @db.Uuid
+  sku             String                       @db.VarChar(100)
+  name            String                       @db.VarChar(255)
+  unit            String                       @db.VarChar(32)
+  active          Boolean                      @default(true)
+  created_at      DateTime                     @default(now())
+  book            AccountingBook               @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  balances        AccountingStockBalance[]
+  receipt_lines   AccountingStockReceiptLine[]
+  stock_layers    AccountingStockLayer[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, sku])
+  @@map("accounting_stock_items")
+}
+
+model AccountingStockBalance {
+  organization_id String              @db.Uuid
+  book_id         String              @db.Uuid
+  item_id         String              @db.Uuid
+  branch_id       String              @db.Uuid
+  quantity_milli  BigInt              @default(0)
+  value_minor     BigInt              @default(0)
+  updated_at      DateTime            @updatedAt
+  book            AccountingBook      @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  item            AccountingStockItem @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch              @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@id([organization_id, book_id, item_id, branch_id])
+  @@map("accounting_stock_balances")
+}
+
+model AccountingStockReceipt {
+  id              String                       @id @default(uuid()) @db.Uuid
+  organization_id String                       @db.Uuid
+  book_id         String                       @db.Uuid
+  supplier_id     String                       @db.Uuid
+  branch_id       String                       @db.Uuid
+  receipt_number  String                       @db.VarChar(100)
+  received_on     DateTime                     @db.Date
+  actor_id        String                       @db.Uuid
+  idempotency_key String                       @db.VarChar(128)
+  request_hash    String                       @db.VarChar(64)
+  created_at      DateTime                     @default(now())
+  book            AccountingBook               @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  supplier        AccountingSupplier           @relation(fields: [organization_id, book_id, supplier_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch                       @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  lines           AccountingStockReceiptLine[]
+  bills           AccountingSupplierBill[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@unique([organization_id, book_id, supplier_id, receipt_number])
+  @@map("accounting_stock_receipts")
+}
+
+model AccountingStockReceiptLine {
+  id              String                       @id @default(uuid()) @db.Uuid
+  organization_id String                       @db.Uuid
+  book_id         String                       @db.Uuid
+  receipt_id      String                       @db.Uuid
+  item_id         String                       @db.Uuid
+  line_number     Int
+  quantity_milli  BigInt
+  unit_cost_minor BigInt
+  value_minor     BigInt
+  lot_number      String?                      @db.VarChar(100)
+  expires_on      DateTime?                    @db.Date
+  receipt         AccountingStockReceipt       @relation(fields: [organization_id, book_id, receipt_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  item            AccountingStockItem          @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  bill_lines      AccountingSupplierBillLine[]
+  stock_layers    AccountingStockLayer[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, receipt_id, line_number])
+  @@map("accounting_stock_receipt_lines")
+}
+
+/// Durable valuation layer created by a physical receipt. Remaining values are reduced atomically by issues.
+model AccountingStockLayer {
+  id                       String                        @id @default(uuid()) @db.Uuid
+  organization_id          String                        @db.Uuid
+  book_id                  String                        @db.Uuid
+  item_id                  String                        @db.Uuid
+  branch_id                String                        @db.Uuid
+  receipt_line_id          String                        @db.Uuid
+  received_on              DateTime                      @db.Date
+  original_quantity_milli  BigInt
+  original_value_minor     BigInt
+  remaining_quantity_milli BigInt
+  remaining_value_minor    BigInt
+  created_at               DateTime                      @default(now())
+  book                     AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  item                     AccountingStockItem           @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch                   Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  receipt_line             AccountingStockReceiptLine    @relation(fields: [organization_id, book_id, receipt_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  movement_lines           AccountingStockMovementLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, receipt_line_id, branch_id])
+  @@index([organization_id, book_id, item_id, branch_id, received_on, created_at])
+  @@map("accounting_stock_layers")
+}
+
+model AccountingStockMovement {
+  id                    String                        @id @default(uuid()) @db.Uuid
+  organization_id       String                        @db.Uuid
+  book_id               String                        @db.Uuid
+  branch_id             String                        @db.Uuid
+  target_branch_id      String?                       @db.Uuid
+  supplier_bill_id      String?                       @db.Uuid
+  movement_kind         AccountingStockMovementKind
+  reason                String                        @db.VarChar(500)
+  effective_day         DateTime                      @db.Date
+  actor_id              String                        @db.Uuid
+  idempotency_key       String                        @db.VarChar(128)
+  request_hash          String                        @db.VarChar(64)
+  supplier_credit_minor BigInt                        @default(0)
+  supplier_tax_minor    BigInt                        @default(0)
+  created_at            DateTime                      @default(now())
+  book                  AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  branch                Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  target_branch         Branch?                       @relation("stock_transfer_target", fields: [organization_id, target_branch_id], references: [organization_id, id], onDelete: Restrict)
+  supplier_bill         AccountingSupplierBill?       @relation(fields: [organization_id, book_id, supplier_bill_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  lines                 AccountingStockMovementLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@map("accounting_stock_movements")
+}
+
+model AccountingStockMovementLine {
+  id                    String                      @id @default(uuid()) @db.Uuid
+  organization_id       String                      @db.Uuid
+  book_id               String                      @db.Uuid
+  movement_id           String                      @db.Uuid
+  item_id               String                      @db.Uuid
+  layer_id              String?                     @db.Uuid
+  supplier_bill_line_id String?                     @db.Uuid
+  line_number           Int
+  quantity_milli        BigInt
+  value_minor           BigInt
+  movement              AccountingStockMovement     @relation(fields: [organization_id, book_id, movement_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  book                  AccountingBook              @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  layer                 AccountingStockLayer?       @relation(fields: [organization_id, book_id, layer_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  supplier_bill_line    AccountingSupplierBillLine? @relation(fields: [organization_id, book_id, supplier_bill_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, movement_id, line_number])
+  @@map("accounting_stock_movement_lines")
+}
+
+model AccountingSupplierBill {
+  id              String                       @id @default(uuid()) @db.Uuid
+  organization_id String                       @db.Uuid
+  book_id         String                       @db.Uuid
+  supplier_id     String                       @db.Uuid
+  receipt_id      String                       @db.Uuid
+  branch_id       String                       @db.Uuid
+  supplier_number String                       @db.VarChar(100)
+  invoice_day     DateTime                     @db.Date
+  due_day         DateTime                     @db.Date
+  net_minor       BigInt
+  tax_minor       BigInt
+  total_minor     BigInt
+  actor_id        String                       @db.Uuid
+  idempotency_key String                       @db.VarChar(128)
+  request_hash    String                       @db.VarChar(64)
+  created_at      DateTime                     @default(now())
+  book            AccountingBook               @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  supplier        AccountingSupplier           @relation(fields: [organization_id, book_id, supplier_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  receipt         AccountingStockReceipt       @relation(fields: [organization_id, book_id, receipt_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch                       @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  lines           AccountingSupplierBillLine[]
+  payments        AccountingSupplierPayment[]
+  stock_movements AccountingStockMovement[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@unique([organization_id, book_id, supplier_id, supplier_number])
+  @@map("accounting_supplier_bills")
+}
+
+model AccountingSupplierBillLine {
+  id                   String                        @id @default(uuid()) @db.Uuid
+  organization_id      String                        @db.Uuid
+  book_id              String                        @db.Uuid
+  bill_id              String                        @db.Uuid
+  receipt_line_id      String                        @db.Uuid
+  line_number          Int
+  quantity_milli       BigInt
+  net_minor            BigInt
+  tax_minor            BigInt
+  bill                 AccountingSupplierBill        @relation(fields: [organization_id, book_id, bill_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  receipt_line         AccountingStockReceiptLine    @relation(fields: [organization_id, book_id, receipt_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  stock_movement_lines AccountingStockMovementLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, bill_id, line_number])
+  @@map("accounting_supplier_bill_lines")
+}
+
+model AccountingSupplierPayment {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organization_id String                 @db.Uuid
+  book_id         String                 @db.Uuid
+  bill_id         String                 @db.Uuid
+  branch_id       String                 @db.Uuid
+  amount_minor    BigInt
+  payment_method  PaymentMethod
+  paid_on         DateTime               @db.Date
+  actor_id        String                 @db.Uuid
+  idempotency_key String                 @db.VarChar(128)
+  request_hash    String                 @db.VarChar(64)
+  created_at      DateTime               @default(now())
+  book            AccountingBook         @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  bill            AccountingSupplierBill @relation(fields: [organization_id, book_id, bill_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch                 @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@map("accounting_supplier_payments")
+}
+
+enum AccountingContractMode {
+  prepaid
+  accrual
+}
+
+enum AccountingManualEntryStatus {
+  draft
+  approved
+}
+
+model AccountingContractSchedule {
+  id                    String                           @id @default(uuid()) @db.Uuid
+  organization_id       String                           @db.Uuid
+  book_id               String                           @db.Uuid
+  branch_id             String                           @db.Uuid
+  name                  String                           @db.VarChar(255)
+  mode                  AccountingContractMode
+  start_day             DateTime                         @db.Date
+  end_day               DateTime                         @db.Date
+  total_minor           BigInt
+  expense_account_id    String                           @db.Uuid
+  prepayment_account_id String?                          @db.Uuid
+  funding_account_id    String?                          @db.Uuid
+  actor_id              String                           @db.Uuid
+  idempotency_key       String                           @db.VarChar(128)
+  request_hash          String                           @db.VarChar(64)
+  created_at            DateTime                         @default(now())
+  book                  AccountingBook                   @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  branch                Branch                           @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  lines                 AccountingContractScheduleLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@map("accounting_contract_schedules")
+}
+
+model AccountingContractScheduleLine {
+  id              String                     @id @default(uuid()) @db.Uuid
+  organization_id String                     @db.Uuid
+  book_id         String                     @db.Uuid
+  contract_id     String                     @db.Uuid
+  line_number     Int
+  period_start    DateTime                   @db.Date
+  amount_minor    BigInt
+  event_id        String                     @unique @db.Uuid
+  contract        AccountingContractSchedule @relation(fields: [organization_id, book_id, contract_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id], map: "accounting_contract_lines_tenant_id_key")
+  @@unique([organization_id, book_id, contract_id, line_number], map: "accounting_contract_lines_parent_line_key")
+  @@map("accounting_contract_schedule_lines")
+}
+
+model AccountingFixedAsset {
+  id                      String                        @id @default(uuid()) @db.Uuid
+  organization_id         String                        @db.Uuid
+  book_id                 String                        @db.Uuid
+  branch_id               String                        @db.Uuid
+  asset_number            String                        @db.VarChar(100)
+  name                    String                        @db.VarChar(255)
+  location                String?                       @db.VarChar(255)
+  asset_account_id        String                        @db.Uuid
+  funding_account_id      String                        @db.Uuid
+  cost_minor              BigInt
+  residual_minor          BigInt
+  acquired_on             DateTime                      @db.Date
+  in_service_on           DateTime                      @db.Date
+  useful_months           Int
+  acquisition_event_id    String                        @unique @db.Uuid
+  disposed_on             DateTime?                     @db.Date
+  disposal_event_id       String?                       @unique @db.Uuid
+  disposal_proceeds_minor BigInt?
+  disposal_request_hash   String?                       @db.VarChar(64)
+  actor_id                String                        @db.Uuid
+  idempotency_key         String                        @db.VarChar(128)
+  request_hash            String                        @db.VarChar(64)
+  created_at              DateTime                      @default(now())
+  book                    AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  branch                  Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  schedule_lines          AccountingAssetScheduleLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, asset_number])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@map("accounting_fixed_assets")
+}
+
+enum AccountingPayrollComponent {
+  fixed
+  percentage
+}
+
+enum AccountingPayrollBasis {
+  net_earned
+  allocated_collections
+}
+
+model AccountingCompensationVersion {
+  id                String                     @id @default(uuid()) @db.Uuid
+  organization_id   String                     @db.Uuid
+  book_id           String                     @db.Uuid
+  provider_id       String                     @db.Uuid
+  version           Int
+  effective_from    DateTime                   @db.Date
+  effective_to      DateTime?                  @db.Date
+  component         AccountingPayrollComponent
+  fixed_minor       BigInt?
+  rate_basis_points Int?
+  basis             AccountingPayrollBasis?
+  actor_id          String                     @db.Uuid
+  reason            String                     @db.Text
+  created_at        DateTime                   @default(now())
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, provider_id, version])
+  @@index([organization_id, book_id, provider_id, effective_from])
+  @@map("accounting_compensation_versions")
+}
+
+model AccountingPayrollBatch {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organization_id String                 @db.Uuid
+  book_id         String                 @db.Uuid
+  batch_key       String                 @db.VarChar(128)
+  period_start    DateTime               @db.Date
+  actor_id        String                 @db.Uuid
+  request_hash    String                 @db.VarChar(64)
+  created_at      DateTime               @default(now())
+  rows            AccountingPayrollRow[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, batch_key])
+  @@map("accounting_payroll_batches")
+}
+
+model AccountingPayrollRow {
+  id              String                 @id @default(uuid()) @db.Uuid
+  organization_id String                 @db.Uuid
+  book_id         String                 @db.Uuid
+  batch_id        String                 @db.Uuid
+  provider_id     String                 @db.Uuid
+  branch_id       String                 @db.Uuid
+  component_key   String                 @db.VarChar(128)
+  amount_minor    BigInt
+  outcome         String                 @db.VarChar(32)
+  event_id        String?                @db.Uuid
+  created_at      DateTime               @default(now())
+  batch           AccountingPayrollBatch @relation(fields: [organization_id, book_id, batch_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  branch          Branch                 @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, provider_id, component_key])
+  @@index([organization_id, book_id, batch_id, outcome])
+  @@map("accounting_payroll_rows")
+}
+
+model AccountingAssetScheduleLine {
+  id              String               @id @default(uuid()) @db.Uuid
+  organization_id String               @db.Uuid
+  book_id         String               @db.Uuid
+  asset_id        String               @db.Uuid
+  line_number     Int
+  period_start    DateTime             @db.Date
+  amount_minor    BigInt
+  event_id        String               @unique @db.Uuid
+  asset           AccountingFixedAsset @relation(fields: [organization_id, book_id, asset_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id], map: "accounting_asset_lines_tenant_id_key")
+  @@unique([organization_id, book_id, asset_id, line_number], map: "accounting_asset_lines_parent_line_key")
+  @@map("accounting_asset_schedule_lines")
+}
+
+model AccountingManualEntry {
+  id              String                      @id @default(uuid()) @db.Uuid
+  organization_id String                      @db.Uuid
+  book_id         String                      @db.Uuid
+  branch_id       String                      @db.Uuid
+  effective_day   DateTime                    @db.Date
+  description     String                      @db.VarChar(500)
+  reason          String                      @db.VarChar(500)
+  status          AccountingManualEntryStatus @default(draft)
+  entry_kind      AccountingManualEntryKind   @default(manual)
+  prepared_by     String                      @db.Uuid
+  approved_by     String?                     @db.Uuid
+  approved_at     DateTime?
+  event_id        String?                     @db.Uuid
+  idempotency_key String                      @db.VarChar(128)
+  request_hash    String                      @db.VarChar(64)
+  created_at      DateTime                    @default(now())
+  book            AccountingBook              @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  branch          Branch                      @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  preparer        User                        @relation("AccountingManualEntryPreparedBy", fields: [prepared_by], references: [id], onDelete: Restrict)
+  approver        User?                       @relation("AccountingManualEntryApprovedBy", fields: [approved_by], references: [id], onDelete: Restrict)
+  lines           AccountingManualEntryLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@unique([organization_id, book_id, event_id])
+  @@map("accounting_manual_entries")
+}
+
+enum AccountingManualEntryKind {
+  manual
+  processor_fee
+}
+
+enum AccountingCostAllocationStatus {
+  draft
+  approved
+  @@map("AccountingCostAllocationStatus")
+}
+
+enum AccountingCostDimension {
+  branch
+  department
+  service
+  doctor
+  @@map("AccountingCostDimension")
+}
+
+/// Management-only cost allocation; it never mutates or reposts the source journal line.
+model AccountingCostAllocation {
+  id                    String                        @id @default(uuid()) @db.Uuid
+  organization_id       String                        @db.Uuid
+  book_id               String                        @db.Uuid
+  source_line_id        String                        @db.Uuid
+  source_effective_day  DateTime                      @db.Date
+  period_start          DateTime                      @db.Date
+  source_branch_id      String                        @db.Uuid
+  source_account_id     String                        @db.Uuid
+  source_amount_minor  BigInt
+  reason                String                        @db.VarChar(500)
+  status                AccountingCostAllocationStatus @default(draft)
+  prepared_by           String                        @db.Uuid
+  approved_by           String?                       @db.Uuid
+  approved_at           DateTime?                     @db.Timestamptz(6)
+  idempotency_key       String                        @db.VarChar(128)
+  request_hash          String                        @db.VarChar(64)
+  created_at            DateTime                      @default(now()) @db.Timestamptz(6)
+  book                  AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  source_line           AccountingJournalLine         @relation("AccountingCostAllocationSourceLine", fields: [organization_id, book_id, source_line_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  preparer              User                          @relation("AccountingCostAllocationPreparedBy", fields: [prepared_by], references: [id], onDelete: Restrict)
+  approver              User?                         @relation("AccountingCostAllocationApprovedBy", fields: [approved_by], references: [id], onDelete: Restrict)
+  lines                 AccountingCostAllocationLine[]
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, source_line_id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@map("accounting_cost_allocations")
+}
+
+model AccountingCostAllocationLine {
+  id                 String                   @id @default(uuid()) @db.Uuid
+  organization_id    String                   @db.Uuid
+  book_id            String                   @db.Uuid
+  allocation_id      String                   @db.Uuid
+  line_number        Int
+  dimension          AccountingCostDimension
+  dimension_id       String                   @db.Uuid
+  dimension_name_en  String                   @db.VarChar(255)
+  dimension_name_ar  String                   @db.VarChar(255)
+  weight             BigInt
+  amount_minor       BigInt
+  allocation         AccountingCostAllocation @relation(fields: [organization_id, book_id, allocation_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, allocation_id, line_number], map: "accounting_cost_allocation_parent_line_key")
+  @@unique([organization_id, book_id, allocation_id, dimension, dimension_id], map: "accounting_cost_allocation_dimension_key")
+  @@map("accounting_cost_allocation_lines")
+}
+
+model AccountingManualEntryLine {
+  id              String                @id @default(uuid()) @db.Uuid
+  organization_id String                @db.Uuid
+  book_id         String                @db.Uuid
+  entry_id        String                @db.Uuid
+  account_id      String                @db.Uuid
+  line_number     Int
+  debit_minor     BigInt
+  credit_minor    BigInt
+  entry           AccountingManualEntry @relation(fields: [organization_id, book_id, entry_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  account         AccountingAccount     @relation(fields: [organization_id, book_id, account_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([organization_id, book_id, entry_id, line_number])
+  @@map("accounting_manual_entry_lines")
+}
+
 /// 041 (MVP v1.40 §8 rule 26): table = the mark on the board only; sound = also a chime on the other open boards;
 /// display = the chime and the waiting-hall screen.
 enum CallMode {
@@ -677,61 +1527,77 @@ enum CallMode {
 }
 
 model Branch {
-  visit_documents VisitDocument[]
-  cash_counts    CashCount[]
-  einvoice_units EInvoiceUnit[]
-  id              String       @id @default(uuid()) @db.Uuid
-  organization_id String       @db.Uuid
-  name            String       @db.VarChar(255)
-  name_ar         String?      @db.VarChar(255)
-  code            String // Unique per org, but handled via composite unique in DB if needed
-  address         String?      @db.Text
-  city            String?
-  state           String?
-  country         String       @default("SA")
-  phone           String?
-  email           String?
-  is_main         Boolean      @default(false)
-  status          BranchStatus @default(active)
+  accounting_journal_lines               AccountingJournalLine[]
+  accounting_contracts                   AccountingContractSchedule[]
+  accounting_assets                      AccountingFixedAsset[]
+  accounting_payroll_rows                AccountingPayrollRow[]
+  accounting_manual_entries              AccountingManualEntry[]
+  accounting_stock_balances              AccountingStockBalance[]
+  accounting_stock_layers                AccountingStockLayer[]
+  accounting_stock_receipts              AccountingStockReceipt[]
+  accounting_stock_movements             AccountingStockMovement[]
+  accounting_stock_transfer_destinations AccountingStockMovement[]    @relation("stock_transfer_target")
+  accounting_supplier_bills              AccountingSupplierBill[]
+  accounting_supplier_payments           AccountingSupplierPayment[]
+  visit_documents                        VisitDocument[]
+  cash_counts                            CashCount[]
+  cash_custody_movements                 CashCustodyMovement[]
+  cash_disbursements                     CashDisbursement[]
+  einvoice_units                         EInvoiceUnit[]
+  id                                     String                       @id @default(uuid()) @db.Uuid
+  organization_id                        String                       @db.Uuid
+  name                                   String                       @db.VarChar(255)
+  name_ar                                String?                      @db.VarChar(255)
+  code                                   String // Unique per org, but handled via composite unique in DB if needed
+  address                                String?                      @db.Text
+  city                                   String?
+  state                                  String?
+  country                                String                       @default("SA")
+  phone                                  String?
+  email                                  String?
+  is_main                                Boolean                      @default(false)
+  status                                 BranchStatus                 @default(active)
   /// 041 (MVP v1.40 §8 rule 26): how *Call patient* reaches the waiting room — chosen by the Owner per branch.
-  call_mode       CallMode     @default(table)
-  created_at      DateTime     @default(now())
-  updated_at      DateTime     @updatedAt
+  call_mode                              CallMode                     @default(table)
+  created_at                             DateTime                     @default(now())
+  updated_at                             DateTime                     @updatedAt
 
-  organization       Organization         @relation(fields: [organization_id], references: [id])
+  organization                 Organization               @relation(fields: [organization_id], references: [id])
   /// 044 (MVP v1.42 §8 rule 26): the branch's waiting-hall screens.
-  waiting_displays   WaitingDisplay[]
+  waiting_displays             WaitingDisplay[]
   /// 047 (MVP v1.45 §6 rule 35): the members who work in this branch.
-  members            UserBranch[]
+  members                      UserBranch[]
   /// 053 (MVP v1.51 §28): the branch's prescriptions (the visit's branch).
-  prescriptions      Prescription[]
-  users              User[]
-  rooms              Room[]
-  working_hours      WorkingHours[]
-  holidays           Holiday[]
-  patients           Patient[]
-  appointments       Appointment[]
-  services           Service[]
-  audit_logs         AuditLog[]
-  provider_schedules ProviderSchedule[]
-  waitlist_entries   WaitlistEntry[]
-  encounters         Encounter[]
-  treatment_plans    TreatmentPlan[]
-  documents          Document[]
-  perio_exams        PerioExam[]
-  visit_intakes      VisitIntake[]
-  perio_assessments  PerioAssessment[]
-  microbiology       MicrobiologySample[]
-  clinical_imports   ClinicalImport[]
-  invoices           Invoice[]
-  insurer_payments   InsurerPayment[]
-  invoice_settlements InvoiceSettlement[]
-  invoice_discount_requests InvoiceDiscountRequest[]
-  credit_applications_sent PatientCreditApplication[] @relation("CreditApplicationSourceBranch")
+  prescriptions                Prescription[]
+  users                        User[]
+  rooms                        Room[]
+  working_hours                WorkingHours[]
+  holidays                     Holiday[]
+  patients                     Patient[]
+  appointments                 Appointment[]
+  services                     Service[]
+  audit_logs                   AuditLog[]
+  provider_schedules           ProviderSchedule[]
+  waitlist_entries             WaitlistEntry[]
+  encounters                   Encounter[]
+  treatment_plans              TreatmentPlan[]
+  documents                    Document[]
+  perio_exams                  PerioExam[]
+  visit_intakes                VisitIntake[]
+  perio_assessments            PerioAssessment[]
+  microbiology                 MicrobiologySample[]
+  clinical_imports             ClinicalImport[]
+  invoices                     Invoice[]
+  insurer_payments             InsurerPayment[]
+  patient_advances             PatientAdvance[]
+  invoice_settlements          InvoiceSettlement[]
+  invoice_discount_requests    InvoiceDiscountRequest[]
+  credit_applications_sent     PatientCreditApplication[] @relation("CreditApplicationSourceBranch")
   credit_applications_received PatientCreditApplication[] @relation("CreditApplicationTargetBranch")
-  messages           Message[]
-  patient_imports    PatientImport[]
+  messages                     Message[]
+  patient_imports              PatientImport[]
 
+  @@unique([organization_id, id], map: "branches_tenant_id_key")
   @@unique([organization_id, code])
   @@map("branches")
 }
@@ -741,22 +1607,22 @@ model Branch {
 /// (read and written only by the identity and auth repositories through the bypass client). The unique index on
 /// lower(email) is hand-written in the migration.
 model Identity {
-  id                 String         @id @db.Uuid
-  email              String
-  password_hash      String?
-  totp_secret        Json?
-  totp_last_step     BigInt?
-  recovery_codes     Json?
-  mfa_enrolled_at    DateTime?
+  id                   String         @id @db.Uuid
+  email                String
+  password_hash        String?
+  totp_secret          Json?
+  totp_last_step       BigInt?
+  recovery_codes       Json?
+  mfa_enrolled_at      DateTime?
   /// §6 rule 34 (v1.39): signed in with a first-time password from the operator console — no session until a new one is chosen.
-  must_change_password Boolean      @default(false)
-  status             IdentityStatus @default(active)
-  last_login_at      DateTime?
+  must_change_password Boolean        @default(false)
+  status               IdentityStatus @default(active)
+  last_login_at        DateTime?
   /// The membership opened last (§6 rule 29) — a plain id, a membership may go.
-  last_membership_id String?        @db.Uuid
-  anonymised_at      DateTime?
-  created_at         DateTime       @default(now())
-  updated_at         DateTime       @updatedAt
+  last_membership_id   String?        @db.Uuid
+  anonymised_at        DateTime?
+  created_at           DateTime       @default(now())
+  updated_at           DateTime       @updatedAt
 
   memberships User[]
 
@@ -764,84 +1630,96 @@ model Identity {
 }
 
 model User {
-  document_assets ProviderDocumentAssets?
-  staff_chat_enabled Boolean @default(false)
-  staff_conversations_a StaffConversation[] @relation("StaffChatParticipantA")
-  staff_conversations_b StaffConversation[] @relation("StaffChatParticipantB")
-  staff_conversation_members StaffConversationMember[]
-  staff_messages StaffMessage[]
+  document_assets                    ProviderDocumentAssets?
+  staff_chat_enabled                 Boolean                       @default(false)
+  staff_conversations_a              StaffConversation[]           @relation("StaffChatParticipantA")
+  staff_conversations_b              StaffConversation[]           @relation("StaffChatParticipantB")
+  staff_conversation_members         StaffConversationMember[]
+  staff_messages                     StaffMessage[]
+  accounting_manual_entries_prepared AccountingManualEntry[]       @relation("AccountingManualEntryPreparedBy")
+  accounting_manual_entries_approved AccountingManualEntry[]       @relation("AccountingManualEntryApprovedBy")
+  accounting_period_publications     AccountingPeriodPublication[] @relation("AccountingPeriodPublishedBy")
+  accounting_period_reopens          AccountingPeriodReopen[]      @relation("AccountingPeriodReopenedBy")
+  accounting_cost_allocations_prepared AccountingCostAllocation[] @relation("AccountingCostAllocationPreparedBy")
+  accounting_cost_allocations_approved AccountingCostAllocation[] @relation("AccountingCostAllocationApprovedBy")
 
-  visit_documents_issued      VisitDocument[]         @relation("VisitDocumentIssuer")
-  visit_documents_cancelled   VisitDocument[]         @relation("VisitDocumentCanceller")
-  visit_document_templates_confirmed VisitDocumentTemplate[] @relation("VisitDocumentTemplateConfirmer")
-  visit_document_templates_updated   VisitDocumentTemplate[] @relation("VisitDocumentTemplateUpdater")
-  cash_counts_as_cashier  CashCount[] @relation("CashCountCashier")
-  cash_counts_counted     CashCount[] @relation("CashCountCounter")
-  cash_counts_resolved    CashCount[] @relation("CashCountResolver")
-  cash_counts_voided      CashCount[] @relation("CashCountVoider")
+  visit_documents_issued              VisitDocument[]           @relation("VisitDocumentIssuer")
+  visit_documents_cancelled           VisitDocument[]           @relation("VisitDocumentCanceller")
+  visit_document_templates_confirmed  VisitDocumentTemplate[]   @relation("VisitDocumentTemplateConfirmer")
+  visit_document_templates_updated    VisitDocumentTemplate[]   @relation("VisitDocumentTemplateUpdater")
+  cash_counts_as_cashier              CashCount[]               @relation("CashCountCashier")
+  cash_counts_counted                 CashCount[]               @relation("CashCountCounter")
+  cash_counts_resolved                CashCount[]               @relation("CashCountResolver")
+  cash_counts_voided                  CashCount[]               @relation("CashCountVoider")
+  cash_custody_as_cashier             CashCustodyMovement[]     @relation("CashCustodyCashier")
+  cash_custody_recorded               CashCustodyMovement[]     @relation("CashCustodyRecorder")
+  cash_disbursements_as_cashier       CashDisbursement[]        @relation("CashDisbursementCashier")
+  cash_disbursements_requested        CashDisbursement[]        @relation("CashDisbursementRequester")
+  cash_disbursements_approved         CashDisbursement[]        @relation("CashDisbursementApprover")
   /// Audit C4-18: the findings and tooth conditions this person recorded.
-  recorded_diagnoses          Diagnosis[]                  @relation("DiagnosisRecorder")
-  recorded_tooth_conditions   ToothCondition[]             @relation("ToothConditionRecorder")
-  additional_costs_requested        AdditionalCostRequest[] @relation("AdditionalCostRequestedBy")
-  additional_costs_consent_recorded AdditionalCostRequest[] @relation("AdditionalCostConsentRecordedBy")
-  additional_costs_decided          AdditionalCostRequest[] @relation("AdditionalCostDecidedBy")
-  additional_costs_withdrawn        AdditionalCostRequest[] @relation("AdditionalCostWithdrawnBy")
-  follow_up_entitlements FollowUpEntitlement[] @relation("FollowUpProvider")
-  id                   String     @id @default(uuid()) @db.Uuid
+  recorded_diagnoses                  Diagnosis[]               @relation("DiagnosisRecorder")
+  recorded_tooth_conditions           ToothCondition[]          @relation("ToothConditionRecorder")
+  additional_costs_requested          AdditionalCostRequest[]   @relation("AdditionalCostRequestedBy")
+  additional_costs_consent_recorded   AdditionalCostRequest[]   @relation("AdditionalCostConsentRecordedBy")
+  additional_costs_decided            AdditionalCostRequest[]   @relation("AdditionalCostDecidedBy")
+  additional_costs_withdrawn          AdditionalCostRequest[]   @relation("AdditionalCostWithdrawnBy")
+  follow_up_entitlements              FollowUpEntitlement[]     @relation("FollowUpProvider")
+  id                                  String                    @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_lesions_created   DermLesion[]            @relation("DermLesionCreatedBy")
-  derm_observations      DermLesionObservation[] @relation("DermObservationRecordedBy")
-  derm_biopsies_recorded DermBiopsy[]            @relation("DermBiopsyRecordedBy")
-  derm_biopsies_resulted DermBiopsy[]            @relation("DermBiopsyResultedBy")
-  derm_consents_recorded DermPhotoConsent[]      @relation("DermConsentRecordedBy")
+  derm_lesions_created                DermLesion[]              @relation("DermLesionCreatedBy")
+  derm_observations                   DermLesionObservation[]   @relation("DermObservationRecordedBy")
+  derm_biopsies_recorded              DermBiopsy[]              @relation("DermBiopsyRecordedBy")
+  derm_biopsies_resulted              DermBiopsy[]              @relation("DermBiopsyResultedBy")
+  derm_consents_recorded              DermPhotoConsent[]        @relation("DermConsentRecordedBy")
   /// 040 (MVP v1.36 §3 S6): the user's own text suggestions.
-  text_suggestions       TextSuggestion[]
+  text_suggestions                    TextSuggestion[]
   /// 053 (MVP v1.51 §28): prescriptions back-relations (no column on this table).
-  prescriptions_prescribed  Prescription[]    @relation("PrescriptionPrescriber")
-  prescriptions_created     Prescription[]    @relation("PrescriptionCreatedBy")
-  prescriptions_cancelled   Prescription[]    @relation("PrescriptionCancelledBy")
-  drug_catalog_items_created DrugCatalogItem[] @relation("DrugCatalogItemCreatedBy")
+  prescriptions_prescribed            Prescription[]            @relation("PrescriptionPrescriber")
+  prescriptions_created               Prescription[]            @relation("PrescriptionCreatedBy")
+  prescriptions_cancelled             Prescription[]            @relation("PrescriptionCancelledBy")
+  drug_catalog_items_created          DrugCatalogItem[]         @relation("DrugCatalogItemCreatedBy")
   /// 053 phase 1b (RX18): the user's own prescription sets, and the sets they created.
-  prescription_sets_owned   PrescriptionSet[] @relation("PrescriptionSetOwner")
-  prescription_sets_created PrescriptionSet[] @relation("PrescriptionSetCreatedBy")
-  plan_agreements_accepted  PlanAgreement[]   @relation("PlanAgreementAcceptedBy")
-  organization_id      String     @db.Uuid
-  branch_id            String     @db.Uuid
+  prescription_sets_owned             PrescriptionSet[]         @relation("PrescriptionSetOwner")
+  prescription_sets_created           PrescriptionSet[]         @relation("PrescriptionSetCreatedBy")
+  plan_agreements_accepted            PlanAgreement[]           @relation("PlanAgreementAcceptedBy")
+  treatment_plan_allocations_approved TreatmentPlanAllocation[]
+  organization_id                     String                    @db.Uuid
+  branch_id                           String                    @db.Uuid
   /// 035 (§6 rule 28): the person this membership belongs to. Omitted on create → the database trigger
   /// `users_identity_fill` creates the person from the row (same id); set → a further membership of that person.
-  identity_id          String     @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  identity_id                         String                    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   /// 035: a copy of the identity's sign-in e-mail, unique within the organisation.
-  email                String
+  email                               String
   /// 035: moved to the identity — kept, no longer read (removed by a later clean-up).
-  password_hash        String
-  first_name           String
-  last_name            String
-  first_name_ar        String?
-  last_name_ar         String?
-  phone                String?
-  avatar               String?
+  password_hash                       String
+  first_name                          String
+  last_name                           String
+  first_name_ar                       String?
+  last_name_ar                        String?
+  phone                               String?
+  avatar                              String?
   /// Spec §6 (v1.16): staff number, unique within the organisation when set (hand-written partial unique index).
-  employee_number      String?    @db.VarChar(30)
+  employee_number                     String?                   @db.VarChar(30)
   /// Spec §6 (v1.16): the provider's usual room (same branch — checked by the service).
-  default_room_id      String?    @db.Uuid
-  is_provider          Boolean    @default(false)
+  default_room_id                     String?                   @db.Uuid
+  is_provider                         Boolean                   @default(false)
   /// 022 (MVP v1.17 §12 rule 12): per-provider consultation fees (providers only, checked by the service).
-  new_consultation_fee Decimal?   @db.Decimal(13, 3)
-  follow_up_fee        Decimal?   @db.Decimal(13, 3)
-  specialty            String?
-  license_number       String?
-  status               UserStatus @default(active)
-  last_login_at        DateTime?
+  new_consultation_fee                Decimal?                  @db.Decimal(13, 3)
+  follow_up_fee                       Decimal?                  @db.Decimal(13, 3)
+  specialty                           String?
+  license_number                      String?
+  status                              UserStatus                @default(active)
+  last_login_at                       DateTime?
   /// MVP v1.6 §6 rule 9 — per-user interface preferences (known keys only, see user.constants.ts)
-  preferences          Json       @default("{}")
+  preferences                         Json                      @default("{}")
   /// 028 (§6 rule 22): the staff second factor — secret sealed by shared/secret-box, recovery codes hashed.
-  totp_secret          Json?
-  totp_last_step       BigInt?
-  recovery_codes       Json?
-  mfa_enrolled_at      DateTime?
-  avatar_bytes         Int?
-  created_at           DateTime   @default(now())
-  updated_at           DateTime   @updatedAt
+  totp_secret                         Json?
+  totp_last_step                      BigInt?
+  recovery_codes                      Json?
+  mfa_enrolled_at                     DateTime?
+  avatar_bytes                        Int?
+  created_at                          DateTime                  @default(now())
+  updated_at                          DateTime                  @updatedAt
 
   organization                Organization                 @relation(fields: [organization_id], references: [id])
   identity                    Identity                     @relation(fields: [identity_id], references: [id])
@@ -877,19 +1755,24 @@ model User {
   support_sessions_targeted   SupportSession[]             @relation("SupportSessionTarget")
   announcement_dismissals     AnnouncementDismissal[]
 
-  invoices_created          Invoice[]        @relation("InvoiceCreatedBy")
-  invoices_issued           Invoice[]        @relation("InvoiceIssuedBy")
-  invoices_cancelled        Invoice[]        @relation("InvoiceCancelledBy")
-  payments_received         Payment[]        @relation("PaymentReceivedBy")
-  credit_notes_created      CreditNote[]     @relation("CreditNoteCreatedBy")
-  return_requests_made      ProcedureReturnRequest[] @relation("ReturnRequestedBy")
-  return_requests_decided   ProcedureReturnRequest[] @relation("ReturnDecidedBy")
-  invoice_settlements       InvoiceSettlement[]
-  discount_requests_made    InvoiceDiscountRequest[] @relation("InvoiceDiscountRequestedBy")
-  discount_requests_decided InvoiceDiscountRequest[] @relation("InvoiceDiscountDecidedBy")
-  patient_credit_applications PatientCreditApplication[]
-  insurer_payments_received InsurerPayment[] @relation("InsurerPaymentReceivedBy")
-  insurer_payments_reversed InsurerPayment[] @relation("InsurerPaymentReversedBy")
+  invoices_created             Invoice[]                   @relation("InvoiceCreatedBy")
+  invoices_issued              Invoice[]                   @relation("InvoiceIssuedBy")
+  invoices_cancelled           Invoice[]                   @relation("InvoiceCancelledBy")
+  payments_received            Payment[]                   @relation("PaymentReceivedBy")
+  patient_advances_received    PatientAdvance[]            @relation("PatientAdvanceReceivedBy")
+  patient_advance_applications PatientAdvanceApplication[]
+  patient_advance_refunds      PatientAdvanceRefund[]
+  patient_advance_reversals    PatientAdvanceReversal[]
+  insurer_adjudications        InsurerAdjudication[]
+  credit_notes_created         CreditNote[]                @relation("CreditNoteCreatedBy")
+  return_requests_made         ProcedureReturnRequest[]    @relation("ReturnRequestedBy")
+  return_requests_decided      ProcedureReturnRequest[]    @relation("ReturnDecidedBy")
+  invoice_settlements          InvoiceSettlement[]
+  discount_requests_made       InvoiceDiscountRequest[]    @relation("InvoiceDiscountRequestedBy")
+  discount_requests_decided    InvoiceDiscountRequest[]    @relation("InvoiceDiscountDecidedBy")
+  patient_credit_applications  PatientCreditApplication[]
+  insurer_payments_received    InsurerPayment[]            @relation("InsurerPaymentReceivedBy")
+  insurer_payments_reversed    InsurerPayment[]            @relation("InsurerPaymentReversedBy")
 
   message_templates_created  MessageTemplate[]  @relation("MessageTemplateCreatedBy")
   message_templates_updated  MessageTemplate[]  @relation("MessageTemplateUpdatedBy")
@@ -1050,23 +1933,23 @@ model Holiday {
 /// `services_organization_code_key`); `organization_id` is denormalised from the branch for that index.
 model Service {
   additional_costs AdditionalCostRequest[]
-  id              String               @id @default(uuid()) @db.Uuid
-  branch_id       String               @db.Uuid
-  organization_id String               @db.Uuid
-  category_id     String?              @db.Uuid
-  code            String?              @db.VarChar(30)
-  name            String
-  name_ar         String?              @db.VarChar(255)
-  description     String?              @db.Text
-  specialty       String?              @db.VarChar(50)
-  duration        Int                  @default(30) // minutes
-  default_price   Decimal              @default(0.00) @db.Decimal(13, 3)
-  status          ServiceStatus        @default(active)
-  line_kind       LineKind             @default(procedure)
-  vat_exempt      Boolean              @default(false)
-  dental_kind     DentalProcedureKind?
-  created_at      DateTime             @default(now())
-  updated_at      DateTime             @default(now()) @updatedAt
+  id               String                  @id @default(uuid()) @db.Uuid
+  branch_id        String                  @db.Uuid
+  organization_id  String                  @db.Uuid
+  category_id      String?                 @db.Uuid
+  code             String?                 @db.VarChar(30)
+  name             String
+  name_ar          String?                 @db.VarChar(255)
+  description      String?                 @db.Text
+  specialty        String?                 @db.VarChar(50)
+  duration         Int                     @default(30) // minutes
+  default_price    Decimal                 @default(0.00) @db.Decimal(13, 3)
+  status           ServiceStatus           @default(active)
+  line_kind        LineKind                @default(procedure)
+  vat_exempt       Boolean                 @default(false)
+  dental_kind      DentalProcedureKind?
+  created_at       DateTime                @default(now())
+  updated_at       DateTime                @default(now()) @updatedAt
 
   branch             Branch             @relation(fields: [branch_id], references: [id])
   organization       Organization       @relation(fields: [organization_id], references: [id])
@@ -1084,16 +1967,16 @@ model Service {
 /// denormalised from the branch by the database — hand-written trigger `set_organization_from_branch` in the
 /// tenant_numbering migration (optional here only so writes need not send it; never NULL); the application never writes it.
 model Patient {
-  visit_documents VisitDocument[]
-  follow_up_entitlements FollowUpEntitlement[]
-  id                         String          @id @default(uuid()) @db.Uuid
+  visit_documents            VisitDocument[]
+  follow_up_entitlements     FollowUpEntitlement[]
+  id                         String                @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_lesions        DermLesion[]
-  derm_photo_consents DermPhotoConsent[]
+  derm_lesions               DermLesion[]
+  derm_photo_consents        DermPhotoConsent[]
   /// 053 (MVP v1.51 §28): the patient's prescriptions.
-  prescriptions       Prescription[]
-  branch_id                  String          @db.Uuid
-  organization_id            String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  prescriptions              Prescription[]
+  branch_id                  String                @db.Uuid
+  organization_id            String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_number             String
   first_name                 String
   /// 017 follow-up (MVP v1.13): optional second name — first · second · family.
@@ -1102,15 +1985,15 @@ model Patient {
   first_name_ar              String?
   middle_name_ar             String?
   last_name_ar               String?
-  date_of_birth              DateTime?       @db.Date
+  date_of_birth              DateTime?             @db.Date
   gender                     Gender?
   national_id                String?
   /// 037 (MVP v1.33 §7 rule 13): the document the number is from; required with the number for an insurance coverage.
   national_id_type           NationalIdType?
   /// Spec §7 (v1.16): ISO 3166-1 alpha-2.
-  nationality                String?         @db.Char(2)
+  nationality                String?               @db.Char(2)
   /// Spec §7 rule 12 (v1.16): storage key of the patient's photo.
-  photo_key                  String?         @db.VarChar(255)
+  photo_key                  String?               @db.VarChar(255)
   /// 028 (§25 P35): size of the stored photo, counted in the plan's storage limit.
   photo_bytes                Int?
   phone                      String
@@ -1119,45 +2002,45 @@ model Patient {
   phone_secondary            String?
   /// Spec §7 rule 14 (v1.16): canonical forms of the secondary and WhatsApp numbers, for matching only (like
   /// `phone_normalized`); backfilled with the SQL `canonical_phone()` in the hub_cycle migration.
-  phone_secondary_normalized String?         @db.VarChar(20)
+  phone_secondary_normalized String?               @db.VarChar(20)
   whatsapp_number            String?
-  whatsapp_normalized        String?         @db.VarChar(20)
+  whatsapp_normalized        String?               @db.VarChar(20)
   email                      String?
-  address                    String?         @db.Text
+  address                    String?               @db.Text
   city                       String?
   country                    String?
   blood_type                 BloodType?
   emergency_contact_name     String?
   emergency_contact_phone    String?
   emergency_contact_relation String?
-  preferred_language         String          @default("ar")
+  preferred_language         String                @default("ar")
   occupation                 String?
   referral_source            ReferralSource?
-  referred_by_patient_id     String?         @db.Uuid
-  medical_notes              String?         @db.Text
+  referred_by_patient_id     String?               @db.Uuid
+  medical_notes              String?               @db.Text
   allergies                  String[]
   /// 053 phase 1b (MVP v1.51 §7, §28 RX21): `listed` whenever allergies exist, `none_known` when the patient said so,
   /// `unknown` otherwise (clearing the list returns to it). Backfilled by the prescriptions_speed migration.
-  allergy_status             AllergyStatus   @default(unknown)
+  allergy_status             AllergyStatus         @default(unknown)
   /// 053 phase 1b (RX21): offered for female patients — pregnant or breastfeeding, with the day it was recorded and an
   /// optional due date; a pregnancy recorded more than 42 weeks ago is ignored by the checks (info "confirm").
   pregnancy_status           PregnancyStatus?
-  pregnancy_status_on        DateTime?       @db.Date
-  pregnancy_due_on           DateTime?       @db.Date
+  pregnancy_status_on        DateTime?             @db.Date
+  pregnancy_due_on           DateTime?             @db.Date
   chronic_conditions         String[]
   current_medications        String[]
   tags                       String[]
-  status                     PatientStatus   @default(active)
-  registration_date          DateTime        @default(now())
+  status                     PatientStatus         @default(active)
+  registration_date          DateTime              @default(now())
   last_visit_date            DateTime?
-  no_show_count              Int             @default(0)
-  created_at                 DateTime        @default(now())
-  updated_at                 DateTime        @updatedAt
-  created_by                 String?         @db.Uuid
+  no_show_count              Int                   @default(0)
+  created_at                 DateTime              @default(now())
+  updated_at                 DateTime              @updatedAt
+  created_by                 String?               @db.Uuid
   /// 026 (D21, FR-048): the clinic's old file number, kept and searchable — trimmed, ≤ 50 chars.
-  previous_file_number       String?         @db.VarChar(50)
+  previous_file_number       String?               @db.VarChar(50)
   /// 026 (D21, FR-047/FR-049): set only by the import that created the patient (drives undo and report counts).
-  import_id                  String?         @db.Uuid
+  import_id                  String?               @db.Uuid
 
   branch              Branch               @relation(fields: [branch_id], references: [id])
   organization        Organization?        @relation(fields: [organization_id], references: [id], onDelete: Restrict)
@@ -1178,6 +2061,7 @@ model Patient {
   clinical_imports    ClinicalImport[]
   invoices            Invoice[]
   payments            Payment[]
+  advances            PatientAdvance[]
   messages            Message[]
   marketing_consent   MarketingConsent?
   campaign_recipients CampaignRecipient[]
@@ -1203,57 +2087,57 @@ model Patient {
 /// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model Appointment {
   /// 054 (owner review 2026-10-31): the follow-up entitlement this new-consultation arrival anchors, and the redemption of a follow-up arrival.
-  follow_up_entitlement FollowUpEntitlement? @relation("FollowUpAnchor")
-  follow_up_redemption FollowUpRedemption? @relation("FollowUpRedeemedBy")
-  id                  String              @id @default(uuid()) @db.Uuid
-  branch_id           String              @db.Uuid
-  organization_id     String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  patient_id          String              @db.Uuid
-  provider_id         String              @db.Uuid
-  room_id             String?             @db.Uuid
-  service_id          String?             @db.Uuid
-  appointment_number  String
-  date                DateTime            @db.Date
-  start_time          String // "09:00"
-  end_time            String // "09:30"
-  duration            Int // minutes
-  type                AppointmentType     @default(new)
-  status              AppointmentStatus   @default(scheduled)
-  priority            AppointmentPriority @default(normal)
-  chief_complaint     String?             @db.Text
-  notes               String?             @db.Text
-  check_in_time       DateTime?
-  check_out_time      DateTime?
-  cancellation_reason String?             @db.Text
-  cancelled_by        String?             @db.Uuid
-  no_show_marked_by   String?             @db.Uuid
+  follow_up_entitlement          FollowUpEntitlement? @relation("FollowUpAnchor")
+  follow_up_redemption           FollowUpRedemption?  @relation("FollowUpRedeemedBy")
+  id                             String               @id @default(uuid()) @db.Uuid
+  branch_id                      String               @db.Uuid
+  organization_id                String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  patient_id                     String               @db.Uuid
+  provider_id                    String               @db.Uuid
+  room_id                        String?              @db.Uuid
+  service_id                     String?              @db.Uuid
+  appointment_number             String
+  date                           DateTime             @db.Date
+  start_time                     String // "09:00"
+  end_time                       String // "09:30"
+  duration                       Int // minutes
+  type                           AppointmentType      @default(new)
+  status                         AppointmentStatus    @default(scheduled)
+  priority                       AppointmentPriority  @default(normal)
+  chief_complaint                String?              @db.Text
+  notes                          String?              @db.Text
+  check_in_time                  DateTime?
+  check_out_time                 DateTime?
+  cancellation_reason            String?              @db.Text
+  cancelled_by                   String?              @db.Uuid
+  no_show_marked_by              String?              @db.Uuid
   /// 039 (MVP v1.35 §8 rule 22): why the desk let the patient in without payment (`POST /appointments/:id/admit-unpaid`).
-  unpaid_admission_reason String?         @db.Text
+  unpaid_admission_reason        String?              @db.Text
   /// Audit CLN-13 (D9, MVP v1.61.1 §8 rule 16): an Owner or Admin closed this appointment with no visit - why, and who.
-  completed_without_visit_reason String?  @db.Text
-  completed_without_visit_by     String?  @db.Uuid
-  source              AppointmentSource   @default(walk_in)
+  completed_without_visit_reason String?              @db.Text
+  completed_without_visit_by     String?              @db.Uuid
+  source                         AppointmentSource    @default(walk_in)
   /// Spec §8 rule 8: the appointment this one replaced.
-  rescheduled_from    String?             @db.Uuid
+  rescheduled_from               String?              @db.Uuid
   /// Spec §8 rule 17 (v1.16): the past no-show or cancelled appointment this booking replaces (checked by the service).
-  rebooked_from       String?             @db.Uuid
+  rebooked_from                  String?              @db.Uuid
   /// 041 (MVP v1.40 §8 rule 24): the branch-day ticket, given by trigger `appointments_ticket_fill` at the first arrival.
-  ticket_number       Int?
+  ticket_number                  Int?
   /// 041 (rule 25): who made the first arrival (check-in, walk-in, start from the booking) — a plain user id, as `cancelled_by`.
-  checked_in_by       String?             @db.Uuid
+  checked_in_by                  String?              @db.Uuid
   /// 041 (rule 26): the last *Call patient* — when, by whom (plain user id), and how many calls so far.
-  called_at           DateTime?
-  called_by           String?             @db.Uuid
-  call_count          Int                 @default(0)
+  called_at                      DateTime?
+  called_by                      String?              @db.Uuid
+  call_count                     Int                  @default(0)
   /// 046 (MVP v1.44 §8 rule 28): the day it was booked for when it was checked in on another day (and moved to that day).
-  early_from_date     DateTime?           @db.Date
+  early_from_date                DateTime?            @db.Date
   /// 054 (MVP v1.54 §8 rule 18, §9 rule 23): the visit category fixed at the arrival (NULL until it arrived / not counted).
-  visit_category      VisitCategory?
+  visit_category                 VisitCategory?
   /// 056 (MVP v1.56 §8): the open treatment plan this appointment is a session of.
-  treatment_plan_id   String?             @db.Uuid
-  created_by          String              @db.Uuid
-  created_at          DateTime            @default(now())
-  updated_at          DateTime            @updatedAt
+  treatment_plan_id              String?              @db.Uuid
+  created_by                     String               @db.Uuid
+  created_at                     DateTime             @default(now())
+  updated_at                     DateTime             @updatedAt
 
   branch         Branch         @relation(fields: [branch_id], references: [id])
   organization   Organization?  @relation(fields: [organization_id], references: [id], onDelete: Restrict)
@@ -1348,55 +2232,55 @@ model WaitlistEntry {
 /// `encounter_number` is unique per organisation (its counter is); `organization_id` is filled from the branch by the
 /// database (trigger, tenant_numbering migration).
 model Encounter {
-  visit_documents VisitDocument[]
+  visit_documents    VisitDocument[]
   additional_costs   AdditionalCostRequest[]
-  id                String          @id @default(uuid()) @db.Uuid
+  id                 String                  @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_lesions_first     DermLesion[]            @relation("DermLesionFirstEncounter")
-  derm_observations      DermLesionObservation[] @relation("DermObservationEncounter")
-  derm_biopsies          DermBiopsy[]            @relation("DermBiopsyEncounter")
+  derm_lesions_first DermLesion[]            @relation("DermLesionFirstEncounter")
+  derm_observations  DermLesionObservation[] @relation("DermObservationEncounter")
+  derm_biopsies      DermBiopsy[]            @relation("DermBiopsyEncounter")
   /// 053 (MVP v1.51 §28 RX4): the visit's prescriptions (several per visit).
-  prescriptions          Prescription[]
-  branch_id         String          @db.Uuid
-  organization_id   String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  appointment_id    String?         @db.Uuid
+  prescriptions      Prescription[]
+  branch_id          String                  @db.Uuid
+  organization_id    String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  appointment_id     String?                 @db.Uuid
   /// 056 (MVP v1.56 §9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
-  treatment_plan_id String?         @db.Uuid
-  patient_id        String          @db.Uuid
-  provider_id       String          @db.Uuid
-  encounter_number  String
-  encounter_date    DateTime        @db.Date
-  start_time        DateTime        @default(now())
-  end_time          DateTime?
-  chief_complaint   String?         @db.Text
-  clinical_notes    String?         @db.Text
-  examination_notes String?         @db.Text
-  follow_up_needed  Boolean         @default(false)
-  follow_up_date    DateTime?       @db.Date
-  follow_up_notes   String?         @db.Text
+  treatment_plan_id  String?                 @db.Uuid
+  patient_id         String                  @db.Uuid
+  provider_id        String                  @db.Uuid
+  encounter_number   String
+  encounter_date     DateTime                @db.Date
+  start_time         DateTime                @default(now())
+  end_time           DateTime?
+  chief_complaint    String?                 @db.Text
+  clinical_notes     String?                 @db.Text
+  examination_notes  String?                 @db.Text
+  follow_up_needed   Boolean                 @default(false)
+  follow_up_date     DateTime?               @db.Date
+  follow_up_notes    String?                 @db.Text
   /// Spec §9 rule 23 (v1.16): computed and fixed when the encounter is created, never recomputed; encounters
   /// created before v1.16 are new_consultation.
-  visit_category    VisitCategory   @default(new_consultation)
+  visit_category     VisitCategory           @default(new_consultation)
   /// Spec §9 rule 24 (v1.16): *Treatment finished* — ends the provider's follow-up window.
-  case_closed       Boolean         @default(false)
-  case_closed_at    DateTime?
-  case_closed_by    String?         @db.Uuid
+  case_closed        Boolean                 @default(false)
+  case_closed_at     DateTime?
+  case_closed_by     String?                 @db.Uuid
   /// 046 (MVP v1.44 §9 rule 25): the latest reopen of the completed visit — shown *Edited after completion*.
-  reopened_at       DateTime?
-  reopened_by       String?         @db.Uuid
+  reopened_at        DateTime?
+  reopened_by        String?                 @db.Uuid
   /// Audit T2-4 (D21, MVP v1.61.1 §9 rule 9): why the completed visit was reopened - shown with *Edited after completion* in the timeline.
-  reopen_reason     String?         @db.Text
-  status            EncounterStatus @default(in_progress)
-  cancel_reason     String?         @db.VarChar(500)
+  reopen_reason      String?                 @db.Text
+  status             EncounterStatus         @default(in_progress)
+  cancel_reason      String?                 @db.VarChar(500)
   /// Spec §12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
   /// billing (the encounter module never writes these). A later fee change never alters a stored reason.
-  no_charge_reason  NoChargeReason?
-  no_charge_note    String?         @db.VarChar(500)
-  no_charge_by      String?         @db.Uuid
-  no_charge_at      DateTime?
-  created_by        String          @db.Uuid
-  created_at        DateTime        @default(now())
-  updated_at        DateTime        @updatedAt
+  no_charge_reason   NoChargeReason?
+  no_charge_note     String?                 @db.VarChar(500)
+  no_charge_by       String?                 @db.Uuid
+  no_charge_at       DateTime?
+  created_by         String                  @db.Uuid
+  created_at         DateTime                @default(now())
+  updated_at         DateTime                @updatedAt
 
   branch                Branch                       @relation(fields: [branch_id], references: [id])
   organization          Organization?                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
@@ -1461,12 +2345,12 @@ model Diagnosis {
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
 
-  encounter    Encounter            @relation(fields: [encounter_id], references: [id])
-  patient      Patient              @relation(fields: [patient_id], references: [id])
-  recorder     User?                @relation("DiagnosisRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
-  catalog_item ClinicalCatalogItem? @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
+  encounter          Encounter               @relation(fields: [encounter_id], references: [id])
+  patient            Patient                 @relation(fields: [patient_id], references: [id])
+  recorder           User?                   @relation("DiagnosisRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
+  catalog_item       ClinicalCatalogItem?    @relation(fields: [catalog_item_id], references: [id], onDelete: Restrict)
   /// 051 (MVP v1.49 §9 rule 26): the services that name this diagnosis.
-  procedures   Procedure[]          @relation("ProcedureDiagnosis")
+  procedures         Procedure[]             @relation("ProcedureDiagnosis")
   /// 053 (MVP v1.51 §28 RX5): the prescriptions that name this diagnosis.
   prescription_links PrescriptionDiagnosis[]
 
@@ -1482,24 +2366,24 @@ model Diagnosis {
 /// Spec §9 (v1.10): the organisation's bilingual clinical catalogue. Seeded rows (`is_system`, `seed_key`) are
 /// insert-only; entries are deactivated, never deleted. `search_text` is derived by the service (Arabic-folded).
 model ClinicalCatalogItem {
-  id               String              @id @default(uuid()) @db.Uuid
+  id                    String              @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_biopsy_diagnoses DermBiopsy[] @relation("DermBiopsyDiagnosis")
-  organization_id  String              @db.Uuid
-  seed_key         String?             @db.VarChar(64)
-  kind             ClinicalFindingKind
-  code_system      ClinicalCodeSystem
-  code             String?             @db.VarChar(32)
-  name             String              @db.VarChar(255)
-  name_ar          String              @db.VarChar(255)
-  synonyms         String[]            @default([])
-  search_text      String              @default("") @db.Text
-  dental_condition ToothConditionType?
-  tooth_status     ToothStatus?
-  is_system        Boolean             @default(false)
-  is_active        Boolean             @default(true)
-  created_at       DateTime            @default(now())
-  updated_at       DateTime            @updatedAt
+  derm_biopsy_diagnoses DermBiopsy[]        @relation("DermBiopsyDiagnosis")
+  organization_id       String              @db.Uuid
+  seed_key              String?             @db.VarChar(64)
+  kind                  ClinicalFindingKind
+  code_system           ClinicalCodeSystem
+  code                  String?             @db.VarChar(32)
+  name                  String              @db.VarChar(255)
+  name_ar               String              @db.VarChar(255)
+  synonyms              String[]            @default([])
+  search_text           String              @default("") @db.Text
+  dental_condition      ToothConditionType?
+  tooth_status          ToothStatus?
+  is_system             Boolean             @default(false)
+  is_active             Boolean             @default(true)
+  created_at            DateTime            @default(now())
+  updated_at            DateTime            @updatedAt
 
   organization Organization @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   diagnoses    Diagnosis[]
@@ -1515,48 +2399,48 @@ model ClinicalCatalogItem {
 /// see clinical-hooks v2); `planned_procedure_id` records the doctor's requested link (history — 011 R3).
 model Procedure {
   /// 058 (MVP v1.58 §11 rule 26): the additional-cost request this (emergency) procedure waits on; left off the visit invoice until approved.
-  additional_cost_request_id String?                @db.Uuid
-  additional_cost_request    AdditionalCostRequest? @relation("ProcedureAdditionalCost", fields: [additional_cost_request_id], references: [id], onDelete: SetNull)
-  id                   String          @id @default(uuid()) @db.Uuid
+  additional_cost_request_id String?                    @db.Uuid
+  additional_cost_request    AdditionalCostRequest?     @relation("ProcedureAdditionalCost", fields: [additional_cost_request_id], references: [id], onDelete: SetNull)
+  id                         String                     @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_biopsies DermBiopsy[]           @relation("DermBiopsyProcedure")
-  derm_settings DermProcedureSettings? @relation("DermProcedureSettings")
-  organization_id      String          @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  encounter_id         String          @db.Uuid
-  patient_id           String          @db.Uuid
-  service_id           String?         @db.Uuid
-  provider_id          String          @db.Uuid
-  treatment_plan_id    String?         @db.Uuid
-  planned_procedure_id String?         @db.Uuid
+  derm_biopsies              DermBiopsy[]               @relation("DermBiopsyProcedure")
+  derm_settings              DermProcedureSettings?     @relation("DermProcedureSettings")
+  organization_id            String                     @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  encounter_id               String                     @db.Uuid
+  patient_id                 String                     @db.Uuid
+  service_id                 String?                    @db.Uuid
+  provider_id                String                     @db.Uuid
+  treatment_plan_id          String?                    @db.Uuid
+  planned_procedure_id       String?                    @db.Uuid
   /// 051 (MVP v1.49 §9 rule 26): the diagnosis the service treats — a finding of kind diagnosis of the same patient.
-  diagnosis_id         String?         @db.Uuid
-  name                 String          @db.VarChar(255)
-  description          String?         @db.Text
-  tooth_number         Int?
-  tooth_surface        String[]
+  diagnosis_id               String?                    @db.Uuid
+  name                       String                     @db.VarChar(255)
+  description                String?                    @db.Text
+  tooth_number               Int?
+  tooth_surface              String[]
   /// 070: coverage reserved with the procedure write, before the chart reconciles.
-  covered_teeth        Int[]           @default([]) @db.SmallInt
-  removed_at           DateTime?
-  quantity             Int             @default(1)
-  unit_price           Decimal         @db.Decimal(13, 3)
-  discount             Decimal         @default(0.00) @db.Decimal(13, 3)
-  total_price          Decimal         @db.Decimal(13, 3)
-  status               ProcedureStatus @default(completed)
-  execution_progress   ProcedureExecutionProgress @default(completed)
-  notes                String?         @db.Text
-  performed_at         DateTime        @default(now())
-  created_at           DateTime        @default(now())
-  updated_at           DateTime        @updatedAt
+  covered_teeth              Int[]                      @default([]) @db.SmallInt
+  removed_at                 DateTime?
+  quantity                   Int                        @default(1)
+  unit_price                 Decimal                    @db.Decimal(13, 3)
+  discount                   Decimal                    @default(0.00) @db.Decimal(13, 3)
+  total_price                Decimal                    @db.Decimal(13, 3)
+  status                     ProcedureStatus            @default(completed)
+  execution_progress         ProcedureExecutionProgress @default(completed)
+  notes                      String?                    @db.Text
+  performed_at               DateTime                   @default(now())
+  created_at                 DateTime                   @default(now())
+  updated_at                 DateTime                   @updatedAt
 
-  encounter         Encounter         @relation(fields: [encounter_id], references: [id])
-  patient           Patient           @relation(fields: [patient_id], references: [id])
-  service           Service?          @relation(fields: [service_id], references: [id])
-  provider          User              @relation(fields: [provider_id], references: [id])
+  encounter         Encounter                @relation(fields: [encounter_id], references: [id])
+  patient           Patient                  @relation(fields: [patient_id], references: [id])
+  service           Service?                 @relation(fields: [service_id], references: [id])
+  provider          User                     @relation(fields: [provider_id], references: [id])
   tooth_procedure   ToothProcedure?
-  treatment_plan    TreatmentPlan?    @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
-  planned_procedure PlannedProcedure? @relation("ProcedurePlannedRequest", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
-  completes_planned PlannedProcedure? @relation("PlannedProcedureCompletedBy")
-  diagnosis         Diagnosis?        @relation("ProcedureDiagnosis", fields: [diagnosis_id], references: [id], onDelete: SetNull)
+  treatment_plan    TreatmentPlan?           @relation(fields: [treatment_plan_id], references: [id], onDelete: SetNull)
+  planned_procedure PlannedProcedure?        @relation("ProcedurePlannedRequest", fields: [planned_procedure_id], references: [id], onDelete: SetNull)
+  completes_planned PlannedProcedure?        @relation("PlannedProcedureCompletedBy")
+  diagnosis         Diagnosis?               @relation("ProcedureDiagnosis", fields: [diagnosis_id], references: [id], onDelete: SetNull)
   invoice_items     InvoiceItem[]
   credit_notes      CreditNote[]
   return_requests   ProcedureReturnRequest[]
@@ -1583,6 +2467,7 @@ model AuditLog {
   impersonator_id    String?     @db.Uuid
   /// 028 (§17 rule 9): the support session this entry was recorded under.
   support_session_id String?     @db.Uuid
+  system_actor       Boolean     @default(false)
   action             AuditAction
   entity_type        String
   entity_id          String      @db.Uuid
@@ -1759,39 +2644,40 @@ model ToothProcedure {
 /// `organization_id` is filled from the branch by the database (trigger, tenant_numbering migration).
 model TreatmentPlan {
   additional_costs           AdditionalCostRequest[]
-  id                         String                @id @default(uuid()) @db.Uuid
-  branch_id                  String                @db.Uuid
-  organization_id            String                @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  patient_id                 String                @db.Uuid
-  provider_id                String                @db.Uuid
-  encounter_id               String?               @db.Uuid
-  plan_number                String                @db.VarChar(20)
-  title                      String                @db.VarChar(255)
-  description                String?               @db.Text
-  status                     TreatmentPlanStatus   @default(draft)
-  total_estimated            Decimal               @default(0.00) @db.Decimal(13, 3)
-  total_discount             Decimal               @default(0.00) @db.Decimal(13, 3)
-  total_final                Decimal               @default(0.00) @db.Decimal(13, 3)
-  notes                      String?               @db.Text
+  accounting_allocations     TreatmentPlanAllocation[]
+  id                         String                    @id @default(uuid()) @db.Uuid
+  branch_id                  String                    @db.Uuid
+  organization_id            String                    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  patient_id                 String                    @db.Uuid
+  provider_id                String                    @db.Uuid
+  encounter_id               String?                   @db.Uuid
+  plan_number                String                    @db.VarChar(20)
+  title                      String                    @db.VarChar(255)
+  description                String?                   @db.Text
+  status                     TreatmentPlanStatus       @default(draft)
+  total_estimated            Decimal                   @default(0.00) @db.Decimal(13, 3)
+  total_discount             Decimal                   @default(0.00) @db.Decimal(13, 3)
+  total_final                Decimal                   @default(0.00) @db.Decimal(13, 3)
+  notes                      String?                   @db.Text
   presented_at               DateTime?
   accepted_at                DateTime?
   acknowledgment_method      AcknowledgmentMethod?
-  acknowledgment_note        String?               @db.Text
+  acknowledgment_note        String?                   @db.Text
   /// Spec §11 rule 3 (v1.7): the signed consent_form document backing a `signed` acceptance.
-  acknowledgment_document_id String?               @db.Uuid
+  acknowledgment_document_id String?                   @db.Uuid
   completed_at               DateTime?
   cancelled_at               DateTime?
-  cancel_reason              String?               @db.Text
+  cancel_reason              String?                   @db.Text
   /// 057 (MVP v1.57 §11): per session (every plan before v1.57) or one fixed agreed price - chosen when the plan is accepted.
-  pricing_mode               PlanPricingMode       @default(per_session)
+  pricing_mode               PlanPricingMode           @default(per_session)
   /// 056 (MVP v1.56 §11): the doctor's estimate of the visits the plan needs (1-50, NULL = not estimated) and the latest reason for changing it.
-  expected_session_count     Int?                  @db.SmallInt
-  session_count_reason       String?               @db.Text
+  expected_session_count     Int?                      @db.SmallInt
+  session_count_reason       String?                   @db.Text
   session_count_changed_at   DateTime?
-  session_count_changed_by   String?               @db.Uuid
-  amends_plan_id             String?               @db.Uuid
-  created_at                 DateTime              @default(now())
-  updated_at                 DateTime              @updatedAt
+  session_count_changed_by   String?                   @db.Uuid
+  amends_plan_id             String?                   @db.Uuid
+  created_at                 DateTime                  @default(now())
+  updated_at                 DateTime                  @updatedAt
 
   branch                  Branch           @relation(fields: [branch_id], references: [id])
   organization            Organization?    @relation(fields: [organization_id], references: [id], onDelete: Restrict)
@@ -1832,8 +2718,8 @@ model TreatmentPhase {
   updated_at        DateTime             @updatedAt
   deleted_at        DateTime?
 
-  treatment_plan TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id])
-  procedures     PlannedProcedure[]
+  treatment_plan  TreatmentPlan      @relation(fields: [treatment_plan_id], references: [id])
+  procedures      PlannedProcedure[]
   /// 057: the invoice lines that bill this phase of a fixed plan.
   agreement_lines InvoiceItem[]
 
@@ -1851,27 +2737,27 @@ model PlannedProcedure {
   additional_cost_request_id  String?                 @db.Uuid
   additional_cost_request     AdditionalCostRequest?  @relation("PlannedItemAdditionalCost", fields: [additional_cost_request_id], references: [id], onDelete: SetNull)
   additional_cost_created     AdditionalCostRequest[] @relation("AdditionalCostPlannedItem")
-  id                          String                 @id @default(uuid()) @db.Uuid
-  organization_id             String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  treatment_phase_id          String                 @db.Uuid
-  service_id                  String?                @db.Uuid
-  provider_id                 String?                @db.Uuid
+  id                          String                  @id @default(uuid()) @db.Uuid
+  organization_id             String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  treatment_phase_id          String                  @db.Uuid
+  service_id                  String?                 @db.Uuid
+  provider_id                 String?                 @db.Uuid
   tooth_number                Int?
-  tooth_surfaces              String[]               @default([])
+  tooth_surfaces              String[]                @default([])
   dental_kind                 DentalProcedureKind?
-  name                        String                 @db.VarChar(255)
-  estimated_price             Decimal                @db.Decimal(13, 3)
-  discount                    Decimal                @default(0.00) @db.Decimal(13, 3)
-  final_price                 Decimal                @db.Decimal(13, 3)
-  status                      PlannedProcedureStatus @default(planned)
-  scheduled_date              DateTime?              @db.Date
-  completed_date              DateTime?              @db.Date
-  procedure_id                String?                @unique @db.Uuid
-  notes                       String?                @db.Text
+  name                        String                  @db.VarChar(255)
+  estimated_price             Decimal                 @db.Decimal(13, 3)
+  discount                    Decimal                 @default(0.00) @db.Decimal(13, 3)
+  final_price                 Decimal                 @db.Decimal(13, 3)
+  status                      PlannedProcedureStatus  @default(planned)
+  scheduled_date              DateTime?               @db.Date
+  completed_date              DateTime?               @db.Date
+  procedure_id                String?                 @unique @db.Uuid
+  notes                       String?                 @db.Text
   sort_order                  Int
-  source_planned_procedure_id String?                @db.Uuid
-  created_at                  DateTime               @default(now())
-  updated_at                  DateTime               @updatedAt
+  source_planned_procedure_id String?                 @db.Uuid
+  created_at                  DateTime                @default(now())
+  updated_at                  DateTime                @updatedAt
   deleted_at                  DateTime?
 
   treatment_phase TreatmentPhase     @relation(fields: [treatment_phase_id], references: [id])
@@ -1893,29 +2779,29 @@ model PlannedProcedure {
 /// Spec §16 Module 12 (v1.4)
 model Document {
   additional_cost_consents AdditionalCostRequest[] @relation("AdditionalCostConsentDocument")
-  id              String           @id @default(uuid()) @db.Uuid
+  id                       String                  @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 §27): dermatology back-relations (no column on this table).
-  derm_lesion_photo   DermLesionPhoto?   @relation("DermLesionPhotoDocument")
-  derm_biopsy_reports DermBiopsy[]       @relation("DermBiopsyReport")
-  derm_consent_copies DermPhotoConsent[] @relation("DermConsentSignedCopy")
-  organization_id String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  branch_id       String           @db.Uuid
-  patient_id      String           @db.Uuid
-  encounter_id    String?          @db.Uuid
-  uploaded_by     String           @db.Uuid
-  file_name       String           @db.VarChar(255)
-  file_path       String           @db.VarChar(500)
-  file_size       Int
-  mime_type       String           @db.VarChar(100)
-  category        DocumentCategory
-  title           String?          @db.VarChar(255)
-  description     String?          @db.Text
-  tooth_numbers   Int[]            @default([])
-  is_private      Boolean          @default(false)
-  archived_at     DateTime?
-  archived_by     String?          @db.Uuid
-  created_at      DateTime         @default(now())
-  updated_at      DateTime         @updatedAt
+  derm_lesion_photo        DermLesionPhoto?        @relation("DermLesionPhotoDocument")
+  derm_biopsy_reports      DermBiopsy[]            @relation("DermBiopsyReport")
+  derm_consent_copies      DermPhotoConsent[]      @relation("DermConsentSignedCopy")
+  organization_id          String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id                String                  @db.Uuid
+  patient_id               String                  @db.Uuid
+  encounter_id             String?                 @db.Uuid
+  uploaded_by              String                  @db.Uuid
+  file_name                String                  @db.VarChar(255)
+  file_path                String                  @db.VarChar(500)
+  file_size                Int
+  mime_type                String                  @db.VarChar(100)
+  category                 DocumentCategory
+  title                    String?                 @db.VarChar(255)
+  description              String?                 @db.Text
+  tooth_numbers            Int[]                   @default([])
+  is_private               Boolean                 @default(false)
+  archived_at              DateTime?
+  archived_by              String?                 @db.Uuid
+  created_at               DateTime                @default(now())
+  updated_at               DateTime                @updatedAt
 
   branch             Branch          @relation(fields: [branch_id], references: [id])
   patient            Patient         @relation(fields: [patient_id], references: [id])
@@ -2471,6 +3357,17 @@ enum CashCountResolution {
   accepted
 }
 
+enum CashCustodyMovementKind {
+  handover_to_safe
+  disbursement
+  correction
+}
+
+enum CashDisbursementStatus {
+  draft
+  approved
+}
+
 enum VatExemptReason {
   none
   citizen
@@ -2526,81 +3423,83 @@ model ServiceCategory {
 /// `invoices_encounter_draft_key (encounter_id) WHERE status = 'draft'` — 052 (MVP v1.50 §12 rule 39): at most one draft per
 /// visit; a visit may hold several live invoices (the supplementary invoice). It replaced `invoices_encounter_live_key`.
 model Invoice {
-  einvoice_documents EInvoiceDocument[]
-  id                   String          @id @default(uuid()) @db.Uuid
-  organization_id      String          @db.Uuid
-  branch_id            String          @db.Uuid
-  patient_id           String          @db.Uuid
-  encounter_id         String?         @db.Uuid
-  treatment_plan_id    String?         @db.Uuid
+  einvoice_documents   EInvoiceDocument[]
+  id                   String              @id @default(uuid()) @db.Uuid
+  organization_id      String              @db.Uuid
+  branch_id            String              @db.Uuid
+  patient_id           String              @db.Uuid
+  encounter_id         String?             @db.Uuid
+  treatment_plan_id    String?             @db.Uuid
   /// 037 (MVP v1.33 §12 rule 28): set only on a check-in invoice — the consultation paid at reception before the visit.
   /// One live (non-cancelled) invoice per appointment is a hand-written partial unique index (`invoices_appointment_live_key`).
-  appointment_id       String?         @db.Uuid
-  invoice_number       String?         @db.VarChar(20)
-  invoice_date         DateTime        @db.Date
-  due_date             DateTime?       @db.Date
+  appointment_id       String?             @db.Uuid
+  invoice_number       String?             @db.VarChar(20)
+  invoice_date         DateTime            @db.Date
+  due_date             DateTime?           @db.Date
   /// 063 (MVP v1.63 §12 rule 43): none = no e-invoicing settings, phase1 = no signed document but a VAT number is entered, phase2 = has a document.
   einvoice_mode        InvoiceEInvoiceMode @default(none)
   /// 063 hardening: for a Phase 1 invoice (no signed XML) the seller as named at issue and the basic QR (TLV tags 1-5) - a reprint matches the first print.
   einvoice_seller      Json?
   einvoice_qr          String?             @db.Text
-  status               InvoiceStatus   @default(draft)
-  file_type            FileType        @default(cash)
+  status               InvoiceStatus       @default(draft)
+  file_type            FileType            @default(cash)
   /// 052 (MVP v1.50 §12 rule 16): the route the invoice is billed by — the patient's coverage (rule 16) or cash (no insurer,
   /// copay or file discount, whatever coverage is on file). Kept by refresh and completion; the desk switches it on a draft.
-  bill_as              InvoiceBillAs   @default(coverage)
-  insurance_company_id String?         @db.Uuid
-  discount_pct         Decimal?        @db.Decimal(5, 2)
-  copay_pct            Decimal?        @db.Decimal(5, 2)
-  medication_copay_pct Decimal?        @db.Decimal(5, 2)
-  coverage_expired     Boolean         @default(false)
-  vat_rate             Decimal         @default(0) @db.Decimal(5, 2)
-  vat_exempt_reason    VatExemptReason @default(none)
-  discount_amount      Decimal         @default(0) @db.Decimal(13, 3)
+  bill_as              InvoiceBillAs       @default(coverage)
+  insurance_company_id String?             @db.Uuid
+  discount_pct         Decimal?            @db.Decimal(5, 2)
+  copay_pct            Decimal?            @db.Decimal(5, 2)
+  medication_copay_pct Decimal?            @db.Decimal(5, 2)
+  coverage_expired     Boolean             @default(false)
+  vat_rate             Decimal             @default(0) @db.Decimal(5, 2)
+  vat_exempt_reason    VatExemptReason     @default(none)
+  discount_amount      Decimal             @default(0) @db.Decimal(13, 3)
   discount_type        DiscountType?
-  subtotal             Decimal         @default(0) @db.Decimal(13, 3)
-  tax_amount           Decimal         @default(0) @db.Decimal(13, 3)
-  total                Decimal         @default(0) @db.Decimal(13, 3)
-  patient_total        Decimal         @default(0) @db.Decimal(13, 3)
-  insurer_total        Decimal         @default(0) @db.Decimal(13, 3)
-  patient_paid         Decimal         @default(0) @db.Decimal(13, 3)
-  insurer_paid         Decimal         @default(0) @db.Decimal(13, 3)
-  credit_patient       Decimal         @default(0) @db.Decimal(13, 3)
-  credit_insurer       Decimal         @default(0) @db.Decimal(13, 3)
-  patient_balance      Decimal         @default(0) @db.Decimal(13, 3)
-  insurer_balance      Decimal         @default(0) @db.Decimal(13, 3)
+  subtotal             Decimal             @default(0) @db.Decimal(13, 3)
+  tax_amount           Decimal             @default(0) @db.Decimal(13, 3)
+  total                Decimal             @default(0) @db.Decimal(13, 3)
+  patient_total        Decimal             @default(0) @db.Decimal(13, 3)
+  insurer_total        Decimal             @default(0) @db.Decimal(13, 3)
+  patient_paid         Decimal             @default(0) @db.Decimal(13, 3)
+  insurer_paid         Decimal             @default(0) @db.Decimal(13, 3)
+  credit_patient       Decimal             @default(0) @db.Decimal(13, 3)
+  credit_insurer       Decimal             @default(0) @db.Decimal(13, 3)
+  patient_balance      Decimal             @default(0) @db.Decimal(13, 3)
+  insurer_balance      Decimal             @default(0) @db.Decimal(13, 3)
   /// v1.0 names kept: paid_amount = patient_paid, balance = patient_balance.
-  paid_amount          Decimal         @default(0) @db.Decimal(13, 3)
-  balance              Decimal         @default(0) @db.Decimal(13, 3)
+  paid_amount          Decimal             @default(0) @db.Decimal(13, 3)
+  balance              Decimal             @default(0) @db.Decimal(13, 3)
   issued_at            DateTime?
-  issued_by            String?         @db.Uuid
+  issued_by            String?             @db.Uuid
   cancelled_at         DateTime?
-  cancelled_by         String?         @db.Uuid
-  cancellation_reason  String?         @db.Text
-  notes                String?         @db.Text
-  created_by           String          @db.Uuid
-  created_at           DateTime        @default(now())
-  updated_at           DateTime        @default(now()) @updatedAt
+  cancelled_by         String?             @db.Uuid
+  cancellation_reason  String?             @db.Text
+  notes                String?             @db.Text
+  created_by           String              @db.Uuid
+  created_at           DateTime            @default(now())
+  updated_at           DateTime            @default(now()) @updatedAt
 
-  organization      Organization               @relation(fields: [organization_id], references: [id])
-  branch            Branch                     @relation(fields: [branch_id], references: [id])
-  patient           Patient                    @relation(fields: [patient_id], references: [id])
-  encounter         Encounter?                 @relation(fields: [encounter_id], references: [id])
-  treatment_plan    TreatmentPlan?             @relation(fields: [treatment_plan_id], references: [id])
-  appointment       Appointment?               @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
-  insurance_company InsuranceCompany?          @relation(fields: [insurance_company_id], references: [id])
-  issuer            User?                      @relation("InvoiceIssuedBy", fields: [issued_by], references: [id])
-  canceller         User?                      @relation("InvoiceCancelledBy", fields: [cancelled_by], references: [id])
-  creator           User                       @relation("InvoiceCreatedBy", fields: [created_by], references: [id])
-  items             InvoiceItem[]
-  payments          Payment[]
-  credit_notes      CreditNote[]
-  return_requests   ProcedureReturnRequest[]
-  settlements       InvoiceSettlement[]
-  discount_requests InvoiceDiscountRequest[]
-  credit_sent       PatientCreditApplication[] @relation("CreditApplicationSource")
-  credit_received   PatientCreditApplication[] @relation("CreditApplicationTarget")
-  allocations       InsurerPaymentAllocation[]
+  organization          Organization                @relation(fields: [organization_id], references: [id])
+  branch                Branch                      @relation(fields: [branch_id], references: [id])
+  patient               Patient                     @relation(fields: [patient_id], references: [id])
+  encounter             Encounter?                  @relation(fields: [encounter_id], references: [id])
+  treatment_plan        TreatmentPlan?              @relation(fields: [treatment_plan_id], references: [id])
+  appointment           Appointment?                @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
+  insurance_company     InsuranceCompany?           @relation(fields: [insurance_company_id], references: [id])
+  issuer                User?                       @relation("InvoiceIssuedBy", fields: [issued_by], references: [id])
+  canceller             User?                       @relation("InvoiceCancelledBy", fields: [cancelled_by], references: [id])
+  creator               User                        @relation("InvoiceCreatedBy", fields: [created_by], references: [id])
+  items                 InvoiceItem[]
+  payments              Payment[]
+  credit_notes          CreditNote[]
+  return_requests       ProcedureReturnRequest[]
+  settlements           InvoiceSettlement[]
+  discount_requests     InvoiceDiscountRequest[]
+  credit_sent           PatientCreditApplication[]  @relation("CreditApplicationSource")
+  credit_received       PatientCreditApplication[]  @relation("CreditApplicationTarget")
+  allocations           InsurerPaymentAllocation[]
+  advance_applications  PatientAdvanceApplication[]
+  insurer_adjudications InsurerAdjudication[]
 
   @@unique([organization_id, invoice_number])
   @@index([patient_id, status])
@@ -2647,7 +3546,10 @@ model InvoiceItem {
   plan_agreement    PlanAgreement?    @relation(fields: [plan_agreement_id], references: [id], onDelete: SetNull)
   treatment_phase   TreatmentPhase?   @relation(fields: [treatment_phase_id], references: [id], onDelete: SetNull)
 
-  organization Organization @relation(fields: [organization_id], references: [id])
+  organization    Organization             @relation(fields: [organization_id], references: [id])
+  /// 063 review (v1.63.8): the credit notes tied to this line, and the return requests made for it.
+  credit_notes    CreditNote[]
+  return_requests ProcedureReturnRequest[]
 
   @@index([invoice_id])
   @@index([plan_agreement_id])
@@ -2655,44 +3557,40 @@ model InvoiceItem {
   @@index([organization_id])
   @@index([procedure_id])
   @@index([planned_procedure_id])
-  /// 063 review (v1.63.8): the credit notes tied to this line, and the return requests made for it.
-  credit_notes      CreditNote[]
-  return_requests   ProcedureReturnRequest[]
-
   @@map("invoice_items")
 }
 
 model Payment {
-  id                   String        @id @default(uuid()) @db.Uuid
-  organization_id      String        @db.Uuid
-  invoice_id           String        @db.Uuid
-  patient_id           String        @db.Uuid
-  payment_number       String        @db.VarChar(20)
-  kind                 PaymentKind   @default(payment)
-  refund_of_payment_id String?       @db.Uuid
-  amount               Decimal       @db.Decimal(13, 3)
+  id                   String             @id @default(uuid()) @db.Uuid
+  organization_id      String             @db.Uuid
+  invoice_id           String             @db.Uuid
+  patient_id           String             @db.Uuid
+  payment_number       String             @db.VarChar(20)
+  kind                 PaymentKind        @default(payment)
+  refund_of_payment_id String?            @db.Uuid
+  amount               Decimal            @db.Decimal(13, 3)
   payment_method       PaymentMethod
-  payment_date         DateTime      @db.Date
-  reference_number     String?       @db.VarChar(100)
-  notes                String?       @db.Text
-  refund_reason        String?       @db.Text
+  payment_date         DateTime           @db.Date
+  reference_number     String?            @db.VarChar(100)
+  notes                String?            @db.Text
+  refund_reason        String?            @db.Text
   refund_kind          PaymentRefundKind?
-  settlement_id        String?       @db.Uuid
-  status               PaymentStatus @default(completed)
-  received_by          String        @db.Uuid
+  settlement_id        String?            @db.Uuid
+  status               PaymentStatus      @default(completed)
+  received_by          String             @db.Uuid
   /// Audit FIN-13 (owner decision D6): the `Idempotency-Key` of the request that recorded a patient payment, kept 24 h (then cleared on the next use).
-  idempotency_key      String?       @db.VarChar(128)
+  idempotency_key      String?            @db.VarChar(128)
   /// SHA-256 of the request the key was first used with: same key + same request replays, same key + another request is 409.
-  idempotency_hash     String?       @db.VarChar(64)
-  created_at           DateTime      @default(now())
-  updated_at           DateTime      @default(now()) @updatedAt
+  idempotency_hash     String?            @db.VarChar(64)
+  created_at           DateTime           @default(now())
+  updated_at           DateTime           @default(now()) @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  invoice      Invoice      @relation(fields: [invoice_id], references: [id])
-  patient      Patient      @relation(fields: [patient_id], references: [id])
-  refund_of    Payment?     @relation("PaymentRefund", fields: [refund_of_payment_id], references: [id])
-  refunds      Payment[]    @relation("PaymentRefund")
-  receiver     User         @relation("PaymentReceivedBy", fields: [received_by], references: [id])
+  organization Organization       @relation(fields: [organization_id], references: [id])
+  invoice      Invoice            @relation(fields: [invoice_id], references: [id])
+  patient      Patient            @relation(fields: [patient_id], references: [id])
+  refund_of    Payment?           @relation("PaymentRefund", fields: [refund_of_payment_id], references: [id])
+  refunds      Payment[]          @relation("PaymentRefund")
+  receiver     User               @relation("PaymentReceivedBy", fields: [received_by], references: [id])
   settlement   InvoiceSettlement? @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, payment_number])
@@ -2707,37 +3605,169 @@ model Payment {
   @@map("payments")
 }
 
+/// Cash received before an invoice exists is a patient liability, never invoice revenue.
+model PatientAdvance {
+  id               String                      @id @default(uuid()) @db.Uuid
+  organization_id  String                      @db.Uuid
+  branch_id        String                      @db.Uuid
+  patient_id       String                      @db.Uuid
+  receipt_number   String                      @db.VarChar(24)
+  amount           Decimal                     @db.Decimal(13, 3)
+  payment_method   PaymentMethod
+  received_on      DateTime                    @db.Date
+  reference_number String?                     @db.VarChar(100)
+  notes            String?                     @db.Text
+  received_by      String                      @db.Uuid
+  idempotency_key  String?                     @db.VarChar(128)
+  idempotency_hash String?                     @db.VarChar(64)
+  created_at       DateTime                    @default(now())
+  organization     Organization                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  branch           Branch                      @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  patient          Patient                     @relation(fields: [patient_id], references: [id], onDelete: Restrict)
+  receiver         User                        @relation("PatientAdvanceReceivedBy", fields: [received_by], references: [id], onDelete: Restrict)
+  applications     PatientAdvanceApplication[]
+  refunds          PatientAdvanceRefund[]
+  reversals        PatientAdvanceReversal[]
+
+  @@unique([organization_id, receipt_number])
+  @@unique([organization_id, idempotency_key])
+  @@index([organization_id, patient_id, received_on])
+  @@index([organization_id, branch_id, received_on])
+  @@map("patient_advances")
+}
+
+model PatientAdvanceApplication {
+  id               String         @id @default(uuid()) @db.Uuid
+  organization_id  String         @db.Uuid
+  advance_id       String         @db.Uuid
+  invoice_id       String         @db.Uuid
+  actor_id         String         @db.Uuid
+  amount           Decimal        @db.Decimal(13, 3)
+  applied_on       DateTime       @db.Date
+  idempotency_key  String         @db.VarChar(128)
+  idempotency_hash String         @db.VarChar(64)
+  created_at       DateTime       @default(now())
+  advance          PatientAdvance @relation(fields: [advance_id], references: [id], onDelete: Restrict)
+  invoice          Invoice        @relation(fields: [invoice_id], references: [id], onDelete: Restrict)
+  actor            User           @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+  organization     Organization   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, idempotency_key])
+  @@index([organization_id, advance_id])
+  @@index([organization_id, invoice_id])
+  @@map("patient_advance_applications")
+}
+
+model PatientAdvanceRefund {
+  id               String         @id @default(uuid()) @db.Uuid
+  organization_id  String         @db.Uuid
+  advance_id       String         @db.Uuid
+  actor_id         String         @db.Uuid
+  amount           Decimal        @db.Decimal(13, 3)
+  payment_method   PaymentMethod
+  reason           String         @db.Text
+  refunded_on      DateTime       @db.Date
+  idempotency_key  String         @db.VarChar(128)
+  idempotency_hash String         @db.VarChar(64)
+  created_at       DateTime       @default(now())
+  organization     Organization   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  advance          PatientAdvance @relation(fields: [advance_id], references: [id], onDelete: Restrict)
+  actor            User           @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, idempotency_key])
+  @@index([organization_id, advance_id])
+  @@map("patient_advance_refunds")
+}
+
+/// Authorized corrective reversal of an advance receipt; the receipt and prior movements remain immutable.
+model PatientAdvanceReversal {
+  id               String         @id @default(uuid()) @db.Uuid
+  organization_id  String         @db.Uuid
+  advance_id       String         @db.Uuid
+  actor_id         String         @db.Uuid
+  amount           Decimal        @db.Decimal(13, 3)
+  reason           String         @db.Text
+  reversed_on      DateTime       @db.Date
+  idempotency_key  String         @db.VarChar(128)
+  idempotency_hash String         @db.VarChar(64)
+  created_at       DateTime       @default(now())
+  organization     Organization   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  advance          PatientAdvance @relation(fields: [advance_id], references: [id], onDelete: Restrict)
+  actor            User           @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, idempotency_key])
+  @@index([organization_id, advance_id])
+  @@map("patient_advance_reversals")
+}
+
+enum InsurerAdjudicationDecision {
+  await_appeal
+  appeal_upheld
+  transfer_to_patient
+  credit_loss
+  reprice_service
+}
+
+/// Immutable evidence and disposition for an insurer denial. Repricing remains an ordinary, separately issued credit note.
+model InsurerAdjudication {
+  id                       String                      @id @default(uuid()) @db.Uuid
+  organization_id          String                      @db.Uuid
+  invoice_id               String                      @db.Uuid
+  credit_note_id           String?                     @unique @db.Uuid
+  resolves_adjudication_id String?                     @db.Uuid
+  actor_id                 String                      @db.Uuid
+  decision                 InsurerAdjudicationDecision
+  amount                   Decimal                     @db.Decimal(13, 3)
+  payer_reason             String                      @db.VarChar(500)
+  contract_reference       String                      @db.VarChar(200)
+  decided_on               DateTime                    @db.Date
+  idempotency_key          String                      @db.VarChar(128)
+  idempotency_hash         String                      @db.VarChar(64)
+  created_at               DateTime                    @default(now())
+  organization             Organization                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  invoice                  Invoice                     @relation(fields: [invoice_id], references: [id], onDelete: Restrict)
+  credit_note              CreditNote?                 @relation(fields: [credit_note_id], references: [id], onDelete: Restrict)
+  resolves_adjudication    InsurerAdjudication?        @relation("InsurerAdjudicationAppealResolution", fields: [resolves_adjudication_id], references: [id], onDelete: Restrict)
+  resolutions              InsurerAdjudication[]       @relation("InsurerAdjudicationAppealResolution")
+  actor                    User                        @relation(fields: [actor_id], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, idempotency_key])
+  @@index([organization_id, invoice_id, decided_on])
+  @@map("insurer_adjudications")
+}
+
 model CreditNote {
   einvoice_documents EInvoiceDocument[]
-  id              String   @id @default(uuid()) @db.Uuid
-  organization_id String   @db.Uuid
-  invoice_id      String   @db.Uuid
+  id                 String              @id @default(uuid()) @db.Uuid
+  organization_id    String              @db.Uuid
+  invoice_id         String              @db.Uuid
   /// 063: as `invoices.einvoice_mode`; a credit note on a phase1 or none invoice is phase1.
-  einvoice_mode   InvoiceEInvoiceMode @default(none)
+  einvoice_mode      InvoiceEInvoiceMode @default(none)
   /// 063 hardening: as on the invoice, for a Phase 1 credit note.
-  einvoice_seller Json?
-  einvoice_qr     String?             @db.Text
-  credit_number   String   @db.VarChar(20)
-  reason          String   @db.Text
-  procedure_id    String?  @db.Uuid
+  einvoice_seller    Json?
+  einvoice_qr        String?             @db.Text
+  credit_number      String              @db.VarChar(20)
+  reason             String              @db.Text
+  procedure_id       String?             @db.Uuid
   /// v1.63.8 (spec 12 rule 44): the invoice line this note was made for (the whole-line note and every part note); null for a note by stated amount alone.
-  invoice_item_id String?  @db.Uuid
-  patient_amount  Decimal  @default(0) @db.Decimal(13, 3)
-  insurer_amount  Decimal  @default(0) @db.Decimal(13, 3)
-  patient_tax     Decimal  @default(0) @db.Decimal(13, 3)
-  insurer_tax     Decimal  @default(0) @db.Decimal(13, 3)
-  created_by      String   @db.Uuid
-  settlement_id   String?  @unique @db.Uuid
-  created_at      DateTime @default(now())
-  updated_at      DateTime @default(now()) @updatedAt
+  invoice_item_id    String?             @db.Uuid
+  patient_amount     Decimal             @default(0) @db.Decimal(13, 3)
+  insurer_amount     Decimal             @default(0) @db.Decimal(13, 3)
+  patient_tax        Decimal             @default(0) @db.Decimal(13, 3)
+  insurer_tax        Decimal             @default(0) @db.Decimal(13, 3)
+  created_by         String              @db.Uuid
+  settlement_id      String?             @unique @db.Uuid
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @default(now()) @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  invoice      Invoice      @relation(fields: [invoice_id], references: [id])
-  procedure    Procedure?   @relation(fields: [procedure_id], references: [id])
-  invoice_item InvoiceItem? @relation(fields: [invoice_item_id], references: [id], onDelete: SetNull)
-  return_requests ProcedureReturnRequest[]
-  creator      User         @relation("CreditNoteCreatedBy", fields: [created_by], references: [id])
-  settlement   InvoiceSettlement? @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
+  organization         Organization             @relation(fields: [organization_id], references: [id])
+  invoice              Invoice                  @relation(fields: [invoice_id], references: [id])
+  procedure            Procedure?               @relation(fields: [procedure_id], references: [id])
+  invoice_item         InvoiceItem?             @relation(fields: [invoice_item_id], references: [id], onDelete: SetNull)
+  return_requests      ProcedureReturnRequest[]
+  creator              User                     @relation("CreditNoteCreatedBy", fields: [created_by], references: [id])
+  settlement           InvoiceSettlement?       @relation(fields: [settlement_id], references: [id], onDelete: SetNull)
+  insurer_adjudication InsurerAdjudication?
 
   @@unique([organization_id, credit_number])
   @@index([invoice_id])
@@ -2764,11 +3794,11 @@ model InvoiceSettlement {
   result            Json?
   created_at        DateTime                @default(now())
 
-  organization   Organization          @relation(fields: [organization_id], references: [id])
-  branch         Branch                @relation(fields: [branch_id], references: [id])
-  invoice        Invoice               @relation(fields: [invoice_id], references: [id])
-  actor          User                  @relation(fields: [actor_id], references: [id])
-  return_request ProcedureReturnRequest? @relation(fields: [return_request_id], references: [id], onDelete: SetNull)
+  organization     Organization              @relation(fields: [organization_id], references: [id])
+  branch           Branch                    @relation(fields: [branch_id], references: [id])
+  invoice          Invoice                   @relation(fields: [invoice_id], references: [id])
+  actor            User                      @relation(fields: [actor_id], references: [id])
+  return_request   ProcedureReturnRequest?   @relation(fields: [return_request_id], references: [id], onDelete: SetNull)
   discount_request InvoiceDiscountRequest?
   credit_note      CreditNote?
   payments         Payment[]
@@ -2781,7 +3811,7 @@ model InvoiceSettlement {
 
 model InvoiceDiscountRequest {
   id              String                       @id @default(uuid()) @db.Uuid
-  organization_id String                      @db.Uuid
+  organization_id String                       @db.Uuid
   branch_id       String                       @db.Uuid
   invoice_id      String                       @db.Uuid
   settlement_id   String                       @unique @db.Uuid
@@ -4753,10 +5783,10 @@ model DermLesion {
   created_at         DateTime          @default(now())
   updated_at         DateTime          @updatedAt
 
-  organization    Organization             @relation(fields: [organization_id], references: [id])
-  patient         Patient                  @relation(fields: [patient_id], references: [id])
-  first_encounter Encounter?               @relation("DermLesionFirstEncounter", fields: [first_encounter_id], references: [id])
-  creator         User                     @relation("DermLesionCreatedBy", fields: [created_by], references: [id])
+  organization    Organization            @relation(fields: [organization_id], references: [id])
+  patient         Patient                 @relation(fields: [patient_id], references: [id])
+  first_encounter Encounter?              @relation("DermLesionFirstEncounter", fields: [first_encounter_id], references: [id])
+  creator         User                    @relation("DermLesionCreatedBy", fields: [created_by], references: [id])
   observations    DermLesionObservation[]
   photos          DermLesionPhoto[]
   biopsies        DermBiopsy[]
@@ -4817,28 +5847,28 @@ model DermLesionPhoto {
 
 /// §27.2 DermBiopsy — a specimen from a lesion, tracked until its result is recorded and the patient told (DM7).
 model DermBiopsy {
-  id                   String            @id @default(uuid()) @db.Uuid
-  organization_id      String            @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  lesion_id            String            @db.Uuid
-  encounter_id         String?           @db.Uuid
-  procedure_id         String?           @db.Uuid
-  taken_on             DateTime          @db.Date
+  id                   String           @id @default(uuid()) @db.Uuid
+  organization_id      String           @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  lesion_id            String           @db.Uuid
+  encounter_id         String?          @db.Uuid
+  procedure_id         String?          @db.Uuid
+  taken_on             DateTime         @db.Date
   method               DermBiopsyMethod
-  laboratory           String?           @db.VarChar(150)
-  specimen_label       String?           @db.VarChar(60)
-  status               DermBiopsyStatus  @default(awaiting_result)
-  cancel_reason        String?           @db.VarChar(300)
-  diagnosis_item_id    String?           @db.Uuid
-  diagnosis_text       String?           @db.VarChar(300)
+  laboratory           String?          @db.VarChar(150)
+  specimen_label       String?          @db.VarChar(60)
+  status               DermBiopsyStatus @default(awaiting_result)
+  cancel_reason        String?          @db.VarChar(300)
+  diagnosis_item_id    String?          @db.Uuid
+  diagnosis_text       String?          @db.VarChar(300)
   margins              DermMargins?
-  resulted_on          DateTime?         @db.Date
-  report_document_id   String?           @db.Uuid
-  patient_informed_on  DateTime?         @db.Date
+  resulted_on          DateTime?        @db.Date
+  report_document_id   String?          @db.Uuid
+  patient_informed_on  DateTime?        @db.Date
   patient_informed_how DermInformedHow?
-  recorded_by          String            @db.Uuid
-  resulted_by          String?           @db.Uuid
-  created_at           DateTime          @default(now())
-  updated_at           DateTime          @updatedAt
+  recorded_by          String           @db.Uuid
+  resulted_by          String?          @db.Uuid
+  created_at           DateTime         @default(now())
+  updated_at           DateTime         @updatedAt
 
   organization    Organization         @relation(fields: [organization_id], references: [id])
   lesion          DermLesion           @relation(fields: [lesion_id], references: [id])
@@ -5306,31 +6336,76 @@ model PrescriptionSet {
 /// total as a reference only); the live agreement is the latest version without `superseded_at`. Plans accepted before v1.57 have no row.
 model PlanAgreement {
   additional_costs  AdditionalCostRequest[] @relation("AdditionalCostAgreement")
-  id                String               @id @default(uuid()) @db.Uuid
-  organization_id   String               @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  treatment_plan_id String               @db.Uuid
-  version           Int                  @db.SmallInt
+  id                String                  @id @default(uuid()) @db.Uuid
+  organization_id   String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  treatment_plan_id String                  @db.Uuid
+  version           Int                     @db.SmallInt
   pricing_mode      PlanPricingMode
-  agreed_total      Decimal              @db.Decimal(13, 3)
-  currency          String               @db.VarChar(3)
+  agreed_total      Decimal                 @db.Decimal(13, 3)
+  currency          String                  @db.VarChar(3)
   billing_schedule  PlanBillingSchedule?
   /// By phase only: [{ phase_id, amount }], adding up to `agreed_total`.
   phase_amounts     Json?
   /// The clinic's VAT settings of the day: { vat_rate, vat_exempt_citizens }.
   vat_snapshot      Json
-  accepted_by       String?              @db.Uuid
-  accepted_at       DateTime             @default(now())
-  reason            String?              @db.Text
+  accepted_by       String?                 @db.Uuid
+  accepted_at       DateTime                @default(now())
+  reason            String?                 @db.Text
   superseded_at     DateTime?
 
-  organization   Organization    @relation(fields: [organization_id], references: [id])
-  treatment_plan TreatmentPlan   @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
-  acceptor       User?           @relation("PlanAgreementAcceptedBy", fields: [accepted_by], references: [id], onDelete: SetNull)
+  organization   Organization              @relation(fields: [organization_id], references: [id])
+  treatment_plan TreatmentPlan             @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
+  acceptor       User?                     @relation("PlanAgreementAcceptedBy", fields: [accepted_by], references: [id], onDelete: SetNull)
   lines          InvoiceItem[]
+  allocations    TreatmentPlanAllocation[]
 
   @@unique([treatment_plan_id, version])
   @@index([organization_id])
   @@map("plan_agreements")
+}
+
+/// 078 FR-04: immutable, versioned net-price allocation approved for delivery obligations.
+model TreatmentPlanAllocation {
+  id                String                        @id @default(uuid()) @db.Uuid
+  organization_id   String                        @db.Uuid
+  book_id           String                        @db.Uuid
+  treatment_plan_id String                        @db.Uuid
+  agreement_id      String                        @db.Uuid
+  version           Int                           @db.SmallInt
+  allocation_method String                        @default("manual") @db.VarChar(24)
+  progress_percent  Decimal                       @default(100) @db.Decimal(5, 2)
+  reason            String                        @db.Text
+  prepared_by       String?                       @db.Uuid
+  approved_by       String?                       @db.Uuid
+  approved_at       DateTime?
+  created_at        DateTime                      @default(now())
+  predecessor_id    String?                       @db.Uuid
+  status            String                        @default("draft") @db.VarChar(16)
+  book              AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  plan              TreatmentPlan                 @relation(fields: [treatment_plan_id], references: [id], onDelete: Restrict)
+  agreement         PlanAgreement                 @relation(fields: [agreement_id], references: [id], onDelete: Restrict)
+  approver          User?                         @relation(fields: [approved_by], references: [id], onDelete: SetNull)
+  lines             TreatmentPlanAllocationLine[] @relation("AllocationHeader")
+  successors        TreatmentPlanAllocation[]     @relation("TreatmentPlanAllocationHistory")
+  predecessor       TreatmentPlanAllocation?      @relation("TreatmentPlanAllocationHistory", fields: [predecessor_id], references: [id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, id])
+  @@unique([treatment_plan_id, version])
+  @@index([organization_id, book_id, treatment_plan_id, status])
+  @@map("treatment_plan_allocations")
+}
+
+model TreatmentPlanAllocationLine {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organization_id      String                  @db.Uuid
+  book_id              String                  @db.Uuid
+  allocation_id        String                  @db.Uuid
+  planned_procedure_id String                  @db.Uuid
+  amount_minor         BigInt
+  allocation           TreatmentPlanAllocation @relation("AllocationHeader", fields: [organization_id, book_id, allocation_id], references: [organization_id, book_id, id], onDelete: Restrict)
+
+  @@unique([organization_id, book_id, allocation_id, planned_procedure_id])
+  @@map("treatment_plan_allocation_lines")
 }
 
 /// 058 (MVP v1.58 §11): the doctor asks, the patient's consent is recorded by staff, finance approves.
@@ -5455,13 +6530,13 @@ model FollowUpEntitlement {
 
 /// 054: one per follow-up arrival that uses an entitlement.
 model FollowUpRedemption {
-  id             String   @id @default(uuid()) @db.Uuid
-  organization_id String  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  entitlement_id String   @db.Uuid
-  appointment_id String   @unique @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  entitlement_id  String   @db.Uuid
+  appointment_id  String   @unique @db.Uuid
   /// 1, 2, ... in arrival order; unique per entitlement so one slot of the allowance cannot be used twice.
-  sequence       Int      @db.SmallInt
-  redeemed_at    DateTime @default(now())
+  sequence        Int      @db.SmallInt
+  redeemed_at     DateTime @default(now())
 
   organization Organization        @relation(fields: [organization_id], references: [id])
   entitlement  FollowUpEntitlement @relation(fields: [entitlement_id], references: [id], onDelete: Cascade)
@@ -5523,26 +6598,26 @@ enum InvoiceEInvoiceMode {
 
 /// One row per clinic: the switch, the environment, the tax details ZATCA needs and the two undecided rules (insurer share, emergency switch). No secret here.
 model EInvoiceSettings {
-  id                       String              @id @default(uuid()) @db.Uuid
-  organization_id          String              @unique @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  enabled                  Boolean             @default(false)
-  environment              EInvoiceEnvironment @default(sandbox)
-  vat_number               String?             @db.VarChar(15)
-  legal_name               String?             @db.VarChar(200)
-  legal_name_en            String?             @db.VarChar(200)
-  address_building         String?             @db.VarChar(10)
-  address_street           String?             @db.VarChar(200)
-  address_district         String?             @db.VarChar(100)
-  address_city             String?             @db.VarChar(100)
-  address_postal           String?             @db.VarChar(10)
-  cr_number                String?             @db.VarChar(20)
-  insurer_share_mode       InsurerShareMode    @default(patient_only)
-  emergency_phase1         Boolean             @default(false)
-  emergency_phase1_since   DateTime?
-  emergency_phase1_by      String?             @db.Uuid
-  updated_by               String?             @db.Uuid
-  created_at               DateTime            @default(now())
-  updated_at               DateTime            @updatedAt
+  id                     String              @id @default(uuid()) @db.Uuid
+  organization_id        String              @unique @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  enabled                Boolean             @default(false)
+  environment            EInvoiceEnvironment @default(sandbox)
+  vat_number             String?             @db.VarChar(15)
+  legal_name             String?             @db.VarChar(200)
+  legal_name_en          String?             @db.VarChar(200)
+  address_building       String?             @db.VarChar(10)
+  address_street         String?             @db.VarChar(200)
+  address_district       String?             @db.VarChar(100)
+  address_city           String?             @db.VarChar(100)
+  address_postal         String?             @db.VarChar(10)
+  cr_number              String?             @db.VarChar(20)
+  insurer_share_mode     InsurerShareMode    @default(patient_only)
+  emergency_phase1       Boolean             @default(false)
+  emergency_phase1_since DateTime?
+  emergency_phase1_by    String?             @db.Uuid
+  updated_by             String?             @db.Uuid
+  created_at             DateTime            @default(now())
+  updated_at             DateTime            @updatedAt
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
@@ -5551,33 +6626,33 @@ model EInvoiceSettings {
 
 /// The clinic's solution unit: signing identity, sealed secrets and the chain position (last counter and last hash). One per clinic and environment; branch empty in the first release.
 model EInvoiceUnit {
-  id                       String              @id @default(uuid()) @db.Uuid
-  organization_id          String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  branch_id                String?             @db.Uuid
-  environment              EInvoiceEnvironment
-  status                   EInvoiceUnitStatus  @default(registered)
-  common_name              String              @db.VarChar(200)
-  serial                   String              @db.VarChar(100)
+  id                     String              @id @default(uuid()) @db.Uuid
+  organization_id        String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id              String?             @db.Uuid
+  environment            EInvoiceEnvironment
+  status                 EInvoiceUnitStatus  @default(registered)
+  common_name            String              @db.VarChar(200)
+  serial                 String              @db.VarChar(100)
   /// SecretBox JSON (shared/secret-box) - never selected into any answer.
-  private_key_box          Json
-  csr_pem                  String              @db.Text
-  compliance_certificate   String?             @db.Text
-  production_certificate   String?             @db.Text
-  compliance_secret_box    Json?
-  production_secret_box    Json?
-  compliance_request_id    String?             @db.VarChar(100)
-  production_request_id    String?             @db.VarChar(100)
-  compliance_checks        Json                @default("[]")
-  certificate_expires_at   DateTime?
-  last_icv                 BigInt              @default(0)
-  last_hash                String              @db.Text
-  onboarded_at             DateTime?
-  revoked_at               DateTime?
-  created_at               DateTime            @default(now())
-  updated_at               DateTime            @updatedAt
+  private_key_box        Json
+  csr_pem                String              @db.Text
+  compliance_certificate String?             @db.Text
+  production_certificate String?             @db.Text
+  compliance_secret_box  Json?
+  production_secret_box  Json?
+  compliance_request_id  String?             @db.VarChar(100)
+  production_request_id  String?             @db.VarChar(100)
+  compliance_checks      Json                @default("[]")
+  certificate_expires_at DateTime?
+  last_icv               BigInt              @default(0)
+  last_hash              String              @db.Text
+  onboarded_at           DateTime?
+  revoked_at             DateTime?
+  created_at             DateTime            @default(now())
+  updated_at             DateTime            @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  branch       Branch?      @relation(fields: [branch_id], references: [id])
+  organization Organization       @relation(fields: [organization_id], references: [id])
+  branch       Branch?            @relation(fields: [branch_id], references: [id])
   documents    EInvoiceDocument[]
 
   @@index([organization_id, environment])
@@ -5586,45 +6661,45 @@ model EInvoiceUnit {
 
 /// One signed document per buyer for an invoice or a credit note. The generated content (xml, qr, hash, chain place) is immutable (trigger); status, answers and the cleared copy move.
 model EInvoiceDocument {
-  id                String            @id @default(uuid()) @db.Uuid
-  organization_id   String            @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  unit_id           String            @db.Uuid
-  invoice_id        String?           @db.Uuid
-  credit_note_id    String?           @db.Uuid
-  kind              EInvoiceDocKind
-  buyer_kind        EInvoiceBuyerKind
-  doc_type          EInvoiceDocType
-  uuid              String            @db.Uuid
-  icv               BigInt
-  pih               String            @db.Text
-  hash              String            @db.Text
-  xml               String            @db.Text
-  qr                String            @db.Text
-  cleared_xml       String?           @db.Text
-  cleared_qr        String?           @db.Text
-  total             Decimal           @db.Decimal(13, 2)
-  vat_total         Decimal           @db.Decimal(13, 2)
-  issued_at         DateTime
-  status            EInvoiceDocStatus @default(pending)
-  first_pending_at  DateTime
-  next_attempt_at   DateTime?
-  attempts          Int               @default(0)
-  reported_at       DateTime?
-  zatca_message     String?           @db.Text
-  warned_20h_at     DateTime?
-  warned_24h_at     DateTime?
-  environment       EInvoiceEnvironment
+  id               String              @id @default(uuid()) @db.Uuid
+  organization_id  String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  unit_id          String              @db.Uuid
+  invoice_id       String?             @db.Uuid
+  credit_note_id   String?             @db.Uuid
+  kind             EInvoiceDocKind
+  buyer_kind       EInvoiceBuyerKind
+  doc_type         EInvoiceDocType
+  uuid             String              @db.Uuid
+  icv              BigInt
+  pih              String              @db.Text
+  hash             String              @db.Text
+  xml              String              @db.Text
+  qr               String              @db.Text
+  cleared_xml      String?             @db.Text
+  cleared_qr       String?             @db.Text
+  total            Decimal             @db.Decimal(13, 2)
+  vat_total        Decimal             @db.Decimal(13, 2)
+  issued_at        DateTime
+  status           EInvoiceDocStatus   @default(pending)
+  first_pending_at DateTime
+  next_attempt_at  DateTime?
+  attempts         Int                 @default(0)
+  reported_at      DateTime?
+  zatca_message    String?             @db.Text
+  warned_20h_at    DateTime?
+  warned_24h_at    DateTime?
+  environment      EInvoiceEnvironment
   /// The seller as the signed document names it at issue (name, name_en, vat_number, cr_number, address parts) - the print reads this, never the live settings.
-  seller            Json
+  seller           Json
   /// 063 hardening: the lines, tax subtotals, totals and (citizen) buyer exactly as the signed XML carries them - the print reads this, never recomputes.
-  print             Json?
-  created_at        DateTime          @default(now())
-  updated_at        DateTime          @updatedAt
+  print            Json?
+  created_at       DateTime            @default(now())
+  updated_at       DateTime            @updatedAt
 
-  organization Organization    @relation(fields: [organization_id], references: [id])
-  unit         EInvoiceUnit    @relation(fields: [unit_id], references: [id])
-  invoice      Invoice?        @relation(fields: [invoice_id], references: [id])
-  credit_note  CreditNote?     @relation(fields: [credit_note_id], references: [id])
+  organization Organization      @relation(fields: [organization_id], references: [id])
+  unit         EInvoiceUnit      @relation(fields: [unit_id], references: [id])
+  invoice      Invoice?          @relation(fields: [invoice_id], references: [id])
+  credit_note  CreditNote?       @relation(fields: [credit_note_id], references: [id])
   attempt_rows EInvoiceAttempt[]
 
   @@unique([unit_id, icv])
@@ -5687,19 +6762,18 @@ model ProcedureReturnRequest {
   created_at      DateTime              @default(now())
   updated_at      DateTime              @default(now()) @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  invoice      Invoice      @relation(fields: [invoice_id], references: [id])
-  invoice_item InvoiceItem  @relation(fields: [invoice_item_id], references: [id])
-  procedure    Procedure    @relation(fields: [procedure_id], references: [id])
-  requester    User         @relation("ReturnRequestedBy", fields: [requested_by], references: [id])
-  decider      User?        @relation("ReturnDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
-  credit_note  CreditNote?  @relation(fields: [credit_note_id], references: [id], onDelete: SetNull)
+  organization Organization       @relation(fields: [organization_id], references: [id])
+  invoice      Invoice            @relation(fields: [invoice_id], references: [id])
+  invoice_item InvoiceItem        @relation(fields: [invoice_item_id], references: [id])
+  procedure    Procedure          @relation(fields: [procedure_id], references: [id])
+  requester    User               @relation("ReturnRequestedBy", fields: [requested_by], references: [id])
+  decider      User?              @relation("ReturnDecidedBy", fields: [decided_by], references: [id], onDelete: SetNull)
+  credit_note  CreditNote?        @relation(fields: [credit_note_id], references: [id], onDelete: SetNull)
+  settlement   InvoiceSettlement?
 
   @@index([organization_id, status, created_at])
   @@index([procedure_id])
   @@index([invoice_id])
-  settlement InvoiceSettlement?
-
   @@map("procedure_return_requests")
 }
 
@@ -5733,16 +6807,89 @@ model CashCount {
   created_at         DateTime             @default(now())
   updated_at         DateTime             @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  branch       Branch       @relation(fields: [branch_id], references: [id])
-  cashier      User         @relation("CashCountCashier", fields: [cashier_id], references: [id])
-  counter      User         @relation("CashCountCounter", fields: [counted_by], references: [id])
-  resolver     User?        @relation("CashCountResolver", fields: [resolved_by], references: [id], onDelete: SetNull)
-  voider       User?        @relation("CashCountVoider", fields: [voided_by], references: [id], onDelete: SetNull)
+  organization      Organization          @relation(fields: [organization_id], references: [id])
+  branch            Branch                @relation(fields: [branch_id], references: [id])
+  cashier           User                  @relation("CashCountCashier", fields: [cashier_id], references: [id])
+  counter           User                  @relation("CashCountCounter", fields: [counted_by], references: [id])
+  resolver          User?                 @relation("CashCountResolver", fields: [resolved_by], references: [id], onDelete: SetNull)
+  voider            User?                 @relation("CashCountVoider", fields: [voided_by], references: [id], onDelete: SetNull)
+  custody_movements CashCustodyMovement[]
 
   /// The list. The latest live count of a cashier and the open differences are hand-written partial indexes in the migration (Prisma has no partial index).
   @@index([organization_id, branch_id, counted_at])
   @@map("cash_counts")
+}
+
+/// Feature 078 FR-09: physical cash custody is independent from a count's immutable slip. A count handover persists
+/// even if that count is later voided; corrections are new linked movements rather than edits to history.
+model CashCustodyMovement {
+  id                   String                  @id @default(uuid()) @db.Uuid
+  organization_id      String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id            String                  @db.Uuid
+  cashier_id           String                  @db.Uuid
+  recorded_by          String                  @db.Uuid
+  kind                 CashCustodyMovementKind
+  amount               Decimal                 @db.Decimal(13, 3)
+  cash_count_id        String?                 @db.Uuid
+  cash_disbursement_id String?                 @db.Uuid
+  reverses_id          String?                 @db.Uuid
+  idempotency_key      String                  @db.VarChar(120)
+  reason               String                  @db.VarChar(300)
+  recorded_at          DateTime                @default(now())
+  created_at           DateTime                @default(now())
+
+  organization Organization          @relation(fields: [organization_id], references: [id])
+  branch       Branch                @relation(fields: [branch_id], references: [id])
+  cashier      User                  @relation("CashCustodyCashier", fields: [cashier_id], references: [id])
+  recorder     User                  @relation("CashCustodyRecorder", fields: [recorded_by], references: [id])
+  cash_count   CashCount?            @relation(fields: [cash_count_id], references: [id], onDelete: Restrict)
+  disbursement CashDisbursement?     @relation(fields: [organization_id, cash_disbursement_id], references: [organization_id, id], onDelete: Restrict)
+  reverses     CashCustodyMovement?  @relation("CashCustodyCorrection", fields: [reverses_id], references: [id], onDelete: Restrict)
+  corrections  CashCustodyMovement[] @relation("CashCustodyCorrection")
+
+  @@unique([organization_id, idempotency_key])
+  @@unique([organization_id, cash_count_id])
+  @@unique([organization_id, cash_disbursement_id])
+  @@unique([organization_id, reverses_id])
+  @@index([organization_id, branch_id, cashier_id, recorded_at])
+  @@map("cash_custody_movements")
+}
+
+/// Outgoing drawer payments require a preparer and an independent approver. Approval records the linked journal source
+/// and immutable custody movement in one transaction.
+model CashDisbursement {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  organization_id     String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  book_id             String                 @db.Uuid
+  branch_id           String                 @db.Uuid
+  cashier_id          String                 @db.Uuid
+  account_id          String                 @db.Uuid
+  amount_minor        BigInt
+  reason              String                 @db.VarChar(300)
+  status              CashDisbursementStatus @default(draft)
+  requested_by        String                 @db.Uuid
+  approved_by         String?                @db.Uuid
+  accounting_event_id String?                @unique @db.Uuid
+  idempotency_key     String                 @db.VarChar(128)
+  request_hash        String                 @db.VarChar(64)
+  requested_at        DateTime               @default(now())
+  approved_at         DateTime?
+
+  organization Organization           @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  book         AccountingBook         @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
+  branch       Branch                 @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
+  cashier      User                   @relation("CashDisbursementCashier", fields: [cashier_id], references: [id], onDelete: Restrict)
+  account      AccountingAccount      @relation(fields: [organization_id, book_id, account_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  requester    User                   @relation("CashDisbursementRequester", fields: [requested_by], references: [id], onDelete: Restrict)
+  approver     User?                  @relation("CashDisbursementApprover", fields: [approved_by], references: [id], onDelete: Restrict)
+  event        AccountingSourceEvent? @relation(fields: [organization_id, book_id, accounting_event_id], references: [organization_id, book_id, id], onDelete: Restrict)
+  movement     CashCustodyMovement?
+
+  @@unique([organization_id, id])
+  @@unique([organization_id, book_id, idempotency_key])
+  @@unique([organization_id, book_id, accounting_event_id])
+  @@index([organization_id, branch_id, status, requested_at])
+  @@map("cash_disbursements")
 }
 
 /// MVP §29: numbered visit documents.
@@ -5764,43 +6911,43 @@ enum VisitDocumentTemplateKind {
 /// The issued text, recommendation dates and signer details are fixed at issue.
 model VisitDocument {
   provider_assets_snapshot Json?
-  id                String              @id @default(uuid()) @db.Uuid
-  organization_id   String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  branch_id         String              @db.Uuid
-  patient_id        String              @db.Uuid
-  encounter_id      String              @db.Uuid
-  kind              VisitDocumentKind
-  status            VisitDocumentStatus @default(issued)
-  number            String              @db.VarChar(20)
-  issued_at         DateTime
-  issued_by         String              @db.Uuid
-  issuer_name       String              @db.VarChar(255)
-  issuer_name_ar    String?             @db.VarChar(255)
-  issuer_specialty  String?             @db.VarChar(120)
-  issuer_license    String              @db.VarChar(60)
-  wording_confirmed Boolean             @default(false)
-  body_ar           String?             @db.Text
-  body_en           String?             @db.Text
-  rest_start        DateTime?           @db.Date
-  rest_end          DateTime?           @db.Date
-  rest_letterhead   Json?
+  id                       String              @id @default(uuid()) @db.Uuid
+  organization_id          String              @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  branch_id                String              @db.Uuid
+  patient_id               String              @db.Uuid
+  encounter_id             String              @db.Uuid
+  kind                     VisitDocumentKind
+  status                   VisitDocumentStatus @default(issued)
+  number                   String              @db.VarChar(20)
+  issued_at                DateTime
+  issued_by                String              @db.Uuid
+  issuer_name              String              @db.VarChar(255)
+  issuer_name_ar           String?             @db.VarChar(255)
+  issuer_specialty         String?             @db.VarChar(120)
+  issuer_license           String              @db.VarChar(60)
+  wording_confirmed        Boolean             @default(false)
+  body_ar                  String?             @db.Text
+  body_en                  String?             @db.Text
+  rest_start               DateTime?           @db.Date
+  rest_end                 DateTime?           @db.Date
+  rest_letterhead          Json?
   /// Template metadata and bilingual wording fixed when the recommendation was issued.
-  rest_template_snapshot Json?
-  patient_id_number String?             @db.VarChar(40)
-  cancelled_at      DateTime?
-  cancelled_by      String?             @db.Uuid
-  cancel_reason     String?             @db.VarChar(300)
-  supersedes_id     String?             @unique @db.Uuid
-  created_at        DateTime            @default(now())
-  updated_at        DateTime            @updatedAt
+  rest_template_snapshot   Json?
+  patient_id_number        String?             @db.VarChar(40)
+  cancelled_at             DateTime?
+  cancelled_by             String?             @db.Uuid
+  cancel_reason            String?             @db.VarChar(300)
+  supersedes_id            String?             @unique @db.Uuid
+  created_at               DateTime            @default(now())
+  updated_at               DateTime            @updatedAt
 
-  organization Organization   @relation(fields: [organization_id], references: [id])
-  branch       Branch         @relation(fields: [branch_id], references: [id])
-  patient      Patient        @relation(fields: [patient_id], references: [id])
-  encounter    Encounter      @relation(fields: [encounter_id], references: [id])
-  issuer       User           @relation("VisitDocumentIssuer", fields: [issued_by], references: [id])
-  canceller    User?          @relation("VisitDocumentCanceller", fields: [cancelled_by], references: [id], onDelete: SetNull)
-  supersedes   VisitDocument? @relation("VisitDocumentSupersedes", fields: [supersedes_id], references: [id], onDelete: SetNull)
+  organization  Organization   @relation(fields: [organization_id], references: [id])
+  branch        Branch         @relation(fields: [branch_id], references: [id])
+  patient       Patient        @relation(fields: [patient_id], references: [id])
+  encounter     Encounter      @relation(fields: [encounter_id], references: [id])
+  issuer        User           @relation("VisitDocumentIssuer", fields: [issued_by], references: [id])
+  canceller     User?          @relation("VisitDocumentCanceller", fields: [cancelled_by], references: [id], onDelete: SetNull)
+  supersedes    VisitDocument? @relation("VisitDocumentSupersedes", fields: [supersedes_id], references: [id], onDelete: SetNull)
   superseded_by VisitDocument? @relation("VisitDocumentSupersedes")
 
   @@unique([organization_id, number])
@@ -5810,8 +6957,8 @@ model VisitDocument {
 }
 
 model ProviderDocumentAssets {
-  user_id         String @id @db.Uuid
-  organization_id String @db.Uuid
+  user_id         String  @id @db.Uuid
+  organization_id String  @db.Uuid
   signature       String?
   stamp           String?
 
@@ -5846,16 +6993,16 @@ model VisitDocumentTemplate {
 
 /// 065 (MVP §13): a private, one-to-one staff conversation. A and B are stored in UUID order.
 model StaffConversation {
-  id              String   @id @default(uuid()) @db.Uuid
-  organization_id String   @db.Uuid
-  participant_a_id String  @db.Uuid
-  participant_b_id String  @db.Uuid
+  id               String   @id @default(uuid()) @db.Uuid
+  organization_id  String   @db.Uuid
+  participant_a_id String   @db.Uuid
+  participant_b_id String   @db.Uuid
   created_at       DateTime @default(now())
   updated_at       DateTime @default(now()) @updatedAt
 
-  organization Organization @relation(fields: [organization_id], references: [id])
-  participant_a User @relation("StaffChatParticipantA", fields: [participant_a_id], references: [id])
-  participant_b User @relation("StaffChatParticipantB", fields: [participant_b_id], references: [id])
+  organization  Organization              @relation(fields: [organization_id], references: [id])
+  participant_a User                      @relation("StaffChatParticipantA", fields: [participant_a_id], references: [id])
+  participant_b User                      @relation("StaffChatParticipantB", fields: [participant_b_id], references: [id])
   members       StaffConversationMember[]
   messages      StaffMessage[]
 
@@ -5870,9 +7017,9 @@ model StaffConversationMember {
   organization_id    String @db.Uuid
   last_read_sequence BigInt @default(0)
 
-  organization Organization @relation(fields: [organization_id], references: [id])
+  organization Organization      @relation(fields: [organization_id], references: [id])
   conversation StaffConversation @relation(fields: [conversation_id], references: [id])
-  user User @relation(fields: [user_id], references: [id])
+  user         User              @relation(fields: [user_id], references: [id])
 
   @@id([conversation_id, user_id])
   @@index([organization_id, user_id], map: "staff_conversation_members_org_user_idx")
@@ -5885,13 +7032,13 @@ model StaffMessage {
   conversation_id String   @db.Uuid
   sender_id       String   @db.Uuid
   client_id       String   @db.Uuid
-  sequence       BigInt   @unique @default(autoincrement())
-  body           String   @db.Text
-  created_at     DateTime @default(now())
+  sequence        BigInt   @unique @default(autoincrement())
+  body            String   @db.Text
+  created_at      DateTime @default(now())
 
-  organization Organization @relation(fields: [organization_id], references: [id])
+  organization Organization      @relation(fields: [organization_id], references: [id])
   conversation StaffConversation @relation(fields: [conversation_id], references: [id])
-  sender User @relation(fields: [sender_id], references: [id])
+  sender       User              @relation(fields: [sender_id], references: [id])
 
   @@unique([conversation_id, sender_id, client_id], map: "staff_messages_conversation_sender_client_key")
   @@index([conversation_id, sequence], map: "staff_messages_conversation_sequence_idx")

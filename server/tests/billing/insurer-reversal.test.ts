@@ -43,6 +43,11 @@ describe('billing: reversing an insurer payment (C5-17)', () => {
     ctx = await seedCycleContext(app);
     assistant = await createUserWithRoles(app, ctx, ['assistant']);
     companyId = (await prisma.insuranceCompany.create({ data: { organization_id: ctx.organizationId, name: 'Reversal Insurer' } })).id;
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
+    await prisma.accountingBook.create({ data: {
+      organization_id: ctx.organizationId, currency: organization.currency, minor_digits: 2, timezone: organization.timezone,
+      fiscal_start_month: 1, cutover_day: new Date('2026-01-01T00:00:00Z'), stock_method: 'fifo', activated_at: new Date(),
+    } });
   });
   afterAll(disconnectDb);
 
@@ -64,6 +69,13 @@ describe('billing: reversing an insurer payment (C5-17)', () => {
     expect(row.allocations).toHaveLength(2);
     const entry = await waitForAudit({ entity_type: 'insurer_payment', entity_id: paid.body.data.id, action: 'update' });
     expect(entry.changes).toMatchObject({ reversal_reason: { after: 'Bank returned the transfer' } });
+    const movements = await prisma.accountingSourceEvent.findMany({
+      where: { organization_id: ctx.organizationId, source_kind: 'insurer_payment', source_id: paid.body.data.id },
+      orderBy: { source_version: 'asc' },
+    });
+    expect(movements).toHaveLength(2);
+    expect(movements[1]).toMatchObject({ source_version: 2, predecessor_id: movements[0].id,
+      payload: expect.objectContaining({ reversal: true, allocations: expect.arrayContaining([expect.objectContaining({ branch_id: ctx.branchId })]) }) });
   });
 
   // The remedy the Help and the runbook name: a wrong split is fixed by reversing the payment and recording it again with another split.

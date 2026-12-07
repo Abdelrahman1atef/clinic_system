@@ -14,7 +14,7 @@ export interface AuditedResource {
     | 'treatmentPlan' | 'treatmentPhase' | 'plannedProcedure' | 'document' | 'clinicalCatalogItem' | 'perioExam' | 'insuranceCompany'
     | 'microbiologySample' | 'service' | 'serviceCategory' | 'invoice' | 'invoiceItem' | 'payment' | 'creditNote' | 'insurerPayment'
     | 'messageTemplate' | 'savedSegment' | 'campaign' | 'dermLesion' | 'dermBiopsy' | 'dermPhotoConsent' | 'textSuggestion'
-    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'visitDocument';
+    | 'prescription' | 'drugCatalogItem' | 'prescriptionSet' | 'additionalCostRequest' | 'cashCount' | 'cashDisbursement' | 'visitDocument';
   /** Relations to load into the snapshot so the diff sees what the API payload exposes. */
   include?: Record<string, unknown>;
   /** Spec §17: single-record reads of sensitive data (patient records, financial data) are recorded. */
@@ -206,6 +206,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse'] },
   // v1.63.13 (§12 rule 47): POST /cash-counts is the create; the review and the void are recorded by the cash-count service with their before and after.
   { route: 'cash-counts', entityType: 'cash_count', model: 'cashCount', sensitiveRead: false, selfAudited: ['review', 'void'] },
+  { route: 'cash-disbursements', entityType: 'cash_disbursement', model: 'cashDisbursement', sensitiveRead: true, selfAudited: ['approve'] },
   // v1.63.14 (§29 VD13): a medical report is a sensitive read; POST /encounters/:id/visit-documents is the nested create; cancel and correct are recorded by the service with their reason;
   // the wording templates are addressed by kind, not by id: their service records the edit and the confirmation itself (entity type `visit_document_template`).
   { route: 'visit-documents', entityType: 'visit_document', model: 'visitDocument', sensitiveRead: true, selfAudited: ['cancel', 'correct'] },

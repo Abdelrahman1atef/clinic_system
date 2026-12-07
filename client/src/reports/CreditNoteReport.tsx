@@ -46,7 +46,7 @@ export const creditNoteRateRows = (props: Pick<CreditNoteReportProps, 'note' | '
   if (print) return print.subtotals.map((s) => ({ rate: s.rate, taxable: s.taxable, vat: s.vat, exemption: s.exemption }));
   const gross = Number(props.note.patient_amount) + Number(props.note.insurer_amount);
   const tax = Number(props.note.patient_tax) + Number(props.note.insurer_tax);
-  return phase1RateRows(String(gross), String(tax), props.invoice.vat_rate, tax === 0);
+  return phase1RateRows(String(gross), String(tax), props.invoice.vat_rate, tax === 0, props.invoice.currency);
 };
 
 /** 022 R12: one credit note — letterhead, number, the invoice it lowers, the reason and the amounts per share. */

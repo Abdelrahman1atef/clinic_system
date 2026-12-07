@@ -20,6 +20,42 @@ export const validateCreatePayment = [
   body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
 ];
 
+export const validatePatientAdvance = [
+  uuidParam('patientId'),
+  header('Idempotency-Key').trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  clinicMoney('amount', { optional: false }),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+  enumIn('payment_method', PAYMENT_METHODS, false),
+  body('received_on').optional({ values: 'null' }).matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(msg('validation.invalid_date', 'received_on')),
+  body('reference_number').optional({ values: 'null' }).trim().isLength({ max: 100 }).withMessage(msg('validation.max_length', 'reference_number', { max: 100 })),
+  body('notes').optional({ values: 'null' }).trim().isLength({ max: 2000 }).withMessage(msg('validation.max_length', 'notes', { max: 2000 })),
+];
+
+export const validateAdvanceApplication = [
+  uuidParam('id'),
+  header('Idempotency-Key').trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  body('invoice_id').isUUID().withMessage(msg('validation.invalid_uuid', 'invoice_id')),
+  clinicMoney('amount', { optional: false }),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+];
+
+export const validateAdvanceRefund = [
+  uuidParam('id'),
+  header('Idempotency-Key').trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  clinicMoney('amount', { optional: false }),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+  enumIn('payment_method', PAYMENT_METHODS, false),
+  reasonText('reason'),
+];
+
+export const validateAdvanceReversal = [
+  uuidParam('id'),
+  header('Idempotency-Key').trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  clinicMoney('amount', { optional: false }),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+  reasonText('reason'),
+];
+
 export const validateListPayments = [
   optionalEnumQuery('method', [...PAYMENT_METHODS, 'insurance']),
   optionalEnumQuery('kind', ['payment', 'refund']),

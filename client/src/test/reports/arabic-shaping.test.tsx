@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
  * `Font.registerHyphenationCallback` (set in reports/fonts.ts) is in effect, i.e. a long Arabic word at
  * a line break is not hyphenated mid-ligature.
  */
-const canUseRealRenderer = typeof document !== 'undefined' && typeof document.createElement('canvas').getContext === 'function' && !!(() => {
+const canUseRealRenderer = typeof document !== 'undefined' && !/jsdom/i.test(navigator.userAgent) && typeof document.createElement('canvas').getContext === 'function' && !!(() => {
   try {
     return document.createElement('canvas').getContext('2d');
   } catch {

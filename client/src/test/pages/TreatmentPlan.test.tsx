@@ -38,6 +38,7 @@ vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
   return { ...actual, list: vi.fn() };
 });
+vi.mock('../../api/additional-costs', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/additional-costs')>()), forPlan: vi.fn(async () => []) }));
 
 const ownerUser = { ...adminUser, permissions: [...adminUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };
 const doctorWriterUser = { ...doctorUser, permissions: [...doctorUser.permissions, 'treatment_plans:read', 'treatment_plans:write'] };

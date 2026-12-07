@@ -3,6 +3,8 @@ import { AppError, conflict, forbidden, notFound } from '../../shared/errors';
 import { invalidateDashboard } from '../../shared/cache';
 import { holdCurrency } from '../../shared/currency-lock';
 import { lockCustody } from '../../shared/custody-lock';
+import { capturePatientAdvanceApplication, capturePatientAdvanceMovement, capturePatientAdvanceRefund, capturePatientAdvanceReversal, capturePatientPaymentMovement } from '../accounting/accounting.service';
+import { recordWithin } from '../audit/audit.service';
 
 import { money } from '../../shared/money';
 import { personRef } from '../../shared/person';
@@ -96,6 +98,191 @@ const requestHash = (invoiceId: string, input: PaymentInput) =>
     .update(JSON.stringify(['patient', invoiceId, toUnits(input.amount), input.payment_method, input.payment_date || null, input.reference_number || null, input.notes || null]))
     .digest('hex');
 
+export interface PatientAdvanceInput {
+  amount: number | string;
+  payment_method: 'cash' | 'card' | 'bank_transfer' | 'other';
+  received_on?: string | null;
+  reference_number?: string | null;
+  notes?: string | null;
+}
+
+/** Receive cash before an invoice exists; the accounting offset is patient-advance liability. */
+export const createPatientAdvance = async (patientId: string, input: PatientAdvanceInput, actor: Actor, idempotencyKey?: string) => {
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const receivedOn = input.received_on || today;
+  if (receivedOn > today) throw new AppError(422, 'billing.payment_date_future');
+  const hash = createHash('sha256').update(JSON.stringify([
+    'advance', patientId, toUnits(input.amount), input.payment_method, receivedOn, input.reference_number || null, input.notes || null,
+  ])).digest('hex');
+  const advance = await invoiceRepo.transaction(async (tx) => {
+    const patient = await invoiceRepo.findPatient(patientId, actor.organization_id, tx);
+    if (!patient || patient.status !== 'active' || !worksIn(patient.branch_id)) throw notFound('patients.not_found');
+    await holdCurrency(tx, actor.organization_id);
+    const receivedAt = await lockCustody(tx, actor.organization_id, actor.id, patient.branch_id);
+    if (idempotencyKey) {
+      const replay = await tx.patientAdvance.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
+      if (replay) {
+        if (replay.idempotency_hash === hash && replay.patient_id === patient.id) return replay;
+        throw conflict('billing.idempotency_key_reused');
+      }
+    }
+    const sequence = await nextSequenceTx(tx, actor.organization_id, 'patient_advance');
+    const advance = await tx.patientAdvance.create({ data: {
+      organization_id: actor.organization_id, branch_id: patient.branch_id, patient_id: patient.id,
+      receipt_number: `ADV-${padSequence(sequence)}`, amount: money(input.amount), payment_method: input.payment_method,
+      received_on: parseDate(receivedOn), reference_number: input.reference_number || null, notes: input.notes || null,
+      received_by: actor.id, created_at: receivedAt, idempotency_key: idempotencyKey || null,
+      idempotency_hash: idempotencyKey ? hash : null,
+    } });
+    await capturePatientAdvanceMovement(tx, advance, patient.branch_id);
+    await recordWithin(tx, {
+      organization_id: actor.organization_id, user_id: actor.id, action: 'create', entity_type: 'patient_advance', entity_id: advance.id,
+      description: `patient.advance.received ${advance.receipt_number}`,
+      changes: { amount: { before: null, after: advance.amount.toString() }, patient_id: { before: null, after: patient.id } },
+    });
+    return advance;
+  });
+  return {
+    id: advance.id, patient_id: advance.patient_id, branch_id: advance.branch_id, receipt_number: advance.receipt_number,
+    amount: moneyOf(advance.amount), payment_method: advance.payment_method, received_on: isoDate(advance.received_on),
+    reference_number: advance.reference_number, notes: advance.notes, received_by: advance.received_by, created_at: advance.created_at,
+  };
+};
+
+export async function applyPatientAdvance(advanceId: string, input: { invoice_id: string; amount: number | string }, actor: Actor, idempotencyKey: string) {
+  advanceId = advanceId.toLowerCase();
+  const amountMinor = toUnits(input.amount);
+  const invoiceId = input.invoice_id.toLowerCase();
+  const hash = createHash('sha256').update(JSON.stringify(['advance_application', advanceId, invoiceId, amountMinor])).digest('hex');
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const result = await invoiceRepo.transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['advance-application', actor.organization_id, idempotencyKey])}, 0))`;
+    const replay = await tx.patientAdvanceApplication.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
+    if (replay) {
+      if (replay.idempotency_hash !== hash || replay.advance_id !== advanceId || replay.invoice_id !== invoiceId) throw conflict('billing.idempotency_key_reused');
+      const current = await invoiceRepo.findPlain(tx, invoiceId);
+      return { replay, invoice: current, replayed: true };
+    }
+    await tx.$queryRaw`SELECT id FROM patient_advances WHERE organization_id = ${actor.organization_id}::uuid AND id = ${advanceId}::uuid FOR UPDATE`;
+    const advance = await tx.patientAdvance.findFirst({ where: { id: advanceId, organization_id: actor.organization_id } });
+    if (!advance || !worksIn(advance.branch_id)) throw notFound('billing.payment_not_found');
+    const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
+    if (!locked || !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
+    const invoice = await invoiceRepo.findPlain(tx, invoiceId);
+    if (invoice.patient_id !== advance.patient_id || !['issued', 'partially_paid', 'paid', 'overdue'].includes(invoice.status)) {
+      throw conflict('billing.settlement_credit_unavailable');
+    }
+    const used = await tx.patientAdvanceApplication.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } });
+    const settled = await invoiceService.settle(tx, invoice.id);
+    const available = toUnits(advance.amount.toString()) - toUnits(used._sum.amount?.toString() ?? '0');
+    if (amountMinor <= 0 || amountMinor > available || amountMinor > toUnits(settled.patient_balance)) {
+      throw new AppError(422, 'billing.settlement_credit_unavailable');
+    }
+    const application = await tx.patientAdvanceApplication.create({ data: {
+      organization_id: actor.organization_id, advance_id: advance.id, invoice_id: invoice.id, actor_id: actor.id,
+      amount: money(input.amount), applied_on: parseDate(today), idempotency_key: idempotencyKey, idempotency_hash: hash,
+    }, include: { advance: { select: { branch_id: true } }, invoice: { select: { id: true, branch_id: true, patient_id: true } } } });
+    await capturePatientAdvanceApplication(tx, application);
+    await invoiceService.settle(tx, invoice.id);
+    await recordWithin(tx, {
+      organization_id: actor.organization_id, user_id: actor.id, branch_id: invoice.branch_id,
+      action: 'create', entity_type: 'patient_advance_application', entity_id: application.id,
+      description: `patient.advance.applied ${application.id}`,
+      changes: { advance_id: { before: null, after: advance.id }, invoice_id: { before: null, after: invoice.id }, amount: { before: null, after: application.amount.toString() } },
+    });
+    return { replay: application, invoice: await invoiceRepo.findPlain(tx, invoice.id), replayed: false };
+  });
+  await invalidateDashboard(actor.organization_id, result.invoice.branch_id);
+  return { id: result.replay.id, advance_id: result.replay.advance_id, invoice_id: result.replay.invoice_id,
+    amount: moneyOf(result.replay.amount), applied_on: isoDate(result.replay.applied_on),
+    invoice: { id: result.invoice.id, status: result.invoice.status, patient_balance: moneyOf(result.invoice.patient_balance) }, replayed: result.replayed };
+}
+
+export async function refundPatientAdvance(advanceId: string, input: { amount: number | string; payment_method: 'cash' | 'card' | 'bank_transfer' | 'other'; reason: string }, actor: Actor, idempotencyKey: string) {
+  advanceId = advanceId.toLowerCase();
+  const amountMinor = toUnits(input.amount);
+  const hash = createHash('sha256').update(JSON.stringify(['advance_refund', advanceId, amountMinor, input.payment_method, input.reason.trim()])).digest('hex');
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const outcome = await invoiceRepo.transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['advance-refund', actor.organization_id, idempotencyKey])}, 0))`;
+    const replay = await tx.patientAdvanceRefund.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
+    if (replay) {
+      if (replay.idempotency_hash === hash && replay.advance_id === advanceId) return { refund: replay, branch_id: null as string | null, replayed: true };
+      throw conflict('billing.idempotency_key_reused');
+    }
+    await tx.$queryRaw`SELECT id FROM patient_advances WHERE organization_id = ${actor.organization_id}::uuid AND id = ${advanceId}::uuid FOR UPDATE`;
+    const advance = await tx.patientAdvance.findFirst({ where: { id: advanceId, organization_id: actor.organization_id } });
+    if (!advance || !worksIn(advance.branch_id)) throw notFound('billing.payment_not_found');
+    if (amountMinor <= 0) throw new AppError(422, 'validation.invalid_value');
+    await lockCustody(tx, actor.organization_id, actor.id, advance.branch_id);
+    const [applied, refunded] = await Promise.all([
+      tx.patientAdvanceApplication.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } }),
+      tx.patientAdvanceRefund.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } }),
+    ]);
+    const reversed = await tx.patientAdvanceReversal.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } });
+    const available = toUnits(advance.amount.toString()) - toUnits(applied._sum.amount?.toString() ?? '0') - toUnits(refunded._sum.amount?.toString() ?? '0') - toUnits(reversed._sum.amount?.toString() ?? '0');
+    if (amountMinor > available) throw new AppError(422, 'billing.refund_exceeds');
+    const created = await tx.patientAdvanceRefund.create({ data: {
+      organization_id: actor.organization_id, advance_id: advance.id, actor_id: actor.id, amount: money(input.amount),
+      payment_method: input.payment_method, reason: input.reason.trim(), refunded_on: parseDate(today),
+      idempotency_key: idempotencyKey, idempotency_hash: hash,
+    } });
+    await capturePatientAdvanceRefund(tx, created, advance.branch_id);
+    await recordWithin(tx, {
+      organization_id: actor.organization_id, user_id: actor.id, branch_id: advance.branch_id,
+      action: 'create', entity_type: 'patient_advance_refund', entity_id: created.id,
+      description: `patient.advance.refunded ${advance.id}`,
+      changes: { advance_id: { before: null, after: advance.id }, amount: { before: null, after: created.amount.toString() }, reason: { before: null, after: created.reason } },
+    });
+    return { refund: created, branch_id: advance.branch_id, replayed: false };
+  });
+  if (outcome.branch_id) await invalidateDashboard(actor.organization_id, outcome.branch_id);
+  const refund = outcome.refund;
+  return { id: refund.id, advance_id: refund.advance_id, amount: moneyOf(refund.amount), payment_method: refund.payment_method,
+    reason: refund.reason, refunded_on: isoDate(refund.refunded_on), replayed: outcome.replayed };
+}
+
+/** Correct an advance receipt without mutating the receipt; only still-available value may be reversed. */
+export async function reversePatientAdvance(advanceId: string, input: { amount: number | string; reason: string }, actor: Actor, idempotencyKey: string) {
+  advanceId = advanceId.toLowerCase();
+  const amountMinor = toUnits(input.amount);
+  const reason = input.reason.trim();
+  const hash = createHash('sha256').update(JSON.stringify(['advance_reversal', advanceId, amountMinor, reason])).digest('hex');
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const result = await invoiceRepo.transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['advance-reversal', actor.organization_id, idempotencyKey])}, 0))`;
+    const replay = await tx.patientAdvanceReversal.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
+    if (replay) {
+      if (replay.idempotency_hash !== hash || replay.advance_id !== advanceId) throw conflict('billing.idempotency_key_reused');
+      return { reversal: replay, branch_id: null as string | null, replayed: true };
+    }
+    await tx.$queryRaw`SELECT id FROM patient_advances WHERE organization_id = ${actor.organization_id}::uuid AND id = ${advanceId}::uuid FOR UPDATE`;
+    const advance = await tx.patientAdvance.findFirst({ where: { id: advanceId, organization_id: actor.organization_id } });
+    if (!advance || !worksIn(advance.branch_id)) throw notFound('billing.payment_not_found');
+    if (amountMinor <= 0) throw new AppError(422, 'validation.invalid_value');
+    await lockCustody(tx, actor.organization_id, actor.id, advance.branch_id);
+    const [applications, refunds, reversals] = await Promise.all([
+      tx.patientAdvanceApplication.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } }),
+      tx.patientAdvanceRefund.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } }),
+      tx.patientAdvanceReversal.aggregate({ where: { organization_id: actor.organization_id, advance_id: advance.id }, _sum: { amount: true } }),
+    ]);
+    const available = toUnits(advance.amount.toString()) - toUnits(applications._sum.amount?.toString() ?? '0')
+      - toUnits(refunds._sum.amount?.toString() ?? '0') - toUnits(reversals._sum.amount?.toString() ?? '0');
+    if (amountMinor > available) throw conflict('billing.settlement_credit_unavailable');
+    const reversal = await tx.patientAdvanceReversal.create({ data: { organization_id: actor.organization_id, advance_id: advance.id,
+      actor_id: actor.id, amount: money(input.amount), reason, reversed_on: parseDate(today), idempotency_key: idempotencyKey, idempotency_hash: hash } });
+    await capturePatientAdvanceReversal(tx, reversal, { branch_id: advance.branch_id, payment_method: advance.payment_method });
+    await recordWithin(tx, { organization_id: actor.organization_id, user_id: actor.id, branch_id: advance.branch_id,
+      action: 'create', entity_type: 'patient_advance_reversal', entity_id: reversal.id,
+      description: `patient.advance.reversed ${advance.receipt_number}`,
+      changes: { advance_id: { before: null, after: advance.id }, amount: { before: null, after: reversal.amount.toString() }, reason: { before: null, after: reason } } });
+    return { reversal, branch_id: advance.branch_id, replayed: false };
+  });
+  if (result.branch_id) await invalidateDashboard(actor.organization_id, result.branch_id);
+  return { id: result.reversal.id, advance_id: result.reversal.advance_id, amount: moneyOf(result.reversal.amount),
+    reason: result.reversal.reason, reversed_on: isoDate(result.reversal.reversed_on), replayed: result.replayed };
+}
+
 /**
  * `POST /invoices/:id/payments`. 039 (MVP v1.35 §12 rule 33): a check-in invoice paid per the clinic's rule admits its patient.
  * Audit FIN-13 (owner decision D6): with an `Idempotency-Key` the same key + the same request replays the first payment (nothing is
@@ -171,6 +358,7 @@ const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Acto
       idempotency_key: idempotencyKey,
       idempotency_hash: hash,
     });
+    await capturePatientPaymentMovement(tx, created, locked.branch_id);
     const settled = await invoiceService.settle(tx, invoice.id);
     const activity = await invoiceRepo.findPaymentActivityContext(tx, invoiceId, actor.organization_id);
     return { created, settled, branch_id: locked.branch_id, activity, replayed: false };
@@ -232,6 +420,40 @@ export const listPayments = async (q: ListQuery, actor: Actor, scope: ListScope)
   };
 };
 
+export const listPatientAdvances = async (q: ListQuery, actor: Actor, scope: ListScope) => {
+  const branchIds = allowedBranchIds();
+  const skip = q.skip ?? 0;
+  const take = q.take ?? 20;
+  const where: import('@prisma/client').Prisma.PatientAdvanceWhereInput = {
+    organization_id: actor.organization_id,
+    ...(scope === 'all' ? {} : { received_by: actor.id }),
+    ...(branchIds ? { branch_id: { in: [...branchIds] } } : {}),
+    ...(q.patient_id ? { patient_id: q.patient_id } : {}),
+    ...(q.received_by && scope === 'all' ? { received_by: q.received_by } : {}),
+    ...(q.from || q.to ? { received_on: { ...(q.from ? { gte: parseDate(q.from) } : {}), ...(q.to ? { lte: parseDate(q.to) } : {}) } } : {}),
+  };
+  const rows = await repo.listAdvances(where, skip, take);
+  const eventRows = rows.length ? await repo.listAdvancePostingEvents(actor.organization_id, rows.map((row) => row.id)) : [];
+  const postingByAdvance = new Map<string, (typeof eventRows)[number]>();
+  for (const event of eventRows) if (!postingByAdvance.has(event.source_id)) postingByAdvance.set(event.source_id, event);
+  const items = rows.map((row) => {
+    const applied = row.applications.reduce((sum, item) => sum + toUnits(item.amount.toString()), 0);
+    const refunded = row.refunds.reduce((sum, item) => sum + toUnits(item.amount.toString()), 0);
+    const reversed = row.reversals.reduce((sum, item) => sum + toUnits(item.amount.toString()), 0);
+    const amount = toUnits(row.amount.toString());
+    return { id: row.id, receipt_number: row.receipt_number, patient: row.patient, patient_id: row.patient_id, branch_id: row.branch_id,
+      amount: moneyOf(row.amount), available: fromUnits(amount - applied - refunded - reversed), applied: fromUnits(applied),
+      refunded: fromUnits(refunded), reversed: fromUnits(reversed), payment_method: row.payment_method, received_on: isoDate(row.received_on),
+      reference_number: row.reference_number, received_by: row.received_by,
+      posting_status: postingByAdvance.get(row.id)?.status ?? 'not_captured', posting_error_code: postingByAdvance.get(row.id)?.last_error_code ?? null,
+      applications: row.applications.map((movement) => ({ id: movement.id, invoice_id: movement.invoice_id, invoice_number: movement.invoice.invoice_number,
+        amount: moneyOf(movement.amount), applied_on: isoDate(movement.applied_on) })),
+      refunds: row.refunds.map((movement) => ({ id: movement.id, amount: moneyOf(movement.amount), reason: movement.reason, refunded_on: isoDate(movement.refunded_on) })),
+      reversals: row.reversals.map((movement) => ({ id: movement.id, amount: moneyOf(movement.amount), reason: movement.reason, reversed_on: isoDate(movement.reversed_on) })) };
+  });
+  return { items, total: items.length, skip, take };
+};
+
 export interface RefundInput {
   amount: number | string;
   reason: string;
@@ -273,6 +495,7 @@ export const refundWithin = async (
     received_by: actor.id,
     created_at: recordedAt,
   });
+  await capturePatientPaymentMovement(tx, created, branchId);
   const settled = await invoiceService.settle(tx, original.invoice_id);
   return { created, settled };
 };

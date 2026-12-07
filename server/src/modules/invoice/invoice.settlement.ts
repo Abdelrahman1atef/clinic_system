@@ -12,6 +12,7 @@ import * as credit from './invoice.credit';
 import * as invoice from './invoice.service';
 import * as repo from './invoice.repository';
 import * as settlements from './invoice.settlement.repository';
+import { capturePatientCreditApplication } from '../accounting/accounting.service';
 import { CREDITABLE_STATUSES } from './invoice.constants';
 import { notifyDiscount } from './invoice.discount-notice';
 
@@ -85,7 +86,7 @@ export const lockInvoices = async (tx: repo.Tx, sourceId: string, disposition: D
   const source = await repo.findPlain(tx, sourceId);
   const target = targetId ? await repo.findPlain(tx, targetId) : null;
   // Currency cannot change once the clinic has issued billing records. Both rows are scoped to this same clinic.
-  if (target && target.patient_id !== source.patient_id) throw notFound('billing.invoice_not_found');
+  if (target && (target.patient_id !== source.patient_id || target.branch_id !== source.branch_id)) throw notFound('billing.invoice_not_found');
   return { source, target };
 };
 
@@ -188,6 +189,7 @@ export const useCredit = async (
       amount: fromUnits(amount),
       applied_date: parseDate(today),
     });
+    await capturePatientCreditApplication(tx, application);
     applicationId = application.id;
     await invoice.settle(tx, source.id);
     await invoice.settle(tx, target.id);
@@ -269,7 +271,7 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
     throw new AppError(422, 'validation.invalid_value', [{ field: 'disposition.kind', key: 'validation.invalid_value' }]);
   }
   const source = input.source.kind === 'existing_credit' && disposition.kind !== 'refund'
-    ? { kind: 'existing_credit' as const, reason: undefined }
+    ? { kind: 'existing_credit' as const, reason: input.source.reason?.trim() }
     : normalizeSource(input.source);
   const grants: Permission[] = source.kind === 'post_payment_discount' ? [['invoices', 'discount']] : [['invoices', 'update']];
   const effective = await requireGrants(actor, [...grants, ...movementGrants(disposition)]);

@@ -1,0 +1,78 @@
+import { Router } from 'express';
+import { authenticate } from '../../middleware/auth.middleware';
+import { requirePermission, requireRoles } from '../../middleware/role.middleware';
+import { validateRequestWith } from '../../middleware/validate.middleware';
+import { activateOpening, approvePlanAllocation, createBookSetup, getBookSetup, listAccountingAccounts, listAccountingEvents, listPlanAllocations, preparePlanAllocation, previewBankStatementCsv, retryAccountingEvent, updateBookReminders } from './accounting.controller';
+import { validateAccountingEventId, validateAccountingEventStatus, validateBankCsvPreview, validateBankStatementImport, validateBankStatementId, validateBankStatementMatch, validateBookReminders, validateBookSetup, validateOpening, validatePlanAllocation, validatePlanAllocationId } from './accounting.validator';
+import { createAccountingStockItem, createAccountingStockMovement, createAccountingSupplier, createAccountingSupplierBill, listAccountingStockBalances, listAccountingStockItems, listAccountingStockMovements, listAccountingSupplierBills, listAccountingSuppliers, payAccountingSupplierBill, receiveAccountingStock } from './costs.controller';
+import { validateStockItem, validateStockMovement, validateStockMovementQuery, validateStockReceipt, validateSupplier, validateSupplierBill, validateSupplierPayment } from './costs.validator';
+import { disposeAccountingFixedAsset, listAccountingCostSchedules, postAccountingContractSchedule, postAccountingFixedAsset } from './schedules.controller';
+import { validateAssetDisposal, validateContractSchedule, validateFixedAsset } from './schedules.validator';
+import { getPayroll, postPayrollImport, previewPayroll, putCompensation } from './payroll.controller';
+import { validateCompensation, validatePayrollImport, validatePayrollPreview } from './payroll.validator';
+import { approveManualEntryRequest, getManualEntries, postManualEntry, postProcessorFee } from './manual-entries.controller';
+import { validateManualEntry, validateManualEntryId, validateProcessorFee } from './manual-entries.validator';
+import { importStatement, getStatements, getStatementLines, getMatchCandidates, matchStatementLine } from './bank-reconciliation.controller';
+import { closePeriod, getPeriodCloseChecklist, reopenPeriod } from './period-close.controller';
+import { validatePeriodMonth, validatePeriodMonthQuery, validatePeriodReopen } from './period-close.validator';
+import { getFinancialStatement } from './financial-reports.controller';
+import { validateFinancialReport } from './financial-reports.validator';
+import { approveCostAllocationRequest, getCostAllocations, postCostAllocation } from './cost-allocations.controller';
+import { validateCostAllocation, validateCostAllocationId } from './cost-allocations.validator';
+const requireAccountingExport = (req: import('express').Request, res: import('express').Response, next: import('express').NextFunction) =>
+  req.query.format === 'csv' ? requirePermission('accounting', 'export')(req, res, next) : next();
+
+const router = Router({ caseSensitive: true });
+router.use(authenticate);
+router.get('/reports/:kind', requirePermission('accounting', 'read'), requireAccountingExport, validateFinancialReport, validateRequestWith(422), getFinancialStatement);
+router.get('/cost-allocations', requirePermission('accounting', 'read'), getCostAllocations);
+router.post('/cost-allocations', requirePermission('accounting', 'prepare'), validateCostAllocation, validateRequestWith(422), postCostAllocation);
+router.post('/cost-allocations/:id/approve', requirePermission('accounting', 'approve'), validateCostAllocationId, validateRequestWith(422), approveCostAllocationRequest);
+router.get('/periods/checklist', requirePermission('accounting', 'read'), validatePeriodMonthQuery, validateRequestWith(422), getPeriodCloseChecklist);
+router.post('/periods/close', requirePermission('accounting', 'close'), validatePeriodMonth, validateRequestWith(422), closePeriod);
+router.post('/periods/reopen', requireRoles(['owner']), requirePermission('accounting', 'reopen'), validatePeriodReopen, validateRequestWith(422), reopenPeriod);
+router.get('/book', requireRoles(['owner']), requirePermission('accounting', 'read'), getBookSetup);
+router.get('/accounts', requirePermission('accounting', 'read'), listAccountingAccounts);
+router.post('/bank-statements/preview', requirePermission('accounting', 'prepare'), validateBankCsvPreview, validateRequestWith(422), previewBankStatementCsv);
+router.get('/bank-statements', requirePermission('accounting', 'read'), getStatements);
+router.post('/bank-statements', requirePermission('accounting', 'prepare'), validateBankStatementImport, validateRequestWith(422), importStatement);
+router.get('/bank-statements/:id/lines', requirePermission('accounting', 'read'), validateBankStatementId, validateRequestWith(422), getStatementLines);
+router.get('/bank-statement-lines/:id/candidates', requirePermission('accounting', 'read'), validateBankStatementId, validateRequestWith(422), getMatchCandidates);
+router.post('/bank-statement-lines/:id/matches', requirePermission('accounting', 'reconcile'), validateBankStatementMatch, validateRequestWith(422), matchStatementLine);
+router.post('/book', requireRoles(['owner']), requirePermission('accounting', 'setup'),
+  validateBookSetup, validateRequestWith(422), createBookSetup);
+router.put('/book/reminders', requireRoles(['owner']), requirePermission('accounting', 'setup'),
+  validateBookReminders, validateRequestWith(422), updateBookReminders);
+router.post('/openings', requireRoles(['owner']), requirePermission('accounting', 'setup'),
+  validateOpening, validateRequestWith(422), activateOpening);
+router.get('/events', requirePermission('accounting', 'read'), validateAccountingEventStatus, validateRequestWith(422), listAccountingEvents);
+router.get('/allocations', requirePermission('accounting', 'read'), listPlanAllocations);
+router.post('/events/:id/retry', requirePermission('accounting', 'reconcile'), validateAccountingEventId, validateRequestWith(422), retryAccountingEvent);
+router.post('/treatment-plans/:planId/allocations', requirePermission('accounting', 'prepare'), validatePlanAllocation, validateRequestWith(422), preparePlanAllocation);
+router.post('/allocations/:allocationId/approve', requirePermission('accounting', 'approve'), validatePlanAllocationId, validateRequestWith(422), approvePlanAllocation);
+router.get('/suppliers', requirePermission('accounting', 'read'), listAccountingSuppliers);
+router.post('/suppliers', requirePermission('accounting', 'prepare'), validateSupplier, validateRequestWith(422), createAccountingSupplier);
+router.get('/stock-balances', requirePermission('accounting', 'read'), listAccountingStockBalances);
+router.get('/stock-items', requirePermission('accounting', 'read'), listAccountingStockItems);
+router.get('/stock-movements', requirePermission('accounting', 'read'), validateStockMovementQuery, validateRequestWith(422), listAccountingStockMovements);
+router.post('/stock-items', requirePermission('accounting', 'prepare'), validateStockItem, validateRequestWith(422), createAccountingStockItem);
+router.post('/receipts', requirePermission('accounting', 'prepare'), validateStockReceipt, validateRequestWith(422), receiveAccountingStock);
+router.post('/stock-movements', requirePermission('accounting', 'prepare'), validateStockMovement, validateRequestWith(422), createAccountingStockMovement);
+router.get('/supplier-bills', requirePermission('accounting', 'read'), listAccountingSupplierBills);
+router.post('/supplier-bills', requirePermission('accounting', 'prepare'), validateSupplierBill, validateRequestWith(422), createAccountingSupplierBill);
+router.post('/supplier-bills/:billId/payments', requirePermission('accounting', 'disburse'), validateSupplierPayment, validateRequestWith(422), payAccountingSupplierBill);
+router.get('/cost-schedules', requirePermission('accounting', 'read'), listAccountingCostSchedules);
+router.post('/cost-contracts', requirePermission('accounting', 'prepare'), validateContractSchedule, validateRequestWith(422), postAccountingContractSchedule);
+router.post('/fixed-assets', requirePermission('accounting', 'prepare'), validateFixedAsset, validateRequestWith(422), postAccountingFixedAsset);
+router.post('/fixed-assets/:assetId/disposal', requireRoles(['owner']), requirePermission('accounting', 'approve'),
+  validateAssetDisposal, validateRequestWith(422), disposeAccountingFixedAsset);
+router.get('/manual-entries', requirePermission('accounting', 'read'), getManualEntries);
+router.post('/manual-entries', requirePermission('accounting', 'prepare'), validateManualEntry, validateRequestWith(422), postManualEntry);
+router.post('/processor-fees', requirePermission('accounting', 'prepare'), validateProcessorFee, validateRequestWith(422), postProcessorFee);
+router.post('/manual-entries/:entryId/approve', requirePermission('accounting', 'approve'), validateManualEntryId, validateRequestWith(422), approveManualEntryRequest);
+router.get('/payroll', requirePermission('accounting_payroll', 'read'), getPayroll);
+router.post('/payroll/compensation', requirePermission('accounting_payroll', 'prepare'), validateCompensation, validateRequestWith(422), putCompensation);
+router.post('/payroll/imports/preview', requirePermission('accounting_payroll', 'prepare'), validatePayrollPreview, validateRequestWith(422), previewPayroll);
+router.post('/payroll/imports', requirePermission('accounting_payroll', 'prepare'), validatePayrollImport, validateRequestWith(422), postPayrollImport);
+
+export default router;

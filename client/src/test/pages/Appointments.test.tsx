@@ -6,6 +6,7 @@ import * as appointmentsApi from '../../api/appointments';
 import * as providersApi from '../../api/providers';
 import * as branchesApi from '../../api/branches';
 import * as patientsApi from '../../api/patients';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 import * as waitlistApi from '../../api/waitlist';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
@@ -33,6 +34,11 @@ vi.mock('../../api/waitlist', async (importOriginal) => {
   return { ...actual, add: vi.fn() };
 });
 vi.mock('../../api/patients');
+// 056: booking and walk-in dialogs load open plans for the selected patient.
+vi.mock('../../api/treatment-plans', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/treatment-plans')>();
+  return { ...actual, listForPatient: vi.fn(async () => ({ items: [], total: 0, page: 1, limit: 20 })) };
+});
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   return { ...actual, create: vi.fn() };
@@ -106,6 +112,7 @@ describe('<Appointments>', () => {
     vi.mocked(appointmentsApi.update).mockReset();
     vi.mocked(patientsApi.search).mockReset();
     vi.mocked(patientsApi.appointments).mockReset();
+    vi.mocked(treatmentPlansApi.listForPatient).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
     vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
     // 021 US20: the booking's type comes from the visit-category rule (a new consultation unless a test says otherwise).
     vi.mocked(appointmentsApi.visitCategory).mockReset().mockResolvedValue(newConsultation);

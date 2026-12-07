@@ -9,6 +9,7 @@ import { adminUser, makeApiError } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 
 vi.mock('../../api/billing-settings');
+vi.mock('../../api/organizations', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/organizations')>()), get: vi.fn(async () => ({ id: 'org1', name: 'Clinic', currency: 'SAR', timezone: 'Asia/Riyadh', locale: 'en', status: 'active', follow_up_window_days: 14, free_follow_ups: null })) }));
 
 const settings = (over: Partial<settingsApi.BillingSettings> = {}): settingsApi.BillingSettings => ({
   vat_rate: '15.00', vat_exempt_citizens: true, default_new_consultation_fee: '150.00', default_follow_up_fee: '75.00', payment_terms_days: 0, max_discount_pct: null,

@@ -21,7 +21,7 @@ import { amoxicillin, issued, prescription, visitData } from '../components/pres
 
 vi.mock('../../api/dental');
 // 064: the visit's cards read the patient (photo) and the coverage with Patients Read - answered here so no test reaches the network.
-vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never) }));
+vi.mock('../../api/patients', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/patients')>()), get: vi.fn(async () => ({ id: 'p1', photo_url: null }) as never), appointments: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })) }));
 vi.mock('../../api/coverage', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/coverage')>()), get: vi.fn(async () => null) }));
 vi.mock('../../api/perio', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/perio')>()), create: vi.fn(), list: vi.fn() }));
 vi.mock('../../api/clinical-catalog');
@@ -31,7 +31,7 @@ vi.mock('../../api/documents', async (importOriginal) => ({
 vi.mock('../../api/treatment-plans', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/treatment-plans')>()), listForPatient: vi.fn() }));
 vi.mock('../../api/providers', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/providers')>()), list: vi.fn() }));
 vi.mock('../../api/encounters', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../api/encounters')>()), get: vi.fn(), update: vi.fn(), findingSuggestions: vi.fn(async () => []),
+  ...(await importOriginal<typeof import('../../api/encounters')>()), get: vi.fn(), list: vi.fn(async () => ({ items: [], total: 0, skip: 0, take: 20 })), update: vi.fn(), findingSuggestions: vi.fn(async () => []),
 }));
 vi.mock('../../api/services', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/services')>()), list: vi.fn() }));
 vi.mock('../../api/intake', async (importOriginal) => {

@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
 import { AppError, conflict, notFound } from '../../shared/errors';
+import { captureInsurerAdjudication, captureInsurerPaymentMovement } from '../accounting/accounting.service';
+import { recordWithin } from '../audit/audit.service';
 import * as auditService from '../audit/audit.service';
 import { invalidateDashboard } from '../../shared/cache';
 
@@ -7,6 +10,7 @@ import { personRef } from '../../shared/person';
 import { nextSequenceTx, padSequence } from '../../shared/sequence';
 import { isoDate, parseDate } from '../../shared/time';
 import * as invoiceRepo from '../invoice/invoice.repository';
+import * as invoiceCredit from '../invoice/invoice.credit';
 import * as invoiceService from '../invoice/invoice.service';
 import * as repo from './insurer-payment.repository';
 import { INSURER_PAYMENT_PREFIX, RECEIVABLE_STATUSES, ageingBucket } from './insurer-payment.constants';
@@ -26,6 +30,22 @@ export type Actor = invoiceService.Actor;
  * controller, so a narrower scope never reads as everyone's.
  */
 export type Scope = 'all' | 'self';
+
+export const listAdjudications = async (actor: Actor) => {
+  const rows = await repo.listAdjudications(actor.organization_id, allowedBranchIds());
+  const sourceIds = rows.flatMap((row) => [row.id, ...row.resolutions.map((resolution) => resolution.id)]);
+  const postingEvents = sourceIds.length ? await repo.listAdjudicationPostingEvents(actor.organization_id, sourceIds) : [];
+  const eventBySource = new Map(postingEvents.map((event) => [event.source_id, event]));
+  return { items: rows.map((row) => ({ id: row.id, invoice_id: row.invoice_id, decision: row.decision, amount: moneyOf(row.amount),
+    payer_reason: row.payer_reason, contract_reference: row.contract_reference, decided_on: isoDate(row.decided_on),
+    resolves_adjudication_id: row.resolves_adjudication_id, credit_note_id: row.credit_note_id,
+    posting_status: eventBySource.get(row.id)?.status ?? 'not_captured', posting_error_code: eventBySource.get(row.id)?.last_error_code ?? null,
+    invoice: { ...row.invoice, patient_balance: moneyOf(row.invoice.patient_balance), insurer_balance: moneyOf(row.invoice.insurer_balance) },
+    actor: personRef(row.actor), resolutions: row.resolutions.map((resolution) => ({ id: resolution.id, decision: resolution.decision,
+      amount: moneyOf(resolution.amount), payer_reason: resolution.payer_reason, contract_reference: resolution.contract_reference,
+      decided_on: isoDate(resolution.decided_on), credit_note_id: resolution.credit_note_id,
+      posting_status: eventBySource.get(resolution.id)?.status ?? 'not_captured', posting_error_code: eventBySource.get(resolution.id)?.last_error_code ?? null })) })) };
+};
 
 const moneyOf = (d: { toString(): string }) => money(d.toString());
 const fieldError = (field: string, key: string) => new AppError(422, key, [{ field, key }]);
@@ -109,6 +129,92 @@ export interface InsurerPaymentInput {
   allocations?: { invoice_id: string; amount: number | string }[];
 }
 
+export type InsurerDenialDecision = 'await_appeal' | 'appeal_upheld' | 'transfer_to_patient' | 'credit_loss' | 'reprice_service';
+
+/** Persist payer evidence and a controlled disposition; the original invoice and receipt history remain immutable. */
+export async function adjudicateInsurerDenial(invoiceId: string, input: {
+  decision: InsurerDenialDecision; amount: number | string; payer_reason: string; contract_reference: string; resolves_adjudication_id?: string;
+  invoice_item_id?: string;
+}, actor: Actor, idempotencyKey: string) {
+  invoiceId = invoiceId.toLowerCase();
+  const amountMinor = toUnits(input.amount);
+  const payerReason = input.payer_reason.trim();
+  const contractReference = input.contract_reference.trim();
+  const invoiceItemId = input.invoice_item_id?.toLowerCase() ?? null;
+  const resolvesId = input.resolves_adjudication_id?.toLowerCase() ?? null;
+  if ((input.decision === 'await_appeal' && resolvesId) || (input.decision === 'appeal_upheld' && !resolvesId)) throw new AppError(422, 'validation.invalid_value');
+  const hash = createHash('sha256').update(JSON.stringify([invoiceId, input.decision, amountMinor, payerReason, contractReference, invoiceItemId, resolvesId])).digest('hex');
+  const today = await invoiceService.organizationToday(actor.organization_id);
+  const result = await invoiceRepo.transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['insurer-adjudication', actor.organization_id, idempotencyKey])}, 0))`;
+    const replay = await tx.insurerAdjudication.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
+    if (replay) {
+      if (replay.idempotency_hash !== hash || replay.invoice_id !== invoiceId) throw conflict('billing.idempotency_key_reused');
+      return { adjudication: replay, branch_id: null as string | null, replayed: true };
+    }
+    const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
+    if (!locked || !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
+    const invoice = await invoiceRepo.findPlain(tx, invoiceId);
+    if (!invoice.insurance_company_id || !RECEIVABLE_STATUSES.includes(invoice.status as typeof RECEIVABLE_STATUSES[number])) {
+      throw conflict('billing.insurer_denial_unavailable');
+    }
+    if (amountMinor <= 0 || amountMinor > toUnits(invoice.insurer_balance.toString())) throw new AppError(422, 'billing.insurer_denial_exceeds_balance');
+    if (resolvesId) {
+      const appeal = await tx.insurerAdjudication.findFirst({ where: { id: resolvesId, organization_id: actor.organization_id,
+        invoice_id: invoice.id, decision: 'await_appeal' } });
+      if (!appeal) throw notFound('billing.insurer_denial_unavailable');
+      const previous = await tx.insurerAdjudication.aggregate({ where: { organization_id: actor.organization_id,
+        resolves_adjudication_id: appeal.id }, _sum: { amount: true } });
+      const remaining = toUnits(appeal.amount.toString()) - toUnits(previous._sum.amount?.toString() ?? '0');
+      if (amountMinor > remaining) throw new AppError(422, 'billing.insurer_denial_exceeds_balance');
+    }
+    let creditNote: Awaited<ReturnType<typeof invoiceCredit.createCreditNoteIn>>['created'] | null = null;
+    let pricing: { recognized_minor: string; deferred_minor: string; tax_minor: string } | undefined;
+    if (input.decision === 'reprice_service') {
+      if (!invoiceItemId) throw new AppError(422, 'validation.required', [{ field: 'invoice_item_id', key: 'validation.required' }]);
+      const line = await tx.invoiceItem.findFirst({ where: { id: invoiceItemId, invoice_id: invoice.id, organization_id: actor.organization_id } });
+      if (!line) throw notFound('billing.invoice_item_not_found');
+      const written = await invoiceCredit.createCreditNoteIn(tx, invoice.id, {
+        reason: `Insurer denial repricing: ${payerReason} | ${contractReference}`,
+        invoice_item_id: line.id, insurer_amount: money(input.amount), whole_line: false, skipAccountingCapture: true,
+      }, actor, today);
+      creditNote = written.created;
+      const delivered = line.procedure_id
+        ? Boolean(await tx.procedure.findFirst({ where: { id: line.procedure_id, organization_id: actor.organization_id, status: 'completed', removed_at: null }, select: { id: true } }))
+        : line.planned_procedure_id
+          ? Boolean(await tx.plannedProcedure.findFirst({ where: { id: line.planned_procedure_id, organization_id: actor.organization_id, status: 'completed', deleted_at: null }, select: { id: true } }))
+          : false;
+      const net = toUnits(creditNote.insurer_amount.toString()) - toUnits(creditNote.insurer_tax.toString());
+      pricing = { recognized_minor: String(delivered ? net : 0), deferred_minor: String(delivered ? 0 : net), tax_minor: String(toUnits(creditNote.insurer_tax.toString())) };
+    }
+    const adjudication = await tx.insurerAdjudication.create({ data: {
+      organization_id: actor.organization_id, invoice_id: invoice.id, credit_note_id: creditNote?.id ?? null, resolves_adjudication_id: resolvesId, actor_id: actor.id, decision: input.decision,
+      amount: money(input.amount), payer_reason: payerReason, contract_reference: contractReference,
+      decided_on: parseDate(today), idempotency_key: idempotencyKey, idempotency_hash: hash,
+    }, include: { invoice: { select: { branch_id: true } } } });
+    await captureInsurerAdjudication(tx, { ...adjudication, pricing });
+    if (!['await_appeal', 'appeal_upheld'].includes(input.decision)) await invoiceService.settle(tx, invoice.id);
+    await recordWithin(tx, {
+      organization_id: actor.organization_id, user_id: actor.id, branch_id: invoice.branch_id,
+      action: 'create', entity_type: 'insurer_adjudication', entity_id: adjudication.id,
+      description: `insurer.adjudication.${input.decision}`,
+      changes: { invoice_id: { before: null, after: invoice.id }, amount: { before: null, after: adjudication.amount.toString() },
+        payer_reason: { before: null, after: payerReason }, contract_reference: { before: null, after: contractReference },
+        decision: { before: null, after: input.decision }, credit_note_id: { before: null, after: creditNote?.id ?? null },
+        resolves_adjudication_id: { before: null, after: resolvesId } },
+    });
+    return { adjudication, branch_id: invoice.branch_id, replayed: false };
+  });
+  if (result.branch_id) await invalidateDashboard(actor.organization_id, result.branch_id);
+  return {
+    id: result.adjudication.id, invoice_id: result.adjudication.invoice_id, decision: result.adjudication.decision,
+    resolves_adjudication_id: result.adjudication.resolves_adjudication_id,
+    credit_note_id: result.adjudication.credit_note_id,
+    amount: moneyOf(result.adjudication.amount), payer_reason: result.adjudication.payer_reason,
+    contract_reference: result.adjudication.contract_reference, decided_on: isoDate(result.adjudication.decided_on), replayed: result.replayed,
+  };
+}
+
 /**
  * `POST /insurer-payments/:id/reverse` (Invoices Update). Audit C5-17 (owner decision D15): an insurer payment is reversed, never
  * deleted - it needs a reason, its allocations go back to their invoices (the insurer balance rises again, every status is
@@ -121,14 +227,21 @@ export const reverseInsurerPayment = async (id: string, reason: string, actor: A
   const branches = new Set<string>([existing.branch_id]);
   const reversed = await invoiceRepo.transaction(async (tx) => {
     const invoiceIds = (await repo.findAllocations(tx, id)).map((a) => a.invoice_id);
+    const allocationSnapshot: Array<{ invoice_id: string; branch_id: string; amount: { toString(): string } }> = [];
     for (const invoiceId of invoiceIds) {
       const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
-      if (locked) branches.add(locked.branch_id);
+      if (locked) {
+        branches.add(locked.branch_id);
+        const allocation = existing.allocations.find((item) => item.invoice_id === invoiceId);
+        if (allocation) allocationSnapshot.push({ invoice_id: invoiceId, branch_id: locked.branch_id, amount: allocation.amount });
+      }
     }
     const marked = await repo.markReversed(tx, id, { reversed_at: new Date(), reversed_by: actor.id, reversal_reason: reason.trim() });
     if (marked.count === 0) throw conflict('billing.insurer_payment_reversed');
     for (const invoiceId of invoiceIds) await invoiceService.settle(tx, invoiceId);
-    return repo.findPayment(id, tx);
+    const payment = await repo.findPayment(id, tx);
+    await captureInsurerPaymentMovement(tx, payment, allocationSnapshot, payment.reversed_at ?? new Date());
+    return payment;
   });
   await Promise.all([...branches].map((branch_id) => invalidateDashboard(actor.organization_id, branch_id)));
   void auditService.record({
@@ -172,6 +285,7 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
       notes: input.notes || null,
       received_by: actor.id,
     });
+    const allocationSnapshot: Array<{ invoice_id: string; branch_id: string; amount: { toString(): string } }> = [];
     for (const allocation of allocations) {
       const locked = await invoiceRepo.lock(tx, allocation.invoice_id, actor.organization_id);
       if (!locked || !RECEIVABLE_STATUSES.includes(locked.status)) throw fieldError('allocations', 'validation.invalid_value');
@@ -180,10 +294,13 @@ export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Ac
       if (invoice.insurance_company_id !== company.id || !worksIn(invoice.branch_id)) throw fieldError('allocations', 'validation.invalid_value');
       if (toUnits(allocation.amount) > toUnits(invoice.insurer_balance.toString())) throw fieldError('allocations', 'billing.allocation_exceeds');
       await repo.createAllocation(tx, { insurer_payment_id: payment.id, invoice_id: invoice.id, amount: money(allocation.amount) });
+      allocationSnapshot.push({ invoice_id: invoice.id, branch_id: locked.branch_id, amount: money(allocation.amount) });
       await invoiceService.settle(tx, invoice.id);
       branches.add(invoice.branch_id);
     }
-    return repo.findPayment(payment.id, tx);
+    const result = await repo.findPayment(payment.id, tx);
+    await captureInsurerPaymentMovement(tx, result, allocationSnapshot);
+    return result;
   });
   await Promise.all([...branches].map((branch_id) => invalidateDashboard(actor.organization_id, branch_id)));
   return presentInsurerPayment(created);

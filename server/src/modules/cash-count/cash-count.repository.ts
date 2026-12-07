@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { fromUnits, toUnits } from '../../shared/currency-context';
 import { PERSON_SELECT } from '../../shared/person';
 
 /** v1.63.13 (MVP §12 rule 47): cash count rows and the cash sums behind them. The service decides; nothing here is a rule. */
@@ -14,6 +15,7 @@ const INCLUDE = {
   counter: { select: PERSON_SELECT },
   resolver: { select: PERSON_SELECT },
   voider: { select: PERSON_SELECT },
+  custody_movements: { orderBy: { recorded_at: 'asc' as const } },
 } satisfies Prisma.CashCountInclude;
 
 export type CountRow = Prisma.CashCountGetPayload<{ include: typeof INCLUDE }>;
@@ -74,6 +76,32 @@ export const sumByMethod = async (organization_id: string, cashier_id: string, b
   });
   return rows.map((r) => ({ method: r.payment_method, kind: r.kind, total: (r._sum.amount ?? 0).toString() }));
 };
+
+/** Net physical cash removed from this cashier since the preceding count. The preceding count's handover
+ * is excluded because its float already established the opening amount; movements from later-voided counts remain. */
+export const sumCustodyOutflow = async (input: {
+  organization_id: string; cashier_id: string; branch_id: string; from: Date; to: Date | null; excludeCountId: string;
+}, tx?: Tx): Promise<string> => {
+  const rows = await (tx ?? prisma).cashCustodyMovement.findMany({
+    where: { organization_id: input.organization_id, cashier_id: input.cashier_id, branch_id: input.branch_id,
+      recorded_at: { gte: input.from, ...(input.to ? { lt: input.to } : {}) },
+      OR: [{ cash_count_id: null }, { cash_count_id: { not: input.excludeCountId } }] },
+    include: { reverses: { select: { kind: true } } },
+  });
+  let units = 0;
+  for (const row of rows) {
+    const amount = toUnits(row.amount.toString());
+    if (row.kind === 'handover_to_safe' || row.kind === 'disbursement') units += amount;
+    else if (row.kind === 'correction' && (row.reverses?.kind === 'handover_to_safe' || row.reverses?.kind === 'disbursement')) units -= amount;
+  }
+  return fromUnits(units);
+};
+
+export const createCustodyMovement = (tx: Tx, data: Prisma.CashCustodyMovementUncheckedCreateInput) => tx.cashCustodyMovement.create({ data });
+
+export const findCustodyMovement = (id: string, organization_id: string, tx?: Tx) => (tx ?? prisma).cashCustodyMovement.findFirst({
+  where: { id, organization_id }, include: { cashier: { select: PERSON_SELECT }, recorder: { select: PERSON_SELECT }, reverses: true },
+});
 
 export const create = (tx: Tx, data: Prisma.CashCountUncheckedCreateInput) => tx.cashCount.create({ data, include: INCLUDE });
 

@@ -69,6 +69,12 @@ describe('errorFields (R10, FR-017)', () => {
     expect(errorFields(err)).toMatchObject({ error_class: 'TypeError', error_code: 'ECONNREFUSED' });
   });
 
+  it('keeps only the Prisma initialization error identifier', () => {
+    const err = Object.assign(new Error('Database connection failed at postgresql://user:secret@localhost:5434/test'), { errorCode: 'P1001' });
+    expect(errorFields(err)).toMatchObject({ error_class: 'Error', error_code: 'P1001' });
+    expect(JSON.stringify(errorFields(err))).not.toContain('secret');
+  });
+
   it('describes a thrown non-error value without echoing it', () => {
     expect(errorFields('patient Sara missing')).toEqual({ error_class: 'string', error_message: 'non-error value thrown' });
     expect(errorFields(undefined).error_class).toBe('undefined');

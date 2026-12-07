@@ -159,6 +159,18 @@ export const PERMISSION_MATRIX: readonly MatrixRow[] = [
   row('cash_counts', 'record',                    true,  false, false,      false,     false,     true),
   row('cash_counts', 'review',                    true,  true,  false,      false,     false,     false),
   row('cash_counts', 'void',                      true,  false, false,      false,     false,     false),
+  // 078: finance rights outside the Owner role require explicit delegation.
+  row('accounting', 'read',                       true,  false, false,      false,     false,     false),
+  row('accounting', 'setup',                      true,  false, false,      false,     false,     false),
+  row('accounting', 'prepare',                    true,  false, false,      false,     false,     false),
+  row('accounting', 'reconcile',                  true,  false, false,      false,     false,     false),
+  row('accounting', 'approve',                    true,  false, false,      false,     false,     false),
+  row('accounting', 'disburse',                   true,  false, false,      false,     false,     false),
+  row('accounting', 'close',                      true,  false, false,      false,     false,     false),
+  row('accounting', 'reopen',                     true,  false, false,      false,     false,     false),
+  row('accounting', 'export',                     true,  false, false,      false,     false,     false),
+  row('accounting_payroll', 'read',               true,  false, false,      false,     false,     false),
+  row('accounting_payroll', 'prepare',            true,  false, false,      false,     false,     false),
   row('einvoicing', 'read',                       true,  true,  false,      false,     false,     true),
   row('einvoicing', 'manage',                     true,  false, false,      false,     false,     false),
   row('documents', 'read',                        true,  true,  true,       true,      false,     false),
@@ -254,7 +266,7 @@ export const isOwnerOnlyResource = (resource: string): boolean => OWNER_ONLY_RES
  * changes `mfa_required_for_all`, the Owner-only toggles) and its custom domains (`domains:write`: an active domain becomes the base of every
  * reset and invitation link). An Admin has neither (§20), so it must not be able to give them to itself through a role.
  */
-export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage', 'cash_counts:void', 'visit_documents:confirm'];
+export const OWNER_ONLY_PAIRS: readonly string[] = ['organization:write', 'domains:write', 'einvoicing:manage', 'cash_counts:void', 'visit_documents:confirm', 'accounting:setup', 'accounting:reopen'];
 /** G8: pairs only the system Owner and Admin roles hold (§20) — never a custom role. */
 export const SYSTEM_ROLE_ONLY_PAIRS: readonly string[] = ['audit_logs:read'];
 /** A grant no role but the Owner may carry: an Owner-only resource or pair. */

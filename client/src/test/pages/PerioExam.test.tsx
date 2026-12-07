@@ -12,7 +12,7 @@ import { examDetail, examRow } from '../components/perio/fixtures';
 
 vi.mock('../../api/perio', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/perio')>();
-  return { ...actual, get: vi.fn(), list: vi.fn(), update: vi.fn(), saveTooth: vi.fn(), complete: vi.fn(), reopen: vi.fn(), remove: vi.fn() };
+  return { ...actual, get: vi.fn(), getAssessment: vi.fn(), list: vi.fn(), update: vi.fn(), saveTooth: vi.fn(), complete: vi.fn(), reopen: vi.fn(), remove: vi.fn() };
 });
 // 021 US4: the page reads the patient for its strip.
 vi.mock('../../api/patients', async (importOriginal) => {
@@ -44,6 +44,11 @@ describe('<PerioExam>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(perioApi.get).mockReset().mockResolvedValue(examDetail());
+    vi.mocked(perioApi.getAssessment).mockReset().mockResolvedValue({
+      status: 'suggested', suggested: { diagnosis: null, stage: null, extent: null, grade: null, recall_interval_months: 6, reasons: [], missing: [] },
+      diagnosis: null, stage: null, extent: null, grade: null, override_reasons: null, smoking: null, diabetes: null, hba1c: null, hba1c_date: null,
+      teeth_lost_perio: null, bone_loss_pct: null, recall_interval_months: null, next_recall_date: null, confirmed_at: null, confirmed_by: null,
+    });
     vi.mocked(perioApi.list).mockReset().mockResolvedValue([]);
     vi.mocked(perioApi.update).mockReset();
     vi.mocked(perioApi.saveTooth).mockReset();

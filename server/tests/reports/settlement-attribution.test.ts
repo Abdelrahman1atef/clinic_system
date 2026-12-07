@@ -94,7 +94,7 @@ describe('v1.65 rule 49 (e): settlements in net billed and collections', () => {
     const incomeBefore = await income();
     const cashBefore = await collections();
     const applied = await post(`invoices/${invoiceId}/settlements`, {
-      source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target, amount: '23.00' },
+      source: { kind: 'existing_credit', reason: 'Apply retained patient credit to treatment invoice' }, disposition: { kind: 'apply', invoice_id: target, amount: '23.00' },
     }).set('Idempotency-Key', 'report-settlement-03');
     expect(applied.status).toBe(201);
 

@@ -3,6 +3,8 @@ import app from '../../src/app';
 import { bearer, createUserWithRoles } from '../setup/auth';
 import { disconnectDb, prisma, resetDb } from '../setup/db';
 import { seedCycleContext, type CycleContext } from '../cycle/fixtures';
+import { processAccountingBatch } from '../../src/modules/accounting/accounting.processor';
+import { bust } from '../../src/modules/entitlement/entitlement.service';
 
 describe('v1.65 rule 49: patient credit applications', () => {
   let ctx: CycleContext;
@@ -35,7 +37,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
 
     const apply = (invoiceId: string, key: string) =>
       post(`invoices/${source}/settlements`, {
-        source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: invoiceId, amount: '25.00' },
+        source: { kind: 'existing_credit', reason: 'Apply retained patient credit to treatment invoice' }, disposition: { kind: 'apply', invoice_id: invoiceId, amount: '25.00' },
       }).set('Idempotency-Key', key);
 
     expect((await apply(unrelated, 'credit-apply-other')).status).toBe(404);
@@ -58,7 +60,7 @@ describe('v1.65 rule 49: patient credit applications', () => {
     expect(movements[1].id).toBe(movements[0].id);
   });
 
-  it('rejects a target in another branch for a member with only the source branch', async () => {
+  it('rejects a target in another branch for every actor under the approved same-branch credit policy', async () => {
     const source = await issued(ctx.patientId);
     const target = await issued(ctx.patientId);
     const neighbor = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'Other credit branch', code: 'CB-066' } });
@@ -71,20 +73,15 @@ describe('v1.65 rule 49: patient credit applications', () => {
     expect((await post(`invoices/${source}/payments`, { amount: '115.00', payment_method: 'cash' })).status).toBe(201);
     expect((await post(`invoices/${source}/credit-notes`, { reason: 'Treatment returned', patient_amount: '30.00' })).status).toBe(201);
     const apply = (token: string) => post(`invoices/${source}/settlements`, {
-      source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target, amount: '25.00' },
+      source: { kind: 'existing_credit', reason: 'Apply retained credit to eligible treatment invoice' }, disposition: { kind: 'apply', invoice_id: target, amount: '25.00' },
     }, token).set('Idempotency-Key', 'credit-apply-branch');
     expect((await apply(clerk.token)).status).toBe(404);
     const outstanding = await request(app).get(`/api/v1/patients/${ctx.patientId}/outstanding`)
       .set(bearer(clerk.token)).query({ settlement_target: true });
     expect(outstanding.status).toBe(200);
     expect(outstanding.body.data.items).not.toContainEqual(expect.objectContaining({ id: target }));
-    expect((await apply(ctx.accountant.token)).status).toBe(201);
-    // The clerk still sees the movement on their own invoice, without the number of the other branch's invoice.
-    const detail = await request(app).get(`/api/v1/invoices/${source}`).set(bearer(clerk.token));
-    expect(detail.status).toBe(200);
-    expect(detail.body.data.credit_applications).toEqual([expect.objectContaining({
-      amount: '25.00', source: expect.objectContaining({ id: source }), target: { id: target, invoice_number: null },
-    })]);
+    expect((await apply(ctx.accountant.token)).status).toBe(404);
+    expect(await prisma.patientCreditApplication.count({ where: { organization_id: ctx.organizationId, source_invoice_id: source } })).toBe(0);
   });
 
   it('shares the credit limit with a competing refund', async () => {
@@ -96,11 +93,113 @@ describe('v1.65 rule 49: patient credit applications', () => {
     const outcomes = await Promise.all([
       post(`payments/${receipt.body.data.id}/refund`, { amount: '25.00', reason: 'Credit returned' }),
       post(`invoices/${source}/settlements`, {
-        source: { kind: 'existing_credit' }, disposition: { kind: 'apply', invoice_id: target, amount: '25.00' },
+        source: { kind: 'existing_credit', reason: 'Apply retained credit to eligible treatment invoice' }, disposition: { kind: 'apply', invoice_id: target, amount: '25.00' },
       }).set('Idempotency-Key', 'credit-apply-versus-refund'),
     ]);
     expect(outcomes.map((outcome) => outcome.status).sort()).toEqual([201, 409]);
     const saved = await prisma.invoice.findUniqueOrThrow({ where: { id: source } });
     expect(saved.patient_balance.toString()).toBe('-5');
   });
+
+  it('holds a retained-credit application in a closed period and recovers its liability transfer once', async () => {
+    const organization = await prisma.organization.findUniqueOrThrow({ where: { id: ctx.organizationId } });
+    const book = await prisma.accountingBook.create({ data: { organization_id: ctx.organizationId, currency: organization.currency, minor_digits: 2,
+      timezone: organization.timezone, fiscal_start_month: 1, cutover_day: new Date('2026-01-01T00:00:00Z'), stock_method: 'fifo', activated_at: new Date() } });
+    const mappings = [
+      ['cash_drawer', 'asset', 'Credit test drawer', 'cash'], ['patient_receivable', 'asset', 'Credit test receivable', 'receivables'],
+      ['insurer_receivable', 'asset', 'Credit test insurer receivable', 'receivables'], ['deferred_service', 'liability', 'Credit test deferred', 'liabilities'],
+      ['tax_payable', 'liability', 'Credit test tax', 'liabilities'], ['credit_payable', 'liability', 'Credit test liability', 'liabilities'],
+      ['service_revenue', 'revenue', 'Credit test revenue', 'revenue'], ['unbilled_service', 'asset', 'Credit test unbilled', 'receivables'],
+    ] as const;
+    for (const [source_mapping, type, name_en, statement_key] of mappings) await prisma.accountingAccount.create({ data: {
+      organization_id: ctx.organizationId, book_id: book.id, source_mapping, type, name_en, name_ar: name_en,
+      code: `CR_${source_mapping.toUpperCase()}`, statement_key,
+    } });
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const period = await prisma.accountingPeriod.create({ data: { organization_id: ctx.organizationId, book_id: book.id, start_day: start } });
+    await prisma.tenantFeatureOverride.create({ data: { organization_id: ctx.organizationId, key: 'core.accounting', enabled: true,
+      reason: 'Retained credit recovery integration test', ends_at: new Date(Date.now() + 86_400_000), set_by: ctx.userId } });
+    await bust(ctx.organizationId);
+
+    const source = await issued(ctx.patientId);
+    const target = await issued(ctx.patientId);
+    await processAccountingBatch({ now: new Date(Date.now() + 60_000), batchSize: 100 });
+    const payment = await post(`invoices/${source}/payments`, { amount: '115.00', payment_method: 'cash' });
+    expect(payment.status).toBe(201);
+    await processAccountingBatch({ now: new Date(Date.now() + 90_000), batchSize: 100 });
+    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'published' } });
+    const credit = await post(`invoices/${source}/credit-notes`, { reason: 'Retain returned service value', patient_amount: '30.00' });
+    expect(credit.status).toBe(201);
+    await processAccountingBatch({ now: new Date(Date.now() + 120_000), batchSize: 100 });
+    const creditEvent = await prisma.accountingSourceEvent.findFirstOrThrow({ where: {
+      organization_id: ctx.organizationId, source_kind: 'invoice', source_id: source, event_kind: 'movement',
+      payload: { path: ['movement_kind'], equals: 'credit_note' },
+    } });
+    expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: creditEvent.id } })).status).toBe('review');
+    expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: creditEvent.id } })).toBe(0);
+
+    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'open' } });
+    await request(app).post(`/api/v1/accounting/events/${creditEvent.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
+    await processAccountingBatch({ now: new Date(Date.now() + 150_000), batchSize: 100 });
+    expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: creditEvent.id } })).status).toBe('posted');
+    const creditJournal = await prisma.accountingJournal.findFirstOrThrow({ where: { organization_id: ctx.organizationId, event_id: creditEvent.id } });
+    const creditLines = await prisma.accountingJournalLine.findMany({ where: { organization_id: ctx.organizationId, journal_id: creditJournal.id } });
+    const creditNote = await prisma.creditNote.findUniqueOrThrow({ where: { id: credit.body.data.id } });
+    const toMinor = (value: string) => {
+      const [whole, fraction = ''] = value.split('.');
+      return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0').slice(0, 2));
+    };
+    const creditTaxMinor = toMinor(creditNote.patient_tax.toString());
+    const creditGrossMinor = toMinor(creditNote.patient_amount.toString());
+    expect(creditGrossMinor).toBe(3000n);
+    expect(creditTaxMinor).toBe(391n);
+    const creditTax = await prisma.accountingAccount.findUniqueOrThrow({ where: { organization_id_book_id_source_mapping: {
+      organization_id: ctx.organizationId, book_id: book.id, source_mapping: 'tax_payable',
+    } } });
+    const creditNoteLiability = await prisma.accountingAccount.findUniqueOrThrow({ where: { organization_id_book_id_source_mapping: {
+      organization_id: ctx.organizationId, book_id: book.id, source_mapping: 'credit_payable',
+    } } });
+    expect(creditLines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ account_id: creditTax.id, debit_minor: 391n, credit_minor: 0n }),
+      expect.objectContaining({ account_id: creditNoteLiability.id, debit_minor: 0n, credit_minor: 3000n }),
+    ]));
+    expect(creditLines.reduce((sum, line) => sum + line.debit_minor, 0n)).toBe(3000n);
+    expect(creditLines.reduce((sum, line) => sum + line.credit_minor, 0n)).toBe(3000n);
+
+    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'published' } });
+    const applied = await post(`invoices/${source}/settlements`, {
+      source: { kind: 'existing_credit', reason: 'Apply retained credit to eligible same-patient invoice' },
+      disposition: { kind: 'apply', invoice_id: target, amount: '25.00' },
+    }).set('Idempotency-Key', `retained-credit-closed-${crypto.randomUUID()}`);
+    expect(applied.status).toBe(201);
+    const event = await prisma.accountingSourceEvent.findFirstOrThrow({ where: {
+      organization_id: ctx.organizationId, source_kind: 'invoice', source_id: source, event_kind: 'movement',
+      payload: { path: ['movement_kind'], equals: 'credit_application' },
+    } });
+    expect(event.predecessor_id).toBe(creditEvent.id);
+    await processAccountingBatch({ now: new Date(Date.now() + 180_000), batchSize: 100 });
+    expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('review');
+    expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(0);
+
+    await prisma.accountingPeriod.update({ where: { id: period.id }, data: { status: 'open' } });
+    await request(app).post(`/api/v1/accounting/events/${event.id}/retry`).set(bearer(ctx.ownerToken)).expect(200);
+    await processAccountingBatch({ now: new Date(Date.now() + 240_000), batchSize: 100 });
+    expect((await prisma.accountingSourceEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('posted');
+    const journal = await prisma.accountingJournal.findFirstOrThrow({ where: { organization_id: ctx.organizationId, event_id: event.id } });
+    const lines = await prisma.accountingJournalLine.findMany({ where: { organization_id: ctx.organizationId, journal_id: journal.id } });
+    const creditLiability = await prisma.accountingAccount.findUniqueOrThrow({ where: { organization_id_book_id_source_mapping: {
+      organization_id: ctx.organizationId, book_id: book.id, source_mapping: 'credit_payable',
+    } } });
+    const patientReceivable = await prisma.accountingAccount.findUniqueOrThrow({ where: { organization_id_book_id_source_mapping: {
+      organization_id: ctx.organizationId, book_id: book.id, source_mapping: 'patient_receivable',
+    } } });
+    expect(lines).toEqual(expect.arrayContaining([
+      expect.objectContaining({ account_id: creditLiability.id, branch_id: ctx.branchId, debit_minor: 2500n, credit_minor: 0n }),
+      expect.objectContaining({ account_id: patientReceivable.id, branch_id: ctx.branchId, debit_minor: 0n, credit_minor: 2500n }),
+    ]));
+    expect(lines.reduce((sum, line) => sum + line.debit_minor, 0n)).toBe(2500n);
+    expect(lines.reduce((sum, line) => sum + line.credit_minor, 0n)).toBe(2500n);
+    expect(await prisma.accountingJournal.count({ where: { organization_id: ctx.organizationId, event_id: event.id } })).toBe(1);
+  }, 90_000);
 });
