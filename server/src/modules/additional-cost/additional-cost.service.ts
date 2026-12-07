@@ -7,6 +7,7 @@
  */
 import { conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { amount, toUnits, fromUnits } from '../../shared/currency-context';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import * as auditService from '../audit/audit.service';
 import * as branchService from '../branch/branch.service';
 import * as notificationService from '../notification/notification.service';
@@ -15,6 +16,7 @@ import { invalidatePatient } from '../patient/patient.service';
 import { recompute } from '../treatment-plan/treatment-plan.repository';
 import * as repo from './additional-cost.repository';
 import { applyApproval } from './additional-cost.effect';
+import { lockCareEpisodeByParent } from '../care-episode/care-episode.lock';
 import {
   ENTITY_TYPE, EXPIRY_DAYS, OPEN_PLAN_STATUSES, PENDING_STATUSES, approvalsUrl, noticeKey, planUrl, NOTICE_KEYS,
   type AdditionalCostStatus, type NoticeKind,
@@ -79,6 +81,21 @@ export const present = (row: repo.RequestRow) => ({
 });
 
 const stale = () => conflict('additional_cost.stale_state');
+
+const episodeForWrite = async (tx: repo.Tx, encounterId: string | null, organizationId: string) => {
+  if (CARE_EPISODE_POLICY_MODE !== 'strict' || !encounterId) return null;
+  const id = await lockCareEpisodeByParent(tx, { type: 'encounter', id: encounterId }, organizationId);
+  if (!id) throw conflict('errors.care_episode_assignment_required');
+  const episode = await tx.careEpisode.findUnique({ where: { id } });
+  if (!episode || episode.status === 'closed') throw conflict('errors.care_episode_closed');
+  return episode;
+};
+
+const assertTeamMember = (episode: NonNullable<Awaited<ReturnType<typeof episodeForWrite>>>, actorId: string) => {
+  if (episode.responsible_provider_id !== actorId && episode.responsible_receptionist_id !== actorId) {
+    throw forbidden('errors.care_episode_not_responsible');
+  }
+};
 
 const audit = (actor: { id: string | null; organization_id: string; branch_id?: string | null }, meta: Meta, id: string, action: 'create' | 'update', description: string, changes?: Record<string, unknown>) =>
   void auditService.record({
@@ -164,19 +181,25 @@ export const requestCost = async (plan_id: string, input: RequestInput, actor: A
   if (input.service_id && !(await repo.findService(input.service_id, plan.branch_id))) throw validationError([{ field: 'service_id', key: 'errors.service_not_found' }]);
   if (input.encounter_id) {
     const visit = await repo.findEncounter(input.encounter_id);
-    if (!visit || visit.patient_id !== plan.patient_id) throw validationError([{ field: 'encounter_id', key: 'additional_cost.encounter_invalid' }]);
+    if (!visit || visit.patient_id !== plan.patient_id || visit.branch_id !== plan.branch_id) throw validationError([{ field: 'encounter_id', key: 'additional_cost.encounter_invalid' }]);
   }
-  const created = await repo.create({
-    treatment_plan_id: plan.id,
-    encounter_id: input.encounter_id ?? null,
-    kind: input.kind,
-    service_id: input.service_id ?? null,
-    tooth_number: input.tooth_number ?? null,
-    description: input.description?.trim() || null,
-    clinical_reason: input.clinical_reason.trim(),
-    proposed_amount: fromUnits(toUnits(input.proposed_amount)),
-    currency: await repo.findOrganizationCurrency(actor.organization_id),
-    requested_by: actor.id,
+  const currency = await repo.findOrganizationCurrency(actor.organization_id);
+  const created = await repo.transaction(async (tx) => {
+    const episode = await episodeForWrite(tx, input.encounter_id ?? null, actor.organization_id);
+    if (episode && episode.responsible_provider_id !== actor.id) throw forbidden('errors.care_episode_not_responsible');
+    return repo.create({
+      treatment_plan_id: plan.id,
+      encounter_id: input.encounter_id ?? null,
+      expected_episode_revision: episode?.revision ?? null,
+      kind: input.kind,
+      service_id: input.service_id ?? null,
+      tooth_number: input.tooth_number ?? null,
+      description: input.description?.trim() || null,
+      clinical_reason: input.clinical_reason.trim(),
+      proposed_amount: fromUnits(toUnits(input.proposed_amount)),
+      currency,
+      requested_by: actor.id,
+    }, tx);
   });
   audit(actor, meta, created.id, 'create', `create ${ENTITY_TYPE} ${created.id} requested for plan ${plan.id}`, { status: { before: null, after: created.status }, proposed_amount: { before: null, after: created.proposed_amount.toString() } });
   return present((await repo.findById(created.id))!);
@@ -205,8 +228,13 @@ export const recordConsent = async (id: string, input: ConsentInput, actor: Acto
   const now = new Date();
   const agreed = input.outcome === 'agreed';
   const to: AdditionalCostStatus = agreed ? 'pending_financial_approval' : 'rejected';
-  const won = await repo.transaction((tx) =>
-    repo.transition(tx, id, ['pending_patient_consent'], {
+  const won = await repo.transaction(async (tx) => {
+    const episode = await episodeForWrite(tx, row.encounter_id, actor.organization_id);
+    if (episode) {
+      if (episode.revision !== row.expected_episode_revision) throw stale();
+      assertTeamMember(episode, actor.id);
+    }
+    return repo.transition(tx, id, ['pending_patient_consent'], {
       status: to,
       consent_outcome: input.outcome,
       consent_given_by: input.given_by,
@@ -216,8 +244,8 @@ export const recordConsent = async (id: string, input: ConsentInput, actor: Acto
       consent_recorded_by: actor.id,
       consent_recorded_at: now,
       expires_at: agreed ? new Date(now.getTime() + EXPIRY_DAYS * DAY_MS) : null,
-    })
-  );
+    });
+  });
   if (!won) throw stale();
   const after = (await repo.findById(id))!;
   audit(actor, meta, id, 'update', `update ${ENTITY_TYPE} ${id} patient consent ${input.outcome} (${input.given_by}, ${input.method}) recorded by user ${actor.id}`, {
@@ -248,9 +276,22 @@ export const decide = async (id: string, input: DecisionInput, actor: Actor, met
   const now = new Date();
   if (row.expires_at && row.expires_at.getTime() <= now.getTime()) throw conflict('additional_cost.expired');
   const approved = input.decision === 'approved';
+  if (approved && row.requested_by === actor.id) throw forbidden('errors.care_financial_self_approval');
   const to: AdditionalCostStatus = approved ? 'approved' : 'rejected';
+  const episodeRef = CARE_EPISODE_POLICY_MODE === 'strict' && row.encounter_id
+    ? await repo.findEpisodeForEncounter(row.encounter_id, actor.organization_id)
+    : null;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && row.encounter_id && !episodeRef) throw stale();
 
   const result = await repo.withPlanLock(row.treatment_plan_id, async (tx) => {
+    if (approved && episodeRef) {
+      const episode = await tx.careEpisode.findUnique({ where: { id: episodeRef.id } });
+      const requester = await tx.user.findFirst({ where: { id: row.requested_by, organization_id: actor.organization_id, status: 'active' }, select: { id: true } });
+      const grants = requester ? await permissionService.effectivePermissions(requester.id) : null;
+      if (!episode || episode.status === 'closed' || episode.revision !== row.expected_episode_revision ||
+          episode.responsible_provider_id !== row.requested_by || !requester ||
+          !grants?.some((grant) => grant.resource === 'additional_costs' && grant.action === 'request')) throw stale();
+    }
     const plan = await repo.findPlanForEffect(tx, row.treatment_plan_id);
     if (approved && !(OPEN_PLAN_STATUSES as readonly string[]).includes(plan.status)) throw conflict('additional_cost.plan_not_open');
     const won = await repo.transition(tx, id, ['pending_financial_approval'], {
@@ -270,7 +311,7 @@ export const decide = async (id: string, input: DecisionInput, actor: Actor, met
     await tx.additionalCostRequest.update({ where: { id }, data: { planned_procedure_id: effect.planned_procedure_id, plan_agreement_id: effect.plan_agreement_id } });
     if (effect.planned_procedure_id) await recompute(tx, row.treatment_plan_id, {});
     return effect;
-  });
+  }, episodeRef?.id);
 
   const after = (await repo.findById(id))!;
   audit(actor, meta, id, 'update', `update ${ENTITY_TYPE} ${id} financial decision ${input.decision}${result?.planned_procedure_id ? ` - planned item ${result.planned_procedure_id}` : ''}${result?.plan_agreement_id ? ` - agreement ${result.plan_agreement_id}` : ''}`, {

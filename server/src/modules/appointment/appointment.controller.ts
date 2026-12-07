@@ -12,8 +12,8 @@ import * as permissionService from '../permission/permission.service';
 import { runBulkReschedule, type BulkRescheduleBody } from './appointment.bulk';
 
 const actorOf = (req: Request): appointmentService.Actor => {
-  const { id, organization_id, branch_id } = currentUser(req);
-  return { id, organization_id, branch_id };
+  const { id, organization_id, branch_id, roles } = currentUser(req);
+  return { id, organization_id, branch_id, roles };
 };
 
 /** Spec §20 qualifier (a): the gate resolved `own` for doctors/assistants. */

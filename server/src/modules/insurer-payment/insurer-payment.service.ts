@@ -16,6 +16,7 @@ import * as repo from './insurer-payment.repository';
 import { INSURER_PAYMENT_PREFIX, RECEIVABLE_STATUSES, ageingBucket } from './insurer-payment.constants';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 
 /**
  * 022 US8 (MVP v1.17 §12 rules 18, 22): what the insurance companies owe (with its ageing) and the payments they make. One payment
@@ -224,6 +225,7 @@ export const reverseInsurerPayment = async (id: string, reason: string, actor: A
   const existing = await repo.findPayment(id).catch(() => null);
   // 047 (MVP v1.45 section 6 rule 35): a payment of a branch the member does not work in is not theirs to change.
   if (!existing || existing.organization_id !== actor.organization_id || !worksIn(existing.branch_id)) throw notFound('errors.not_found');
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && existing.allocations.length > 0) throw conflict('billing.financial_approval_required');
   const branches = new Set<string>([existing.branch_id]);
   const reversed = await invoiceRepo.transaction(async (tx) => {
     const invoiceIds = (await repo.findAllocations(tx, id)).map((a) => a.invoice_id);
@@ -261,6 +263,7 @@ export const reverseInsurerPayment = async (id: string, reason: string, actor: A
 
 /** `POST /insurer-payments`. */
 export const createInsurerPayment = async (input: InsurerPaymentInput, actor: Actor) => {
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && (input.allocations?.length ?? 0) > 0) throw conflict('billing.financial_approval_required');
   const company = await repo.findCompany(input.insurance_company_id, actor.organization_id);
   if (!company) throw notFound('errors.not_found');
   const allocations = [...(input.allocations ?? [])].sort((a, b) => a.invoice_id.localeCompare(b.invoice_id));

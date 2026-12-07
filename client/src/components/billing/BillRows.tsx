@@ -6,6 +6,7 @@ import * as billingApi from '../../api/billing';
 import { namePair } from '../../utils/names';
 import { useBillAlerts } from './BillAlerts';
 import { invoicePath } from './status';
+import { dateLocale } from '../../utils/date';
 
 const PaymentDialog = lazy(() => import('./PaymentDialog'));
 
@@ -38,7 +39,7 @@ export function BillRows({ rows, currency, onPaid }: { rows: billingApi.ToCollec
             <TableCell className="px-ds-2 py-ds-2"><bdi>{row.patient.patient_number}</bdi></TableCell>
             <TableCell className="px-ds-2 py-ds-2">{doctor ?? '—'}</TableCell>
             <TableCell className="px-ds-2 py-ds-2"><bdi>{row.invoice_number ?? '—'}</bdi></TableCell>
-            <TableCell className="px-ds-2 py-ds-2 whitespace-nowrap">{new Date(row.sent_at).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}</TableCell>
+            <TableCell className="px-ds-2 py-ds-2 whitespace-nowrap">{new Date(row.sent_at).toLocaleString(dateLocale(i18n.language), { dateStyle: 'medium', timeStyle: 'short' })}</TableCell>
             <TableCell className="px-ds-2 py-ds-2">
               <Badge variant={row.status === 'overdue' ? 'danger' : 'warning'}>
                 <bdi>{row.patient_balance} {currency}</bdi>

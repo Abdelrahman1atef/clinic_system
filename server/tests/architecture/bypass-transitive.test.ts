@@ -79,6 +79,9 @@ const APPROVED: Record<string, string[]> = {
   'modules/audit/audit.repository.ts -> modules/platform-admin/platform-admin.repository.ts': ['findNamesByIds'],
   'modules/billing/billing.repository.ts -> shared/jobs.ts': ['organizationsForJob'],
   'modules/billing/billing.service.ts -> shared/jobs.ts': ['asOrganization'],
+  // Care episodes check exactly one already organisation-scoped assignee's identity activation; no cross-tenant clinical rows are returned.
+  'modules/care-episode/care-episode.assignment.ts -> modules/identity/identity.repository.ts': ['hasActiveIdentity'],
+  'modules/care-episode/care-episode.service.ts -> modules/identity/identity.repository.ts': ['hasActiveIdentity'],
   'modules/campaign/campaign.repository.ts -> shared/jobs.ts': ['organizationsForJob'],
   'modules/campaign/campaign.runner.ts -> modules/message/message.queue.ts': ['enqueueQuietly'],
   'modules/campaign/campaign.runner.ts -> shared/jobs.ts': ['asOrganization'],

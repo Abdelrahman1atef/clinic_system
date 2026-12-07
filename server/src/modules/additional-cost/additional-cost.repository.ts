@@ -83,7 +83,10 @@ export const findPatientOfPlan = (plan_id: string) => prisma.treatmentPlan.findU
 
 // ---- writes -----------------------------------------------------------------------------------------------------
 
-export const create = (data: Prisma.AdditionalCostRequestUncheckedCreateInput) => prisma.additionalCostRequest.create({ data });
+export const create = (data: Prisma.AdditionalCostRequestUncheckedCreateInput, tx: Tx = prisma) => tx.additionalCostRequest.create({ data });
+
+export const findEpisodeForEncounter = (encounter_id: string, organization_id: string) =>
+  prisma.careEpisode.findFirst({ where: { encounter_id, organization_id }, select: { id: true } });
 
 /**
  * Compare-and-set: the transition happens only when the request is still in one of `from` (a lost race, a double click or a repeated
@@ -93,8 +96,9 @@ export const transition = async (tx: Tx, id: string, from: readonly AdditionalCo
   (await tx.additionalCostRequest.updateMany({ where: { id, status: { in: [...from] } }, data })).count === 1;
 
 /** Locks the plan row for the approval (the same lock the plan's own writes take), so two writers on one plan serialise. */
-export const withPlanLock = <T>(plan_id: string, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+export const withPlanLock = <T>(plan_id: string, fn: (tx: Tx) => Promise<T>, episode_id?: string): Promise<T> =>
   prisma.$transaction(async (tx) => {
+    if (episode_id) await tx.$queryRaw`SELECT id FROM care_episodes WHERE id = ${episode_id}::uuid FOR UPDATE`;
     await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${plan_id}::uuid FOR UPDATE`;
     return fn(tx);
   });

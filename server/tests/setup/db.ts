@@ -6,6 +6,7 @@ import { closeMessages } from '../../src/modules/message/message.queue';
 import { closeCampaigns } from '../../src/modules/campaign/campaign.queue';
 import redis from '../../src/config/redis';
 import appPrisma from '../../src/config/db';
+import bypassPrisma from '../../src/config/db-bypass';
 import { resetOutbox } from '../../src/shared/mailer';
 import { settleAppointmentEvents } from '../../src/shared/appointment-events';
 import { settle as settlePlatformAudit } from '../../src/modules/platform-audit/platform-audit.service';
@@ -102,5 +103,7 @@ export const disconnectDb = async () => {
   // Jest gives every test file a fresh module registry, so each suite has its own app client and
   // pool; leaving it open exhausts Postgres max_connections over a full run and keeps Jest alive.
   await appPrisma.$disconnect();
+  // Cross-organisation queries use a separate Prisma pool; close it with the tenant-scoped pool.
+  await bypassPrisma.$disconnect();
   await prisma.$disconnect();
 };

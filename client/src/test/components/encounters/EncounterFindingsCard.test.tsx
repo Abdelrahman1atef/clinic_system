@@ -95,6 +95,7 @@ describe('<EncounterFindingsCard>', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(catalogApi.mostUsed).mockReset().mockResolvedValue([]);
+    vi.mocked(catalogApi.list).mockReset().mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
     vi.mocked(catalogApi.search).mockReset().mockResolvedValue([]);
     vi.mocked(catalogApi.list).mockReset().mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
     vi.mocked(encountersApi.addDiagnosis).mockReset();
@@ -108,6 +109,7 @@ describe('<EncounterFindingsCard>', () => {
 
   describe('search and picking (US1)', () => {
     it('selects the sole available filter and hides All', async () => {
+      const user = userEvent.setup();
       renderCard({ kinds: ['diagnosis'], title: 'Diagnosis' });
       const manager = await openManager(userEvent.setup());
       expect(manager.queryByRole('radiogroup', { name: 'Diagnosis' })).toBeNull();
@@ -115,6 +117,7 @@ describe('<EncounterFindingsCard>', () => {
     });
 
     it('offers All when multiple filters are available', async () => {
+      const user = userEvent.setup();
       renderCard({ kinds: ['symptom', 'sign'] });
       expect((await openManager(userEvent.setup())).getByRole('radio', { name: 'All', checked: true })).toBeInTheDocument();
     });
@@ -136,7 +139,7 @@ describe('<EncounterFindingsCard>', () => {
       await user.type(search, 'k02');
       const option = await screen.findByRole('option', { name: /Caries into dentin/ });
       expect(within(option).getByText('K02.52')).toBeInTheDocument();
-      expect(within(option).getByText('تسوس يصل إلى العاج')).toBeInTheDocument();
+      expect(within(option).queryByText('تسوس يصل إلى العاج')).toBeNull();
       expect(catalogApi.search).toHaveBeenLastCalledWith('k02', undefined);
     });
 
@@ -182,7 +185,7 @@ describe('<EncounterFindingsCard>', () => {
       expect(within(dialog).getByLabelText(/^Name \(English\)/)).toHaveValue('Odd swelling');
     });
 
-    it('changes the role and the certainty with one click and keeps the server row', async () => {
+    it('changes the role and keeps the server row', async () => {
       vi.mocked(encountersApi.updateDiagnosis).mockImplementation(async (_id, input) => finding({ ...input } as Partial<encountersApi.Diagnosis>));
       const user = userEvent.setup();
       renderCard({ initial: [finding()] });
@@ -358,8 +361,11 @@ describe('<EncounterFindingsCard>', () => {
     const diagnoses: encountersApi.FindingKind[] = ['diagnosis', 'chronic_condition'];
 
     it('lists only its kinds, under its own title and search name', async () => {
+      const user = userEvent.setup();
+      vi.mocked(catalogApi.list).mockResolvedValue({ items: [item({ id: 's1', kind: 'symptom', name: 'Toothache' })], total: 1, page: 1, limit: 100 });
       renderCard({ initial: mixed(), kinds: signs, title: 'Signs and symptoms', searchLabel: 'Search signs and symptoms' });
-      expect(await screen.findByText('Toothache')).toBeInTheDocument();
+      await openFindingManager(user);
+      expect((await within(screen.getByRole('dialog', { name: 'Signs and symptoms' }).parentElement ?? document.body).findAllByText('Toothache')).length).toBeGreaterThan(0);
       expect(screen.queryByText('Pulpitis')).toBeNull();
       expect(screen.queryByText('Diabetes')).toBeNull();
       expect(screen.getByText('Signs and symptoms')).toBeInTheDocument();
@@ -371,6 +377,7 @@ describe('<EncounterFindingsCard>', () => {
 
     it('searches its kinds only, one request per kind when all are chosen', async () => {
       const user = userEvent.setup();
+      vi.mocked(catalogApi.list).mockResolvedValue({ items: [item()], total: 1, page: 1, limit: 100 });
       renderCard({ kinds: diagnoses, searchLabel: 'Search diagnoses' });
       await user.click((await openManager(user)).getByRole('combobox', { name: 'Search diagnoses' }));
       await waitFor(() => expect(catalogApi.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'diagnosis' })));

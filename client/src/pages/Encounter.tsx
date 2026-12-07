@@ -77,6 +77,8 @@ import { EditedMark } from '../components/encounters/EditedMark';
 import { visitDocumentsApi, type VisitDocument } from '../api/visit-documents';
 import { VisitDocumentDialogs } from '../components/visit-documents/VisitDocumentDialogs';
 import { DocumentsMenu } from '../components/visit-documents/DocumentsMenu';
+import { EmergencyTakeoverAction } from '../components/care-episodes/EmergencyTakeoverAction';
+import { AssignmentWorkflowPanel } from '../components/care-episodes/AssignmentWorkflowPanel';
 import type { DocumentKind } from '../components/visit-documents/visitDocuments';
 
 const STATUS_VARIANT: Record<encountersApi.EncounterStatus, BadgeVariant> = { in_progress: 'info', completed: 'success', cancelled: 'danger' };
@@ -1027,6 +1029,13 @@ export default function Encounter() {
         actions={
           <div className="flex flex-wrap items-center gap-ds-2">
             <Badge variant={STATUS_VARIANT[encounter.status]} size="lg">{t(`encounters.statuses.${encounter.status}`)}</Badge>
+            <EmergencyTakeoverAction encounterId={encounter.id} status={encounter.status} onTakenOver={async () => {
+              const fresh = await encountersApi.get(encounter.id);
+              setEncounter(fresh);
+              setLatest(fresh);
+              setNotes(notesOf(fresh));
+              setFollowUp(followUpOf(fresh));
+            }} />
             <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} reason={encounter.reopen_reason} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
             {isOpen && isProvider && (
@@ -1132,6 +1141,7 @@ export default function Encounter() {
             </div>
           )}
       </VisitContextCards>
+      <AssignmentWorkflowPanel parentType="encounter" parentId={encounter.id} status={encounter.status} />
       {/* Clinical alerts, courses and read-only notice stay together in the visit details. */}
       <PatientStrip
         className="mt-ds-1 border-t border-border"
@@ -1519,6 +1529,10 @@ export default function Encounter() {
           onClose={() => setNoChargeOpen(false)}
           onSaved={(result) => {
             setNoChargeOpen(false);
+            if ('status' in result) {
+              toast.show({ variant: 'success', message: t('billing.no_charge.requested') });
+              return;
+            }
             setEncounter(
               (e) => e && { ...e, no_charge_reason: result.no_charge_reason, no_charge_note: result.no_charge_note, no_charge_by: result.no_charge_by, no_charge_at: result.no_charge_at }
             );

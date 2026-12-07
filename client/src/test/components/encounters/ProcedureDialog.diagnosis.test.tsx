@@ -38,6 +38,7 @@ const open = (props: Partial<Parameters<typeof ProcedureDialog>[0]> = {}) =>
   renderPage(<ProcedureDialog open encounterId="e1" patientId="p1" procedure={null} onClose={() => {}} onSaved={() => {}} {...props} />, { user });
 
 const quantity = () => screen.getByLabelText(/^Quantity/) as HTMLInputElement;
+const unitPrice = () => screen.getByRole('spinbutton', { name: 'Unit price' });
 
 beforeEach(() => {
   vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 } as never);
@@ -54,7 +55,7 @@ describe('ProcedureDialog — diagnosis link (051)', () => {
     const onSaved = vi.fn();
     open({ diagnoses: [dx('d1', [3]), dx('d2', [14])], onSaved });
     await u.type(await screen.findByLabelText(/^Name/), 'Filling');
-    await u.type(screen.getByLabelText(/^Unit price/), '100');
+    await u.type(unitPrice(), '100');
     await u.type(screen.getByLabelText(/^Tooth numbers/), '14');
     expect(screen.getByLabelText(/^For diagnosis/)).toHaveValue('d2');
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
@@ -77,7 +78,7 @@ describe('ProcedureDialog — diagnosis link (051)', () => {
     const u = userEvent.setup();
     open({ diagnoses: [dx('d1', []), dx('d2', [])], diagnosisRequired: true });
     await u.type(await screen.findByLabelText(/^Name/), 'Scaling');
-    await u.type(screen.getByLabelText(/^Unit price/), '100');
+    await u.type(unitPrice(), '100');
     expect(screen.getByLabelText(/^For diagnosis/)).toHaveValue('');
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText('Choose the diagnosis this service treats — the clinic links every service to one.')).toBeInTheDocument();
@@ -91,7 +92,7 @@ describe('ProcedureDialog — diagnosis link (051)', () => {
     const u = userEvent.setup();
     open({ diagnoses: [dx('d1', []), dx('d2', [])] });
     await u.type(await screen.findByLabelText(/^Name/), 'Scaling');
-    await u.type(screen.getByLabelText(/^Unit price/), '100');
+    await u.type(unitPrice(), '100');
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(encountersApi.addProcedure).toHaveBeenCalled());
     expect(vi.mocked(encountersApi.addProcedure).mock.calls[0][1]).not.toHaveProperty('diagnosis_id');
@@ -118,7 +119,7 @@ describe('ProcedureDialog — quantity follows the teeth (051, §9 rule 27)', ()
     const u = userEvent.setup();
     open();
     await u.type(await screen.findByLabelText(/^Name/), 'Filling');
-    await u.type(screen.getByLabelText(/^Unit price/), '100');
+    await u.type(unitPrice(), '100');
     await u.type(screen.getByLabelText(/^Tooth numbers/), '3, 14, 30');
     expect(quantity()).toHaveValue('3 (one per tooth)');
     expect(quantity()).toHaveAttribute('readonly');
@@ -132,7 +133,7 @@ describe('ProcedureDialog — quantity follows the teeth (051, §9 rule 27)', ()
     const u = userEvent.setup();
     open();
     await u.type(await screen.findByLabelText(/^Name/), 'Fluoride varnish');
-    await u.type(screen.getByLabelText(/^Unit price/), '50');
+    await u.type(unitPrice(), '50');
     fireEvent.change(quantity(), { target: { value: '2' } });
     expect(quantity()).toHaveValue(2);
     await u.click(screen.getByRole('button', { name: 'Save Changes' }));
@@ -166,7 +167,7 @@ describe('ProcedureDialog — service search', () => {
     expect(screen.queryByRole('option', { name: /DENT-9.*Simple Prophylaxis/ })).toBeNull();
     await u.click(screen.getByRole('option', { name: /DENT-5.*Panoramic Radiograph/ }));
     expect(screen.getByLabelText(/^Name/)).toHaveValue('Panoramic Radiograph');
-    expect(screen.getByLabelText(/^Unit price/)).toHaveValue(275);
+    expect(unitPrice()).toHaveValue(275);
 
     await u.clear(search);
     await u.click(search);

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { nextSequenceTx } from '../../shared/sequence';
 import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 
 /**
  * 053 (MVP v1.51 §28): the only file touching Prisma for prescriptions (constitution VI). Every look-up names the organisation
@@ -151,6 +152,17 @@ export const issuedForEncounters = (encounter_ids: readonly string[], organizati
 // ---- writes -------------------------------------------------------------------------------------------------------------
 
 type Tx = Prisma.TransactionClient;
+type AuthorizeEpisodeWrite = (tx: Tx) => Promise<void>;
+
+const authorizeEpisodeWrite = async (tx: Tx, encounterId: string, authorize?: AuthorizeEpisodeWrite) => {
+  if (!authorize) return;
+  if (!(await lockCareEpisodeForEncounter(tx, encounterId))) {
+    // The responsibility guard returns the stable assignment-required error in strict mode.
+    await authorize(tx);
+    return;
+  }
+  await authorize(tx);
+};
 
 const writeLines = async (tx: Tx, organization_id: string, prescription_id: string, items: readonly ItemData[] | null, diagnoses: readonly DiagnosisLink[] | null) => {
   if (items) {
@@ -169,8 +181,10 @@ export const createDraft = (
   data: Omit<Prisma.PrescriptionUncheckedCreateInput, 'organization_id'>,
   items: readonly ItemData[],
   diagnoses: readonly DiagnosisLink[],
+  authorize?: AuthorizeEpisodeWrite,
 ) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEpisodeWrite(tx, data.encounter_id, authorize);
     const created = await tx.prescription.create({ data: { ...data, organization_id }, select: { id: true } });
     await writeLines(tx, organization_id, created.id, items, diagnoses);
     return tx.prescription.findUniqueOrThrow({ where: { id: created.id }, include: PRESCRIPTION_INCLUDE });
@@ -187,8 +201,11 @@ export const updateDraft = (
   data: Prisma.PrescriptionUncheckedUpdateManyInput,
   items: readonly ItemData[] | null,
   diagnoses: readonly DiagnosisLink[] | null,
+  encounterId: string,
+  authorize?: AuthorizeEpisodeWrite,
 ) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEpisodeWrite(tx, encounterId, authorize);
     const claimed = await tx.prescription.updateMany({
       where: { id, organization_id, status: 'draft', deleted_at: null, updated_at: expectedUpdatedAt },
       data: { ...data, updated_at: new Date() },
@@ -214,8 +231,14 @@ export const issue = (
   sequenceName: string,
   numberOf: (value: number) => string,
   data: Omit<Prisma.PrescriptionUncheckedUpdateManyInput, 'status' | 'number'>,
+  encounterId: string,
+  authorize?: AuthorizeEpisodeWrite,
 ) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEpisodeWrite(tx, encounterId, authorize);
+    await tx.prescriptionDiagnosis.deleteMany({
+      where: { prescription_id: id, organization_id, diagnosis: { deleted_at: { not: null } } },
+    });
     const claimed = await tx.prescription.updateMany({
       where: { id, organization_id, status: 'draft', deleted_at: null, ...(expectedUpdatedAt ? { updated_at: expectedUpdatedAt } : {}) },
       data: { updated_at: new Date() },
@@ -227,13 +250,22 @@ export const issue = (
   });
 
 /** RX8: issued → cancelled with who, when and why; `false` when it was not issued any more. */
-export const cancel = async (id: string, organization_id: string, cancelled_by: string, cancel_reason: string): Promise<boolean> =>
-  (
-    await prisma.prescription.updateMany({
+export const cancel = async (
+  id: string,
+  organization_id: string,
+  cancelled_by: string,
+  cancel_reason: string,
+  encounterId: string,
+  authorize?: AuthorizeEpisodeWrite,
+): Promise<boolean> => prisma.$transaction(async (tx) => {
+    await authorizeEpisodeWrite(tx, encounterId, authorize);
+    return (
+      await tx.prescription.updateMany({
       where: { id, organization_id, status: 'issued' },
       data: { status: 'cancelled', cancelled_at: new Date(), cancelled_by, cancel_reason },
-    })
-  ).count === 1;
+      })
+    ).count === 1;
+  });
 
 /** RX8 *Correct*: the cancel and the draft copy linked by `supersedes_id`, in one transaction; `null` when it was not issued. */
 export const correct = (
@@ -244,8 +276,10 @@ export const correct = (
   draft: Omit<Prisma.PrescriptionUncheckedCreateInput, 'organization_id'>,
   items: readonly ItemData[],
   diagnoses: readonly DiagnosisLink[],
+  authorize?: AuthorizeEpisodeWrite,
 ) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEpisodeWrite(tx, draft.encounter_id, authorize);
     const cancelled = await tx.prescription.updateMany({
       where: { id, organization_id, status: 'issued' },
       data: { status: 'cancelled', cancelled_at: new Date(), cancelled_by, cancel_reason },
@@ -261,8 +295,15 @@ export const correct = (
   });
 
 /** RX8: a draft is discarded (soft); `false` when it was not a live draft. */
-export const discard = async (id: string, organization_id: string): Promise<boolean> =>
-  (await prisma.prescription.updateMany({ where: { id, organization_id, status: 'draft', deleted_at: null }, data: { deleted_at: new Date() } })).count === 1;
+export const discard = async (
+  id: string,
+  organization_id: string,
+  encounterId: string,
+  authorize?: AuthorizeEpisodeWrite,
+): Promise<boolean> => prisma.$transaction(async (tx) => {
+  await authorizeEpisodeWrite(tx, encounterId, authorize);
+  return (await tx.prescription.updateMany({ where: { id, organization_id, status: 'draft', deleted_at: null }, data: { deleted_at: new Date() } })).count === 1;
+});
 
 /** §21 Prescriptions 2: the visit was cancelled — its drafts are discarded; the ids discarded are answered (for the audit). */
 export const discardDraftsOfEncounter = async (encounter_id: string, organization_id: string): Promise<string[]> => {

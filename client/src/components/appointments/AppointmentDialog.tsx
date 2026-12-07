@@ -24,6 +24,7 @@ import { TimeRange } from '../TimeRange';
 import { EarlyActionConfirm } from './EarlyActionConfirm';
 import { useSecondArrival } from './useSecondArrival';
 import { PrescriptionReadyActions } from '../prescriptions/PrescriptionReadyActions';
+import { AssignmentWorkflowPanel } from '../care-episodes/AssignmentWorkflowPanel';
 
 // 039: opened rarely — its own chunk (shared with the Today card) keeps the clinic's first download within its budget.
 const AdmitUnpaidDialog = lazy(() => import('./AdmitUnpaidDialog'));
@@ -393,6 +394,7 @@ export function AppointmentDialog({ appointment, onClose, onChanged, from, presc
           )}
           <IncompleteBadge patient={a.patient} />
         </div>
+        {mode === 'view' && <AssignmentWorkflowPanel parentType="appointment" parentId={a.id} status={a.status} />}
         {mode === 'view' && canUpdate && appointmentsApi.offersCheckIn(next) && (
           <LiveFollowUpNote patientId={a.patient_id} providerId={a.provider_id} date={a.date.slice(0, 10) === localToday() ? localToday() : a.date.slice(0, 10)} />
         )}

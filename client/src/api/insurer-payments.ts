@@ -69,6 +69,27 @@ export interface InsurerPaymentInput {
   allocations: { invoice_id: string; amount: string | number }[];
 }
 
+export interface InsurerApprovalRequest {
+  id: string;
+  episode_id: string;
+  invoice_id: string | null;
+  request_type: 'insurer_allocation' | 'insurer_reversal';
+  status: string;
+  payload: {
+    insurer_payment_id: string;
+    insurance_company_id?: string;
+    allocations: Array<{ invoice_id: string; amount: string; expected_insurer_balance?: string; allocation_id?: string }>;
+  };
+  reason: string;
+  requester_id: string;
+  requester: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null;
+  decision_reason: string | null;
+  expires_at: string;
+  created_at: string;
+  decided_at: string | null;
+  executed_at: string | null;
+}
+
 /** Invoices Read: the company's issued invoices with an insurer balance (owed or credit due), oldest first, with the ageing buckets. */
 export const receivables = async (companyId: string): Promise<Receivables> => (await api.get<Receivables>(`/insurance-companies/${companyId}/receivables`)).data;
 
@@ -81,3 +102,16 @@ export const list = async (insuranceCompanyId: string, skip = 0, take = 20): Pro
 
 /** Invoices Update (audit C5-17, D15): reverse a payment with a reason (3-300 characters) - the allocations go back to their invoices. */
 export const reverse = async (id: string, reason: string): Promise<InsurerPayment> => (await api.post<InsurerPayment>(`/insurer-payments/${id}/reverse`, { reason })).data;
+
+export const submitAllocationRequest = async (paymentId: string, input: {
+  allocations: { invoice_id: string; amount: string }[]; reason: string; idempotency_key: string;
+}) => (await api.post<InsurerApprovalRequest>(`/insurer-payments/${paymentId}/allocation-requests`, input)).data;
+
+export const submitReversalRequest = async (paymentId: string, input: { reason: string; idempotency_key: string }) =>
+  (await api.post<InsurerApprovalRequest>(`/insurer-payments/${paymentId}/reversal-requests`, input)).data;
+
+export const insurerApprovalRequests = async (kind: 'allocation' | 'reversal', mine: boolean) =>
+  (await api.get<InsurerApprovalRequest[]>(`/insurer-payments/${kind}-requests${mine ? '/mine' : ''}`)).data;
+
+export const decideInsurerRequest = async (kind: 'allocation' | 'reversal', id: string, action: 'approve' | 'reject' | 'withdraw', reason?: string) =>
+  (await api.post<InsurerApprovalRequest>(`/insurer-payments/${kind}-requests/${id}/${action}`, { reason })).data;

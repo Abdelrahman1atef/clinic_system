@@ -199,9 +199,10 @@ describe('billing: invoice from a visit', () => {
       expect(res.body.data.id).not.toBe(first);
     });
 
-    it('is not open to a doctor (Invoices Create)', async () => {
+    it('reuses the automatic draft for a doctor with Invoices Create', async () => {
       const v = await completeVisit();
-      expect((await post(ctx.doctor.token, `encounters/${v.id}/invoice`)).status).toBe(403);
+      // Invoices Create is granted to Doctors in the current role matrix; the visit's episode authority still governs strict mode.
+      expect((await post(ctx.doctor.token, `encounters/${v.id}/invoice`)).status).toBe(200);
     });
   });
 
@@ -236,7 +237,7 @@ describe('billing: invoice from a visit', () => {
     let draftId: string;
     let lineId: string;
 
-    it('creates a manual draft with lines priced on today coverage (receptionist may create, doctor may not)', async () => {
+    it('creates a manual draft with lines priced on today coverage for receptionist and doctor grants', async () => {
       const patient = await newPatient({ nationality: 'EG' });
       const res = await post(ctx.receptionist.token, 'invoices', { patient_id: patient.id, items: [{ description: 'Whitening', unit_price: 400, quantity: 1 }, { description: 'Gel', unit_price: '25.50', quantity: 2, line_kind: 'medication' }] });
       expect(res.status).toBe(201);
@@ -244,21 +245,21 @@ describe('billing: invoice from a visit', () => {
       expect(res.body.data).toMatchObject({ status: 'draft', subtotal: '451.00', tax_amount: '67.65', total: '518.65', encounter: null });
       draftId = res.body.data.id;
       lineId = res.body.data.items[0].id;
-      expect((await post(ctx.doctor.token, 'invoices', { patient_id: patient.id })).status).toBe(403);
+      expect((await post(ctx.doctor.token, 'invoices', { patient_id: patient.id })).status).toBe(201);
     });
 
     it('edits lines while it is a draft: add, update, delete — totals follow', async () => {
-      // Editing a draft's lines needs Invoices Create (owner decision 2026-10-07): the front desk may, a doctor may not.
+      // Draft line edits need Invoices Create; the current role matrix grants it to Doctors and Accountants.
       const added = await post(ctx.doctor.token, `invoices/${draftId}/items`, { description: 'Mouthwash', unit_price: 10 });
-      expect(added.status).toBe(403);
+      expect(added.status).toBe(201);
       const add = await post(ctx.accountant.token, `invoices/${draftId}/items`, { description: 'Mouthwash', unit_price: 10 });
       expect(add.status).toBe(201);
-      expect((await invoiceOf(draftId)).total).toBe('530.15');
+      expect((await invoiceOf(draftId)).total).toBe('541.65');
 
       const upd = await request(app).put(`/api/v1/invoice-items/${lineId}`).set(bearer(ctx.accountant.token)).send({ unit_price: 300, discount: 50 });
       expect(upd.status).toBe(200);
       expect(upd.body.data).toMatchObject({ unit_price: '300.00', discount: '50.00', total: '250.00' });
-      expect((await invoiceOf(draftId)).subtotal).toBe('311.00');
+      expect((await invoiceOf(draftId)).subtotal).toBe('321.00');
 
       const tooMuch = await request(app).put(`/api/v1/invoice-items/${lineId}`).set(bearer(ctx.accountant.token)).send({ discount: 301 });
       expect(tooMuch.status).toBe(422);
@@ -266,13 +267,13 @@ describe('billing: invoice from a visit', () => {
 
       const del = await request(app).delete(`/api/v1/invoice-items/${add.body.data.id}`).set(bearer(ctx.accountant.token));
       expect(del.status).toBe(200);
-      expect((await invoiceOf(draftId)).items).toHaveLength(2);
+      expect((await invoiceOf(draftId)).items).toHaveLength(3);
     });
 
     it('takes the invoice discount, due date and notes while a draft', async () => {
       const res = await request(app).put(`/api/v1/invoices/${draftId}`).set(bearer(ctx.accountant.token)).send({ discount_type: 'fixed', discount_amount: 11, notes: 'Friend', due_date: '2031-01-15' });
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ discount_amount: '11.00', discount_type: 'fixed', notes: 'Friend', due_date: '2031-01-15', subtotal: '301.00' });
+      expect(res.body.data).toMatchObject({ discount_amount: '11.00', discount_type: 'fixed', notes: 'Friend', due_date: '2031-01-15', subtotal: '311.00' });
     });
 
     it('refuses every line and header edit once the invoice is issued (409)', async () => {

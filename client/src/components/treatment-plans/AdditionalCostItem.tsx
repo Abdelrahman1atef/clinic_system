@@ -23,6 +23,7 @@ export const COST_STATUS_VARIANT: Record<costsApi.AdditionalCostStatus, BadgeVar
   rejected: 'danger',
   withdrawn: 'neutral',
   expired: 'neutral',
+  invalidated: 'neutral',
 };
 
 interface Props {

@@ -2,6 +2,8 @@ import { Prisma, type $Enums } from '@prisma/client';
 import prisma from '../../config/db';
 import type { SiteCode } from '../../shared/perio';
 import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
+import { lockCareEpisodesForEncounters } from '../care-episode/care-episode.lock';
+import { conflict } from '../../shared/errors';
 
 /** The only file touching Prisma for periodontal exams (constitution VI). */
 
@@ -128,8 +130,10 @@ export interface CreateExamInput {
 }
 
 /** One transaction: the exam and its 32 readings (rule P1). */
-export const createWithReadings = (input: CreateExamInput) =>
-  prisma.perioExam.create({
+export const createWithReadings = (input: CreateExamInput, authorize?: (tx: Tx) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await authorize?.(tx);
+    return tx.perioExam.create({
     data: {
       branch_id: input.branch_id,
       patient_id: input.patient_id,
@@ -142,12 +146,25 @@ export const createWithReadings = (input: CreateExamInput) =>
       teeth: { create: input.readings },
     },
     include: EXAM_INCLUDE,
+    });
   });
 
 /** Research R2 — serialises complete / reopen / tooth saves / header edits of one exam. */
-export const withExamLock = <T>(examId: string, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+export const withExamLock = <T>(
+  examId: string,
+  organizationId: string,
+  extraEncounterIds: readonly string[],
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> =>
   prisma.$transaction(async (tx) => {
+    const beforeLock = await tx.perioExam.findFirst({ where: { id: examId, organization_id: organizationId }, select: { encounter_id: true } });
+    const expectedEncounterIds = [...new Set([beforeLock?.encounter_id, ...extraEncounterIds].filter((id): id is string => !!id))];
+    await lockCareEpisodesForEncounters(tx, organizationId, expectedEncounterIds);
     await tx.$queryRaw`SELECT id FROM perio_exams WHERE id = ${examId}::uuid FOR UPDATE`;
+    const afterLock = await tx.perioExam.findFirst({ where: { id: examId, organization_id: organizationId }, select: { encounter_id: true } });
+    if (afterLock?.encounter_id && !expectedEncounterIds.includes(afterLock.encounter_id)) {
+      throw conflict('errors.stale_update');
+    }
     return fn(tx);
   });
 

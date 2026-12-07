@@ -52,8 +52,13 @@ export interface CreateDocumentInput {
   is_private: boolean;
 }
 
-export const create = (data: CreateDocumentInput) =>
-  prisma.document.create({ data, include: DTO_INCLUDE });
+type AuthorizeEpisodeWrite = (tx: Prisma.TransactionClient) => Promise<void>;
+
+export const create = (data: CreateDocumentInput, authorize?: AuthorizeEpisodeWrite) =>
+  prisma.$transaction(async (tx) => {
+    await authorize?.(tx);
+    return tx.document.create({ data, include: DTO_INCLUDE });
+  });
 
 export interface UpdateDocumentInput {
   category?: DocumentCategory;
@@ -64,21 +69,30 @@ export interface UpdateDocumentInput {
   encounter_id?: string | null;
 }
 
-export const update = (id: string, data: UpdateDocumentInput) =>
-  prisma.document.update({ where: { id }, data, include: DTO_INCLUDE });
-
-export const archive = (id: string, archived_by: string) =>
-  prisma.document.update({
-    where: { id },
-    data: { archived_at: new Date(), archived_by },
-    include: DTO_INCLUDE,
+export const update = (id: string, data: UpdateDocumentInput, authorize?: AuthorizeEpisodeWrite) =>
+  prisma.$transaction(async (tx) => {
+    await authorize?.(tx);
+    return tx.document.update({ where: { id }, data, include: DTO_INCLUDE });
   });
 
-export const restore = (id: string) =>
-  prisma.document.update({
-    where: { id },
-    data: { archived_at: null, archived_by: null },
-    include: DTO_INCLUDE,
+export const archive = (id: string, archived_by: string, authorize?: AuthorizeEpisodeWrite) =>
+  prisma.$transaction(async (tx) => {
+    await authorize?.(tx);
+    return tx.document.update({
+      where: { id },
+      data: { archived_at: new Date(), archived_by },
+      include: DTO_INCLUDE,
+    });
+  });
+
+export const restore = (id: string, authorize?: AuthorizeEpisodeWrite) =>
+  prisma.$transaction(async (tx) => {
+    await authorize?.(tx);
+    return tx.document.update({
+      where: { id },
+      data: { archived_at: null, archived_by: null },
+      include: DTO_INCLUDE,
+    });
   });
 
 export interface ListFilters {

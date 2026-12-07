@@ -120,7 +120,7 @@ export default function AdminRoles() {
       groups: matches.filter((group) => (category.resources as readonly string[]).includes(group.resource)),
     })).filter((category) => category.groups.length > 0),
     {
-      key: 'other',
+      key: 'miscellaneous',
       resources: [] as readonly string[],
       groups: matches.filter((group) => !PERMISSION_CATEGORIES.some((category) => (category.resources as readonly string[]).includes(group.resource))),
     },

@@ -7,8 +7,8 @@ import api from './client';
  */
 
 export type ReturnKind = 'whole' | 'part';
-export type ReturnStatus = 'requested' | 'approved' | 'declined' | 'withdrawn';
-export const RETURN_STATUSES: readonly ReturnStatus[] = ['requested', 'approved', 'declined', 'withdrawn'];
+export type ReturnStatus = 'requested' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'invalidated';
+export const RETURN_STATUSES: readonly ReturnStatus[] = ['requested', 'approved', 'declined', 'withdrawn', 'expired', 'invalidated'];
 
 interface PersonRef {
   id: string;
@@ -25,6 +25,7 @@ export interface ReturnRequest {
   patient_amount: string | null;
   insurer_amount: string | null;
   created_at: string;
+  expires_at: string;
   decided_at: string | null;
   /** The decline reason, or the approver's note. */
   decision_reason: string | null;
@@ -34,6 +35,12 @@ export interface ReturnRequest {
   requested_by: PersonRef | null;
   decided_by: PersonRef | null;
   credit_note: { id: string; credit_number: string } | null;
+  care_financial_request: {
+    id: string;
+    status: 'pending' | 'approved_pending_execution' | 'executed' | 'rejected' | 'withdrawn' | 'expired' | 'invalidated' | 'execution_failed';
+    expires_at: string;
+    payload: { disposition?: { kind: 'retain' } };
+  } | null;
 }
 
 /** The body of a request: the amounts only for `part` (the insurer's only when the line has an insurer share). */

@@ -88,11 +88,33 @@ export interface RefundInput {
   amount: string | number;
   reason: string;
   refund_kind?: RefundKind;
+  idempotency_key?: string;
 }
 
-/** Payments Refund (022 US7): a refund row against one payment, at most what was not refunded of it yet. */
-export const refund = async (paymentId: string, input: RefundInput): Promise<RecordedPayment> =>
-  (await api.post<RecordedPayment>(`/payments/${paymentId}/refund`, input)).data;
+export interface RefundApprovalRequest {
+  id: string;
+  request_type: 'refund';
+  status: 'pending' | 'approved_pending_execution' | 'executed' | 'rejected' | 'withdrawn' | 'expired' | 'invalidated' | 'execution_failed';
+  payload: { payment_id: string; invoice_id: string; amount: string; reason: string; refund_kind: RefundKind };
+  invoice_id: string | null;
+  expires_at: string;
+  requester_id: string;
+  requester: { id: string; first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null };
+  invoice: { invoice_number: string; patient: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } } | null;
+  created_at: string;
+}
+
+export type RefundSubmission = RecordedPayment | { approval_request: Pick<RefundApprovalRequest, 'id' | 'request_type' | 'status' | 'expires_at'> & { amount: string; replayed: boolean } };
+
+/** Refund immediately where permitted, or submit an immutable visit-team approval request in strict mode. */
+export const refund = async (paymentId: string, input: RefundInput): Promise<RefundSubmission> =>
+  (await api.post<RefundSubmission>(`/payments/${paymentId}/refund`, input)).data;
+
+export const refundApprovalRequests = async (mine = false): Promise<RefundApprovalRequest[]> =>
+  (await api.get<RefundApprovalRequest[]>(`/payments/refund-requests${mine ? '/mine' : ''}`)).data;
+
+export const decideRefundRequest = async (id: string, action: 'approve' | 'decline' | 'withdraw', reason?: string) =>
+  (await api.post(`/payments/refund-requests/${id}/${action}`, reason ? { reason } : {})).data;
 
 /** v1.63.12 (MVP §12 rule 46): an insurance company on the ticket. */
 export interface TicketCompany {

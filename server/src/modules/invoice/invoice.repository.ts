@@ -18,6 +18,7 @@ const DETAIL_INCLUDE = {
   treatment_plan: { select: { provider_id: true, provider: { select: PERSON_SELECT } } },
   // 037 (MVP v1.33 §12 rule 28): a check-in invoice belongs to its appointment's provider.
   appointment: { select: { id: true, start_time: true, provider_id: true, provider: { select: PERSON_SELECT } } },
+  financial_provider: { select: PERSON_SELECT },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
   // 063: the state of the invoice's e-invoice documents (no content).
   einvoice_documents: { select: { status: true } },
@@ -41,6 +42,7 @@ const LIST_INCLUDE = {
   treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
   // 037: and a check-in invoice (no visit, no plan) to its appointment's provider.
   appointment: { select: { id: true, start_time: true, provider: { select: PERSON_SELECT } } },
+  financial_provider: { select: PERSON_SELECT },
   insurance_company: { select: { id: true, name: true, name_ar: true } },
   einvoice_documents: { select: { status: true } },
 } satisfies Prisma.InvoiceInclude;
@@ -281,6 +283,56 @@ export const findPaymentActivityContext = (tx: Tx, id: string, organization_id: 
 export const findPlain = (tx: Tx, id: string) => tx.invoice.findUniqueOrThrow({ where: { id } });
 
 export const createInvoice = (tx: Tx, data: Prisma.InvoiceUncheckedCreateInput) => tx.invoice.create({ data });
+
+/** Resolve an invoice's financial identity once, at draft creation. Never fall back from a frozen episode null. */
+export const invoiceAttribution = async (
+  tx: Tx,
+  source: { encounter_id: string | null; treatment_plan_id: string | null; appointment_id?: string | null },
+): Promise<Pick<Prisma.InvoiceUncheckedCreateInput, 'financial_provider_id' | 'financial_provider_source' | 'financial_provider_recorded_at'>> => {
+  if (source.encounter_id) {
+    const episode = await tx.$queryRaw<{ provider_id: string | null }[]>`
+      SELECT financial_provider_id AS provider_id FROM care_episodes WHERE encounter_id = ${source.encounter_id}::uuid`;
+    if (episode[0]) return {
+      financial_provider_id: episode[0].provider_id,
+      financial_provider_source: episode[0].provider_id ? 'care_episode' : 'explicit_unattributed',
+      financial_provider_recorded_at: new Date(),
+    };
+    const visit = await tx.encounter.findUnique({ where: { id: source.encounter_id }, select: { provider_id: true } });
+    return {
+      financial_provider_id: visit?.provider_id ?? null,
+      financial_provider_source: visit?.provider_id ? 'legacy_observed' : 'explicit_unattributed',
+      financial_provider_recorded_at: new Date(),
+    };
+  }
+  if (source.treatment_plan_id) {
+    const plan = await tx.treatmentPlan.findUnique({ where: { id: source.treatment_plan_id }, select: { provider_id: true } });
+    return {
+      financial_provider_id: plan?.provider_id ?? null,
+      financial_provider_source: plan?.provider_id ? 'treatment_plan' : 'explicit_unattributed',
+      financial_provider_recorded_at: new Date(),
+    };
+  }
+  if (source.appointment_id) {
+    const episode = await tx.$queryRaw<{ provider_id: string | null }[]>`
+      SELECT financial_provider_id AS provider_id FROM care_episodes WHERE appointment_id = ${source.appointment_id}::uuid`;
+    if (episode[0]) return {
+      financial_provider_id: episode[0].provider_id,
+      financial_provider_source: episode[0].provider_id ? 'care_episode' : 'explicit_unattributed',
+      financial_provider_recorded_at: new Date(),
+    };
+    const appointment = await tx.appointment.findUnique({ where: { id: source.appointment_id }, select: { provider_id: true } });
+    return {
+      financial_provider_id: appointment?.provider_id ?? null,
+      financial_provider_source: appointment?.provider_id ? 'appointment' : 'explicit_unattributed',
+      financial_provider_recorded_at: new Date(),
+    };
+  }
+  return {
+    financial_provider_id: null,
+    financial_provider_source: 'explicit_unattributed',
+    financial_provider_recorded_at: new Date(),
+  };
+};
 
 export const updateInvoice = (tx: Tx, id: string, data: Prisma.InvoiceUncheckedUpdateInput) => tx.invoice.update({ where: { id }, data });
 

@@ -6,6 +6,7 @@ import ProcedureReturns from '../../pages/ProcedureReturns';
 import { RequirePermission } from '../../components/RequirePermission';
 import * as returnsApi from '../../api/returns';
 import * as invoicesApi from '../../api/invoices';
+import * as billingApi from '../../api/billing';
 import { NAV_SECTIONS } from '../../layout/navigation';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
@@ -13,16 +14,19 @@ import { adminUser, makeApiError } from '../mocks/api';
 
 vi.mock('../../api/returns', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/returns')>()), queue: vi.fn(), approve: vi.fn(), decline: vi.fn() }));
 vi.mock('../../api/invoices', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/invoices')>()), get: vi.fn() }));
+vi.mock('../../api/billing', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/billing')>()), invoiceDiscountRequests: vi.fn(), decideInvoiceDiscount: vi.fn(),
+}));
 
 const person = (id: string, name: string, name_ar: string | null = null) => ({ id, name, name_ar });
 
 const request = (over: Partial<returnsApi.ReturnRequest> = {}): returnsApi.ReturnRequest => ({
-  id: 'r1', status: 'requested', kind: 'whole', reason: 'Wrong tooth', patient_amount: null, insurer_amount: null, created_at: '2026-10-22T09:00:00.000Z', decided_at: null,
+  id: 'r1', status: 'requested', kind: 'whole', reason: 'Wrong tooth', patient_amount: null, insurer_amount: null, created_at: '2026-10-22T09:00:00.000Z', expires_at: '2026-10-23T09:00:00.000Z', decided_at: null,
   decision_reason: null,
   invoice: { id: 'inv1', invoice_number: 'INV-2026-00012', patient: { ...person('p1', 'Sara Ali', 'سارة علي'), patient_number: 'P-00001' } },
   line: { id: 'it1', description: 'Filling' },
   procedure: { id: 'pr1', name: 'Filling', status: 'completed', tooth_number: 14, encounter_id: 'e1' },
-  requested_by: person('u3', 'Rana Reception'), decided_by: null, credit_note: null, ...over,
+  requested_by: person('u3', 'Rana Reception'), decided_by: null, credit_note: null, care_financial_request: null, ...over,
 });
 
 const FILLING = request();
@@ -55,6 +59,42 @@ describe('<ProcedureReturns>', () => {
     vi.mocked(invoicesApi.get).mockReset().mockResolvedValue({
       id: 'inv1', items: [{ id: 'it1', procedure_id: 'pr1', patient_share: '100.00', patient_tax: '15.00', insurer_share: '0.00', insurer_tax: '0.00' }],
     } as unknown as invoicesApi.Invoice);
+    vi.mocked(billingApi.invoiceDiscountRequests).mockReset().mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(billingApi.decideInvoiceDiscount).mockReset().mockResolvedValue({});
+  });
+
+  it('shows discount approval controls only to a user with the explicit finance-decision grant', async () => {
+    const request = {
+      id: 'discount-1', invoice_id: 'inv1', invoice_number: 'INV-2026-00012', requested_by: 'doctor-1',
+      patient_amount: '5.00', reason: 'Correction', discount_type: 'fixed' as const, discount_value: '5.00',
+      disposition: { kind: 'apply' as const, invoice_id: 'target-invoice', amount: '5.00' },
+      status: 'requested' as const, expires_at: '2026-10-23T09:00:00.000Z',
+    };
+    vi.mocked(billingApi.invoiceDiscountRequests).mockResolvedValue({ items: [request], total: 1 });
+    const noDecision = {
+      ...accountant,
+      id: 'finance-without-decision',
+      permissions: [...accountant.permissions.filter((permission) => permission !== 'care_episodes:financial_decide'), 'invoices:discount'],
+    };
+    const { unmount } = renderQueue(noDecision as typeof adminUser);
+    await userEvent.click(screen.getByRole('button', { name: /discount requests/i }));
+    await screen.findByRole('heading', { name: 'Invoice discount requests' });
+    expect(billingApi.invoiceDiscountRequests).toHaveBeenLastCalledWith(true, 0, 25);
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
+    unmount();
+
+    const approver = {
+      ...accountant,
+      id: 'finance-approver',
+      permissions: [...accountant.permissions, 'invoices:discount', 'care_episodes:financial_decide'],
+    };
+    renderQueue(approver as typeof adminUser);
+    await userEvent.click(screen.getByRole('button', { name: /discount requests/i }));
+    await screen.findByRole('heading', { name: 'Invoice discount requests' });
+    await screen.findByRole('button', { name: 'Approve' });
+    expect(screen.getByText(/Apply to another invoice/)).toBeInTheDocument();
+    expect(screen.getByText(/target-invoice/)).toBeInTheDocument();
+    expect(billingApi.invoiceDiscountRequests).toHaveBeenLastCalledWith(false, 0, 25);
   });
 
   it('lists the waiting requests oldest first with patient, invoice, service, what was asked, reason, requester and date', async () => {
@@ -108,6 +148,28 @@ describe('<ProcedureReturns>', () => {
     await waitFor(() => expect(returnsApi.approve).toHaveBeenCalledWith('r1', {}));
     expect(await screen.findByText('Return approved - credit note CN-2026-00003 issued')).toBeInTheDocument();
     await waitFor(() => expect(returnsApi.queue).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps an episode-linked financial return approval immutable in the client', async () => {
+    const strictRequest = request({
+      id: 'strict-return',
+      care_financial_request: {
+        id: 'financial-1', status: 'pending', expires_at: '2026-10-23T09:00:00.000Z',
+        payload: { disposition: { kind: 'retain' } },
+      },
+    });
+    vi.mocked(returnsApi.queue).mockResolvedValue({ items: [strictRequest], total: 1 });
+    const user = userEvent.setup();
+    renderQueue();
+    await screen.findByTestId('return-request');
+    await user.click(rowOf('Sara Ali').getByRole('button', { name: 'Approve the return of Filling' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Approve return' }));
+    expect(dialog.getByText('Use of patient credit: Keep as patient credit')).toBeInTheDocument();
+    expect(dialog.queryByRole('radio', { name: 'Approve less' })).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText('Use of patient credit')).not.toBeInTheDocument();
+    expect(invoicesApi.get).not.toHaveBeenCalled();
+    await user.click(dialog.getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(returnsApi.approve).toHaveBeenCalledWith('strict-return', {}));
   });
 
   it('Approve less sends the stated amount and the note', async () => {

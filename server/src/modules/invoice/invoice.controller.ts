@@ -6,10 +6,16 @@ import * as creditService from './invoice.credit';
 import * as returnService from './invoice.return';
 import * as settlementService from './invoice.settlement';
 import * as discountRequests from './invoice.discount-request';
+import * as manualCredits from './invoice.manual-credit-request';
+import * as waiverRequests from './invoice.waiver-request';
 import type { BillAs } from './invoice.constants';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import prisma from '../../config/db';
+import { randomUUID } from 'node:crypto';
+import { conflict } from '../../shared/errors';
 
 const actorOf = (req: Request): invoiceService.Actor => {
   const { id, organization_id, branch_id } = currentUser(req);
@@ -36,6 +42,31 @@ export const getInvoice = async (req: Request, res: Response) => successResponse
 export const settleInvoice = async (req: Request, res: Response) => createdResponse(res, await settlementService.confirm(
   req.params.id as string, req.get('Idempotency-Key')?.trim() ?? '',
   matchedData<settlementService.Input>(req, { locations: ['body'] }), actorOf(req), requestMeta(req),
+));
+
+export const requestManualCredit = async (req: Request, res: Response) => createdResponse(res, await manualCredits.submit(
+  req.params.id as string, req.get('Idempotency-Key')?.trim() ?? '',
+  matchedData<manualCredits.CreditPayload>(req, { locations: ['body'] }), actorOf(req),
+), 'messages.credit_requested');
+
+export const listManualCreditRequests = async (req: Request, res: Response) => successResponse(res, await manualCredits.list(
+  actorOf(req), false, req.query.status as never,
+));
+
+export const listMyManualCreditRequests = async (req: Request, res: Response) => successResponse(res, await manualCredits.list(
+  actorOf(req), true, req.query.status as never,
+));
+
+export const approveManualCredit = async (req: Request, res: Response) => successResponse(res, await manualCredits.approve(
+  req.params.id as string, typeof req.body.reason === 'string' ? req.body.reason : undefined, actorOf(req),
+));
+
+export const declineManualCredit = async (req: Request, res: Response) => successResponse(res, await manualCredits.close(
+  req.params.id as string, 'rejected', String(req.body.reason), actorOf(req),
+));
+
+export const withdrawManualCredit = async (req: Request, res: Response) => successResponse(res, await manualCredits.close(
+  req.params.id as string, 'withdrawn', undefined, actorOf(req),
 ));
 
 const listDiscounts = (mine: boolean) => async (req: Request, res: Response) => {
@@ -90,8 +121,18 @@ export const invoiceForAppointment = async (req: Request, res: Response) => {
 };
 
 /** MVP v1.17 §12 rule 27: a person waives a completed visit with no live invoice (Invoices Update). */
-export const waiveVisit = async (req: Request, res: Response) =>
-  successResponse(res, await invoiceService.waiveVisit(req.params.encounterId as string, req.body.note as string, actorOf(req)), 'messages.visit_no_charge');
+export const waiveVisit = async (req: Request, res: Response) => {
+  if (CARE_EPISODE_POLICY_MODE === 'strict') {
+    return createdResponse(res, await waiverRequests.submit(req.params.encounterId as string, req.get('Idempotency-Key')?.trim() || randomUUID(), req.body.note as string, actorOf(req)), 'messages.visit_waiver_requested');
+  }
+  return successResponse(res, await invoiceService.waiveVisit(req.params.encounterId as string, req.body.note as string, actorOf(req)), 'messages.visit_no_charge');
+};
+
+export const listWaiverRequests = async (req: Request, res: Response) => successResponse(res, await waiverRequests.list(actorOf(req), false, req.query.status as never));
+export const listMyWaiverRequests = async (req: Request, res: Response) => successResponse(res, await waiverRequests.list(actorOf(req), true, req.query.status as never));
+export const approveWaiverRequest = async (req: Request, res: Response) => successResponse(res, await waiverRequests.decide(req.params.id as string, 'approve', actorOf(req), typeof req.body.reason === 'string' ? req.body.reason : undefined));
+export const declineWaiverRequest = async (req: Request, res: Response) => successResponse(res, await waiverRequests.decide(req.params.id as string, 'reject', actorOf(req), req.body.reason as string));
+export const withdrawWaiverRequest = async (req: Request, res: Response) => successResponse(res, await waiverRequests.decide(req.params.id as string, 'withdraw', actorOf(req), typeof req.body.reason === 'string' ? req.body.reason : undefined));
 
 export const updateInvoice = async (req: Request, res: Response) =>
   successResponse(res, await invoiceService.updateInvoice(req.params.id as string, req.body, actorOf(req)), 'messages.invoice_saved');
@@ -128,17 +169,36 @@ export const createPlanInvoice = async (req: Request, res: Response) =>
 
 export const getPlanInvoices = async (req: Request, res: Response) => successResponse(res, await invoiceService.planInvoices(req.params.id as string, actorOf(req), scopeOf(req)));
 
-export const createCreditNote = async (req: Request, res: Response) =>
-  createdResponse(
-    res,
-    await creditService.createCreditNote(
-      req.params.id as string,
-      // only what the route validates: the line link and the whole-line flag are the return approval's (spec §12 rule 44), never a client's
-      { reason: req.body.reason, procedure_id: req.body.procedure_id, patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount },
-      actorOf(req)
-    ),
-    'messages.credit_note_created'
-  );
+export const createCreditNote = async (req: Request, res: Response) => {
+  const actor = actorOf(req);
+  const input = { reason: req.body.reason, procedure_id: req.body.procedure_id, patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount };
+  if (CARE_EPISODE_POLICY_MODE === 'strict') {
+    const linked = await prisma.invoice.findFirst({
+      where: { id: req.params.id as string, organization_id: actor.organization_id, OR: [{ encounter_id: { not: null } }, { appointment_id: { not: null } }] },
+      select: { id: true },
+    });
+    if (linked) {
+      if (input.procedure_id) {
+        const line = await prisma.invoiceItem.findFirst({
+          where: { invoice_id: req.params.id as string, procedure_id: input.procedure_id, invoice: { organization_id: actor.organization_id } },
+          select: { id: true },
+        });
+        if (!line) throw conflict('billing.financial_approval_required');
+        const result = await returnService.requestReturn(
+          input.procedure_id,
+          { reason: input.reason, kind: 'whole' },
+          actor,
+          returnScopeOf(req),
+          requestMeta(req),
+        );
+        return createdResponse(res, result, 'messages.return_requested');
+      }
+      const result = await manualCredits.submit(req.params.id as string, req.get('Idempotency-Key')?.trim() || randomUUID(), input, actor);
+      return createdResponse(res, result, 'messages.manual_credit_requested');
+    }
+  }
+  return createdResponse(res, await creditService.createCreditNote(req.params.id as string, input, actor), 'messages.credit_note_created');
+};
 
 export const listCreditNotes = async (req: Request, res: Response) => successResponse(res, await creditService.listCreditNotes(req.params.id as string, actorOf(req), scopeOf(req)));
 

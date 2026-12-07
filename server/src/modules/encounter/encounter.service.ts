@@ -34,6 +34,10 @@ import {
 } from './encounter.constants';
 import { providerWorksIn, worksIn } from '../branch/branch.service';
 import { COVERED_TEETH_KINDS, normaliseCoveredTeeth } from '../../shared/dental-rules';
+import { assertEncounterProviderResponsible, assertAppointmentProviderResponsible } from '../care-episode/care-episode.policy';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { invalidatePendingForEncounter } from '../care-episode/care-episode.lifecycle';
 
 export interface Actor {
   id: string;
@@ -192,6 +196,7 @@ export const getEncounter = async (id: string, actor: Actor, scope: Scope, widen
 export const getEncounterForAction = async (id: string, actor: Actor, scope: Scope, widen = false) => {
   const encounter = await getEncounter(id, actor, scope, widen);
   if (!worksIn(encounter.branch_id)) throw notFound('errors.encounter_not_found');
+  await assertEncounterProviderResponsible(id, actor);
   return encounter;
 };
 
@@ -275,6 +280,7 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   if (appointment_id) {
     const scope = await appointmentScopeOf(actor);
     const appointment = await appointmentService.getAppointment(appointment_id, actor, scope);
+    await assertAppointmentProviderResponsible(appointment_id, actor);
     // 047 (MVP v1.45 §6 rule 35): a visit starts only from an appointment of the member's branches.
     if (!worksIn(appointment.branch_id)) throw notFound('errors.appointment_not_found');
     if (!OPENABLE_APPOINTMENT_STATUSES.includes(appointment.status as (typeof OPENABLE_APPOINTMENT_STATUSES)[number])) {
@@ -324,7 +330,13 @@ export const createEncounter = async (body: Record<string, unknown>, actor: Acto
   let created: EncounterDetailRow;
   let warnings: string[] = [];
   if (appointment_id) {
-    created = await repo.create({ ...encounterData, appointment_id, treatment_plan_id: treatmentPlanId }, actor.organization_id, categoryOf, fixedCategory);
+    created = await repo.create(
+      { ...encounterData, appointment_id, treatment_plan_id: treatmentPlanId },
+      actor.organization_id,
+      categoryOf,
+      fixedCategory,
+      (tx) => assertAppointmentProviderResponsible(appointment_id, actor, tx),
+    );
     const started = await appointmentService.applyEncounterTransition(appointment_id, 'in_progress', actor);
     await appointmentService.afterEncounterTransition(started, actor, `${AUDIT_ENCOUNTER_STARTED}:${created.encounter_number}`, meta);
   } else {
@@ -446,6 +458,9 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
   const expected = expectedVersion(body);
   assertCurrent(existing.updated_at, expected);
   const data = pick(body, ENCOUNTER_UPDATE_FIELDS) as Record<string, unknown>;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && data.provider_id !== undefined && data.provider_id !== existing.provider_id) {
+    throw conflict('errors.care_episode_transfer_required');
+  }
 
   if (data.provider_id) {
     const target = await repo.findProvider(data.provider_id as string, actor.organization_id);
@@ -464,7 +479,8 @@ export const updateEncounter = async (id: string, body: Record<string, unknown>,
     ...(data.provider_id !== undefined ? { provider_id: data.provider_id as string } : {}),
   };
 
-  const updated = expected ? await repo.updateIfCurrent(id, expected, update) : await repo.update(id, update);
+  const authorize = (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(id, actor, tx);
+  const updated = expected ? await repo.updateIfCurrent(id, expected, update, authorize) : await repo.update(id, update, authorize);
   if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
@@ -488,7 +504,8 @@ export const updateFollowUp = async (id: string, body: Record<string, unknown>, 
     ...(data.follow_up_notes !== undefined ? { follow_up_notes: (data.follow_up_notes as string | null) || null } : {}),
   };
 
-  const updated = expected ? await repo.updateIfCurrent(id, expected, update) : await repo.update(id, update);
+  const authorize = (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(id, actor, tx);
+  const updated = expected ? await repo.updateIfCurrent(id, expected, update, authorize) : await repo.update(id, update, authorize);
   if (!updated) throw staleWrite();
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
@@ -507,7 +524,8 @@ export const setCaseClosed = async (id: string, closed: boolean, actor: Actor, s
 
   const updated = await repo.update(
     id,
-    closed ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id } : { case_closed: false, case_closed_at: null, case_closed_by: null }
+    closed ? { case_closed: true, case_closed_at: new Date(), case_closed_by: actor.id } : { case_closed: false, case_closed_at: null, case_closed_by: null },
+    (tx) => assertEncounterProviderResponsible(id, actor, tx),
   );
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
@@ -526,7 +544,7 @@ export const setTreatmentPlan = async (id: string, planId: string | null, actor:
   } else {
     await assertSessionPlan(planId, existing.patient_id, actor.organization_id);
   }
-  const updated = await repo.update(id, { treatment_plan_id: planId });
+  const updated = await repo.update(id, { treatment_plan_id: planId }, (tx) => assertEncounterProviderResponsible(id, actor, tx));
   await invalidatePatient(existing.patient_id, existing.branch_id);
   return serializeDetail(updated);
 };
@@ -545,6 +563,8 @@ export const classifyVisit = async (id: string, body: Record<string, unknown>, a
   const as = body.as as 'treatment_session' | 'consultation';
   const planId = as === 'treatment_session' ? (await assertSessionPlan(body.treatment_plan_id as string, existing.patient_id, actor.organization_id)).id : null;
   await arrivals.inTransaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, id);
+    await assertEncounterProviderResponsible(id, actor, tx);
     await arrivals.lockArrivals(tx, actor.organization_id, existing.patient_id, existing.provider_id);
     // Re-read under the lock: two classifications at once decide once.
     const fresh = await arrivals.findVisitForClassification(tx, id);
@@ -578,7 +598,11 @@ export const completeEncounter = async (id: string, actor: Actor, scope: Scope, 
   if (isEmptyEncounter(existing)) throw badRequest('errors.encounter_empty');
 
   // Audit CLN-04: from the status read above only - a second tab completing, cancelling or reopening it at once loses (409).
-  const updated = await repo.updateFromStatus(id, existing.status, { status: 'completed', end_time: new Date() });
+  const updated = await repo.updateFromStatus(
+    id, existing.status, { status: 'completed', end_time: new Date() },
+    (tx) => invalidatePendingForEncounter(tx, id),
+    (tx) => assertEncounterProviderResponsible(id, actor, tx),
+  );
   if (!updated) throw staleWrite();
   await repo.setPatientLastVisit(existing.patient_id, existing.encounter_date);
 
@@ -618,10 +642,12 @@ export const cancelEncounter = async (id: string, body: Record<string, unknown>,
       tx,
     });
     // 046 (§9 rule 25): a reopened visit's appointment stayed Completed — it returns to Checked-in with the cancel.
-    return appointmentId
+    const moved = appointmentId
       ? appointmentService.applyEncounterTransition(appointmentId, 'checked_in', actor, tx, { fromCompleted: existing.reopened_at !== null })
       : null;
-  }, existing.status).catch((err: unknown) => {
+    await invalidatePendingForEncounter(tx, id);
+    return moved;
+  }, existing.status, (tx) => assertEncounterProviderResponsible(id, actor, tx)).catch((err: unknown) => {
     throw err instanceof repo.StaleStatus ? staleWrite() : err;
   });
   if (moved) await appointmentService.afterEncounterTransition(moved, actor, `${AUDIT_ENCOUNTER_CANCELLED}:${existing.encounter_number}`, meta);
@@ -649,7 +675,11 @@ export const reopenEncounter = async (id: string, body: Record<string, unknown>,
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
   if (reason.length < 3 || reason.length > 300) throw validationError([{ field: 'reason', key: 'validation.required' }]);
 
-  const updated = await repo.updateFromStatus(id, existing.status, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id, reopen_reason: reason });
+  const updated = await repo.updateFromStatus(
+    id, existing.status, { status: 'in_progress', end_time: null, reopened_at: new Date(), reopened_by: actor.id, reopen_reason: reason },
+    undefined,
+    (tx) => assertEncounterProviderResponsible(id, actor, tx),
+  );
   if (!updated) throw staleWrite();
 
   await invalidatePatient(existing.patient_id, existing.branch_id);
@@ -743,7 +773,7 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
   assertLaterality(row.laterality, row.tooth_numbers as number[], 'laterality');
 
   if (kind !== 'chronic_condition') {
-    const created = await repo.createDiagnosis(row);
+    const created = await repo.createDiagnosis(row, (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx));
     await invalidatePatient(encounter.patient_id, encounter.branch_id);
     return created;
   }
@@ -751,7 +781,11 @@ export const addDiagnosis = async (encounterId: string, body: Record<string, unk
   // Spec §9 rule 13 / research R4: the finding and the patient's chronic-conditions list change together.
   const entry = chronicEntry(row.name, row.name_ar ?? null);
   const known = new Set([row.name, row.name_ar, entry].filter((s): s is string => !!s).map(chronicKey));
-  const result = await repo.createChronicFinding(row, (existing) => (existing.some((c) => known.has(chronicKey(c))) ? null : entry));
+  const result = await repo.createChronicFinding(
+    row,
+    (existing) => (existing.some((c) => known.has(chronicKey(c))) ? null : entry),
+    (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+  );
   if (result.changed) {
     void auditService.record({
       organization_id: actor.organization_id,
@@ -804,7 +838,10 @@ export const updateDiagnosis = async (diagnosisId: string, body: Record<string, 
   // Audit CLN-04: a finding edited from an older read is refused (409).
   const expected = expectedVersion(body);
   assertCurrent(diagnosis.updated_at, expected);
-  const updated = await repo.updateDiagnosis(diagnosisId, encounter.id, expected ?? undefined, data as Prisma.DiagnosisUncheckedUpdateInput);
+  const updated = await repo.updateDiagnosis(
+    diagnosisId, encounter.id, expected ?? undefined, data as Prisma.DiagnosisUncheckedUpdateInput,
+    (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+  );
   if (!updated) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return updated;
@@ -820,7 +857,7 @@ export const removeDiagnosis = async (diagnosisId: string, actor: Actor, access:
     const services = linked.map((p) => p.name);
     throw new AppError(409, 'errors.diagnosis_linked_to_service', { services }, { services: services.join(', ') });
   }
-  await repo.softDeleteDiagnosis(diagnosisId);
+  await repo.softDeleteDiagnosis(diagnosisId, encounter.id, (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx));
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return { id: diagnosisId };
 };
@@ -1038,7 +1075,10 @@ export const addProcedure = async (encounterId: string, body: Record<string, unk
     discount,
     total_price,
     notes: (data.notes as string | undefined) ?? null,
-  }, (tx, procedure) => captureProcedureDelivery(tx, procedure, null, encounter.branch_id));
+  },
+  (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+  (tx, procedure) => captureProcedureDelivery(tx, procedure, null, encounter.branch_id),
+);
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
 
   await runProcedureSaved({
@@ -1132,7 +1172,7 @@ export const removeProcedure = async (id: string, body: Record<string, unknown>,
       description: auditService.describe('delete', 'procedure', id),
       changes: auditService.removal(previous),
     });
-  });
+  }, (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx));
   if (!removed) throw staleWrite();
   await invalidatePatient(encounter.patient_id, encounter.branch_id);
   return { id, encounter_id: encounter.id };
@@ -1153,6 +1193,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     const updated = await repo.setProcedureExecutionProgress(
       procedureId, encounter.id, actor.id, expected ?? existing.updated_at,
       body.execution_progress as $Enums.ProcedureExecutionProgress,
+      (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
     );
     if (!updated) throw staleWrite();
     await invalidatePatient(encounter.patient_id, encounter.branch_id);
@@ -1261,6 +1302,7 @@ export const updateProcedure = async (procedureId: string, body: Record<string, 
     procedureId, encounter.id, expected ?? null, update, changes.length
       ? (tx) => runGuardProcedureChange({ tx, actor: actorCtx, procedure: { id: existing.id, planned_procedure_id: existing.planned_procedure_id, status: existing.status }, changes })
       : undefined,
+    (tx) => assertEncounterProviderResponsible(encounter.id, actor, tx),
     (tx, previousRow, updatedRow) => captureProcedureDelivery(tx, updatedRow, previousRow, encounter.branch_id),
   );
   if (!updated) throw staleWrite();

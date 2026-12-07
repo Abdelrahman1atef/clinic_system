@@ -9,7 +9,10 @@ import { switchLanguage } from '../setup';
 import { adminUser, makeApiError, receptionistUser } from '../mocks/api';
 import { NAV_SECTIONS } from '../../layout/navigation';
 
-vi.mock('../../api/insurer-payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurer-payments')>()), receivables: vi.fn(), create: vi.fn(), list: vi.fn(), reverse: vi.fn() }));
+vi.mock('../../api/insurer-payments', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../api/insurer-payments')>()),
+  receivables: vi.fn(), create: vi.fn(), list: vi.fn(), reverse: vi.fn(), submitAllocationRequest: vi.fn(), submitReversalRequest: vi.fn(),
+  insurerApprovalRequests: vi.fn(), decideInsurerRequest: vi.fn(),
+}));
 vi.mock('../../api/insurance-companies');
 
 const inv = (id: string, number: string, balance: string, age: number): insurerApi.ReceivableInvoice => ({
@@ -49,6 +52,15 @@ const accounts = (update = true) => ({
   organization: { id: 'org1', name: 'Clinic', name_ar: null, currency: 'SAR' },
 });
 
+const accountsWithEpisodeFinance = () => {
+  const base = accounts();
+  return {
+    ...base,
+    permissions: [...base.permissions, 'care_episodes:financial_request', 'care_episodes:financial_decide'],
+    scopes: { ...base.scopes, 'care_episodes:financial_request': 'all', 'care_episodes:financial_decide': 'all' },
+  };
+};
+
 const render = (user = accounts()) => renderPage(<InsurerReceivables />, { route: '/billing/receivables', path: '/billing/receivables', user: user as typeof adminUser });
 
 /** 022 US8 (contracts/ui.md *InsurerReceivables*, *InsurerPaymentDialog*): ageing, open invoices, and recording an insurer payment. */
@@ -60,6 +72,10 @@ describe('<InsurerReceivables>', () => {
     vi.mocked(insurerApi.create).mockReset().mockResolvedValue({ id: 'ip1', payment_number: 'IP-00001' } as insurerApi.InsurerPayment);
     vi.mocked(insurerApi.list).mockReset().mockResolvedValue(page([]));
     vi.mocked(insurerApi.reverse).mockReset().mockResolvedValue(payment({ reversed_at: '2026-09-21T10:00:00Z', reversal_reason: 'Paid twice' }));
+    vi.mocked(insurerApi.submitAllocationRequest).mockReset().mockResolvedValue({} as insurerApi.InsurerApprovalRequest);
+    vi.mocked(insurerApi.submitReversalRequest).mockReset().mockResolvedValue({} as insurerApi.InsurerApprovalRequest);
+    vi.mocked(insurerApi.insurerApprovalRequests).mockReset().mockResolvedValue([]);
+    vi.mocked(insurerApi.decideInsurerRequest).mockReset().mockResolvedValue({} as insurerApi.InsurerApprovalRequest);
   });
 
   it('loads the first company: ageing buckets, the total and its open invoices', async () => {
@@ -212,6 +228,50 @@ describe('<InsurerReceivables>', () => {
     await u.click(within(dialog).getByRole('button', { name: 'Reverse payment' }));
     expect((await screen.findAllByText('Enter at least 3 characters')).length).toBeGreaterThan(0);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('submits an exact allocation request for an on-account insurer receipt', async () => {
+    const u = userEvent.setup();
+    vi.mocked(insurerApi.list).mockResolvedValue(page([payment({ allocations: [] })]));
+    render(accountsWithEpisodeFinance());
+    const row = (await screen.findByText('IP-00001')).closest('tr') as HTMLElement;
+    await u.click(within(row).getByRole('button', { name: 'Request allocation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Request insurer receipt allocation' });
+    await u.type(within(dialog).getByLabelText('Amount for invoice INV-2026-00001'), '25');
+    await u.type(within(dialog).getByLabelText(/Reason/), 'Apply receipt to this visit invoice');
+    await u.click(within(dialog).getByRole('button', { name: 'Send allocation request' }));
+    await waitFor(() => expect(insurerApi.submitAllocationRequest).toHaveBeenCalledWith('ip1', expect.objectContaining({
+      allocations: [{ invoice_id: 'i1', amount: '25' }], reason: 'Apply receipt to this visit invoice', idempotency_key: expect.any(String),
+    })));
+  });
+
+  it('submits a reversal request and allows an independent approver to execute from the queue', async () => {
+    const u = userEvent.setup();
+    vi.mocked(insurerApi.list).mockResolvedValue(page([payment()]));
+    vi.mocked(insurerApi.insurerApprovalRequests).mockResolvedValue([{
+      id: 'request1', episode_id: 'ep1', invoice_id: 'i1', request_type: 'insurer_reversal', status: 'pending',
+      payload: { insurer_payment_id: 'ip1', allocations: [{ allocation_id: 'a1', invoice_id: 'i1', amount: '25.00', expected_insurer_balance: '40.00' }] },
+      reason: 'Duplicate insurer receipt', requester_id: 'provider1', requester: { first_name: 'Sam', last_name: 'Doctor', first_name_ar: null, last_name_ar: null },
+      decision_reason: null, expires_at: '2026-12-08T12:00:00Z', created_at: '2026-12-07T12:00:00Z', decided_at: null, executed_at: null,
+    }]);
+    render(accountsWithEpisodeFinance());
+    const row = (await screen.findByText('IP-00001')).closest('tr') as HTMLElement;
+    await u.click(within(row).getByRole('button', { name: 'Request reversal' }));
+    const reversal = await screen.findByRole('dialog', { name: 'Request insurer receipt reversal' });
+    await u.type(within(reversal).getByLabelText(/Reason/), 'Duplicate receipt posted to this episode');
+    await u.click(within(reversal).getByRole('button', { name: 'Send reversal request' }));
+    await waitFor(() => expect(insurerApi.submitReversalRequest).toHaveBeenCalledWith('ip1', expect.objectContaining({
+      reason: 'Duplicate receipt posted to this episode', idempotency_key: expect.any(String),
+    })));
+
+    await u.click(screen.getByRole('button', { name: 'Insurer approval requests' }));
+    const queue = await screen.findByRole('dialog', { name: 'Insurer approval requests' });
+    await u.selectOptions(within(queue).getByRole('combobox', { name: 'Request type' }), 'reversal');
+    expect(within(queue).getByText('Sam Doctor')).toBeInTheDocument();
+    expect(within(queue).getByText('Duplicate insurer receipt')).toBeInTheDocument();
+    await u.click(within(queue).getByRole('button', { name: 'Approve' }));
+    await u.click(within(queue).getAllByRole('button', { name: 'Approve' })[1]);
+    await waitFor(() => expect(insurerApi.decideInsurerRequest).toHaveBeenCalledWith('reversal', 'request1', 'approve', undefined));
   });
 
   it('a reader without Invoices Update sees the payments but no Reverse button; Arabic names the action and the badge', async () => {

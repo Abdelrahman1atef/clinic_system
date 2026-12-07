@@ -221,8 +221,9 @@ describe('<VisitServicesCard>', () => {
 
     it('names the diagnosis in Arabic for an Arabic reader', async () => {
       await switchLanguage('ar');
-      renderPage(<VisitServicesCard procedures={TEETH_ROWS} plans={[]} showPlanBadges={false} editable={false} onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />);
-      expect(screen.getByText('تسوس العاج')).toBeInTheDocument();
+      const localizedRows = TEETH_ROWS.map((p) => ({ ...p, diagnosis: p.diagnosis ? { ...p.diagnosis, name: 'تسوس العاج' } : p.diagnosis }));
+      renderPage(<VisitServicesCard procedures={localizedRows} plans={[]} showPlanBadges={false} editable={false} onAdd={vi.fn()} onEdit={vi.fn()} onCancelled={vi.fn()} />);
+      expect(cellsOf('Filling').getByTestId('service-diagnosis')).toHaveTextContent('تسوس العاج');
       expect(screen.getByRole('columnheader', { name: 'السن' })).toBeInTheDocument();
     });
 

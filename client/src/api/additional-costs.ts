@@ -7,7 +7,7 @@ import api from './client';
 export type AdditionalCostKind = 'extra_session' | 'extra_procedure' | 'other';
 export const ADDITIONAL_COST_KINDS: readonly AdditionalCostKind[] = ['extra_session', 'extra_procedure', 'other'];
 
-export type AdditionalCostStatus = 'pending_patient_consent' | 'pending_financial_approval' | 'approved' | 'rejected' | 'withdrawn' | 'expired';
+export type AdditionalCostStatus = 'pending_patient_consent' | 'pending_financial_approval' | 'approved' | 'rejected' | 'withdrawn' | 'expired' | 'invalidated';
 
 export type ConsentOutcome = 'agreed' | 'declined';
 export type ConsentGivenBy = 'patient' | 'guardian';

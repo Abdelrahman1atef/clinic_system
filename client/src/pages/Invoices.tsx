@@ -19,6 +19,9 @@ import { useBillAlerts } from '../components/billing/BillAlerts';
 import { buildPaymentTicketBlob } from '../components/billing/ticketPdf';
 import { ReportMenu } from '../components/reports/ReportMenu';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
+import { RefundRequestsDialog } from '../components/billing/RefundRequestsDialog';
+import { ManualCreditRequestsDialog } from '../components/billing/ManualCreditRequestsDialog';
+import { VisitWaiverRequestsDialog } from '../components/billing/VisitWaiverRequestsDialog';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow,
@@ -90,6 +93,14 @@ export default function Invoices() {
   // Reception notes N9 (2026-10-22): payment straight from the list — an issued invoice with a balance, or a draft that the
   // payment dialog issues first (Invoices Create) — instead of *Open* → *Issue* → *Record payment*.
   const [paying, setPaying] = useState<string | null>(null);
+  const [refundRequestsOpen, setRefundRequestsOpen] = useState(false);
+  const canDecideRefunds = can('payments', 'refund') && can('care_episodes', 'financial_decide');
+  const [manualCreditRequestsOpen, setManualCreditRequestsOpen] = useState(false);
+  const [visitWaiverRequestsOpen, setVisitWaiverRequestsOpen] = useState(false);
+  const canRequestManualCredits = can('care_episodes', 'financial_request');
+  const canDecideManualCredits = can('invoices', 'update') && can('care_episodes', 'financial_decide');
+  const canRequestVisitWaivers = can('invoices', 'update') && can('care_episodes', 'financial_request');
+  const canDecideVisitWaivers = can('invoices', 'update') && can('care_episodes', 'financial_decide');
   const payableNow = (invoice: invoicesApi.InvoiceSummary) =>
     can('payments', 'create') &&
     (invoice.status === 'draft' ? can('invoices', 'create') : PAYABLE.includes(invoice.status) && Number(invoice.patient_balance) > 0);
@@ -182,6 +193,15 @@ export default function Invoices() {
   return (
     <div>
       <PageHeader title={t('invoice.title')} icon={<Receipt />} subtitle={t('invoice.subtitle', { count: total })} />
+      {can('payments', 'refund') && <Button className="mb-ds-4" variant="secondary" onClick={() => setRefundRequestsOpen(true)}>
+        {t('refundApproval.title')}
+      </Button>}
+      {(canRequestManualCredits || canDecideManualCredits) && <Button className="mb-ds-4 ms-ds-2" variant="secondary" onClick={() => setManualCreditRequestsOpen(true)}>
+        {t('manualCreditApproval.title')}
+      </Button>}
+      {(canRequestVisitWaivers || canDecideVisitWaivers) && <Button className="mb-ds-4 ms-ds-2" variant="secondary" onClick={() => setVisitWaiverRequestsOpen(true)}>
+        {t('visitWaiverApproval.title')}
+      </Button>}
       {viewSwitch}
       {error && <Alert variant="error" className="mb-ds-4">{error}</Alert>}
 
@@ -318,6 +338,11 @@ export default function Invoices() {
           }}
         />
       )}
+      {refundRequestsOpen && <RefundRequestsDialog userId={user?.id ?? ''} canApprove={canDecideRefunds} onClose={() => setRefundRequestsOpen(false)} />}
+      {manualCreditRequestsOpen && <ManualCreditRequestsDialog userId={user?.id ?? ''} canApprove={canDecideManualCredits}
+        canRequest={canRequestManualCredits} onClose={() => setManualCreditRequestsOpen(false)} />}
+      {visitWaiverRequestsOpen && <VisitWaiverRequestsDialog userId={user?.id ?? ''} canApprove={canDecideVisitWaivers}
+        canRequest={canRequestVisitWaivers} onClose={() => setVisitWaiverRequestsOpen(false)} />}
     </div>
   );
 }

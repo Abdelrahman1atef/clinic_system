@@ -24,7 +24,11 @@ export interface InvoiceDiscountRequest {
   requested_by: string;
   patient_amount: string;
   reason: string;
-  status: 'requested' | 'approved' | 'declined' | 'withdrawn';
+  discount_type: 'fixed' | 'percentage';
+  discount_value: string;
+  disposition: CreditDisposition | null;
+  status: 'requested' | 'approved' | 'declined' | 'withdrawn' | 'expired' | 'invalidated';
+  expires_at: string;
 }
 
 export const invoiceDiscountRequests = async (mine: boolean, skip: number, take: number) =>
