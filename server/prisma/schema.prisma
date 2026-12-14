@@ -875,10 +875,10 @@ model AccountingSourceEvent {
   status            AccountingEventStatus   @default(pending)
   captured_at       DateTime                @default(now())
   attempt_count     Int                     @default(0)
-  next_attempt_at   DateTime?
-  last_attempt_at   DateTime?
+  next_attempt_at   DateTime? @db.Timestamptz(6)
+  last_attempt_at   DateTime? @db.Timestamptz(6)
   last_error_code   String?                 @db.VarChar(80)
-  processed_at      DateTime?
+  processed_at      DateTime? @db.Timestamptz(6)
   book              AccountingBook          @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   journals          AccountingJournal[]
   predecessor       AccountingSourceEvent?  @relation("AccountingEventHistory", fields: [organization_id, book_id, predecessor_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "accounting_event_predecessor_fkey")
@@ -1102,7 +1102,7 @@ model AccountingStockLayer {
   original_value_minor     BigInt
   remaining_quantity_milli BigInt
   remaining_value_minor    BigInt
-  created_at               DateTime                      @default(now())
+  created_at               DateTime                      @default(now()) @db.Timestamptz(6)
   book                     AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   item                     AccountingStockItem           @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch                   Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
@@ -1130,7 +1130,7 @@ model AccountingStockMovement {
   request_hash          String                        @db.VarChar(64)
   supplier_credit_minor BigInt                        @default(0)
   supplier_tax_minor    BigInt                        @default(0)
-  created_at            DateTime                      @default(now())
+  created_at            DateTime                      @default(now()) @db.Timestamptz(6)
   book                  AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch                Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   target_branch         Branch?                       @relation("stock_transfer_target", fields: [organization_id, target_branch_id], references: [organization_id, id], onDelete: Restrict)
@@ -1261,7 +1261,7 @@ model AccountingContractSchedule {
   actor_id              String                           @db.Uuid
   idempotency_key       String                           @db.VarChar(128)
   request_hash          String                           @db.VarChar(64)
-  created_at            DateTime                         @default(now())
+  created_at            DateTime                         @default(now()) @db.Timestamptz(6)
   book                  AccountingBook                   @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch                Branch                           @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   lines                 AccountingContractScheduleLine[]
@@ -1310,7 +1310,7 @@ model AccountingFixedAsset {
   actor_id                String                        @db.Uuid
   idempotency_key         String                        @db.VarChar(128)
   request_hash            String                        @db.VarChar(64)
-  created_at              DateTime                      @default(now())
+  created_at              DateTime                      @default(now()) @db.Timestamptz(6)
   book                    AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch                  Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   schedule_lines          AccountingAssetScheduleLine[]
@@ -1345,7 +1345,7 @@ model AccountingCompensationVersion {
   basis             AccountingPayrollBasis?
   actor_id          String                     @db.Uuid
   reason            String                     @db.Text
-  created_at        DateTime                   @default(now())
+  created_at        DateTime                   @default(now()) @db.Timestamptz(6)
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, provider_id, version])
@@ -1361,7 +1361,7 @@ model AccountingPayrollBatch {
   period_start    DateTime               @db.Date
   actor_id        String                 @db.Uuid
   request_hash    String                 @db.VarChar(64)
-  created_at      DateTime               @default(now())
+  created_at      DateTime               @default(now()) @db.Timestamptz(6)
   rows            AccountingPayrollRow[]
 
   @@unique([organization_id, book_id, id])
@@ -1380,7 +1380,7 @@ model AccountingPayrollRow {
   amount_minor    BigInt
   outcome         String                 @db.VarChar(32)
   event_id        String?                @db.Uuid
-  created_at      DateTime               @default(now())
+  created_at      DateTime               @default(now()) @db.Timestamptz(6)
   batch           AccountingPayrollBatch @relation(fields: [organization_id, book_id, batch_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch          Branch                 @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
 
@@ -1418,11 +1418,11 @@ model AccountingManualEntry {
   entry_kind      AccountingManualEntryKind   @default(manual)
   prepared_by     String                      @db.Uuid
   approved_by     String?                     @db.Uuid
-  approved_at     DateTime?
+  approved_at     DateTime? @db.Timestamptz(6)
   event_id        String?                     @db.Uuid
   idempotency_key String                      @db.VarChar(128)
   request_hash    String                      @db.VarChar(64)
-  created_at      DateTime                    @default(now())
+  created_at      DateTime                    @default(now()) @db.Timestamptz(6)
   book            AccountingBook              @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch          Branch                      @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   preparer        User                        @relation("AccountingManualEntryPreparedBy", fields: [prepared_by], references: [id], onDelete: Restrict)
@@ -3872,7 +3872,7 @@ model InvoiceDiscountRequest {
   decider                   User?                 @relation("InvoiceDiscountDecidedBy", fields: [decided_by], references: [id])
   expected_episode_revision Int?
   care_financial_request_id String?               @unique @db.Uuid
-  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)"))
+  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)")) @db.Timestamptz(6)
   care_financial_request    CareFinancialRequest? @relation(fields: [care_financial_request_id], references: [id], onDelete: Restrict)
 
   @@index([organization_id, branch_id, status, created_at], map: "invoice_discount_requests_org_branch_status_idx")
@@ -6419,8 +6419,8 @@ model TreatmentPlanAllocation {
   reason            String                        @db.Text
   prepared_by       String?                       @db.Uuid
   approved_by       String?                       @db.Uuid
-  approved_at       DateTime?
-  created_at        DateTime                      @default(now())
+  approved_at       DateTime? @db.Timestamptz(6)
+  created_at        DateTime                      @default(now()) @db.Timestamptz(6)
   predecessor_id    String?                       @db.Uuid
   status            String                        @default("draft") @db.VarChar(16)
   book              AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
@@ -6818,7 +6818,7 @@ model ProcedureReturnRequest {
   settlement                InvoiceSettlement?
   expected_episode_revision Int?
   care_financial_request_id String?               @unique @db.Uuid
-  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)"))
+  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)")) @db.Timestamptz(6)
   care_financial_request    CareFinancialRequest? @relation(fields: [care_financial_request_id], references: [id], onDelete: Restrict)
 
   @@index([organization_id, status, created_at])
@@ -6922,8 +6922,8 @@ model CashDisbursement {
   accounting_event_id String?                @unique @db.Uuid
   idempotency_key     String                 @db.VarChar(128)
   request_hash        String                 @db.VarChar(64)
-  requested_at        DateTime               @default(now())
-  approved_at         DateTime?
+  requested_at        DateTime               @default(now()) @db.Timestamptz(6)
+  approved_at         DateTime? @db.Timestamptz(6)
 
   organization Organization           @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   book         AccountingBook         @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
