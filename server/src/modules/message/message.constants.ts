@@ -56,6 +56,7 @@ export const SKIP = {
   expired: 'message.skip.expired',
   /** E1 (audit MSG-03): the appointment a reminder is about is cancelled, done, gone or already under way. */
   appointment_changed: 'message.skip.appointment_changed',
+  responsibility_changed: 'message.skip.responsibility_changed',
 } as const;
 
 /**

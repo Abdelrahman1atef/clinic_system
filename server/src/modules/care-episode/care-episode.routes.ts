@@ -1,28 +1,22 @@
 import { Router } from 'express';
-import { body, param, query } from 'express-validator';
+import { param } from 'express-validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireAnyPermission, requirePermission } from '../../middleware/role.middleware';
+import { requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequest } from '../../middleware/validate.middleware';
 import { rateLimit } from '../../middleware/rate-limit.middleware';
 import { currentUser } from '../../middleware/auth.middleware';
 import * as controller from './care-episode.controller';
+import { assignmentReason, assignmentTargetsQuery, takeoverBody } from './care-episode.validator';
 
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
 const takeoverLimit = rateLimit({ bucket: 'care-episode-takeover', limit: 5, windowSeconds: 300, key: (req) => currentUser(req).id, failOpen: false });
-const assignmentReason = [
-  body('expected_revision').isInt({ min: 1 }).toInt(),
-  body('target_user_id').isUUID(),
-  body('idempotency_key').isString().trim().isLength({ min: 8, max: 128 }),
-  body('reason_category').isString().trim().isLength({ min: 1, max: 48 }),
-  body('reason').isString().trim().isLength({ min: 10, max: 500 }),
-  body('evidence_reference').optional().isString().trim().isLength({ max: 255 }),
-];
-
+router.get('/policy', controller.policyStatus);
+router.get('/takeover-candidates', requirePermissions(['care_episodes', 'read_context'], ['care_episodes', 'takeover']), controller.discoverTakeovers);
 router.get('/encounters/:parentId/assignment-context', requirePermission('care_episodes', 'read_context'), param('parentId').isUUID(), validateRequest, controller.encounterAssignmentContext);
 router.get('/appointments/:parentId/assignment-context', requirePermission('care_episodes', 'read_context'), param('parentId').isUUID(), validateRequest, controller.appointmentAssignmentContext);
 router.get('/assignment-targets', requireAnyPermission(['care_episodes', 'transfer'], ['care_episodes', 'handover_desk'], ['care_episodes', 'resolve_assignment']),
-  query('parent_type').isIn(['appointment', 'encounter']), query('parent_id').isUUID(), query('kind').isIn(['provider', 'receptionist']), validateRequest, controller.assignmentTargets);
+  ...assignmentTargetsQuery, validateRequest, controller.assignmentTargets);
 router.get('/transfers/mine', requireAnyPermission(['care_episodes', 'accept_transfer'], ['care_episodes', 'transfer'], ['care_episodes', 'handover_desk'], ['care_episodes', 'resolve_assignment']), controller.myTransferOffers);
 
 router.get(
@@ -37,10 +31,7 @@ router.post(
   requirePermission('care_episodes', 'takeover'),
   takeoverLimit,
   param('encounterId').isUUID(),
-  body('expected_revision').isInt({ min: 1 }).toInt(),
-  body('idempotency_key').isString().trim().isLength({ min: 8, max: 128 }),
-  body('reason').isString().trim().isLength({ min: 10, max: 500 }),
-  body('confirm').isBoolean().toBoolean(),
+  ...takeoverBody,
   validateRequest,
   controller.takeover,
 );

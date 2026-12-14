@@ -216,11 +216,12 @@ describe('billing: own collections', () => {
     expect((await get(ctx.accountant.token, 'billing/collections?received_by=00000000-0000-4000-8000-000000000000')).status).toBe(404);
   });
 
-  it('validates its query and needs Payments Read', async () => {
+  it('validates its query; doctor reads own collections and assistant lacks Payments Read', async () => {
     expect((await get(ctx.accountant.token, 'billing/collections?date=nope')).status).toBe(422);
     expect((await get(ctx.accountant.token, 'billing/collections?received_by=nope')).status).toBe(422);
     expect((await get(ctx.accountant.token, 'billing/collections?branch_id=00000000-0000-4000-8000-000000000000')).status).toBe(404);
-    expect((await get(ctx.doctor.token, 'billing/collections')).status).toBe(403);
+    expect((await collections(ctx.doctor.token)).cashier.id).toBe(ctx.doctor.id);
+    expect((await get(ctx.doctor.token, `billing/collections?received_by=${colleague.userId}`)).status).toBe(403);
     expect((await get(assistant.token, 'billing/collections')).status).toBe(403);
     expect((await request(app).get('/api/v1/billing/collections')).status).toBe(401);
   });

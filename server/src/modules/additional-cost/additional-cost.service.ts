@@ -284,13 +284,18 @@ export const decide = async (id: string, input: DecisionInput, actor: Actor, met
   if (CARE_EPISODE_POLICY_MODE === 'strict' && row.encounter_id && !episodeRef) throw stale();
 
   const result = await repo.withPlanLock(row.treatment_plan_id, async (tx) => {
-    if (approved && episodeRef) {
+    if (episodeRef) {
       const episode = await tx.careEpisode.findUnique({ where: { id: episodeRef.id } });
-      const requester = await tx.user.findFirst({ where: { id: row.requested_by, organization_id: actor.organization_id, status: 'active' }, select: { id: true } });
-      const grants = requester ? await permissionService.effectivePermissions(requester.id) : null;
-      if (!episode || episode.status === 'closed' || episode.revision !== row.expected_episode_revision ||
-          episode.responsible_provider_id !== row.requested_by || !requester ||
-          !grants?.some((grant) => grant.resource === 'additional_costs' && grant.action === 'request')) throw stale();
+      if (!episode || episode.status === 'closed' || episode.revision !== row.expected_episode_revision) throw stale();
+      if (actor.id === episode.responsible_provider_id || actor.id === episode.responsible_receptionist_id) {
+        throw forbidden('errors.care_financial_team_approval_not_allowed');
+      }
+      if (approved) {
+        const requester = await tx.user.findFirst({ where: { id: row.requested_by, organization_id: actor.organization_id, status: 'active' }, select: { id: true } });
+        const grants = requester ? await permissionService.effectivePermissions(requester.id) : null;
+        if (episode.responsible_provider_id !== row.requested_by || !requester ||
+            !grants?.some((grant) => grant.resource === 'additional_costs' && grant.action === 'request')) throw stale();
+      }
     }
     const plan = await repo.findPlanForEffect(tx, row.treatment_plan_id);
     if (approved && !(OPEN_PLAN_STATUSES as readonly string[]).includes(plan.status)) throw conflict('additional_cost.plan_not_open');
@@ -328,9 +333,27 @@ export const decide = async (id: string, input: DecisionInput, actor: Actor, met
 /** `POST /additional-costs/:id/withdraw`: the requester or an Owner, while the request is still pending; withdrawn is final. */
 export const withdraw = async (id: string, actor: Actor, meta: Meta = {}) => {
   const row = await loadFor(id, actor, 'all');
-  if (row.requested_by !== actor.id && !(await permissionService.rolesOfUser(actor.id)).includes('owner')) throw forbidden('additional_cost.withdraw_not_allowed');
+  const strictLinked = CARE_EPISODE_POLICY_MODE === 'strict' && row.encounter_id !== null;
+  if (strictLinked) {
+    // A linked request belongs to the visit team. Serialize withdrawal with takeover/handover so
+    // an old requester cannot mutate a request after responsibility has changed.
+    if (row.requested_by !== actor.id) throw forbidden('additional_cost.withdraw_not_allowed');
+  } else if (row.requested_by !== actor.id && !(await permissionService.rolesOfUser(actor.id)).includes('owner')) {
+    throw forbidden('additional_cost.withdraw_not_allowed');
+  }
   if (!(PENDING_STATUSES as readonly string[]).includes(row.status)) throw stale();
-  const won = await repo.transaction((tx) => repo.transition(tx, id, PENDING_STATUSES, { status: 'withdrawn', withdrawn_by: actor.id, withdrawn_at: new Date() }));
+  const won = await repo.transaction(async (tx) => {
+    if (strictLinked) {
+      const episode = await episodeForWrite(tx, row.encounter_id, actor.organization_id);
+      if (!episode || episode.revision !== row.expected_episode_revision) throw stale();
+      assertTeamMember(episode, actor.id);
+      const grants = await permissionService.effectivePermissions(actor.id);
+      if (!grants?.some((grant) => grant.resource === 'additional_costs' && grant.action === 'request')) {
+        throw forbidden('errors.care_episode_original_grant_required');
+      }
+    }
+    return repo.transition(tx, id, PENDING_STATUSES, { status: 'withdrawn', withdrawn_by: actor.id, withdrawn_at: new Date() });
+  });
   if (!won) throw stale();
   audit(actor, meta, id, 'update', `update ${ENTITY_TYPE} ${id} withdrawn`, { status: { before: row.status, after: 'withdrawn' }, withdrawn_by: { before: null, after: actor.id } });
   return present((await repo.findById(id))!);

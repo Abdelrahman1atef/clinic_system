@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { runAsOrganization } from '../../shared/request-context';
 import { forbidden } from '../../shared/errors';
 import { seedOrganization } from '../clinical-catalog/clinical-catalog.service';
@@ -43,8 +44,8 @@ export const listCatalogue = async () => {
  * Collapses the grants of all roles the user holds to one entry per pair with the most permissive
  * scope. Returns null when the user no longer exists or is not active (the middleware answers 401).
  */
-const loadGrants = async (userId: string) => {
-  const found = await permissionRepository.findEffectiveGrants(userId);
+const loadGrants = async (userId: string, tx?: Prisma.TransactionClient) => {
+  const found = await permissionRepository.findEffectiveGrants(userId, tx);
   if (!found) return null;
   const best = new Map<string, EffectivePermission>();
   for (const g of found.grants) {
@@ -86,6 +87,12 @@ export const effectivePermissions = async (userId: string, options: EffectiveOpt
   if (options.ignoreEntitlements) return loaded.all;
   const ent = await entitlementService.resolve(loaded.organizationId);
   return loaded.all.filter((p) => entitled(p, ent));
+};
+
+/** Recheck role grants through the locked transaction using the request's entitlement snapshot. */
+export const effectivePermissionsInTransaction = async (tx: Prisma.TransactionClient, userId: string, entitlements: Entitlements) => {
+  const loaded = await loadGrants(userId, tx);
+  return loaded?.all.filter((grant) => entitled(grant, entitlements)) ?? [];
 };
 
 /** True when the role grants the pair but the organisation's entitlements remove it — the gate answers `module_not_entitled`. */

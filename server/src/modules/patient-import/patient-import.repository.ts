@@ -230,6 +230,9 @@ export const findTouches = async (patientIds: readonly string[]): Promise<Touche
     prisma.dermPhotoConsent.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.prescription.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
     prisma.followUpEntitlement.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.patientAdvance.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.visitDocument.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
+    prisma.careEpisode.findMany({ where, select: { patient_id: true }, distinct: ['patient_id'] }),
   ]);
   return {
     appointment: toSet(appointment), waitlist: toSet(waitlist), encounter: toSet(encounter), dental_chart: toSet(dental_chart),

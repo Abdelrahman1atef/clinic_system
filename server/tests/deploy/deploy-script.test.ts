@@ -9,6 +9,12 @@ import path from 'path';
  * previous release back up and ends the script with a failure.
  */
 const SCRIPT = path.resolve(__dirname, '../../../deploy/scripts/deploy.sh');
+// On Windows, System32\bash.exe is the WSL launcher and can shadow Git Bash in PATH even when WSL
+// has no runnable distro. Pin the installed Git Bash so these shell-script contract tests run on both OSes.
+const BASH = process.platform === 'win32'
+  ? [process.env.BASH, path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')]
+    .find((candidate) => candidate && fs.existsSync(candidate)) ?? 'bash'
+  : 'bash';
 const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
 
 let tmp: string;
@@ -31,7 +37,9 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-sh-'));
   deployDir = path.join(tmp, 'deploy');
   fs.mkdirSync(path.join(deployDir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(deployDir, 'secrets'), { recursive: true });
   fs.copyFileSync(SCRIPT, path.join(deployDir, 'scripts', 'deploy.sh'));
+  fs.writeFileSync(path.join(deployDir, 'secrets', 'platform-master-key.json'), '{"fixture":true}\n');
   fs.writeFileSync(path.join(deployDir, 'compose.yaml'), 'services: {}\n');
   envFile = path.join(deployDir, '.env');
   fs.writeFileSync(envFile, 'IMAGE_TAG=v1\nOBSERVABILITY=false\n');
@@ -46,7 +54,7 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const run = (extraEnv: Record<string, string> = {}, args = '') => {
   const bin = posix(path.join(tmp, 'bin'));
-  const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" v2 ${args}`], {
+  const result = spawnSync(BASH, ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" v2 ${args}`], {
     env: { ...process.env, FAKE_LOG: posix(log), ...extraEnv },
     encoding: 'utf8',
   });
@@ -89,7 +97,7 @@ describe('deploy.sh (REL-02)', () => {
   it('D3 P6: an empty tag and latest are refused before anything runs', () => {
     for (const tag of ['', 'latest']) {
       const bin = posix(path.join(tmp, 'bin'));
-      const result = spawnSync('bash', ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" "${tag}"`], {
+      const result = spawnSync(BASH, ['-c', `PATH="${bin}:$PATH" bash "${posix(path.join(deployDir, 'scripts', 'deploy.sh'))}" "${tag}"`], {
         env: { ...process.env, FAKE_LOG: posix(log) },
         encoding: 'utf8',
       });

@@ -20,9 +20,11 @@ export const statementLimit = (): number => {
 const units = (d: { toString(): string }) => toUnits(d.toString());
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-/** The doctor an invoice is attributed to (§15): its visit's provider, else its plan's, else - a check-in invoice - its appointment's. */
+/** Financial attribution is frozen on classified invoices; only pre-snapshot legacy rows use their historic parent precedence. */
 const doctorOf = (r: StatementRow): PersonRef | null => {
-  const provider = r.encounter ? r.encounter.provider : r.treatment_plan ? r.treatment_plan.provider : r.appointment ? r.appointment.provider : null;
+  const provider = r.financial_provider_source !== null
+    ? r.financial_provider
+    : r.encounter ? r.encounter.provider : r.treatment_plan ? r.treatment_plan.provider : r.appointment ? r.appointment.provider : null;
   return provider ? personRef(provider) : null;
 };
 

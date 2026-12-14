@@ -9,6 +9,7 @@ import * as patientsApi from '../api/patients';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
 import { localToday, dateLocale } from '../utils/date';
+import { EmergencyTakeoverPicker } from '../components/care-episodes/EmergencyTakeoverPicker';
 import {
   Alert, AvatarCell, Badge, Chip, FilterBar, FilterBarItem, Input, PageHeader, Pagination, Select, Skeleton, Table, TableBody, TableCard, TableCell, TableEmpty,
   TableHead, TableHeaderCell, TableRow, type BadgeVariant,
@@ -97,7 +98,7 @@ export default function Encounters() {
 
   return (
     <div>
-      <PageHeader title={t('encounters.title')} icon={<Stethoscope />} />
+      <PageHeader title={t('encounters.title')} icon={<Stethoscope />} actions={<EmergencyTakeoverPicker />} />
       {error && <Alert variant="error" className="mb-ds-5" onDismiss={() => setError(null)}>{error}</Alert>}
 
       <div className="mb-ds-3 flex flex-wrap gap-ds-2">

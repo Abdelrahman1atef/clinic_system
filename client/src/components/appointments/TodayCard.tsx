@@ -100,6 +100,11 @@ export function TodayCard({ card, boardDate, clinicToday, now, showProvider = fa
             <span dir="ltr" className="tabular-nums">{card.patient.patient_number}</span>
             {card.room && <span>{card.room.name}</span>}
             {showProvider && <span>{cardProviderName(card.provider, i18n.language)}</span>}
+            {!waitingRoom && card.responsibility && (
+              card.responsibility.receptionist
+                ? <span>{t('careEpisode.responsible_receptionist')}: {cardProviderName(card.responsibility.receptionist, i18n.language)}</span>
+                : <Badge variant="warning">{t('careEpisode.assignment_missing')}</Badge>
+            )}
             {category && <VisitCategoryBadge category={category} providerView={isProvider} />}
             {isProvider && card.visit_category === 'pending_classification' && <Badge variant="warning">{t('visitCategory.review_needed')}</Badge>}
             {isProvider && appointment.type === 'emergency' && <Badge variant="danger">{t('appointments.types.emergency')}</Badge>}

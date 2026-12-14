@@ -107,11 +107,12 @@ describe('billing: the route of an invoice (bill_as)', () => {
     expect(back.body.data).toMatchObject({ bill_as: 'coverage', file_type: 'insurance', insurer_total: insured.insurer_total, patient_total: insured.patient_total });
   });
 
-  it('never switches an issued invoice (409); a doctor may not switch (403); the route is coverage or cash (422)', async () => {
+  it('allows the responsible doctor to switch their draft, rejects invalid routes, and never switches an issued invoice', async () => {
     const v = await insuredVisit();
     const done = await post(ctx.doctor.token, `encounters/${v.id}/complete`);
     const id = done.body.data.invoice_id as string;
-    expect((await put(ctx.doctor.token, id, { bill_as: 'cash' })).status).toBe(403);
+    expect((await put(ctx.doctor.token, id, { bill_as: 'cash' })).status).toBe(200);
+    expect((await put(ctx.receptionist.token, id, { bill_as: 'coverage' })).status).toBe(200);
     expect((await put(ctx.receptionist.token, id, { bill_as: 'insurance' })).status).toBe(422);
     expect((await put(ctx.receptionist.token, id, { bill_as: null })).status).toBe(422);
     expect((await post(ctx.receptionist.token, `invoices/${id}/issue`)).status).toBe(200);

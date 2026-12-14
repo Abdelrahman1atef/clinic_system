@@ -172,16 +172,16 @@ export function PresetsMenu({ chart, teeth, patientId, encounterId, labelMode, c
 
   const applyDentition = async (preset: DentitionPreset) => {
     if (preset === 'primary') {
-      await dentalApi.updateChart(chart.id, { chart_type: 'child' });
+      await dentalApi.updateChart(chart.id, { chart_type: 'child', ...(encounterId ? { encounter_id: encounterId } : {}) });
       return 'chart' as const;
     }
     if (preset === 'mixed') {
       // §10 rule 3: a chart type adds the records of its dentition; the chart ends as a child's chart holding both sets.
-      if (missingPermanent.length > 0) await dentalApi.updateChart(chart.id, { chart_type: 'adult' });
-      await dentalApi.updateChart(chart.id, { chart_type: 'child' });
+      if (missingPermanent.length > 0) await dentalApi.updateChart(chart.id, { chart_type: 'adult', ...(encounterId ? { encounter_id: encounterId } : {}) });
+      await dentalApi.updateChart(chart.id, { chart_type: 'child', ...(encounterId ? { encounter_id: encounterId } : {}) });
       return 'chart' as const;
     }
-    await dentalApi.setStatusBulk(chart.id, edentulous(preset === 'edentulous_upper').map((tooth) => tooth.id), 'missing');
+    await dentalApi.setStatusBulk(chart.id, edentulous(preset === 'edentulous_upper').map((tooth) => tooth.id), 'missing', encounterId);
     return 'teeth' as const;
   };
 

@@ -125,6 +125,10 @@ const toCard = (row: repo.BoardRow, extra: Record<string, unknown>, staff: Map<s
         ? { id: row.provider.default_room.id, name: row.provider.default_room.name }
         : null,
     },
+    responsibility: {
+      status: row.care_episode?.status ?? 'assignment_required',
+      receptionist: row.care_episode?.receptionist ? personRef(row.care_episode.receptionist) : null,
+    },
     room: row.room ? { id: row.room.id, name: row.room.name } : null,
     // The visit's status and start drive the *In chair* timer; the follow-up flag offers *Book follow-up* on done cards.
     encounter: visit

@@ -97,6 +97,21 @@ describe('billing: the account statement by doctor (§12 rule 45)', () => {
       expect(tables[0].rows[0].time).toMatch(/^\d{2}:\d{2}$/);
     });
 
+    it('keeps a billed visit under its frozen financial provider after the encounter provider changes', async () => {
+      const patient = await newPatient();
+      const billed = await visitBilled(ctx.doctor.token, patient, 'Frozen attribution');
+      await prisma.encounter.update({ where: { id: billed.visitId }, data: { provider_id: ctx.otherDoctor.id } });
+
+      const { tables } = (await statement(ctx.accountant.token, patient)).body.data;
+      expect(tables).toHaveLength(1);
+      expect(tables[0].doctor?.id).toBe(ctx.doctor.id);
+      expect(tables[0].rows[0]).toMatchObject({ invoice_id: billed.invoiceId, lines: ['Frozen attribution'] });
+      const previousProviderView = (await statement(ctx.doctor.token, patient)).body.data;
+      expect(previousProviderView.tables).toHaveLength(1);
+      expect(previousProviderView.tables[0].doctor?.id).toBe(ctx.doctor.id);
+      expect((await statement(ctx.otherDoctor.token, patient)).body.data.tables).toEqual([]);
+    });
+
     it('shows each invoice\'s own figures - paid net of the refund - and totals what the patient paid at each doctor', async () => {
       const { tables, totals } = (await statement(ctx.accountant.token)).body.data;
       expect(tables[0].rows[0]).toMatchObject({ billed: '115.00', paid: '115.00', credited: '0.00', owing: '0.00', credit_due: '0.00' });

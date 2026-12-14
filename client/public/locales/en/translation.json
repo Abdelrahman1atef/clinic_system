@@ -1844,6 +1844,8 @@
     "this_patient": "this patient"
   },
   "careEpisode": {
+    "find_takeover_visit": "Find a visit for emergency takeover",
+    "no_takeover_visits": "No visits are available for takeover in this branch.",
     "takeover": "Emergency takeover",
     "takeover_title": "Take over this in-progress visit?",
     "takeover_explanation": "This changes the doctor responsible for this visit. Earlier notes and financial attribution stay with their original authors.",
@@ -1860,8 +1862,10 @@
       "provider_transfer": "Doctor transfer",
       "desk_handover": "Reception handover",
       "emergency_takeover": "Emergency takeover",
-      "missing_assignment_resolution": "Missing assignment resolved"
+      "missing_assignment_resolution": "Missing assignment resolved",
+      "historical_backfill": "Historical assignment reconstructed"
     },
+    "historical_actor": "Historical record; actor not recorded",
     "responsible_provider": "Responsible doctor",
     "responsible_receptionist": "Responsible receptionist",
     "assignment_missing": "Not assigned",
@@ -1907,6 +1911,7 @@
     "examination_notes": "Examination notes",
     "save_notes": "Save notes",
     "notes_saved": "Notes saved",
+    "notes_unsaved_authority_warning": "Your notes are still here, but are not saved. Your editing access may have changed or the save may not have completed. Keep this page open or copy your notes before leaving.",
     "stale": {
       "title": "This visit was changed by someone else",
       "body": "Someone saved this visit while you were typing, so your notes were not saved. Your text below is kept exactly as you typed it. Reload the visit to see what they saved, then add your text to it and save again.",
@@ -2264,6 +2269,8 @@
     "initialise": "Initialise chart",
     "chart_initialised": "Dental chart created",
     "read_only_notice": "You have read-only access to this dental chart.",
+    "responsibility_visit_required": "Open the active visit to edit this chart.",
+    "responsibility_unverified": "Edit access could not be verified. Chart changes are disabled.",
     "chart_type": {
       "adult": "Adult",
       "child": "Child"
@@ -5700,6 +5707,7 @@
     "amount_required": "Enter an amount to return",
     "send_request": "Send request",
     "requested": "Return requested - the accounts desk will decide",
+    "finance_decision_required": "Financial decision permission required",
     "approve": "Approve",
     "approve_named": "Approve the return of {{service}}",
     "decline": "Decline",
@@ -6140,6 +6148,7 @@
     "select_target": "Select an outstanding invoice",
     "open_invoice": "Open invoice for settlement",
     "pending": "Discount request sent for approval",
+    "patient_credit_pending": "Credit application submitted; the target visit team must consent before finance approval.",
     "saved": "Settlement recorded",
     "historical_title": "Review historical refunds",
     "from": "From",
@@ -6214,6 +6223,39 @@
       "withdrawn": "Withdrawn",
       "expired": "Expired",
       "invalidated": "Invalidated after responsibility changed"
+    }
+  },
+  "patientCreditApplication": {
+    "title": "Cross-visit credit applications",
+    "queueLabel": "Request queue",
+    "source": "Credit from invoice",
+    "target": "Apply to visit",
+    "empty": "No cross-visit credit applications to show.",
+    "approve": "Approve and apply credit",
+    "authorize": "Authorize for this visit",
+    "decline": "Decline for this visit",
+    "reject": "Reject application",
+    "withdraw": "Withdraw request",
+    "queue": {
+      "mine": "My requests",
+      "target": "Visit team consent",
+      "finance": "Finance approval"
+    },
+    "action": {
+      "authorize-target": "Confirm consent",
+      "decline-target": "Decline request",
+      "approve-application": "Approve and apply credit",
+      "reject-application": "Reject request",
+      "withdraw-application": "Withdraw request"
+    },
+    "status": {
+      "pending": "Awaiting consent or decision",
+      "approved_pending_execution": "Approved; execution pending",
+      "executed": "Credit applied",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "invalidated": "Invalidated after responsibility changed",
+      "expired": "Expired"
     }
   },
   "planInvoice": {

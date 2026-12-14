@@ -92,9 +92,9 @@ describe('clinical catalogue: search', () => {
     expect(await search('q=k0_')).toEqual([]);
   });
 
-  it('is refused for a receptionist and accepted for a doctor and an assistant', async () => {
+  it('is available to a receptionist, doctor and assistant as shared reference content', async () => {
     const receptionist = await createUserWithRoles(app, ctx, ['receptionist']);
-    expect((await request(app).get('/api/v1/clinical-catalog?q=k02').set(bearer(receptionist.token))).status).toBe(403);
+    expect((await request(app).get('/api/v1/clinical-catalog?q=k02').set(bearer(receptionist.token))).status).toBe(200);
     const doctor = await createUserWithRoles(app, ctx, ['doctor']);
     expect((await search('q=k02', doctor.token)).length).toBeGreaterThan(0);
     const assistant = await createUserWithRoles(app, ctx, ['assistant']);

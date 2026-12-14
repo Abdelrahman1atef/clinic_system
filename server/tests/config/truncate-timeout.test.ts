@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { TRUNCATE_TIMEOUT_MS, truncateTables } from '../setup/truncate';
+import { TEST_DATABASE_NAME } from '../setup/env';
 
 /**
  * The test reset's TRUNCATE transaction runs with an explicit timeout well above Prisma's 5 s default (a busy machine made it fail two runs: "Transaction already
@@ -10,7 +11,7 @@ describe('truncateTables', () => {
     const statements: string[] = [];
     const calls: { options: unknown }[] = [];
     const fake = {
-      $queryRaw: async () => [{ database_name: 'clinic_078_accounting_wt_test' }],
+      $queryRaw: async () => [{ database_name: TEST_DATABASE_NAME }],
       $transaction: async (run: (tx: { $executeRawUnsafe: (sql: string) => Promise<number> }) => Promise<void>, options: unknown) => {
         calls.push({ options });
         await run({ $executeRawUnsafe: async (sql: string) => (statements.push(sql), 0) });
@@ -29,7 +30,7 @@ describe('truncateTables', () => {
   it('does not retry a failure: it reaches the caller', async () => {
     let attempts = 0;
     const fake = {
-      $queryRaw: async () => [{ database_name: 'clinic_078_accounting_wt_test' }],
+      $queryRaw: async () => [{ database_name: TEST_DATABASE_NAME }],
       $transaction: async () => {
         attempts += 1;
         throw new Error('deadlock detected');

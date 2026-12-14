@@ -1,3 +1,4 @@
+-- rollback-safe: The decision enum and nullable credit-note link are additive; existing adjudication rows remain valid and prior code never writes the new decision or link.
 ALTER TYPE "InsurerAdjudicationDecision" ADD VALUE 'reprice_service';
 ALTER TABLE "insurer_adjudications" ADD COLUMN "credit_note_id" UUID;
 CREATE UNIQUE INDEX "insurer_adjudications_credit_note_key" ON "insurer_adjudications"("credit_note_id");

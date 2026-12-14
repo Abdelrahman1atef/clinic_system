@@ -48,6 +48,15 @@ that ships a rollback script (below):
   <reason>` comment explaining why it is safe anyway (e.g. the column was added and never read in the very same
   release, so no previous release depends on it).
 
+## Visit responsibility cutover
+
+Follow the [visit responsibility implementation plan](../agents/visit-responsibility-implementation-plan.md) and retain the endpoint matrix, regression logs, and database rehearsal results for the exact release revision.
+
+1. Keep `CARE_EPISODE_POLICY_MODE=legacy` while the release gates are open. Back up the database and rehearse the upgrade and restore on disposable PostgreSQL. Deploy the additive migrations and compatible API before the client. Check application role safety and forced RLS after migration.
+2. Establish the financial and assignment baseline with `node dist/cli/invoice-attribution-check.js --json` and `node dist/cli/care-episode-backfill-check.js --json` on the owner or bypass connection. Restrict access to reports containing identifiers. Run `backfill-invoice-attribution.js` and `backfill-care-episodes.js` first without `--apply` to review their planned changes. Apply in bounded batches with `--apply --maintenance-confirmed` only after the write restrictions in the implementation plan are in force. Rerun both checks before releasing the write restrictions. Investigate disagreements and identify active assignments that need audited resolution. Keep legacy mode during assignment review. For a missing or inactive desk assignment, a manager with `care_episodes.resolve_assignment` can submit an offer through the appointment or encounter `resolve-assignment` endpoint with the current revision, target, idempotency key, reason, `missing_assignment` category and evidence reference. The incoming eligible receptionist must accept the offer through `POST /care-episodes/transfers/:offerId/accept`. Verify the assignment history and rerun the inventory. An offer alone does not resolve an assignment. This path does not assign a missing clinician. Leave any roles that still lack evidence unresolved.
+3. Require passing endpoint coverage, server and client regression, restore, parity, and release readiness checks before setting `CARE_EPISODE_POLICY_MODE=strict` on the release target. Exercise takeover, handover, old-assignee denial, assigned desk payment and independent approval in an isolated environment with synthetic episodes before activation on the release target. In legacy mode, the deployed smoke checks can verify readiness, schema compatibility and policy status. Repeat the automated API checks with isolated identities after activation and keep their results with the release record.
+4. If an activation check fails, block affected writes or put the API behind a maintenance response while retaining strict authorization. Roll forward with a repaired API and compatible client. A client rollback is allowed if it remains compatible with the strict server. Keep the additive schema and preserve the audit history. An older permissive API or a return to `legacy` is unsafe after activation.
+
 ## Deploying a release
 
 ```sh

@@ -132,10 +132,10 @@ describe('clinical catalogue: create / update / deactivate', () => {
     expect(await waitForAudit({ entity_type: 'clinical_catalog_item', entity_id: id, action: 'update' })).toBeTruthy();
   });
 
-  it('lets a doctor read but not write, and refuses a receptionist entirely', async () => {
+  it('lets every clinic member read the shared catalogue while writes stay permission gated', async () => {
     expect((await request(app).get('/api/v1/clinical-catalog?all=true').set(bearer(doctorToken))).status).toBe(200);
     expect((await post({ kind: 'sign', name: 'Nope', name_ar: 'لا' }, doctorToken)).status).toBe(403);
     expect((await request(app).put(`/api/v1/clinical-catalog/${seededId}`).set(bearer(doctorToken)).send({ name_ar: 'x' })).status).toBe(403);
-    expect((await request(app).get('/api/v1/clinical-catalog?all=true').set(bearer(receptionistToken))).status).toBe(403);
+    expect((await request(app).get('/api/v1/clinical-catalog?all=true').set(bearer(receptionistToken))).status).toBe(200);
   });
 });

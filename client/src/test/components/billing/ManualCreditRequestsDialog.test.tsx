@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as invoicesApi from '../../../api/invoices';
@@ -39,5 +40,23 @@ describe('<ManualCreditRequestsDialog>', () => {
     await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
     await user.click(screen.getAllByRole('button', { name: 'Withdraw' })[1]);
     await waitFor(() => expect(invoicesApi.decideManualCreditRequest).toHaveBeenCalledWith('fr1', 'withdraw', undefined));
+  });
+
+  it('clears a queued decision when the finance grant is revoked', async () => {
+    const user = userEvent.setup();
+    const Harness = () => {
+      const [canApprove, setCanApprove] = useState(true);
+      return <>
+        <button onClick={() => setCanApprove(false)}>Revoke finance decision</button>
+        <ManualCreditRequestsDialog userId="approver1" canApprove={canApprove} canRequest onClose={vi.fn()} />
+      </>;
+    };
+    renderPage(<Harness />);
+    await screen.findByText('Sam Provider');
+    await user.click(screen.getByRole('button', { name: 'Approve and issue credit' }));
+    expect(screen.getAllByRole('button', { name: 'Approve and issue credit' })).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Revoke finance decision' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve and issue credit' })).toBeNull());
+    expect(invoicesApi.decideManualCreditRequest).not.toHaveBeenCalled();
   });
 });

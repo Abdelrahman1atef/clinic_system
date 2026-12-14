@@ -36,6 +36,7 @@ import { clinicDigits, fromUnits, toUnits, zero } from '../../shared/currency-co
 import { standingWith } from '../../shared/payment-standing';
 import { emitBillEvent, type BillEventKind } from '../../shared/billing-events';
 import { hasAtMostDigits } from '../../shared/currency-units';
+import { lockActiveEpisodeMember, lockCareEpisode } from '../care-episode/care-episode.lock';
 
 /**
  * 047 (MVP v1.45 §6 rule 35): a manual or plan invoice is filed in the patient's branch, as before, when the member works
@@ -396,8 +397,10 @@ interface Base {
  * Writes a draft in one transaction. Its lines come from `build`, which runs after the patient's billing lock (review fix 9), so
  * the check for work already billed and the insert of the new lines cannot interleave with another draft of the same patient.
  */
-const persistDraft = (base: Base, snapshot: Snapshot, build: (tx: repo.Tx) => Promise<NewLine[]>) =>
+const persistDraft = (base: Base, snapshot: Snapshot, build: (tx: repo.Tx) => Promise<NewLine[]>, beforeBillingLock?: (tx: repo.Tx) => Promise<void>) =>
   repo.transaction(async (tx) => {
+    // The episode serialization root must be acquired before the patient billing lock.
+    if (beforeBillingLock) await beforeBillingLock(tx);
     await repo.lockPatientBilling(tx, base.patient_id);
     return writeDraft(tx, base, snapshot, await build(tx));
   });
@@ -440,6 +443,7 @@ const createForEncounter = async (
   const base: Base = { organization_id: actor.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, encounter_id: enc.id, treatment_plan_id: null, invoice_date: day, created_by: actor.id };
   try {
     const made = await repo.transaction(async (tx) => {
+      await lockEpisodeTeamForParent(tx, { type: 'encounter', id: enc.id }, actor);
       await repo.lockPatientBilling(tx, enc.patient_id);
       const built = await encounterLines(enc, settings, undefined, tx);
       if (onlyBillable && !hasInvoiceLines(built)) return null;
@@ -590,7 +594,8 @@ export const invoiceForAppointment = async (appointmentId: string, actor: Actor,
         const currentVisit = current?.encounters[0];
         if (currentVisit && (await repo.visitHasConsultation(currentVisit.id, tx))) throw conflict('invoice.visit_already_invoiced');
         return [line];
-      }
+      },
+      (tx) => lockEpisodeTeamForParent(tx, { type: 'appointment', id: apt.id }, actor)
     );
     await recordCreate(invoice, actor, meta);
     return { invoice: await detailOf(invoice.id, actor.organization_id, 'all'), created: true };
@@ -955,7 +960,7 @@ const announceBill = async (kind: BillEventKind, invoice_id: string, organizatio
     if (toUnits(due) <= 0) return;
     void emitBillEvent({
       kind, organization_id: row.organization_id, branch_id: enc.branch_id, patient_id: enc.patient_id, invoice_id,
-      appointment_id: row.appointment_id ?? null, provider_id: enc.provider_id, amount: due, currency: full.currency, invoice_number: full.invoice_number,
+      appointment_id: row.appointment_id ?? null, provider_id: full.provider?.id ?? null, amount: due, currency: full.currency, invoice_number: full.invoice_number,
     });
   } catch {
     // an alert is never worth failing a completion
@@ -1331,10 +1336,68 @@ export const listInvoices = async (q: ListQuery, actor: Actor, scope: Scope) => 
 
 // ---- editing a draft -----------------------------------------------------------------------------------------------
 
-/** Runs `change` on a locked draft and re-prices it; any other status answers 409. */
-const onDraft = <T>(id: string, organization_id: string, change: (tx: repo.Tx) => Promise<T>) =>
+/**
+ * Visit invoices remain an ordinary team workflow, including after the clinical visit closes.
+ * Lock responsibility before the invoice row so a concurrent takeover cannot commit between
+ * authorization and a draft edit/issue. Standalone invoices keep their existing grant rules.
+ */
+const lockInvoiceTeam = async (tx: repo.Tx, id: string, actor: Actor) => {
+  if (CARE_EPISODE_POLICY_MODE !== 'strict') return;
+  const resolve = () => tx.$queryRaw<Array<{
+    episode_id: string | null;
+    linked: boolean;
+    revision: number | null;
+    responsible_provider_id: string | null;
+    responsible_receptionist_id: string | null;
+  }>>`
+    SELECT ce.id AS episode_id,
+      (i.encounter_id IS NOT NULL OR i.appointment_id IS NOT NULL OR tp.encounter_id IS NOT NULL) AS linked,
+      ce.revision, ce.responsible_provider_id, ce.responsible_receptionist_id
+    FROM invoices i
+    LEFT JOIN treatment_plans tp ON tp.id = i.treatment_plan_id AND tp.organization_id = i.organization_id
+    LEFT JOIN care_episodes ce ON ce.organization_id = i.organization_id
+      AND (ce.encounter_id = i.encounter_id OR ce.appointment_id = i.appointment_id OR ce.encounter_id = tp.encounter_id)
+    WHERE i.id = ${id}::uuid AND i.organization_id = ${actor.organization_id}::uuid`;
+  const before = await resolve();
+  if (before.length !== 1) throw notFound('billing.invoice_not_found');
+  if (!before[0].linked) return;
+  if (!before[0].episode_id) throw conflict('errors.care_episode_assignment_required');
+  await lockEpisodeTeamById(tx, before[0].episode_id, before[0].revision, actor);
+  const current = await resolve();
+  const episode = current[0];
+  if (current.length !== 1 || episode.episode_id !== before[0].episode_id || episode.revision !== before[0].revision) throw conflict('errors.stale_update');
+};
+
+const lockEpisodeTeamById = async (tx: repo.Tx, episodeId: string, expectedRevision: number | null, actor: Actor) => {
+  if (!(await lockCareEpisode(tx, episodeId))) throw conflict('errors.care_episode_assignment_required');
+  const current = await tx.careEpisode.findFirst({
+    where: { id: episodeId, organization_id: actor.organization_id },
+    select: { revision: true, responsible_provider_id: true, responsible_receptionist_id: true },
+  });
+  if (!current) throw conflict('errors.care_episode_assignment_required');
+  if (expectedRevision != null && current.revision !== expectedRevision) throw conflict('errors.stale_update');
+  if (current.responsible_provider_id !== actor.id && current.responsible_receptionist_id !== actor.id) throw forbidden('errors.care_episode_not_responsible');
+  if (!(await lockActiveEpisodeMember(tx, actor.organization_id, actor.id))) throw conflict('errors.care_episode_assignment_required');
+};
+
+/** A check-in invoice has an appointment parent but no invoice row yet, so authorize that parent first. */
+const lockEpisodeTeamForParent = async (tx: repo.Tx, parent: { type: 'appointment' | 'encounter'; id: string }, actor: Actor) => {
+  if (CARE_EPISODE_POLICY_MODE !== 'strict') return;
+  const episode = await tx.careEpisode.findFirst({
+    where: parent.type === 'appointment'
+      ? { organization_id: actor.organization_id, appointment_id: parent.id }
+      : { organization_id: actor.organization_id, encounter_id: parent.id },
+    select: { id: true, revision: true },
+  });
+  if (!episode) throw conflict('errors.care_episode_assignment_required');
+  await lockEpisodeTeamById(tx, episode.id, episode.revision, actor);
+};
+
+/** Runs `change` on a responsibility-authorized locked draft and re-prices it; any other status answers 409. */
+const onDraft = <T>(id: string, actor: Actor, change: (tx: repo.Tx) => Promise<T>) =>
   repo.transaction(async (tx) => {
-    const locked = await repo.lock(tx, id, organization_id);
+    await lockInvoiceTeam(tx, id, actor);
+    const locked = await repo.lock(tx, id, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
@@ -1454,7 +1517,7 @@ export const updateInvoice = async (id: string, body: Record<string, unknown>, a
   // 052 (MVP v1.50 §12 rule 16): the desk switches a draft between the patient's coverage and cash — the snapshot is taken again
   // for the new route and the lines re-priced (the audit middleware records the update with the header before and after).
   const route = typeof body.bill_as === 'string' ? await routeSnapshot(id, body.bill_as as BillAs, actor, settings) : null;
-  await onDraft(id, actor.organization_id, async (tx) => {
+  await onDraft(id, actor, async (tx) => {
     const current = await repo.findPlain(tx, id);
     const data: Record<string, unknown> = route ? { ...snapshotColumns(route) } : {};
     if ('due_date' in body) data.due_date = body.due_date ? parseDate(body.due_date as string) : null;
@@ -1499,7 +1562,7 @@ export const addItem = async (id: string, input: ItemInput, actor: Actor) => {
   await assertMayDiscountLines([input], actor);
   const line = await lineFromInput(input, actor.organization_id);
   await assertMayAddAtPrice(line, actor);
-  const created = await onDraft(id, actor.organization_id, async (tx) => {
+  const created = await onDraft(id, actor, async (tx) => {
     const invoice = await repo.findPlain(tx, id);
     const header = headerOfInvoice(invoice);
     return repo.createItem(tx, itemData(id, line, header));
@@ -1547,7 +1610,7 @@ export const updateItem = async (itemId: string, input: ItemInput, actor: Actor)
   else await assertMayCut(item, { net: toUnits(line.unit_price) * line.quantity - toUnits(line.discount), quantity: line.quantity }, actor);
   // Taking the VAT off a line the user priced is a discount; a service line's flag follows its service (061), which is not.
   if (!line.service_id && line.vat_exempt && !item.vat_exempt && !(await discountRights(actor)).discount) throw forbidden();
-  await onDraft(item.invoice_id, actor.organization_id, (tx) =>
+  await onDraft(item.invoice_id, actor, (tx) =>
     repo.updateItem(tx, itemId, {
       service_id: line.service_id, line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_price: line.unit_price, discount: line.discount,
       tooth_number: line.tooth_number, vat_exempt: line.vat_exempt,
@@ -1562,7 +1625,7 @@ export const deleteItem = async (itemId: string, actor: Actor) => {
   const item = await requireItem(itemId, actor.organization_id);
   // Audit FIN-06 (D4): deleting a line is a discount of what the line was worth.
   await assertMayCut(item, null, actor);
-  await onDraft(item.invoice_id, actor.organization_id, (tx) => repo.deleteItems(tx, [itemId]));
+  await onDraft(item.invoice_id, actor, (tx) => repo.deleteItems(tx, [itemId]));
   return { id: itemId };
 };
 
@@ -1601,7 +1664,7 @@ export const refreshInvoice = async (id: string, actor: Actor, meta: RequestMeta
   const day = enc ? isoDate(enc.encounter_date) : isoDate(current.invoice_date);
   const snapshot = await snapshotOn(patient, actor.organization_id, day, settings, current.bill_as);
 
-  const before = await onDraft(id, actor.organization_id, async (tx) => {
+  const before = await onDraft(id, actor, async (tx) => {
     const row = await repo.findPlain(tx, id);
     const items = await repo.findItems(tx, id);
     await repo.updateInvoice(tx, id, snapshotColumns(snapshot));
@@ -1747,6 +1810,9 @@ export const sendVisitBill = async (encounterId: string, billAs: BillAs, actor: 
   let outcome: SendOutcome;
   try {
     outcome = await repo.transaction(async (tx): Promise<SendOutcome> => {
+      // Sending/rebuilding a live visit bill is still an episode write. Serialize it with takeover before
+      // locking the encounter or invoice rows, then recheck the current provider/receptionist in-transaction.
+      await lockEpisodeTeamForParent(tx, { type: 'encounter', id: enc.id }, actor);
       // The lock order of a draft's refresh and re-completion — the invoice rows, then the patient's billing lock — so a *Close
       // visit* or a *Refresh* at the same moment waits instead of deadlocking. The visit's live invoices are locked against an
       // issue or a cancel; what counts as billed is read under the billing lock.
@@ -2006,6 +2072,7 @@ const vatDrift = async (tx: repo.Tx, invoice: Awaited<ReturnType<typeof repo.fin
 export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta = NO_META) => {
   const settings = await settingsOrThrow(actor.organization_id);
   const issued = await repo.transaction(async (tx) => {
+    await lockInvoiceTeam(tx, id, actor);
     const locked = await repo.lock(tx, id, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
@@ -2062,6 +2129,7 @@ export const issueInvoice = async (id: string, actor: Actor, meta: RequestMeta =
  */
 export const cancelInvoice = async (id: string, reason: string, actor: Actor) => {
   const branch_id = await repo.transaction(async (tx) => {
+    await lockInvoiceTeam(tx, id, actor);
     const locked = await repo.lock(tx, id, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');

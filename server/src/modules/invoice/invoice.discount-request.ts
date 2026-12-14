@@ -14,7 +14,9 @@ import { notifyDiscount } from './invoice.discount-notice';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { lockInvoiceEpisode } from './invoice.settlement';
 import { effectivePermissions } from '../permission/permission.service';
-import * as financialRequests from '../care-episode/care-financial-request.service';
+import * as financialRequests from '../care-episode/care-financial-request.repository';
+import { lockActiveEpisodeMember, lockUserPermissionRoles } from '../care-episode/care-episode.lock';
+import { assertEpisodeFinanceApproverIndependent, assertFinancialActorGrants } from '../care-episode/care-episode.policy';
 
 type Status = InvoiceDiscountRequest['status'];
 
@@ -81,6 +83,10 @@ export const approve = async (id: string, reason: string | undefined, actor: Act
     const episode = CARE_EPISODE_POLICY_MODE === 'strict'
       ? await lockInvoiceEpisode(tx, request.invoice_id, { id: request.requested_by, organization_id: actor.organization_id })
       : null;
+    if (episode) await assertEpisodeFinanceApproverIndependent(episode, actor, tx, request.branch_id, [
+      ['invoices', 'update'], ['invoices', 'discount'], ['care_episodes', 'financial_decide'],
+      ...movementGrants(disposition),
+    ]);
     const invoices = await lockInvoices(tx, request.invoice_id, disposition, actor);
     const row = await load(actor, id, tx);
     if (row.status === 'approved' && row.decided_by === actor.id && row.settlement.result) {
@@ -110,7 +116,11 @@ export const approve = async (id: string, reason: string | undefined, actor: Act
         throw conflict('billing.discount_stale');
       }
       financialId = financial.id;
-      const requester = await tx.user.findFirst({ where: { id: row.requested_by, organization_id: actor.organization_id, status: 'active' }, select: { id: true } });
+      const requesterActive = await lockActiveEpisodeMember(tx, actor.organization_id, row.requested_by);
+      const requester = requesterActive
+        ? await tx.user.findFirst({ where: { id: row.requested_by, organization_id: actor.organization_id, status: 'active' }, select: { id: true } })
+        : null;
+      await lockUserPermissionRoles(tx, actor.organization_id, row.requested_by);
       const grants = requester ? await effectivePermissions(requester.id) : null;
       const requiredRequesterGrants = [['invoices', 'discount'], ['care_episodes', 'financial_request'], ...movementGrants(disposition)];
       if (!requester || !grants || requiredRequesterGrants.some(([resource, action]) =>
@@ -152,6 +162,17 @@ export const close = async (
   // The requester withdraws; only another user declines (rule 49 (b)).
   if (status === 'declined' && row.requested_by === actor.id) throw forbidden('billing.discount_independent_approval');
   const result = await repo.transaction(async (tx) => {
+    if (row.care_financial_request_id) {
+      const episode = await lockInvoiceEpisode(tx, row.invoice_id, { id: row.requested_by, organization_id: actor.organization_id });
+      if (!episode || episode.revision !== row.expected_episode_revision) throw conflict('billing.discount_stale');
+      if (status === 'withdrawn') {
+        await assertFinancialActorGrants(tx, actor, row.branch_id, [
+          ['invoices', 'discount'], ['care_episodes', 'financial_request'], ...movementGrants(dispositionOf(row.settlement.disposition)),
+        ]);
+      } else await assertEpisodeFinanceApproverIndependent(episode, actor, tx, row.branch_id, [
+        ['invoices', 'update'], ['invoices', 'discount'], ['care_episodes', 'financial_decide'],
+      ]);
+    }
     const changed = await settlements.decideDiscountRequest(tx, actor.organization_id, id, {
       status, decided_by: actor.id, decided_at: new Date(), decision_reason: reason || null,
     });

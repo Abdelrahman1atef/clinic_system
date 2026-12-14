@@ -367,6 +367,11 @@ export interface TodayCard {
     specialty?: string | null;
     default_room?: { id: string; name: string } | null;
   };
+  /** Current visit responsibility; absent on older API responses. */
+  responsibility?: {
+    status: 'active' | 'assignment_required' | 'closed';
+    receptionist: { id: string; name: string; name_ar: string | null } | null;
+  };
   room: { id: string; name: string } | null;
   /** The visit's status and start (the *In chair* timer) and whether it asked for a follow-up. */
   encounter: { id: string; status: 'in_progress' | 'completed'; start_time: string; follow_up_needed: boolean; follow_up_date: string | null } | null;

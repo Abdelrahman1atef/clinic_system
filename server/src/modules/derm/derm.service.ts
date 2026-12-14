@@ -1,9 +1,11 @@
 import type { DermAnswer, DermSettingsKind, Prisma } from '@prisma/client';
-import { AppError, badRequest, conflict, notFound } from '../../shared/errors';
+import { AppError, conflict, notFound } from '../../shared/errors';
 import { dateInZone, isoDate, parseDate } from '../../shared/time';
 import * as auditService from '../audit/audit.service';
 import * as documentService from '../document/document.service';
 import type { AuthUser } from '../../middleware/auth.middleware';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 import * as repo from './derm.repository';
 import { ABCDE_FIELDS, LESION_FIELDS, WARNING_SIZE_MM, bodySiteOf, isValidSettings } from './derm.constants';
 
@@ -155,6 +157,14 @@ const assertLesion = async (id: string, actor: Actor) => {
   return lesion;
 };
 
+const authorizeEncounterWrite = (encounterId: string, actor: Actor) => (tx: Prisma.TransactionClient) =>
+  assertEncounterProviderResponsible(encounterId, actor, tx);
+
+/** Visit-linked dermatology mutations must not become a patient-wide write path in strict mode. */
+const requireEpisodeContext = (encounterId: string | null | undefined) => {
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !encounterId) throw conflict('errors.care_episode_assignment_required');
+};
+
 /** An optional visit must be the same patient's and not cancelled. */
 const checkEncounter = async (encounterId: unknown, patientId: string, actor: Actor): Promise<string | null> => {
   if (typeof encounterId !== 'string' || encounterId === '') return null;
@@ -254,12 +264,13 @@ export const createLesion = async (patientId: string, body: Record<string, unkno
   const data = lesionData(body);
   checkSite(data);
   const first_encounter_id = await checkEncounter(body.encounter_id, patientId, actor);
+  requireEpisodeContext(first_encounter_id);
   const row = await repo.createLesion(actor.organization_id, {
     ...(data as Omit<Prisma.DermLesionUncheckedCreateInput, 'number' | 'organization_id' | 'patient_id' | 'created_by'>),
     patient_id: patientId,
     first_encounter_id,
     created_by: actor.id,
-  });
+  }, first_encounter_id ? authorizeEncounterWrite(first_encounter_id, actor) : undefined);
   return toLesion(row);
 };
 
@@ -291,6 +302,7 @@ export const getLesion = async (id: string, actor: Actor) => {
 export const updateLesion = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   refuseSupportSession(actor);
   const lesion = await assertLesion(id, actor);
+  requireEpisodeContext(lesion.first_encounter_id);
   const data = lesionData(body);
   if ('body_site' in data || 'view' in data || 'side' in data) checkSite(data, lesion);
   if (typeof body.status === 'string') {
@@ -305,17 +317,29 @@ export const updateLesion = async (id: string, body: Record<string, unknown>, ac
   // Spec edge case: two people editing — the last save wins and the later saver is told they overwrote a newer version.
   const expected = typeof body.expected_updated_at === 'string' ? new Date(body.expected_updated_at) : null;
   const overwritten = expected !== null && !Number.isNaN(expected.getTime()) && lesion.updated_at.getTime() > expected.getTime();
-  const row = await repo.updateLesion(id, data as Prisma.DermLesionUncheckedUpdateInput);
+  const row = await repo.updateLesion(
+    id,
+    data as Prisma.DermLesionUncheckedUpdateInput,
+    lesion.first_encounter_id,
+    lesion.first_encounter_id ? authorizeEncounterWrite(lesion.first_encounter_id, actor) : undefined,
+  );
   return { ...toLesion(row), overwritten };
 };
 
 export const deleteLesion = async (id: string, actor: Actor) => {
   refuseSupportSession(actor);
   const lesion = await assertLesion(id, actor);
+  requireEpisodeContext(lesion.first_encounter_id);
   const tz = await repo.findTimezone(actor.organization_id);
   const createdToday = dateInZone(lesion.created_at, tz) === dateInZone(new Date(), tz);
-  if (!createdToday || (await repo.lesionHasRecords(id, actor.organization_id))) throw conflict('errors.derm_lesion_not_deletable');
-  await repo.updateLesion(id, { deleted_at: new Date() });
+  if (!createdToday) throw conflict('errors.derm_lesion_not_deletable');
+  const deleted = await repo.softDeleteLesionIfEmpty(
+    id,
+    actor.organization_id,
+    lesion.first_encounter_id,
+    lesion.first_encounter_id ? authorizeEncounterWrite(lesion.first_encounter_id, actor) : undefined,
+  );
+  if (!deleted) throw conflict('errors.derm_lesion_not_deletable');
 };
 
 // ---- observations (DM5) -------------------------------------------------------------------------------------------------
@@ -326,6 +350,7 @@ export const addObservation = async (lesionId: string, body: Record<string, unkn
   const today = await todayOf(actor.organization_id);
   const observed_on = checkPastDate(body.observed_on, 'observed_on', today);
   const encounter_id = await checkEncounter(body.encounter_id, lesion.patient_id, actor);
+  requireEpisodeContext(encounter_id);
   const answers = Object.fromEntries(ABCDE_FIELDS.map((f) => [f, typeof body[f] === 'string' ? body[f] : 'not_assessed'])) as unknown as AbcdeAnswers;
   const size = typeof body.size_mm === 'number' ? body.size_mm : null;
   const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
@@ -348,7 +373,9 @@ export const addObservation = async (lesionId: string, body: Record<string, unkn
     note: text(body.note),
     recorded_by: actor.id,
   };
-  const { observation, lesion: updated } = await repo.createObservation(data, lesionUpdate);
+  const { observation, lesion: updated } = await repo.createObservation(
+    data, lesionUpdate, encounter_id ? authorizeEncounterWrite(encounter_id, actor) : undefined,
+  );
   await audit(actor, meta, 'create', 'derm_lesion_observation', observation.id, created({ lesion_id: lesionId, observed_on, size_mm: size, ...answers }));
   if (updated.warning_abcde !== lesion.warning_abcde || num(updated.size_mm) !== num(lesion.size_mm)) {
     await audit(actor, meta, 'update', 'derm_lesion', lesionId, {
@@ -361,28 +388,16 @@ export const addObservation = async (lesionId: string, body: Record<string, unkn
 
 // ---- photographs and consent (DM6) --------------------------------------------------------------------------------------
 
-/** The consent that lets a photograph be added, recording a verbal one when the uploader confirms it (DM6). */
-const consentForPhoto = async (patientId: string, verbal: boolean, actor: Actor, meta: RequestMeta) => {
-  const current = await repo.latestConsent(patientId, actor.organization_id);
+/** Check before storage and again under the episode lock before linking the upload. */
+const needsVerbalConsent = async (patientId: string, verbal: boolean, actor: Actor, tx?: Prisma.TransactionClient) => {
+  const current = await repo.latestConsent(patientId, actor.organization_id, tx);
   if (current?.withdrawn_on) throw conflict('errors.photo_consent_withdrawn');
   // Audit C4-15 (D11): a recorded refusal blocks photographs until a NEW consent (written or verbal, with who and when) is recorded - the verbal tick of
   // this upload cannot override it. Only a patient with no consent on file can be photographed on the verbal tick.
   if (current && !current.clinical_record) throw conflict('errors.photo_consent_refused');
-  if (current?.clinical_record) return current;
+  if (current?.clinical_record) return false;
   if (!verbal) throw conflict('errors.photo_consent_required');
-  const today = await todayOf(actor.organization_id);
-  const consent = await repo.createConsent({
-    organization_id: actor.organization_id,
-    patient_id: patientId,
-    clinical_record: true,
-    teaching: false,
-    publication: false,
-    consented_on: parseDate(today),
-    verbal: true,
-    recorded_by: actor.id,
-  });
-  await audit(actor, meta, 'create', 'derm_photo_consent', consent.id, created({ patient_id: patientId, clinical_record: true, teaching: false, publication: false, consented_on: today, verbal: true }));
-  return consent;
+  return true;
 };
 
 export const addPhoto = async (
@@ -403,19 +418,38 @@ export const addPhoto = async (
     observationId = observation.id;
   }
   const encounter_id = await checkEncounter(body.encounter_id, lesion.patient_id, actor);
-  await consentForPhoto(lesion.patient_id, body.verbal_consent === true || body.verbal_consent === 'true', actor, meta);
+  requireEpisodeContext(encounter_id);
+  if (encounter_id) await assertEncounterProviderResponsible(encounter_id, actor);
+  const verbal = body.verbal_consent === true || body.verbal_consent === 'true';
+  await needsVerbalConsent(lesion.patient_id, verbal, actor);
+  const today = await todayOf(actor.organization_id);
 
   const viewer = await documentService.viewerOf(user);
   const title = typeof body.title === 'string' && body.title.trim() !== '' ? body.title.trim() : `#${lesion.number}`;
   const document = await documentService.upload({ patient_id: lesion.patient_id, category: 'photo', title, encounter_id }, file, viewer);
   let photo: repo.PhotoRow;
+  let consentId: string | null;
   try {
-    photo = await repo.createPhoto({ organization_id: actor.organization_id, lesion_id: lesionId, document_id: document.id, observation_id: observationId });
+    ({ photo, consentId } = await repo.createPhoto(
+      { organization_id: actor.organization_id, lesion_id: lesionId, document_id: document.id, observation_id: observationId },
+      encounter_id ? authorizeEncounterWrite(encounter_id, actor) : undefined,
+      async (tx) => {
+        if (!(await needsVerbalConsent(lesion.patient_id, verbal, actor, tx))) return null;
+        const consent = await repo.createConsent({
+          organization_id: actor.organization_id, patient_id: lesion.patient_id, clinical_record: true,
+          teaching: false, publication: false, consented_on: parseDate(today), verbal: true, recorded_by: actor.id,
+        }, tx);
+        return consent.id;
+      },
+    ));
   } catch (err) {
     // Never leave a photograph that no lesion shows: the document is archived (still restorable) and the error stands.
     await repo.archiveDocument(document.id, actor.id);
     throw err;
   }
+  if (consentId) await audit(actor, meta, 'create', 'derm_photo_consent', consentId, created({
+    patient_id: lesion.patient_id, clinical_record: true, teaching: false, publication: false, consented_on: today, verbal: true,
+  }));
   await audit(actor, meta, 'create', 'document', document.id, created({ patient_id: lesion.patient_id, category: 'photo', title, encounter_id }));
   await audit(actor, meta, 'create', 'derm_lesion_photo', photo.id, created({ lesion_id: lesionId, document_id: document.id, observation_id: observationId }));
   return { photo: toPhoto(photo), document };
@@ -426,8 +460,15 @@ export const removePhoto = async (lesionId: string, photoId: string, actor: Acto
   await assertLesion(lesionId, actor);
   const photo = await repo.findPhoto(photoId, lesionId, actor.organization_id);
   if (!photo) throw notFound('errors.derm_photo_not_found');
-  await repo.deletePhoto(photo.id);
-  if (!photo.document.archived_at) await repo.archiveDocument(photo.document_id, actor.id);
+  const encounter_id = photo.document.encounter_id;
+  requireEpisodeContext(encounter_id);
+  await repo.deletePhoto(
+    photo.id,
+    photo.document_id,
+    actor.id,
+    encounter_id,
+    encounter_id ? authorizeEncounterWrite(encounter_id, actor) : undefined,
+  );
   await audit(actor, meta, 'delete', 'derm_lesion_photo', photo.id, { lesion_id: { before: lesionId, after: null }, document_id: { before: photo.document_id, after: null } });
   await audit(actor, meta, 'update', 'document', photo.document_id, { archived: { before: false, after: true } });
 };
@@ -480,14 +521,20 @@ export const addBiopsy = async (lesionId: string, body: Record<string, unknown>,
   const lesion = await assertLesion(lesionId, actor);
   const today = await todayOf(actor.organization_id);
   const taken_on = checkPastDate(body.taken_on, 'taken_on', today);
-  const encounter_id = await checkEncounter(body.encounter_id, lesion.patient_id, actor);
+  let encounter_id = await checkEncounter(body.encounter_id, lesion.patient_id, actor);
   let procedure_id: string | null = null;
   if (typeof body.procedure_id === 'string' && body.procedure_id !== '') {
     const procedure = await repo.findProcedure(body.procedure_id, actor.organization_id);
     if (!procedure || procedure.patient_id !== lesion.patient_id) throw fieldError('procedure_id', 'errors.derm_procedure_mismatch');
     if (procedure.status === 'cancelled') throw fieldError('procedure_id', 'errors.procedure_cancelled');
     procedure_id = procedure.id;
+    const procedureEncounterId = procedure.encounter_id
+      ? await checkEncounter(procedure.encounter_id, lesion.patient_id, actor)
+      : null;
+    if (encounter_id && procedureEncounterId && encounter_id !== procedureEncounterId) throw fieldError('encounter_id', 'errors.derm_encounter_mismatch');
+    encounter_id = procedureEncounterId ?? encounter_id;
   }
+  requireEpisodeContext(encounter_id);
   const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
   const row = await repo.createBiopsy({
     organization_id: actor.organization_id,
@@ -499,7 +546,7 @@ export const addBiopsy = async (lesionId: string, body: Record<string, unknown>,
     laboratory: text(body.laboratory),
     specimen_label: text(body.specimen_label),
     recorded_by: actor.id,
-  });
+  }, encounter_id ? authorizeEncounterWrite(encounter_id, actor) : undefined);
   return toBiopsy(row);
 };
 
@@ -514,6 +561,7 @@ const reread = async (id: string) => toBiopsy((await repo.findBiopsyById(id))!);
 export const recordResult = async (id: string, body: Record<string, unknown>, actor: Actor, meta: RequestMeta = NO_META) => {
   refuseSupportSession(actor);
   const biopsy = await assertBiopsy(id, actor);
+  requireEpisodeContext(biopsy.encounter_id);
   if (biopsy.status !== 'awaiting_result') throw conflict('errors.biopsy_not_awaiting');
   const today = await todayOf(actor.organization_id);
   const resulted_on = checkPastDate(body.resulted_on, 'resulted_on', today);
@@ -531,7 +579,7 @@ export const recordResult = async (id: string, body: Record<string, unknown>, ac
     if (!doc || doc.patient_id !== biopsy.lesion.patient_id) throw fieldError('report_document_id', 'errors.derm_document_mismatch');
     report_document_id = doc.id;
   }
-  const changed = await repo.updateBiopsyIf(id, { status: 'awaiting_result' }, {
+  const recorded = await repo.recordBiopsyResult(id, actor.organization_id, biopsy.encounter_id, {
     status: 'resulted',
     resulted_on: parseDate(resulted_on),
     diagnosis_item_id,
@@ -539,31 +587,25 @@ export const recordResult = async (id: string, body: Record<string, unknown>, ac
     margins: body.margins as Prisma.DermBiopsyUncheckedUpdateManyInput['margins'],
     report_document_id,
     resulted_by: actor.id,
-  });
-  if (!changed) throw conflict('errors.biopsy_not_awaiting');
+  }, biopsy.encounter_id ? authorizeEncounterWrite(biopsy.encounter_id, actor) : undefined);
+  if (!recorded) throw conflict('errors.biopsy_not_awaiting');
 
-  // DM7: a result clears the ABCDE flag; an excision with clear margins removes the lesion.
-  const lesion = await repo.findLesion(biopsy.lesion_id, actor.organization_id);
-  if (lesion) {
-    const update: Prisma.DermLesionUncheckedUpdateInput = {};
-    if (lesion.warning_abcde) update.warning_abcde = false;
-    if (biopsy.method === 'excisional' && body.margins === 'clear' && lesion.status === 'active') {
-      update.status = 'excised';
-      update.status_on = parseDate(resulted_on);
-    }
-    if (Object.keys(update).length > 0) {
-      await repo.updateLesion(lesion.id, update);
-      await audit(actor, meta, 'update', 'derm_lesion', lesion.id, Object.fromEntries(
-        Object.entries(update).map(([k, after]) => [k, { before: (lesion as unknown as Record<string, unknown>)[k] instanceof Date ? day((lesion as unknown as Record<string, Date>)[k]) : (lesion as unknown as Record<string, unknown>)[k], after: after instanceof Date ? isoDate(after) : after }]),
-      ));
-    }
+  const before = recorded.beforeLesion;
+  const after = recorded.afterLesion;
+  if (before && after) {
+    const changes: Record<string, { before: unknown; after: unknown }> = {};
+    if (before.warning_abcde !== after.warning_abcde) changes.warning_abcde = { before: before.warning_abcde, after: after.warning_abcde };
+    if (before.status !== after.status) changes.status = { before: before.status, after: after.status };
+    if (day(before.status_on) !== day(after.status_on)) changes.status_on = { before: day(before.status_on), after: day(after.status_on) };
+    if (Object.keys(changes).length > 0) await audit(actor, meta, 'update', 'derm_lesion', before.id, changes);
   }
-  return reread(id);
+  return toBiopsy(recorded.biopsy);
 };
 
 export const recordNotified = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   refuseSupportSession(actor);
   const biopsy = await assertBiopsy(id, actor);
+  requireEpisodeContext(biopsy.encounter_id);
   if (biopsy.status !== 'resulted') throw conflict('errors.biopsy_not_resulted');
   if (biopsy.patient_informed_on) throw conflict('errors.biopsy_already_notified');
   const today = await todayOf(actor.organization_id);
@@ -572,16 +614,20 @@ export const recordNotified = async (id: string, body: Record<string, unknown>, 
   const changed = await repo.updateBiopsyIf(id, { status: 'resulted', patient_informed_on: null }, {
     patient_informed_on: parseDate(informed),
     patient_informed_how: body.patient_informed_how as Prisma.DermBiopsyUncheckedUpdateManyInput['patient_informed_how'],
-  });
+  }, biopsy.encounter_id, biopsy.encounter_id ? authorizeEncounterWrite(biopsy.encounter_id, actor) : undefined);
   if (!changed) throw conflict('errors.biopsy_already_notified');
   return reread(id);
 };
 
 export const cancelBiopsy = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   refuseSupportSession(actor);
-  await assertBiopsy(id, actor);
+  const biopsy = await assertBiopsy(id, actor);
+  requireEpisodeContext(biopsy.encounter_id);
   const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-  const changed = await repo.updateBiopsyIf(id, { status: 'awaiting_result' }, { status: 'cancelled', cancel_reason: reason });
+  const changed = await repo.updateBiopsyIf(
+    id, { status: 'awaiting_result' }, { status: 'cancelled', cancel_reason: reason }, biopsy.encounter_id,
+    biopsy.encounter_id ? authorizeEncounterWrite(biopsy.encounter_id, actor) : undefined,
+  );
   if (!changed) throw conflict('errors.biopsy_not_awaiting');
   return reread(id);
 };
@@ -603,6 +649,7 @@ export const getSettings = async (procedureId: string, actor: Actor) => {
 export const putSettings = async (procedureId: string, body: Record<string, unknown>, actor: Actor, meta: RequestMeta = NO_META) => {
   refuseSupportSession(actor);
   const procedure = await assertProcedure(procedureId, actor);
+  requireEpisodeContext(procedure.encounter_id);
   if (procedure.status === 'cancelled') throw conflict('errors.procedure_cancelled');
   const kind = body.kind as DermSettingsKind;
   const settings = (body.settings ?? {}) as Record<string, unknown>;
@@ -613,7 +660,13 @@ export const putSettings = async (procedureId: string, body: Record<string, unkn
     throw fieldError('lesion_ids', 'errors.derm_lesion_mismatch');
   }
   const before = await repo.findSettings(procedureId, actor.organization_id);
-  const row = await repo.upsertSettings(actor.organization_id, procedureId, { kind, settings: clean as Prisma.InputJsonValue, lesion_ids });
+  const row = await repo.upsertSettings(
+    actor.organization_id,
+    procedureId,
+    { kind, settings: clean as Prisma.InputJsonValue, lesion_ids },
+    procedure.encounter_id,
+    procedure.encounter_id ? authorizeEncounterWrite(procedure.encounter_id, actor) : undefined,
+  );
   await audit(actor, meta, before ? 'update' : 'create', 'derm_procedure_settings', row.id, {
     procedure_id: { before: before ? procedureId : null, after: procedureId },
     kind: { before: before?.kind ?? null, after: kind },

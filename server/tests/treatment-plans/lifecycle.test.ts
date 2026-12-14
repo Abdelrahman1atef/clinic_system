@@ -6,6 +6,12 @@ import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext
 import { startAudit, waitForAudit } from '../setup/audit';
 import { msg, msgWith } from '../setup/i18n';
 
+const deferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+};
+
 /** Spec §11 US2 — present/accept/cancel state machine + change control (T029). */
 describe('treatment-plans: lifecycle', () => {
   let ctx: SeededContext;
@@ -76,6 +82,16 @@ describe('treatment-plans: lifecycle', () => {
     expect(presented.status).toBe(200);
     expect(presented.body.data.status).toBe('presented');
     expect(presented.body.data.presented_at).not.toBeNull();
+  });
+
+  it('serializes concurrent phase creation and assigns distinct sequence numbers', async () => {
+    const plan = await createPlan('Concurrent phases');
+    const create = (name: string) => request(app).post(`/api/v1/treatment-plans/${plan.id}/phases`).set(bearer(token)).send({ name });
+    const [first, second] = await Promise.all([create('Parallel A'), create('Parallel B')]);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect([first.body.data.phase_number, second.body.data.phase_number].sort()).toEqual([1, 2]);
+    expect([first.body.data.sort_order, second.body.data.sort_order].sort()).toEqual([1, 2]);
   });
 
   it('requires acknowledgment_method to accept, and stores it', async () => {
@@ -163,6 +179,150 @@ describe('treatment-plans: lifecycle', () => {
     const ownerPhase = await request(app).post(`/api/v1/treatment-plans/${planId}/phases`).set(bearer(token)).send({ name: 'Owner phase' });
     expect(ownerPhase.status).toBe(201);
   });
+
+  it('rechecks phase creation authority after a queued presentation changes the plan state', async () => {
+    const plan = await createPlan('Phase authorization race');
+    const phase = await addPhase(plan.id);
+    await addItem(phase.id);
+    const locked = deferred();
+    const release = deferred();
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${plan.id}::uuid FOR UPDATE`;
+      locked.resolve();
+      await release.promise;
+    }, { timeout: 60_000 });
+    await locked.promise;
+    const pending: Promise<unknown>[] = [];
+    try {
+      const present = request(app).post(`/api/v1/treatment-plans/${plan.id}/present`).set(bearer(token)).send({});
+      pending.push(present);
+      const earlyPresentation = await Promise.race([present.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyPresentation) throw new Error(`Presentation returned before plan unlock: ${earlyPresentation.response.status} ${JSON.stringify(earlyPresentation.response.body)}`);
+      const doctorAdd = request(app).post(`/api/v1/treatment-plans/${plan.id}/phases`).set(bearer(doctor.token)).send({ name: 'Must remain absent' });
+      pending.push(doctorAdd);
+      const earlyAddition = await Promise.race([doctorAdd.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyAddition) throw new Error(`Phase creation returned before plan unlock: ${earlyAddition.response.status} ${JSON.stringify(earlyAddition.response.body)}`);
+      const doctorRename = request(app).put(`/api/v1/treatment-phases/${phase.id}`).set(bearer(doctor.token)).send({ name: 'Must remain unchanged' });
+      pending.push(doctorRename);
+      const earlyRename = await Promise.race([doctorRename.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyRename) throw new Error(`Phase update returned before plan unlock: ${earlyRename.response.status} ${JSON.stringify(earlyRename.response.body)}`);
+      const doctorRemove = request(app).delete(`/api/v1/treatment-phases/${phase.id}`).set(bearer(doctor.token));
+      pending.push(doctorRemove);
+      const earlyRemoval = await Promise.race([doctorRemove.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyRemoval) throw new Error(`Phase removal returned before plan unlock: ${earlyRemoval.response.status} ${JSON.stringify(earlyRemoval.response.body)}`);
+      release.resolve();
+      await holder;
+      const [presented, added, renamed, removed] = await Promise.all([present, doctorAdd, doctorRename, doctorRemove]);
+      expect(presented.status).toBe(200);
+      for (const refused of [added, renamed, removed]) {
+        expect(refused.status).toBe(403);
+        expect(refused.body.message).toBe(msg('errors.plan_change_needs_approval'));
+      }
+      const detail = await request(app).get(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token));
+      expect(detail.body.data.status).toBe('presented');
+      expect(detail.body.data.phases).toHaveLength(1);
+      expect(detail.body.data.phases[0].name).toBe('Phase 1');
+    } catch (error) {
+      release.resolve();
+      await holder.catch(() => undefined);
+      await Promise.all(pending.map((promise) => promise.catch(() => undefined)));
+      throw error;
+    }
+  }, 45_000);
+
+  it('rechecks planned-item create, bulk, update and removal after presentation wins the plan lock', async () => {
+    const plan = await createPlan('Planned-item authorization race');
+    const phase = await addPhase(plan.id);
+    const item = await addItem(phase.id, { name: 'Original item' });
+    const locked = deferred();
+    const release = deferred();
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${plan.id}::uuid FOR UPDATE`;
+      locked.resolve();
+      await release.promise;
+    }, { timeout: 60_000 });
+    await locked.promise;
+    const pending: Promise<unknown>[] = [];
+    const waitUntilQueued = async (promise: Promise<unknown>, label: string) => {
+      pending.push(promise);
+      const early = await Promise.race([promise.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (early) throw new Error(`${label} returned before plan unlock: ${JSON.stringify(early.response)}`);
+    };
+    try {
+      const present = request(app).post(`/api/v1/treatment-plans/${plan.id}/present`).set(bearer(token)).send({});
+      await waitUntilQueued(present, 'Presentation');
+      const add = request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures`).set(bearer(doctor.token)).send({ service_id: serviceId, name: 'Must not be added' });
+      await waitUntilQueued(add, 'Item creation');
+      const bulk = request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures/bulk`).set(bearer(doctor.token)).send({ service_id: serviceId, tooth_numbers: [8] });
+      await waitUntilQueued(bulk, 'Bulk creation');
+      const update = request(app).put(`/api/v1/planned-procedures/${item.id}`).set(bearer(doctor.token)).send({ name: 'Must not replace original' });
+      await waitUntilQueued(update, 'Item update');
+      const remove = request(app).delete(`/api/v1/planned-procedures/${item.id}`).set(bearer(doctor.token));
+      await waitUntilQueued(remove, 'Item removal');
+      release.resolve();
+      await holder;
+      const [presented, added, bulkAdded, updated, removed] = await Promise.all([present, add, bulk, update, remove]);
+      expect(presented.status).toBe(200);
+      expect(added.status).toBe(403);
+      expect(bulkAdded.status).toBe(409);
+      expect(updated.status).toBe(403);
+      expect(removed.status).toBe(409);
+      expect(removed.body.message).toBe(msgWith('errors.plan_not_editable', { status: 'presented' }));
+      const detail = await request(app).get(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token));
+      expect(detail.body.data.status).toBe('presented');
+      const items = detail.body.data.phases.flatMap((p: { procedures: { id: string; name: string }[] }) => p.procedures);
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ id: item.id, name: 'Original item' });
+    } catch (error) {
+      release.resolve();
+      await holder.catch(() => undefined);
+      await Promise.all(pending.map((promise) => promise.catch(() => undefined)));
+      throw error;
+    }
+  }, 45_000);
+
+  it('does not create an item in a phase removed while the item request waits for the plan lock', async () => {
+    const plan = await createPlan('Removed phase item race');
+    const phase = await addPhase(plan.id);
+    const locked = deferred();
+    const release = deferred();
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${plan.id}::uuid FOR UPDATE`;
+      locked.resolve();
+      await release.promise;
+    }, { timeout: 60_000 });
+    await locked.promise;
+    const pending: Promise<unknown>[] = [];
+    try {
+      const remove = request(app).delete(`/api/v1/treatment-phases/${phase.id}`).set(bearer(token));
+      pending.push(remove);
+      const earlyRemoval = await Promise.race([remove.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyRemoval) throw new Error(`Phase removal returned before plan unlock: ${JSON.stringify(earlyRemoval.response)}`);
+      const rename = request(app).put(`/api/v1/treatment-phases/${phase.id}`).set(bearer(doctor.token)).send({ name: 'Must not rename a removed phase' });
+      pending.push(rename);
+      const earlyRename = await Promise.race([rename.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyRename) throw new Error(`Phase update returned before plan unlock: ${JSON.stringify(earlyRename.response)}`);
+      const add = request(app).post(`/api/v1/treatment-phases/${phase.id}/procedures`).set(bearer(doctor.token)).send({ service_id: serviceId, name: 'Must not be orphaned' });
+      pending.push(add);
+      const earlyAdd = await Promise.race([add.then((response) => ({ response })), new Promise<null>((resolve) => setTimeout(() => resolve(null), 500))]);
+      if (earlyAdd) throw new Error(`Item creation returned before plan unlock: ${JSON.stringify(earlyAdd.response)}`);
+      release.resolve();
+      await holder;
+      const [removed, renamed, added] = await Promise.all([remove, rename, add]);
+      expect(removed.status).toBe(200);
+      expect(renamed.status).toBe(404);
+      expect(renamed.body.message).toBe(msg('errors.treatment_phase_not_found'));
+      expect(added.status).toBe(404);
+      expect(added.body.message).toBe(msg('errors.treatment_phase_not_found'));
+      const detail = await request(app).get(`/api/v1/treatment-plans/${plan.id}`).set(bearer(token));
+      expect(detail.body.data.phases).toHaveLength(0);
+    } catch (error) {
+      release.resolve();
+      await holder.catch(() => undefined);
+      await Promise.all(pending.map((promise) => promise.catch(() => undefined)));
+      throw error;
+    }
+  }, 45_000);
 
   it('never deletes items outside draft, even for an owner', async () => {
     const { phaseId } = await buildPresentedPlan();

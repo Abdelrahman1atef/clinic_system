@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { ApiError } from '../../../api/client';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as careEpisodesApi from '../../../api/care-episodes';
@@ -24,6 +26,12 @@ const context: careEpisodesApi.AssignmentContext = {
     provider_before: null,
     provider_after: { id: doctor.id, first_name: doctor.first_name, last_name: doctor.last_name, first_name_ar: null, last_name_ar: null },
     receptionist_before: null, receptionist_after: null,
+  }, {
+    id: 'history-2', mode: 'historical_backfill', responsibility_revision: 1, reason_category: 'historical_backfill',
+    reason: 'Reconstructed from historical parent records', evidence_reference: 'backfill:v1:encounter:enc-1',
+    created_at: '2026-12-07T12:00:00Z', actor: null, provider_before: null,
+    provider_after: { id: doctor.id, first_name: doctor.first_name, last_name: doctor.last_name, first_name_ar: null, last_name_ar: null },
+    receptionist_before: null, receptionist_after: null,
   }],
   capabilities: { offer_provider: true, handover_desk: false, resolve_assignment: false },
 };
@@ -45,7 +53,9 @@ describe('<AssignmentWorkflowPanel>', () => {
     expect(history).not.toBeNull();
     if (history) history.open = true;
     expect(screen.getByText('Initial assignment', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('Revision 1', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Historical assignment reconstructed', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('Historical record; actor not recorded')).toBeInTheDocument();
+    expect(screen.getAllByText('Revision 1', { exact: false })).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: 'Doctor transfer' }));
     expect(await screen.findByRole('option', { name: 'Mona Doctor' })).toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Reason for the offer' }), 'Covering the next part of care');
@@ -54,6 +64,37 @@ describe('<AssignmentWorkflowPanel>', () => {
       expected_revision: 5, target_user_id: target.id, idempotency_key: '22222222-2222-4222-8222-222222222222',
       reason_category: 'coverage', reason: 'Covering the next part of care',
     }));
+  });
+
+  it('closes a stale offer and reloads authority after a denied submission', async () => {
+    const user = userEvent.setup();
+    vi.mocked(careEpisodesApi.assignmentContext).mockResolvedValueOnce(context).mockResolvedValue({
+      ...context, revision: 6, capabilities: { ...context.capabilities, offer_provider: false },
+    });
+    vi.mocked(careEpisodesApi.createAssignmentOffer).mockRejectedValueOnce(new ApiError(403, 'Assignment changed'));
+    renderPage(<AssignmentWorkflowPanel parentType="encounter" parentId="enc-1" status="in_progress" />, { user: doctor as typeof doctorUser });
+    await user.click(await screen.findByRole('button', { name: 'Doctor transfer' }));
+    await screen.findByRole('option', { name: 'Mona Doctor' });
+    await user.type(screen.getByRole('textbox', { name: 'Reason for the offer' }), 'Covering the next part of care');
+    await user.click(screen.getByRole('button', { name: 'Send offer' }));
+    expect(await screen.findByText('Assignment changed')).toBeInTheDocument();
+    expect(careEpisodesApi.assignmentContext).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'Doctor transfer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send offer' })).not.toBeInTheDocument();
+  });
+
+  it('drops the previous visit context immediately on navigation', async () => {
+    function Visits() {
+      const [id, select] = useState('enc-1');
+      return <><button onClick={() => select('enc-2')}>Next visit</button>
+        <AssignmentWorkflowPanel parentType="encounter" parentId={id} status="in_progress" /></>;
+    }
+    vi.mocked(careEpisodesApi.assignmentContext).mockResolvedValueOnce(context).mockImplementationOnce(() => new Promise(() => {}));
+    renderPage(<Visits />, { user: doctor as typeof doctorUser });
+    await screen.findByRole('button', { name: 'Doctor transfer' });
+    await userEvent.click(screen.getByRole('button', { name: 'Next visit' }));
+    expect(careEpisodesApi.assignmentContext).toHaveBeenLastCalledWith('encounter', 'enc-2');
+    expect(screen.queryByRole('button', { name: 'Doctor transfer' })).not.toBeInTheDocument();
   });
 
   it('does not request assignment context without the explicit read capability', () => {

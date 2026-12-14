@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useState } from 'react';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PatientVisitHistory, type LiveVisit } from '../../../components/encounters/PatientVisitHistory';
 import * as encountersApi from '../../../api/encounters';
@@ -82,7 +82,7 @@ describe('<PatientVisitHistory>', () => {
     expect(await screen.findByText('This visit')).toBeInTheDocument();
     expect(visitLinks()).toEqual(['/encounters/cur']);
     expect(screen.queryByText('No visits yet')).toBeNull();
-    expect(onCount).toHaveBeenLastCalledWith(1);
+    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(1));
   });
 
   it('owner 2026-10-23: lists every visit and reports their count (051: this one included); Show more fetches the next page', async () => {
@@ -93,7 +93,7 @@ describe('<PatientVisitHistory>', () => {
       .mockResolvedValueOnce({ items: [visit('v5'), visit('v6')], total: 7 } as never);
     renderPage(<PatientVisitHistory patientId="p1" currentId="cur" onCount={onCount} />);
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(5);
-    expect(onCount).toHaveBeenLastCalledWith(7);
+    await waitFor(() => expect(onCount).toHaveBeenLastCalledWith(7));
     await user.click(screen.getByRole('button', { name: 'Show more (2)' }));
     expect(await screen.findAllByText('Dina Doctor')).toHaveLength(7);
     expect(encountersApi.list).toHaveBeenLastCalledWith({ patient_id: 'p1', skip: 5, take: 20, summary: true });

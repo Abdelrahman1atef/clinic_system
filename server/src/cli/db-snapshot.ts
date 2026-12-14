@@ -364,6 +364,9 @@ export const importSnapshot = async (options: ImportOptions): Promise<{
       JOIN pg_attribute a ON a.attrelid = cl.oid AND a.attnum = ANY(co.conkey)
       WHERE co.contype = 'c' AND cl.relnamespace = 'public'::regnamespace`;
     const checked = Object.fromEntries(models.map((m) => [m.name, checks.filter((c) => c.table === tableOf(m)).map((c) => c.column)]));
+    // The CareEpisode link trigger compares both parents during INSERT. Restore
+    // the encounter's appointment first, even though its FK is nullable.
+    checked.Encounter.push('appointment_id');
     const order = importOrder(checked);
     // Avoid the live ticket trigger for pre-041 arrivals whose source ticket is NULL. Restore just the ticket column
     // immediately after INSERT; UPDATE OF check_in_time never fires, and no counter is allocated or changed.

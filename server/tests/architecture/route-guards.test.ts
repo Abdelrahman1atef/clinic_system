@@ -36,6 +36,7 @@ const publicRoutes = (): string[] => {
  * documented self-service rows the C2 audit lists as "none"; a guarded route needs no entry here and belongs in tests/rbac/matrix.test.ts.
  */
 const SELF_SERVICE: Record<string, string> = {
+  'GET /api/v1/care-episodes/policy': 'authenticated client bootstrap reads only the strict-mode boolean without any episode data',
   // the signed-in person's own session and account
   'GET /api/v1/auth/status': 'the caller\'s own session: user, modules, banners',
   'GET /api/v1/auth/memberships': 'the caller\'s own clinics (their identity)',
@@ -45,6 +46,9 @@ const SELF_SERVICE: Record<string, string> = {
   'PUT /api/v1/users/me/sign-in-email': 'the caller\'s own sign-in e-mail, proved with the password',
   'GET /api/v1/users/me/preferences': 'the caller\'s own preferences',
   'PATCH /api/v1/users/me/preferences': 'the caller\'s own preferences',
+  'GET /api/v1/users/me/document-assets': 'the caller\'s own reusable provider document assets',
+  'PUT /api/v1/users/me/document-assets/:p': 'the caller\'s own reusable provider document asset, validated by the service',
+  'DELETE /api/v1/users/me/document-assets/:p': 'removes the caller\'s own reusable provider document asset',
   'GET /api/v1/users/me/factor': 'the caller\'s own second-factor state',
   'DELETE /api/v1/users/me/factor': 'removes the caller\'s own second factor, re-proved by the service',
   'POST /api/v1/users/me/factor/recovery-codes': 'the caller\'s own recovery codes, re-proved by the service',

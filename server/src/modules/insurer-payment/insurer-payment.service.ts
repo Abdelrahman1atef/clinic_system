@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { AppError, conflict, notFound } from '../../shared/errors';
 import { captureInsurerAdjudication, captureInsurerPaymentMovement } from '../accounting/accounting.service';
 import { recordWithin } from '../audit/audit.service';
@@ -115,6 +116,9 @@ export const presentInsurerPayment = (p: repo.InsurerPaymentRow) => ({
   received_by: p.received_by,
   received_by_user: personRef(p.receiver),
   allocations: p.allocations.map((a) => ({ id: a.id, invoice_id: a.invoice_id, amount: moneyOf(a.amount) })),
+  // The direct reversal route is intentionally unavailable for an allocated receipt in strict episode mode.
+  // Expose that display capability so the receivables UI offers the request-and-approval flow instead of a guaranteed 409.
+  can_reverse_directly: CARE_EPISODE_POLICY_MODE !== 'strict' || p.allocations.length === 0,
   reversed_at: p.reversed_at,
   reversal_reason: p.reversal_reason,
   created_at: p.created_at,
@@ -131,12 +135,15 @@ export interface InsurerPaymentInput {
 }
 
 export type InsurerDenialDecision = 'await_appeal' | 'appeal_upheld' | 'transfer_to_patient' | 'credit_loss' | 'reprice_service';
+export type InsurerDenialInput = {
+  decision: InsurerDenialDecision; amount: number | string; payer_reason: string; contract_reference: string;
+  resolves_adjudication_id?: string; invoice_item_id?: string;
+};
 
-/** Persist payer evidence and a controlled disposition; the original invoice and receipt history remain immutable. */
-export async function adjudicateInsurerDenial(invoiceId: string, input: {
-  decision: InsurerDenialDecision; amount: number | string; payer_reason: string; contract_reference: string; resolves_adjudication_id?: string;
-  invoice_item_id?: string;
-}, actor: Actor, idempotencyKey: string) {
+/** Execute a previously authorized exact adjudication inside its caller's transaction. */
+export async function adjudicateInsurerDenialWithin(
+  tx: Prisma.TransactionClient, invoiceId: string, input: InsurerDenialInput, actor: Actor, idempotencyKey: string, today: string,
+) {
   invoiceId = invoiceId.toLowerCase();
   const amountMinor = toUnits(input.amount);
   const payerReason = input.payer_reason.trim();
@@ -145,66 +152,79 @@ export async function adjudicateInsurerDenial(invoiceId: string, input: {
   const resolvesId = input.resolves_adjudication_id?.toLowerCase() ?? null;
   if ((input.decision === 'await_appeal' && resolvesId) || (input.decision === 'appeal_upheld' && !resolvesId)) throw new AppError(422, 'validation.invalid_value');
   const hash = createHash('sha256').update(JSON.stringify([invoiceId, input.decision, amountMinor, payerReason, contractReference, invoiceItemId, resolvesId])).digest('hex');
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['insurer-adjudication', actor.organization_id, idempotencyKey])}, 0))`;
+  const replay = await tx.insurerAdjudication.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
+  if (replay) {
+    if (replay.idempotency_hash !== hash || replay.invoice_id !== invoiceId) throw conflict('billing.idempotency_key_reused');
+    return { adjudication: replay, branch_id: null as string | null, replayed: true };
+  }
+  const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
+  if (!locked || !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
+  const invoice = await invoiceRepo.findPlain(tx, invoiceId);
+  if (!invoice.insurance_company_id || !RECEIVABLE_STATUSES.includes(invoice.status as typeof RECEIVABLE_STATUSES[number])) {
+    throw conflict('billing.insurer_denial_unavailable');
+  }
+  if (amountMinor <= 0 || amountMinor > toUnits(invoice.insurer_balance.toString())) throw new AppError(422, 'billing.insurer_denial_exceeds_balance');
+  if (resolvesId) {
+    const appeal = await tx.insurerAdjudication.findFirst({ where: { id: resolvesId, organization_id: actor.organization_id,
+      invoice_id: invoice.id, decision: 'await_appeal' } });
+    if (!appeal) throw notFound('billing.insurer_denial_unavailable');
+    const previous = await tx.insurerAdjudication.aggregate({ where: { organization_id: actor.organization_id,
+      resolves_adjudication_id: appeal.id }, _sum: { amount: true } });
+    const remaining = toUnits(appeal.amount.toString()) - toUnits(previous._sum.amount?.toString() ?? '0');
+    if (amountMinor > remaining) throw new AppError(422, 'billing.insurer_denial_exceeds_balance');
+  }
+  let creditNote: Awaited<ReturnType<typeof invoiceCredit.createCreditNoteIn>>['created'] | null = null;
+  let pricing: { recognized_minor: string; deferred_minor: string; tax_minor: string } | undefined;
+  if (input.decision === 'reprice_service') {
+    if (!invoiceItemId) throw new AppError(422, 'validation.required', [{ field: 'invoice_item_id', key: 'validation.required' }]);
+    const line = await tx.invoiceItem.findFirst({ where: { id: invoiceItemId, invoice_id: invoice.id, organization_id: actor.organization_id } });
+    if (!line) throw notFound('billing.invoice_item_not_found');
+    const written = await invoiceCredit.createCreditNoteIn(tx, invoice.id, {
+      reason: `Insurer denial repricing: ${payerReason} | ${contractReference}`,
+      invoice_item_id: line.id, insurer_amount: money(input.amount), whole_line: false, skipAccountingCapture: true,
+    }, actor, today);
+    creditNote = written.created;
+    const delivered = line.procedure_id
+      ? Boolean(await tx.procedure.findFirst({ where: { id: line.procedure_id, organization_id: actor.organization_id, status: 'completed', removed_at: null }, select: { id: true } }))
+      : line.planned_procedure_id
+        ? Boolean(await tx.plannedProcedure.findFirst({ where: { id: line.planned_procedure_id, organization_id: actor.organization_id, status: 'completed', deleted_at: null }, select: { id: true } }))
+        : false;
+    const net = toUnits(creditNote.insurer_amount.toString()) - toUnits(creditNote.insurer_tax.toString());
+    pricing = { recognized_minor: String(delivered ? net : 0), deferred_minor: String(delivered ? 0 : net), tax_minor: String(toUnits(creditNote.insurer_tax.toString())) };
+  }
+  const adjudication = await tx.insurerAdjudication.create({ data: {
+    organization_id: actor.organization_id, invoice_id: invoice.id, credit_note_id: creditNote?.id ?? null, resolves_adjudication_id: resolvesId, actor_id: actor.id, decision: input.decision,
+    amount: money(input.amount), payer_reason: payerReason, contract_reference: contractReference,
+    decided_on: parseDate(today), idempotency_key: idempotencyKey, idempotency_hash: hash,
+  }, include: { invoice: { select: { branch_id: true } } } });
+  await captureInsurerAdjudication(tx, { ...adjudication, pricing });
+  if (!['await_appeal', 'appeal_upheld'].includes(input.decision)) await invoiceService.settle(tx, invoice.id);
+  await recordWithin(tx, {
+    organization_id: actor.organization_id, user_id: actor.id, branch_id: invoice.branch_id,
+    action: 'create', entity_type: 'insurer_adjudication', entity_id: adjudication.id,
+    description: `insurer.adjudication.${input.decision}`,
+    changes: { invoice_id: { before: null, after: invoice.id }, amount: { before: null, after: adjudication.amount.toString() },
+      payer_reason: { before: null, after: payerReason }, contract_reference: { before: null, after: contractReference },
+      decision: { before: null, after: input.decision }, credit_note_id: { before: null, after: creditNote?.id ?? null },
+      resolves_adjudication_id: { before: null, after: resolvesId } },
+  });
+  return { adjudication, branch_id: invoice.branch_id, replayed: false };
+}
+
+/** Persist payer evidence and a controlled disposition; episode-linked writes go through typed approval in strict mode. */
+export async function adjudicateInsurerDenial(invoiceId: string, input: InsurerDenialInput, actor: Actor, idempotencyKey: string) {
+  invoiceId = invoiceId.toLowerCase();
   const today = await invoiceService.organizationToday(actor.organization_id);
   const result = await invoiceRepo.transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['insurer-adjudication', actor.organization_id, idempotencyKey])}, 0))`;
-    const replay = await tx.insurerAdjudication.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
-    if (replay) {
-      if (replay.idempotency_hash !== hash || replay.invoice_id !== invoiceId) throw conflict('billing.idempotency_key_reused');
-      return { adjudication: replay, branch_id: null as string | null, replayed: true };
+    if (CARE_EPISODE_POLICY_MODE === 'strict') {
+      const linked = await tx.invoice.findFirst({ where: { id: invoiceId, organization_id: actor.organization_id },
+        select: { encounter_id: true, appointment_id: true, treatment_plan: { select: { encounter_id: true } } } });
+      if (linked && (linked.encounter_id || linked.appointment_id || linked.treatment_plan?.encounter_id)) {
+        throw conflict('billing.financial_approval_required');
+      }
     }
-    const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
-    if (!locked || !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
-    const invoice = await invoiceRepo.findPlain(tx, invoiceId);
-    if (!invoice.insurance_company_id || !RECEIVABLE_STATUSES.includes(invoice.status as typeof RECEIVABLE_STATUSES[number])) {
-      throw conflict('billing.insurer_denial_unavailable');
-    }
-    if (amountMinor <= 0 || amountMinor > toUnits(invoice.insurer_balance.toString())) throw new AppError(422, 'billing.insurer_denial_exceeds_balance');
-    if (resolvesId) {
-      const appeal = await tx.insurerAdjudication.findFirst({ where: { id: resolvesId, organization_id: actor.organization_id,
-        invoice_id: invoice.id, decision: 'await_appeal' } });
-      if (!appeal) throw notFound('billing.insurer_denial_unavailable');
-      const previous = await tx.insurerAdjudication.aggregate({ where: { organization_id: actor.organization_id,
-        resolves_adjudication_id: appeal.id }, _sum: { amount: true } });
-      const remaining = toUnits(appeal.amount.toString()) - toUnits(previous._sum.amount?.toString() ?? '0');
-      if (amountMinor > remaining) throw new AppError(422, 'billing.insurer_denial_exceeds_balance');
-    }
-    let creditNote: Awaited<ReturnType<typeof invoiceCredit.createCreditNoteIn>>['created'] | null = null;
-    let pricing: { recognized_minor: string; deferred_minor: string; tax_minor: string } | undefined;
-    if (input.decision === 'reprice_service') {
-      if (!invoiceItemId) throw new AppError(422, 'validation.required', [{ field: 'invoice_item_id', key: 'validation.required' }]);
-      const line = await tx.invoiceItem.findFirst({ where: { id: invoiceItemId, invoice_id: invoice.id, organization_id: actor.organization_id } });
-      if (!line) throw notFound('billing.invoice_item_not_found');
-      const written = await invoiceCredit.createCreditNoteIn(tx, invoice.id, {
-        reason: `Insurer denial repricing: ${payerReason} | ${contractReference}`,
-        invoice_item_id: line.id, insurer_amount: money(input.amount), whole_line: false, skipAccountingCapture: true,
-      }, actor, today);
-      creditNote = written.created;
-      const delivered = line.procedure_id
-        ? Boolean(await tx.procedure.findFirst({ where: { id: line.procedure_id, organization_id: actor.organization_id, status: 'completed', removed_at: null }, select: { id: true } }))
-        : line.planned_procedure_id
-          ? Boolean(await tx.plannedProcedure.findFirst({ where: { id: line.planned_procedure_id, organization_id: actor.organization_id, status: 'completed', deleted_at: null }, select: { id: true } }))
-          : false;
-      const net = toUnits(creditNote.insurer_amount.toString()) - toUnits(creditNote.insurer_tax.toString());
-      pricing = { recognized_minor: String(delivered ? net : 0), deferred_minor: String(delivered ? 0 : net), tax_minor: String(toUnits(creditNote.insurer_tax.toString())) };
-    }
-    const adjudication = await tx.insurerAdjudication.create({ data: {
-      organization_id: actor.organization_id, invoice_id: invoice.id, credit_note_id: creditNote?.id ?? null, resolves_adjudication_id: resolvesId, actor_id: actor.id, decision: input.decision,
-      amount: money(input.amount), payer_reason: payerReason, contract_reference: contractReference,
-      decided_on: parseDate(today), idempotency_key: idempotencyKey, idempotency_hash: hash,
-    }, include: { invoice: { select: { branch_id: true } } } });
-    await captureInsurerAdjudication(tx, { ...adjudication, pricing });
-    if (!['await_appeal', 'appeal_upheld'].includes(input.decision)) await invoiceService.settle(tx, invoice.id);
-    await recordWithin(tx, {
-      organization_id: actor.organization_id, user_id: actor.id, branch_id: invoice.branch_id,
-      action: 'create', entity_type: 'insurer_adjudication', entity_id: adjudication.id,
-      description: `insurer.adjudication.${input.decision}`,
-      changes: { invoice_id: { before: null, after: invoice.id }, amount: { before: null, after: adjudication.amount.toString() },
-        payer_reason: { before: null, after: payerReason }, contract_reference: { before: null, after: contractReference },
-        decision: { before: null, after: input.decision }, credit_note_id: { before: null, after: creditNote?.id ?? null },
-        resolves_adjudication_id: { before: null, after: resolvesId } },
-    });
-    return { adjudication, branch_id: invoice.branch_id, replayed: false };
+    return adjudicateInsurerDenialWithin(tx, invoiceId, input, actor, idempotencyKey, today);
   });
   if (result.branch_id) await invalidateDashboard(actor.organization_id, result.branch_id);
   return {

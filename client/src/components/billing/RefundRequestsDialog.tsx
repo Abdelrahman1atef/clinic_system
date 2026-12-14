@@ -10,7 +10,15 @@ import { Alert, Button, Modal, Select, Table, TableBody, TableCell, TableHead, T
 
 type Decision = { id: string; action: 'approve' | 'decline' | 'withdraw' };
 
-export function RefundRequestsDialog({ userId, canApprove, onClose }: { userId: string; canApprove: boolean; onClose: () => void }) {
+type Props = { userId: string; canRequest: boolean; canApprove: boolean; onClose: () => void };
+
+export function RefundRequestsDialog(props: Props) {
+  if (!props.canRequest && !props.canApprove) return null;
+  const permissionKey = [props.userId, props.canRequest, props.canApprove].join(':');
+  return <RefundRequestsDialogContent key={permissionKey} {...props} />;
+}
+
+function RefundRequestsDialogContent({ userId, canRequest, canApprove, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const { currency } = useCurrency();
   const [mine, setMine] = useState(!canApprove);
@@ -22,6 +30,7 @@ export function RefundRequestsDialog({ userId, canApprove, onClose }: { userId: 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canRequest && !canApprove) return;
     let current = true;
     setItems(null);
     setError(null);
@@ -31,7 +40,7 @@ export function RefundRequestsDialog({ userId, canApprove, onClose }: { userId: 
       if (current) setError(isApiError(failure) ? failure.message : t('errors.unexpected'));
     });
     return () => { current = false; };
-  }, [mine, version, t]);
+  }, [mine, version, t, canRequest, canApprove]);
 
   const choose = (id: string, action: Decision['action']) => {
     setReason('');
@@ -65,7 +74,7 @@ export function RefundRequestsDialog({ userId, canApprove, onClose }: { userId: 
     <Modal open title={t('refundApproval.title')} onClose={onClose} size="lg">
       <div className="flex flex-col gap-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
-        {canApprove && <Select name="refund_queue" label={t('refundApproval.title')} value={mine ? 'mine' : 'all'}
+        {canApprove && canRequest && <Select name="refund_queue" label={t('refundApproval.title')} value={mine ? 'mine' : 'all'}
           onChange={(event) => { setMine(event.target.value === 'mine'); setDecision(null); }}
           options={[{ value: 'all', label: t('refundApproval.awaiting') }, { value: 'mine', label: t('refundApproval.mine') }]} />}
         {items?.length ? (
@@ -90,7 +99,7 @@ export function RefundRequestsDialog({ userId, canApprove, onClose }: { userId: 
                 <TableCell dir="auto">{row.payload.reason}<span className="block text-xs text-text-secondary">{t(`refund.${row.payload.refund_kind}`)}</span></TableCell>
                 <TableCell>{t(`refundApproval.status.${row.status}`)}<span className="block text-xs text-text-secondary">{new Date(row.expires_at).toLocaleString(dateLocale(i18n.language))}</span></TableCell>
                 <TableCell>{row.status === 'pending' && (
-                  row.requester_id === userId
+                  row.requester_id === userId && canRequest
                     ? <Button size="sm" variant="secondary" onClick={() => choose(row.id, 'withdraw')}>{t('refundApproval.withdraw')}</Button>
                     : canApprove && <div className="flex gap-ds-2">
                       <Button size="sm" variant="secondary" onClick={() => choose(row.id, 'approve')}>{t('refundApproval.approve')}</Button>

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as insurerService from './insurer-payment.service';
 import * as insurerApproval from './insurer-payment.approval';
+import * as adjudicationApproval from './insurer-payment.adjudication-approval';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
@@ -61,6 +62,25 @@ export const withdrawAllocationRequest = async (req: Request, res: Response) =>
 
 export const listReversalRequests = async (req: Request, res: Response) =>
   successResponse(res, await insurerApproval.listReversalRequests(actorOf(req), req.path.endsWith('/mine')));
+
+export const submitAdjudicationRequest = async (req: Request, res: Response) => {
+  const { reason, ...adjudication } = req.body;
+  return createdResponse(res, await adjudicationApproval.submit(req.params.invoiceId as string, {
+    adjudication, reason, idempotency_key: req.header('Idempotency-Key')!,
+  }, actorOf(req)), 'messages.insurer_denial_recorded');
+};
+
+export const listAdjudicationRequests = async (req: Request, res: Response) =>
+  successResponse(res, await adjudicationApproval.list(actorOf(req), req.path.endsWith('/mine')));
+
+export const approveAdjudicationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await adjudicationApproval.decide(req.params.requestId as string, actorOf(req), 'approve', req.body.reason));
+
+export const rejectAdjudicationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await adjudicationApproval.decide(req.params.requestId as string, actorOf(req), 'reject', req.body.reason));
+
+export const withdrawAdjudicationRequest = async (req: Request, res: Response) =>
+  successResponse(res, await adjudicationApproval.decide(req.params.requestId as string, actorOf(req), 'withdraw', req.body.reason));
 
 export const approveReversalRequest = async (req: Request, res: Response) =>
   successResponse(res, await insurerApproval.decideReversalRequest(req.params.requestId as string, actorOf(req), 'approve', req.body.reason));

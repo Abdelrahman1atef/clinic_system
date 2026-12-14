@@ -2,10 +2,19 @@ import type { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { PERSON_SELECT } from '../../shared/person';
 import { attributedTo } from '../../shared/attribution';
+import { lockInvoiceAttributionWriter } from '../../shared/invoice-attribution-lock';
 
 /** 022 (MVP v1.17 §12): invoices, their lines, and the reads billing needs of visits, patients and the organisation. */
 
 export type Tx = Prisma.TransactionClient;
+
+export const episodeLinkedInvoice = (id: string, organization_id: string) => prisma.invoice.findFirst({
+  where: { id, organization_id, OR: [{ encounter_id: { not: null } }, { appointment_id: { not: null } }] }, select: { id: true },
+});
+
+export const hasProcedureLine = (invoice_id: string, procedure_id: string, organization_id: string) => prisma.invoiceItem.findFirst({
+  where: { invoice_id, procedure_id, invoice: { organization_id } }, select: { id: true },
+});
 
 const PATIENT_SELECT = {
   id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true, nationality: true, status: true,
@@ -282,7 +291,10 @@ export const findPaymentActivityContext = (tx: Tx, id: string, organization_id: 
 
 export const findPlain = (tx: Tx, id: string) => tx.invoice.findUniqueOrThrow({ where: { id } });
 
-export const createInvoice = (tx: Tx, data: Prisma.InvoiceUncheckedCreateInput) => tx.invoice.create({ data });
+export const createInvoice = async (tx: Tx, data: Prisma.InvoiceUncheckedCreateInput) => {
+  await lockInvoiceAttributionWriter(tx);
+  return tx.invoice.create({ data });
+};
 
 /** Resolve an invoice's financial identity once, at draft creation. Never fall back from a frozen episode null. */
 export const invoiceAttribution = async (
@@ -636,6 +648,7 @@ export const findOutstanding = (patient_id: string, organization_id: string, own
 // ---- v1.63.11 (MVP §12 rule 45): the account statement -------------------------------------------------------------------
 
 const STATEMENT_INCLUDE = {
+  financial_provider: { select: PERSON_SELECT },
   encounter: { select: { id: true, encounter_number: true, start_time: true, provider: { select: PERSON_SELECT } } },
   treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
   appointment: { select: { id: true, date: true, start_time: true, provider: { select: PERSON_SELECT } } },

@@ -19,6 +19,39 @@ import { BACKDATE_FREE_DAYS, IDEMPOTENCY_KEEP_MS, PAYABLE_STATUSES, PAYMENT_PREF
 import { createHash } from 'node:crypto';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { fromUnits, toUnits } from '../../shared/currency-context';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { lockActiveEpisodeMember, lockCareEpisode } from '../care-episode/care-episode.lock';
+
+type PaymentEpisode = { id: string; revision: number; responsible_receptionist_id: string | null; linked: boolean };
+
+/** In strict mode, ordinary patient collection belongs to the assigned desk, not to a finance grant. */
+const lockPaymentEpisode = async (tx: invoiceRepo.Tx, invoiceId: string, actor: Actor): Promise<PaymentEpisode | null> => {
+  if (CARE_EPISODE_POLICY_MODE !== 'strict') return null;
+  const rows = await tx.$queryRaw<PaymentEpisode[]>`
+    SELECT ce.id, ce.revision, ce.responsible_receptionist_id,
+      (i.encounter_id IS NOT NULL OR i.appointment_id IS NOT NULL OR tp.encounter_id IS NOT NULL) AS linked
+    FROM invoices i
+    LEFT JOIN treatment_plans tp ON tp.id = i.treatment_plan_id
+    LEFT JOIN care_episodes ce ON ce.encounter_id = i.encounter_id OR ce.appointment_id = i.appointment_id OR ce.encounter_id = tp.encounter_id
+    WHERE i.organization_id = ${actor.organization_id}::uuid AND i.id = ${invoiceId}::uuid`;
+  if (rows.length > 1) throw conflict('errors.care_episode_assignment_required');
+  const episode = rows[0];
+  if (!episode) return null;
+  if (!episode.linked) return null;
+  if (!episode.id || !(await lockCareEpisode(tx, episode.id))) throw conflict('errors.care_episode_assignment_required');
+  const current = await tx.$queryRaw<PaymentEpisode[]>`
+    SELECT ce.id, ce.revision, ce.responsible_receptionist_id,
+      (i.encounter_id IS NOT NULL OR i.appointment_id IS NOT NULL OR tp.encounter_id IS NOT NULL) AS linked
+    FROM invoices i LEFT JOIN treatment_plans tp ON tp.id = i.treatment_plan_id
+    LEFT JOIN care_episodes ce ON ce.encounter_id = i.encounter_id OR ce.appointment_id = i.appointment_id OR ce.encounter_id = tp.encounter_id
+    WHERE i.organization_id = ${actor.organization_id}::uuid AND i.id = ${invoiceId}::uuid`;
+  if (current.length !== 1 || current[0].id !== episode.id || current[0].revision !== episode.revision
+    || current[0].responsible_receptionist_id !== actor.id
+    || !(await lockActiveEpisodeMember(tx, actor.organization_id, actor.id))) {
+    throw conflict('errors.care_episode_assignment_required');
+  }
+  return current[0];
+};
 
 /**
  * 022 US3 (MVP v1.17 §12 rules 8, 18, 19, §21 Billing 1): patient payments. The invoice row is locked for the
@@ -156,6 +189,7 @@ export async function applyPatientAdvance(advanceId: string, input: { invoice_id
   const hash = createHash('sha256').update(JSON.stringify(['advance_application', advanceId, invoiceId, amountMinor])).digest('hex');
   const today = await invoiceService.organizationToday(actor.organization_id);
   const result = await invoiceRepo.transaction(async (tx) => {
+    await lockPaymentEpisode(tx, invoiceId, actor);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(['advance-application', actor.organization_id, idempotencyKey])}, 0))`;
     const replay = await tx.patientAdvanceApplication.findFirst({ where: { organization_id: actor.organization_id, idempotency_key: idempotencyKey } });
     if (replay) {
@@ -168,6 +202,7 @@ export async function applyPatientAdvance(advanceId: string, input: { invoice_id
     if (!advance || !worksIn(advance.branch_id)) throw notFound('billing.payment_not_found');
     const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
     if (!locked || !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
+    await lockPaymentEpisode(tx, invoiceId, actor);
     const invoice = await invoiceRepo.findPlain(tx, invoiceId);
     if (invoice.patient_id !== advance.patient_id || !['issued', 'partially_paid', 'paid', 'overdue'].includes(invoice.status)) {
       throw conflict('billing.settlement_credit_unavailable');
@@ -310,10 +345,12 @@ export const createPayment = async (invoiceId: string, input: PaymentInput, acto
 
 const recordPayment = async (invoiceId: string, input: PaymentInput, actor: Actor, today: string, idempotencyKey: string | null, hash: string | null) => {
   return invoiceRepo.transaction(async (tx) => {
+    await lockPaymentEpisode(tx, invoiceId, actor);
     const locked = await invoiceRepo.lock(tx, invoiceId, actor.organization_id);
     // 047 (MVP v1.45 §6 rule 35): money of a branch the member does not work in is not theirs to change.
     if (locked && !worksIn(locked.branch_id)) throw notFound('billing.invoice_not_found');
     if (!locked) throw notFound('billing.invoice_not_found');
+    await lockPaymentEpisode(tx, invoiceId, actor);
     // F1 (audit C5-20): the first payment locks the currency - a currency change in flight finishes first (shared/currency-lock.ts).
     await holdCurrency(tx, actor.organization_id);
     // v1.63.13 (§12 rule 47): the cashier's custody lock - this row and a cash count of the cashier are serialised; the row is stamped with the instant read under it.

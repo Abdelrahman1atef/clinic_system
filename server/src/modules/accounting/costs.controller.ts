@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
-import { withOrganization } from '../../shared/tenant-tx';
+import { withRequestOrganization } from '../../config/db';
 import { allowedBranchIds } from '../branch/branch.service';
 import { successResponse } from '../../utils/response';
 import { createStockItem, createSupplier, issueSupplierBill, listStockBalances, listStockItems, listStockMovements, listSupplierBills, listSuppliers, receiveStock, recordStockMovement, recordSupplierPayment } from './costs.service';
@@ -14,7 +14,7 @@ export async function createAccountingSupplier(req: AuthRequest, res: Response) 
   rejectSupport(req);
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const body = supplierBody(req);
-  return successResponse(res, await withOrganization(organizationId, (tx) => createSupplier(tx, {
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => createSupplier(tx, {
     organizationId, actorId, code: body.code, name: body.name, taxReference: body.tax_reference,
   })));
 }
@@ -22,33 +22,33 @@ export async function createAccountingSupplier(req: AuthRequest, res: Response) 
 export async function listAccountingSuppliers(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
-  return successResponse(res, { items: await withOrganization(organizationId, (tx) => listSuppliers(tx, organizationId)) });
+  return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listSuppliers(tx, organizationId)) });
 }
 
 export async function createAccountingStockItem(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const body = stockItemBody(req);
-  return successResponse(res, await withOrganization(organizationId, (tx) => createStockItem(tx, { organizationId, actorId, ...body })));
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => createStockItem(tx, { organizationId, actorId, ...body })));
 }
 
 export async function listAccountingStockItems(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
-  return successResponse(res, { items: await withOrganization(organizationId, (tx) => listStockItems(tx, organizationId)) });
+  return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listStockItems(tx, organizationId)) });
 }
 
 export async function listAccountingStockBalances(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
-  return successResponse(res, { items: await withOrganization(organizationId, (tx) => listStockBalances(tx, organizationId, allowedBranchIds())) });
+  return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listStockBalances(tx, organizationId, allowedBranchIds())) });
 }
 
 export async function listAccountingStockMovements(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
   const query = stockMovementQuery(req);
-  const page = await withOrganization(organizationId, (tx) => listStockMovements(tx, { organizationId,
+  const page = await withRequestOrganization(organizationId, (tx) => listStockMovements(tx, { organizationId,
     branchIds: allowedBranchIds(), branchId: query.branch_id, itemId: query.item_id, movementKind: query.movement_kind,
     skip: Number(query.skip ?? 0), take: Number(query.take ?? 25),
   }));
@@ -61,7 +61,7 @@ export async function receiveAccountingStock(req: AuthRequest, res: Response) {
   const body = stockReceiptBody(req);
   const idempotencyKey = req.get('Idempotency-Key')?.trim();
   if (!idempotencyKey) throw badRequest('accounting.idempotency_key_required');
-  const received = await withOrganization(organizationId, (tx) => receiveStock(tx, {
+  const received = await withRequestOrganization(organizationId, (tx) => receiveStock(tx, {
     organizationId, actorId, idempotencyKey, branchIds: allowedBranchIds(), body,
   }));
   return successResponse(res, { ...received, lines: received.lines.map((line) => ({ ...line,
@@ -75,7 +75,7 @@ export async function createAccountingStockMovement(req: AuthRequest, res: Respo
   const body = stockMovementBody(req);
   const idempotencyKey = req.get('Idempotency-Key')?.trim();
   if (!idempotencyKey) throw badRequest('accounting.idempotency_key_required');
-  const movement = await withOrganization(organizationId, (tx) => recordStockMovement(tx, {
+  const movement = await withRequestOrganization(organizationId, (tx) => recordStockMovement(tx, {
     organizationId, actorId, idempotencyKey, branchIds: allowedBranchIds(), body,
   }));
   return successResponse(res, { ...movement, supplier_credit_minor: movement.supplier_credit_minor.toString(),
@@ -88,7 +88,7 @@ export async function createAccountingSupplierBill(req: AuthRequest, res: Respon
   const body = supplierBillBody(req);
   const idempotencyKey = req.get('Idempotency-Key')?.trim();
   if (!idempotencyKey) throw badRequest('accounting.idempotency_key_required');
-  const bill = await withOrganization(organizationId, (tx) => issueSupplierBill(tx, {
+  const bill = await withRequestOrganization(organizationId, (tx) => issueSupplierBill(tx, {
     organizationId, actorId, idempotencyKey, branchIds: allowedBranchIds(), body,
   }));
   return successResponse(res, { ...bill, net_minor: bill.net_minor.toString(), tax_minor: bill.tax_minor.toString(),
@@ -100,7 +100,7 @@ export async function createAccountingSupplierBill(req: AuthRequest, res: Respon
 export async function listAccountingSupplierBills(req: AuthRequest, res: Response) {
   rejectSupport(req);
   const { organization_id: organizationId } = currentUser(req);
-  return successResponse(res, { items: await withOrganization(organizationId, (tx) => listSupplierBills(tx, {
+  return successResponse(res, { items: await withRequestOrganization(organizationId, (tx) => listSupplierBills(tx, {
     organizationId, branchIds: allowedBranchIds(),
   })) });
 }
@@ -112,7 +112,7 @@ export async function payAccountingSupplierBill(req: AuthRequest, res: Response)
   const idempotencyKey = req.get('Idempotency-Key')?.trim();
   if (!idempotencyKey) throw badRequest('accounting.idempotency_key_required');
   const billId = Array.isArray(req.params.billId) ? req.params.billId[0] : req.params.billId;
-  const payment = await withOrganization(organizationId, (tx) => recordSupplierPayment(tx, {
+  const payment = await withRequestOrganization(organizationId, (tx) => recordSupplierPayment(tx, {
     organizationId, actorId, billId, idempotencyKey, branchIds: allowedBranchIds(),
     amountMinor: BigInt(body.amount_minor), paymentMethod: body.payment_method, paidOn: body.paid_on,
   }));

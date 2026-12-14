@@ -9,8 +9,8 @@ import * as messageService from './message.service';
 import { COMPOSE_FIELDS } from './message.constants';
 
 const actorOf = (req: Request): messageService.Actor => {
-  const { id, organization_id, branch_id } = currentUser(req);
-  return { id, organization_id, branch_id };
+  const { id, organization_id, branch_id, sid } = currentUser(req);
+  return { id, organization_id, branch_id, sid };
 };
 
 const requestMeta = (req: Request): messageService.RequestMeta => {

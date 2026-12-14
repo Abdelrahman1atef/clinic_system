@@ -39,14 +39,14 @@ describe('addToChart (017 research R9)', () => {
 
   it('sets a status for a status mapping', async () => {
     await addToChart(condition({ catalog_item: { dental_condition: null, tooth_status: 'missing' } }), ctx);
-    expect(dentalApi.setStatusBulk).toHaveBeenCalledWith('ch1', ['t3', 't14'], 'missing');
+    expect(dentalApi.setStatusBulk).toHaveBeenCalledWith('ch1', ['t3', 't14'], 'missing', 'e1');
     expect(dentalApi.addConditionsBulk).not.toHaveBeenCalled();
   });
 
   it('creates the chart by the patient age when there is none, then adds', async () => {
     vi.mocked(dentalApi.getChart).mockResolvedValue(null);
     await addToChart(condition(), ctx);
-    expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'adult' });
+    expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'adult', encounter_id: 'e1' });
     expect(dentalApi.listTeeth).toHaveBeenCalledWith('ch-new');
     expect(dentalApi.addConditionsBulk).toHaveBeenCalledWith('ch-new', expect.objectContaining({ tooth_ids: ['t3', 't14'] }));
   });
@@ -54,7 +54,7 @@ describe('addToChart (017 research R9)', () => {
   it('creates a child chart for a young patient', async () => {
     vi.mocked(dentalApi.getChart).mockResolvedValue(null);
     await addToChart(condition(), { ...ctx, patientDateOfBirth: new Date().toISOString().slice(0, 10) });
-    expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'child' });
+    expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'child', encounter_id: 'e1' });
   });
 
   it('sends nothing and names the missing teeth when the chart lacks some', async () => {

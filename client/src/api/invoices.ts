@@ -426,6 +426,42 @@ export type ManualCreditDecision = 'approve' | 'decline' | 'withdraw';
 export const decideManualCreditRequest = async (id: string, decision: ManualCreditDecision, reason?: string) =>
   (await api.post(`/invoice-credit-requests/${id}/${decision}`, reason ? { reason } : {})).data;
 
+export interface PatientCreditApplicationRequest {
+  id: string;
+  request_type: 'patient_credit_application';
+  status: 'pending' | 'approved_pending_execution' | 'executed' | 'rejected' | 'withdrawn' | 'invalidated' | 'expired';
+  source_episode_id: string;
+  target_episode_id: string;
+  expected_episode_revision: number;
+  target_episode_revision: number;
+  target_authorized_by_id: string | null;
+  target_authorized_at: string | null;
+  source_invoice_id: string;
+  source_invoice_number: string | null;
+  target_invoice_id: string;
+  amount: string;
+  reason: string;
+  requester_id: string;
+  requester?: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null } | null;
+  target_visit_number: string | null;
+  expires_at: string;
+  created_at: string;
+  decided_by_id: string | null;
+  decision_reason: string | null;
+  executed_at: string | null;
+  execution_reference: string | null;
+}
+
+export type PatientCreditApplicationQueue = 'mine' | 'target' | 'finance';
+export const patientCreditApplicationRequests = async (queue: PatientCreditApplicationQueue): Promise<PatientCreditApplicationRequest[]> => {
+  const path = queue === 'mine' ? '/my-applications' : queue === 'target' ? '/target-applications' : '/applications';
+  return (await api.get<{ items: PatientCreditApplicationRequest[]; total: number }>(`/invoice-credit-requests${path}`)).data.items;
+};
+
+export type PatientCreditApplicationDecision = 'authorize-target' | 'decline-target' | 'approve-application' | 'reject-application' | 'withdraw-application';
+export const decidePatientCreditApplication = async (id: string, decision: PatientCreditApplicationDecision, reason?: string) =>
+  (await api.post(`/invoice-credit-requests/${id}/${decision}`, reason ? { reason } : {})).data;
+
 /** Invoices Update (022 US7): a credit note for one billed procedure or explicit amounts per share. */
 export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, idempotencyKey?: string): Promise<RecordedCreditNote | ManualCreditRequest | ReturnRequest> =>
   (await api.post<RecordedCreditNote | ManualCreditRequest | ReturnRequest>(`/invoices/${invoiceId}/credit-notes`, input,

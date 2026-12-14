@@ -1,15 +1,18 @@
 jest.mock('../../src/config/env', () => ({
+  ...jest.requireActual('../../src/config/env'),
   CARE_EPISODE_POLICY_MODE: 'strict',
-  env: {
-    DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:clinic_test@localhost:5432/clinic_test',
-    DATABASE_URL: 'postgresql://clinic_app:clinic_test@localhost:5432/clinic_test',
-  },
 }));
+jest.mock('../../src/modules/care-episode/care-episode.cache', () => ({ invalidateResponsibilityCaches: jest.fn() }));
 jest.mock('../../src/config/db', () => ({ __esModule: true, default: { $transaction: jest.fn() } }));
 jest.mock('../../src/modules/audit/audit.service', () => ({ recordWithin: jest.fn() }));
 jest.mock('../../src/modules/identity/identity.repository', () => ({ hasActiveIdentity: jest.fn(async () => true) }));
+jest.mock('../../src/modules/entitlement/entitlement.service', () => ({ resolve: jest.fn(async () => ({})) }));
 jest.mock('../../src/modules/permission/permission.service', () => ({
-  effectivePermissions: jest.fn(async () => [{ resource: 'encounters', action: 'update', scope: 'own' }]),
+  effectivePermissionsInTransaction: jest.fn(async () => [
+    { resource: 'encounters', action: 'read', scope: 'own' },
+    { resource: 'encounters', action: 'update', scope: 'own' },
+    { resource: 'care_episodes', action: 'takeover', scope: 'all' },
+  ]),
 }));
 
 import prisma from '../../src/config/db';
@@ -41,6 +44,8 @@ describe('care episode emergency takeover idempotency', () => {
         id: episodeId, branch_id: actor.branch_id, revision: 2, status: 'active', responsible_provider_id: actor.id,
         appointment_status: 'in_progress', encounter_status: 'in_progress',
       }])
+      .mockResolvedValueOnce([{ active: true }]) // locked active membership
+      .mockResolvedValueOnce([]) // locked role grants
       .mockResolvedValueOnce([{ // immutable prior takeover
         mode: 'emergency_takeover', episode_id: episodeId, actor_id: actor.id, provider_after_id: actor.id,
         responsibility_revision: 2, reason,
@@ -60,6 +65,8 @@ describe('care episode emergency takeover idempotency', () => {
         id: episodeId, branch_id: actor.branch_id, revision: 2, status: 'active', responsible_provider_id: actor.id,
         appointment_status: 'in_progress', encounter_status: 'in_progress',
       }])
+      .mockResolvedValueOnce([{ active: true }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{
         mode: 'emergency_takeover', episode_id: episodeId, actor_id: actor.id, provider_after_id: actor.id,
         responsibility_revision: 2, reason,
@@ -72,11 +79,20 @@ describe('care episode emergency takeover idempotency', () => {
   });
 
   it('requires the existing clinical update grant as well as the takeover grant', async () => {
-    jest.mocked(permissionService.effectivePermissions).mockResolvedValue([]);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: episodeId }])
+      .mockResolvedValueOnce([{ id: episodeId }])
+      .mockResolvedValueOnce([{ id: episodeId, branch_id: actor.branch_id }])
+      .mockResolvedValueOnce([{ active: true }])
+      .mockResolvedValueOnce([]);
+    jest.mocked(permissionService.effectivePermissionsInTransaction).mockResolvedValueOnce([
+      { resource: 'encounters', action: 'read', scope: 'own' },
+      { resource: 'care_episodes', action: 'takeover', scope: 'all' },
+    ]);
 
     await expect(emergencyTakeover(encounterId, actor, 1, reason, true, key)).rejects.toMatchObject({
       status: 403, message: 'errors.care_episode_original_grant_required',
     });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 });

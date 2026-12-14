@@ -28,7 +28,7 @@ const sumOf = (values: string[]) => (values.reduce((total, v) => total + cents(v
 
 /**
  * 025 US2 scenario 4 (FR-011; MVP v1.20 §15 rule 6, definition *Attribution*; §21 Reporting #7; SC-003): revenue by
- * doctor — visit invoices belong to the visit's provider as it stands, a plan invoice to the plan's provider, any other
+ * doctor — visit invoices use their immutable episode financial-provider snapshot, a plan invoice to the plan's provider, any other
  * invoice to *Not linked to a provider*, insurer payments to *Insurance companies*; completed visits and net billed per
  * visit; every active provider listed (zeros allowed) and an inactive one only with figures; the rows with the two
  * reconciling rows add up to the revenue report to the cent.
@@ -54,16 +54,16 @@ describe('GET /reports/revenue/by-doctor', () => {
   });
   afterAll(disconnectDb);
 
-  it('attributes visit invoices to the visit\'s provider and plan invoices to the plan\'s provider (§21 Reporting #7)', async () => {
+  it('attributes visit invoices to the immutable episode financial provider and plan invoices to the plan provider (§21 Reporting #7)', async () => {
     const data = await read(ctx.ownerToken);
     expect(rowOf(data, ctx.doctor.id)).toEqual({
       provider: { id: ctx.doctor.id, name: 'doctor User', name_ar: 'دينا الطبيبة', is_active: true },
-      visits: 2, billed: '230.00', credit_notes: '23.00', net_billed: '207.00', collected_patients: '100.00', per_visit: '103.50',
+      visits: 2, billed: '345.00', credit_notes: '23.00', net_billed: '322.00', collected_patients: '100.00', per_visit: '161.00',
     });
-    // The visit handed to Dr B while open is Dr B's, with Dr B's plan invoice (spec Edge Cases).
+    // Responsibility transferred to Dr B while open; the visit invoice keeps its original financial-provider snapshot (Dr A).
     expect(rowOf(data, ctx.otherDoctor.id)).toEqual({
       provider: { id: ctx.otherDoctor.id, name: 'doctor2 User', name_ar: null, is_active: true },
-      visits: 1, billed: '345.00', credit_notes: '0.00', net_billed: '345.00', collected_patients: '100.00', per_visit: '345.00',
+      visits: 1, billed: '230.00', credit_notes: '0.00', net_billed: '230.00', collected_patients: '100.00', per_visit: '230.00',
     });
   });
 
@@ -75,7 +75,7 @@ describe('GET /reports/revenue/by-doctor', () => {
 
   it('lists every active provider (zeros allowed) and an inactive one only with figures, by net billed', async () => {
     const data = await read(ctx.ownerToken);
-    expect(data.rows.map((r) => r.provider.id)).toEqual([ctx.otherDoctor.id, ctx.doctor.id, seeded.drC, ctx.userId]);
+    expect(data.rows.map((r) => r.provider.id)).toEqual([ctx.doctor.id, ctx.otherDoctor.id, seeded.drC, ctx.userId]);
     expect(rowOf(data, seeded.drC)).toMatchObject({ provider: { is_active: false }, visits: 0, billed: '115.00', net_billed: '115.00', per_visit: null });
     expect(rowOf(data, ctx.userId)).toMatchObject({ provider: { name: 'Admin User', is_active: true }, visits: 0, billed: '0.00', collected_patients: '0.00', per_visit: null });
     expect(rowOf(data, seeded.drD)).toBeUndefined();
@@ -103,7 +103,7 @@ describe('GET /reports/revenue/by-doctor', () => {
     expect(data.rows.map((r) => r.provider.id)).toEqual([ctx.otherDoctor.id]);
     expect(data.not_linked).toBeNull();
     expect(data.insurers).toBeNull();
-    expect(data.totals).toEqual({ visits: 1, billed: '345.00', credit_notes: '0.00', net_billed: '345.00', collected_patients: '100.00', collected: '100.00' });
+    expect(data.totals).toEqual({ visits: 1, billed: '230.00', credit_notes: '0.00', net_billed: '230.00', collected_patients: '100.00', collected: '100.00' });
   });
 
   it('gives a doctor their own row only, refuses another provider (403), and lets the accountant read every row', async () => {

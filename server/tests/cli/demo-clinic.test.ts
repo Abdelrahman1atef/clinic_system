@@ -71,22 +71,21 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
     expect(await prisma.organization.count()).toBe(before);
   }, 60_000);
 
-  it('--reset rebuilds fresh content, touching only the demo organisation (the organisation, branch and staff stay — the audit log is immutable)', async () => {
+  it('--reset refuses to remove demo visits after responsibility history becomes immutable', async () => {
     // An unrelated organisation sits alongside the demo one — --reset must never touch it.
     const other = await prisma.organization.create({ data: { name: 'Someone Else’s Clinic' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B1', country: 'SA' } });
 
     const first = await runDemoClinic({ size: 'small', password: PASSWORD });
     const firstPatientIds = (await prisma.patient.findMany({ where: { organization_id: first.organization_id }, select: { id: true } })).map((p) => p.id);
-    const second = await runDemoClinic({ size: 'small', password: PASSWORD, reset: true });
+    await expect(runDemoClinic({ size: 'small', password: PASSWORD, reset: true }))
+      .rejects.toThrow('Demo clinic contains immutable visit responsibility history; refusing to reset it.');
 
-    // Same organisation, branch and staff — only the content is fresh.
-    expect(second.organization_id).toBe(first.organization_id);
-    expect(second.branch_id).toBe(first.branch_id);
+    // Reset refuses before deleting any visit, patient, or unrelated-tenant data because visit history is append-only.
+    const secondPatientIds = (await prisma.patient.findMany({ where: { organization_id: first.organization_id }, select: { id: true } })).map((p) => p.id);
+    expect(secondPatientIds.sort()).toEqual(firstPatientIds.sort());
     expect(await prisma.organization.findUnique({ where: { id: first.organization_id } })).not.toBeNull();
-    expect(await prisma.patient.count({ where: { organization_id: second.organization_id } })).toBe(SIZE_PATIENTS.small);
-    const secondPatientIds = (await prisma.patient.findMany({ where: { organization_id: second.organization_id }, select: { id: true } })).map((p) => p.id);
-    expect(secondPatientIds.some((id) => firstPatientIds.includes(id))).toBe(false); // the first run's patients are gone
+    expect(await prisma.patient.count({ where: { organization_id: first.organization_id } })).toBe(SIZE_PATIENTS.small);
 
     // The unrelated organisation is untouched.
     expect(await prisma.organization.findUnique({ where: { id: other.id } })).not.toBeNull();

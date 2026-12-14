@@ -123,7 +123,7 @@ describe('billing: the collection ticket of a payment (§12 rule 46)', () => {
     expect((await ticket(ctx.receptionist.token, mine.id)).status).toBe(200);
     expect((await ticket(ctx.receptionist.token, first.id)).status).toBe(404);
     expect((await ticket(ctx.accountant.token, mine.id)).status).toBe(200);
-    expect((await ticket(ctx.doctor.token, first.id)).status).toBe(403);
+    expect((await ticket(ctx.doctor.token, first.id)).status).toBe(404);
     expect((await ticket(ctx.accountant.token, '00000000-0000-4000-8000-000000000000')).status).toBe(404);
   });
 });

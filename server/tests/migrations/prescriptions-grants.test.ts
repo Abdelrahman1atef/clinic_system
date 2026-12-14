@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
-import { DEFAULT_ROLE_GRANTS, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
 
 /**
  * 053 (MVP v1.51 §20 data step, §28 RX1): the `prescriptions` migration's data steps replayed on an organisation as it was before
@@ -66,12 +65,12 @@ describe('prescriptions migration', () => {
   // Phase 1b gave the Receptionist Prescriptions Print in config/permissions.ts and in its own migration (`…_prescriptions_speed`,
   // tests/migrations/prescriptions-speed.test.ts) — this 1a data step grants everything else.
   const expected = () =>
-    Object.fromEntries(
-      SYSTEM_ROLE_SLUGS.filter((slug) => slug !== 'receptionist').map((slug) => [
-        slug,
-        DEFAULT_ROLE_GRANTS[slug].filter((g) => g.resource === 'prescriptions' || g.resource === 'drug_catalog').map((g) => `${g.resource}:${g.action}:${g.scope}`).sort(),
-      ] as const).filter(([, grants]) => grants.length > 0),
-    );
+    ({
+      owner: ['drug_catalog:write:all', 'prescriptions:print:all', 'prescriptions:read:all', 'prescriptions:write:all'],
+      admin: ['drug_catalog:write:all', 'prescriptions:print:all', 'prescriptions:read:all', 'prescriptions:write:all'],
+      doctor: ['prescriptions:print:all', 'prescriptions:read:all', 'prescriptions:write:own'],
+      assistant: ['prescriptions:print:all', 'prescriptions:read:all'],
+    });
 
   /** The organisation as it was before 053: none of the four pairs. */
   const beforeUpgrade = () => prisma.permission.deleteMany({ where: PAIRS });

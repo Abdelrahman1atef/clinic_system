@@ -117,15 +117,22 @@ describe('the helper a rollback calls works on the real database (C1-08)', () =>
   it('for every guarded column, calling it lets the column be dropped (the call matches the guard that depends on it)', async () => {
     const pairs = await prisma.$queryRawUnsafe<{ child: string; child_column: string }[]>(`SELECT DISTINCT e.child, e.child_column FROM (${ELIGIBLE}) e ORDER BY 1, 2`);
     expect(pairs.length).toBeGreaterThan(100);
-    // Four columns have a second dependent that is NOT a C1-08 guard: the BEFORE INSERT trigger `<table>_organization_from_branch` (migration
+    // Columns may have domain triggers in addition to the C1-08 guard. The BEFORE INSERT trigger `<table>_organization_from_branch` (migration
     // 20261008120000_tenant_numbering) fills organization_id from the branch, so it reads branch_id and blocks a DROP COLUMN (2BP01) whatever the
     // helper removed. A rollback that drops one of these columns must drop that trigger itself. Each is expected to fail naming exactly that
     // trigger (so a guard left behind, which would name a `ptg_*` trigger, still fails the test) - not a blanket skip.
-    const OLDER_DEPENDENT: Record<string, string> = {
-      'appointments.branch_id': 'appointments_organization_from_branch',
-      'encounters.branch_id': 'encounters_organization_from_branch',
-      'patients.branch_id': 'patients_organization_from_branch',
-      'treatment_plans.branch_id': 'treatment_plans_organization_from_branch',
+    const OLDER_DEPENDENT: Record<string, string[]> = {
+      'appointments.branch_id': ['appointments_organization_from_branch'],
+      'encounters.branch_id': ['encounters_organization_from_branch'],
+      'patients.branch_id': ['patients_organization_from_branch'],
+      'treatment_plans.branch_id': ['treatment_plans_organization_from_branch'],
+      'care_episodes.appointment_id': ['care_episodes_validate_links'],
+      'care_episodes.booked_provider_id': ['care_episodes_validate_links'],
+      'care_episodes.branch_id': ['care_episodes_validate_links'],
+      'care_episodes.encounter_id': ['care_episodes_validate_links'],
+      'care_episodes.patient_id': ['care_episodes_validate_links'],
+      'care_episodes.responsible_provider_id': ['care_episodes_validate_links'],
+      'invoices.financial_provider_id': ['invoices_financial_attribution_guard'],
     };
     const failed: string[] = [];
     for (const { child, child_column } of pairs) {
@@ -139,13 +146,13 @@ describe('the helper a rollback calls works on the real database (C1-08)', () =>
         });
       } catch (error) {
         if (error instanceof Undo) {
-          if (OLDER_DEPENDENT[key]) failed.push(`${key}: dropped although ${OLDER_DEPENDENT[key]} should still depend on it (remove it from OLDER_DEPENDENT)`);
+          if (OLDER_DEPENDENT[key]) failed.push(`${key}: dropped although ${OLDER_DEPENDENT[key].join(', ')} should still depend on it (remove it from OLDER_DEPENDENT)`);
           continue;
         }
         // Prisma's message starts with a blank line: keep the database's own text, not the first line.
         const message = (error as Error).message.split('\n').map((line) => line.trim()).filter(Boolean).join(' | ').slice(0, 500);
         const expected = OLDER_DEPENDENT[key];
-        const onlyOlderTrigger = expected !== undefined && message.includes(`trigger ${expected} on table ${child} depends on column ${child_column}`) && !/ptg_/.test(message);
+        const onlyOlderTrigger = expected !== undefined && expected.every((name) => message.includes(`trigger ${name} on table ${child} depends on column ${child_column}`)) && !/ptg_/.test(message);
         if (!onlyOlderTrigger) failed.push(`${key}: ${message}`);
       }
     }

@@ -38,6 +38,7 @@ import { ImportMenu } from '../exchange/ImportMenu';
 export interface DentalChartSectionProps {
   patientId: string;
   encounterId?: string;
+  responsibilityMode?: 'legacy' | 'strict' | 'unknown';
   /** 011 US5 (T054) — whether *Plan procedure* may be offered from the selection card (the patient hub
    * passes `true`; the encounter's chart modal never does — modals do not stack). */
   allowPlan?: boolean;
@@ -58,11 +59,13 @@ const WORK_VIEWS: readonly WorkView[] = ['existing', 'planned', 'both'];
 // 021 US13 (T122/T123 fix) and 062 FR-020: the chart report's source (counts, planned work, the per-tooth table) is `chartReportSourceOf` in reports/builders - one
 // function for this page and the export harness. Findings are left empty here (this section has no visit context; the visit's own report covers that encounter's findings).
 
-export function DentalChartSection({ patientId, encounterId, allowPlan = false, patientDateOfBirth, onTreat, refreshKey, onTeethChange, onPlanChange }: DentalChartSectionProps) {
+export function DentalChartSection({ patientId, encounterId, responsibilityMode = 'legacy', allowPlan = false, patientDateOfBirth, onTreat, refreshKey, onTeethChange, onPlanChange }: DentalChartSectionProps) {
   const { t, i18n } = useTranslation();
   const { can } = usePermissions();
   const { show } = useToast();
-  const canWrite = can('dental_chart', 'write');
+  const hasChartWrite = can('dental_chart', 'write');
+  const contextRequired = responsibilityMode !== 'legacy' && !encounterId;
+  const canWrite = hasChartWrite && !contextRequired;
   const canRead = can('dental_chart', 'read');
   const canReadPlans = can('treatment_plans', 'read');
   const canReadDocuments = can('documents', 'read');
@@ -234,7 +237,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   const initChart = async () => {
     setInitialising(true);
     try {
-      await dentalApi.initChart(patientId, { chart_type: initType });
+      await dentalApi.initChart(patientId, { chart_type: initType, ...(encounterId ? { encounter_id: encounterId } : {}) });
       show({ variant: 'success', message: t('dental.chart_initialised') });
       await load();
     } catch (err) {
@@ -249,7 +252,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
     if (!chart || settingStatus) return;
     setSettingStatus(true);
     try {
-      await dentalApi.setStatusBulk(chart.id, selectedTeeth.map((tooth) => tooth.id), status);
+      await dentalApi.setStatusBulk(chart.id, selectedTeeth.map((tooth) => tooth.id), status, encounterId);
       show({ variant: 'success', message: t('dental.bulk_status_done', { count: selectedTeeth.length, status: t(`dental.tooth_status.${status}`) }) });
       await refreshTeeth();
     } catch (err) {
@@ -326,7 +329,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       if (!quickTooth || quickStatus) return;
       setQuickStatus(true);
       try {
-        const saved = await dentalApi.updateTooth(quickTooth.id, { status, ...(quickTooth.updated_at ? { expected_updated_at: quickTooth.updated_at } : {}) });
+        const saved = await dentalApi.updateTooth(quickTooth.id, { status, ...(encounterId ? { encounter_id: encounterId } : {}), ...(quickTooth.updated_at ? { expected_updated_at: quickTooth.updated_at } : {}) });
         show({ variant: 'success', message: t('dental.tooth_panel.status_saved', { tooth: toothLabelOf(quickTooth.tooth_number, labelMode), status: t(`dental.tooth_status.${status}`) }) });
         const warnings = saved.warnings ?? [];
         if (warnings.length > 0) show({ variant: 'warning', message: warnings.map((key) => t(key)).join(' ') });
@@ -369,6 +372,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
   if (!chart) {
     return (
       <Card title={t('dental.section_title')}>
+        {contextRequired && <p className="mb-ds-3 text-md text-text-secondary">{t(responsibilityMode === 'unknown' ? 'dental.responsibility_unverified' : 'dental.responsibility_visit_required')}</p>}
         <EmptyState
           title={t('dental.empty_title')}
           description={t('dental.empty_description')}
@@ -432,7 +436,9 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       }
     >
       <NotInPlanNotice module="dental.chart" className="mb-ds-3" />
-      {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t('dental.read_only_notice')}</p>}
+      {!canWrite && <p className="mb-ds-3 text-md text-text-secondary">{t(contextRequired
+        ? (responsibilityMode === 'unknown' ? 'dental.responsibility_unverified' : 'dental.responsibility_visit_required')
+        : 'dental.read_only_notice')}</p>}
 
       {/* Chart controls, each with a caption, in one toolbar under the title. */}
       <div className="mb-ds-4 flex flex-wrap items-end gap-x-ds-6 gap-y-ds-3 border-b border-border pb-ds-4">
@@ -584,6 +590,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
         <div className="mt-ds-5" ref={panelRef}>
           <ToothPanel
             tooth={selectedTooth}
+            encounterId={encounterId}
             labelMode={labelMode}
             canWrite={canWrite}
             onUpdated={(updated) => setTeeth((prev) => prev.map((t2) => (t2.id === updated.id ? { ...t2, ...updated } : t2)))}
@@ -671,6 +678,7 @@ export function DentalChartSection({ patientId, encounterId, allowPlan = false, 
       <ChartSettingsDialog
         open={settingsOpen}
         chart={chart}
+        encounterId={encounterId}
         canWrite={canWrite}
         onClose={() => setSettingsOpen(false)}
         onSaved={(updated) => {

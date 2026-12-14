@@ -1,11 +1,13 @@
 import prisma from '../../config/db';
 import { Prisma } from '@prisma/client';
+import { PERMANENT_TEETH, DECIDUOUS_TEETH } from '../../shared/teeth';
 
 export const findPatient = (id: string, organization_id: string) =>
-  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true } });
+  prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: { id: true, branch_id: true } });
 
 const PATIENT_FULL_SELECT = {
   id: true,
+  branch_id: true,
   patient_number: true,
   first_name: true,
   middle_name: true,
@@ -104,8 +106,84 @@ export const createImport = (data: Prisma.ClinicalImportUncheckedCreateInput) =>
 export const findImportById = (id: string, organization_id: string) =>
   prisma.clinicalImport.findFirst({ where: { id, branch: { organization_id } } });
 
-export const updateImport = (id: string, data: Prisma.ClinicalImportUncheckedUpdateInput) =>
-  prisma.clinicalImport.update({ where: { id }, data });
+/** Serialize apply/discard against the import row and commit every imported dental row with its terminal status. */
+export const applyImportAtomically = async (input: {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  confirm_mismatch: boolean;
+  item_ids: readonly string[];
+  chart_type: Prisma.DentalChartCreateManyInput['chart_type'];
+  allowed_branch_ids?: readonly string[];
+}) => prisma.$transaction(async (tx) => {
+  await tx.$queryRaw`SELECT id FROM clinical_imports WHERE id = ${input.id}::uuid FOR UPDATE`;
+  const row = await tx.clinicalImport.findFirst({ where: { id: input.id, branch: { organization_id: input.organization_id } } });
+  if (!row || (input.allowed_branch_ids && !input.allowed_branch_ids.includes(row.branch_id))) return { kind: 'not_found' as const };
+  if (row.status !== 'previewed') return { kind: 'not_previewed' as const };
+  if (row.patient_mismatch && !input.confirm_mismatch) return { kind: 'mismatch' as const };
+
+  const chartInsert = await tx.dentalChart.createMany({
+    data: [{ patient_id: row.patient_id, chart_type: input.chart_type }],
+    skipDuplicates: true,
+  });
+  const chart = await tx.dentalChart.findUniqueOrThrow({ where: { patient_id: row.patient_id } });
+  if (chartInsert.count === 1) {
+    const teeth = input.chart_type === 'adult' ? PERMANENT_TEETH : DECIDUOUS_TEETH;
+    await tx.toothRecord.createMany({ data: teeth.map((tooth) => ({ dental_chart_id: chart.id, tooth_number: tooth.number })), skipDuplicates: true });
+  }
+
+  const items = row.items as Array<{
+    id: string;
+    kind: string;
+    mappable: boolean;
+    toothNumber?: number | null;
+    conditionType?: string | null;
+    result_id?: string;
+    accepted?: boolean;
+  }>;
+  const selected = new Set(input.item_ids);
+  const chosen = items.filter((item) => selected.has(item.id) && item.mappable && item.kind === 'condition' && item.toothNumber && item.conditionType);
+  if (chosen.length) {
+    const toothNumbers = [...new Set(chosen.map((item) => item.toothNumber!))];
+    await tx.toothRecord.createMany({ data: toothNumbers.map((tooth_number) => ({ dental_chart_id: chart.id, tooth_number })), skipDuplicates: true });
+    const teethByNumber = await tx.toothRecord.findMany({ where: { dental_chart_id: chart.id, tooth_number: { in: toothNumbers } }, select: { id: true, tooth_number: true } });
+    const toothIds = new Map(teethByNumber.map((tooth) => [tooth.tooth_number, tooth.id]));
+    for (const item of chosen) {
+      const condition = await tx.toothCondition.create({
+        data: {
+          tooth_record_id: toothIds.get(item.toothNumber!)!,
+          condition: item.conditionType as Prisma.ToothConditionUncheckedCreateInput['condition'],
+          severity: 'mild',
+          surfaces: [],
+          description: null,
+          detail: null,
+          lesion_type: null,
+          secondary: false,
+          under_crown: false,
+          clinical_import_id: row.id,
+          recorded_by: input.user_id,
+        },
+      });
+      item.result_id = condition.id;
+      item.accepted = true;
+    }
+  }
+
+  const updated = await tx.clinicalImport.update({
+    where: { id: row.id },
+    data: { status: 'applied', applied_at: new Date(), items: items as unknown as Prisma.InputJsonValue },
+  });
+  return { kind: 'applied' as const, row: updated, items, chart_created: chartInsert.count === 1, chart_id: chart.id, branch_id: row.branch_id };
+});
+
+export const discardImportAtomically = async (id: string, organization_id: string, allowed_branch_ids?: readonly string[]) => prisma.$transaction(async (tx) => {
+  await tx.$queryRaw`SELECT id FROM clinical_imports WHERE id = ${id}::uuid FOR UPDATE`;
+  const row = await tx.clinicalImport.findFirst({ where: { id, branch: { organization_id } } });
+  if (!row || (allowed_branch_ids && !allowed_branch_ids.includes(row.branch_id))) return { kind: 'not_found' as const };
+  if (row.status !== 'previewed') return { kind: 'not_previewed' as const };
+  const updated = await tx.clinicalImport.update({ where: { id: row.id }, data: { status: 'discarded' } });
+  return { kind: 'discarded' as const, row: updated, branch_id: row.branch_id };
+});
 
 export const ensureChartIdForPatient = (patient_id: string) =>
   prisma.dentalChart.findUnique({ where: { patient_id }, select: { id: true } });

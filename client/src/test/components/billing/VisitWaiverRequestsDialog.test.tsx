@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -37,5 +38,38 @@ describe('<VisitWaiverRequestsDialog>', () => {
     await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
     await user.click(screen.getAllByRole('button', { name: 'Withdraw' })[1]);
     await waitFor(() => expect(invoicesApi.decideVisitWaiverRequest).toHaveBeenCalledWith('wr1', 'withdraw', undefined));
+  });
+
+  it('discards a pending approval when finance decision access is revoked', async () => {
+    const user = userEvent.setup();
+    const Harness = () => {
+      const [canApprove, setCanApprove] = useState(true);
+      return <>
+        <button onClick={() => setCanApprove(false)}>Revoke waiver approval</button>
+        <VisitWaiverRequestsDialog userId="approver1" canApprove={canApprove} canRequest={false} onClose={vi.fn()} />
+      </>;
+    };
+    renderPage(<Harness />);
+    await screen.findByText('Sam Provider');
+    await user.click(screen.getByRole('button', { name: 'Approve waiver' }));
+    await user.click(screen.getByRole('button', { name: 'Revoke waiver approval' }));
+    expect(screen.queryByRole('button', { name: 'Approve waiver' })).not.toBeInTheDocument();
+    expect(invoicesApi.decideVisitWaiverRequest).not.toHaveBeenCalled();
+  });
+
+  it('removes requester withdrawal after financial request access is revoked', async () => {
+    const user = userEvent.setup();
+    const Harness = () => {
+      const [canRequest, setCanRequest] = useState(true);
+      return <>
+        <button onClick={() => setCanRequest(false)}>Revoke waiver request</button>
+        <VisitWaiverRequestsDialog userId="requester1" canApprove={false} canRequest={canRequest} onClose={vi.fn()} />
+      </>;
+    };
+    renderPage(<Harness />);
+    await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
+    await user.click(screen.getByRole('button', { name: 'Revoke waiver request' }));
+    expect(screen.queryByRole('button', { name: 'Withdraw' })).not.toBeInTheDocument();
+    expect(invoicesApi.decideVisitWaiverRequest).not.toHaveBeenCalled();
   });
 });

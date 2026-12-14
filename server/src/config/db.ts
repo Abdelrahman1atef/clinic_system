@@ -162,6 +162,17 @@ export const storageKeysInUse = async (): Promise<{ documents: string[]; images:
 export default prisma;
 
 /**
+ * Runs a request transaction only for the tenant established by authentication middleware. Unlike the audited
+ * cross-tenant context override in shared/tenant-tx, a caller cannot choose a different organization here.
+ */
+export const withRequestOrganization = <T>(organizationId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> => {
+  if (!organizationId || currentOrganizationId() !== organizationId) {
+    throw new Error('Request organization does not match the authenticated tenant context');
+  }
+  return prisma.$transaction(fn);
+};
+
+/**
  * 028 (research R1): the role the application connects as must not bypass row-level security. Production refuses to
  * start otherwise (also when no bypass URL is configured — `config/env.ts`); development only warns, because a developer
  * database is often owned by a superuser until `npm run db:roles` has been run.

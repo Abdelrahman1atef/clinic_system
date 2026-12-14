@@ -21,6 +21,7 @@ import { ReportMenu } from '../components/reports/ReportMenu';
 import { PaymentDialog } from '../components/billing/PaymentDialog';
 import { RefundRequestsDialog } from '../components/billing/RefundRequestsDialog';
 import { ManualCreditRequestsDialog } from '../components/billing/ManualCreditRequestsDialog';
+import { PatientCreditApplicationRequestsDialog } from '../components/billing/PatientCreditApplicationRequestsDialog';
 import { VisitWaiverRequestsDialog } from '../components/billing/VisitWaiverRequestsDialog';
 import {
   Alert, Badge, Button, Checkbox, FilterBar, FilterBarItem, Input, PageHeader, Pagination, SegmentedControl, Select, Skeleton, Table, TableActions, TableBody, TableCard, TableCell, TableEmpty,
@@ -96,9 +97,12 @@ export default function Invoices() {
   const [refundRequestsOpen, setRefundRequestsOpen] = useState(false);
   const canDecideRefunds = can('payments', 'refund') && can('care_episodes', 'financial_decide');
   const [manualCreditRequestsOpen, setManualCreditRequestsOpen] = useState(false);
+  const [patientCreditApplicationsOpen, setPatientCreditApplicationsOpen] = useState(false);
   const [visitWaiverRequestsOpen, setVisitWaiverRequestsOpen] = useState(false);
   const canRequestManualCredits = can('care_episodes', 'financial_request');
   const canDecideManualCredits = can('invoices', 'update') && can('care_episodes', 'financial_decide');
+  const canRequestPatientCreditApplications = can('invoices', 'update') && can('payments', 'create') && can('care_episodes', 'financial_request');
+  const canDecidePatientCreditApplications = can('invoices', 'update') && can('care_episodes', 'financial_decide');
   const canRequestVisitWaivers = can('invoices', 'update') && can('care_episodes', 'financial_request');
   const canDecideVisitWaivers = can('invoices', 'update') && can('care_episodes', 'financial_decide');
   const payableNow = (invoice: invoicesApi.InvoiceSummary) =>
@@ -198,6 +202,9 @@ export default function Invoices() {
       </Button>}
       {(canRequestManualCredits || canDecideManualCredits) && <Button className="mb-ds-4 ms-ds-2" variant="secondary" onClick={() => setManualCreditRequestsOpen(true)}>
         {t('manualCreditApproval.title')}
+      </Button>}
+      {(canRequestPatientCreditApplications || canDecidePatientCreditApplications) && <Button className="mb-ds-4 ms-ds-2" variant="secondary" onClick={() => setPatientCreditApplicationsOpen(true)}>
+        {t('patientCreditApplication.title')}
       </Button>}
       {(canRequestVisitWaivers || canDecideVisitWaivers) && <Button className="mb-ds-4 ms-ds-2" variant="secondary" onClick={() => setVisitWaiverRequestsOpen(true)}>
         {t('visitWaiverApproval.title')}
@@ -338,9 +345,12 @@ export default function Invoices() {
           }}
         />
       )}
-      {refundRequestsOpen && <RefundRequestsDialog userId={user?.id ?? ''} canApprove={canDecideRefunds} onClose={() => setRefundRequestsOpen(false)} />}
+      {refundRequestsOpen && <RefundRequestsDialog userId={user?.id ?? ''} canRequest={can('payments', 'refund')} canApprove={canDecideRefunds} onClose={() => setRefundRequestsOpen(false)} />}
       {manualCreditRequestsOpen && <ManualCreditRequestsDialog userId={user?.id ?? ''} canApprove={canDecideManualCredits}
         canRequest={canRequestManualCredits} onClose={() => setManualCreditRequestsOpen(false)} />}
+      {patientCreditApplicationsOpen && <PatientCreditApplicationRequestsDialog userId={user?.id ?? ''}
+        canRequest={canRequestPatientCreditApplications} canAuthorize={canRequestPatientCreditApplications} canApprove={canDecidePatientCreditApplications}
+        onClose={() => setPatientCreditApplicationsOpen(false)} onChanged={() => { void load(); }} />}
       {visitWaiverRequestsOpen && <VisitWaiverRequestsDialog userId={user?.id ?? ''} canApprove={canDecideVisitWaivers}
         canRequest={canRequestVisitWaivers} onClose={() => setVisitWaiverRequestsOpen(false)} />}
     </div>

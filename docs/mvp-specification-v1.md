@@ -4320,7 +4320,7 @@ rule 23).
     - **Where**: a **Print ticket** button in the payment dialog's success step (the desk takes the payment and prints with one click; this is the only extra click), on every payment row of the invoice page (and of the patient's Billing tab where
       its payment rows already carry a print control). The Today card's *Receipt* and *My collections* open the invoice, whose payment rows carry the button, so neither needs one of its own. A reprint is marked **Copy** on the ticket (the first print, made from the dialog, is not), and the audit counts it.
     - **Printing**: the ticket opens as the PDF in the print preview at 80 mm; nothing is sent to a device, and no driver or thermal-printer protocol is built (a clinic's roll printer prints a page of that size). A narrower roll is a later setting.
-    - **Who can print**: whoever can read the payment (Payments Read); a doctor and an assistant have no Payments Read and so no ticket (the doctor's own payments are not theirs to print). A cancelled invoice's payment cannot exist (rule 19).
+    - **Who can print**: whoever can read the payment (Payments Read); a doctor with own-scope access can print only the payments they recorded, while an assistant has no Payments Read. A cancelled invoice's payment cannot exist (rule 19).
     - **No-charge follow-up ticket** (*v1.73.2*): the check-in invoice success dialog, the waiting-room print shortcut (§8 rules 27 and 32),
       and *Print ticket* in the visit's invoice list offer an 80 mm visit ticket for an issued, settled check-in invoice with a
       zero-priced follow-up line and zero total. The ticket shows the patient's name and file number, visit date, doctor, invoice number, zero total, and the
@@ -5720,14 +5720,14 @@ migrations/
 | Services          | Read   | ✅     | ✅     | ✅      | ✅         | ✅            | ✅          |
 | Services          | Write  | ✅     | ✅     | ❌      | ❌         | ❌            | ❌          |
 | Invoices          | Read   | ✅     | ✅     | ✅ (b)  | ❌         | ✅            | ✅          |
-| Invoices          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
+| Invoices          | Create | ✅     | ✅     | ✅      | ❌         | ✅            | ✅          |
 | Invoices          | Update | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Invoices          | Discount | ✅   | ✅     | ❌      | ❌         | ❌ (d)        | ✅          |
 | Invoices          | Request return | ✅ | ✅ | ✅ (own) | ❌ | ✅ | ✅ |
 | Invoices          | Send   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ❌          |
 | E-invoicing *(v1.63)* | Read   | ✅ | ✅     | ❌      | ❌         | ❌            | ✅          |
 | E-invoicing *(v1.63)* | Manage | ✅ | ❌     | ❌      | ❌         | ❌            | ❌          |
-| Payments          | Read   | ✅     | ✅     | ❌      | ❌         | ✅ (a)        | ✅          |
+| Payments          | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ✅ (a)        | ✅          |
 | Payments          | Create | ✅     | ✅     | ❌      | ❌         | ✅            | ✅          |
 | Payments          | Refund | ✅     | ✅     | ❌      | ❌         | ❌            | ✅          |
 | Income *(v1.48)*  | Read   | ✅     | ✅     | ✅ (a)  | ❌         | ❌            | ✅          |

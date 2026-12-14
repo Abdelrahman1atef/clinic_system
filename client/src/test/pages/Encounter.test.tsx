@@ -7,6 +7,7 @@ import * as encountersApi from '../../api/encounters';
 import * as servicesApi from '../../api/services';
 import { ToastProvider } from '../../components/ui/Toast';
 import { renderPage } from '../render';
+import { useAuth } from '../../context/AuthContext';
 import { addDays, addMonths, localToday } from '../../utils/date';
 import { adminUser, assistantUser, doctorUser, makeApiError, ownerNonProvider } from '../mocks/api';
 import { switchLanguage } from '../setup';
@@ -638,11 +639,13 @@ describe('<Encounter>', () => {
   it('keeps unsaved notes through a diagnosis save, without reloading the page (B009-1, B009-3)', async () => {
     const user = userEvent.setup();
     vi.mocked(encountersApi.addDiagnosis).mockResolvedValue(pulpitis);
+    vi.mocked(encountersApi.update).mockResolvedValue(detail({ clinical_notes: 'Deep caries on 14' }));
     renderEncounter();
-    const box = await typeNotes(user, 'Deep caries on 14');
+    const box = await screen.findByLabelText(/Visit details/);
+    fireEvent.change(box, { target: { value: 'Deep caries on 14' } });
     const dialog = await openFreeText(user, 'Pulpitis');
     await user.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
-    expect(await step('diagnosis').findByText('Pulpitis')).toBeInTheDocument();
+    await waitFor(() => expect(encountersApi.addDiagnosis).toHaveBeenCalledWith('e1', expect.objectContaining({ name: 'Pulpitis' })));
     expect(box).toHaveValue('Deep caries on 14');
     expect(encountersApi.get).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Loading...')).toBeNull();
@@ -688,6 +691,24 @@ describe('<Encounter>', () => {
     expect(encountersApi.update).toHaveBeenLastCalledWith('e1', expect.objectContaining({ follow_up_needed: true, follow_up_date: '2026-10-18' }));
   });
 
+  it.each(['Save Changes', 'Book follow-up'])('keeps the follow-up draft on denied %s', async (action) => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockRejectedValue(makeApiError(403, 'Visit access changed'));
+    renderWithRoutes();
+    await user.click(await screen.findByLabelText('Follow-up needed'));
+    const date = screen.getByLabelText(/^Follow-up date/);
+    fireEvent.change(date, { target: { value: '2026-10-18' } });
+    const card = within(step('summary').getByRole('heading', { name: 'Follow-up' }).closest('section') as HTMLElement);
+    await user.click(card.getByRole('button', { name: action }));
+
+    expect(await screen.findByText(/Your notes are still here, but are not saved/)).toBeInTheDocument();
+    expect(date).toBeDisabled();
+    expect(date).toHaveValue('2026-10-18');
+    expect(card.queryByRole('button', { name: 'Book follow-up' })).toBeNull();
+    expect(screen.queryByText('appointments page')).toBeNull();
+    expect(encountersApi.update).toHaveBeenCalledTimes(1);
+  });
+
   it('asks before leaving the visit with unsaved notes (B009-1)', async () => {
     const user = userEvent.setup();
     renderWithRoutes();
@@ -699,6 +720,79 @@ describe('<Encounter>', () => {
     await user.click(screen.getByRole('button', { name: 'Back to visits' }));
     await user.click(await screen.findByRole('button', { name: 'Leave' }));
     expect(await screen.findByText('visits page')).toBeInTheDocument();
+  });
+
+  it('keeps a dirty draft, blocks completion and preserves the leave guard after update permission is revoked', async () => {
+    const user = userEvent.setup();
+    const RevokeEditGrant = () => {
+      const { user: current, updateUser } = useAuth();
+      return <>
+        <output data-testid="encounter-update-grant">{current?.permissions.includes('encounters:update') ? 'granted' : 'revoked'}</output>
+        <button onClick={() => current && updateUser({ permissions: current.permissions.filter((permission) => permission !== 'encounters:update') })}>
+          Revoke encounter edit
+        </button>
+      </>;
+    };
+    renderPage(<><Encounter /><RevokeEditGrant /></>, {
+      route: '/encounters/e1', path: '/encounters/:id', user: doctorUser,
+      extraRoutes: <Route path="/encounters" element={<p>visits page</p>} />,
+    });
+    const notes = await screen.findByLabelText(/Visit details/);
+    fireEvent.change(notes, { target: { value: 'Draft kept after grant removal' } });
+    expect(encountersApi.update).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save notes' })).not.toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Revoke encounter edit' }));
+
+    expect(screen.getByTestId('encounter-update-grant')).toHaveTextContent('revoked');
+    expect(screen.getByText(/Your notes are still here, but are not saved/)).toBeInTheDocument();
+    expect(notes).toHaveValue('Draft kept after grant removal');
+    await user.click(header().getByRole('button', { name: 'Close visit' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(encountersApi.update).not.toHaveBeenCalled();
+    expect(encountersApi.complete).not.toHaveBeenCalled();
+    expect(notes).toHaveValue('Draft kept after grant removal');
+    await user.click(screen.getByRole('button', { name: 'Back to visits' }));
+    expect(await screen.findByRole('dialog', { name: 'Unsaved notes' })).toBeInTheDocument();
+    expect(encountersApi.update).not.toHaveBeenCalled();
+  });
+
+  it('disables visit notes when the server reports that episode editing is unavailable', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ episode_can_edit: false }));
+    renderWithRoutes();
+
+    expect(await screen.findByLabelText(/Visit details/)).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save notes' })).not.toBeInTheDocument();
+    expect(encountersApi.update).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])('stops autosave and keeps the draft when closing the visit hits a %i save denial', async (status) => {
+    const user = userEvent.setup();
+    vi.mocked(encountersApi.update).mockRejectedValue(makeApiError(status, 'Visit access changed'));
+    renderWithRoutes();
+    const notes = await screen.findByLabelText(/Visit details/);
+    fireEvent.change(notes, { target: { value: 'Draft at closure' } });
+    await user.click(header().getByRole('button', { name: 'Close visit' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(await screen.findByText(/Your notes are still here, but are not saved/)).toBeInTheDocument();
+    expect(notes).toBeDisabled();
+    expect(notes).toHaveValue('Draft at closure');
+    expect(encountersApi.update).toHaveBeenCalledTimes(1);
+    expect(encountersApi.complete).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved notes and stops editing on a server authority denial', async () => {
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ episode_can_edit: true }));
+    vi.mocked(encountersApi.update).mockRejectedValue(makeApiError(403, 'You are no longer responsible for this visit.'));
+    renderWithRoutes();
+    const notes = await screen.findByLabelText(/Visit details/);
+    fireEvent.change(notes, { target: { value: 'Unsaved draft after takeover' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save notes' }));
+
+    expect(await screen.findByText(/Your notes are still here, but are not saved/)).toBeInTheDocument();
+    expect(notes).toBeDisabled();
+    expect(notes).toHaveValue('Unsaved draft after takeover');
+    expect(encountersApi.update).toHaveBeenCalledTimes(1);
   });
 
   // Clinic tester note 2026-11-05: the server trims what it stores, so a note typed with a trailing space or line break (or a suggestion inserted on a new

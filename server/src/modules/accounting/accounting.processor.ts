@@ -1,8 +1,7 @@
 import { AppError } from '../../shared/errors';
 import { organizationsForJob } from '../../shared/jobs';
 import { runAsOrganization } from '../../shared/request-context';
-import prisma from '../../config/db';
-import { claimDueSourceEvent } from './accounting.repository';
+import { claimDueSourceEvent, markEventsAfterPredecessorReview, transaction } from './accounting.repository';
 import {
   postInsurerAdjudication, postInsurerPaymentMovement, postInvoiceCreditMovement, postIssuedInvoice, postPatientAdvanceApplication, postPatientAdvanceRefund, postPatientPaymentMovement, postProcedureDelivery,
 } from './accounting.service';
@@ -36,14 +35,11 @@ export async function processAccountingBatch(options: { now?: Date; batchSize?: 
     const bookId = organization.accounting_book?.id;
     if (!bookId) continue;
     await runAsOrganization(organization.id, async () => {
-      await prisma.accountingSourceEvent.updateMany({
-        where: { organization_id: organization.id, book_id: bookId, status: 'pending', predecessor: { is: { status: 'review' } } },
-        data: { status: 'review', next_attempt_at: null, last_error_code: 'predecessor_needs_review' },
-      });
+      await markEventsAfterPredecessorReview(organization.id, bookId);
       for (let index = 0; index < batchSize; index += 1) {
         let claimedId: string | null = null;
         try {
-          const outcome = await prisma.$transaction(async (tx) => {
+          const outcome = await transaction(async (tx) => {
             const event = await claimDueSourceEvent(tx, organization.id, bookId, now);
             if (!event) return null;
             claimedId = event.id;
@@ -103,7 +99,7 @@ export async function processAccountingBatch(options: { now?: Date; batchSize?: 
         } catch (error) {
           if (!claimedId) throw error;
           const permanent = isPermanent(error);
-          await prisma.$transaction(async (tx) => {
+          await transaction(async (tx) => {
             const event = await tx.accountingSourceEvent.findFirst({
               where: { id: claimedId!, organization_id: organization.id, book_id: bookId, status: 'pending' },
               select: { attempt_count: true },

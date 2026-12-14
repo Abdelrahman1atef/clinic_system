@@ -13,6 +13,7 @@ import * as encountersApi from '../../api/encounters';
 import * as providersApi from '../../api/providers';
 import * as coverageApi from '../../api/coverage';
 import * as insuranceCompaniesApi from '../../api/insurance-companies';
+import * as careEpisodesApi from '../../api/care-episodes';
 import { examRow } from '../components/perio/fixtures';
 import { PATIENT, appointmentRow, receptionistSummary, summaryAppointment, summaryFor } from '../components/patients/hub/fixtures';
 import { renderPage } from '../render';
@@ -24,6 +25,11 @@ import { microbiologyApi } from '../../api/microbiology';
 
 vi.mock('../../api/patients');
 vi.mock('../../api/dental');
+// Legacy chart tests run with the feature policy disabled unless a test opts into strict mode.
+vi.mock('../../api/care-episodes', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/care-episodes')>()),
+  policyStatus: vi.fn().mockResolvedValue({ strict: false }),
+}));
 // PlanFormDialog and the examiner dialog load the provider list on mount — keep it off the network.
 vi.mock('../../api/providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/providers')>();
@@ -125,6 +131,7 @@ const openTab = async (name: string) => userEvent.click(await screen.findByRole(
 
 describe('<PatientHub>', () => {
   beforeEach(() => {
+    vi.mocked(careEpisodesApi.policyStatus).mockReset().mockResolvedValue({ strict: false });
     vi.mocked(patientsApi.summary).mockReset().mockResolvedValue(summaryFor());
     vi.mocked(patientsApi.timeline).mockReset().mockResolvedValue({ items: [], types: ['appointment', 'audit'], next_cursor: null });
     vi.mocked(dentalApi.getChart).mockReset();

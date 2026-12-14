@@ -41,16 +41,18 @@ const conditionDetailShape = [
 
 export const validatePatientIdParam = [uuidParam('patientId')];
 
-export const validateCreateChart = [enumIn('chart_type', DENTAL_CHART_TYPES)];
+export const validateCreateChart = [uuidBody('encounter_id', true), enumIn('chart_type', DENTAL_CHART_TYPES)];
 
 export const validateUpdateChart = [
   uuidParam('id'),
+  uuidBody('encounter_id', true),
   optionalString('notes', 5000),
   enumIn('chart_type', DENTAL_CHART_TYPES),
 ];
 
 export const validateUpdateTooth = [
   uuidParam('id'),
+  uuidBody('encounter_id', true),
   expectedUpdatedAt(),
   enumIn('status', TOOTH_STATUSES),
   optionalString('notes', 2000),
@@ -101,6 +103,7 @@ export const validateBulkToothStatus = [
     .custom((arr: unknown[]) => !Array.isArray(arr) || arr.length <= MAX_BULK_TEETH)
     .withMessage(msg('validation.invalid_value', 'tooth_ids')),
   enumIn('status', TOOTH_STATUSES, false),
+  uuidBody('encounter_id', true),
 ];
 
 export const validateUpdateCondition = [

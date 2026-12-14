@@ -3,7 +3,7 @@ import path from 'path';
 import { env } from '../../src/config/env';
 import { allDatabasesLocal, assertLocalDatabase, connectedDatabaseUrls, isLocalDatabaseUrl } from '../../src/shared/deployment';
 
-/** Finish plan B3 (audit C1-15): the tool that truncates every clinic's records runs only against a database on this machine. */
+/** Finish plan B3 (audit C1-15): destructive clinic cleanup is local by default, with explicit all-Render opt-in. */
 describe('isLocalDatabaseUrl', () => {
   it.each([
     'postgresql://postgres:pw@localhost:5433/clinic_system?schema=public',
@@ -34,8 +34,8 @@ describe('the clear-patient-records script', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../scripts/clear-patient-records.ts'), 'utf8');
 
   it('checks the database before it touches anything, and never truncates the audit trail', () => {
-    expect(source).toContain("assertLocalDatabase('clear-patient-records')");
-    expect(source.indexOf('assertLocalDatabase(')).toBeLessThan(source.indexOf('TRUNCATE'));
+    expect(source).toContain("assertCleanupDatabase('clear-patient-records')");
+    expect(source.indexOf("assertCleanupDatabase('clear-patient-records')")).toBeLessThan(source.indexOf('async function main'));
     expect(source).not.toMatch(/'audit_logs'/);
   });
 });

@@ -34,9 +34,9 @@ describe('billing: report events', () => {
     expect(row.description).toContain(kind);
   });
 
-  it('a doctor reads invoices (summary) but holds no Payments Read, so a receipt is refused', async () => {
+  it('a doctor reads invoices and records receipt prints under their own Payments Read scope', async () => {
     expect((await send(doctor.token, 'invoice')).status).toBe(204);
-    expect((await send(doctor.token, 'receipt')).status).toBe(403);
+    expect((await send(doctor.token, 'receipt')).status).toBe(204);
   });
 
   it.each(['invoice', 'receipt', 'credit_note', 'statement'])('an assistant (no billing grants) is refused kind %s', async (kind) => {

@@ -5,6 +5,7 @@ import { nextSequenceTx } from '../../shared/sequence';
 import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 import { SEED_WORDING } from './visit-document.seed';
 import { TEMPLATE_KINDS, type TemplateKind } from './visit-document.constants';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 
 /** v1.63.14 (MVP §29): visit document rows, the wording templates and the small reads the prints need. The service decides; nothing here is a rule. */
 
@@ -99,13 +100,22 @@ export const confirmTemplate = (organization_id: string, kind: TemplateKind, con
 // ---- issue and cancel (VD7, VD11) ---------------------------------------------------------------------------------------
 
 /** One transaction: the number from the yearly counter, then the row - issued at once, immutable from then on. */
-export const issue = (organization_id: string, sequenceName: string, numberOf: (value: number) => string, data: Omit<Prisma.VisitDocumentUncheckedCreateInput, 'organization_id' | 'number' | 'status'>) =>
+export const issue = (organization_id: string, sequenceName: string, numberOf: (value: number) => string,
+  data: Omit<Prisma.VisitDocumentUncheckedCreateInput, 'organization_id' | 'number' | 'status'>,
+  authorize?: (tx: Tx) => Promise<void>) =>
   prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, data.encounter_id);
+    await authorize?.(tx);
     const number = numberOf(await nextSequenceTx(tx, organization_id, sequenceName));
     const created = await tx.visitDocument.create({ data: { ...data, organization_id, number, status: 'issued' }, select: { id: true } });
     return tx.visitDocument.findUniqueOrThrow({ where: { id: created.id }, include: DOCUMENT_INCLUDE });
   });
 
 /** VD11: issued -> cancelled with who, when and why; `false` when it was not issued any more (compare-and-set). */
-export const cancel = async (id: string, organization_id: string, cancelled_by: string, cancel_reason: string): Promise<boolean> =>
-  (await prisma.visitDocument.updateMany({ where: { id, organization_id, status: 'issued' }, data: { status: 'cancelled', cancelled_at: new Date(), cancelled_by, cancel_reason } })).count === 1;
+export const cancel = async (id: string, organization_id: string, cancelled_by: string, cancel_reason: string, encounter_id: string,
+  authorize?: (tx: Tx) => Promise<void>): Promise<boolean> => prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, encounter_id);
+    await authorize?.(tx);
+    return (await tx.visitDocument.updateMany({ where: { id, organization_id, encounter_id, status: 'issued' },
+      data: { status: 'cancelled', cancelled_at: new Date(), cancelled_by, cancel_reason } })).count === 1;
+  });

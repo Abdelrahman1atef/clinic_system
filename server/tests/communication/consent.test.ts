@@ -123,12 +123,13 @@ describe('patient communication preferences (consent)', () => {
     expect(badId.status).toBe(422);
   });
 
-  it('refuses writers without Patients Update (assistant, accountant, doctor)', async () => {
-    for (const token of [assistant, accountant, doctor]) {
+  it('refuses assistant and accountant writers while the Doctor with Patients Update can record consent', async () => {
+    for (const token of [assistant, accountant]) {
       const res = await put(token, { email_opt_in: false });
       expect(res.status).toBe(403);
     }
-    expect((await prisma.marketingConsent.findUniqueOrThrow({ where: { patient_id: patientId } })).email_opt_in).toBe(true);
+    expect((await put(doctor, { email_opt_in: false })).status).toBe(200);
+    expect((await prisma.marketingConsent.findUniqueOrThrow({ where: { patient_id: patientId } })).email_opt_in).toBe(false);
   });
 
   it("answers 404 for another organisation's patient and an unknown id", async () => {
@@ -141,7 +142,7 @@ describe('patient communication preferences (consent)', () => {
   it('gives the send path and the scheduler the flags (defaults for patients without a record)', async () => {
     const other = await newPatient('P-CONSENT-2');
     expect(await asOrg(ctx.organizationId, () => forPatient(other))).toEqual(DEFAULT_CONSENT);
-    expect(await asOrg(ctx.organizationId, () => forPatient(patientId))).toEqual({ whatsapp_opt_in: false, sms_opt_in: true, email_opt_in: true, marketing_opt_in: true });
+    expect(await asOrg(ctx.organizationId, () => forPatient(patientId))).toEqual({ whatsapp_opt_in: false, sms_opt_in: true, email_opt_in: false, marketing_opt_in: true });
     const many = await asOrg(ctx.organizationId, () => forPatients([patientId, other, patientId]));
     expect(many.size).toBe(2);
     expect(many.get(patientId)?.whatsapp_opt_in).toBe(false);

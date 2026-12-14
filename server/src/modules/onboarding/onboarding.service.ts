@@ -96,10 +96,12 @@ const ITEMS: ItemDefinition[] = [
   { key: 'first_appointment', required: false, path: '/appointments', blocks: [] },
 ];
 
-const DEFAULT_PRICES = new Map([
-  ...DEFAULT_SERVICES.map((s) => [s.name, s.default_price] as const),
-  ...DENTAL_CATALOGUE.filter((s) => s.price && !s.review).map((s) => [s.name, dentalDefaultPrice(s)] as const),
-]);
+// Keep the branch's original service seed authoritative when a dental catalogue
+// entry happens to share its display name. Catalogue references only fill gaps.
+const DEFAULT_PRICES = new Map<string, number>(DEFAULT_SERVICES.map((s) => [s.name, s.default_price]));
+for (const service of DENTAL_CATALOGUE.filter((s) => s.price && !s.review)) {
+  if (!DEFAULT_PRICES.has(service.name)) DEFAULT_PRICES.set(service.name, dentalDefaultPrice(service));
+}
 
 /**
  * Every clinic starts with the default price list (seeded at provisioning, placeholder prices), so "has a service" would

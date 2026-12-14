@@ -111,6 +111,12 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
  * not a new organisation id; `ensureOrganizationAndStaff` reuses what `--reset` leaves standing.
  */
 const resetDemoContent = async (organizationId: string, branchId: string): Promise<void> => {
+  // Financial requests are immutable audit records that pin their visit. Refuse a destructive reset
+  // before touching anything if a trainee has created one for this demo clinic.
+  const financialRequests = await prisma.careFinancialRequest.count({ where: { organization_id: organizationId } });
+  if (financialRequests > 0) throw new Error('Demo clinic contains immutable financial approval history; refusing to reset it.');
+  const assignmentHistory = await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: organizationId } });
+  if (assignmentHistory > 0) throw new Error('Demo clinic contains immutable visit responsibility history; refusing to reset it.');
   await prisma.$transaction(
     async (tx: Tx) => {
     const org = { organization_id: organizationId };
@@ -140,6 +146,9 @@ const resetDemoContent = async (organizationId: string, branchId: string): Promi
     await tx.procedure.deleteMany({ where: { patient: org } });
     // 033 (T014): the showcase's open-visit intake (its appointment FK is Restrict) and its insurance coverage.
     await tx.visitIntake.deleteMany({ where: org });
+    // Transfer offers are disposable only when no append-only assignment history pins them.
+    await tx.careEpisodeTransferOffer.deleteMany({ where: org });
+    await tx.careEpisode.deleteMany({ where: org });
     await tx.encounter.deleteMany({ where: org });
     await tx.appointment.deleteMany({ where: org });
     await tx.patientCoverage.deleteMany({ where: org });

@@ -25,6 +25,8 @@ import {
   patientRateKey, userRateKey,
 } from './message.constants';
 import { runAsOrganization } from '../../shared/request-context';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { prepareMessageGuard } from './message.episode';
 
 /**
  * 023 US1 / US3 (MVP v1.18 §13 rules 11–13, 18–20, research R2/R7/R10/R12): messages to a patient — preview and manual
@@ -38,6 +40,7 @@ export interface Actor {
   id: string;
   organization_id: string;
   branch_id: string;
+  sid?: string;
 }
 
 export interface RequestMeta {
@@ -363,6 +366,7 @@ export const send = async (
   if (!input.template_id && !(typeof input.body === 'string' && input.body.trim() !== '')) {
     throw refuse(422, 'message.template_or_body_required', 'body');
   }
+  const guard = await prepareMessageGuard(input.related, input.patient_id, actor);
   const c = await compose(input, actor.organization_id, now);
   const channel = input.channel;
   if (c.patient.status !== 'active') throw conflict('message.patient_inactive');
@@ -381,7 +385,9 @@ export const send = async (
   if (c.rendered.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
   // E1 (C6-14): the allowance is checked and the row inserted under one lock; the rate limits count only once the allowance has passed.
   const row = await withMonthlyAllowance(actor.organization_id, channel, now, async () => {
-    await checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, c.patient.branch.organization.timezone).date, now, { perUser: !options.bulk });
+    const timeZone = c.patient.branch.organization.timezone;
+    const checkLimits = () => checkRateLimits(actor.id, c.patient.id, zonedDateTime(now, timeZone).date, now, { perUser: !options.bulk });
+    if (!guard) await checkLimits();
     return messageRepository.create({
       branch_id: c.branch.id,
       patient_id: c.patient.id,
@@ -397,7 +403,11 @@ export const send = async (
       template_params: c.rendered.params,
       related_entity_type: c.related?.type ?? null,
       related_entity_id: c.related?.id ?? null,
-    }, options.beforeCreate);
+    }, guard ? async (tx) => {
+      await guard(tx, c.branch.id, timeZone);
+      await options.beforeCreate?.(tx);
+      await checkLimits();
+    } : options.beforeCreate);
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);
@@ -502,6 +512,10 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
   // 024 FR-033 (MVP v1.19 §14 rule 17): a resend would copy a marketing text past the consent, daily-limit, window and
   // cancel rules of campaigns — the owner sends a new campaign instead.
   if (original.campaign_id !== null) throw conflict('message.campaign_not_resendable');
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && Boolean(original.related_entity_type) !== Boolean(original.related_entity_id)) {
+    throw conflict('errors.care_episode_assignment_required');
+  }
+  const guard = await prepareMessageGuard(relatedOf(original), original.patient_id, actor);
   const patient = await patientOrThrow(original.patient_id, actor.organization_id);
   const channel = original.channel;
   if (patient.status !== 'active') throw conflict('message.patient_inactive');
@@ -517,7 +531,9 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
   const limit = bodyLimit(channel);
   if (text.body.length > limit) throw refuse(422, 'message.body_too_long', 'body', { limit });
   const row = await withMonthlyAllowance(actor.organization_id, channel, now, async () => {
-    await checkRateLimits(actor.id, patient.id, zonedDateTime(now, patient.branch.organization.timezone).date, now);
+    const timeZone = patient.branch.organization.timezone;
+    const checkLimits = () => checkRateLimits(actor.id, patient.id, zonedDateTime(now, timeZone).date, now);
+    if (!guard) await checkLimits();
     return messageRepository.create({
       branch_id: original.branch_id,
       patient_id: patient.id,
@@ -534,7 +550,10 @@ export const resend = async (id: string, actor: Actor, meta: RequestMeta, now: D
       related_entity_type: original.related_entity_type,
       related_entity_id: original.related_entity_id,
       resend_of_id: original.id,
-    });
+    }, guard ? async (tx) => {
+      await guard(tx, original.branch_id, timeZone);
+      await checkLimits();
+    } : undefined);
   });
   await enqueueQuietly([row.id], actor.organization_id);
   await auditCreate(row, actor, meta);

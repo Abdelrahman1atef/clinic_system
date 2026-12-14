@@ -86,5 +86,27 @@ describe('strict visit waiver approvals', () => {
       .set(bearer(ctx.accountant.token)).send({ reason: 'Clinic policy does not allow this waiver' }).expect(200);
     expect(declined.body.data.status).toBe('rejected');
     expect((await prisma.encounter.findUniqueOrThrow({ where: { id: secondVisit.id } })).no_charge_reason).not.toBe('waived');
+
+    const expiredPatient = await prisma.patient.create({ data: {
+      branch_id: ctx.branchId, patient_number: 'P-WAIVER-EXPIRED', first_name: 'Expired', last_name: 'Waiver', phone: '+966500008858',
+    } });
+    const expiredVisit = await startVisit(app, ctx.doctor.token, { patient_id: expiredPatient.id, chief_complaint: 'Expired waiver' });
+    await request(app).post(`/api/v1/encounters/${expiredVisit.id}/complete`).set(bearer(ctx.doctor.token)).send({}).expect(200);
+    const realNow = Date.now;
+    let expiredId: string;
+    try {
+      jest.spyOn(Date, 'now').mockReturnValue(realNow() - 26 * 60 * 60 * 1000);
+      const expiredSubmit = await request(app).post(`/api/v1/encounters/${expiredVisit.id}/no-charge`).set(bearer(ctx.doctor.token))
+        .set('Idempotency-Key', 'strict-waiver-expired-0001').send({ note: 'This request expires before review' });
+      expect(expiredSubmit.status).toBe(201);
+      expiredId = expiredSubmit.body.data.id as string;
+    } finally {
+      jest.restoreAllMocks();
+    }
+    const expiredApproval = await request(app).post(`/api/v1/invoice-waiver-requests/${expiredId!}/approve`)
+      .set(bearer(ctx.accountant.token)).send({ reason: 'Too late to approve' });
+    expect(expiredApproval.status).toBe(409);
+    expect(await prisma.careFinancialRequest.findUniqueOrThrow({ where: { id: expiredId! } })).toMatchObject({ status: 'expired', request_type: 'waiver' });
+    expect((await prisma.encounter.findUniqueOrThrow({ where: { id: expiredVisit.id } })).no_charge_reason).not.toBe('waived');
   });
 });

@@ -123,13 +123,17 @@ describe('<MyCollections>', () => {
     const u = userEvent.setup();
     render();
     await screen.findByText('PAY-00001');
+    const beforePrint = Date.now();
     await u.click(screen.getByRole('button', { name: 'Print hand-over slip' }));
     await waitFor(() => expect(slip.buildCollectionsSlipBlob).toHaveBeenCalledTimes(1));
     const props = vi.mocked(slip.buildCollectionsSlipBlob).mock.calls[0][0];
     expect(props).toMatchObject({ rtl: false, language: 'en' });
     expect(props.collections.payments.map((p) => p.id)).toEqual(['pay1', 'pay2', 'pay3']);
     expect(props.collections.cash_to_hand_over).toBe('35.00');
-    expect(props.printedAt).toContain(localToday());
+    const printedAt = Date.parse(props.printedAt);
+    expect(Number.isNaN(printedAt)).toBe(false);
+    expect(printedAt).toBeGreaterThanOrEqual(beforePrint);
+    expect(printedAt).toBeLessThanOrEqual(Date.now());
   });
 
   // 062 (FR-052): the slip is a business document - its print is recorded (no patient) before the print starts.

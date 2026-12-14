@@ -1,4 +1,12 @@
 import type { Prisma } from '@prisma/client';
+import prisma from '../../config/db';
+
+export const transaction = <T>(work: (tx: Prisma.TransactionClient) => Promise<T>) => prisma.$transaction(work);
+
+export const markEventsAfterPredecessorReview = (organization_id: string, book_id: string) => prisma.accountingSourceEvent.updateMany({
+  where: { organization_id, book_id, status: 'pending', predecessor: { is: { status: 'review' } } },
+  data: { status: 'review', next_attempt_at: null, last_error_code: 'predecessor_needs_review' },
+});
 
 export function findActiveAccountingBook(tx: Prisma.TransactionClient, organizationId: string) {
   return tx.accountingBook.findUnique({

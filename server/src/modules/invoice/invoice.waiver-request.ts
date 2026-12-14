@@ -1,12 +1,11 @@
 import type { CareFinancialRequest, Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import prisma from '../../config/db';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { conflict, forbidden, notFound } from '../../shared/errors';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { effectivePermissions } from '../permission/permission.service';
-import * as financialRequests from '../care-episode/care-financial-request.service';
-import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
+import * as financialRequests from '../care-episode/care-financial-request.repository';
+import { lockActiveEpisodeMember, lockCareEpisodeForEncounter, lockUserPermissionRoles } from '../care-episode/care-episode.lock';
 import * as audit from '../audit/audit.service';
 import * as invoiceRepository from './invoice.repository';
 import type * as invoiceService from './invoice.service';
@@ -75,7 +74,7 @@ export const list = async (actor: Actor, mine: boolean, status?: CareFinancialRe
   const where: Prisma.CareFinancialRequestWhereInput = { organization_id: actor.organization_id, request_type: 'waiver',
     ...(branches == null ? {} : { branch_id: { in: [...branches] } }),
     ...(mine ? { requester_id: actor.id, ...(status ? { status } : {}) } : { status: status ?? 'pending' }) };
-  const rows = await prisma.careFinancialRequest.findMany({ where,
+  const rows = await financialRequests.findRequests({ where,
     include: { requester: { select: { first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }], take: 100 });
   return rows.map(present);
@@ -86,13 +85,20 @@ export const decide = async (id: string, action: 'approve' | 'reject' | 'withdra
   const grants = await effectivePermissions(actor.id) ?? [];
   const deciding = action !== 'withdraw';
   if (deciding ? !holds(grants, 'invoices', 'update') || !holds(grants, 'care_episodes', 'financial_decide') : !holds(grants, 'care_episodes', 'financial_request')) throw forbidden();
-  const initial = await prisma.careFinancialRequest.findFirst({ where: { id, organization_id: actor.organization_id, request_type: 'waiver' } });
+  const initial = await financialRequests.findRequest({ where: { id, organization_id: actor.organization_id, request_type: 'waiver' } });
   if (!initial || !worksIn(initial.branch_id)) throw notFound('errors.not_found');
+  await financialRequests.expirePendingCommitted(actor.organization_id, id, 'waiver');
   const result = await invoiceRepository.transaction(async (tx) => {
     if (!(await lockCareEpisodeForEncounter(tx, parse(initial).encounter_id))) throw conflict('billing.manual_credit_stale');
     const row = await tx.careFinancialRequest.findFirst({ where: { id, organization_id: actor.organization_id, request_type: 'waiver' } });
     const episode = row ? await tx.careEpisode.findFirst({ where: { id: row.episode_id, organization_id: actor.organization_id } }) : null;
     if (!row || !episode || !worksIn(row.branch_id)) throw notFound('errors.not_found');
+    if (!(await lockActiveEpisodeMember(tx, actor.organization_id, actor.id))) throw forbidden('errors.account_inactive');
+    if (action !== 'withdraw') {
+      await lockUserPermissionRoles(tx, actor.organization_id, actor.id);
+      const currentGrants = await effectivePermissions(actor.id) ?? [];
+      if (!holds(currentGrants, 'invoices', 'update') || !holds(currentGrants, 'care_episodes', 'financial_decide')) throw forbidden();
+    }
     if (action === 'withdraw') {
       if (row.requester_id !== actor.id || !team(episode, actor.id) || !(await financialRequests.closePending(tx, actor.organization_id, id, 'withdrawn', actor.id, reason ?? null)).count) throw conflict('billing.manual_credit_stale');
       await audit.recordWithin(tx, { organization_id: actor.organization_id, branch_id: row.branch_id, user_id: actor.id, action: 'update', entity_type: 'care_financial_request', entity_id: row.id, description: 'visit waiver request withdrawn', changes: { status: { before: 'pending', after: 'withdrawn' } } });
@@ -107,7 +113,11 @@ export const decide = async (id: string, action: 'approve' | 'reject' | 'withdra
     }
     const payload = parse(row);
     if (row.status !== 'pending' || row.expires_at <= new Date() || episode.status === 'closed' || episode.revision !== row.expected_episode_revision || !team(episode, row.requester_id)) throw conflict('billing.manual_credit_stale');
-    const requester = await tx.user.findFirst({ where: { id: row.requester_id, organization_id: actor.organization_id, status: 'active' }, select: { id: true } });
+    const requesterActive = await lockActiveEpisodeMember(tx, actor.organization_id, row.requester_id);
+    const requester = requesterActive
+      ? await tx.user.findFirst({ where: { id: row.requester_id, organization_id: actor.organization_id, status: 'active' }, select: { id: true } })
+      : null;
+    await lockUserPermissionRoles(tx, actor.organization_id, row.requester_id);
     const requesterGrants = requester ? await effectivePermissions(requester.id) ?? [] : [];
     if (!requester || !savedHolds(row.requester_grants, 'invoices', 'update') || !savedHolds(row.requester_grants, 'care_episodes', 'financial_request') ||
         !holds(requesterGrants, 'invoices', 'update') || !holds(requesterGrants, 'care_episodes', 'financial_request')) throw conflict('errors.care_episode_original_grant_required');

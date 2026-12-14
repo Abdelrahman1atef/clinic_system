@@ -459,7 +459,9 @@ export const toCollect = async (q: ToCollectQuery, actor: Actor) => {
     invoiceRepo.organizationCurrency(actor.organization_id),
   ]);
   const items = rows.map((r) => {
-    const doctor = r.encounter?.provider ?? r.appointment?.provider ?? r.treatment_plan?.provider ?? null;
+    const doctor = r.financial_provider_source !== null
+      ? r.financial_provider
+      : r.encounter?.provider ?? r.appointment?.provider ?? r.treatment_plan?.provider ?? null;
     const draft = r.status === 'draft';
     return {
       id: r.id,

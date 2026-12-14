@@ -69,11 +69,11 @@ describe('<ToothPanel> — one-click status', () => {
     vi.mocked(dentalApi.updateTooth).mockReset();
   });
 
-  const renderWriter = (onUpdated = vi.fn(), canWrite = true) =>
+  const renderWriter = (onUpdated = vi.fn(), canWrite = true, encounterId?: string) =>
     render(
       <MemoryRouter>
         <ToastProvider>
-          <ToothPanel tooth={toothFor(3)} canWrite={canWrite} onUpdated={onUpdated} onAddCondition={() => {}} onEditCondition={() => {}} />
+          <ToothPanel tooth={toothFor(3)} encounterId={encounterId} canWrite={canWrite} onUpdated={onUpdated} onAddCondition={() => {}} onEditCondition={() => {}} />
         </ToastProvider>
       </MemoryRouter>,
     );
@@ -90,6 +90,14 @@ describe('<ToothPanel> — one-click status', () => {
     expect(await screen.findByText('Tooth 3: Missing')).toBeInTheDocument();
     expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ status: 'missing' }));
     expect(missing).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('includes the encounter context when saving visit chart status', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    vi.mocked(dentalApi.updateTooth).mockImplementation(async (_id, body) => ({ ...toothFor(3), ...body }) as dentalApi.Tooth);
+    renderWriter(vi.fn(), true, 'e1');
+    await userEvent.setup().click(screen.getByRole('radio', { name: 'Missing' }));
+    expect(dentalApi.updateTooth).toHaveBeenCalledWith(toothFor(3).id, { status: 'missing', encounter_id: 'e1' });
   });
 
   it('puts the previous status back and shows the reason when refused', async () => {

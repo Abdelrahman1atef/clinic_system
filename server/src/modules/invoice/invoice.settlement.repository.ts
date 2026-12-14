@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import type { Tx } from './invoice.repository';
 
@@ -7,6 +7,21 @@ export const lockKey = (tx: Tx, scope: string) =>
 
 export const findSettlement = (tx: Tx, organization_id: string, actor_id: string, idempotency_key: string) =>
   tx.invoiceSettlement.findFirst({ where: { organization_id, actor_id, idempotency_key } });
+
+export const findSettlementById = (tx: Tx, organization_id: string, id: string) =>
+  tx.invoiceSettlement.findFirst({ where: { organization_id, id } });
+
+export const episodeContextsForInvoices = async (tx: Tx, organizationId: string, invoiceIds: readonly string[]) => {
+  const ids = [...new Set(invoiceIds)].sort();
+  if (ids.length === 0) return [];
+  return tx.$queryRaw<{ invoice_id: string; episode_id: string; revision: number; status: string; responsible_provider_id: string; responsible_receptionist_id: string | null }[]>`
+    SELECT i.id AS invoice_id, ce.id AS episode_id, ce.revision, ce.status::text AS status,
+      ce.responsible_provider_id, ce.responsible_receptionist_id
+    FROM invoices i
+    JOIN care_episodes ce ON ce.encounter_id = i.encounter_id OR ce.appointment_id = i.appointment_id
+    WHERE i.organization_id = ${organizationId}::uuid AND i.id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
+    ORDER BY ce.id ASC, i.id ASC`;
+};
 
 export const createSettlement = (tx: Tx, data: Prisma.InvoiceSettlementUncheckedCreateInput) =>
   tx.invoiceSettlement.create({ data });

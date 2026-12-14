@@ -52,7 +52,8 @@ describe('encounters: diagnoses', () => {
   it('keeps one finding across teeth and allows extending the original', async () => {
     const add = (tooth_numbers: number[]) => request(app).post(`/api/v1/encounters/${encounterId}/diagnoses`)
       .set(bearer(provider.token)).send({ name: 'Tooth sensitivity', kind: 'symptom', tooth_numbers });
-    const results = await Promise.all([add([3, 4]), add([5])]);
+    // The duplicate rule is tooth-specific, so these concurrent requests must overlap.
+    const results = await Promise.all([add([3, 4]), add([4, 5])]);
     expect(results.map((res) => res.status).sort()).toEqual([201, 409]);
     const finding = results.find((res) => res.status === 201)?.body.data;
     const updated = await request(app).put(`/api/v1/diagnoses/${finding.id}`).set(bearer(provider.token))

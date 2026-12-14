@@ -9,6 +9,7 @@ import { SuggestedTextarea } from '../text-suggestions/SuggestedTextarea';
 export interface ChartSettingsDialogProps {
   open: boolean;
   chart: dentalApi.DentalChart;
+  encounterId?: string;
   /** The chart's own settings (type, notes) need Dental Chart Write; the display layers are every reader's own. */
   canWrite?: boolean;
   onClose: () => void;
@@ -21,7 +22,7 @@ const CHART_TYPES: dentalApi.DentalChartType[] = ['adult', 'child'];
  * and the orthodontic markers (both styles). */
 const OFFERED_LAYERS: readonly ChartLayer[] = ['pulp', 'bone', 'ortho'];
 
-export function ChartSettingsDialog({ open, chart, canWrite = true, onClose, onSaved }: ChartSettingsDialogProps) {
+export function ChartSettingsDialog({ open, chart, encounterId, canWrite = true, onClose, onSaved }: ChartSettingsDialogProps) {
   const { t } = useTranslation();
   const form = useFieldErrors();
   const [saving, setSaving] = useState(false);
@@ -42,7 +43,7 @@ export function ChartSettingsDialog({ open, chart, canWrite = true, onClose, onS
     setSaving(true);
     form.reset();
     try {
-      const saved = await dentalApi.updateChart(chart.id, { chart_type: draft.chart_type, notes: draft.notes || undefined });
+      const saved = await dentalApi.updateChart(chart.id, { chart_type: draft.chart_type, notes: draft.notes || undefined, ...(encounterId ? { encounter_id: encounterId } : {}) });
       onSaved(saved);
     } catch (err) {
       form.setFromError(err);

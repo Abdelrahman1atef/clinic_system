@@ -12,8 +12,8 @@ export type SettlementSource =
 
 export const settleInvoice = async (
   invoiceId: string, key: string, source: SettlementSource, disposition: CreditDisposition,
-): Promise<{ id: string; discount_request?: { id: string; status: string } }> =>
-  (await api.post<{ id: string; discount_request?: { id: string; status: string } }>(
+): Promise<{ id: string; discount_request?: { id: string; status: string }; care_financial_request?: { id: string; status: string; target_authorization_required: boolean } }> =>
+  (await api.post<{ id: string; discount_request?: { id: string; status: string }; care_financial_request?: { id: string; status: string; target_authorization_required: boolean } }>(
     `/invoices/${invoiceId}/settlements`, { source, disposition }, { headers: { 'Idempotency-Key': key } },
   )).data;
 

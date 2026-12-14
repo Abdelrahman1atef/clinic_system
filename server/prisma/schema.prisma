@@ -1810,6 +1810,7 @@ model User {
   care_episode_assignments_provider_after      CareEpisodeAssignmentHistory[] @relation("CareEpisodeAssignmentProviderAfter")
   care_financial_requests_created              CareFinancialRequest[]         @relation("CareFinancialRequestCreator")
   care_financial_requests_decided              CareFinancialRequest[]         @relation("CareFinancialRequestDecider")
+  care_financial_requests_target_authorized    CareFinancialRequest[]         @relation("CareFinancialRequestTargetAuthorizer")
   invoices_financial_attributed                Invoice[]                      @relation("InvoiceFinancialProvider")
 
   @@unique([organization_id, email])
@@ -2256,55 +2257,56 @@ model WaitlistEntry {
 /// `encounter_number` is unique per organisation (its counter is); `organization_id` is filled from the branch by the
 /// database (trigger, tenant_numbering migration).
 model Encounter {
-  visit_documents    VisitDocument[]
-  additional_costs   AdditionalCostRequest[]
-  id                 String                  @id @default(uuid()) @db.Uuid
+  visit_documents      VisitDocument[]
+  additional_costs     AdditionalCostRequest[]
+  id                   String                  @id @default(uuid()) @db.Uuid
   /// 038 (MVP v1.34 Â§27): dermatology back-relations (no column on this table).
-  derm_lesions_first DermLesion[]            @relation("DermLesionFirstEncounter")
-  derm_observations  DermLesionObservation[] @relation("DermObservationEncounter")
-  derm_biopsies      DermBiopsy[]            @relation("DermBiopsyEncounter")
+  derm_lesions_first   DermLesion[]            @relation("DermLesionFirstEncounter")
+  derm_observations    DermLesionObservation[] @relation("DermObservationEncounter")
+  derm_biopsies        DermBiopsy[]            @relation("DermBiopsyEncounter")
+  microbiology_samples MicrobiologySample[]
   /// 053 (MVP v1.51 Â§28 RX4): the visit's prescriptions (several per visit).
-  prescriptions      Prescription[]
-  branch_id          String                  @db.Uuid
-  organization_id    String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
-  appointment_id     String?                 @db.Uuid
+  prescriptions        Prescription[]
+  branch_id            String                  @db.Uuid
+  organization_id      String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
+  appointment_id       String?                 @db.Uuid
   /// 056 (MVP v1.56 Â§9): the open treatment plan this visit is a session of (copied from its appointment, or set by its first plan procedure).
-  treatment_plan_id  String?                 @db.Uuid
-  patient_id         String                  @db.Uuid
-  provider_id        String                  @db.Uuid
-  encounter_number   String
-  encounter_date     DateTime                @db.Date
-  start_time         DateTime                @default(now())
-  end_time           DateTime?
-  chief_complaint    String?                 @db.Text
-  clinical_notes     String?                 @db.Text
-  examination_notes  String?                 @db.Text
-  follow_up_needed   Boolean                 @default(false)
-  follow_up_date     DateTime?               @db.Date
-  follow_up_notes    String?                 @db.Text
+  treatment_plan_id    String?                 @db.Uuid
+  patient_id           String                  @db.Uuid
+  provider_id          String                  @db.Uuid
+  encounter_number     String
+  encounter_date       DateTime                @db.Date
+  start_time           DateTime                @default(now())
+  end_time             DateTime?
+  chief_complaint      String?                 @db.Text
+  clinical_notes       String?                 @db.Text
+  examination_notes    String?                 @db.Text
+  follow_up_needed     Boolean                 @default(false)
+  follow_up_date       DateTime?               @db.Date
+  follow_up_notes      String?                 @db.Text
   /// Spec Â§9 rule 23 (v1.16): computed and fixed when the encounter is created, never recomputed; encounters
   /// created before v1.16 are new_consultation.
-  visit_category     VisitCategory           @default(new_consultation)
+  visit_category       VisitCategory           @default(new_consultation)
   /// Spec Â§9 rule 24 (v1.16): *Treatment finished* â€” ends the provider's follow-up window.
-  case_closed        Boolean                 @default(false)
-  case_closed_at     DateTime?
-  case_closed_by     String?                 @db.Uuid
+  case_closed          Boolean                 @default(false)
+  case_closed_at       DateTime?
+  case_closed_by       String?                 @db.Uuid
   /// 046 (MVP v1.44 Â§9 rule 25): the latest reopen of the completed visit â€” shown *Edited after completion*.
-  reopened_at        DateTime?
-  reopened_by        String?                 @db.Uuid
+  reopened_at          DateTime?
+  reopened_by          String?                 @db.Uuid
   /// Audit T2-4 (D21, MVP v1.61.1 Â§9 rule 9): why the completed visit was reopened - shown with *Edited after completion* in the timeline.
-  reopen_reason      String?                 @db.Text
-  status             EncounterStatus         @default(in_progress)
-  cancel_reason      String?                 @db.VarChar(500)
+  reopen_reason        String?                 @db.Text
+  status               EncounterStatus         @default(in_progress)
+  cancel_reason        String?                 @db.VarChar(500)
   /// Spec Â§12 rule 27 (v1.17, revised 2026-10-08): a completed visit with no invoice and a reason is *No charge*; written by
   /// billing (the encounter module never writes these). A later fee change never alters a stored reason.
-  no_charge_reason   NoChargeReason?
-  no_charge_note     String?                 @db.VarChar(500)
-  no_charge_by       String?                 @db.Uuid
-  no_charge_at       DateTime?
-  created_by         String                  @db.Uuid
-  created_at         DateTime                @default(now())
-  updated_at         DateTime                @updatedAt
+  no_charge_reason     NoChargeReason?
+  no_charge_note       String?                 @db.VarChar(500)
+  no_charge_by         String?                 @db.Uuid
+  no_charge_at         DateTime?
+  created_by           String                  @db.Uuid
+  created_at           DateTime                @default(now())
+  updated_at           DateTime                @updatedAt
 
   branch                Branch                       @relation(fields: [branch_id], references: [id])
   organization          Organization?                @relation(fields: [organization_id], references: [id], onDelete: Restrict)
@@ -3092,6 +3094,7 @@ model MicrobiologySample {
   organization_id String    @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   patient_id      String    @db.Uuid
   branch_id       String    @db.Uuid
+  encounter_id    String?   @db.Uuid
   sample_date     DateTime  @db.Date
   sites           String?   @db.VarChar(200)
   laboratory      String?   @db.VarChar(120)
@@ -3103,13 +3106,15 @@ model MicrobiologySample {
   created_at      DateTime  @default(now())
   updated_at      DateTime  @updatedAt
 
-  patient  Patient @relation(fields: [patient_id], references: [id])
-  branch   Branch  @relation(fields: [branch_id], references: [id])
-  recorder User    @relation("MicrobiologySampleRecordedBy", fields: [recorded_by], references: [id])
+  patient   Patient    @relation(fields: [patient_id], references: [id])
+  branch    Branch     @relation(fields: [branch_id], references: [id])
+  encounter Encounter? @relation(fields: [encounter_id], references: [id])
+  recorder  User       @relation("MicrobiologySampleRecordedBy", fields: [recorded_by], references: [id])
 
   organization Organization @relation(fields: [organization_id], references: [id])
 
   @@index([patient_id, sample_date])
+  @@index([encounter_id])
   @@index([organization_id])
   @@map("microbiology_samples")
 }
@@ -7116,6 +7121,7 @@ enum CareEpisodeAssignmentMode {
   desk_handover
   emergency_takeover
   missing_assignment_resolution
+  historical_backfill
 }
 
 enum InvoiceAttributionSource {
@@ -7130,10 +7136,12 @@ enum CareFinancialRequestType {
   discount
   refund
   manual_credit
+  patient_credit_application
   waiver
   additional_cost
   insurer_allocation
   insurer_reversal
+  insurer_adjudication
   procedure_return
 }
 
@@ -7165,18 +7173,19 @@ model CareEpisode {
   created_at                   DateTime          @default(now())
   updated_at                   DateTime          @updatedAt
 
-  organization       Organization                   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
-  branch             Branch                         @relation(fields: [branch_id], references: [id], onDelete: Restrict)
-  patient            Patient                        @relation(fields: [patient_id], references: [id], onDelete: Restrict)
-  appointment        Appointment?                   @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
-  encounter          Encounter?                     @relation(fields: [encounter_id], references: [id], onDelete: Restrict)
-  receptionist       User?                          @relation("CareEpisodeReceptionist", fields: [responsible_receptionist_id], references: [id], onDelete: Restrict)
-  provider           User                           @relation("CareEpisodeResponsibleProvider", fields: [responsible_provider_id], references: [id], onDelete: Restrict)
-  booked             User                           @relation("CareEpisodeBookedProvider", fields: [booked_provider_id], references: [id], onDelete: Restrict)
-  financial          User?                          @relation("CareEpisodeFinancialProvider", fields: [financial_provider_id], references: [id], onDelete: Restrict)
-  financial_requests CareFinancialRequest[]
-  transfer_offers    CareEpisodeTransferOffer[]
-  assignment_history CareEpisodeAssignmentHistory[]
+  organization              Organization                   @relation(fields: [organization_id], references: [id], onDelete: Restrict)
+  branch                    Branch                         @relation(fields: [branch_id], references: [id], onDelete: Restrict)
+  patient                   Patient                        @relation(fields: [patient_id], references: [id], onDelete: Restrict)
+  appointment               Appointment?                   @relation(fields: [appointment_id], references: [id], onDelete: Restrict)
+  encounter                 Encounter?                     @relation(fields: [encounter_id], references: [id], onDelete: Restrict)
+  receptionist              User?                          @relation("CareEpisodeReceptionist", fields: [responsible_receptionist_id], references: [id], onDelete: Restrict)
+  provider                  User                           @relation("CareEpisodeResponsibleProvider", fields: [responsible_provider_id], references: [id], onDelete: Restrict)
+  booked                    User                           @relation("CareEpisodeBookedProvider", fields: [booked_provider_id], references: [id], onDelete: Restrict)
+  financial                 User?                          @relation("CareEpisodeFinancialProvider", fields: [financial_provider_id], references: [id], onDelete: Restrict)
+  financial_requests        CareFinancialRequest[]
+  target_financial_requests CareFinancialRequest[]         @relation("CareFinancialRequestTargetEpisode")
+  transfer_offers           CareEpisodeTransferOffer[]
+  assignment_history        CareEpisodeAssignmentHistory[]
 
   @@index([organization_id, branch_id, status])
   @@index([organization_id, patient_id, created_at])
@@ -7221,7 +7230,7 @@ model CareEpisodeAssignmentHistory {
   organization_id         String                    @db.Uuid
   episode_id              String                    @db.Uuid
   mode                    CareEpisodeAssignmentMode
-  actor_id                String                    @db.Uuid
+  actor_id                String?                   @db.Uuid
   receptionist_before_id  String?                   @db.Uuid
   receptionist_after_id   String?                   @db.Uuid
   provider_before_id      String?                   @db.Uuid
@@ -7236,7 +7245,7 @@ model CareEpisodeAssignmentHistory {
 
   organization        Organization              @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   episode             CareEpisode               @relation(fields: [episode_id], references: [id], onDelete: Restrict)
-  actor               User                      @relation("CareEpisodeAssignmentActor", fields: [actor_id], references: [id], onDelete: Restrict)
+  actor               User?                     @relation("CareEpisodeAssignmentActor", fields: [actor_id], references: [id], onDelete: Restrict)
   offer               CareEpisodeTransferOffer? @relation(fields: [offer_id], references: [id], onDelete: Restrict)
   receptionist_before User?                     @relation("CareEpisodeAssignmentReceptionistBefore", fields: [receptionist_before_id], references: [id], onDelete: Restrict)
   receptionist_after  User?                     @relation("CareEpisodeAssignmentReceptionistAfter", fields: [receptionist_after_id], references: [id], onDelete: Restrict)
@@ -7263,6 +7272,11 @@ model CareFinancialRequest {
   requester_grants          Json
   requester_grant_revision  String?                    @db.VarChar(128)
   expected_episode_revision Int
+  target_episode_id         String?                    @db.Uuid
+  target_episode_revision   Int?
+  target_authorized_by_id   String?                    @db.Uuid
+  target_authorized_at      DateTime?
+  target_authorizer_grants  Json?
   expected_record_version   Int?
   idempotency_key           String                     @db.VarChar(128)
   reason                    String                     @db.VarChar(500)
@@ -7279,8 +7293,10 @@ model CareFinancialRequest {
 
   organization             Organization            @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   episode                  CareEpisode             @relation(fields: [episode_id], references: [id], onDelete: Restrict)
+  target_episode           CareEpisode?            @relation("CareFinancialRequestTargetEpisode", fields: [target_episode_id], references: [id], onDelete: Restrict)
   invoice                  Invoice?                @relation(fields: [invoice_id], references: [id], onDelete: Restrict)
   requester                User                    @relation("CareFinancialRequestCreator", fields: [requester_id], references: [id], onDelete: Restrict)
+  target_authorizer        User?                   @relation("CareFinancialRequestTargetAuthorizer", fields: [target_authorized_by_id], references: [id], onDelete: Restrict)
   decider                  User?                   @relation("CareFinancialRequestDecider", fields: [decided_by_id], references: [id], onDelete: Restrict)
   procedure_return_request ProcedureReturnRequest?
   invoice_discount_request InvoiceDiscountRequest?

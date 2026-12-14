@@ -9,6 +9,12 @@ const actorOf = (req: Request): service.Actor => {
   return { id, organization_id, branch_id };
 };
 
+export const policyStatus = async (_req: Request, res: Response) =>
+  successResponse(res, service.policyStatus());
+
+export const discoverTakeovers = async (req: Request, res: Response) =>
+  successResponse(res, await service.discoverTakeovers(actorOf(req)));
+
 export const takeoverContext = async (req: Request, res: Response) =>
   successResponse(res, await service.takeoverContext(req.params.encounterId as string, actorOf(req)));
 

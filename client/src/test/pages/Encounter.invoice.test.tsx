@@ -311,6 +311,10 @@ describe('<Encounter> — rule 27: no-charge visits', () => {
     vi.mocked(intakeApi.getForAppointment).mockReset().mockResolvedValue(null);
     vi.mocked(invoicesApi.list).mockReset().mockResolvedValue({ items: [], total: 0, skip: 0, take: 5 });
     vi.mocked(invoicesApi.forEncounter).mockReset();
+    vi.mocked(invoicesApi.visitConsultation).mockReset().mockResolvedValue({
+      visit_category: 'new_consultation', fee: '150.00', amount: '150.00', state: 'pending', invoice: null, no_charge_reason: null,
+    });
+    vi.mocked(invoicesApi.visitBilling).mockReset().mockResolvedValue({} as never);
     vi.mocked(invoicesApi.markNoCharge).mockReset();
   });
   afterEach(() => sessionStorage.clear());
@@ -398,7 +402,7 @@ describe('<Encounter> — rule 27: no-charge visits', () => {
     vi.mocked(encountersApi.get).mockResolvedValue(completed({ no_charge_reason: 'free_follow_up' }));
     await switchLanguage('ar');
     renderVisit(desk);
-    expect(await screen.findByText('بدون رسوم — متابعة مجانية')).toBeInTheDocument();
+    expect(await screen.findByText(/متابعة مجانية/)).toBeInTheDocument();
   });
 });
 

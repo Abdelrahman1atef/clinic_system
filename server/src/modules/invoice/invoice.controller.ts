@@ -2,18 +2,19 @@ import { clientIp, userAgent } from '../../shared/request-meta';
 import { Request, Response } from 'express';
 import { matchedData } from 'express-validator';
 import * as invoiceService from './invoice.service';
+import * as invoiceRepository from './invoice.repository';
 import * as creditService from './invoice.credit';
 import * as returnService from './invoice.return';
 import * as settlementService from './invoice.settlement';
 import * as discountRequests from './invoice.discount-request';
 import * as manualCredits from './invoice.manual-credit-request';
+import * as patientCreditApplications from './invoice.patient-credit-application';
 import * as waiverRequests from './invoice.waiver-request';
 import type { BillAs } from './invoice.constants';
 import { createdResponse, successResponse } from '../../utils/response';
 import { currentUser } from '../../middleware/auth.middleware';
 import { resolvedPermission } from '../../middleware/role.middleware';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
-import prisma from '../../config/db';
 import { randomUUID } from 'node:crypto';
 import { conflict } from '../../shared/errors';
 
@@ -68,6 +69,30 @@ export const declineManualCredit = async (req: Request, res: Response) => succes
 export const withdrawManualCredit = async (req: Request, res: Response) => successResponse(res, await manualCredits.close(
   req.params.id as string, 'withdrawn', undefined, actorOf(req),
 ));
+
+export const listTargetCreditApplications = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.listTargetAuthorizations(actorOf(req), req.query.status as never));
+
+export const listPatientCreditApplications = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.listApprovalQueue(actorOf(req), req.query.status as never));
+
+export const listMyPatientCreditApplications = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.listMine(actorOf(req), req.query.status as never));
+
+export const authorizePatientCreditApplication = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.authorizeTarget(req.params.id as string, actorOf(req)));
+
+export const approvePatientCreditApplication = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.approve(req.params.id as string, typeof req.body.reason === 'string' ? req.body.reason : undefined, actorOf(req), requestMeta(req)));
+
+export const declinePatientCreditApplicationTarget = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.declineTarget(req.params.id as string, String(req.body.reason), actorOf(req)));
+
+export const rejectPatientCreditApplication = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.reject(req.params.id as string, String(req.body.reason), actorOf(req)));
+
+export const withdrawPatientCreditApplication = async (req: Request, res: Response) => successResponse(res,
+  await patientCreditApplications.withdraw(req.params.id as string, actorOf(req)));
 
 const listDiscounts = (mine: boolean) => async (req: Request, res: Response) => {
   const { status, skip = 0, take = 25 } = queryOf<{
@@ -173,16 +198,10 @@ export const createCreditNote = async (req: Request, res: Response) => {
   const actor = actorOf(req);
   const input = { reason: req.body.reason, procedure_id: req.body.procedure_id, patient_amount: req.body.patient_amount, insurer_amount: req.body.insurer_amount };
   if (CARE_EPISODE_POLICY_MODE === 'strict') {
-    const linked = await prisma.invoice.findFirst({
-      where: { id: req.params.id as string, organization_id: actor.organization_id, OR: [{ encounter_id: { not: null } }, { appointment_id: { not: null } }] },
-      select: { id: true },
-    });
+    const linked = await invoiceRepository.episodeLinkedInvoice(req.params.id as string, actor.organization_id);
     if (linked) {
       if (input.procedure_id) {
-        const line = await prisma.invoiceItem.findFirst({
-          where: { invoice_id: req.params.id as string, procedure_id: input.procedure_id, invoice: { organization_id: actor.organization_id } },
-          select: { id: true },
-        });
+        const line = await invoiceRepository.hasProcedureLine(req.params.id as string, input.procedure_id, actor.organization_id);
         if (!line) throw conflict('billing.financial_approval_required');
         const result = await returnService.requestReturn(
           input.procedure_id,

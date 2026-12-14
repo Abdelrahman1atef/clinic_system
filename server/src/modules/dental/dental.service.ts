@@ -20,12 +20,29 @@ import * as repo from './dental.repository';
 import * as auditService from '../audit/audit.service';
 import * as permissionService from '../permission/permission.service';
 import { loadPlannedWork, type PlannedToothItem } from '../../shared/planned-work';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 
 export interface Actor {
   id: string;
   organization_id: string;
   branch_id: string;
 }
+
+type EpisodeWriteAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
+
+const episodeWriteContext = async (encounterId: unknown, patientId: string, actor: Actor) => {
+  if (typeof encounterId !== 'string' || encounterId === '') {
+    if (CARE_EPISODE_POLICY_MODE === 'strict') throw conflict('errors.care_episode_assignment_required');
+    return { encounterId: null as string | null, authorize: undefined as EpisodeWriteAuthorization | undefined };
+  }
+  const encounter = await repo.findEncounterForLink(encounterId, patientId);
+  if (!encounter || encounter.status !== 'in_progress') throw badRequest('errors.encounter_not_linkable');
+  return {
+    encounterId: encounter.id,
+    authorize: (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(encounter.id, actor, tx),
+  };
+};
 
 /** Spec §10 rule 2: adult iff age ≥ 12 on the creation date, or no date_of_birth recorded. */
 export const defaultChartType = (date_of_birth: Date | null, today: Date): DentalChartType => {
@@ -184,11 +201,18 @@ export const createChart = async (patient_id: string, body: Record<string, unkno
   const patient = await repo.findPatient(patient_id, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
   assertPatientWritable(patient);
+  const context = await episodeWriteContext(body.encounter_id, patient_id, actor);
   const existing = await repo.findChartByPatient(patient_id);
   if (existing) throw new AppError(409, 'errors.dental_chart_exists', { dental_chart_id: existing.id });
 
   const chart_type = body.chart_type as DentalChartType | undefined;
-  const { chart } = await ensureChart(patient_id, actor, { source: 'http', reason: 'manual', chart_type });
+  const dateOfBirth = patient.date_of_birth ?? null;
+  const { chart } = await repo.createChartIfAbsent({
+    patient_id,
+    chart_type: chart_type ?? defaultChartType(dateOfBirth, new Date()),
+    encounter_id: context.encounterId,
+    authorize: context.authorize,
+  });
   return serializeChart(chart);
 };
 
@@ -226,17 +250,16 @@ export const listTeethForChart = async (chart_id: string, actor: Actor) => {
 export const updateChartSettings = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const chart = await repo.findChartById(id, actor.organization_id);
   if (!chart) throw notFound('errors.dental_chart_not_found');
+  const context = await episodeWriteContext(body.encounter_id, chart.patient_id, actor);
   const data = pick(body, ['notes', 'chart_type']);
-
-  const updated = await repo.updateChart(id, {
+  const chartData: Prisma.DentalChartUncheckedUpdateInput = {
     ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
     ...(data.chart_type !== undefined ? { chart_type: data.chart_type as DentalChartType } : {}),
-  });
-
-  if (data.chart_type !== undefined && data.chart_type !== chart.chart_type) {
-    const teeth = data.chart_type === 'adult' ? PERMANENT_TEETH : DECIDUOUS_TEETH;
-    await repo.addMissingTeeth(id, teeth.map((t) => t.number));
-  }
+  };
+  const missingTeeth = data.chart_type !== undefined && data.chart_type !== chart.chart_type
+    ? (data.chart_type === 'adult' ? PERMANENT_TEETH : DECIDUOUS_TEETH).map((t) => t.number)
+    : [];
+  const updated = await repo.updateChartWithContext(id, chartData, missingTeeth, context.encounterId, context.authorize);
 
   return serializeChart(updated);
 };
@@ -254,6 +277,7 @@ const mobilityWrite = (value: number | null, actor: Actor) =>
 export const updateToothStatus = async (id: string, body: Record<string, unknown>, actor: Actor) => {
   const tooth = await loadToothScoped(id, actor);
   assertPatientWritable(tooth.dental_chart.patient);
+  const context = await episodeWriteContext(body.encounter_id, tooth.dental_chart.patient.id, actor);
   // Audit CLN-04: a status or note written from an older read of the tooth is refused (409) instead of overwriting another user's.
   const expected = expectedVersion(body);
   assertCurrent(tooth.updated_at, expected);
@@ -287,7 +311,9 @@ export const updateToothStatus = async (id: string, body: Record<string, unknown
     ...(given('ortho_vertical') ? { ortho_vertical: (data.ortho_vertical ?? null) as never } : {}),
     ...(given('ortho_rotated') ? { ortho_rotated: data.ortho_rotated === true } : {}),
   };
-  const updated = expected ? await repo.updateToothIfCurrent(id, expected, patch) : await repo.updateToothWithRecorder(id, patch);
+  const updated = expected
+    ? await repo.updateToothIfCurrentInEpisode(id, expected, patch, context.encounterId, context.authorize)
+    : await repo.updateToothWithRecorderInEpisode(id, patch, context.encounterId, context.authorize);
   if (!updated) throw staleWrite();
   await repo.touchChart(tooth.dental_chart_id);
 
@@ -350,12 +376,14 @@ export const addCondition = async (toothId: string, body: Record<string, unknown
   if (failures.length > 0) throw refusal(failures);
 
   let encounter_id: string | null = null;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !data.encounter_id) throw conflict('errors.care_episode_assignment_required');
   if (data.encounter_id) {
     const encounter = await repo.findEncounterForLink(data.encounter_id as string, tooth.dental_chart.patient_id);
     if (!encounter || encounter.status !== 'in_progress') throw badRequest('errors.encounter_not_linkable');
     encounter_id = encounter.id;
   }
 
+  const authorize = encounter_id ? (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(encounter_id!, actor, tx) : undefined;
   const created = await repo.createCondition({
     tooth_record_id: toothId,
     encounter_id,
@@ -369,7 +397,7 @@ export const addCondition = async (toothId: string, body: Record<string, unknown
     surface_details: normaliseSurfaceDetails(detail.surface_details),
     secondary: detail.secondary === true,
     under_crown: detail.under_crown === true,
-  });
+  }, authorize);
   await repo.touchChart(tooth.dental_chart_id);
   return { ...created, warnings: await warningsFor(created.condition, tooth) };
 };
@@ -401,6 +429,7 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
   if (failures.length > 0) throw refusal(failures);
 
   let encounter_id: string | null = null;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !data.encounter_id) throw conflict('errors.care_episode_assignment_required');
   if (data.encounter_id) {
     const encounter = await repo.findEncounterForLink(data.encounter_id as string, chart.patient_id);
     if (!encounter || encounter.status !== 'in_progress') throw badRequest('errors.encounter_not_linkable');
@@ -418,6 +447,8 @@ export const addConditionsBulk = async (chartId: string, body: Record<string, un
       description: (data.description as string | undefined) ?? null,
       detail: detail.detail as never,
     })),
+    encounter_id,
+    encounter_id ? (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(encounter_id!, actor, tx) : undefined,
   );
   await repo.touchChart(chart.id);
 
@@ -456,6 +487,7 @@ export const setStatusBulk = async (chartId: string, body: Record<string, unknow
   const chart = await repo.findChartWithPatient(chartId, actor.organization_id);
   if (!chart) throw notFound('errors.dental_chart_not_found');
   assertPatientWritable(chart.patient);
+  const context = await episodeWriteContext(body.encounter_id, chart.patient.id, actor);
   const status = body.status as ToothStatus;
 
   const ids = [...new Set(body.tooth_ids as string[])];
@@ -465,7 +497,7 @@ export const setStatusBulk = async (chartId: string, body: Record<string, unknow
   const changing = teeth.filter((t) => t.status !== status);
   let updated: Awaited<ReturnType<typeof repo.updateTeethStatusTx>> = [];
   if (changing.length > 0) {
-    updated = await repo.updateTeethStatusTx(changing.map((t) => t.id), status);
+    updated = await repo.updateTeethStatusTx(changing.map((t) => t.id), status, context.encounterId, context.authorize);
     await repo.touchChart(chart.id);
     for (const tooth of changing) {
       await auditService.record({
@@ -494,6 +526,7 @@ export const updateConditionStatus = async (id: string, body: Record<string, unk
   const condition = await repo.findConditionScoped(id, actor.organization_id);
   if (!condition) throw notFound('errors.tooth_condition_not_found');
   assertPatientWritable(condition.tooth_record.dental_chart.patient);
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !condition.encounter_id) throw conflict('errors.care_episode_assignment_required');
   const data = pick(body, [...CONDITION_UPDATE_FIELDS]);
 
   if (data.surfaces !== undefined) {
@@ -533,6 +566,7 @@ export const updateConditionStatus = async (id: string, body: Record<string, unk
   const enteringTreated = data.status === 'treated' && condition.status !== 'treated';
   const leavingTreated = condition.status === 'treated' && data.status !== undefined && data.status !== 'treated';
 
+  const authorize = condition.encounter_id ? (tx: Prisma.TransactionClient) => assertEncounterProviderResponsible(condition.encounter_id!, actor, tx) : undefined;
   const updated = await repo.updateCondition(id, {
     ...(data.surfaces !== undefined ? { surfaces: data.surfaces as string[] } : {}),
     ...(data.severity !== undefined ? { severity: data.severity as never } : {}),
@@ -545,7 +579,7 @@ export const updateConditionStatus = async (id: string, body: Record<string, unk
     ...(given('under_crown') ? { under_crown: data.under_crown === true } : {}),
     ...(enteringTreated ? { resolved_at: new Date() } : {}),
     ...(leavingTreated ? { resolved_at: null } : {}),
-  });
+  }, condition.encounter_id, authorize);
   await repo.touchChart(condition.tooth_record.dental_chart_id);
   return { ...updated, warnings: await warningsFor(updated.condition, condition.tooth_record) };
 };

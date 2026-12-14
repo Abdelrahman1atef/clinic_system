@@ -51,11 +51,34 @@ beforeAll(async () => {
   a = await seedOrgBranchAdmin();
   await prisma.user.update({ where: { id: a.userId }, data: { license_number: 'LIC-1', specialty: 'Endodontics', mfa_enrolled_at: new Date(), totp_last_step: BigInt(1) } });
   ownerToken = await loginAs(app);
-  doctorToken = (await createUserWithRoles(app, a, ['doctor'])).token;
+  const doctor = await createUserWithRoles(app, a, ['doctor']);
+  doctorToken = doctor.token;
   const patient = await prisma.patient.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, first_name: 'Sara', last_name: 'Ali', patient_number: 'P-0001', phone: '+966500000001' } as never });
   fileKey = `${a.organizationId}/${patient.id}/2026/doc-1.pdf`;
   await storage().put(fileKey, Buffer.from('%PDF-1.4 clinic A'), 'application/pdf');
   await prisma.document.create({ data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, uploaded_by: a.userId, file_name: 'xray.pdf', file_path: fileKey, mime_type: 'application/pdf', file_size: 17, category: 'xray', title: 'X-ray' } as never });
+  const encounter = await prisma.encounter.create({
+    data: { branch_id: a.branchId, patient_id: patient.id, provider_id: doctor.userId, created_by: a.userId, encounter_number: 'ENC-DEL-1', encounter_date: new Date(), status: 'in_progress' },
+  });
+  const episode = await prisma.careEpisode.create({
+    data: { organization_id: a.organizationId, branch_id: a.branchId, patient_id: patient.id, encounter_id: encounter.id,
+      responsible_provider_id: doctor.userId, booked_provider_id: doctor.userId, financial_provider_id: doctor.userId },
+  });
+  const offer = await prisma.careEpisodeTransferOffer.create({
+    data: { organization_id: a.organizationId, episode_id: episode.id, kind: 'provider', status: 'pending', from_user_id: doctor.userId,
+      target_user_id: a.userId, initiated_by_id: doctor.userId, expected_revision: 1, idempotency_key: 'tenant-delete-offer',
+      reason_category: 'clinical_continuity', reason: 'Clinic lifecycle erasure fixture', expires_at: new Date(Date.now() + DAY) },
+  });
+  await prisma.careEpisodeAssignmentHistory.create({
+    data: { organization_id: a.organizationId, episode_id: episode.id, mode: 'initial_assignment', actor_id: a.userId,
+      provider_after_id: doctor.userId, responsibility_revision: 1, offer_id: offer.id },
+  });
+  await prisma.careFinancialRequest.create({
+    data: { organization_id: a.organizationId, branch_id: a.branchId, episode_id: episode.id, request_type: 'manual_credit',
+      status: 'pending', payload: { patient_amount: '1.00' }, payload_hash: '0'.repeat(64), requester_id: doctor.userId,
+      requester_grants: [], expected_episode_revision: 1, idempotency_key: 'tenant-delete-request', reason: 'Clinic lifecycle erasure fixture',
+      expires_at: new Date(Date.now() + DAY) },
+  });
   const other = await prisma.organization.create({ data: { name: 'Other Clinic', slug: 'other-clinic' } });
   otherOrgId = other.id;
   const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrgId, name: 'B', code: 'B1' } });
@@ -231,6 +254,10 @@ describe('execution', () => {
     expect(await storage().open(fileKey)).toBeNull();
     expect(await prisma.patient.count({ where: { organization_id: a.organizationId } })).toBe(0);
     expect(await prisma.document.count({ where: { organization_id: a.organizationId } })).toBe(0);
+    expect(await prisma.careEpisode.count({ where: { organization_id: a.organizationId } })).toBe(0);
+    expect(await prisma.careEpisodeTransferOffer.count({ where: { organization_id: a.organizationId } })).toBe(0);
+    expect(await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: a.organizationId } })).toBe(0);
+    expect(await prisma.careFinancialRequest.count({ where: { organization_id: a.organizationId } })).toBe(0);
     const org = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId } });
     expect(org).toMatchObject({ status: 'deleted', name: 'Deleted clinic', email: null });
     expect(org.deleted_at).not.toBeNull();

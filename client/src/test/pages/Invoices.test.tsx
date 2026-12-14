@@ -83,6 +83,7 @@ describe('<Invoices>', () => {
       provider: null, providers: [{ id: 'u2', name: 'Dina Doctor', name_ar: 'دينا' }], from: '2026-10-01', to: '2026-10-07', currency: 'SAR', billed: '0.00', collected: '0.00', by_day: [], by_service: [],
     });
     vi.mocked(patientsApi.search).mockReset().mockResolvedValue([{ id: 'p1', first_name: 'Sara', last_name: 'Ali', patient_number: 'P-00001', phone: '+966500000001' } as never]);
+    vi.mocked(invoicesApi.patientCreditApplicationRequests).mockReset().mockResolvedValue([]);
   });
 
   it('lists invoices with number (or Draft), date, patient, doctor, total, both balances and the status', async () => {
@@ -96,6 +97,19 @@ describe('<Invoices>', () => {
     // A draft has no number yet: the row says Draft in the number cell and in the status chip.
     expect(within(rows[1]).getAllByText('Draft')).toHaveLength(2);
     expect(invoicesApi.list).toHaveBeenCalledWith(expect.objectContaining({ skip: 0, take: 20 }));
+  });
+
+  it('opens the cross-visit credit queue for an independent financial approver', async () => {
+    const user = userEvent.setup();
+    const financeApprover = {
+      ...accountant,
+      permissions: [...accountant.permissions, 'invoices:update', 'care_episodes:financial_decide'],
+      scopes: { ...accountant.scopes, 'invoices:update': 'all', 'care_episodes:financial_decide': 'all' },
+    } as typeof adminUser;
+    renderList(financeApprover);
+    await user.click(await screen.findByRole('button', { name: 'Cross-visit credit applications' }));
+    expect(await screen.findByText('No cross-visit credit applications to show.')).toBeInTheDocument();
+    expect(invoicesApi.patientCreditApplicationRequests).toHaveBeenCalledWith('finance');
   });
 
   it('opens the invoice list when selected from Bills to collect', async () => {

@@ -53,9 +53,9 @@ describe('waiting room: who took the fee (rule 25)', () => {
     expect(card.fee_payments[2]).toMatchObject({ kind: 'refund', amount: '20.00', received_by: { id: ctx.accountant.id } });
   });
 
-  it('a user without Payments Read (the doctor) gets none of it; an arrival without a check-in invoice lists none', async () => {
+  it('the doctor own-scope reader gets an empty list for another cashier; a visit without a check-in invoice lists none', async () => {
     const apt = await arrived();
-    expect((await cardOf(ctx.doctor.token, apt.id)).fee_payments).toBeNull();
+    expect((await cardOf(ctx.doctor.token, apt.id)).fee_payments).toEqual([]);
     expect((await cardOf(ctx.receptionist.token, apt.id)).fee_payments).toEqual([]);
   });
 

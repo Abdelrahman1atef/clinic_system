@@ -3,7 +3,7 @@ import app from '../../src/app';
 import { resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, createUserWithRoles, loginAs, bearer, SeededContext } from '../setup/auth';
 import { msg } from '../setup/i18n';
-import { PERMISSION_CATALOGUE } from '../../src/config/permissions';
+import { DEFAULT_ROLE_GRANTS, PERMISSION_CATALOGUE } from '../../src/config/permissions';
 
 /** US3 — the permission catalogue and role grant editing (contracts/endpoints.md). */
 describe('roles & permissions endpoints', () => {
@@ -33,7 +33,8 @@ describe('roles & permissions endpoints', () => {
     const res = await request(app).get(`/api/v1/roles/${ctx.roles.owner}`).set(bearer(token));
     expect(res.status).toBe(200);
     expect(res.body.data.slug).toBe('owner');
-    const roleGrants = PERMISSION_CATALOGUE.filter((permission) => permission.resource !== 'staff_chat' || permission.action === 'manage');
+    // The Owner sees every configured default grant; care-episode transfer, takeover and financial-decision writes are deliberately absent.
+    const roleGrants = DEFAULT_ROLE_GRANTS.owner;
     expect(res.body.data.permissions).toHaveLength(roleGrants.length);
     expect(res.body.data.permissions.filter((permission: { resource: string }) => permission.resource === 'staff_chat')).toEqual([
       { resource: 'staff_chat', action: 'manage', scope: 'all' },

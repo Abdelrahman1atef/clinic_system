@@ -67,7 +67,8 @@ describe('billing: desk bill alerts (060)', () => {
     it('every Payments Create holder in the branch gets one bell item with the amount and invoice link; not another branch', async () => {
       const patientId = await newPatient('Sara');
       const v = await openVisit(patientId);
-      const sent = await post(ctx.doctor.token, `encounters/${v.id}/bill`, { bill_as: 'cash' });
+      await prisma.encounter.update({ where: { id: v.id }, data: { provider_id: ctx.otherDoctor.id } });
+      const sent = await post(ctx.otherDoctor.token, `encounters/${v.id}/bill`, { bill_as: 'cash' });
       expect(sent.status).toBe(201);
       const invoiceId = sent.body.data.invoice.id as string;
 
@@ -76,7 +77,9 @@ describe('billing: desk bill alerts (060)', () => {
         expect(notes).toHaveLength(1);
         expect(notes[0].action_url).toBe(`/billing/invoices/${invoiceId}`);
         expect(notes[0].body).toContain('Sara Alert');
-        expect(notes[0].body).toContain('345.00');
+        expect(notes[0].body).toContain('115.00');
+        expect(notes[0].body).toContain('doctor User');
+        expect(notes[0].body).not.toContain('doctor2 User');
       }
       expect(await notesOf(ctx.doctor.token)).toHaveLength(1);
       expect(await notesOf(otherBranchDesk.token)).toHaveLength(0);
@@ -157,6 +160,10 @@ describe('billing: desk bill alerts (060)', () => {
       const row = body.items.find((i) => i.id === invoiceId);
       expect(row).toMatchObject({ status: 'draft', source: 'visit', draft_sent: true, patient_balance: '345.00' });
       expect(row?.doctor?.id).toBe(ctx.doctor.id);
+
+      await prisma.encounter.update({ where: { id: v.id }, data: { provider_id: ctx.otherDoctor.id } });
+      const afterTransfer = await toCollect(ctx.receptionist.token, '?take=50');
+      expect((afterTransfer.body.data as ToCollect).items.find((item) => item.id === invoiceId)?.doctor?.id).toBe(ctx.doctor.id);
 
       const paged = (await toCollect(ctx.receptionist.token, '?take=1')).body.data as ToCollect;
       expect(paged.items).toHaveLength(1);

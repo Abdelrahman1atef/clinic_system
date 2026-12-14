@@ -152,14 +152,17 @@ export interface ToothProcedureItem {
 
 export interface CreateChartInput {
   chart_type?: DentalChartType;
+  encounter_id?: string;
 }
 
 export interface UpdateChartInput {
   notes?: string;
   chart_type?: DentalChartType;
+  encounter_id?: string;
 }
 
 export interface UpdateToothInput {
+  encounter_id?: string;
   /** Audit CLN-04: the `updated_at` of the record as it was read - a record changed since answers 409 (reload it). */
   expected_updated_at?: string;
   status?: ToothStatus;
@@ -240,8 +243,8 @@ export const addConditionsBulk = async (chartId: string, body: BulkConditionInpu
 };
 
 /** 015 R12: the same status for several teeth of a chart in one request (unchanged teeth are skipped). */
-export const setStatusBulk = async (chartId: string, toothIds: string[], status: ToothStatus): Promise<{ updated: Tooth[]; unchanged: number }> =>
-  (await api.post<{ updated: Tooth[]; unchanged: number }>(`/dental-charts/${chartId}/teeth/status/bulk`, { tooth_ids: toothIds, status })).data;
+export const setStatusBulk = async (chartId: string, toothIds: string[], status: ToothStatus, encounterId?: string): Promise<{ updated: Tooth[]; unchanged: number }> =>
+  (await api.post<{ updated: Tooth[]; unchanged: number }>(`/dental-charts/${chartId}/teeth/status/bulk`, { tooth_ids: toothIds, status, ...(encounterId ? { encounter_id: encounterId } : {}) })).data;
 
 export const updateCondition = async (id: string, body: ConditionUpdateInput): Promise<SavedCondition> =>
   (await api.put<SavedCondition>(`/tooth-conditions/${id}`, body)).data;

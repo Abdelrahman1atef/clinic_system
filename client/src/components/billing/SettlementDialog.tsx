@@ -16,7 +16,7 @@ interface Props {
   canApply: boolean;
   initial?: { amount: string; reason: string };
   onClose: () => void;
-  onSaved: (pending: boolean) => void;
+  onSaved: (pending: 'discount' | 'patient_credit' | null) => void;
 }
 
 export function SettlementDialog({ invoice, mode, canRefund, canApply, initial, onClose, onSaved }: Props) {
@@ -75,7 +75,7 @@ export function SettlementDialog({ invoice, mode, canRefund, canApply, initial, 
     reset();
     try {
       const saved = await billing.settleInvoice(invoice.id, intent.current.key, source, disposition);
-      onSaved(Boolean(saved.discount_request && saved.discount_request.status === 'requested'));
+      onSaved(saved.discount_request?.status === 'requested' ? 'discount' : saved.care_financial_request ? 'patient_credit' : null);
     } catch (error) {
       setFromError(error);
     } finally {

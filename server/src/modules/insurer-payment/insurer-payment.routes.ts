@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { adjudicateInsurerDenial, approveAllocationRequest, approveReversalRequest, createInsurerPayment, getReceivables, listAllocationRequests, listInsurerAdjudications, listInsurerPayments, listReversalRequests, rejectAllocationRequest, rejectReversalRequest, reverseInsurerPayment, submitAllocationRequest, submitReversalRequest, withdrawAllocationRequest, withdrawReversalRequest } from './insurer-payment.controller';
-import { validateAdjudicateDenial, validateAllocationDecision, validateCreateInsurerPayment, validateInsurerAllocationRequest, validateInsurerReversalRequest, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
+import { adjudicateInsurerDenial, approveAdjudicationRequest, approveAllocationRequest, approveReversalRequest, createInsurerPayment, getReceivables, listAdjudicationRequests, listAllocationRequests, listInsurerAdjudications, listInsurerPayments, listReversalRequests, rejectAdjudicationRequest, rejectAllocationRequest, rejectReversalRequest, reverseInsurerPayment, submitAdjudicationRequest, submitAllocationRequest, submitReversalRequest, withdrawAdjudicationRequest, withdrawAllocationRequest, withdrawReversalRequest } from './insurer-payment.controller';
+import { validateAdjudicateDenial, validateAllocationDecision, validateCreateInsurerPayment, validateInsurerAdjudicationRequest, validateInsurerAllocationRequest, validateInsurerReversalRequest, validateListInsurerPayments, validateReceivables, validateReverseInsurerPayment } from './insurer-payment.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { validateRequestWith } from '../../middleware/validate.middleware';
@@ -14,6 +14,12 @@ const validate422 = validateRequestWith(422);
  */
 const router = Router({ caseSensitive: true });
 router.use(authenticate);
+router.get('/adjudication-requests/mine', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), listAdjudicationRequests);
+router.get('/adjudication-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), listAdjudicationRequests);
+router.post('/adjudication-requests/:requestId/approve', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, approveAdjudicationRequest);
+router.post('/adjudication-requests/:requestId/reject', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, rejectAdjudicationRequest);
+router.post('/adjudication-requests/:requestId/withdraw', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), validateAllocationDecision, validate422, withdrawAdjudicationRequest);
+router.post('/:invoiceId/adjudication-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), validateInsurerAdjudicationRequest, validate422, submitAdjudicationRequest);
 router.get('/allocation-requests/mine', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_request']), listAllocationRequests);
 router.get('/allocation-requests', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), listAllocationRequests);
 router.post('/allocation-requests/:requestId/approve', requirePermissions(['invoices', 'update'], ['care_episodes', 'financial_decide']), validateAllocationDecision, validate422, approveAllocationRequest);

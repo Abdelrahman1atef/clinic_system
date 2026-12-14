@@ -14,7 +14,7 @@ import { toFhirBundle } from './fhir';
 import { toCsv } from './csv';
 import { TEETH, toothInBothNotations } from '../../shared/teeth';
 import * as dentalService from '../dental/dental.service';
-import * as dentalRepo from '../dental/dental.repository';
+import * as branchService from '../branch/branch.service';
 import { REST_KIND } from '../visit-document/visit-document.constants';
 import { getOne as getVisitDocument } from '../visit-document/visit-document.service';
 
@@ -59,7 +59,10 @@ const recordBusinessReport = async (user: AuthUser, grantScope: string | null | 
  * v1.63.16 (062 FR-052): the cash summary, a collections slip and a cash count slip are about no patient: the grant of the kind was checked (Payments Read / Cash Counts Read, as the
  * screens), and the audit `print` entry names the kind and, when the client names one, the subject (the cash count, the cashier) - never a patient.
  */
-const recordMoneyDocument = async (user: AuthUser, input: ReportEventInput) => {
+const recordMoneyDocument = async (user: AuthUser, grantScope: string | null | undefined, input: ReportEventInput) => {
+  // A personal payment-read grant may print the user's own collection slip, but the cash summary
+  // aggregates the whole clinic and remains limited to full financial readers.
+  if (input.kind === 'cash_summary' && grantScope !== 'all' && grantScope !== 'financial') throw forbidden('errors.forbidden');
   await auditService.record({
     organization_id: user.organization_id,
     branch_id: user.branch_id,
@@ -84,7 +87,7 @@ export const recordReportEvent = async (user: AuthUser, input: ReportEventInput)
   const grant = permissions.find((p) => p.resource === required.resource && p.action === required.action);
   if (!grant) throw forbidden('errors.forbidden');
   if (input.kind === BUSINESS_REPORT) return recordBusinessReport(user, grant.scope, input);
-  if (isNonPatientKind(input.kind)) return recordMoneyDocument(user, input);
+  if (isNonPatientKind(input.kind)) return recordMoneyDocument(user, grant.scope, input);
 
   const patientId = input.patient_id as string;
   const patient = await repo.findPatient(patientId, user.organization_id);
@@ -502,7 +505,7 @@ const patientMatches = (resource: Record<string, unknown> | undefined, target: {
 
 export const previewImport = async (user: AuthUser, patientId: string, file: { buffer: Buffer; originalname: string }) => {
   const patient = await repo.findPatient(patientId, user.organization_id);
-  if (!patient) throw notFound('errors.patient_not_found');
+  if (!patient || !branchService.worksIn(patient.branch_id)) throw notFound('errors.patient_not_found');
 
   let bundle: Record<string, unknown>;
   try {
@@ -539,7 +542,7 @@ export const previewImport = async (user: AuthUser, patientId: string, file: { b
 
   const row = await repo.createImport({
     patient_id: patientId,
-    branch_id: user.branch_id,
+    branch_id: patient.branch_id,
     imported_by: user.id,
     file_name: file.originalname,
     format: 'fhir_r4',
@@ -550,7 +553,7 @@ export const previewImport = async (user: AuthUser, patientId: string, file: { b
 
   await auditService.record({
     organization_id: user.organization_id,
-    branch_id: user.branch_id,
+    branch_id: patient.branch_id,
     user_id: user.id,
     action: 'create',
     entity_type: 'clinical_import',
@@ -567,72 +570,68 @@ export const applyImport = async (
   body: { item_ids: string[]; confirm_mismatch?: boolean }
 ) => {
   const row = await repo.findImportById(importId, user.organization_id);
-  if (!row) throw notFound('errors.clinical_import_not_found');
+  if (!row || !branchService.worksIn(row.branch_id)) throw notFound('errors.clinical_import_not_found');
   if (row.status !== 'previewed') throw conflict('errors.conflict');
   if (row.patient_mismatch && body.confirm_mismatch !== true) {
     throw new AppError(422, 'exchange.mismatch_confirmation_required', { code: 'exchange.mismatch_confirmation_required' });
   }
 
-  const items = row.items as unknown as ImportItem[];
-  const selected = new Set(body.item_ids ?? []);
-  const actor = { id: user.id, organization_id: user.organization_id, branch_id: user.branch_id };
-
-  const { chart } = await dentalService.ensureChart(row.patient_id, actor, { source: 'hook', reason: 'clinical import apply' });
-
-  for (const item of items) {
-    if (!selected.has(item.id) || !item.mappable) continue;
-    if (item.kind === 'condition' && item.toothNumber && item.conditionType) {
-      const tooth = await dentalRepo.ensureToothRecord(chart.id, item.toothNumber);
-      const created = await dentalRepo.createCondition({
-        tooth_record_id: tooth.id,
-        condition: item.conditionType as never,
-        severity: 'mild' as never,
-        surfaces: [],
-        description: null,
-        detail: null,
-        lesion_type: null,
-        secondary: false,
-        under_crown: false,
-        clinical_import_id: row.id,
-        // Audit C4-18: the person who applied the import recorded these conditions.
-        recorded_by: user.id,
-      } as never);
-      item.result_id = created.id;
-      item.accepted = true;
-    }
+  const patient = await repo.findPatientFull(row.patient_id, user.organization_id);
+  if (!patient) throw notFound('errors.patient_not_found');
+  const result = await repo.applyImportAtomically({
+    id: row.id,
+    organization_id: user.organization_id,
+    user_id: user.id,
+    confirm_mismatch: body.confirm_mismatch === true,
+    item_ids: body.item_ids ?? [],
+    chart_type: dentalService.defaultChartType(patient.date_of_birth, new Date()),
+    allowed_branch_ids: branchService.allowedBranchIds(),
+  });
+  if (result.kind === 'not_found') throw notFound('errors.clinical_import_not_found');
+  if (result.kind === 'not_previewed') throw conflict('errors.conflict');
+  if (result.kind === 'mismatch') {
+    throw new AppError(422, 'exchange.mismatch_confirmation_required', { code: 'exchange.mismatch_confirmation_required' });
   }
 
-  const updated = await repo.updateImport(row.id, { status: 'applied', applied_at: new Date(), items: items as unknown as object });
+  if (result.chart_created) {
+    await auditService.record({
+      organization_id: user.organization_id,
+      branch_id: result.branch_id,
+      user_id: user.id,
+      action: 'create',
+      entity_type: 'dental_chart',
+      entity_id: result.chart_id,
+      description: 'clinical import apply',
+    });
+  }
 
   await auditService.record({
     organization_id: user.organization_id,
-    branch_id: user.branch_id,
+    branch_id: result.branch_id,
     user_id: user.id,
     action: 'update',
     entity_type: 'clinical_import',
-    entity_id: row.id,
+    entity_id: result.row.id,
     description: `apply clinical import ${row.id}`,
   });
 
-  return { id: updated.id, status: updated.status, items };
+  return { id: result.row.id, status: result.row.status, items: result.items };
 };
 
 export const discardImport = async (user: AuthUser, importId: string) => {
-  const row = await repo.findImportById(importId, user.organization_id);
-  if (!row) throw notFound('errors.clinical_import_not_found');
-  if (row.status !== 'previewed') throw conflict('errors.conflict');
-
-  const updated = await repo.updateImport(row.id, { status: 'discarded' });
+  const result = await repo.discardImportAtomically(importId, user.organization_id, branchService.allowedBranchIds());
+  if (result.kind === 'not_found') throw notFound('errors.clinical_import_not_found');
+  if (result.kind === 'not_previewed') throw conflict('errors.conflict');
 
   await auditService.record({
     organization_id: user.organization_id,
-    branch_id: user.branch_id,
+    branch_id: result.branch_id,
     user_id: user.id,
     action: 'update',
     entity_type: 'clinical_import',
-    entity_id: row.id,
-    description: `discard clinical import ${row.id}`,
+    entity_id: result.row.id,
+    description: `discard clinical import ${result.row.id}`,
   });
 
-  return { id: updated.id, status: updated.status, items: row.items as unknown as ImportItem[] };
+  return { id: result.row.id, status: result.row.status, items: result.row.items as unknown as ImportItem[] };
 };

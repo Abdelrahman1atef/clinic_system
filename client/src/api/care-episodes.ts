@@ -11,6 +11,17 @@ export interface TakeoverContext {
   can_take_over: boolean;
 }
 
+export const policyStatus = async () => (await api.get<{ strict: boolean }>('/care-episodes/policy')).data;
+
+export interface TakeoverCandidate {
+  encounter_id: string;
+  encounter_number: string;
+  provider: { first_name: string; last_name: string; first_name_ar: string | null; last_name_ar: string | null };
+}
+
+export const takeoverCandidates = async () =>
+  (await api.get<TakeoverCandidate[]>('/care-episodes/takeover-candidates', { cache: false })).data;
+
 export interface AssignmentPerson {
   id: string;
   first_name: string;
@@ -37,7 +48,7 @@ export interface AssignmentContext {
   }>;
   assignment_history: Array<{
     id: string; mode: string; responsibility_revision: number; reason_category: string | null; reason: string | null;
-    evidence_reference: string | null; created_at: string; actor: AssignmentPerson;
+    evidence_reference: string | null; created_at: string; actor: AssignmentPerson | null;
     provider_before: AssignmentPerson | null; provider_after: AssignmentPerson | null;
     receptionist_before: AssignmentPerson | null; receptionist_after: AssignmentPerson | null;
   }>;

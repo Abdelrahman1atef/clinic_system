@@ -229,11 +229,12 @@ export const findToCollect = (organization_id: string, branch_id: string, skip: 
     where: toCollectWhere(organization_id, branch_id),
     select: {
       id: true, invoice_number: true, status: true, created_at: true, updated_at: true, encounter_id: true, appointment_id: true,
-      treatment_plan_id: true, patient_total: true, patient_balance: true, bill_as: true,
+      treatment_plan_id: true, patient_total: true, patient_balance: true, bill_as: true, financial_provider_source: true,
       patient: { select: { id: true, patient_number: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
       encounter: { select: { provider: { select: PERSON_SELECT } } },
       appointment: { select: { provider: { select: PERSON_SELECT } } },
       treatment_plan: { select: { provider: { select: PERSON_SELECT } } },
+      financial_provider: { select: PERSON_SELECT },
     },
     orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
     skip,

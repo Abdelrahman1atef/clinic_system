@@ -102,9 +102,9 @@ describe('billing: the check-in invoice (rule 28)', () => {
     expect(res.body.message).toBe(msg('invoice.visit_already_invoiced'));
   });
 
-  it('is for Invoices Create holders: the doctor and the assistant are refused, an unknown appointment is not found', async () => {
+  it('allows the responsible doctor with Invoices Create, refuses the assistant, and hides an unknown appointment', async () => {
     const apt = await appointment();
-    expect((await checkInInvoice(ctx.doctor.token, apt.id)).status).toBe(403);
+    expect((await checkInInvoice(ctx.doctor.token, apt.id)).status).toBe(201);
     expect((await checkInInvoice(assistant.token, apt.id)).status).toBe(403);
     const unknown = await checkInInvoice(ctx.receptionist.token, randomUUID());
     expect(unknown.status).toBe(404);

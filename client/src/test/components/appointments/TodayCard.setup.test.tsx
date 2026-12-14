@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import Today from '../../../pages/Today';
+import { TodayCard } from '../../../components/appointments/TodayCard';
 import * as appointmentsApi from '../../../api/appointments';
 import { renderPage } from '../../render';
 import { adminUser } from '../../mocks/api';
@@ -76,5 +77,32 @@ describe('<TodayCard> — 049 fee not set', () => {
     const c = await cardOf('Patient a1');
     expect(c.getByRole('button', { name: 'Check in' })).toBeInTheDocument();
     expect(c.queryByText('Fee not set')).not.toBeInTheDocument();
+  });
+});
+
+describe('<TodayCard> — visit responsibility', () => {
+  beforeEach(async () => {
+    await switchLanguage('en');
+  });
+
+  it('shows the assigned receptionist on staff cards and hides it in the shared waiting room', () => {
+    const assigned = card('responsibility', {
+      responsibility: { status: 'active', receptionist: { id: 'desk-1', name: 'Rana Desk', name_ar: 'رنا' } },
+    });
+    const props = { card: assigned, boardDate: localToday(), now: Date.now(), onChanged: vi.fn() };
+    const { unmount } = renderPage(<TodayCard {...props} />);
+    expect(screen.getByText('Responsible receptionist: Rana Desk')).toBeInTheDocument();
+    unmount();
+
+    renderPage(<TodayCard {...props} waitingRoom />);
+    expect(screen.queryByText('Responsible receptionist: Rana Desk')).not.toBeInTheDocument();
+  });
+
+  it('shows an explicit missing-assignment badge when no receptionist is assigned', () => {
+    const unresolved = card('unassigned', {
+      responsibility: { status: 'assignment_required', receptionist: null },
+    });
+    renderPage(<TodayCard card={unresolved} boardDate={localToday()} now={Date.now()} onChanged={vi.fn()} />);
+    expect(screen.getByText('Not assigned')).toBeInTheDocument();
   });
 });

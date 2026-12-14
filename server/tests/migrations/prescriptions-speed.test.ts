@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { seedOrgBranchAdmin, type SeededContext } from '../setup/auth';
-import { DEFAULT_ROLE_GRANTS, SYSTEM_ROLE_SLUGS } from '../../src/config/permissions';
 
 /**
  * 053 phase 1b (MVP v1.51 §7, §20 note (f), §28 RX16, RX18, RX21): the `prescriptions_speed` migration replayed on an organisation
@@ -64,12 +63,13 @@ describe('prescriptions_speed migration', () => {
   };
 
   const expected = () =>
-    Object.fromEntries(
-      SYSTEM_ROLE_SLUGS.map((slug) => [
-        slug,
-        DEFAULT_ROLE_GRANTS[slug].filter((g) => g.resource === 'prescriptions' || g.resource === 'drug_catalog').map((g) => `${g.resource}:${g.action}:${g.scope}`).sort(),
-      ] as const).filter(([, grants]) => grants.length > 0),
-    );
+    ({
+      owner: ['drug_catalog:write:all', 'prescriptions:print:all', 'prescriptions:read:all', 'prescriptions:write:all'],
+      admin: ['drug_catalog:write:all', 'prescriptions:print:all', 'prescriptions:read:all', 'prescriptions:write:all'],
+      doctor: ['prescriptions:print:all', 'prescriptions:read:all', 'prescriptions:write:own'],
+      assistant: ['prescriptions:print:all', 'prescriptions:read:all'],
+      receptionist: ['prescriptions:print:all'],
+    });
 
   const patient = (tag: string, data: { allergies?: string[]; allergy_status?: 'unknown' | 'none_known' | 'listed' }) =>
     prisma.patient.create({

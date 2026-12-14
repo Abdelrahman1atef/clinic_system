@@ -1,7 +1,8 @@
 import { body, matchedData, query } from 'express-validator';
 import type { Request } from 'express';
 import { msg, uuidBody, uuidParam } from '../../shared/validation';
-import { AccountingAccountSourceKey, type AccountingReminder } from '@prisma/client';
+import type { AccountingAccountSourceKey, AccountingReminder } from '@prisma/client';
+import { ACCOUNTING_ACCOUNT_SOURCE_KEYS } from './accounting.constants';
 import { ACCOUNTING_REMINDERS, type BookSetup } from './book-setup.service';
 
 const MAX_MINOR = (1n << 63n) - 1n;
@@ -19,7 +20,7 @@ export const validateBookSetup = [
   accountText('statement_key', 80),
   body('accounts.*.type').isIn(['asset', 'liability', 'equity', 'revenue', 'expense']).withMessage(msg('validation.invalid_value', 'type')),
   body('accounts.*.source_mapping').custom((value: unknown) =>
-    value === undefined || value === null || Object.values(AccountingAccountSourceKey).includes(value as AccountingAccountSourceKey),
+    value === undefined || value === null || ACCOUNTING_ACCOUNT_SOURCE_KEYS.includes(value as AccountingAccountSourceKey),
   ).withMessage(msg('validation.invalid_value', 'source_mapping')),
   body('accounts.*.is_control').custom((value: unknown) => typeof value === 'boolean').withMessage(msg('validation.invalid_value', 'is_control')),
 ];

@@ -12,5 +12,5 @@ ALTER TABLE "provider_document_assets" FORCE ROW LEVEL SECURITY;
 CREATE POLICY "tenant_isolation" ON "provider_document_assets" FOR ALL
   USING (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid)
   WITH CHECK (organization_id = NULLIF(current_setting('app.organization_id', true), '')::uuid);
-CREATE POLICY "rls_bypass" ON "provider_document_assets" TO clinic_rls_bypass USING (true) WITH CHECK (true);
+CREATE POLICY "rls_bypass" ON "provider_document_assets" AS PERMISSIVE FOR ALL TO clinic_rls_bypass USING (true) WITH CHECK (true);
 SELECT public.ensure_parent_tenant_guards();

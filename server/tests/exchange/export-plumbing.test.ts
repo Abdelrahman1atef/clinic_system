@@ -69,14 +69,14 @@ describe('export plumbing (062 tranche 1)', () => {
       expect(row).toBeTruthy();
     });
 
-    it('records the print of a cash count slip under the count it names, for a Cash Counts Read holder; the cash summary needs Payments Read, which a doctor lacks', async () => {
+    it('records cash count slips for Cash Counts Read holders; own Payments Read permits collection slips but not the clinic cash summary', async () => {
       const count = '7a1d2c3b-0000-4000-8000-0000000000c1';
       expect((await send(ownerToken, { kind: 'cash_count_slip', subject_id: count, format: 'pdf' })).status).toBe(204);
       const row = await waitForAudit({ action: 'print', entity_type: 'report', entity_id: count });
       expect(row.description).toContain('cash_count_slip');
       const doctor = await createUserWithRoles(app, ctx, ['doctor']);
       expect((await send(doctor.token, { kind: 'cash_summary', format: 'pdf' })).status).toBe(403);
-      expect((await send(doctor.token, { kind: 'collections_slip', format: 'pdf' })).status).toBe(403);
+      expect((await send(doctor.token, { kind: 'collections_slip', format: 'pdf' })).status).toBe(204);
       const assistant = await createUserWithRoles(app, ctx, ['assistant']);
       expect((await send(assistant.token, { kind: 'cash_summary', format: 'pdf' })).status).toBe(403);
     });

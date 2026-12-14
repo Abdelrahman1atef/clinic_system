@@ -7,7 +7,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { checkConnectionUrl } from './identity-check';
 
 type AttributionGroup = {
@@ -40,8 +40,8 @@ type AttributionMismatch = {
   refunded_total: string;
 };
 
-export const invoiceAttributionReport = async (db: PrismaClient) => {
-  const groups = await db.$queryRaw<AttributionGroup[]>`
+export const invoiceAttributionReport = async (db: PrismaClient) => db.$transaction(async (tx) => {
+  const groups = await tx.$queryRaw<AttributionGroup[]>`
     WITH invoice_values AS (
       SELECT i.id, i.organization_id, i.branch_id, i.patient_id, o.currency,
         COALESCE(e.provider_id, tp.provider_id, ap.provider_id) AS legacy_provider_id,
@@ -74,7 +74,7 @@ export const invoiceAttributionReport = async (db: PrismaClient) => {
     GROUP BY basis, organization_id, branch_id, patient_id, currency, provider_id
     ORDER BY organization_id, branch_id, patient_id, currency, provider_id NULLS FIRST, basis`;
 
-  const mismatches = await db.$queryRaw<AttributionMismatch[]>`
+  const mismatches = await tx.$queryRaw<AttributionMismatch[]>`
     SELECT i.id::text AS invoice_id, i.organization_id::text AS organization_id,
       i.branch_id::text AS branch_id, i.patient_id::text AS patient_id, o.currency,
       COALESCE(e.provider_id, tp.provider_id, ap.provider_id)::text AS legacy_provider_id,
@@ -103,7 +103,7 @@ export const invoiceAttributionReport = async (db: PrismaClient) => {
     groups,
     mismatches,
   };
-};
+}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
 const main = async () => {
   const db = new PrismaClient({ datasourceUrl: checkConnectionUrl() });

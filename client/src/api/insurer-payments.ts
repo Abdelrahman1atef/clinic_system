@@ -47,6 +47,8 @@ export interface InsurerPayment {
   reference_number: string | null;
   notes: string | null;
   allocations: { id: string; invoice_id: string; amount: string }[];
+  /** Display capability; server authorization remains authoritative. */
+  can_reverse_directly: boolean;
   /** Audit C5-17: set once the payment was reversed (never deleted); its allocations went back to their invoices. */
   reversed_at: string | null;
   reversal_reason: string | null;
@@ -73,12 +75,14 @@ export interface InsurerApprovalRequest {
   id: string;
   episode_id: string;
   invoice_id: string | null;
-  request_type: 'insurer_allocation' | 'insurer_reversal';
+  request_type: 'insurer_allocation' | 'insurer_reversal' | 'insurer_adjudication';
   status: string;
   payload: {
-    insurer_payment_id: string;
+    insurer_payment_id?: string;
     insurance_company_id?: string;
-    allocations: Array<{ invoice_id: string; amount: string; expected_insurer_balance?: string; allocation_id?: string }>;
+    allocations?: Array<{ invoice_id: string; amount: string; expected_insurer_balance?: string; allocation_id?: string }>;
+    invoice_id?: string;
+    adjudication?: { decision: string; amount: string; payer_reason: string; contract_reference: string; invoice_item_id?: string; resolves_adjudication_id?: string };
   };
   reason: string;
   requester_id: string;
@@ -110,8 +114,14 @@ export const submitAllocationRequest = async (paymentId: string, input: {
 export const submitReversalRequest = async (paymentId: string, input: { reason: string; idempotency_key: string }) =>
   (await api.post<InsurerApprovalRequest>(`/insurer-payments/${paymentId}/reversal-requests`, input)).data;
 
-export const insurerApprovalRequests = async (kind: 'allocation' | 'reversal', mine: boolean) =>
+export const submitAdjudicationRequest = async (invoiceId: string, input: {
+  decision: string; amount: string; payer_reason: string; contract_reference: string; invoice_item_id?: string;
+  resolves_adjudication_id?: string; reason: string; idempotency_key: string;
+}) => (await api.post<InsurerApprovalRequest>(`/insurer-payments/${invoiceId}/adjudication-requests`, input,
+  { headers: { 'Idempotency-Key': input.idempotency_key } })).data;
+
+export const insurerApprovalRequests = async (kind: 'allocation' | 'reversal' | 'adjudication', mine: boolean) =>
   (await api.get<InsurerApprovalRequest[]>(`/insurer-payments/${kind}-requests${mine ? '/mine' : ''}`)).data;
 
-export const decideInsurerRequest = async (kind: 'allocation' | 'reversal', id: string, action: 'approve' | 'reject' | 'withdraw', reason?: string) =>
+export const decideInsurerRequest = async (kind: 'allocation' | 'reversal' | 'adjudication', id: string, action: 'approve' | 'reject' | 'withdraw', reason?: string) =>
   (await api.post<InsurerApprovalRequest>(`/insurer-payments/${kind}-requests/${id}/${action}`, { reason })).data;

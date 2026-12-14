@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
 import { conflict, forbidden, notFound } from '../../shared/errors';
-import { withOrganization } from '../../shared/tenant-tx';
+import { withRequestOrganization } from '../../config/db';
 import { successResponse } from '../../utils/response';
 import { bankCsvPreviewBody, bookRemindersBody, bookSetupBody, openingBody } from './accounting.validator';
 import { prepareBookSetup, readBookSetup, saveBookReminders } from './book-setup.service';
@@ -17,13 +17,13 @@ import { previewBankCsv } from './bank-csv';
 export async function getBookSetup(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { organization_id: organizationId } = currentUser(req);
-  return successResponse(res, await withOrganization(organizationId, (tx) => readBookSetup(tx, organizationId)));
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) => readBookSetup(tx, organizationId)));
 }
 
 export async function listAccountingAccounts(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { organization_id: organizationId } = currentUser(req);
-  const accounts = await withOrganization(organizationId, async (tx) => {
+  const accounts = await withRequestOrganization(organizationId, async (tx) => {
     const book = await tx.accountingBook.findFirst({ where: { organization_id: organizationId, activated_at: { not: null } }, select: { id: true } });
     if (!book) throw conflict('accounting.book_not_activated');
     return tx.accountingAccount.findMany({ where: { organization_id: organizationId, book_id: book.id },
@@ -38,7 +38,7 @@ export async function previewBankStatementCsv(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { organization_id: organizationId } = currentUser(req);
   const input = bankCsvPreviewBody(req);
-  const preview = await withOrganization(organizationId, async (tx) => {
+  const preview = await withRequestOrganization(organizationId, async (tx) => {
     const book = await tx.accountingBook.findFirst({ where: { organization_id: organizationId, activated_at: { not: null } }, select: { id: true } });
     if (!book) throw conflict('accounting.book_not_activated');
     const account = await tx.accountingAccount.findFirst({ where: { id: input.account_id, organization_id: organizationId, book_id: book.id,
@@ -54,7 +54,7 @@ export async function createBookSetup(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const input = bookSetupBody(req);
-  const book = await withOrganization(organizationId, async (tx) => {
+  const book = await withRequestOrganization(organizationId, async (tx) => {
     await prepareBookSetup(tx, organizationId, actorId, input);
     return readBookSetup(tx, organizationId);
   });
@@ -65,7 +65,7 @@ export async function updateBookReminders(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const reminders = bookRemindersBody(req);
-  return successResponse(res, await withOrganization(organizationId, (tx) =>
+  return successResponse(res, await withRequestOrganization(organizationId, (tx) =>
     saveBookReminders(tx, organizationId, actorId, reminders),
   ));
 }
@@ -74,7 +74,7 @@ export async function activateOpening(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const input = openingBody(req);
-  const result = await withOrganization(organizationId, (tx) =>
+  const result = await withRequestOrganization(organizationId, (tx) =>
     activateAccountingBook(tx, { ...input, actorId, organizationId }),
   );
   return successResponse(res, result);
@@ -85,7 +85,7 @@ export async function retryAccountingEvent(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const eventId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const result = await withOrganization(organizationId, async (tx) => {
+  const result = await withRequestOrganization(organizationId, async (tx) => {
     const event = await tx.accountingSourceEvent.findFirst({
       where: { id: eventId, organization_id: organizationId },
       select: { id: true, book_id: true, status: true, predecessor_id: true, last_error_code: true, attempt_count: true, payload: true },
@@ -125,7 +125,7 @@ export async function listAccountingEvents(req: AuthRequest, res: Response) {
   const { status } = matchedData<{ status: 'review' | 'pending' }>(req, { locations: ['query'] });
   const eventStatus = status ?? 'review';
   const branchIds = allowedBranchIds();
-  const items = await withOrganization(organizationId, (tx) => tx.$queryRaw<Array<{
+  const items = await withRequestOrganization(organizationId, (tx) => tx.$queryRaw<Array<{
     id: string; book_id: string; source_kind: string; source_id: string; event_kind: string; source_version: number;
     effective_day: string; status: 'review' | 'pending'; attempt_count: number; last_attempt_at: Date | null;
     next_attempt_at: Date | null; last_error_code: string | null; captured_at: Date; branch_id: string | null;
@@ -144,7 +144,7 @@ export async function listPlanAllocations(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { organization_id: organizationId } = currentUser(req);
   const branchIds = allowedBranchIds();
-  const items = await withOrganization(organizationId, async (tx) => {
+  const items = await withRequestOrganization(organizationId, async (tx) => {
     const rows = await tx.treatmentPlanAllocation.findMany({
     where: { organization_id: organizationId, ...(branchIds ? { plan: { branch_id: { in: [...branchIds] } } } : {}) },
     include: { lines: true, plan: { select: { plan_number: true, title: true, branch_id: true,
@@ -165,7 +165,7 @@ export async function preparePlanAllocation(req: AuthRequest, res: Response) {
   const body = matchedData<{ reason: string; lines?: { planned_procedure_id: string; amount_minor: string }[];
     allocation_method?: 'relative_standalone' | 'equal'; progress_percent?: number }>(req, { locations: ['body'] });
   const branchIds = allowedBranchIds();
-  const result = await withOrganization(organizationId, async (tx) => {
+  const result = await withRequestOrganization(organizationId, async (tx) => {
     const plan = await tx.treatmentPlan.findFirst({ where: { id: planId, organization_id: organizationId },
       include: { phases: { where: { deleted_at: null }, include: { procedures: { where: { deleted_at: null, status: { not: 'cancelled' } },
         select: { id: true, final_price: true, service_id: true, dental_kind: true, tooth_number: true, tooth_surfaces: true } } } } } });
@@ -255,7 +255,7 @@ export async function approvePlanAllocation(req: AuthRequest, res: Response) {
   if (req.supportSession) throw forbidden();
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const allocationId = Array.isArray(req.params.allocationId) ? req.params.allocationId[0] : req.params.allocationId;
-  const result = await withOrganization(organizationId, async (tx) => {
+  const result = await withRequestOrganization(organizationId, async (tx) => {
     const allocation = await tx.treatmentPlanAllocation.findFirst({ where: { id: allocationId, organization_id: organizationId }, include: { lines: true } });
     if (!allocation || allocation.status !== 'draft') throw notFound();
     if (allocation.prepared_by === actorId) throw conflict('accounting.independent_approval_required');

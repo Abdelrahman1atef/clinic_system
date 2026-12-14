@@ -143,11 +143,14 @@ describe('billing: plan invoices', () => {
       expect(res.body.message).toBe(msg('errors.patient_inactive'));
     });
 
-    it('Invoices Create is needed to invoice (doctor, assistant 403) and Invoices Read to see the figures (assistant 403)', async () => {
+    it('a doctor may invoice their own plan; an assistant lacks Invoices Create and Invoices Read', async () => {
       const plan = await buildPlan([[100]]);
-      expect((await invoicePlan(ctx.doctor.token, plan.planId, { scope: 'plan' })).status).toBe(403);
-      expect((await invoicePlan(assistant.token, plan.planId, { scope: 'plan' })).status).toBe(403);
-      expect((await get(assistant.token, `treatment-plans/${plan.planId}/invoices`)).status).toBe(403);
+      await prisma.treatmentPlan.update({ where: { id: plan.planId }, data: { provider_id: ctx.doctor.id } });
+      expect((await invoicePlan(ctx.doctor.token, plan.planId, { scope: 'plan' })).status).toBe(201);
+
+      const another = await buildPlan([[100]]);
+      expect((await invoicePlan(assistant.token, another.planId, { scope: 'plan' })).status).toBe(403);
+      expect((await get(assistant.token, `treatment-plans/${another.planId}/invoices`)).status).toBe(403);
     });
 
     it('records the invoice creation in the audit trail', async () => {

@@ -5,13 +5,22 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Input, PageHeader, Select, Skeleton } from '../ui';
 import * as accounting from '../../api/accounting';
 import * as invoicesApi from '../../api/invoices';
+import * as treatmentPlansApi from '../../api/treatment-plans';
 import { usePermissions } from '../../hooks/usePermissions';
+import * as insurerPayments from '../../api/insurer-payments';
 import { useCurrency } from '../../hooks/useCurrency';
 import { fromMinor, toMinor } from '../../utils/currencyUnits';
+
+const invoiceHasEpisode = async (invoice: invoicesApi.Invoice) => {
+  if (invoice.encounter_id || invoice.appointment_id) return true;
+  if (!invoice.treatment_plan_id) return false;
+  return !!(await treatmentPlansApi.get(invoice.treatment_plan_id)).encounter_id;
+};
 
 export default function AccountingPayerReview() {
   const { t } = useTranslation();
   const { can } = usePermissions();
+  const canRequestFinancialDecision = can('invoices', 'update') && can('care_episodes', 'financial_request');
   const { digits, step: moneyStep } = useCurrency();
   const [searchParams] = useSearchParams();
   const selectedInvoiceId = searchParams.get('invoice');
@@ -52,9 +61,17 @@ export default function AccountingPayerReview() {
     if (!window.confirm(t('accounting.payer_review.confirm_resolution'))) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      await accounting.resolveAppeal(item.invoice_id, { resolves_adjudication_id: item.id, decision: outcome, amount: amount[item.id],
-        payer_reason: reason[item.id], contract_reference: reference[item.id], ...(outcome === 'reprice_service' ? { invoice_item_id: line[item.id] } : {}) }, crypto.randomUUID());
-      setNotice(t('accounting.payer_review.resolution_saved')); setAmount((current) => ({ ...current, [item.id]: '' })); await reload();
+      const input = { resolves_adjudication_id: item.id, decision: outcome, amount: amount[item.id], payer_reason: reason[item.id],
+        contract_reference: reference[item.id], ...(outcome === 'reprice_service' ? { invoice_item_id: line[item.id] } : {}) };
+      const invoice = await invoicesApi.get(item.invoice_id);
+      const requiresApproval = canRequestFinancialDecision && await invoiceHasEpisode(invoice);
+      if (requiresApproval) {
+        await insurerPayments.submitAdjudicationRequest(item.invoice_id, { ...input, reason: reason[item.id], idempotency_key: crypto.randomUUID() });
+      } else {
+        await accounting.resolveAppeal(item.invoice_id, input, crypto.randomUUID());
+      }
+      setNotice(t(requiresApproval ? 'insurerApproval.requestSubmitted' : 'accounting.payer_review.resolution_saved'));
+      setAmount((current) => ({ ...current, [item.id]: '' })); await reload();
     } catch (e) { setError(e instanceof Error ? e.message : t('accounting.payer_review.save_error')); }
     finally { setSaving(false); }
   }
@@ -64,9 +81,16 @@ export default function AccountingPayerReview() {
     if (!window.confirm(t('accounting.payer_review.confirm_denial'))) return;
     setSaving(true); setError(''); setNotice('');
     try {
-      await accounting.recordInsurerDecision(selectedInvoice.id, { decision: newDecision, amount: newAmount, payer_reason: newReason.trim(),
-        contract_reference: newEvidence.trim(), ...(newDecision === 'reprice_service' ? { invoice_item_id: newLine } : {}) }, crypto.randomUUID());
-      setNotice(t('accounting.payer_review.denial_saved')); setNewAmount(''); setNewReason(''); setNewEvidence(''); setNewLine(''); await reload();
+      const input = { decision: newDecision, amount: newAmount, payer_reason: newReason.trim(),
+        contract_reference: newEvidence.trim(), ...(newDecision === 'reprice_service' ? { invoice_item_id: newLine } : {}) };
+      const requiresApproval = canRequestFinancialDecision && await invoiceHasEpisode(selectedInvoice);
+      if (requiresApproval) {
+        await insurerPayments.submitAdjudicationRequest(selectedInvoice.id, { ...input, reason: newReason.trim(), idempotency_key: crypto.randomUUID() });
+      } else {
+        await accounting.recordInsurerDecision(selectedInvoice.id, input, crypto.randomUUID());
+      }
+      setNotice(t(requiresApproval ? 'insurerApproval.requestSubmitted' : 'accounting.payer_review.denial_saved'));
+      setNewAmount(''); setNewReason(''); setNewEvidence(''); setNewLine(''); await reload();
     } catch (e) { setError(e instanceof Error ? e.message : t('accounting.payer_review.save_error')); }
     finally { setSaving(false); }
   }

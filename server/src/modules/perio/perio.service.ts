@@ -13,6 +13,7 @@ import * as auditService from '../audit/audit.service';
 import * as repo from './perio.repository';
 import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 import { lockCareEpisodesForEncounters } from '../care-episode/care-episode.lock';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import {
   EXAM_FIELDS, FIRST_TOOTH, LAST_TOOTH, RECALL_INTERVALS, assertPerioTransition,
   type CopyLayer, type GingivalPhenotype, type ImplantPerioStatus, type PerioExamType,
@@ -170,6 +171,7 @@ const withResponsibleExamLock = <T>(
   extraEncounterIds: readonly string[] = [],
 ) => repo.withExamLock(id, actor.organization_id, extraEncounterIds, async (tx) => {
   const exam = await loadExam(id, actor, tx);
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !exam.encounter_id) throw conflict('errors.care_episode_assignment_required');
   if (exam.encounter_id) await assertEncounterProviderResponsible(exam.encounter_id, actor, tx);
   return fn(tx);
 });
@@ -265,6 +267,7 @@ export const startExam = async (patientId: string, body: Record<string, unknown>
   const data = pick(body, EXAM_FIELDS) as {
     exam_date?: string; examiner_id?: string | null; encounter_id?: string | null; notes?: string | null;
   } & ExamTypeFields;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !data.encounter_id) throw conflict('errors.care_episode_assignment_required');
 
   const patient = await repo.findPatient(patientId, actor.organization_id);
   if (!patient) throw notFound('errors.patient_not_found');
@@ -319,6 +322,9 @@ export const updateHeader = async (id: string, body: Record<string, unknown>, ac
   const row = await withResponsibleExamLock(id, actor, async (tx) => {
     const exam = await loadExam(id, actor, tx);
     assertDraft(exam);
+    if (CARE_EPISODE_POLICY_MODE === 'strict' && data.encounter_id !== undefined && data.encounter_id !== exam.encounter_id) {
+      throw conflict('errors.care_episode_assignment_required');
+    }
 
     const update: Prisma.PerioExamUncheckedUpdateInput = {};
     if (data.exam_date) update.exam_date = parseDate(data.exam_date);

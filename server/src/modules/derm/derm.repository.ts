@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 import { nextSequenceTx } from '../../shared/sequence';
 import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 
@@ -9,6 +10,13 @@ import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
  */
 
 const NAME_SELECT = { id: true, first_name: true, last_name: true } as const;
+type EpisodeWriteAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
+
+const authorizeEncounterWrite = async (tx: Prisma.TransactionClient, encounterId: string | null | undefined, authorize?: EpisodeWriteAuthorization) => {
+  if (!encounterId || !authorize) return;
+  await lockCareEpisodeForEncounter(tx, encounterId);
+  await authorize(tx);
+};
 
 export const LESION_INCLUDE = {
   creator: { select: NAME_SELECT },
@@ -64,14 +72,18 @@ export const listLesions = (patient_id: string, organization_id: string) =>
   prisma.dermLesion.findMany({ where: { patient_id, organization_id, deleted_at: null }, include: LESION_INCLUDE, orderBy: { number: 'asc' } });
 
 /** DM4: the patient's next lesion number from the organisation's counter, in the same transaction as the row. */
-export const createLesion = (organization_id: string, data: Omit<Prisma.DermLesionUncheckedCreateInput, 'number' | 'organization_id'>) =>
+export const createLesion = (organization_id: string, data: Omit<Prisma.DermLesionUncheckedCreateInput, 'number' | 'organization_id'>, authorize?: EpisodeWriteAuthorization) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, data.first_encounter_id, authorize);
     const number = await nextSequenceTx(tx, organization_id, `derm_lesion:${data.patient_id}`);
     return tx.dermLesion.create({ data: { ...data, organization_id, number }, include: LESION_INCLUDE });
   });
 
-export const updateLesion = (id: string, data: Prisma.DermLesionUncheckedUpdateInput) =>
-  prisma.dermLesion.update({ where: { id }, data, include: LESION_INCLUDE });
+export const updateLesion = (id: string, data: Prisma.DermLesionUncheckedUpdateInput, encounterId?: string | null, authorize?: EpisodeWriteAuthorization) =>
+  prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, encounterId, authorize);
+    return tx.dermLesion.update({ where: { id }, data, include: LESION_INCLUDE });
+  });
 
 /** True when anything refers to the lesion (DM4 — it can then only be resolved). */
 export const lesionHasRecords = async (id: string, organization_id: string): Promise<boolean> => {
@@ -83,6 +95,25 @@ export const lesionHasRecords = async (id: string, organization_id: string): Pro
   ]);
   return observations + photos + biopsies + settings > 0;
 };
+
+/** DM4: serialize soft deletion against all writes to a visit-linked lesion and preserve its child-record restriction. */
+export const softDeleteLesionIfEmpty = async (
+  id: string,
+  organizationId: string,
+  encounterId: string | null,
+  authorize?: EpisodeWriteAuthorization,
+): Promise<boolean> => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  const [observations, photos, biopsies, settings] = await Promise.all([
+    tx.dermLesionObservation.count({ where: { lesion_id: id, organization_id: organizationId } }),
+    tx.dermLesionPhoto.count({ where: { lesion_id: id, organization_id: organizationId } }),
+    tx.dermBiopsy.count({ where: { lesion_id: id, organization_id: organizationId } }),
+    tx.dermProcedureSettings.count({ where: { organization_id: organizationId, lesion_ids: { has: id } } }),
+  ]);
+  if (observations + photos + biopsies + settings > 0) return false;
+  await tx.dermLesion.update({ where: { id }, data: { deleted_at: new Date() } });
+  return true;
+});
 
 /** The newest observation of each lesion (one query). */
 export const latestObservations = async (lesion_ids: string[], organization_id: string) => {
@@ -115,8 +146,9 @@ export const openBiopsyLesions = async (lesion_ids: string[], organization_id: s
 // ---- observations -------------------------------------------------------------------------------------------------------
 
 /** Saves the observation and the lesion's new size / warning flag together. */
-export const createObservation = (data: Prisma.DermLesionObservationUncheckedCreateInput, lesionUpdate: Prisma.DermLesionUncheckedUpdateInput) =>
+export const createObservation = (data: Prisma.DermLesionObservationUncheckedCreateInput, lesionUpdate: Prisma.DermLesionUncheckedUpdateInput, authorize?: EpisodeWriteAuthorization) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, data.encounter_id, authorize);
     const observation = await tx.dermLesionObservation.create({ data, include: OBSERVATION_INCLUDE });
     const lesion = await tx.dermLesion.update({ where: { id: data.lesion_id }, data: lesionUpdate, include: LESION_INCLUDE });
     return { observation, lesion };
@@ -130,7 +162,16 @@ export const findObservation = (id: string, organization_id: string) =>
 
 // ---- photographs --------------------------------------------------------------------------------------------------------
 
-export const createPhoto = (data: Prisma.DermLesionPhotoUncheckedCreateInput) => prisma.dermLesionPhoto.create({ data, include: PHOTO_INCLUDE });
+export const createPhoto = (data: Prisma.DermLesionPhotoUncheckedCreateInput, authorize: EpisodeWriteAuthorization | undefined, checkConsent: (tx: Prisma.TransactionClient) => Promise<string | null>) =>
+  prisma.$transaction(async (tx) => {
+    const encounterId = data.document_id
+      ? (await tx.document.findUnique({ where: { id: data.document_id }, select: { encounter_id: true } }))?.encounter_id
+      : null;
+    await authorizeEncounterWrite(tx, encounterId, authorize);
+    const consentId = await checkConsent(tx);
+    const photo = await tx.dermLesionPhoto.create({ data, include: PHOTO_INCLUDE });
+    return { photo, consentId };
+  });
 
 export const listPhotos = (lesion_id: string, organization_id: string) =>
   prisma.dermLesionPhoto.findMany({ where: { lesion_id, organization_id, document: { archived_at: null } }, include: PHOTO_INCLUDE, orderBy: { created_at: 'asc' } });
@@ -138,21 +179,74 @@ export const listPhotos = (lesion_id: string, organization_id: string) =>
 export const findPhoto = (id: string, lesion_id: string, organization_id: string) =>
   prisma.dermLesionPhoto.findFirst({ where: { id, lesion_id, organization_id }, include: PHOTO_INCLUDE });
 
-export const deletePhoto = (id: string) => prisma.dermLesionPhoto.delete({ where: { id } });
+export const deletePhoto = (id: string, documentId: string, archivedBy: string, encounterId?: string | null, authorize?: EpisodeWriteAuthorization) =>
+  prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, encounterId, authorize);
+    const deleted = await tx.dermLesionPhoto.delete({ where: { id }, include: PHOTO_INCLUDE });
+    if (!deleted.document.archived_at) {
+      await tx.document.update({ where: { id: documentId }, data: { archived_at: new Date(), archived_by: archivedBy } });
+    }
+    return deleted;
+  });
 
 /** Archives the photograph's document (it stays restorable in the documents list). */
 export const archiveDocument = (id: string, archived_by: string) => prisma.document.update({ where: { id }, data: { archived_at: new Date(), archived_by } });
 
 // ---- biopsies -----------------------------------------------------------------------------------------------------------
 
-export const createBiopsy = (data: Prisma.DermBiopsyUncheckedCreateInput) => prisma.dermBiopsy.create({ data, include: BIOPSY_INCLUDE });
+export const createBiopsy = (data: Prisma.DermBiopsyUncheckedCreateInput, authorize?: EpisodeWriteAuthorization) =>
+  prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, data.encounter_id, authorize);
+    return tx.dermBiopsy.create({ data, include: BIOPSY_INCLUDE });
+  });
 
 export const findBiopsy = (id: string, organization_id: string) =>
   prisma.dermBiopsy.findFirst({ where: { id, organization_id }, include: { ...BIOPSY_INCLUDE, lesion: { select: { id: true, patient_id: true, number: true, status: true, deleted_at: true } } } });
 
 /** A compare-and-set change: false when the biopsy left `from` first (two people recording at once). */
-export const updateBiopsyIf = async (id: string, from: Prisma.DermBiopsyWhereInput, data: Prisma.DermBiopsyUncheckedUpdateManyInput): Promise<boolean> =>
-  (await prisma.dermBiopsy.updateMany({ where: { id, ...from }, data })).count === 1;
+export const updateBiopsyIf = async (
+  id: string,
+  from: Prisma.DermBiopsyWhereInput,
+  data: Prisma.DermBiopsyUncheckedUpdateManyInput,
+  encounterId?: string | null,
+  authorize?: EpisodeWriteAuthorization,
+): Promise<boolean> => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  return (await tx.dermBiopsy.updateMany({ where: { id, ...from }, data })).count === 1;
+});
+
+/** Saves a visit-linked result and its lesion consequences under the same episode lock. */
+export const recordBiopsyResult = async (
+  id: string,
+  organizationId: string,
+  encounterId: string | null,
+  data: Prisma.DermBiopsyUncheckedUpdateManyInput,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  const current = await tx.dermBiopsy.findFirst({
+    where: { id, organization_id: organizationId, status: 'awaiting_result' },
+    select: { id: true, lesion_id: true, method: true },
+  });
+  if (!current) return null;
+  const lesion = await tx.dermLesion.findFirst({
+    where: { id: current.lesion_id, organization_id: organizationId },
+    select: { id: true, warning_abcde: true, status: true, status_on: true },
+  });
+  const lesionUpdate: Prisma.DermLesionUncheckedUpdateInput = {};
+  if (lesion?.warning_abcde) lesionUpdate.warning_abcde = false;
+  if (current.method === 'excisional' && data.margins === 'clear' && lesion?.status === 'active') {
+    lesionUpdate.status = 'excised';
+    lesionUpdate.status_on = data.resulted_on as Date;
+  }
+  const changed = await tx.dermBiopsy.updateMany({ where: { id, organization_id: organizationId, status: 'awaiting_result' }, data });
+  if (!changed.count) return null;
+  const updatedBiopsy = await tx.dermBiopsy.findUniqueOrThrow({ where: { id }, include: BIOPSY_INCLUDE });
+  const updatedLesion = lesion && Object.keys(lesionUpdate).length > 0
+    ? await tx.dermLesion.update({ where: { id: lesion.id }, data: lesionUpdate, select: { id: true, warning_abcde: true, status: true, status_on: true } })
+    : lesion;
+  return { biopsy: updatedBiopsy, beforeLesion: lesion, afterLesion: updatedLesion };
+});
 
 export const findBiopsyById = (id: string) => prisma.dermBiopsy.findUnique({ where: { id }, include: BIOPSY_INCLUDE });
 
@@ -212,12 +306,20 @@ export const untoldBiopsies = (organization_id: string, resultedBefore: Date, ta
 export const findSettings = (procedure_id: string, organization_id: string) =>
   prisma.dermProcedureSettings.findFirst({ where: { procedure_id, organization_id } });
 
-export const upsertSettings = (organization_id: string, procedure_id: string, data: { kind: Prisma.DermProcedureSettingsCreateInput['kind']; settings: Prisma.InputJsonValue; lesion_ids: string[] }) =>
-  prisma.dermProcedureSettings.upsert({
+export const upsertSettings = (
+  organization_id: string,
+  procedure_id: string,
+  data: { kind: Prisma.DermProcedureSettingsCreateInput['kind']; settings: Prisma.InputJsonValue; lesion_ids: string[] },
+  encounterId?: string | null,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  return tx.dermProcedureSettings.upsert({
     where: { procedure_id },
     create: { organization_id, procedure_id, ...data },
     update: data,
   });
+});
 
 export const countLesionsOfPatient = (ids: string[], patient_id: string, organization_id: string) =>
   prisma.dermLesion.count({ where: { id: { in: ids }, patient_id, organization_id, deleted_at: null } });
@@ -235,10 +337,10 @@ export const settingsForLesion = (lesion_id: string, organization_id: string) =>
 export const listConsents = (patient_id: string, organization_id: string) =>
   prisma.dermPhotoConsent.findMany({ where: { patient_id, organization_id }, include: CONSENT_INCLUDE, orderBy: [{ consented_on: 'desc' }, { created_at: 'desc' }] });
 
-export const latestConsent = (patient_id: string, organization_id: string) =>
-  prisma.dermPhotoConsent.findFirst({ where: { patient_id, organization_id }, include: CONSENT_INCLUDE, orderBy: [{ consented_on: 'desc' }, { created_at: 'desc' }] });
+export const latestConsent = (patient_id: string, organization_id: string, tx: Prisma.TransactionClient = prisma) =>
+  tx.dermPhotoConsent.findFirst({ where: { patient_id, organization_id }, include: CONSENT_INCLUDE, orderBy: [{ consented_on: 'desc' }, { created_at: 'desc' }] });
 
-export const createConsent = (data: Prisma.DermPhotoConsentUncheckedCreateInput) => prisma.dermPhotoConsent.create({ data, include: CONSENT_INCLUDE });
+export const createConsent = (data: Prisma.DermPhotoConsentUncheckedCreateInput, tx: Prisma.TransactionClient = prisma) => tx.dermPhotoConsent.create({ data, include: CONSENT_INCLUDE });
 
 export const findConsent = (id: string, organization_id: string) => prisma.dermPhotoConsent.findFirst({ where: { id, organization_id }, include: CONSENT_INCLUDE });
 

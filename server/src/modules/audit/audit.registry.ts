@@ -205,7 +205,7 @@ export const AUDITED_RESOURCES: readonly AuditedResource[] = [
   { route: 'payments', entityType: 'payment', model: 'payment', sensitiveRead: false, nested: { refund: 'payments' } },
   // 022 US7: POST /invoices/:id/credit-notes = a `credit_note` create. US8: POST /insurer-payments = an `insurer_payment` create.
   { route: 'credit-notes', entityType: 'credit_note', model: 'creditNote', sensitiveRead: false },
-  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse', 'allocation-requests', 'reversal-requests'] },
+  { route: 'insurer-payments', entityType: 'insurer_payment', model: 'insurerPayment', sensitiveRead: false, selfAudited: ['reverse', 'adjudication-requests', 'allocation-requests', 'reversal-requests'] },
   // v1.63.13 (§12 rule 47): POST /cash-counts is the create; the review and the void are recorded by the cash-count service with their before and after.
   { route: 'cash-counts', entityType: 'cash_count', model: 'cashCount', sensitiveRead: false, selfAudited: ['review', 'void'] },
   { route: 'cash-disbursements', entityType: 'cash_disbursement', model: 'cashDisbursement', sensitiveRead: true, selfAudited: ['approve'] },

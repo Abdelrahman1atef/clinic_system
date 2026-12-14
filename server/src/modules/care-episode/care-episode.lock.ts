@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { conflict } from '../../shared/errors';
 
 /**
@@ -18,6 +18,31 @@ export const lockCareEpisodes = async (tx: Prisma.TransactionClient, episodeIds:
   }
 };
 
+/** Lock inactive members too so a desk owner cannot be reactivated during replacement. */
+export const lockActiveEpisodeMembers = async (tx: Prisma.TransactionClient, organizationId: string, userIds: readonly string[]) => {
+  const active: string[] = [];
+  for (const userId of [...new Set(userIds)].sort()) {
+    const rows = await tx.$queryRaw<{ active: boolean }[]>`
+      SELECT status::text = 'active' AS active FROM users
+      WHERE organization_id = ${organizationId}::uuid AND id = ${userId}::uuid
+      FOR UPDATE`;
+    if (rows[0]?.active) active.push(userId);
+  }
+  return active;
+};
+
+export const lockActiveEpisodeMember = (tx: Prisma.TransactionClient, organizationId: string, userId: string) =>
+  lockActiveEpisodeMembers(tx, organizationId, [userId]).then((active) => active.includes(userId));
+
+/** Serialize an episode decision with replacement of any role grant held by the actor. */
+export const lockUserPermissionRoles = async (tx: Prisma.TransactionClient, organizationId: string, userId: string) => {
+  await tx.$queryRaw`SELECT r.id FROM roles r
+    JOIN user_roles ur ON ur.role_id = r.id
+    WHERE r.organization_id = ${organizationId}::uuid AND ur.organization_id = ${organizationId}::uuid
+      AND ur.user_id = ${userId}::uuid
+    ORDER BY r.id FOR SHARE OF r`;
+};
+
 /** Resolve and lock every linked encounter episode in stable episode-ID order for document re-link operations. */
 export const lockCareEpisodesForEncounters = async (tx: Prisma.TransactionClient, organizationId: string, encounterIds: readonly string[]) => {
   const ids = [...new Set(encounterIds)].sort();
@@ -35,10 +60,13 @@ export const lockCareEpisodeByParent = async (
   parent: { type: 'appointment' | 'encounter'; id: string },
   organizationId: string,
 ): Promise<string | null> => {
-  const column = parent.type === 'appointment' ? 'appointment_id' : 'encounter_id';
-  const rows = await tx.$queryRaw<{ id: string }[]>`
+  const rows = parent.type === 'appointment'
+    ? await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM care_episodes
-    WHERE organization_id = ${organizationId}::uuid AND ${Prisma.raw(`"${column}"`)} = ${parent.id}::uuid`;
+    WHERE organization_id = ${organizationId}::uuid AND appointment_id = ${parent.id}::uuid`
+    : await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM care_episodes
+    WHERE organization_id = ${organizationId}::uuid AND encounter_id = ${parent.id}::uuid`;
   if (!rows[0]) return null;
   return (await lockCareEpisode(tx, rows[0].id)) ? rows[0].id : null;
 };

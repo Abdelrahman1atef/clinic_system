@@ -81,7 +81,7 @@ describe('Doctor Payments Create default', () => {
     expect(await grants(ctx)).toEqual(first);
   });
 
-  it('rolls back the Doctor system-role grant', async () => {
+  it('does not persist the rollback statements when their transaction is rolled back', async () => {
     await beforeUpgrade();
     await runMigration();
     await expect(prisma.$transaction(async (tx) => {
@@ -92,6 +92,6 @@ describe('Doctor Payments Create default', () => {
       expect(rows).toHaveLength(0);
       throw new Rollback('undo');
     }, { timeout: 60_000 })).rejects.toBeInstanceOf(Rollback);
-    expect((await grants(ctx)).doctor).toBeUndefined();
+    expect((await grants(ctx)).doctor).toBe('all');
   });
 });

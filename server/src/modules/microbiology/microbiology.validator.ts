@@ -1,5 +1,5 @@
 import { body } from 'express-validator';
-import { msg, optionalString, uuidParam } from '../../shared/validation';
+import { msg, optionalString, uuidBody, uuidParam } from '../../shared/validation';
 import { isValidCounts, LABORATORY_MAX, NOTES_MAX, SITES_MAX } from './microbiology.constants';
 
 const sampleDate = (optional: boolean) => {
@@ -17,6 +17,7 @@ const counts = () =>
     .withMessage(msg('errors.microbiology_counts_invalid', 'counts'));
 
 const sampleBody = (optional: boolean) => [
+  uuidBody('encounter_id', true),
   sampleDate(optional),
   optionalString('sites', SITES_MAX),
   optionalString('laboratory', LABORATORY_MAX),

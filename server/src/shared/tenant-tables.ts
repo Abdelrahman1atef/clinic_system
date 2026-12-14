@@ -86,6 +86,8 @@ export const DELETE = [
   'AccountingCompensationVersion', 'AccountingPayrollBatch', 'AccountingPayrollRow',
   'BankStatement', 'BankStatementLine', 'BankReconciliationMatch',
   'AccountingPeriodPublication', 'AccountingPeriodReopen',
+  // 079: responsibility and approval evidence follows the clinic lifecycle and is part of a patient's record export.
+  'CareEpisode', 'CareEpisodeTransferOffer', 'CareEpisodeAssignmentHistory', 'CareFinancialRequest',
 ] as const;
 
 /** Not in an export: operator-side records (§25 L1). */
@@ -130,6 +132,7 @@ export const EXCLUDED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   AccountingPayrollBatch: ['request_hash'],
   // 066: the same for a settlement's confirmation digest (rule 49 (d) replay of one confirmed settlement).
   InvoiceSettlement: ['request_hash'],
+  CareFinancialRequest: ['payload_hash', 'target_authorizer_grants'],
   TenantDomain: ['verification_token'],
   // 063 (T057): the signed XML goes into the archive as one file per document (einvoice/<place>-<kind>.xml); the table files carry the index without it.
   EInvoiceDocument: ['xml', 'cleared_xml'],

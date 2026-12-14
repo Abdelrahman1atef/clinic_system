@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Modal } from '../ui';
 import * as careEpisodesApi from '../../api/care-episodes';
 import { usePermissions } from '../../hooks/usePermissions';
 import { isApiError } from '../../api/client';
 import { dateLocale } from '../../utils/date';
+
+function currentOffer(offer: careEpisodesApi.TransferOffer): careEpisodesApi.TransferOffer {
+  if (offer.status !== 'pending') return offer;
+  if (offer.expected_revision !== offer.episode.revision) return { ...offer, status: 'invalidated' };
+  if (!(Date.parse(offer.expires_at) > Date.now())) return { ...offer, status: 'expired' };
+  return offer;
+}
 
 export function TransferOffersInbox() {
   const { t, i18n } = useTranslation();
@@ -15,26 +22,52 @@ export function TransferOffersInbox() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const refresh = () => careEpisodesApi.myTransferOffers().then(setOffers).catch(() => setOffers([]));
+  const sequence = useRef(0);
+  const refresh = useCallback(async () => {
+    const request = ++sequence.current;
+    const rows = await careEpisodesApi.myTransferOffers().catch(() => []);
+    if (sequence.current === request) setOffers(rows.map(currentOffer));
+  }, []);
 
   useEffect(() => {
-    if (mayOpen) void refresh();
-  }, [mayOpen]);
+    if (!mayOpen) return;
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      sequence.current++;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [mayOpen, refresh]);
+
+  useEffect(() => {
+    const deadlines = offers.filter((offer) => offer.status === 'pending').map((offer) => Date.parse(offer.expires_at));
+    if (!deadlines.length) return;
+    const timer = window.setTimeout(() => {
+      setOffers((rows) => rows.map(currentOffer));
+    }, Math.max(0, Math.min(...deadlines) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [offers]);
 
   if (!mayOpen || offers.length === 0) return null;
   const respond = async (offer: careEpisodesApi.TransferOffer, action: 'accept' | 'reject' | 'withdraw') => {
+    if (busy || currentOffer(offer).status !== 'pending') return;
+    setError(null);
     setBusy(offer.id);
     try {
       await careEpisodesApi.respondToTransferOffer(offer.id, action);
       await refresh();
     } catch (failure) {
       setError(isApiError(failure) ? failure.message : t('errors.unexpected'));
+      if (isApiError(failure) && [401, 403, 404, 409].includes(failure.status)) {
+        setOffers([]);
+        await refresh();
+      }
     } finally {
       setBusy(null);
     }
   };
   return <>
-    <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+    <Button variant="secondary" size="sm" onClick={() => { setError(null); setOpen(true); void refresh(); }}>
       {t('careEpisode.transfer_inbox')} ({offers.filter((offer) => offer.status === 'pending' && offer.is_target).length})
     </Button>
     <Modal open={open} title={t('careEpisode.transfer_inbox')} onClose={() => setOpen(false)}>

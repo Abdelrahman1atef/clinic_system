@@ -60,6 +60,9 @@ describe('migration: pricing agreement (057)', () => {
     const statements = (`${COST_ROLLBACK}\n${ROLLBACK}`).split('\n').filter((l) => !l.trimStart().startsWith('--')).join('\n').split(/;\s*\n/).map((s) => s.trim()).filter(Boolean);
     await expect(
       prisma.$transaction(async (tx) => {
+        // 079 added a later FK to the 057 table; remove that downstream dependency before testing 057's rollback.
+        // The surrounding transaction is deliberately rolled back below, restoring the constraint unchanged.
+        await tx.$executeRawUnsafe('ALTER TABLE treatment_plan_allocations DROP CONSTRAINT treatment_plan_allocation_agreement_fkey');
         for (const statement of statements) await tx.$executeRawUnsafe(statement);
         const table = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_name = 'plan_agreements'`;
         expect(table[0].n).toBe(0);

@@ -1,6 +1,8 @@
 import type { Prisma } from '@prisma/client';
-import { badRequest, notFound } from '../../shared/errors';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { badRequest, conflict, notFound } from '../../shared/errors';
 import { isoDate, nowInZone, parseDate } from '../../shared/time';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 import * as repo from './microbiology.repository';
 import { SAMPLE_FIELDS, isValidCounts } from './microbiology.constants';
 
@@ -21,6 +23,7 @@ export const toSample = (row: repo.SampleRow) => ({
   id: row.id,
   patient_id: row.patient_id,
   branch_id: row.branch_id,
+  encounter_id: row.encounter_id,
   sample_date: isoDate(row.sample_date),
   sites: row.sites,
   laboratory: row.laboratory,
@@ -44,6 +47,20 @@ const assertSample = async (id: string, actor: Actor) => {
   if (!sample) throw notFound('errors.microbiology_sample_not_found');
   return sample;
 };
+
+const encounterForWrite = async (encounterId: unknown, patientId: string, branchId: string, actor: Actor) => {
+  if (typeof encounterId !== 'string' || encounterId.length === 0) {
+    if (CARE_EPISODE_POLICY_MODE === 'strict') throw conflict('errors.care_episode_assignment_required');
+    return null;
+  }
+  const encounter = await repo.findEncounter(encounterId, actor.organization_id);
+  if (!encounter || encounter.patient_id !== patientId || encounter.branch_id !== branchId) throw notFound('errors.encounter_not_found');
+  if (encounter.status !== 'in_progress') throw conflict('errors.care_episode_closed');
+  return encounter.id;
+};
+
+const authorizeEncounterWrite = (encounterId: string, actor: Actor) => (tx: Prisma.TransactionClient) =>
+  assertEncounterProviderResponsible(encounterId, actor, tx);
 
 const dataOf = async (body: Record<string, unknown>, actor: Actor, branch_id: string) => {
   const data: Record<string, unknown> = {};
@@ -74,18 +91,24 @@ export const getSample = async (id: string, actor: Actor): Promise<Sample> => to
 export const createSample = async (patientId: string, body: Record<string, unknown>, actor: Actor): Promise<Sample> => {
   const patient = await assertPatient(patientId, actor);
   const data = await dataOf(body, actor, patient.branch_id);
-  const created = await repo.create({ ...data, patient_id: patientId, branch_id: patient.branch_id, recorded_by: actor.id });
+  const encounterId = await encounterForWrite(body.encounter_id, patientId, patient.branch_id, actor);
+  const created = await repo.create({
+    ...data, patient_id: patientId, branch_id: patient.branch_id, encounter_id: encounterId, recorded_by: actor.id,
+  }, encounterId ? authorizeEncounterWrite(encounterId, actor) : undefined);
   return toSample(created);
 };
 
 export const updateSample = async (id: string, body: Record<string, unknown>, actor: Actor): Promise<Sample> => {
   const sample = await assertSample(id, actor);
+  if (typeof body.encounter_id === 'string' && body.encounter_id !== sample.encounter_id) throw conflict('errors.care_episode_assignment_required');
+  const encounterId = await encounterForWrite(sample.encounter_id, sample.patient_id, sample.branch_id, actor);
   const data = await dataOf(body, actor, sample.branch_id);
-  const updated = await repo.update(id, data);
+  const updated = await repo.update(id, data, encounterId ?? undefined, encounterId ? authorizeEncounterWrite(encounterId, actor) : undefined);
   return toSample(updated);
 };
 
 export const deleteSample = async (id: string, actor: Actor): Promise<void> => {
-  await assertSample(id, actor);
-  await repo.softDelete(id);
+  const sample = await assertSample(id, actor);
+  const encounterId = await encounterForWrite(sample.encounter_id, sample.patient_id, sample.branch_id, actor);
+  await repo.softDelete(id, encounterId ?? undefined, encounterId ? authorizeEncounterWrite(encounterId, actor) : undefined);
 };

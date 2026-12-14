@@ -704,7 +704,9 @@ export default function Invoice() {
           onClose={() => setSettlement(null)}
           onSaved={(pending) => {
             setSettlement(null);
-            toast.show({ variant: 'success', message: t(pending ? 'settlement.pending' : 'settlement.saved') });
+            const message = pending === 'discount' ? 'settlement.pending'
+              : pending === 'patient_credit' ? 'settlement.patient_credit_pending' : 'settlement.saved';
+            toast.show({ variant: 'success', message: t(message) });
             void load();
           }} />
       )}

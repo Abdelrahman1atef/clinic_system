@@ -6,6 +6,18 @@
     "equal_allocation_requires_identical_deliverables": "يُتاح التوزيع المتساوي للجلسات العلاجية المتطابقة فقط.",
     "cash_disbursement_prepared": "تم إعداد صرف نقدي للموافقة المستقلة.",
     "cash_disbursement_approved": "تم اعتماد الصرف النقدي وتسجيله.",
+    "bank_statement_imported": "تم استيراد كشف الحساب البنكي.",
+    "bank_line_matched": "تمت مطابقة سطر كشف الحساب البنكي.",
+    "bank_statement_invalid": "يحتوي كشف الحساب البنكي على صفوف غير صالحة أو غير مدعومة.",
+    "bank_statement_not_found": "كشف الحساب البنكي غير موجود.",
+    "bank_statement_line_not_found": "سطر كشف الحساب البنكي غير موجود.",
+    "bank_statement_line_not_matchable": "لا يمكن إجراء مزيد من المطابقة لهذا السطر.",
+    "bank_match_amount_invalid": "أدخل مبلغ مطابقة موجبًا.",
+    "bank_match_candidate_not_found": "سطر اليومية غير متاح ضمن نطاق فرعك.",
+    "bank_match_direction_invalid": "اتجاه السطر البنكي لا يطابق حركة اليومية.",
+    "bank_match_candidate_exhausted": "تمت مطابقة سطر اليومية بالكامل بالفعل.",
+    "bank_match_exceeds_statement_line": "تتجاوز مبالغ المطابقة قيمة سطر كشف الحساب.",
+    "bank_transaction_already_imported": "سبق استيراد هذه المعاملة البنكية.",
     "cash_disbursement_account_invalid": "اختر حساب مصروف أو ذمم موردين أو رواتب.",
     "cash_disbursement_not_found": "طلب الصرف النقدي غير موجود.",
     "cash_disbursement_not_approved": "الموافقة على الصرف النقدي غير موجودة.",
@@ -24,6 +36,7 @@
     "care_financial_request_stale": "لم يعد طلب الموافقة صالحًا. راجع الزيارة وأعد إرسال الطلب.",
     "care_financial_request_expired": "انتهت صلاحية طلب الموافقة. أرسل طلبًا جديدًا.",
     "care_financial_self_approval": "لا يمكن لمقدم الطلب اعتماد طلبه المالي بنفسه.",
+    "care_financial_team_approval_not_allowed": "لا يمكن لأحد أعضاء فريق الزيارة اتخاذ قرار بشأن طلبها المالي.",
     "idempotency_key_required": "يلزم مفتاح طلب صالح لإرسال هذا الطلب المالي.",
     "care_episode_reason_required": "أدخل سببًا لا يقل عن 10 أحرف.",
     "care_episode_evidence_required": "أدخل مرجعًا يدعم حل تعيين المسؤولية.",
@@ -1388,7 +1401,8 @@
       "organization_suspended": "العيادة موقوفة",
       "plan_limit": "استُهلكت حصة الرسائل الشهرية في الخطة",
       "expired": "انتظرت الرسالة طويلاً فلم تُرسل",
-      "appointment_changed": "أُلغي الموعد أو انتهى أو بدأ بالفعل"
+      "appointment_changed": "أُلغي الموعد أو انتهى أو بدأ بالفعل",
+      "responsibility_changed": "لم يعد لدى المرسل صلاحية إرسال هذه الرسالة للسجل المرتبط."
     },
     "fail": {
       "invalid_recipient": "الرقم أو البريد الإلكتروني غير صالح",
@@ -1461,6 +1475,10 @@
     "staff_chat": {
       "title": "رسالة جديدة من زميل",
       "body": "افتح المحادثة لقراءة الرسالة."
+    },
+    "care_episode_takeover": {
+      "title": "تغيّرت مسؤولية الزيارة",
+      "body": "تولى مقدم رعاية مسؤولية هذه الزيارة. افتح الزيارة لمراجعة الفريق الحالي."
     },
     "bill_sent": {
       "title": "فاتورة جديدة للتحصيل",

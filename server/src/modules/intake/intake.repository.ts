@@ -28,8 +28,11 @@ export const withEpisodeWriteLock = <T>(
   run: (tx: Prisma.TransactionClient) => Promise<T>,
 ) => prisma.$transaction(async (tx) => {
   await lockCareEpisodeByParent(tx, parent, organizationId);
-  const table = parent.type === 'appointment' ? 'appointments' : 'encounters';
-  await tx.$queryRaw`SELECT id FROM ${Prisma.raw(table)} WHERE id = ${parent.id}::uuid FOR UPDATE`;
+  if (parent.type === 'appointment') {
+    await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${parent.id}::uuid FOR UPDATE`;
+  } else {
+    await tx.$queryRaw`SELECT id FROM encounters WHERE id = ${parent.id}::uuid FOR UPDATE`;
+  }
   return run(tx);
 });
 

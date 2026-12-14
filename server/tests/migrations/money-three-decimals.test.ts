@@ -19,6 +19,7 @@ const NOT_CLINIC_MONEY: Record<string, string> = {
   'drug_catalog_items.paed_mg_per_kg_dose_max': '8,2', 'drug_catalog_items.paed_mg_per_kg_dose_min': '8,2',
   'drug_catalog_items.strength_mg': '10,3', 'drug_catalog_items.strength_per_ml': '10,3',
   'prescription_items.dose': '8,2', 'prescription_items.mg_per_kg': '6,2', 'prescription_items.quantity': '8,2', 'prescriptions.weight_kg': '5,2',
+  'treatment_plan_allocations.progress_percent': '5,2',
   // Platform (SaaS) billing — SAR, two decimals (FR-007).
   'plans.price_monthly': '12,2', 'plans.price_yearly': '12,2',
   'platform_credit_notes.subtotal': '12,2', 'platform_credit_notes.total': '12,2', 'platform_credit_notes.vat_amount': '12,2',
@@ -45,7 +46,7 @@ describe('migration money_three_decimals: clinic money columns carry three decim
   });
   afterAll(disconnectDb);
 
-  it('widens the 59 clinic money columns to numeric(13,3)', () => {
+  it('widens the 65 clinic money columns to numeric(13,3)', () => {
     const widened = columns.filter((c) => c.size === '13,3').map((c) => c.name);
     // 054 (owner review 2026-10-31): follow_up_entitlements.fee_snapshot is the 43rd clinic money column - the consultation fee of the arrival's day.
     // 057 (MVP v1.57): plan_agreements.agreed_total is the 44th - the agreed price of a fixed plan.
@@ -55,13 +56,16 @@ describe('migration money_three_decimals: clinic money columns carry three decim
     // (found by the Phase 6 retest 2026-11-09: the count had stayed at 45 after those two merges).
     // 066 (MVP v1.65 §12 rule 49): invoice_settlements.amount, invoice_discount_requests.{discount_value,patient_amount} and
     // patient_credit_applications.amount are the 56th to the 59th (discount_value holds a percentage at the same scale).
-    expect(widened).toHaveLength(59);
+    // Accounting additions: the three patient-advance amounts, insurer adjudications, and cash custody movement amount.
+    expect(widened).toHaveLength(65);
     expect(widened).toEqual(expect.arrayContaining([
       'procedure_return_requests.patient_amount', 'procedure_return_requests.insurer_amount', 'cash_counts.counted_amount', 'cash_counts.expected_amount',
       'invoice_settlements.amount', 'invoice_discount_requests.discount_value', 'invoice_discount_requests.patient_amount', 'patient_credit_applications.amount',
       'organizations.default_new_consultation_fee', 'users.new_consultation_fee', 'services.default_price', 'procedures.total_price',
       'treatment_plans.total_final', 'planned_procedures.final_price', 'invoices.patient_balance', 'invoice_items.patient_tax',
       'payments.amount', 'credit_notes.patient_amount', 'insurer_payments.amount', 'insurer_payment_allocations.amount',
+      'patient_advances.amount', 'patient_advance_applications.amount', 'patient_advance_refunds.amount',
+      'patient_advance_reversals.amount', 'insurer_adjudications.amount', 'cash_custody_movements.amount',
     ]));
   });
 

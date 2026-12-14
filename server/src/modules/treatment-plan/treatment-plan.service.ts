@@ -13,6 +13,7 @@ import * as permissionService from '../permission/permission.service';
 import * as documentService from '../document/document.service';
 import { invalidatePatient } from '../patient/patient.service';
 import { runGuardProcedureChange } from '../../shared/clinical-hooks';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 import type { PlannedToothItem } from '../../shared/planned-work';
 import type {
   BeforeProcedureSaveContext, EncounterCancelledContext, GuardProcedureChangeContext, ProcedureDerivations, ProcedureSavedContext,
@@ -239,7 +240,7 @@ export const createPlan = async (body: Record<string, unknown>, actor: Actor) =>
   }
 
   const plan_number = await repo.nextPlanNumber(actor.organization_id);
-  const created = await repo.createPlan({
+  const createData = {
     branch_id: actor.branch_id,
     patient_id: patient.id,
     provider_id,
@@ -249,7 +250,13 @@ export const createPlan = async (body: Record<string, unknown>, actor: Actor) =>
     description: (data.description as string | undefined) ?? null,
     notes: (data.notes as string | undefined) ?? null,
     total_discount,
-  });
+  };
+  const created = encounter_id
+    ? await repo.withEncounterLock(encounter_id, async (tx) => {
+        await assertEncounterProviderResponsible(encounter_id, actor, tx);
+        return repo.createPlan(createData, tx);
+      })
+    : await repo.createPlan(createData);
 
   await invalidatePatient(patient.id, actor.branch_id);
   return serializeDetail(await loadPlan(created.id, actor.organization_id));
@@ -452,7 +459,9 @@ export const acceptPlan = async (id: string, body: Record<string, unknown>, acto
   let closure: ClosureResult | null = null;
   await repo.withPlanLock(id, async (tx) => {
     // Audit C4-25: the status is checked again under the lock - an accept and a cancel at once cannot both pass.
-    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'accepted');
+    const locked = await repo.lockedPlanState(tx, id);
+    assertCurrent(locked.updated_at, plan.updated_at);
+    assertPlanTransition(locked.status as PlanStatus, 'accepted');
     await repo.updatePlanFields(tx, id, {
       status: 'accepted',
       accepted_at: new Date(),
@@ -595,7 +604,9 @@ export const cancelPlan = async (id: string, body: Record<string, unknown>, acto
 
   let discountClamped = false;
   await repo.withPlanLock(id, async (tx) => {
-    assertPlanTransition((await repo.lockedPlanState(tx, id)).status as PlanStatus, 'cancelled');
+    const locked = await repo.lockedPlanState(tx, id);
+    assertCurrent(locked.updated_at, plan.updated_at);
+    assertPlanTransition(locked.status as PlanStatus, 'cancelled');
     await repo.updatePlanFields(tx, id, { status: 'cancelled', cancelled_at: new Date(), cancel_reason: reason });
     for (const item of openItems) {
       assertItemTransition(item.status as ItemStatus, 'cancelled');
@@ -645,20 +656,21 @@ export const addPhase = async (planId: string, body: Record<string, unknown>, ac
   const plan = await loadPlan(planId, actor.organization_id);
   await assertGroupsAllowed(plan.status as PlanStatus, actor, 'create', ['content']);
   const data = pick(body, PHASE_FIELDS) as Record<string, unknown>;
-
-  const maxNumber = await repo.maxPhaseNumberAndSort(planId);
-  const phase_number = (maxNumber._max.phase_number ?? 0) + 1;
-  const sort_order = (data.sort_order as number | undefined) ?? (maxNumber._max.sort_order ?? 0) + 1;
-
-  const created = await repo.createPhase({
-    treatment_plan_id: planId,
-    phase_number,
-    name: data.name as string,
-    description: (data.description as string | undefined) ?? null,
-    sort_order,
+  let created: Awaited<ReturnType<typeof repo.createPhaseTx>> | undefined;
+  await repo.withPlanLock(planId, async (tx) => {
+    const lockedPlan = await repo.lockedPlanState(tx, planId);
+    await assertGroupsAllowed(lockedPlan.status as PlanStatus, actor, 'create', ['content']);
+    const maxNumber = await repo.maxPhaseNumberAndSort(planId, tx);
+    created = await repo.createPhaseTx(tx, {
+      treatment_plan_id: planId,
+      phase_number: (maxNumber._max.phase_number ?? 0) + 1,
+      name: data.name as string,
+      description: (data.description as string | undefined) ?? null,
+      sort_order: (data.sort_order as number | undefined) ?? (maxNumber._max.sort_order ?? 0) + 1,
+    });
   });
   await invalidatePatient(plan.patient_id, plan.branch_id);
-  return serializePhase({ ...created, procedures: [] } as unknown as PhaseRow);
+  return serializePhase({ ...created!, procedures: [] } as unknown as PhaseRow);
 };
 
 export const updatePhase = async (id: string, body: Record<string, unknown>, actor: Actor) => {
@@ -667,10 +679,15 @@ export const updatePhase = async (id: string, body: Record<string, unknown>, act
   await assertGroupsAllowed(plan.status as PlanStatus, actor, 'update', ['content']);
   const data = pick(body, PHASE_FIELDS) as Record<string, unknown>;
 
-  await repo.updatePhaseFields(id, {
-    ...(data.name !== undefined ? { name: data.name as string } : {}),
-    ...(data.description !== undefined ? { description: data.description as string | null } : {}),
-    ...(data.sort_order !== undefined ? { sort_order: data.sort_order as number } : {}),
+  await repo.withPlanLock(plan.id, async (tx) => {
+    const lockedPlan = await repo.lockedPlanState(tx, plan.id);
+    await assertGroupsAllowed(lockedPlan.status as PlanStatus, actor, 'update', ['content']);
+    if (!(await repo.findActivePhaseState(tx, id, plan.id))) throw notFound('errors.treatment_phase_not_found');
+    await repo.updatePhaseFields(tx, id, {
+      ...(data.name !== undefined ? { name: data.name as string } : {}),
+      ...(data.description !== undefined ? { description: data.description as string | null } : {}),
+      ...(data.sort_order !== undefined ? { sort_order: data.sort_order as number } : {}),
+    });
   });
   await invalidatePatient(plan.patient_id, plan.branch_id);
   const full = await repo.findPhaseWithItems(id);
@@ -680,22 +697,17 @@ export const updatePhase = async (id: string, body: Record<string, unknown>, act
 export const removePhase = async (id: string, actor: Actor) => {
   const phase = await loadPhase(id, actor.organization_id);
   const plan = phase.treatment_plan;
-  const approver = await permissionService.isApprover(actor.id);
-  const status = plan.status as PlanStatus;
-
-  if (status === 'completed' || status === 'cancelled') throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
-
-  if (status === 'draft') {
-    // any writer may remove; cascade items.
-  } else {
-    if (!approver) throw forbidden('errors.plan_change_needs_approval');
-    const itemCount = await repo.countOpenItemsInPhase(id);
-    if (itemCount > 0) throw new AppError(409, 'errors.phase_not_empty');
-  }
-
-  const items = await repo.findItemIdsInPhase(id);
-
+  let items: { id: string }[] = [];
   await repo.withPlanLock(plan.id, async (tx) => {
+    const status = (await repo.lockedPlanState(tx, plan.id)).status as PlanStatus;
+    if (!(await repo.findActivePhaseState(tx, id, plan.id))) throw notFound('errors.treatment_phase_not_found');
+    const approver = await permissionService.isApprover(actor.id);
+    if (status === 'completed' || status === 'cancelled') throw new AppError(409, 'errors.plan_not_editable', undefined, { status });
+    if (status !== 'draft') {
+      if (!approver) throw forbidden('errors.plan_change_needs_approval');
+      if (await repo.countOpenItemsInPhase(id, tx)) throw new AppError(409, 'errors.phase_not_empty');
+    }
+    items = await repo.findItemIdsInPhase(id, tx);
     const now = new Date();
     if (items.length) {
       await repo.softDeleteItems(tx, items.map((i) => i.id), now);
@@ -782,11 +794,16 @@ export const addItem = async (phaseId: string, body: Record<string, unknown>, ac
 
   const final_price = computeFinal(estimated, discount);
 
-  const maxSort = await repo.maxItemSortOrder(phaseId);
-  const sort_order = (data.sort_order as number | undefined) ?? (maxSort._max.sort_order ?? 0) + 1;
-
   let created: { id: string } | undefined;
   await repo.withPlanLock(plan.id, async (tx) => {
+    const lockedPlan = await repo.lockedPlanState(tx, plan.id);
+    await assertGroupsAllowed(lockedPlan.status as PlanStatus, actor, 'create', ['content']);
+    if (!(await repo.findActivePhaseState(tx, phaseId, plan.id))) throw notFound('errors.treatment_phase_not_found');
+    if (data.estimated_price !== undefined || data.discount !== undefined) {
+      await assertGroupsAllowed(lockedPlan.status as PlanStatus, actor, 'create', ['prices']);
+    }
+    const maxSort = await repo.maxItemSortOrder(phaseId, tx);
+    const sort_order = (data.sort_order as number | undefined) ?? (maxSort._max.sort_order ?? 0) + 1;
     created = await repo.createItem(tx, {
       treatment_phase_id: phaseId,
       service_id,
@@ -894,6 +911,18 @@ export const updateItem = async (id: string, body: Record<string, unknown>, acto
   let discountClamped = false;
   let recomputeResult: repo.RecomputeResult | undefined;
   await repo.withPlanLock(plan.id, async (tx) => {
+    const lockedPlan = await repo.lockedPlanState(tx, plan.id);
+    const lockedStatus = lockedPlan.status as PlanStatus;
+    await assertGroupsAllowed(lockedStatus, actor, 'update', groups);
+    if (lockedStatus === 'completed' || lockedStatus === 'cancelled') {
+      throw new AppError(409, 'errors.plan_not_editable', undefined, { status: lockedStatus });
+    }
+    const currentItem = await repo.findItemState(tx, id);
+    if (!currentItem) throw notFound('errors.planned_procedure_not_found');
+    if (data.status !== undefined && currentItem.status !== data.status) assertItemTransition(currentItem.status as ItemStatus, data.status as never);
+    if (data.scheduled_date !== undefined && (currentItem.status === 'completed' || currentItem.status === 'cancelled')) {
+      throw new AppError(409, 'errors.planned_procedure_not_open');
+    }
     await repo.updateItemFields(tx, id, {
       service_id,
       name,
@@ -904,15 +933,15 @@ export const updateItem = async (id: string, body: Record<string, unknown>, acto
       tooth_number,
       tooth_surfaces,
       provider_id,
-      scheduled_date,
-      status: newStatus,
+      ...(data.scheduled_date !== undefined ? { scheduled_date } : {}),
+      ...(data.scheduled_date !== undefined || data.status !== undefined ? { status: newStatus } : {}),
       ...(data.notes !== undefined ? { notes: data.notes as string | null } : {}),
       ...(data.sort_order !== undefined ? { sort_order: data.sort_order as number } : {}),
     });
-    const clamp = status === 'accepted' || status === 'in_progress';
+    const clamp = lockedStatus === 'accepted' || lockedStatus === 'in_progress';
     if (!clamp) {
       const nonCancelledEstimated = await repo.estimatedTotalExcluding(tx, plan.id, newStatus === 'cancelled' ? id : undefined);
-      assertDiscountBound(nonCancelledEstimated, toNumber(plan.total_discount));
+      assertDiscountBound(nonCancelledEstimated, toNumber(lockedPlan.total_discount));
     }
     recomputeResult = await repo.recompute(tx, plan.id, { clampDiscount: clamp });
     discountClamped = recomputeResult.discountClamped;
@@ -960,8 +989,12 @@ export const removeItem = async (id: string, actor: Actor) => {
   await assertGroupsAllowed(status, actor, 'update', ['removeItem']);
 
   await repo.withPlanLock(plan.id, async (tx) => {
+    const lockedPlan = await repo.lockedPlanState(tx, plan.id);
+    await assertGroupsAllowed(lockedPlan.status as PlanStatus, actor, 'update', ['removeItem']);
+    const currentItem = await repo.findItemState(tx, id);
+    if (!currentItem) throw notFound('errors.planned_procedure_not_found');
     const totalEstimated = await repo.estimatedTotalExcluding(tx, plan.id, id);
-    assertDiscountBound(totalEstimated, toNumber(plan.total_discount));
+    assertDiscountBound(totalEstimated, toNumber(lockedPlan.total_discount));
     await repo.softDeleteItem(tx, id, new Date());
     await repo.recompute(tx, plan.id, {});
   });
@@ -996,11 +1029,14 @@ export const addItemsForTeeth = async (phaseId: string, body: Record<string, unk
   const estimated = Number(service.default_price);
   const final_price = computeFinal(estimated, discount);
 
-  const maxSort = await repo.maxItemSortOrder(phaseId);
-  let sort_order = maxSort._max.sort_order ?? 0;
-
+  let sort_order = 0;
   const createdIds: string[] = [];
   await repo.withPlanLock(plan.id, async (tx) => {
+    const lockedStatus = (await repo.lockedPlanState(tx, plan.id)).status;
+    if (lockedStatus !== 'draft') throw new AppError(409, 'errors.plan_not_editable', undefined, { status: lockedStatus });
+    if (!(await repo.findActivePhaseState(tx, phaseId, plan.id))) throw notFound('errors.treatment_phase_not_found');
+    const maxSort = await repo.maxItemSortOrder(phaseId, tx);
+    sort_order = maxSort._max.sort_order ?? 0;
     for (const tooth_number of toothNumbers) {
       sort_order += 1;
       const created = await repo.createItem(tx, {
@@ -1233,14 +1269,17 @@ export const revertForEncounter = async (ctx: EncounterCancelledContext): Promis
 
 // ---- manual completion (US3, T036) -----------------------------------------------------------------
 
-const assertProcedureLinkable = async (procedureId: string, itemId: string, patientId: string, organization_id: string): Promise<void> => {
-  const procedure = await repo.findProcedureForLink(procedureId, organization_id);
+const assertProcedureLinkable = async (
+  procedureId: string, itemId: string, patientId: string, organization_id: string, tx?: Prisma.TransactionClient,
+) => {
+  const procedure = await repo.findProcedureForLink(procedureId, organization_id, tx);
   if (!procedure) throw badRequest('errors.procedure_not_linkable');
   if (procedure.patient_id !== patientId) throw badRequest('errors.procedure_not_linkable');
   if (procedure.status !== 'completed') throw badRequest('errors.procedure_not_linkable');
   if (procedure.encounter.status === 'cancelled') throw badRequest('errors.procedure_not_linkable');
-  const linkedItem = await repo.findItemByProcedureId(procedureId, organization_id);
+  const linkedItem = await repo.findItemByProcedureId(procedureId, organization_id, tx);
   if (linkedItem && linkedItem.id !== itemId) throw badRequest('errors.procedure_not_linkable');
+  return procedure;
 };
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
@@ -1260,9 +1299,14 @@ export const completeItem = async (id: string, body: Record<string, unknown>, ac
   const completed_date = new Date(`${completedDateStr}T00:00:00.000Z`);
 
   const procedure_id = (data.procedure_id as string | undefined) ?? null;
-  if (procedure_id) await assertProcedureLinkable(procedure_id, id, plan.patient_id, actor.organization_id);
-
-  await repo.withPlanLock(plan.id, async (tx) => {
+  const persistCompletion = async (tx: Prisma.TransactionClient) => {
+    const lockedPlan = await repo.lockedPlanState(tx, plan.id);
+    if (lockedPlan.status !== 'accepted' && lockedPlan.status !== 'in_progress') {
+      throw new AppError(409, 'errors.plan_not_editable', undefined, { status: lockedPlan.status });
+    }
+    const currentItem = await repo.findItemState(tx, id);
+    if (!currentItem) throw notFound('errors.planned_procedure_not_found');
+    assertItemTransition(currentItem.status as ItemStatus, 'completed');
     await repo.updateItemFields(tx, id, { status: 'completed', completed_date, procedure_id });
     if (procedure_id) {
       // v1.63.8 (spec §12 rule 44): relinking a procedure to another plan item is a change billing locks while the procedure is billed - the same guard as a procedure save.
@@ -1273,7 +1317,20 @@ export const completeItem = async (id: string, body: Record<string, unknown>, ac
       await repo.updateProcedureLink(tx, procedure_id, { planned_procedure_id: id, treatment_plan_id: plan.id });
     }
     await repo.recompute(tx, plan.id, {});
-  });
+  };
+
+  if (procedure_id) {
+    const candidate = await repo.findProcedureForLink(procedure_id, actor.organization_id);
+    if (!candidate) throw badRequest('errors.procedure_not_linkable');
+    await repo.withEncounterAndPlanLock(candidate.encounter.id, plan.id, async (tx) => {
+      await assertEncounterProviderResponsible(candidate.encounter.id, actor, tx);
+      const current = await assertProcedureLinkable(procedure_id, id, plan.patient_id, actor.organization_id, tx);
+      if (current.encounter.id !== candidate.encounter.id) throw new AppError(409, 'errors.procedure_not_linkable');
+      await persistCompletion(tx);
+    });
+  } else {
+    await repo.withPlanLock(plan.id, persistCompletion);
+  }
 
   await auditService.record({
     organization_id: actor.organization_id,

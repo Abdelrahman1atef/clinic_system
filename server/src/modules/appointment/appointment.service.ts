@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { announceArrival } from '../../shared/billing-events';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
-import { assertAppointmentTeamResponsible } from '../care-episode/care-episode.policy';
+import { assertAppointmentOpenForSystemTransition, assertAppointmentTeamResponsible } from '../care-episode/care-episode.policy';
 import { AppError, badRequest, conflict, forbidden, notFound, validationError } from '../../shared/errors';
 import { pick } from '../../shared/validation';
 import { remember, invalidateDashboard, invalidatePrefix, availabilityPrefixes, appointmentsTodayKey, slotsKey } from '../../shared/cache';
@@ -318,7 +318,11 @@ export const createAppointment = async (
     };
     const conflicts = (tx: Prisma.TransactionClient) => conflictKey(ctx, date, candidate, override, excludeId, tx);
     const created = opts.rescheduledFrom && opts.cancelOld
-      ? await repo.rescheduleLocked(createData, opts.rescheduledFrom, opts.cancelOld, conflicts, actor.roles?.includes('receptionist') ? actor.id : null)
+      ? await repo.rescheduleLocked(
+        createData, opts.rescheduledFrom, opts.cancelOld, conflicts,
+        actor.roles?.includes('receptionist') ? actor.id : null,
+        episodeGuard(opts.rescheduledFrom, actor),
+      )
       : await repo.createLocked(
       createData,
       conflicts,
@@ -995,7 +999,18 @@ export const admitAfterPayment = async (
   if (!existing || existing.status !== 'awaiting_payment') return null;
   let updated: AppointmentRow;
   try {
-    updated = await repo.updateFromStatus(appointment_id, 'awaiting_payment', { status: 'checked_in' }, null);
+    updated = await repo.updateFromStatus(
+      appointment_id,
+      'awaiting_payment',
+      { status: 'checked_in' },
+      null,
+      undefined,
+      undefined,
+      {
+        organizationId: actor.organization_id,
+        authorize: (tx) => assertAppointmentOpenForSystemTransition(appointment_id, actor.organization_id, tx),
+      },
+    );
   } catch (err) {
     if (err instanceof AppError && err.status === 409) return null;
     throw err;

@@ -18,7 +18,10 @@ import { CREDITABLE_STATUSES } from './invoice.constants';
 import { notifyDiscount } from './invoice.discount-notice';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { lockCareEpisode } from '../care-episode/care-episode.lock';
-import * as financialRequests from '../care-episode/care-financial-request.service';
+import { lockCareEpisodes } from '../care-episode/care-episode.lock';
+import { assertEpisodeTeamResponsible } from '../care-episode/care-episode.policy';
+import * as careEpisodeRepository from '../care-episode/care-episode.repository';
+import * as financialRequests from '../care-episode/care-financial-request.repository';
 
 type Amount = string | number;
 export type Disposition =
@@ -268,7 +271,7 @@ export const issueDiscount = async (
   return result;
 };
 
-type AuditEvent = 'settlement' | 'discount_requested' | 'discount_approved' | 'discount_declined' | 'discount_withdrawn';
+type AuditEvent = 'settlement' | 'discount_requested' | 'discount_approved' | 'discount_declined' | 'discount_withdrawn' | 'patient_credit_application_approved';
 
 export const auditConfirmation = async (actor: Actor, invoiceId: string, branchId: string, id: string, meta: Meta, event: AuditEvent = 'settlement') => {
   await audit.record({
@@ -304,23 +307,42 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
   const hash = fingerprint({ invoiceId, source, disposition });
   const today = await invoice.organizationToday(actor.organization_id);
   const done = await repo.transaction(async (tx) => {
-    const episode = CARE_EPISODE_POLICY_MODE === 'strict' ? await lockInvoiceEpisode(tx, invoiceId, actor) : null;
+    const isCreditApplication = CARE_EPISODE_POLICY_MODE === 'strict' && source.kind === 'existing_credit' && disposition.kind === 'apply';
+    const episodeContexts = isCreditApplication && disposition.kind === 'apply'
+      ? await settlements.episodeContextsForInvoices(tx, actor.organization_id, [invoiceId, disposition.invoice_id]) : [];
+    const sourceContexts = episodeContexts.filter((context) => context.invoice_id === invoiceId);
+    const targetContexts = disposition.kind === 'apply'
+      ? episodeContexts.filter((context) => context.invoice_id === disposition.invoice_id) : [];
+    if (sourceContexts.length > 1 || targetContexts.length > 1) throw conflict('billing.financial_approval_required');
+    const sourceContext = sourceContexts[0] ?? null;
+    const targetContext = targetContexts[0] ?? null;
+    let relatedEpisode: Awaited<ReturnType<typeof careEpisodeRepository.episodeAuthorityById>> | null = null;
+    let episode: Awaited<ReturnType<typeof lockInvoiceEpisode>> = null;
+    if (isCreditApplication && sourceContext && targetContext && sourceContext.episode_id !== targetContext.episode_id) {
+      if (sourceContext.status === 'closed' || targetContext.status === 'closed') throw conflict('errors.care_episode_closed');
+      await lockCareEpisodes(tx, [sourceContext.episode_id, targetContext.episode_id]);
+      episode = await careEpisodeRepository.episodeAuthorityById(sourceContext.episode_id, actor.organization_id, tx);
+      relatedEpisode = await careEpisodeRepository.episodeAuthorityById(targetContext.episode_id, actor.organization_id, tx);
+      if (!episode || !relatedEpisode || episode.revision !== sourceContext.revision || relatedEpisode.revision !== targetContext.revision) {
+        throw conflict('billing.financial_approval_required');
+      }
+      await assertEpisodeTeamResponsible(episode.id, actor, tx);
+      if (episode.status === 'closed' || relatedEpisode.status === 'closed') throw conflict('errors.care_episode_closed');
+      await requireGrants(actor, [['care_episodes', 'financial_request']]);
+    } else {
+      if (isCreditApplication && (sourceContext == null) !== (targetContext == null)) throw conflict('billing.financial_approval_required');
+      episode = CARE_EPISODE_POLICY_MODE === 'strict' ? await lockInvoiceEpisode(tx, invoiceId, actor) : null;
+    }
     if (episode && source.kind === 'post_payment_discount') await requireGrants(actor, [['care_episodes', 'financial_request']]);
     await lockConfirmation(tx, actor, key);
     const invoices = await lockInvoices(tx, invoiceId, disposition, actor);
-    // A visit team may apply its own invoice credit within that episode. Moving the credit to a different or
-    // unassigned episode needs coordinated approval from both teams; until that workflow exists, fail closed.
-    if (CARE_EPISODE_POLICY_MODE === 'strict' && episode && source.kind === 'existing_credit' && disposition.kind === 'apply') {
-      const targetEpisodes = await tx.careEpisode.findMany({
-        where: { organization_id: actor.organization_id, OR: [
-          ...(invoices.target?.encounter_id ? [{ encounter_id: invoices.target.encounter_id }] : []),
-          ...(invoices.target?.appointment_id ? [{ appointment_id: invoices.target.appointment_id }] : []),
-        ] },
-        select: { id: true },
-      });
-      if (targetEpisodes.length !== 1 || targetEpisodes[0].id !== episode.id) {
-        throw conflict('billing.financial_approval_required');
-      }
+    if (isCreditApplication && sourceContext && targetContext) {
+      const currentContexts = await settlements.episodeContextsForInvoices(tx, actor.organization_id, [invoiceId, invoices.target!.id]);
+      const currentSource = currentContexts.filter((context) => context.invoice_id === invoiceId);
+      const currentTarget = currentContexts.filter((context) => context.invoice_id === invoices.target!.id);
+      if (currentSource.length !== 1 || currentTarget.length !== 1 || currentSource[0].episode_id !== sourceContext.episode_id ||
+          currentTarget[0].episode_id !== targetContext.episode_id || currentSource[0].revision !== sourceContext.revision ||
+          currentTarget[0].revision !== targetContext.revision) throw conflict('billing.financial_approval_required');
     }
     const replay = await replayOf(tx, actor, key, hash);
     if (replay) {
@@ -344,6 +366,41 @@ export const confirm = async (id: string, key: string, input: Input, actor: Acto
       reason: source.reason ?? null,
     });
     if (source.kind === 'existing_credit') {
+      if (relatedEpisode && disposition.kind === 'apply') {
+        const available = Math.max(0, -toUnits(invoices.source.patient_balance.toString()));
+        await checkMovement(tx, invoices, disposition, available, actor);
+        const result = { id: settlement.id, amount: fromUnits(toUnits(disposition.amount)), status: 'pending' as const };
+        const financial = await financialRequests.create(tx, {
+          organization_id: actor.organization_id,
+          branch_id: invoices.source.branch_id,
+          episode_id: episode!.id,
+          target_episode_id: relatedEpisode.id,
+          target_episode_revision: relatedEpisode.revision,
+          invoice_id: invoiceId,
+          request_type: 'patient_credit_application',
+          payload: {
+            settlement_id: settlement.id,
+            source_invoice_id: invoiceId,
+            target_invoice_id: invoices.target!.id,
+            amount: fromUnits(toUnits(disposition.amount)),
+            reason: source.reason ?? '',
+          },
+          requester_id: actor.id,
+          requester_grants: effective as unknown as Prisma.InputJsonValue,
+          expected_episode_revision: episode!.revision,
+          idempotency_key: `patient-credit:${key}`,
+          reason: source.reason?.trim() || 'Apply retained patient credit across care episodes',
+        });
+        await settlements.finishSettlement(tx, actor.organization_id, settlement.id, result, result.amount);
+        await audit.recordWithin(tx, {
+          organization_id: actor.organization_id, branch_id: invoices.source.branch_id, user_id: actor.id,
+          action: 'create', entity_type: 'care_financial_request', entity_id: financial.id,
+          description: 'cross-episode patient credit application requested',
+          changes: { request_type: 'patient_credit_application', source_invoice_id: invoiceId, target_invoice_id: invoices.target!.id,
+            amount: result.amount, source_episode_id: episode!.id, target_episode_id: relatedEpisode.id },
+        });
+        return { result: { ...result, care_financial_request: { id: financial.id, status: financial.status, target_authorization_required: true } }, pendingCreditApplication: financial };
+      }
       const result = await useCredit(tx, invoices, settlement, disposition, actor, today);
       await settlements.finishSettlement(tx, actor.organization_id, settlement.id, result, result.amount);
       return { result, invoices, settlement };

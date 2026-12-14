@@ -163,12 +163,14 @@ export default function ProcedureReturns() {
                   <TableCell align="end">
                     {r.status === 'requested' ? (
                       <TableActions>
-                        <Button size="sm" variant="ghost" aria-label={t('procedureReturns.approve_named', { service: r.procedure.name })} onClick={() => setApproving(r)}>
-                          {t('procedureReturns.approve')}
-                        </Button>
-                        <Button size="sm" variant="ghost" aria-label={t('procedureReturns.decline_named', { service: r.procedure.name })} onClick={() => setDeclining(r)}>
-                          {t('procedureReturns.decline')}
-                        </Button>
+                        {(!r.care_financial_request || can('care_episodes', 'financial_decide')) ? <>
+                          <Button size="sm" variant="ghost" aria-label={t('procedureReturns.approve_named', { service: r.procedure.name })} onClick={() => setApproving(r)}>
+                            {t('procedureReturns.approve')}
+                          </Button>
+                          <Button size="sm" variant="ghost" aria-label={t('procedureReturns.decline_named', { service: r.procedure.name })} onClick={() => setDeclining(r)}>
+                            {t('procedureReturns.decline')}
+                          </Button>
+                        </> : <span className="text-sm text-text-secondary">{t('procedureReturns.finance_decision_required')}</span>}
                       </TableActions>
                     ) : (
                       <span className="flex flex-col items-end gap-ds-1">

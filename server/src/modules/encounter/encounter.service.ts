@@ -35,6 +35,7 @@ import {
 import { providerWorksIn, worksIn } from '../branch/branch.service';
 import { COVERED_TEETH_KINDS, normaliseCoveredTeeth } from '../../shared/dental-rules';
 import { assertEncounterProviderResponsible, assertAppointmentProviderResponsible } from '../care-episode/care-episode.policy';
+import { episodeAuthority } from '../care-episode/care-episode.repository';
 import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import { invalidatePendingForEncounter } from '../care-episode/care-episode.lifecycle';
@@ -427,6 +428,7 @@ export const listEncounters = async (q: ListQuery, actor: Actor, scope: Scope, w
  */
 export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope, widen = false) => {
   const row = await getEncounter(id, actor, scope, widen);
+  const episode = CARE_EPISODE_POLICY_MODE === 'strict' ? await episodeAuthority('encounter_id', id, actor.organization_id) : null;
   const settings = await categorySettings(actor.organization_id);
   const earlier =
     row.status !== 'in_progress' || (scope === 'own' && widen)
@@ -436,6 +438,10 @@ export const getEncounterDetail = async (id: string, actor: Actor, scope: Scope,
         );
   return {
     ...serializeDetail(row),
+    ...(CARE_EPISODE_POLICY_MODE === 'strict' && {
+      episode_can_edit: episode?.responsible_provider_id === actor.id && episode.status !== 'closed' &&
+        worksIn(row.branch_id) && actor.permissions?.includes('encounters:update') === true,
+    }),
     services_need_diagnosis: settings.services_need_diagnosis,
     // v1.63.10 (rule 31): the setting and, while it is on, what the visit still lacks before a service may be added.
     services_need_record: settings.services_need_record,
@@ -931,7 +937,16 @@ export const dismissFindingSuggestion = async (
   assertKindAllowed(rule.kind, access);
   assertEditable(encounter);
 
-  const { row, created } = await repo.dismissOnce({ encounter_id: encounter.id, rule_key: rule.key, tooth_number: Number(body.tooth_number) }, actor.id);
+  const { row, created } = await repo.dismissOnce(
+    { encounter_id: encounter.id, rule_key: rule.key, tooth_number: Number(body.tooth_number) },
+    actor.id,
+    async (tx) => {
+      await assertEncounterProviderResponsible(encounter.id, actor, tx);
+      const current = await tx.encounter.findFirst({ where: { id: encounter.id, organization_id: actor.organization_id }, select: { status: true } });
+      if (!current) throw notFound('errors.encounter_not_found');
+      assertEditable(current);
+    },
+  );
   if (created) {
     void auditService.record({
       organization_id: actor.organization_id,

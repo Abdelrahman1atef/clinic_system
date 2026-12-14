@@ -38,6 +38,20 @@ export const validateAdjudicateDenial = [
   body('contract_reference').trim().isLength({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'contract_reference')),
 ];
 
+export const validateInsurerAdjudicationRequest = [
+  uuidParam('invoiceId'),
+  header('Idempotency-Key').trim().matches(/^[A-Za-z0-9_:.-]{8,128}$/).withMessage(msg('validation.invalid_value', 'Idempotency-Key')),
+  enumIn('decision', ['await_appeal', 'appeal_upheld', 'transfer_to_patient', 'credit_loss', 'reprice_service'], false),
+  uuidBody('resolves_adjudication_id', true),
+  clinicMoney('amount', { optional: false }),
+  body('amount').custom((value) => Number(value) > 0).withMessage(msg('validation.invalid_value', 'amount')),
+  body('invoice_item_id').if(body('decision').equals('reprice_service')).isUUID().withMessage(msg('validation.invalid_uuid', 'invoice_item_id')),
+  body('invoice_item_id').optional({ values: 'null' }).isUUID().withMessage(msg('validation.invalid_uuid', 'invoice_item_id')),
+  reasonText('payer_reason', 3, 500),
+  body('contract_reference').trim().isLength({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'contract_reference')),
+  reasonText('reason', 3, 500),
+];
+
 export const validateInsurerAllocationRequest = [
   uuidParam('id'),
   body('allocations').isArray({ min: 1, max: 200 }).withMessage(msg('validation.invalid_value', 'allocations')),

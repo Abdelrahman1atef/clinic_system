@@ -1,16 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Encounters from '../../pages/Encounters';
 import * as encountersApi from '../../api/encounters';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
-import { ownerNonProvider } from '../mocks/api';
+import { doctorUser, ownerNonProvider } from '../mocks/api';
 import { localToday } from '../../utils/date';
-import { useLocation } from 'react-router-dom';
+import { Route, useLocation } from 'react-router-dom';
 import * as patientsApi from '../../api/patients';
+import * as careEpisodesApi from '../../api/care-episodes';
 
 vi.mock('../../api/patients');
+vi.mock('../../api/care-episodes');
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
   return { ...actual, list: vi.fn() };
@@ -35,6 +37,40 @@ describe('<Encounters>', () => {
     expect(await screen.findByText('ENC-00001')).toBeInTheDocument();
     expect(screen.getByText('Sara Ali')).toBeInTheDocument();
     expect(screen.getAllByText('In progress').length).toBeGreaterThan(0);
+  });
+
+  it('lets an eligible doctor find and take over a visit through minimal context', async () => {
+    const user = userEvent.setup();
+    vi.mocked(careEpisodesApi.policyStatus).mockResolvedValue({ strict: true });
+    vi.mocked(careEpisodesApi.takeoverCandidates).mockResolvedValue([{
+      encounter_id: 'e2', encounter_number: 'ENC-00002',
+      provider: { first_name: 'Salma', last_name: 'Doctor', first_name_ar: null, last_name_ar: null },
+    }]);
+    vi.mocked(careEpisodesApi.takeoverContext).mockResolvedValue({
+      encounter_id: 'e2', episode_id: 'care-e2', branch_id: 'b1', revision: 4,
+      responsible_provider_id: 'u3', appointment_status: 'in_progress', encounter_status: 'in_progress', can_take_over: true,
+    });
+    vi.mocked(careEpisodesApi.emergencyTakeover).mockResolvedValue({
+      encounter_id: 'e2', episode_id: 'care-e2', revision: 5, responsible_provider_id: doctorUser.id,
+    });
+    renderPage(<Encounters />, {
+      route: '/encounters', path: '/encounters',
+      user: { ...doctorUser, permissions: [...doctorUser.permissions, 'care_episodes:read_context', 'care_episodes:takeover'] },
+      extraRoutes: <Route path="/encounters/e2" element={<p>Taken over visit</p>} />,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Find a visit for emergency takeover' }));
+    await user.click(await screen.findByRole('button', { name: /ENC-00002.*Salma Doctor/ }));
+    const confirmation = await screen.findByRole('dialog', { name: 'Take over this in-progress visit?' });
+    await user.type(within(confirmation).getByLabelText(/Reason for takeover/), 'Urgent provider coverage');
+    await user.click(within(confirmation).getByLabelText(/I confirm this is an emergency/));
+    await user.click(within(confirmation).getByRole('button', { name: 'Take over visit' }));
+
+    expect(await screen.findByText('Taken over visit')).toBeInTheDocument();
+    expect(careEpisodesApi.takeoverContext).toHaveBeenCalledWith('e2');
+    expect(careEpisodesApi.emergencyTakeover).toHaveBeenCalledWith('e2', {
+      expected_revision: 4, idempotency_key: expect.any(String), reason: 'Urgent provider coverage', confirm: true,
+    });
   });
 
   it('filters by status', async () => {

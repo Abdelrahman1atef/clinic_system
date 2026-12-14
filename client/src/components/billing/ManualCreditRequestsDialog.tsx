@@ -10,7 +10,15 @@ import { Alert, Button, Modal, Select, Table, TableBody, TableCell, TableHead, T
 
 type Decision = { id: string; action: invoicesApi.ManualCreditDecision };
 
-export function ManualCreditRequestsDialog({ userId, canApprove, canRequest, onClose }: { userId: string; canApprove: boolean; canRequest: boolean; onClose: () => void }) {
+type Props = { userId: string; canApprove: boolean; canRequest: boolean; onClose: () => void };
+
+export function ManualCreditRequestsDialog(props: Props) {
+  if (!props.canApprove && !props.canRequest) return null;
+  const permissionKey = [props.userId, props.canApprove, props.canRequest].join(':');
+  return <ManualCreditRequestsDialogContent key={permissionKey} {...props} />;
+}
+
+function ManualCreditRequestsDialogContent({ userId, canApprove, canRequest, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const { currency } = useCurrency();
   const [mine, setMine] = useState(!canApprove);
@@ -22,6 +30,7 @@ export function ManualCreditRequestsDialog({ userId, canApprove, canRequest, onC
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canApprove && !canRequest) return;
     let current = true;
     void invoicesApi.manualCreditApprovalRequests(mine).then((rows) => {
       if (current) {
@@ -32,7 +41,7 @@ export function ManualCreditRequestsDialog({ userId, canApprove, canRequest, onC
       if (current) setError(isApiError(failure) ? failure.message : t('errors.unexpected'));
     });
     return () => { current = false; };
-  }, [mine, version, t]);
+  }, [mine, version, t, canApprove, canRequest]);
 
   const choose = (id: string, action: Decision['action']) => {
     setReason('');
@@ -89,7 +98,7 @@ export function ManualCreditRequestsDialog({ userId, canApprove, canRequest, onC
                 <TableCell dir="auto">{row.reason}</TableCell>
                 <TableCell>{t(`manualCreditApproval.status.${row.status}`)}<span className="block text-xs text-text-secondary">{new Date(row.expires_at).toLocaleString(dateLocale(i18n.language))}</span></TableCell>
                 <TableCell>{row.status === 'pending' && (
-                  row.requester_id === userId
+                  row.requester_id === userId && canRequest
                     ? <Button size="sm" variant="secondary" onClick={() => choose(row.id, 'withdraw')}>{t('manualCreditApproval.withdraw')}</Button>
                     : canApprove && <div className="flex gap-ds-2">
                       <Button size="sm" variant="secondary" onClick={() => choose(row.id, 'approve')}>{t('manualCreditApproval.approve')}</Button>

@@ -163,6 +163,8 @@ export interface EncounterListItem {
 
 export interface EncounterDetail {
   id: string;
+  /** Provider write authority when the server is enforcing episode responsibility. */
+  episode_can_edit?: boolean;
   /** Audit CLN-04: the visit's version - a write names it as `expected_updated_at`. */
   updated_at?: string;
   encounter_number: string;

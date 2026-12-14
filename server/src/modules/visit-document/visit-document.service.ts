@@ -9,6 +9,7 @@ import * as documentService from '../document/document.service';
 import * as encounterService from '../encounter/encounter.service';
 import * as intakeService from '../intake/intake.service';
 import * as permissionService from '../permission/permission.service';
+import { assertEncounterProviderResponsible } from '../care-episode/care-episode.policy';
 import * as prescriptionRepo from '../prescription/prescription.repository';
 import * as prescriptionService from '../prescription/prescription.service';
 import * as repo from './visit-document.repository';
@@ -397,6 +398,7 @@ export const issue = async (encounterId: string, input: IssueInput, actor: Actor
       }),
       supersedes_id: input.supersedes_id ?? null,
     },
+    (tx) => assertEncounterProviderResponsible(visit.id, actor, tx),
   );
   return { ...toDocument(created), provider_assets: created.provider_assets_snapshot };
 };
@@ -430,7 +432,8 @@ export const cancel = async (id: string, body: { reason?: string }, actor: Actor
   const { row } = await loadFor(id, actor, scope);
   if (row.status !== 'issued') throw conflict('visit_document.not_issued');
   const reason = text(body.reason) ?? '';
-  if (!(await repo.cancel(id, actor.organization_id, actor.id, reason))) throw conflict('visit_document.not_issued');
+  if (!(await repo.cancel(id, actor.organization_id, actor.id, reason, row.encounter_id,
+    (tx) => assertEncounterProviderResponsible(row.encounter_id, actor, tx)))) throw conflict('visit_document.not_issued');
   documentAudit(actor, meta, row, `cancel ${row.number}`, { status: { before: 'issued', after: 'cancelled' }, cancel_reason: { before: null, after: reason } });
   return toDocument((await repo.findById(id, actor.organization_id))!);
 };
@@ -454,7 +457,8 @@ export const correct = async (id: string, body: { reason?: string }, actor: Acto
   if (row.status !== 'issued') throw conflict('visit_document.not_issued');
   if (!windowOpen(visit, await repo.findTimezone(actor.organization_id))) throw conflict('visit_document.visit_closed');
   const reason = text(body.reason) ?? '';
-  if (!(await repo.cancel(id, actor.organization_id, actor.id, reason))) throw conflict('visit_document.not_issued');
+  if (!(await repo.cancel(id, actor.organization_id, actor.id, reason, row.encounter_id,
+    (tx) => assertEncounterProviderResponsible(row.encounter_id, actor, tx)))) throw conflict('visit_document.not_issued');
   documentAudit(actor, meta, row, `correct ${row.number}`, { status: { before: 'issued', after: 'cancelled' }, cancel_reason: { before: null, after: reason } });
   return {
     cancelled: toDocument((await repo.findById(id, actor.organization_id))!),

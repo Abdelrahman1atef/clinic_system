@@ -89,14 +89,17 @@ describe('visit_documents migration', () => {
     expect(await prisma.rolePermission.count({ where: { role_id: custom.id } })).toBe(0);
   });
 
-  it('has no sick-leave kind and no rest-days or leave column anywhere in its tables', async () => {
+  it('supports a non-statutory rest recommendation without adding sick leave or verification fields', async () => {
     const kinds = await prisma.$queryRaw<{ enumlabel: string }[]>`SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'VisitDocumentKind'`;
-    expect(kinds.map((k) => k.enumlabel)).toEqual(['medical_report']);
+    expect(kinds.map((k) => k.enumlabel)).toEqual(['medical_report', 'medical_rest_recommendation']);
     const templateKinds = await prisma.$queryRaw<{ enumlabel: string }[]>`SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid WHERE t.typname = 'VisitDocumentTemplateKind' ORDER BY e.enumlabel`;
     expect(templateKinds.map((k) => k.enumlabel)).toEqual(['medical_report', 'review_notice']);
     const columns = await prisma.$queryRaw<{ column_name: string }[]>`SELECT column_name FROM information_schema.columns WHERE table_name IN ('visit_documents', 'visit_document_templates')`;
     expect(columns.length).toBeGreaterThan(10);
-    expect(columns.filter((c) => /rest|leave|verification|qr/i.test(c.column_name))).toEqual([]);
+    expect(columns.map((c) => c.column_name).filter((name) => /rest|leave|verification|qr/i.test(name)).sort()).toEqual([
+      'rest_end', 'rest_letterhead', 'rest_start', 'rest_template_snapshot',
+    ]);
+    expect(columns.map((c) => c.column_name).filter((name) => /sick_leave|statutory|verification|qr/i.test(name))).toEqual([]);
   });
 
   describe('the table keeps a report honest', () => {

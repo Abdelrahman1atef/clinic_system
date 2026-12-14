@@ -206,7 +206,7 @@ export default function InsurerReceivables() {
                         </div>
                       ) : (
                         <div className="flex flex-wrap gap-ds-2">
-                          {can('invoices', 'update') && <Button size="sm" variant="secondary" onClick={() => setReversing(p)}>{t('receivables.reverse')}</Button>}
+                          {can('invoices', 'update') && p.can_reverse_directly && <Button size="sm" variant="secondary" onClick={() => setReversing(p)}>{t('receivables.reverse')}</Button>}
                           {canRequestInsurerDecisions && p.allocations.reduce((sum, item) => sum + toMinor(item.amount, digits), 0) < toMinor(p.amount, digits) &&
                             <Button size="sm" variant="secondary" onClick={() => setAllocating(p)}>{t('insurerApproval.requestAllocation')}</Button>}
                           {canRequestInsurerDecisions && p.allocations.length > 0 &&

@@ -40,7 +40,7 @@ const withCredit = (): insurerApi.Receivables => ({
 
 const payment = (over: Partial<insurerApi.InsurerPayment> = {}): insurerApi.InsurerPayment => ({
   id: 'ip1', insurance_company_id: 'c1', payment_number: 'IP-00001', amount: '100.00', payment_date: '2026-09-20', method: 'bank_transfer', reference_number: null, notes: null,
-  allocations: [{ id: 'a1', invoice_id: 'i1', amount: '100.00' }], reversed_at: null, reversal_reason: null, ...over,
+  allocations: [{ id: 'a1', invoice_id: 'i1', amount: '100.00' }], can_reverse_directly: true, reversed_at: null, reversal_reason: null, ...over,
 });
 const page = (items: insurerApi.InsurerPayment[]): insurerApi.InsurerPaymentPage => ({ items, total: items.length, skip: 0, take: 20 });
 
@@ -228,6 +228,14 @@ describe('<InsurerReceivables>', () => {
     await u.click(within(dialog).getByRole('button', { name: 'Reverse payment' }));
     expect((await screen.findAllByText('Enter at least 3 characters')).length).toBeGreaterThan(0);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('uses the approval request flow instead of showing a direct reversal for a strict-mode allocated receipt', async () => {
+    vi.mocked(insurerApi.list).mockResolvedValue(page([payment({ can_reverse_directly: false })]));
+    render(accountsWithEpisodeFinance());
+    const row = (await screen.findByText('IP-00001')).closest('tr') as HTMLElement;
+    expect(within(row).queryByRole('button', { name: 'Reverse' })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Request reversal' })).toBeInTheDocument();
   });
 
   it('submits an exact allocation request for an on-account insurer receipt', async () => {

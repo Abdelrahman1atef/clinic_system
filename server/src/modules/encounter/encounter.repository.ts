@@ -469,19 +469,22 @@ export interface DismissalKey {
 
 /** Idempotent: the row of (visit, rule, tooth), created when absent — a concurrent dismissal of the same one is absorbed
  * by the unique key. Rows are never deleted. */
-export const dismissOnce = async (key: DismissalKey, dismissed_by: string) => {
-  const where = { encounter_id_rule_key_tooth_number: key };
-  const existing = await prisma.findingSuggestionDismissal.findUnique({ where });
-  if (existing) return { row: existing, created: false };
-  try {
-    return { row: await prisma.findingSuggestionDismissal.create({ data: { ...key, dismissed_by } }), created: true };
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      return { row: await prisma.findingSuggestionDismissal.findUniqueOrThrow({ where }), created: false };
+export const dismissOnce = async (key: DismissalKey, dismissed_by: string, authorize?: (tx: Prisma.TransactionClient) => Promise<void>) =>
+  prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, key.encounter_id);
+    await authorize?.(tx);
+    const where = { encounter_id_rule_key_tooth_number: key };
+    const existing = await tx.findingSuggestionDismissal.findUnique({ where });
+    if (existing) return { row: existing, created: false };
+    try {
+      return { row: await tx.findingSuggestionDismissal.create({ data: { ...key, dismissed_by } }), created: true };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        return { row: await tx.findingSuggestionDismissal.findUniqueOrThrow({ where }), created: false };
+      }
+      throw error;
     }
-    throw error;
-  }
-};
+  });
 
 // ---- procedures -----------------------------------------------------------------------------------
 

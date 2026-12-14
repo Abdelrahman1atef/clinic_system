@@ -184,6 +184,7 @@ export default function Encounter() {
   }, [followUpSaved]);
   const [busy, setBusy] = useState(false);
   const [notesSaveFailed, setNotesSaveFailed] = useState(false);
+  const [writeDeniedFor, setWriteDeniedFor] = useState<string | null>(null);
   // Audit CLN-04: the notes save was refused (409) because another tab or user changed the visit - the typed text stays; *Reload the visit* shows theirs.
   const [stale, setStale] = useState<'stale' | 'reloaded' | null>(null);
   const [latest, setLatest] = useState<encountersApi.EncounterDetail | null>(null);
@@ -256,6 +257,7 @@ export default function Encounter() {
         setRecordRequired(!!data.services_need_record);
         setNotes(notesOf(data));
         setNotesSaveFailed(false);
+        setWriteDeniedFor(null);
         setFollowUp(followUpOf(data));
         setError(null);
       })
@@ -458,19 +460,21 @@ export default function Encounter() {
     };
   }, [id, canReadVisitDocuments, visitDocumentsVersion]);
 
-  const canUpdate = can('encounters', 'update');
+  const episodeAllowsUpdate = encounter?.episode_can_edit !== false && writeDeniedFor !== id;
+  const canUpdate = can('encounters', 'update') && episodeAllowsUpdate;
   const savedNotes = encounter ? notesOf(encounter) : null;
-  const notesDirty = canUpdate && encounter?.status === 'in_progress' && savedNotes !== null
+  // Keep the local draft dirty even if a grant is revoked while this page is open; the user must still get the leave guard.
+  const notesDirty = encounter?.status === 'in_progress' && savedNotes !== null
     && (Object.keys(savedNotes) as (keyof typeof notes)[]).some((key) => !sameText(notes[key], savedNotes[key]));
   const saveNotesAfterPause = useEffectEvent(() => {
-    if (!loading && !error && encounter?.id === id && !busy && !caseBusy && !notesSaveFailed && !stale
+    if (canUpdate && !loading && !error && encounter?.id === id && !busy && !caseBusy && !notesSaveFailed && !stale
       && !confirmAction && !cancelOpen && notesDirty) void saveNotes(true);
   });
   useEffect(() => {
-    if (loading || error || encounter?.id !== id || !notesDirty || busy || caseBusy || stale || notesSaveFailed || confirmAction || cancelOpen) return;
+    if (!canUpdate || loading || error || encounter?.id !== id || !notesDirty || busy || caseBusy || stale || notesSaveFailed || confirmAction || cancelOpen) return;
     const timer = setTimeout(saveNotesAfterPause, NOTES_SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [notes, notesDirty, busy, caseBusy, stale, notesSaveFailed, loading, error, encounter?.id, id, confirmAction, cancelOpen]);
+  }, [canUpdate, notes, notesDirty, busy, caseBusy, stale, notesSaveFailed, loading, error, encounter?.id, id, confirmAction, cancelOpen]);
 
   if (loading) {
     return (
@@ -490,7 +494,6 @@ export default function Encounter() {
   const canReadPerio = can('perio_chart', 'read');
   // 021 FR-029 (MVP v1.16 §9 rule 20): the follow-up stays editable and bookable after completion.
   const followUpEditable = encounter.status !== 'cancelled' && canUpdate;
-  const canBookFollowUp = encounter.status !== 'cancelled' && can('appointments', 'create');
   // 021 FR-032: *Back* returns where the visit was opened from (a hub tab, the Today board, or the visits list).
   const back = backLink(searchParams.get('from'), encounter.patient.id, { list: '/encounters' });
   const backLabel = back.kind === 'patient' ? t('visit.back.patient') : back.kind === 'today' ? t('visit.back.today') : t('encounter.back');
@@ -515,11 +518,12 @@ export default function Encounter() {
   // inserted on a new line) left behind - compared as typed, such a note stayed "unsaved" for good and the leave prompt appeared after a successful save.
   // What would be stored is the trimmed text, so that is what is compared; what the person typed is left in the box untouched.
   const followUpDirty =
-    followUpEditable &&
+    encounter.status !== 'cancelled' &&
     (followUp.follow_up_needed !== savedFollowUp.follow_up_needed ||
       followUp.follow_up_date !== savedFollowUp.follow_up_date ||
       !sameText(followUp.follow_up_notes, savedFollowUp.follow_up_notes));
 
+  const canBookFollowUp = encounter.status !== 'cancelled' && can('appointments', 'create') && (canUpdate || (!notesDirty && !followUpDirty));
   // Audit CLN-04: every visit write names the version of the visit as this page last read it.
   const version = (): { expected_updated_at?: string } => (encounter.updated_at ? { expected_updated_at: encounter.updated_at } : {});
 
@@ -541,9 +545,14 @@ export default function Encounter() {
           follow_up_notes: followUp.follow_up_notes || null,
         });
 
+  const handleWriteDenial = (err: unknown) => {
+    if (isApiError(err) && (err.status === 403 || err.status === 404)) setWriteDeniedFor(encounter.id);
+  };
+
   /** Saves pending notes and follow-up in one request; throws when the save is refused. */
   const flushPending = async () => {
     if (!notesDirty && !followUpDirty) return;
+    if (!canUpdate) throw new Error(t('encounter.notes_unsaved_authority_warning'));
     const updated = notesDirty
       ? await encountersApi.update(encounter.id, { ...notes, ...version(), ...(followUpDirty ? followUpInput() : {}) })
       : await saveFollowUpRequest();
@@ -556,6 +565,7 @@ export default function Encounter() {
     try {
       const fresh = await encountersApi.get(encounter.id);
       setEncounter(fresh);
+      if (fresh.episode_can_edit === true) setWriteDeniedFor(null);
       setLatest(fresh);
       setStale('reloaded');
     } catch (err) {
@@ -566,7 +576,7 @@ export default function Encounter() {
   };
 
   async function saveNotes(automatic = false) {
-    if (!encounter || !notesDirty || busy || caseBusy) return;
+    if (!encounter || !canUpdate || !notesDirty || busy || caseBusy) return;
     setBusy(true);
     if (!automatic) form.reset();
     try {
@@ -581,6 +591,7 @@ export default function Encounter() {
       if (!automatic) toast.show({ variant: 'success', message: t('encounter.notes_saved') });
     } catch (err) {
       setNotesSaveFailed(true);
+      handleWriteDenial(err);
       if (isStaleWrite(err)) setStale('stale');
       else form.setFromError(err);
     } finally {
@@ -589,7 +600,7 @@ export default function Encounter() {
   }
 
   const saveFollowUp = async () => {
-    if (busy || caseBusy) return;
+    if (!canUpdate || busy || caseBusy) return;
     setBusy(true);
     form.reset();
     try {
@@ -597,6 +608,7 @@ export default function Encounter() {
       setEncounter(updated);
       setFollowUpSaved(true);
     } catch (err) {
+      handleWriteDenial(err);
       form.setFromError(err);
     } finally {
       setBusy(false);
@@ -604,13 +616,14 @@ export default function Encounter() {
   };
 
   const complete = async () => {
-    if (busy || caseBusy) return;
+    if (!episodeAllowsUpdate || busy || caseBusy) return;
     setBusy(true);
     form.reset();
     try {
       // MVP v1.5 §9 rule 10: unsaved notes are saved with *Complete visit* — if that fails, the visit stays open.
       await flushPending();
     } catch (err) {
+      handleWriteDenial(err);
       form.setFromError(err);
       setBusy(false);
       setConfirmAction(null);
@@ -730,6 +743,7 @@ export default function Encounter() {
     try {
       await flushPending();
     } catch (err) {
+      handleWriteDenial(err);
       form.setFromError(err);
       setBusy(false);
       return;
@@ -1038,7 +1052,7 @@ export default function Encounter() {
             }} />
             <EditedMark at={encounter.reopened_at} by={encounter.reopened_by_user ? providerName(encounter.reopened_by_user, i18n.language) : null} reason={encounter.reopen_reason} />
             {/* 013 B009-6: only providers complete visits (§9 rule 8). */}
-            {isOpen && isProvider && (
+            {isOpen && isProvider && episodeAllowsUpdate && (
               <Button size="sm" isLoading={busy} onClick={() => setConfirmAction('complete')}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 {t('encounter.actions.complete')}
@@ -1191,6 +1205,9 @@ export default function Encounter() {
 
       {canReadInvoices && patientId && outstandingPatient === patientId && (
         <Alert variant="warning" className="mb-ds-3">{t('billing.patient_unpaid_invoices')}</Alert>
+      )}
+      {(notesDirty || followUpDirty) && !stale && (!canUpdate || (notesDirty && notesSaveFailed)) && (
+        <Alert variant="warning" className="mb-ds-3">{t('encounter.notes_unsaved_authority_warning')}</Alert>
       )}
       {form.banner && <Alert variant="error" className="mb-ds-5">{form.banner}</Alert>}
       {stale && <StaleVisitNotice state={stale} latest={latest} draft={notes} busy={busy} onReload={() => void reloadVisit()} onDismiss={() => setStale(null)} />}
@@ -1513,7 +1530,7 @@ export default function Encounter() {
                   savedNote={followUpSaved && !followUpDirty ? t('encounter.follow_up_saved') : null}
                 />
               }
-              canComplete={isOpen && isProvider}
+              canComplete={isOpen && isProvider && episodeAllowsUpdate}
               busy={busy || caseBusy}
               onComplete={() => setConfirmAction('complete')}
               onBookFollowUp={isOpen && canBookFollowUp ? bookFollowUp : undefined}

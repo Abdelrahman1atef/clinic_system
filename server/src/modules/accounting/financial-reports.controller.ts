@@ -4,7 +4,7 @@ import { matchedData } from 'express-validator';
 import { currentUser, type AuthRequest } from '../../middleware/auth.middleware';
 import { allowedBranchIds } from '../branch/branch.service';
 import { forbidden, notFound } from '../../shared/errors';
-import { withOrganization } from '../../shared/tenant-tx';
+import { withRequestOrganization } from '../../config/db';
 import { fileResponse, successResponse } from '../../utils/response';
 import { recordWithin } from '../audit/audit.service';
 import { financialStatement } from './financial-reports.service';
@@ -16,7 +16,7 @@ export async function getFinancialStatement(req: AuthRequest, res: Response) {
   const { id: actorId, organization_id: organizationId } = currentUser(req);
   const authorizedBranches = allowedBranchIds();
   if (query.branch_id && authorizedBranches && !authorizedBranches.includes(query.branch_id)) throw notFound();
-  const output = await withOrganization(organizationId, async (tx) => {
+  const output = await withRequestOrganization(organizationId, async (tx) => {
     if (query.branch_id && !await tx.branch.findFirst({ where: { id: query.branch_id, organization_id: organizationId }, select: { id: true } })) throw notFound();
     const book = await tx.accountingBook.findFirst({ where: { organization_id: organizationId, activated_at: { not: null } }, select: { id: true } });
     if (!book) throw notFound('accounting.book_not_activated');

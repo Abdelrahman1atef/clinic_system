@@ -1,4 +1,4 @@
-import type { NotificationType, Prisma } from '@prisma/client';
+import type { Prisma, NotificationType } from '@prisma/client';
 import { notFound } from '../../shared/errors';
 import { invalidatePrefix, remember } from '../../shared/cache';
 import { currencyName, formatDate, formatTime, type MessageLanguage } from '../../shared/message-placeholders';
@@ -140,6 +140,28 @@ const notificationRows = (userIds: readonly string[], input: NotificationInput):
 /** The caller already verified the recipient is active and holds their row lock in this transaction. */
 export const createForLockedUser = (tx: Prisma.TransactionClient, userId: string, input: NotificationInput) =>
   notificationRepository.createMany(notificationRows([userId], input), tx);
+
+/**
+ * Writes notifications alongside a domain transaction. The rows are durable even if cache invalidation or the
+ * requesting process fails after commit. Locking active recipients preserves the existing notification contract.
+ */
+export const createForActiveUsersWithin = async (
+  tx: Prisma.TransactionClient,
+  userIds: readonly string[],
+  input: NotificationInput,
+): Promise<string[]> => {
+  const recipients: string[] = [];
+  for (const userId of [...new Set(userIds)].sort()) {
+    const active = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM users
+      WHERE organization_id = ${input.organization_id}::uuid AND id = ${userId}::uuid AND status::text = 'active'
+      FOR UPDATE`;
+    if (!active.length) continue;
+    await createForLockedUser(tx, userId, input);
+    recipients.push(userId);
+  }
+  return recipients;
+};
 
 /**
  * Creates the same notification for each active member specified; a user with the same `event_key` already gets none.

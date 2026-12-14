@@ -56,7 +56,8 @@ export const listEncounters = async (req: Request, res: Response) => {
 
 export const getEncounter = async (req: Request, res: Response) => {
   const access = await findingAccessOf(req);
-  return successResponse(res, await encounterService.getEncounterDetail(req.params.id as string, actorOf(req), scopeOf(req), access.widen));
+  const actor = { ...actorOf(req), permissions: access.permissions };
+  return successResponse(res, await encounterService.getEncounterDetail(req.params.id as string, actor, scopeOf(req), access.widen));
 };
 
 export const updateEncounter = async (req: Request, res: Response) => {

@@ -168,20 +168,17 @@ describe('demo-clinic --showcase (033 T014)', () => {
     expect(JSON.parse(jsonLineOf(plain)).patient_id).toBeNull();
   });
 
-  it('--reset --showcase rebuilds it all again (the reset clears the showcase rows too)', async () => {
-    const second = await runDemoClinic({ size: 'small', password: PASSWORD, reset: true, showcase: true });
-    const again = second.showcase as Showcase;
-    expect(second.organization_id).toBe(first.organization_id);
-    expect(again.patient_id).not.toBe(showcase.patient_id);
-    expect(again.invoice_id).not.toBe(showcase.invoice_id);
+  it('--reset --showcase refuses to delete the immutable responsibility history', async () => {
+    await expect(runDemoClinic({ size: 'small', password: PASSWORD, reset: true, showcase: true }))
+      .rejects.toThrow('Demo clinic contains immutable visit responsibility history; refusing to reset it.');
 
-    const org_id = second.organization_id;
+    const org_id = first.organization_id;
     expect(await prisma.patient.count({ where: { organization_id: org_id } })).toBe(SIZE_PATIENTS.small + 1);
     expect(await prisma.patient.count({ where: { organization_id: org_id, first_name: SHOWCASE_PATIENT.first_name } })).toBe(1);
     expect(await prisma.insuranceCompany.count({ where: { organization_id: org_id } })).toBe(1);
     expect(await prisma.patientCoverage.count({ where: { organization_id: org_id } })).toBe(1);
     expect(await prisma.visitIntake.count({ where: { organization_id: org_id } })).toBe(1);
-    expect(await prisma.perioExam.count({ where: { id: showcase.perio_exam_id } })).toBe(0);
-    expect((await prisma.encounter.findUniqueOrThrow({ where: { id: again.open_encounter_id } })).status).toBe('in_progress');
+    expect(await prisma.perioExam.count({ where: { id: showcase.perio_exam_id } })).toBe(1);
+    expect((await prisma.encounter.findUniqueOrThrow({ where: { id: showcase.open_encounter_id } })).status).toBe('in_progress');
   }, 180_000);
 });

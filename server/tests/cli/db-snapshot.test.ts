@@ -92,6 +92,11 @@ it('exports all tables and imports into a fresh migrated database with exact val
   const approved = await prisma.procedureReturnRequest.create({ data: { organization_id: ctx.organizationId, invoice_id: invoice.id, invoice_item_id: item.id, procedure_id: procedure.id, kind: 'whole', reason: 'Fictional return', requested_by: ctx.userId, status: 'approved', decided_by: ctx.userId, decided_at: new Date(), credit_note_id: credit.id } });
   const legacy = await prisma.appointment.create({ data: { branch_id: ctx.branchId, patient_id: patient.id, provider_id: ctx.userId, created_by: ctx.userId, appointment_number: 'SN-LEGACY', date: new Date('2026-10-01'), start_time: '09:00', end_time: '09:30', duration: 30, status: 'checked_in', check_in_time: new Date('2026-10-01T06:00:00Z') } });
   await prisma.appointment.update({ where: { id: legacy.id }, data: { ticket_number: null } });
+  await prisma.encounter.update({ where: { id: visit.id }, data: { appointment_id: legacy.id } });
+  const episode = await prisma.careEpisode.create({ data: {
+    organization_id: ctx.organizationId, branch_id: ctx.branchId, patient_id: patient.id,
+    appointment_id: legacy.id, encounter_id: visit.id, responsible_provider_id: ctx.userId, booked_provider_id: ctx.userId,
+  } });
   const beforeCounters = await prisma.sequenceCounter.findMany({ orderBy: { name: 'asc' } });
   const winner = await prisma.lead.create({ data: { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', source: 'manual', lawful_basis: 'consent', email: 'winner@snapshot.test' } });
   const merged = await prisma.lead.create({ data: { id: '00000000-0000-4000-8000-000000000001', source: 'manual', lawful_basis: 'consent', merged_into_id: winner.id } });
@@ -142,6 +147,8 @@ it('exports all tables and imports into a fresh migrated database with exact val
   expect(passkey.sign_count).toBe(9007199254740993n);
   expect((await target.procedureReturnRequest.findUniqueOrThrow({ where: { id: approved.id } })).credit_note_id).toBe(credit.id);
   expect(await target.appointment.findUniqueOrThrow({ where: { id: legacy.id } })).toMatchObject({ ticket_number: null, check_in_time: legacy.check_in_time });
+  expect(await target.encounter.findUniqueOrThrow({ where: { id: visit.id } })).toMatchObject({ appointment_id: legacy.id });
+  expect(await target.careEpisode.findUniqueOrThrow({ where: { id: episode.id } })).toEqual(episode);
   expect(await target.sequenceCounter.findMany({ orderBy: { name: 'asc' } })).toEqual(beforeCounters);
   expect(await target.lead.findUniqueOrThrow({ where: { id: merged.id } })).toMatchObject({ email: null, phone: null, erased_at: null, merged_into_id: winner.id });
   expect(await target.$queryRaw`SELECT value::text FROM platform_settings WHERE key = 'snapshot-precision'`)

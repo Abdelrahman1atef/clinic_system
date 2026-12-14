@@ -10,8 +10,9 @@ export const invalidatePendingForAppointment = async (tx: Prisma.TransactionClie
     )`;
   await tx.$executeRaw`
     UPDATE care_financial_requests SET status = 'invalidated', updated_at = CURRENT_TIMESTAMP
-    WHERE status = 'pending' AND episode_id = (
-      SELECT id FROM care_episodes WHERE appointment_id = ${appointmentId}::uuid
+    WHERE status = 'pending' AND EXISTS (
+      SELECT 1 FROM care_episodes ce WHERE ce.appointment_id = ${appointmentId}::uuid
+        AND ce.id IN (care_financial_requests.episode_id, care_financial_requests.target_episode_id)
     )`;
   await tx.$executeRaw`
     UPDATE procedure_return_requests SET status = 'invalidated', updated_at = CURRENT_TIMESTAMP
@@ -36,8 +37,9 @@ export const invalidatePendingForEncounter = async (tx: Prisma.TransactionClient
     )`;
   await tx.$executeRaw`
     UPDATE care_financial_requests SET status = 'invalidated', updated_at = CURRENT_TIMESTAMP
-    WHERE status = 'pending' AND episode_id = (
-      SELECT id FROM care_episodes WHERE encounter_id = ${encounterId}::uuid
+    WHERE status = 'pending' AND EXISTS (
+      SELECT 1 FROM care_episodes ce WHERE ce.encounter_id = ${encounterId}::uuid
+        AND ce.id IN (care_financial_requests.episode_id, care_financial_requests.target_episode_id)
     )`;
   await tx.$executeRaw`
     UPDATE procedure_return_requests SET status = 'invalidated', updated_at = CURRENT_TIMESTAMP

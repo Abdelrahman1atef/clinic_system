@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { nextSequence } from '../../shared/sequence';
 import { roundMoney } from '../../shared/money';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
 import { beforeTimestamp, type TimelinePage } from '../../shared/timeline-page';
 import {
   DRAWN_PLAN_STATUSES, OPEN_ITEM_STATUSES,
@@ -93,8 +94,8 @@ export const findItemsByEncounter = (encounter_id: string) =>
   });
 
 /** 011 US3 — the procedure a manual completion wants to link, with just enough to validate it. */
-export const findProcedureForLink = (id: string, organization_id: string) =>
-  prisma.procedure.findFirst({
+export const findProcedureForLink = (id: string, organization_id: string, db: Tx | typeof prisma = prisma) =>
+  db.procedure.findFirst({
     where: { id, encounter: { branch: { organization_id } } },
     include: { encounter: { select: { id: true, status: true } } },
   });
@@ -200,7 +201,7 @@ export interface PlanCreateData {
   total_discount: number;
 }
 
-export const createPlan = (data: PlanCreateData) => prisma.treatmentPlan.create({ data });
+export const createPlan = (data: PlanCreateData, tx: Tx | typeof prisma = prisma) => tx.treatmentPlan.create({ data });
 
 /** 011 US6 (T058) — creates the amendment draft inside the caller's locked transaction. */
 export const createPlanTx = (tx: Tx, data: PlanCreateData & { amends_plan_id: string }) => tx.treatmentPlan.create({ data });
@@ -219,8 +220,8 @@ export const updatePlanFields = (tx: Tx, id: string, data: Prisma.TreatmentPlanU
 
 // ---- phases -------------------------------------------------------------------------------------
 
-export const maxPhaseNumberAndSort = (planId: string) =>
-  prisma.treatmentPhase.aggregate({ where: { treatment_plan_id: planId }, _max: { phase_number: true, sort_order: true } });
+export const maxPhaseNumberAndSort = (planId: string, tx?: Tx) =>
+  (tx ?? prisma).treatmentPhase.aggregate({ where: { treatment_plan_id: planId, deleted_at: null }, _max: { phase_number: true, sort_order: true } });
 
 export interface PhaseCreateData {
   treatment_plan_id: string;
@@ -235,7 +236,7 @@ export const createPhase = (data: PhaseCreateData) => prisma.treatmentPhase.crea
 /** 011 US6 (T058) — copies a phase into the amendment inside the caller's locked transaction. */
 export const createPhaseTx = (tx: Tx, data: PhaseCreateData) => tx.treatmentPhase.create({ data });
 
-export const updatePhaseFields = (id: string, data: Prisma.TreatmentPhaseUncheckedUpdateInput) => prisma.treatmentPhase.update({ where: { id }, data });
+export const updatePhaseFields = (tx: Tx, id: string, data: Prisma.TreatmentPhaseUncheckedUpdateInput) => tx.treatmentPhase.update({ where: { id }, data });
 
 const PHASE_WITH_ITEMS_INCLUDE = {
   procedures: {
@@ -247,9 +248,9 @@ const PHASE_WITH_ITEMS_INCLUDE = {
 
 export const findPhaseWithItems = (id: string) => prisma.treatmentPhase.findUniqueOrThrow({ where: { id }, include: PHASE_WITH_ITEMS_INCLUDE });
 
-export const countOpenItemsInPhase = (phaseId: string) => prisma.plannedProcedure.count({ where: { treatment_phase_id: phaseId, deleted_at: null } });
+export const countOpenItemsInPhase = (phaseId: string, tx?: Tx) => (tx ?? prisma).plannedProcedure.count({ where: { treatment_phase_id: phaseId, deleted_at: null } });
 
-export const findItemIdsInPhase = (phaseId: string) => prisma.plannedProcedure.findMany({ where: { treatment_phase_id: phaseId, deleted_at: null }, select: { id: true } });
+export const findItemIdsInPhase = (phaseId: string, tx?: Tx) => (tx ?? prisma).plannedProcedure.findMany({ where: { treatment_phase_id: phaseId, deleted_at: null }, select: { id: true } });
 
 export const softDeleteItems = (tx: Tx, ids: string[], when: Date) => tx.plannedProcedure.updateMany({ where: { id: { in: ids } }, data: { deleted_at: when } });
 
@@ -257,7 +258,13 @@ export const softDeletePhase = (tx: Tx, id: string, when: Date) => tx.treatmentP
 
 // ---- planned procedures ---------------------------------------------------------------------------
 
-export const maxItemSortOrder = (phaseId: string) => prisma.plannedProcedure.aggregate({ where: { treatment_phase_id: phaseId }, _max: { sort_order: true } });
+export const maxItemSortOrder = (phaseId: string, tx?: Tx) => (tx ?? prisma).plannedProcedure.aggregate({ where: { treatment_phase_id: phaseId, deleted_at: null }, _max: { sort_order: true } });
+export const findActivePhaseState = (tx: Tx, phaseId: string, planId: string) =>
+  tx.treatmentPhase.findFirst({ where: { id: phaseId, treatment_plan_id: planId, deleted_at: null }, select: { id: true } });
+export const findItemState = (tx: Tx, id: string) => tx.plannedProcedure.findFirst({
+  where: { id, deleted_at: null, treatment_phase: { is: { deleted_at: null } } },
+  select: { status: true },
+});
 
 export interface ItemCreateData {
   treatment_phase_id: string;
@@ -307,6 +314,21 @@ export const withPlanLock = <T>(planId: string, fn: (tx: Tx) => Promise<T>): Pro
     return fn(tx);
   });
 
+/** When manual plan completion links a visit procedure, preserve the global episode → plan lock order. */
+export const withEncounterAndPlanLock = <T>(encounterId: string, planId: string, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+  prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, encounterId);
+    await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${planId}::uuid FOR UPDATE`;
+    return fn(tx);
+  });
+
+/** A plan explicitly created from a visit is a team write: lock its episode before creating the plan row. */
+export const withEncounterLock = <T>(encounterId: string, fn: (tx: Tx) => Promise<T>): Promise<T> =>
+  prisma.$transaction(async (tx) => {
+    await lockCareEpisodeForEncounter(tx, encounterId);
+    return fn(tx);
+  });
+
 export const lockPlanCorrectionState = async (tx: Tx, id: string) => {
   await tx.$queryRaw`SELECT id FROM treatment_plans WHERE id = ${id}::uuid FOR UPDATE`;
   return tx.treatmentPlan.findUniqueOrThrow({
@@ -319,7 +341,7 @@ export const lockPlanCorrectionState = async (tx: Tx, id: string) => {
  * Audit C4-25: the plan's status and version read again INSIDE the lock (`withPlanLock` holds the row), so a transition checked on a read made
  * before the lock cannot pass on a status another request has moved since (accept against cancel, two clicks, two tabs).
  */
-export const lockedPlanState = (tx: Tx, id: string) => tx.treatmentPlan.findUniqueOrThrow({ where: { id }, select: { status: true, updated_at: true } });
+export const lockedPlanState = (tx: Tx, id: string) => tx.treatmentPlan.findUniqueOrThrow({ where: { id }, select: { status: true, updated_at: true, total_discount: true } });
 
 /** 011 US6 (T059) — locks and loads the amended original for closure, inside the acceptance's transaction. */
 export const lockPlanForClose = async (tx: Tx, id: string) => {

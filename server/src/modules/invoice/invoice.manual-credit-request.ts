@@ -1,11 +1,12 @@
 import type { CareFinancialRequest, Prisma } from '@prisma/client';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
-import prisma from '../../config/db';
 import { conflict, forbidden, notFound } from '../../shared/errors';
 import { allowedBranchIds, worksIn } from '../branch/branch.service';
 import { effectivePermissions } from '../permission/permission.service';
-import * as financialRequests from '../care-episode/care-financial-request.service';
-import { lockCareEpisode } from '../care-episode/care-episode.lock';
+import * as financialRequests from '../care-episode/care-financial-request.repository';
+import { lockActiveEpisodeMember, lockCareEpisode, lockUserPermissionRoles } from '../care-episode/care-episode.lock';
+import { assertEpisodeFinanceApproverIndependent, financialGrantsInBranch } from '../care-episode/care-episode.policy';
+import * as entitlementService from '../entitlement/entitlement.service';
 import * as repo from './invoice.repository';
 import * as credit from './invoice.credit';
 import * as invoiceService from './invoice.service';
@@ -53,12 +54,17 @@ export const submit = async (invoiceId: string, key: string, input: CreditPayloa
     throw forbidden('errors.care_episode_original_grant_required');
   }
   const payload = normalize(input);
+  const entitlements = await entitlementService.resolve(actor.organization_id);
   if (!payload.reason || payload.patient_amount == null && payload.insurer_amount == null) throw conflict('billing.manual_credit_stale');
   const result = await repo.transaction(async (tx) => {
     const episode = await lockInvoiceEpisode(tx, invoiceId, actor);
     if (!episode) throw conflict('errors.care_episode_assignment_required');
+    if (!await lockActiveEpisodeMember(tx, actor.organization_id, actor.id)) throw forbidden('errors.account_inactive');
+    await lockUserPermissionRoles(tx, actor.organization_id, actor.id);
     const invoice = await repo.lock(tx, invoiceId, actor.organization_id);
     if (!invoice || !worksIn(invoice.branch_id)) throw notFound('billing.invoice_not_found');
+    const current = await financialGrantsInBranch(tx, actor.id, actor.organization_id, invoice.branch_id, entitlements);
+    if (!hasGrant(current, 'care_episodes', 'financial_request')) throw forbidden('errors.care_episode_original_grant_required');
     const existing = await tx.careFinancialRequest.findFirst({
       where: { organization_id: actor.organization_id, episode_id: episode.id, idempotency_key: `manual-credit:${key}` },
     });
@@ -72,7 +78,7 @@ export const submit = async (invoiceId: string, key: string, input: CreditPayloa
     const request = await financialRequests.create(tx, {
       organization_id: actor.organization_id, branch_id: invoice.branch_id, episode_id: episode.id,
       invoice_id: invoiceId, request_type: 'manual_credit', payload: payload as Prisma.InputJsonValue,
-      requester_id: actor.id, requester_grants: actorGrants as unknown as Prisma.InputJsonValue,
+      requester_id: actor.id, requester_grants: current as unknown as Prisma.InputJsonValue,
       expected_episode_revision: episode.revision, idempotency_key: `manual-credit:${key}`, reason: payload.reason,
     });
     await auditService.recordWithin(tx, {
@@ -94,11 +100,11 @@ export const list = async (actor: Actor, mine: boolean, status?: CareFinancialRe
     ...(mine ? { requester_id: actor.id, ...(status ? { status } : {}) } : { status: status ?? 'pending' }),
   };
   const [items, total] = await Promise.all([
-    prisma.careFinancialRequest.findMany({ where, include: {
+    financialRequests.findRequests({ where, include: {
       requester: { select: { first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } },
       invoice: { select: { invoice_number: true } },
     }, orderBy: { created_at: 'desc' }, skip, take }),
-    prisma.careFinancialRequest.count({ where }),
+    financialRequests.countRequests({ where }),
   ]);
   return { items: items.map(present), total, skip, take };
 };
@@ -110,20 +116,27 @@ export const approve = async (id: string, decisionReason: string | undefined, ac
   if (!hasGrant(actorGrants, 'invoices', 'update') || !hasGrant(actorGrants, 'care_episodes', 'financial_decide')) {
     throw forbidden('errors.care_episode_original_grant_required');
   }
-  const initial = await prisma.careFinancialRequest.findFirst({ where: { id, organization_id: actor.organization_id, request_type: 'manual_credit' } });
+  const initial = await financialRequests.findRequest({ where: { id, organization_id: actor.organization_id, request_type: 'manual_credit' } });
   if (!initial || !initial.invoice_id) throw notFound('billing.manual_credit_not_found');
   if (!worksIn(initial.branch_id)) throw notFound('billing.manual_credit_not_found');
   if (initial.requester_id === actor.id) throw forbidden('billing.discount_independent_approval');
+  await financialRequests.expirePendingCommitted(actor.organization_id, id, 'manual_credit');
   const today = await invoiceService.organizationToday(actor.organization_id);
+  const entitlements = await entitlementService.resolve(actor.organization_id);
   const executed = await repo.transaction(async (tx) => {
     if (!(await lockCareEpisode(tx, initial.episode_id))) throw conflict('billing.manual_credit_stale');
     const episode = await tx.careEpisode.findFirst({ where: { id: initial.episode_id, organization_id: actor.organization_id } });
     const row = await tx.careFinancialRequest.findFirst({ where: { id, organization_id: actor.organization_id, request_type: 'manual_credit' } });
     if (!episode || !row || row.status !== 'pending' || row.expires_at <= new Date() ||
         episode.revision !== row.expected_episode_revision || episode.status === 'closed') throw conflict('billing.manual_credit_stale');
+    await assertEpisodeFinanceApproverIndependent(episode, actor, tx, row.branch_id, [['invoices', 'update'], ['care_episodes', 'financial_decide']]);
     const payload = validPayload(row);
-    const requester = await tx.user.findFirst({ where: { id: row.requester_id, organization_id: actor.organization_id, status: 'active' }, select: { id: true } });
-    const requesterGrants = requester ? await grants(requester.id) : [];
+    const requesterActive = await lockActiveEpisodeMember(tx, actor.organization_id, row.requester_id);
+    const requester = requesterActive
+      ? await tx.user.findFirst({ where: { id: row.requester_id, organization_id: actor.organization_id, status: 'active' }, select: { id: true } })
+      : null;
+    await lockUserPermissionRoles(tx, actor.organization_id, row.requester_id);
+    const requesterGrants = requester ? await financialGrantsInBranch(tx, requester.id, actor.organization_id, row.branch_id, entitlements) : [];
     if (!requester || (episode.responsible_provider_id !== requester.id && episode.responsible_receptionist_id !== requester.id) ||
         !hasGrant(requesterGrants, 'care_episodes', 'financial_request')) {
       throw conflict('billing.manual_credit_stale');
@@ -145,17 +158,33 @@ export const approve = async (id: string, decisionReason: string | undefined, ac
 };
 
 export const close = async (id: string, action: 'rejected' | 'withdrawn', reason: string | undefined, actor: Actor) => {
-  const row = await prisma.careFinancialRequest.findFirst({ where: { id, organization_id: actor.organization_id, request_type: 'manual_credit' } });
+  const row = await financialRequests.findRequest({ where: { id, organization_id: actor.organization_id, request_type: 'manual_credit' } });
   if (!row) throw notFound('billing.manual_credit_not_found');
   if (!worksIn(row.branch_id)) throw notFound('billing.manual_credit_not_found');
   if (action === 'withdrawn' && row.requester_id !== actor.id) throw notFound('billing.manual_credit_not_found');
   if (action === 'rejected' && row.requester_id === actor.id) throw forbidden('billing.discount_independent_approval');
-  const changed = await repo.transaction(async (tx) => {
+  if (action === 'withdrawn' || action === 'rejected') {
     if (action === 'rejected') {
       const actorGrants = await grants(actor.id);
       if (!hasGrant(actorGrants, 'invoices', 'update') || !hasGrant(actorGrants, 'care_episodes', 'financial_decide')) {
         throw forbidden('errors.care_episode_original_grant_required');
       }
+    }
+    await financialRequests.expirePendingCommitted(actor.organization_id, id, 'manual_credit');
+  }
+  const entitlements = await entitlementService.resolve(actor.organization_id);
+  const changed = await repo.transaction(async (tx) => {
+    if (!(await lockCareEpisode(tx, row.episode_id))) throw conflict('billing.manual_credit_stale');
+    const episode = await tx.careEpisode.findFirst({ where: { id: row.episode_id, organization_id: actor.organization_id } });
+    if (!episode || episode.revision !== row.expected_episode_revision || episode.status === 'closed' || row.expires_at <= new Date()) throw conflict('billing.manual_credit_stale');
+    if (action === 'withdrawn') {
+      if (!await lockActiveEpisodeMember(tx, actor.organization_id, actor.id)) throw forbidden('errors.account_inactive');
+      await lockUserPermissionRoles(tx, actor.organization_id, actor.id);
+      const current = await financialGrantsInBranch(tx, actor.id, actor.organization_id, row.branch_id, entitlements);
+      if (!hasGrant(current, 'care_episodes', 'financial_request')) throw forbidden('errors.care_episode_original_grant_required');
+      if (episode.responsible_provider_id !== actor.id && episode.responsible_receptionist_id !== actor.id) throw conflict('billing.manual_credit_stale');
+    } else {
+      await assertEpisodeFinanceApproverIndependent(episode, actor, tx, row.branch_id, [['invoices', 'update'], ['care_episodes', 'financial_decide']]);
     }
     const changed = await financialRequests.closePending(tx, actor.organization_id, id, action, actor.id, reason ?? null);
     if (changed.count) await auditService.recordWithin(tx, {
@@ -167,5 +196,5 @@ export const close = async (id: string, action: 'rejected' | 'withdrawn', reason
     return changed;
   });
   if (!changed.count) throw conflict('billing.manual_credit_stale');
-  return present((await prisma.careFinancialRequest.findFirstOrThrow({ where: { id, organization_id: actor.organization_id } })));
+  return present((await financialRequests.findRequestOrThrow({ where: { id, organization_id: actor.organization_id } })));
 };

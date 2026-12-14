@@ -47,6 +47,7 @@ describe('refund and credit note entry points', () => {
   beforeEach(async () => {
     await switchLanguage('en');
     vi.mocked(invoicesApi.get).mockReset().mockResolvedValue(invoice());
+    vi.mocked(invoicesApi.outstandingFor).mockReset().mockResolvedValue({ items: [{ id: 'target1', invoice_number: 'INV-TARGET', patient_balance: '25.00' } as never], total: 1 });
     vi.mocked(servicesApi.list).mockReset().mockResolvedValue({ items: [] } as never);
     vi.mocked(paymentsApi.refund).mockReset().mockResolvedValue({ id: 'r1' } as paymentsApi.RecordedPayment);
     vi.mocked(billingApi.settleInvoice).mockReset().mockResolvedValue({ id: 'settlement1' });
@@ -129,6 +130,21 @@ describe('refund and credit note entry points', () => {
     ];
     expect(billingApi.settleInvoice).toHaveBeenNthCalledWith(1, ...confirmation);
     expect(vi.mocked(billingApi.settleInvoice).mock.calls[1]).toEqual(vi.mocked(billingApi.settleInvoice).mock.calls[0]);
+  });
+
+  it('tells the requester that cross-visit credit is pending team consent and finance approval', async () => {
+    const u = userEvent.setup();
+    vi.mocked(invoicesApi.get).mockResolvedValue(invoice({ patient_balance: '-30.00' }));
+    vi.mocked(billingApi.settleInvoice).mockResolvedValue({ id: 'settlement1', care_financial_request: {
+      id: 'credit-request1', status: 'pending', target_authorization_required: true,
+    } });
+    renderInvoice(grants('payments:create') as typeof adminUser);
+    await u.click(await screen.findByRole('button', { name: 'Settle patient credit' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Settle patient credit' }));
+    await u.selectOptions(dialog.getByRole('combobox', { name: 'Use of patient credit' }), 'apply');
+    await u.selectOptions(await dialog.findByRole('combobox', { name: 'Invoice to settle' }), 'target1');
+    await u.click(dialog.getByRole('button', { name: 'Confirm settlement' }));
+    expect(await screen.findByText('Credit application submitted; the target visit team must consent before finance approval.')).toBeInTheDocument();
   });
 
   it('previews a percentage of the share before tax with its tax as the new credit (rule 49 (b))', async () => {

@@ -40,7 +40,7 @@ export const addToChart = async (finding: Pick<Diagnosis, 'tooth_numbers' | 'sev
 
   const chart =
     (await dentalApi.getChart(ctx.patientId)) ??
-    (await dentalApi.initChart(ctx.patientId, { chart_type: defaultChartType(ctx.patientDateOfBirth, localToday()) }));
+    (await dentalApi.initChart(ctx.patientId, { chart_type: defaultChartType(ctx.patientDateOfBirth, localToday()), encounter_id: ctx.encounterId }));
   const teeth = await dentalApi.listTeeth(chart.id);
   const idOf = new Map(teeth.map((tooth) => [tooth.tooth_number, tooth.id]));
   const missing = finding.tooth_numbers.filter((n) => !idOf.has(n));
@@ -64,6 +64,6 @@ export const addToChart = async (finding: Pick<Diagnosis, 'tooth_numbers' | 'sev
     }
     return { added: pending.length, skipped: tooth_ids.length - pending.length };
   }
-  const { updated } = await dentalApi.setStatusBulk(chart.id, tooth_ids, action.status);
+  const { updated } = await dentalApi.setStatusBulk(chart.id, tooth_ids, action.status, ctx.encounterId);
   return { added: updated.length, skipped: tooth_ids.length - updated.length };
 };

@@ -1,14 +1,16 @@
 /**
  * Audit G13: writes docs/api/openapi.json from the routes the server registers (`npm run openapi`), or with `--check` only compares (exit 1 on a
- * difference - `npm run openapi:check`; tests/architecture/openapi.test.ts does the same inside the suite). Development tooling: it loads the app
+ * difference - `npm run openapi:check`; tests/architecture/openapi.test.ts does the same inside the suite). It loads the app with deterministic
+ * test route flags from `.env.test`
  * (the routes) but never listens, connects only as far as importing the app does, and exits when it is done.
  */
-import dotenv from 'dotenv';
-
-dotenv.config();
-
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
+
+// Keep generation identical to the route contract test. OpenAPI imports the app but never connects to a database.
+dotenv.config({ path: path.resolve(__dirname, '../.env.test'), override: true });
+process.env.NODE_ENV = 'test';
 
 const target = path.resolve(__dirname, '../../docs/api/openapi.json');
 

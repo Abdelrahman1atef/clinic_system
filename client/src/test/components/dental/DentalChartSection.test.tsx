@@ -55,14 +55,15 @@ beforeEach(() => {
 const toothButton = (n: number) => document.querySelector(`g[data-tooth-number="${n}"]`) as SVGGElement;
 const pressedTeeth = () => Array.from(document.querySelectorAll('g[data-tooth-number][aria-pressed="true"]')).map((g) => Number(g.getAttribute('data-tooth-number')));
 
-const renderSection = async (teeth: dentalApi.Tooth[], user = writer) => {
+const renderSection = async (teeth: dentalApi.Tooth[], user = writer, options: { encounterId?: string | null; responsibilityMode?: 'legacy' | 'strict' | 'unknown' } = {}) => {
   vi.mocked(dentalApi.getChart).mockResolvedValue(CHART);
   vi.mocked(dentalApi.listTeeth).mockResolvedValue(teeth);
   vi.mocked(dentalApi.toothProcedures).mockResolvedValue([]);
   if (vi.mocked(documentsApi.list).mock.calls.length === 0 && !vi.mocked(documentsApi.list).getMockImplementation()) {
     vi.mocked(documentsApi.list).mockResolvedValue({ items: [], total: 0, skip: 0, take: 20 });
   }
-  renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" /></ToastProvider>, { user });
+  const encounterId = options.encounterId === undefined ? 'e1' : options.encounterId ?? undefined;
+  renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId={encounterId} responsibilityMode={options.responsibilityMode} /></ToastProvider>, { user });
   await screen.findByTestId((user as { preferences?: { chart_style?: string } }).preferences?.chart_style === 'advanced' ? 'anatomical-chart' : 'odontogram');
 };
 
@@ -351,6 +352,55 @@ describe('<DentalChartSection> — tooth documents (012 US6)', () => {
   });
 });
 
+describe('<DentalChartSection> — responsibility context', () => {
+  it('sends the active encounter when saving shared chart settings from the visit', async () => {
+    const user = userEvent.setup();
+    await renderSection(adultTeeth());
+    await user.click(screen.getByRole('button', { name: 'Chart settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Chart settings' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'adult', encounter_id: 'e1' }));
+  });
+
+  it('does not offer chart initialization without a visit context in strict mode', async () => {
+    vi.mocked(dentalApi.getChart).mockResolvedValue(null);
+    renderPage(<ToastProvider><DentalChartSection patientId="p1" responsibilityMode="strict" /></ToastProvider>, { user: writer });
+
+    expect(await screen.findByText('Open the active visit to edit this chart.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Initialise chart' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Chart type' })).not.toBeInTheDocument();
+    expect(dentalApi.initChart).not.toHaveBeenCalled();
+  });
+
+  it('sends the active encounter when initializing a chart from the visit', async () => {
+    vi.mocked(dentalApi.getChart).mockResolvedValue(null);
+    vi.mocked(dentalApi.initChart).mockReset().mockResolvedValue(CHART);
+    renderPage(<ToastProvider><DentalChartSection patientId="p1" encounterId="e1" responsibilityMode="strict" /></ToastProvider>, { user: writer });
+    await userEvent.click(await screen.findByRole('button', { name: 'Initialise chart' }));
+
+    await waitFor(() => expect(dentalApi.initChart).toHaveBeenCalledWith('p1', { chart_type: 'adult', encounter_id: 'e1' }));
+  });
+
+  it('keeps shared chart settings read-only without a visit context in strict mode', async () => {
+    await renderSection(adultTeeth(), writer, { encounterId: null, responsibilityMode: 'strict' });
+    await userEvent.click(screen.getByRole('button', { name: 'Chart settings' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Chart settings' });
+    expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(within(dialog).getAllByRole('button', { name: 'Close' })).toHaveLength(2);
+    expect(dentalApi.updateChart).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when responsibility policy cannot be verified', async () => {
+    vi.mocked(dentalApi.getChart).mockResolvedValue(null);
+    renderPage(<ToastProvider><DentalChartSection patientId="p1" responsibilityMode="unknown" /></ToastProvider>, { user: writer });
+
+    expect(await screen.findByText('Edit access could not be verified. Chart changes are disabled.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Initialise chart' })).not.toBeInTheDocument();
+    expect(dentalApi.initChart).not.toHaveBeenCalled();
+  });
+});
+
 /** 015 US3 — bulk status, single-tooth planning, documents markers. */
 describe('<DentalChartSection> — 015 US3', () => {
   beforeEach(() => {
@@ -375,6 +425,7 @@ describe('<DentalChartSection> — 015 US3', () => {
 
     await waitFor(() => expect(dentalApi.setStatusBulk).toHaveBeenCalledTimes(1));
     const [chartId, ids, status] = vi.mocked(dentalApi.setStatusBulk).mock.calls[0];
+    expect(vi.mocked(dentalApi.setStatusBulk).mock.calls[0][3]).toBe('e1');
     expect(chartId).toBe('chart1');
     expect(status).toBe('missing');
     expect([...ids].sort()).toEqual(selected.map((n) => `t${n}`).sort());

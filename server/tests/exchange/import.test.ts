@@ -1,3 +1,8 @@
+jest.mock('../../src/config/env', () => ({
+  ...jest.requireActual('../../src/config/env'),
+  CARE_EPISODE_POLICY_MODE: 'strict',
+}));
+
 import request from 'supertest';
 import app from '../../src/app';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
@@ -24,6 +29,8 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
   let ownerToken: string;
   let patientId: string;
   let otherPatientId: string;
+  let otherBranchPatientId: string;
+  let branchLimitedImporterToken: string;
 
   const fhirBundle = (patientFamily = 'Patient', patientGiven = 'Target') => ({
     resourceType: 'Bundle',
@@ -75,8 +82,17 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
     const other = await prisma.patient.create({
       data: { branch_id: ctx.branchId, patient_number: 'P-IMP-2', first_name: 'Someone', last_name: 'Else', phone: '+966500008002' },
     });
+    const otherBranch = await prisma.branch.create({ data: { organization_id: ctx.organizationId, name: 'Import Other', name_ar: 'فرع آخر', code: 'IMP-OTHER' } });
+    const otherBranchPatient = await prisma.patient.create({
+      data: { branch_id: otherBranch.id, patient_number: 'P-IMP-3', first_name: 'Other', last_name: 'Branch', phone: '+966500008003' },
+    });
+    const importPermission = await prisma.permission.findUniqueOrThrow({ where: { resource_action: { resource: 'clinical_data', action: 'import' } } });
+    await prisma.rolePermission.create({ data: { role_id: ctx.roles.receptionist, permission_id: importPermission.id, scope: 'all' } });
+    const branchLimitedImporter = await createUserWithRoles(app, ctx, ['receptionist'], 'branch-importer@test.clinic');
     patientId = patient.id;
     otherPatientId = other.id;
+    otherBranchPatientId = otherBranchPatient.id;
+    branchLimitedImporterToken = branchLimitedImporter.token;
     await startAudit();
   });
   afterAll(disconnectDb);
@@ -85,6 +101,8 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
     const res = await uploadFile(ownerToken, patientId, fhirBundle('Patient', 'Target'));
     expect(res.status).toBe(201);
     expect(res.body.data.status).toBe('previewed');
+    const persisted = await prisma.clinicalImport.findUniqueOrThrow({ where: { id: res.body.data.id } });
+    expect(persisted.branch_id).toBe(ctx.branchId);
     expect(Array.isArray(res.body.data.items)).toBe(true);
     const mappable = res.body.data.items.filter((i: any) => i.mappable);
     const unmappable = res.body.data.items.filter((i: any) => !i.mappable);
@@ -103,6 +121,18 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
     const res = await uploadFile(ownerToken, otherPatientId, fhirBundle('Patient', 'Target'));
     expect(res.status).toBe(201);
     expect(res.body.data.patient_mismatch).toBe(true);
+  });
+
+  it('keeps clinical import preview and actions inside the caller branch access', async () => {
+    const previewOutsideBranch = await uploadFile(branchLimitedImporterToken, otherBranchPatientId, fhirBundle('Patient', 'Branch'));
+    expect(previewOutsideBranch.status).toBe(404);
+
+    const ownerPreview = await uploadFile(ownerToken, otherBranchPatientId, fhirBundle('Patient', 'Branch'), 'other-branch.json');
+    expect(ownerPreview.status).toBe(201);
+    const importId = ownerPreview.body.data.id;
+    expect((await request(app).post(`/api/v1/clinical-imports/${importId}/apply`).set(bearer(branchLimitedImporterToken)).send({ item_ids: [] })).status).toBe(404);
+    expect((await request(app).post(`/api/v1/clinical-imports/${importId}/discard`).set(bearer(branchLimitedImporterToken))).status).toBe(404);
+    expect(await prisma.clinicalImport.findUniqueOrThrow({ where: { id: importId } })).toMatchObject({ branch_id: (await prisma.patient.findUniqueOrThrow({ where: { id: otherBranchPatientId } })).branch_id, status: 'previewed' });
   });
 
   describe('apply', () => {
@@ -126,7 +156,7 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
       expect(withoutConfirm.status).toBe(422);
     });
 
-    it('applies only the accepted items, stamping each created row with clinical_import_id, through the dental service rules', async () => {
+    it('applies only accepted items as an authorized shared-patient import and keeps rows unlinked from visits', async () => {
       const res = await request(app)
         .post(`/api/v1/clinical-imports/${importId}/apply`)
         .set(bearer(ownerToken))
@@ -137,7 +167,7 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
       expect(applied.result_id).toBeTruthy();
 
       const created = await prisma.toothCondition.findFirst({ where: { clinical_import_id: importId } });
-      expect(created).toBeTruthy();
+      expect(created).toMatchObject({ clinical_import_id: importId, encounter_id: null });
     });
 
     it('never applies unmappable items and changes nothing for items the user did not accept', async () => {
@@ -153,6 +183,40 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
         .set(bearer(ownerToken))
         .send({ item_ids: [acceptedItemId] });
       expect(res.status).toBe(409);
+    });
+
+    it('serializes concurrent apply requests and creates each imported condition once', async () => {
+      const preview = await uploadFile(ownerToken, patientId, fhirBundle('Patient', 'Target'), 'concurrent-apply.json');
+      const concurrentImportId = preview.body.data.id;
+      const concurrentItemId = preview.body.data.items.find((i: any) => i.mappable).id;
+      const apply = () => request(app)
+        .post(`/api/v1/clinical-imports/${concurrentImportId}/apply`)
+        .set(bearer(ownerToken))
+        .send({ item_ids: [concurrentItemId] });
+
+      const results = await Promise.all([apply(), apply()]);
+      expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+      expect(await prisma.clinicalImport.findUniqueOrThrow({ where: { id: concurrentImportId } })).toMatchObject({ status: 'applied' });
+      expect(await prisma.toothCondition.count({ where: { clinical_import_id: concurrentImportId } })).toBe(1);
+    });
+
+    it('rolls back staged dental rows and status when applying a corrupt item fails', async () => {
+      const preview = await uploadFile(ownerToken, patientId, fhirBundle('Patient', 'Target'), 'rollback-apply.json');
+      const rollbackImportId = preview.body.data.id;
+      const importRow = await prisma.clinicalImport.findUniqueOrThrow({ where: { id: rollbackImportId } });
+      const items = importRow.items as any[];
+      const accepted = items.find((item) => item.mappable);
+      accepted.toothNumber = 'invalid-tooth-number';
+      await prisma.clinicalImport.update({ where: { id: rollbackImportId }, data: { items } });
+
+      const result = await request(app)
+        .post(`/api/v1/clinical-imports/${rollbackImportId}/apply`)
+        .set(bearer(ownerToken))
+        .send({ item_ids: [accepted.id] });
+
+      expect(result.status).toBeGreaterThanOrEqual(500);
+      expect(await prisma.clinicalImport.findUniqueOrThrow({ where: { id: rollbackImportId } })).toMatchObject({ status: 'previewed' });
+      expect(await prisma.toothCondition.count({ where: { clinical_import_id: rollbackImportId } })).toBe(0);
     });
 
     it('audits the apply', async () => {
@@ -181,6 +245,24 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
     it('refuses to discard an already-resolved import (409)', async () => {
       const res = await request(app).post(`/api/v1/clinical-imports/${importId}/discard`).set(bearer(ownerToken));
       expect(res.status).toBe(409);
+    });
+
+    it('serializes apply against discard so only one terminal transition wins', async () => {
+      const preview = await uploadFile(ownerToken, patientId, fhirBundle('Patient', 'Target'), 'apply-discard-race.json');
+      const racedImportId = preview.body.data.id;
+      const itemId = preview.body.data.items.find((i: any) => i.mappable).id;
+      const [apply, discard] = await Promise.all([
+        request(app).post(`/api/v1/clinical-imports/${racedImportId}/apply`).set(bearer(ownerToken)).send({ item_ids: [itemId] }),
+        request(app).post(`/api/v1/clinical-imports/${racedImportId}/discard`).set(bearer(ownerToken)),
+      ]);
+      expect([apply.status, discard.status].sort()).toEqual([200, 409]);
+      const finalImport = await prisma.clinicalImport.findUniqueOrThrow({ where: { id: racedImportId } });
+      const importedConditions = await prisma.toothCondition.count({ where: { clinical_import_id: racedImportId } });
+      if (finalImport.status === 'applied') expect(importedConditions).toBe(1);
+      else {
+        expect(finalImport.status).toBe('discarded');
+        expect(importedConditions).toBe(0);
+      }
     });
 
     it('audits the discard', async () => {

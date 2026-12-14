@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EmergencyTakeoverAction } from '../../../components/care-episodes/EmergencyTakeoverAction';
 import * as careEpisodesApi from '../../../api/care-episodes';
+import { useAuth } from '../../../context/AuthContext';
 import { renderPage } from '../../render';
 import { doctorUser } from '../../mocks/api';
 import { switchLanguage } from '../../setup';
@@ -32,6 +33,24 @@ describe('<EmergencyTakeoverAction>', () => {
     renderPage(<EmergencyTakeoverAction encounterId="enc1" status="in_progress" onTakenOver={() => undefined} />, { user: doctorUser });
     expect(careEpisodesApi.takeoverContext).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Emergency takeover' })).not.toBeInTheDocument();
+  });
+
+  it.each(['branch', 'actor'])('discards an open confirmation on %s change', async (change) => {
+    function SwitchContext() {
+      const { updateUser } = useAuth();
+      return <button onClick={() => updateUser(change === 'branch' ? { branch_id: 'br2' } : { id: 'doctor-2' })}>Switch context</button>;
+    }
+    vi.mocked(careEpisodesApi.takeoverContext).mockResolvedValueOnce(context).mockResolvedValue({ ...context, can_take_over: false });
+    renderPage(<><SwitchContext /><EmergencyTakeoverAction encounterId="enc1" status="in_progress" onTakenOver={() => undefined} /></>,
+      { user: eligibleDoctor as typeof doctorUser });
+    const changeContext = screen.getByRole('button', { name: 'Switch context' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Emergency takeover' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(changeContext);
+    await waitFor(() => expect(careEpisodesApi.takeoverContext).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Emergency takeover' })).not.toBeInTheDocument();
+    expect(careEpisodesApi.emergencyTakeover).not.toHaveBeenCalled();
   });
 
   it('requires a reason and explicit confirmation, then submits the locked revision once', async () => {

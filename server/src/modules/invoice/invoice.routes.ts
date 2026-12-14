@@ -6,6 +6,8 @@ import {
   sendVisitBill, visitBilling, waiveVisit, creditAndReissue, requestReturn, getStatement, listReturns, listMyReturns, approveReturn, declineReturn, withdrawReturn,
   settleInvoice, listInvoiceDiscounts, listMyInvoiceDiscounts, approveInvoiceDiscount, declineInvoiceDiscount, withdrawInvoiceDiscount,
   requestManualCredit, listManualCreditRequests, listMyManualCreditRequests, approveManualCredit, declineManualCredit, withdrawManualCredit,
+  listTargetCreditApplications, listPatientCreditApplications, listMyPatientCreditApplications, authorizePatientCreditApplication, approvePatientCreditApplication,
+  declinePatientCreditApplicationTarget, rejectPatientCreditApplication, withdrawPatientCreditApplication,
   listWaiverRequests, listMyWaiverRequests, approveWaiverRequest, declineWaiverRequest, withdrawWaiverRequest,
 } from './invoice.controller';
 import {
@@ -14,7 +16,7 @@ import {
   validatePatientOutstanding,
 } from './invoice.validator';
 import { authenticate } from '../../middleware/auth.middleware';
-import { requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
+import { ACCESS_GUARD, requireAnyPermission, requirePermission, requirePermissions } from '../../middleware/role.middleware';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
 import {
   validateSettlement, validateDiscountQueue, validateDiscountApproval, validateDiscountDecline, validateDiscountWithdrawal, validateReturnSettlement,
@@ -49,6 +51,7 @@ const creditNoteWrite: import('express').RequestHandler = (req, res, next) => {
     : requirePermission('invoices', 'update');
   return middleware(req, res, next);
 };
+Object.assign(creditNoteWrite, { [ACCESS_GUARD]: true });
 router.post('/:id/credit-notes', creditNoteWrite, validateCreateCreditNote, header('Idempotency-Key').optional().trim().isLength({ min: 8, max: 112 }), validate422, createCreditNote);
 router.post('/:id/credit-requests', requirePermission('care_episodes', 'financial_request'),
   validateCreateCreditNote, header('Idempotency-Key').trim().isLength({ min: 8, max: 112 }),
@@ -150,6 +153,7 @@ const returnApprover: import('express').RequestHandler = (req, res, next) => {
     : requirePermission('invoices', 'update');
   return middleware(req, res, next);
 };
+Object.assign(returnApprover, { [ACCESS_GUARD]: true });
 returnRequestRoutes.get('/', returnApprover, validateReturnQueue, validate422, listReturns);
 returnRequestRoutes.get('/mine', requirePermission('invoices', 'request_return'), validateListReturns, validate422, listMyReturns);
 returnRequestRoutes.post('/:id/approve', returnApprover, validateApproveReturn, validateReturnSettlement, validate422, approveReturn);
@@ -164,6 +168,7 @@ const discountApprover: import('express').RequestHandler = (req, res, next) => {
     : requirePermissions(['invoices', 'update'], ['invoices', 'discount'], ['billing_settings', 'write']);
   return middleware(req, res, next);
 };
+Object.assign(discountApprover, { [ACCESS_GUARD]: true });
 invoiceDiscountRequestRoutes.get('/', discountApprover, validateDiscountQueue, validate422, listInvoiceDiscounts);
 invoiceDiscountRequestRoutes.get('/mine', requirePermission('invoices', 'discount'), validateDiscountQueue, validate422, listMyInvoiceDiscounts);
 invoiceDiscountRequestRoutes.post('/:id/approve', discountApprover, validateDiscountApproval, validate422, approveInvoiceDiscount);
@@ -176,6 +181,14 @@ const creditApprover: import('express').RequestHandler = requirePermissions(['in
 const creditRequestStatus = query('status').optional().isIn(['pending', 'approved_pending_execution', 'executed', 'rejected', 'withdrawn', 'invalidated', 'expired']);
 invoiceCreditRequestRoutes.get('/', creditApprover, creditRequestStatus, validate422, listManualCreditRequests);
 invoiceCreditRequestRoutes.get('/mine', requirePermission('care_episodes', 'financial_request'), creditRequestStatus, validate422, listMyManualCreditRequests);
+invoiceCreditRequestRoutes.get('/target-applications', requirePermissions(['invoices', 'update'], ['payments', 'create'], ['care_episodes', 'financial_request']), creditRequestStatus, validate422, listTargetCreditApplications);
+invoiceCreditRequestRoutes.get('/applications', creditApprover, creditRequestStatus, validate422, listPatientCreditApplications);
+invoiceCreditRequestRoutes.get('/my-applications', requirePermission('care_episodes', 'financial_request'), creditRequestStatus, validate422, listMyPatientCreditApplications);
+invoiceCreditRequestRoutes.post('/:id/authorize-target', requirePermissions(['invoices', 'update'], ['payments', 'create'], ['care_episodes', 'financial_request']), param('id').isUUID(), validate422, authorizePatientCreditApplication);
+invoiceCreditRequestRoutes.post('/:id/approve-application', creditApprover, param('id').isUUID(), body('reason').optional().trim().isLength({ max: 500 }), validate422, approvePatientCreditApplication);
+invoiceCreditRequestRoutes.post('/:id/decline-target', requirePermissions(['invoices', 'update'], ['payments', 'create'], ['care_episodes', 'financial_request']), param('id').isUUID(), reasonText('reason'), validate422, declinePatientCreditApplicationTarget);
+invoiceCreditRequestRoutes.post('/:id/reject-application', creditApprover, param('id').isUUID(), reasonText('reason'), validate422, rejectPatientCreditApplication);
+invoiceCreditRequestRoutes.post('/:id/withdraw-application', requirePermission('care_episodes', 'financial_request'), param('id').isUUID(), validate422, withdrawPatientCreditApplication);
 invoiceCreditRequestRoutes.post('/:id/approve', creditApprover, param('id').isUUID(), body('reason').optional().trim().isLength({ max: 500 }), validate422, approveManualCredit);
 invoiceCreditRequestRoutes.post('/:id/decline', creditApprover, param('id').isUUID(), reasonText('reason'), validate422, declineManualCredit);
 invoiceCreditRequestRoutes.post('/:id/withdraw', requirePermission('care_episodes', 'financial_request'), param('id').isUUID(), validate422, withdrawManualCredit);

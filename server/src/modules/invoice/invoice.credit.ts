@@ -12,7 +12,6 @@ import { fromUnits, toUnits } from '../../shared/currency-context';
 import * as auditService from '../audit/audit.service';
 import { captureInvoiceCreditNote } from '../accounting/accounting.service';
 import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
-import prisma from '../../config/db';
 
 /**
  * 022 US7 (MVP v1.17 §12 rules 19-21, §21 Billing 5): credit notes. A note lowers what the patient and / or the insurer owe
@@ -219,10 +218,7 @@ export const creditResultData = (invoiceId: string, result: WrittenCreditNote) =
 /** `POST /invoices/:id/credit-notes`. */
 export const createCreditNote = async (invoiceId: string, input: CreditNoteInput, actor: invoiceService.Actor) => {
   if (CARE_EPISODE_POLICY_MODE === 'strict') {
-    const episodeInvoice = await prisma.invoice.findFirst({
-      where: { id: invoiceId, organization_id: actor.organization_id, OR: [{ encounter_id: { not: null } }, { appointment_id: { not: null } }] },
-      select: { id: true },
-    });
+    const episodeInvoice = await repo.episodeLinkedInvoice(invoiceId, actor.organization_id);
     if (episodeInvoice) throw conflict('billing.financial_approval_required');
   }
   const today = await invoiceService.organizationToday(actor.organization_id);

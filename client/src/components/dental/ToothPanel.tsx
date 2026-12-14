@@ -21,6 +21,7 @@ const versionOf = (tooth: { updated_at?: string }) => (tooth.updated_at ? { expe
 
 export interface ToothPanelProps {
   tooth: dentalApi.Tooth;
+  encounterId?: string;
   /** FR-026: the title follows the chart's label mode (Universal by default). */
   labelMode?: LabelMode;
   canWrite: boolean;
@@ -58,7 +59,7 @@ const orthoDraftOf = (tooth: dentalApi.Tooth): OrthoDraft => ({
   ortho_rotated: tooth.ortho_rotated ?? false,
 });
 
-export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan, onHistory }: ToothPanelProps) {
+export function ToothPanel({ tooth, encounterId, labelMode = 'universal', canWrite, onUpdated, onAddCondition, onEditCondition, onTreat, onPlan, onHistory }: ToothPanelProps) {
   const { t, i18n } = useTranslation();
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language));
   const { show } = useToast();
@@ -95,7 +96,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSaving(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { status, notes: notes || undefined, ...versionOf(tooth) });
+      const updated = await dentalApi.updateTooth(tooth.id, { status, notes: notes || undefined, ...(encounterId ? { encounter_id: encounterId } : {}), ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.tooth_panel.saved') });
       onUpdated({ ...tooth, ...updated });
     } catch (err) {
@@ -113,7 +114,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSavingStatus(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { status: next, ...versionOf(tooth) });
+      const updated = await dentalApi.updateTooth(tooth.id, { status: next, ...(encounterId ? { encounter_id: encounterId } : {}), ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.tooth_panel.status_saved', { tooth: label, status: t(`dental.tooth_status.${next}`) }) });
       showWarnings(updated.warnings);
       onUpdated({ ...tooth, ...updated });
@@ -132,7 +133,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSavingDetail(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { missing_detail: next, ...versionOf(tooth) });
+      const updated = await dentalApi.updateTooth(tooth.id, { missing_detail: next, ...(encounterId ? { encounter_id: encounterId } : {}), ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.tooth_panel.saved') });
       onUpdated({ ...tooth, ...updated });
     } catch (err) {
@@ -149,7 +150,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     setSavingMobility(true);
     form.reset();
     try {
-      const updated = await dentalApi.updateTooth(tooth.id, { mobility: next, ...versionOf(tooth) });
+      const updated = await dentalApi.updateTooth(tooth.id, { mobility: next, ...(encounterId ? { encounter_id: encounterId } : {}), ...versionOf(tooth) });
       show({ variant: 'success', message: t('dental.mobility.saved') });
       showWarnings(updated.warnings);
       onUpdated({ ...tooth, ...updated });
@@ -171,6 +172,7 @@ export function ToothPanel({ tooth, labelMode = 'universal', canWrite, onUpdated
     form.reset();
     try {
       const updated = await dentalApi.updateTooth(tooth.id, {
+        ...(encounterId ? { encounter_id: encounterId } : {}),
         ...versionOf(tooth),
         ortho_appliance: orthoDraft.ortho_appliance || null,
         ortho_drift: orthoDraft.ortho_drift || null,

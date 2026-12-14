@@ -202,6 +202,7 @@ function Chat({ userId }: { userId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [unavailableConversationId, setUnavailableConversationId] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [drafts, setDrafts] = useState(() => new Map<string, Draft>());
   const pendingOpen = useRef<AbortController | null>(null);
@@ -255,13 +256,16 @@ function Chat({ userId }: { userId: string }) {
   }, [selected]);
 
   const onUnavailable = useCallback(() => {
-    if (selected) saveDraft(selected, EMPTY_DRAFT);
+    if (selected) {
+      setUnavailableConversationId(selected);
+      saveDraft(selected, EMPTY_DRAFT);
+    }
     setParams({});
     setError(t('staffChat.unavailable'));
     setRefresh((value) => value + 1);
   }, [saveDraft, selected, setParams, t]);
 
-  const show = (id: string) => { setError(null); setParams({ conversation: id }); };
+  const show = (id: string) => { setUnavailableConversationId(null); setError(null); setParams({ conversation: id }); };
   const selectContact = async (id: string) => {
     const existing = conversationsByPeer.get(id);
     if (existing) { show(existing.id); return; }
@@ -312,7 +316,7 @@ function Chat({ userId }: { userId: string }) {
             })}
           </ul>
         </Card>
-        {selected && !blocked && (
+        {selected && selected !== unavailableConversationId && !blocked && (
           <ConversationPanel key={selected} id={selected} userId={userId} peerName={peer && personNames(peer, i18n.language).primary}
             draft={drafts.get(selected) ?? EMPTY_DRAFT}
             saveDraft={saveDraft} clearSentDraft={clearSentDraft} onRead={onRead} onUnavailable={onUnavailable} />

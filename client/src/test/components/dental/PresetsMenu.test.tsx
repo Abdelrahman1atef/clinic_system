@@ -78,7 +78,7 @@ describe('<PresetsMenu>', () => {
       3: { procedures: [workFor('crown')] },
       2: { conditions: [conditionFor({ tooth_record_id: 't2', condition: 'caries' })] },
     });
-    const { onChanged } = renderMenu({ teeth });
+    const { onChanged } = renderMenu({ teeth, encounterId: 'e1' });
     const dialog = await openPreset(user, 'Edentulous upper');
 
     // FDI: every upper tooth except the implant (14) and the tooth already missing (15).
@@ -89,6 +89,7 @@ describe('<PresetsMenu>', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(dentalApi.setStatusBulk).toHaveBeenCalledTimes(1));
     const [chartId, ids, status] = vi.mocked(dentalApi.setStatusBulk).mock.calls[0];
+    expect(vi.mocked(dentalApi.setStatusBulk).mock.calls[0][3]).toBe('e1');
     expect([chartId, status]).toEqual(['chart1', 'missing']);
     expect([...ids].sort()).toEqual(['t1', 't2', 't3', 't6', 't7', 't8', 't9', 't10', 't11', 't12', 't13', 't14', 't15', 't16'].sort());
     expect(onChanged).toHaveBeenCalledWith('teeth');
@@ -104,14 +105,14 @@ describe('<PresetsMenu>', () => {
 
   it('turns an adult chart to primary dentition through the chart type, listing the primary teeth it adds', async () => {
     const user = userEvent.setup();
-    const { onChanged } = renderMenu();
+    const { onChanged } = renderMenu({ encounterId: 'e1' });
     const dialog = await openPreset(user, 'Primary dentition');
     expect(listed(dialog, 'Teeth that change')).toHaveLength(20);
     expect(listed(dialog, 'Teeth that change')[0]).toBe('55');
     expect(within(dialog).getByText('The teeth already on the chart stay — nothing is deleted.')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
-    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'child' }));
+    await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledWith('chart1', { chart_type: 'child', encounter_id: 'e1' }));
     expect(dentalApi.updateChart).toHaveBeenCalledTimes(1);
     expect(onChanged).toHaveBeenCalledWith('chart');
   });
@@ -119,13 +120,15 @@ describe('<PresetsMenu>', () => {
   it('adds the permanent teeth to a primary chart for mixed dentition and keeps it a child chart', async () => {
     const user = userEvent.setup();
     const teeth = DECIDUOUS_TEETH.map((info) => toothFor(info.number));
-    renderMenu({ chart: CHILD, teeth });
+    renderMenu({ chart: CHILD, teeth, encounterId: 'e1' });
     const dialog = await openPreset(user, 'Mixed dentition');
     expect(listed(dialog, 'Teeth that change')).toHaveLength(32);
 
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(dentalApi.updateChart).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(dentalApi.updateChart).mock.calls.map((call) => call[1])).toEqual([{ chart_type: 'adult' }, { chart_type: 'child' }]);
+    expect(vi.mocked(dentalApi.updateChart).mock.calls.map((call) => call[1])).toEqual([
+      { chart_type: 'adult', encounter_id: 'e1' }, { chart_type: 'child', encounter_id: 'e1' },
+    ]);
   });
 
   it('plans a front bridge 13–23 in a chosen draft plan: abutments on present teeth, a pontic over the gap', async () => {

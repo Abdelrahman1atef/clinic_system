@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { AppError, badRequest, conflict } from '../../shared/errors';
 import { INTAKE_FIELD_NAMES, bmi, isEmptyIntake, type GlucoseTiming, type IntakeFieldName } from '../../shared/intake';
 import { nowInZone } from '../../shared/time';

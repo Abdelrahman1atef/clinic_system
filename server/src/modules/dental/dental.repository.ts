@@ -4,6 +4,15 @@ import { PERMANENT_TEETH, DECIDUOUS_TEETH } from '../../shared/teeth';
 import { PERSON_SELECT } from '../../shared/person';
 import type { SurfaceDetails } from '../../shared/dental-rules';
 import { MOBILITY_CLEARED } from './dental.constants';
+import { lockCareEpisodeForEncounter } from '../care-episode/care-episode.lock';
+
+type EpisodeWriteAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
+
+const authorizeEncounterWrite = async (tx: Prisma.TransactionClient, encounterId?: string | null, authorize?: EpisodeWriteAuthorization) => {
+  if (!encounterId || !authorize) return;
+  await lockCareEpisodeForEncounter(tx, encounterId);
+  await authorize(tx);
+};
 
 /** 021: a condition write carries its per-surface caries detail as an object, or `null` to clear it. */
 type WithSurfaceDetails<T> = Omit<T, 'surface_details'> & { surface_details?: SurfaceDetails | null };
@@ -33,12 +42,15 @@ export const findChartById = (id: string, organization_id: string) =>
 export interface CreateChartInput {
   patient_id: string;
   chart_type: 'adult' | 'child';
+  encounter_id?: string | null;
+  authorize?: EpisodeWriteAuthorization;
 }
 
 /** Research R3: race-safe creation. `createMany skipDuplicates` on the unique `patient_id`, then seed
  * teeth only when this call actually created the chart (count === 1). */
 export const createChartIfAbsent = async (input: CreateChartInput): Promise<{ created: boolean; chart: Prisma.DentalChartGetPayload<Record<string, never>> }> => {
   return prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, input.encounter_id, input.authorize);
     const result = await tx.dentalChart.createMany({ data: [{ patient_id: input.patient_id, chart_type: input.chart_type }], skipDuplicates: true });
     const chart = await tx.dentalChart.findUniqueOrThrow({ where: { patient_id: input.patient_id } });
     if (result.count === 1) {
@@ -71,6 +83,21 @@ export const removeChartWorkWithin = async (tx: Prisma.TransactionClient, proced
 
 export const updateChart = (id: string, data: Prisma.DentalChartUncheckedUpdateInput) => prisma.dentalChart.update({ where: { id }, data });
 
+export const updateChartWithContext = (
+  id: string,
+  data: Prisma.DentalChartUncheckedUpdateInput,
+  missingTeeth: readonly number[],
+  encounterId?: string | null,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  const updated = await tx.dentalChart.update({ where: { id }, data });
+  if (missingTeeth.length > 0) {
+    await tx.toothRecord.createMany({ data: missingTeeth.map((tooth_number) => ({ dental_chart_id: id, tooth_number })), skipDuplicates: true });
+  }
+  return updated;
+});
+
 export const findChartWithPatient = (id: string, organization_id: string) =>
   prisma.dentalChart.findFirst({
     where: { id, patient: { branch: { organization_id } } },
@@ -81,8 +108,14 @@ export const findTeethInChart = (ids: readonly string[], dental_chart_id: string
   prisma.toothRecord.findMany({ where: { id: { in: [...ids] }, dental_chart_id }, select: { id: true, tooth_number: true, status: true } });
 
 /** Spec §10 rule 9: every row or none (whole-tooth rows: no surface details). */
-export const createConditionsBulk = (rows: Omit<Prisma.ToothConditionCreateManyInput, 'surface_details'>[]) =>
-  prisma.$transaction((tx) => tx.toothCondition.createManyAndReturn({ data: rows }));
+export const createConditionsBulk = (
+  rows: Omit<Prisma.ToothConditionCreateManyInput, 'surface_details'>[],
+  encounterId?: string | null,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  return tx.toothCondition.createManyAndReturn({ data: rows });
+});
 
 /** 021 rule 19: the kinds of the existing work on these teeth (non-cancelled entries still linked), per tooth record. */
 export const findWorkKindsOfTeeth = (tooth_record_ids: readonly string[]) =>
@@ -113,17 +146,40 @@ export const updateTooth = (id: string, data: Prisma.ToothRecordUncheckedUpdateI
 export const updateToothWithRecorder = (id: string, data: Prisma.ToothRecordUncheckedUpdateInput) =>
   prisma.toothRecord.update({ where: { id }, data, include: { mobility_recorder: { select: PERSON_SELECT } } });
 
+export const updateToothWithRecorderInEpisode = (
+  id: string,
+  data: Prisma.ToothRecordUncheckedUpdateInput,
+  encounterId: string | null,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  return tx.toothRecord.update({ where: { id }, data, include: { mobility_recorder: { select: PERSON_SELECT } } });
+});
+
 /** Audit CLN-04: the tooth update only when the record is still at the version the writer read; `null` when someone changed it first. */
 export const updateToothIfCurrent = async (id: string, expected: Date, data: Prisma.ToothRecordUncheckedUpdateInput) => {
   const claimed = await prisma.toothRecord.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ToothRecordUncheckedUpdateManyInput });
   return claimed.count === 1 ? prisma.toothRecord.findUniqueOrThrow({ where: { id }, include: { mobility_recorder: { select: PERSON_SELECT } } }) : null;
 };
 
+export const updateToothIfCurrentInEpisode = async (
+  id: string,
+  expected: Date,
+  data: Prisma.ToothRecordUncheckedUpdateInput,
+  encounterId: string | null,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  const claimed = await tx.toothRecord.updateMany({ where: { id, updated_at: expected }, data: data as Prisma.ToothRecordUncheckedUpdateManyInput });
+  return claimed.count === 1 ? tx.toothRecord.findUniqueOrThrow({ where: { id }, include: { mobility_recorder: { select: PERSON_SELECT } } }) : null;
+});
+
 /** 015 R12: one transaction; only rows whose status differs are written (the caller filters). 021: a status change
  * clears the missing-tooth detail (MVP v1.16 §10, `missing_detail` only while missing); US7: a tooth set missing loses
  * its chart mobility. */
-export const updateTeethStatusTx = (ids: readonly string[], status: Prisma.ToothRecordUncheckedUpdateInput['status']) =>
+export const updateTeethStatusTx = (ids: readonly string[], status: Prisma.ToothRecordUncheckedUpdateInput['status'], encounterId?: string | null, authorize?: EpisodeWriteAuthorization) =>
   prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, encounterId, authorize);
     await tx.toothRecord.updateMany({ where: { id: { in: [...ids] } }, data: { status, missing_detail: null, ...(status === 'missing' ? MOBILITY_CLEARED : {}) } });
     return tx.toothRecord.findMany({ where: { id: { in: [...ids] } } });
   });
@@ -170,14 +226,24 @@ export const findConditionScoped = (id: string, organization_id: string) =>
     include: { tooth_record: { include: { dental_chart: { include: { patient: { select: { id: true, status: true } } } } } } },
   });
 
-export const createCondition = ({ surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedCreateInput>) =>
-  prisma.toothCondition.create({
-    data: { ...data, surface_details: surfaceDetailsJson(surface_details) },
+export const createCondition = ({ surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedCreateInput>, authorize?: EpisodeWriteAuthorization) =>
+  prisma.$transaction(async (tx) => {
+    await authorizeEncounterWrite(tx, data.encounter_id, authorize);
+    return tx.toothCondition.create({
+      data: { ...data, surface_details: surfaceDetailsJson(surface_details) },
     include: { recorder: { select: { id: true, first_name: true, last_name: true, first_name_ar: true, last_name_ar: true } } },
+    });
   });
 
-export const updateCondition = (id: string, { surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedUpdateInput>) =>
-  prisma.toothCondition.update({ where: { id }, data: { ...data, surface_details: surfaceDetailsJson(surface_details) } });
+export const updateCondition = (
+  id: string,
+  { surface_details, ...data }: WithSurfaceDetails<Prisma.ToothConditionUncheckedUpdateInput>,
+  encounterId?: string | null,
+  authorize?: EpisodeWriteAuthorization,
+) => prisma.$transaction(async (tx) => {
+  await authorizeEncounterWrite(tx, encounterId, authorize);
+  return tx.toothCondition.update({ where: { id }, data: { ...data, surface_details: surfaceDetailsJson(surface_details) } });
+});
 
 export const findEncounterForLink = (encounter_id: string, patient_id: string) =>
   prisma.encounter.findFirst({ where: { id: encounter_id, patient_id }, select: { id: true, patient_id: true, status: true } });

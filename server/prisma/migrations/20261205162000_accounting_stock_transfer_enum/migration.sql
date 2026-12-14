@@ -1,1 +1,2 @@
+-- rollback-safe: Add-only enum value is unused by existing rows and the previous API does not write it; deploy the writer only after this migration.
 ALTER TYPE "AccountingStockMovementKind" ADD VALUE 'transfer';

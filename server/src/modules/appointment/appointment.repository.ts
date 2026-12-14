@@ -194,8 +194,10 @@ export const rescheduleLocked = (
   cancelData: Prisma.AppointmentUncheckedUpdateManyInput,
   conflicts: (tx: Db) => Promise<string | null>,
   responsibleReceptionistId: string | null = null,
+  episodeGuard?: AppointmentEpisodeGuard,
 ) =>
   prisma.$transaction(async (tx) => {
+    await lockAndAuthorizeEpisode(tx, oldId, episodeGuard);
     await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
@@ -271,7 +273,17 @@ export const attachCareEpisodeEncounter = async (
   }
   const attached = await tx.$executeRaw`
     UPDATE care_episodes SET encounter_id = ${encounter.id}::uuid, updated_at = CURRENT_TIMESTAMP
-    WHERE appointment_id = ${appointmentId}::uuid AND (encounter_id IS NULL OR encounter_id = ${encounter.id}::uuid)`;
+    WHERE appointment_id = ${appointmentId}::uuid
+      AND (
+        encounter_id IS NULL
+        OR encounter_id = ${encounter.id}::uuid
+        OR EXISTS (
+          SELECT 1 FROM encounters prior
+          WHERE prior.id = care_episodes.encounter_id
+            AND prior.appointment_id = ${appointmentId}::uuid
+            AND prior.status = 'cancelled'::"EncounterStatus"
+        )
+      )`;
   if (attached !== 1) throw new Error('Care episode is already linked to a different visit');
 };
 
@@ -490,6 +502,12 @@ export const findForBoard = (branch_id: string, organization_id: string, date: D
       },
       // 021 US18: the treating doctor's card — photo, specialty and usual room.
       provider: { select: { ...NAME_SELECT, avatar: true, specialty: true, default_room: { select: { id: true, name: true, branch_id: true } } } },
+      care_episode: {
+        select: {
+          status: true,
+          receptionist: { select: NAME_SELECT },
+        },
+      },
       room: { select: { id: true, name: true } },
       encounters: {
         where: { status: { not: 'cancelled' } },

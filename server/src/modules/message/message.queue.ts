@@ -1,5 +1,8 @@
 import { DelayedError, Queue, UnrecoverableError, Worker, type Job } from 'bullmq';
 import { logger } from '../../config/logger';
+import { CARE_EPISODE_POLICY_MODE } from '../../config/env';
+import { AppError } from '../../shared/errors';
+import { prepareMessageGuard } from './message.episode';
 import { queueConnection, queueName } from '../../shared/queue';
 import { runAsOrganization } from '../../shared/request-context';
 import { withBypass } from '../../shared/bypass';
@@ -234,7 +237,24 @@ const processOwnMessage = async (id: string, now: Date): Promise<ProcessResult> 
     return { outcome: 'deferred', retryAt };
   }
 
-  const attempts = await messageRepository.claimAttempt(id);
+  // The worker claims a manual send under the same authority as the request.
+  // Automatic triggers and campaigns retain their own consent and state checks.
+  let attempts: number | null;
+  if (CARE_EPISODE_POLICY_MODE === 'strict' && !row.trigger && !campaignMessage &&
+      (row.related_entity_type || row.related_entity_id)) {
+    if (!row.sent_by || !row.related_entity_type || !row.related_entity_id) return skipped(SKIP.responsibility_changed);
+    try {
+      const guard = await prepareMessageGuard({ type: row.related_entity_type, id: row.related_entity_id }, row.patient_id,
+        { id: row.sent_by, organization_id: row.branch.organization_id, branch_id: row.branch_id });
+      if (!guard) return skipped(SKIP.responsibility_changed);
+      attempts = await messageRepository.claimAttempt(id, (tx) => guard(tx, row.branch_id, row.organization.timezone));
+    } catch (error) {
+      if (error instanceof AppError && [403, 404, 409].includes(error.status)) return skipped(SKIP.responsibility_changed);
+      throw error;
+    }
+  } else {
+    attempts = await messageRepository.claimAttempt(id);
+  }
   if (attempts === null) return { outcome: 'noop' };
 
   let result: { provider_message_id?: string | null };

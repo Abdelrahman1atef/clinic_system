@@ -1,3 +1,4 @@
+-- rollback-safe: This expands allocation approval state, makes approval timestamps nullable, and adds draft-only constraints/triggers; existing approved rows remain readable. Previous writers use the existing approved state, while the new superseded state is written only after the new API deploys.
 ALTER TYPE "AccountingEventStatus" ADD VALUE IF NOT EXISTS 'superseded';
 
 ALTER TABLE treatment_plan_allocations

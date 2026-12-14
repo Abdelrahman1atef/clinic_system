@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import type { MessageChannel, MessageStatus, MessageTemplateType } from '@prisma/client';
+import type { MessageChannel, MessageRelatedType, MessageStatus, MessageTemplateType } from '@prisma/client';
 import prisma from '../../config/db';
 import { runAsOrganization } from '../../shared/request-context';
 import { PERSON_SELECT } from '../../shared/person';
@@ -40,6 +40,38 @@ export const findPatient = (id: string, organization_id: string) =>
   prisma.patient.findFirst({ where: { id, branch: { organization_id } }, select: PATIENT_SELECT });
 
 export const findBranch = (id: string) => prisma.branch.findUnique({ where: { id }, select: BRANCH_SELECT });
+
+/** Resolve the stored link before composing and again under the episode lock before queueing. */
+export const messageEpisode = async (
+  related: { type: MessageRelatedType; id: string },
+  organization_id: string, patient_id: string, tx?: Prisma.TransactionClient,
+) => {
+  const db = tx ?? prisma;
+  const where = { id: related.id, organization_id, patient_id };
+  let encounter_id: string | null = null;
+  let appointment_id: string | null = null;
+  let branch_id: string | undefined;
+  if (related.type === 'invoice') {
+    const invoice = await db.invoice.findFirst({ where, select: { encounter_id: true, appointment_id: true, branch_id: true } });
+    if (!invoice) return null;
+    if (!invoice.encounter_id && !invoice.appointment_id) return { standalone: true as const, branch_id: invoice.branch_id };
+    ({ encounter_id, appointment_id, branch_id } = invoice);
+  } else if (related.type === 'prescription') {
+    const rx = await db.prescription.findFirst({
+      where: { ...where, status: 'issued', deleted_at: null }, select: { encounter_id: true, branch_id: true },
+    });
+    if (!rx) return null;
+    ({ encounter_id, branch_id } = rx);
+  } else if (related.type === 'appointment') appointment_id = related.id;
+  else if (related.type === 'encounter') encounter_id = related.id;
+  else return null;
+  const row = await db.careEpisode.findFirst({
+    where: { organization_id, patient_id, branch_id, ...(encounter_id && { encounter_id }), ...(appointment_id && { appointment_id }) },
+    select: { id: true, revision: true, branch_id: true, status: true, responsible_provider_id: true,
+      responsible_receptionist_id: true, encounter: { select: { encounter_date: true } } },
+  });
+  return row && { ...row, standalone: false as const };
+};
 
 const DOCTOR = { select: { id: true, ...NAMES } } as const;
 
@@ -249,10 +281,18 @@ export const findForSending = (id: string) => prisma.message.findUnique({ where:
  * Rule 18: one provider call is about to be made — `attempts` + 1, only while the message is still queued (a message
  * another worker already finished is left alone). Returns the new count, or `null` when it is no longer queued.
  */
-export const claimAttempt = async (id: string): Promise<number | null> => {
-  const { count } = await prisma.message.updateMany({ where: { id, status: 'queued' }, data: { attempts: { increment: 1 } } });
+export const claimAttempt = async (id: string, guard?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<number | null> => {
+  if (guard) return prisma.$transaction(async (tx) => {
+    await guard(tx);
+    return claimQueuedMessage(tx, id);
+  });
+  return claimQueuedMessage(prisma, id);
+};
+
+const claimQueuedMessage = async (db: Pick<Prisma.TransactionClient, 'message'>, id: string) => {
+  const { count } = await db.message.updateMany({ where: { id, status: 'queued' }, data: { attempts: { increment: 1 } } });
   if (count === 0) return null;
-  return (await prisma.message.findUnique({ where: { id }, select: { attempts: true } }))?.attempts ?? null;
+  return (await db.message.findUnique({ where: { id }, select: { attempts: true } }))?.attempts ?? null;
 };
 
 /** Moves a queued message on (state machine: queued → sent / failed / skipped); `false` when it was no longer queued. */

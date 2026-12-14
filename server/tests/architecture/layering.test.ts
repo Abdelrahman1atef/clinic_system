@@ -28,6 +28,7 @@ const PRISMA_ALLOWED = [
   /^cli\/(db-roles|rls-check|identity-check)\.ts$/, // 035 (R8): identity-check reads counts the same way; 028 (R1): creates the application roles through the owner connection (its own PrismaClient) — a standalone CLI entry point
   /^cli\/bootstrap\.ts$/, // 026 (R10): standalone CLI entry point — $disconnect() on exit, same as server.ts
   /^cli\/verify-restore\.ts$/, // 026 (R20): the restore-drill CLI reads table counts and storage keys through config/db.ts's repository-free helpers
+  /^cli\/(backfill-invoice-attribution|invoice-attribution-check|backfill-care-episodes|care-episode-backfill-check)\.ts$/, // 079: operator-invoked, resumable data backfill and read-only parity verifier, not request-path business logic
   /^cli\/db-snapshot\.ts$/, // 068 (MVP v1.67 P58): standalone owner-only dev database copy, no application client or services
   /^cli\/demo-clinic\.ts$/, // 026 (R30): standalone CLI entry point — builds through the real services, but `--reset`'s cross-module cascade
   // delete and the calendar-day backdate of an already-created story (bookings cannot be made in the past, spec §8 rule 1) are generic
@@ -35,14 +36,17 @@ const PRISMA_ALLOWED = [
 ];
 
 describe('layering (constitution VI)', () => {
-  it('imports Prisma (values) only from db config, bootstrap, repositories, constants and the error mapper', () => {
+  it('imports Prisma values only from approved layers; request-scoped transaction helpers may be imported by controllers', () => {
     const offenders: string[] = [];
     for (const file of walk(srcDir)) {
       const relative = rel(file);
       if (PRISMA_ALLOWED.some((re) => re.test(relative))) continue;
       // `import type … from '@prisma/client'` is erased at compile time — no runtime access.
-      const valueImports = fs.readFileSync(file, 'utf8').replace(/import type [^;]+;/g, '');
-      if (/from ['"](\.\.\/)+config\/db['"]/.test(valueImports) || /from ['"]@prisma\/client['"]/.test(valueImports)) {
+      const content = fs.readFileSync(file, 'utf8').replace(/import type [^;]+;/g, '');
+      const dbImports = [...content.matchAll(/import\s+([^'";]+?)\s+from\s+['"](?:\.\.\/)+config\/db['"]/g)]
+        .map((match) => match[1].replace(/\s/g, ''));
+      const unauthorizedDbImport = dbImports.some((bindings) => bindings !== '{withRequestOrganization}');
+      if (unauthorizedDbImport || /from ['"]@prisma\/client['"]/.test(content)) {
         offenders.push(relative);
       }
     }

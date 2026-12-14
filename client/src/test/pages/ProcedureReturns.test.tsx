@@ -160,7 +160,11 @@ describe('<ProcedureReturns>', () => {
     });
     vi.mocked(returnsApi.queue).mockResolvedValue({ items: [strictRequest], total: 1 });
     const user = userEvent.setup();
-    renderQueue();
+    renderQueue({
+      ...accountant,
+      permissions: [...accountant.permissions, 'care_episodes:financial_decide'],
+      scopes: { ...accountant.scopes, 'care_episodes:financial_decide': 'all' },
+    } as typeof adminUser);
     await screen.findByTestId('return-request');
     await user.click(rowOf('Sara Ali').getByRole('button', { name: 'Approve the return of Filling' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'Approve return' }));
@@ -170,6 +174,22 @@ describe('<ProcedureReturns>', () => {
     expect(invoicesApi.get).not.toHaveBeenCalled();
     await user.click(dialog.getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(returnsApi.approve).toHaveBeenCalledWith('strict-return', {}));
+  });
+
+  it('hides strict return decisions from invoice editors without the financial-decision grant', async () => {
+    const strictRequest = request({
+      id: 'strict-return-no-decision',
+      care_financial_request: {
+        id: 'financial-2', status: 'pending', expires_at: '2026-10-23T09:00:00.000Z',
+        payload: { disposition: { kind: 'retain' } },
+      },
+    });
+    vi.mocked(returnsApi.queue).mockResolvedValue({ items: [strictRequest], total: 1 });
+    renderQueue();
+    await screen.findByTestId('return-request');
+    expect(rowOf('Sara Ali').queryByRole('button', { name: 'Approve the return of Filling' })).not.toBeInTheDocument();
+    expect(rowOf('Sara Ali').queryByRole('button', { name: 'Decline the return of Filling' })).not.toBeInTheDocument();
+    expect(rowOf('Sara Ali').getByText('Financial decision permission required')).toBeInTheDocument();
   });
 
   it('Approve less sends the stated amount and the note', async () => {

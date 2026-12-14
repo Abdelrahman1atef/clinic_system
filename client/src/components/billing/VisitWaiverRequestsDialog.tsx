@@ -10,19 +10,25 @@ type Action = 'approve' | 'decline' | 'withdraw';
 export function VisitWaiverRequestsDialog({ userId, canApprove, canRequest, onClose }: {
   userId: string; canApprove: boolean; canRequest: boolean; onClose: () => void;
 }) {
+  if (!canApprove && !canRequest) return null;
+  return <VisitWaiverRequestsDialogContent key={`${userId}:${canApprove}:${canRequest}`} userId={userId}
+    canApprove={canApprove} canRequest={canRequest} onClose={onClose} />;
+}
+
+function VisitWaiverRequestsDialogContent({ userId, canApprove, canRequest, onClose }: {
+  userId: string; canApprove: boolean; canRequest: boolean; onClose: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const [mine, setMine] = useState(!canApprove);
   const [version, setVersion] = useState(0);
   const [items, setItems] = useState<invoicesApi.VisitWaiverRequestResult[] | null>(null);
-  const [choice, setChoice] = useState<{ id: string; action: Action } | null>(null);
+  const [choice, setChoice] = useState<{ id: string; requesterId: string; action: Action } | null>(null);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
-    setItems(null);
-    setError(null);
     void invoicesApi.visitWaiverRequests(mine).then((rows) => {
       if (current) setItems(rows);
     }, (failure: unknown) => {
@@ -34,11 +40,18 @@ export function VisitWaiverRequestsDialog({ userId, canApprove, canRequest, onCl
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!choice || saving) return;
+    if ((choice.action === 'withdraw' && (!canRequest || choice.requesterId !== userId))
+      || ((choice.action === 'approve' || choice.action === 'decline') && (!canApprove || choice.requesterId === userId))) {
+      setChoice(null);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
       await invoicesApi.decideVisitWaiverRequest(choice.id, choice.action, reason.trim() || undefined);
       setChoice(null);
+      setItems(null);
+      setError(null);
       setVersion((value) => value + 1);
     } catch (failure) {
       setError(isApiError(failure) ? failure.message : t('errors.unexpected'));
@@ -52,7 +65,7 @@ export function VisitWaiverRequestsDialog({ userId, canApprove, canRequest, onCl
       <div className="flex flex-col gap-ds-4">
         {error && <Alert variant="error">{error}</Alert>}
         {canApprove && canRequest && <Select name="visit_waiver_queue" label={t('visitWaiverApproval.title')} value={mine ? 'mine' : 'all'}
-          onChange={(event) => { setMine(event.target.value === 'mine'); setChoice(null); }}
+          onChange={(event) => { setMine(event.target.value === 'mine'); setChoice(null); setItems(null); setError(null); }}
           options={[{ value: 'all', label: t('visitWaiverApproval.awaiting') }, { value: 'mine', label: t('visitWaiverApproval.mine') }]} />}
         {items?.length ? <Table>
           <TableHead><TableRow>
@@ -74,11 +87,11 @@ export function VisitWaiverRequestsDialog({ userId, canApprove, canRequest, onCl
               <TableCell>{requester}</TableCell>
               <TableCell dir="auto">{row.reason}</TableCell>
               <TableCell><span className="block text-xs text-text-secondary">{new Date(row.expires_at).toLocaleString(dateLocale(i18n.language))}</span></TableCell>
-              <TableCell>{row.status === 'pending' && (row.requester_id === userId
-                ? <Button size="sm" variant="secondary" onClick={() => { setReason(''); setChoice({ id: row.id, action: 'withdraw' }); }}>{t('visitWaiverApproval.withdraw')}</Button>
-                : canApprove && <div className="flex gap-ds-2">
-                  <Button size="sm" variant="secondary" onClick={() => { setReason(''); setChoice({ id: row.id, action: 'approve' }); }}>{t('visitWaiverApproval.approve')}</Button>
-                  <Button size="sm" variant="secondary" onClick={() => { setReason(''); setChoice({ id: row.id, action: 'decline' }); }}>{t('visitWaiverApproval.decline')}</Button>
+              <TableCell>{row.status === 'pending' && (row.requester_id === userId && canRequest
+                ? <Button size="sm" variant="secondary" onClick={() => { setReason(''); setChoice({ id: row.id, requesterId: row.requester_id, action: 'withdraw' }); }}>{t('visitWaiverApproval.withdraw')}</Button>
+                : canApprove && row.requester_id !== userId && <div className="flex gap-ds-2">
+                  <Button size="sm" variant="secondary" onClick={() => { setReason(''); setChoice({ id: row.id, requesterId: row.requester_id, action: 'approve' }); }}>{t('visitWaiverApproval.approve')}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => { setReason(''); setChoice({ id: row.id, requesterId: row.requester_id, action: 'decline' }); }}>{t('visitWaiverApproval.decline')}</Button>
                 </div>)}</TableCell>
             </TableRow>;
           })}</TableBody>

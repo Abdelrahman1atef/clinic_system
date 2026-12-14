@@ -1,5 +1,5 @@
 import { organizationsForJob } from '../../shared/jobs';
-import type { PermissionScope } from '@prisma/client';
+import type { PermissionScope, Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import { bypassDb } from '../../config/db-bypass';
 
@@ -33,10 +33,10 @@ export const upsertCatalogue = (entries: ReadonlyArray<{ resource: string; actio
   });
 
 /** Active user → roles → grants. Returns null when the user is missing or not active. */
-export const findEffectiveGrants = async (userId: string): Promise<{
+export const findEffectiveGrants = async (userId: string, tx?: Prisma.TransactionClient): Promise<{
   organization_id: string; staffChatEnabled: boolean; grants: EffectiveGrant[];
 } | null> => {
-  const user = await prisma.user.findUnique({
+  const user = await (tx ?? prisma).user.findUnique({
     where: { id: userId },
     select: {
       status: true,

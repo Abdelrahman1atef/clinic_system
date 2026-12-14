@@ -59,12 +59,12 @@ describe('billing: the check-in invoice on the Today board', () => {
     expect(cardOf(cards, paid.id)?.checkin_invoice).toEqual({ id: invoice.body.data.invoice.id, status: 'draft', patient_balance: expect.any(String) });
   });
 
-  it('shows the doctor the check-in invoice\'s state without its balance, and no fee', async () => {
+  it('shows the doctor the check-in invoice\'s state, their permitted consultation fee and no balance', async () => {
     const apt = await createAppointment(ctx, { patientId: (await newPatient()).id, status: 'checked_in', startTime: '12:00' });
     const invoice = await post(ctx.receptionist.token, `appointments/${apt.id}/invoice`);
     const card = cardOf(await board(ctx.doctor.token), apt.id);
     expect(card?.checkin_invoice).toEqual({ id: invoice.body.data.invoice.id, status: 'draft' });
-    expect(card?.consultation_fee ?? null).toBeNull();
+    expect(card?.consultation_fee).toBe('200.00');
   });
 
   it('gives a completed visit without its own invoice the check-in invoice as its invoice and billing state', async () => {
