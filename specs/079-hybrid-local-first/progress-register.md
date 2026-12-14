@@ -1,0 +1,332 @@
+# Feature 079 · Central progress register
+
+[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Only governance documentation and WP-01 approval preparation are authorized. Product implementation and testing remain unstarted. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
+
+| Scope | Executable | Implemented | Verified | Accepted |
+|---|---:|---:|---:|---:|
+| Mandatory | 112 | 0 | 0 | 0 |
+| Extensions | 22 | 0 | 0 | 0 |
+| Active total | 134 | 0 | 0 | 0 |
+| Conditional and future reservations | 9 | — | — | — |
+
+## Authorization and applicability
+
+- The master baseline and final corrections are approved. WP-23 documentation is authorized. WP-01 requires a separate owner decision. No package may execute a proof or modify product code under this authorization.
+- OD-40 approves only the §32 method. Record T014 baseline and T047 full qualification separately. Keep failed measurements, overhead and exclusions.
+- Record a blocked attempt under its proof step with change ID, authorization and repeat run IDs. T015 aggregates POC-001–024 evidence, including any failed and corrected attempts. Do not assign a second T016.
+- For each release record client, build and OD-18 disposition. T050 consumes T022 for Tauri or T025 for Electron plus FUT-01 when required. Mandatory scope becomes 114 or 113 executable tasks respectively. Supersede affected evidence after a technology change and repeat checks through the release gate.
+
+## Documentation handoff
+
+| Package | Current disposition | Record |
+|---|---|---|
+| WP-23 | Governance documentation prepared by Codex, independent acceptance pending | [Specification](work-packages/wp-23/spec.md) · [Child records](work-packages/wp-23/tasks.md) · [GOV-01 checks](work-packages/wp-23/acceptance.md) |
+| WP-01 | Approval packet prepared, execution not authorized | [Owner decision](work-packages/wp-01/approval.md) |
+| Remaining packages | No execution assigned | [Ownership baseline](agent-prompts/README.md) |
+
+GOV-01 A–F use the [saved-document review](review-r3.1.md) and [frozen fingerprint](work-packages/wp-23/plan.md). Documentation is tracked separately from product progress.
+
+## Coordination records
+
+Append a scoped row when a lead is assigned or an authorized change is proposed. Link records to the child and run tables below. Preserve superseded entries.
+
+| Record ID and scope | WP and child | Accountable lead and reviewer | Authority, date and status | Base, branch, writer, paths | Dependencies and test isolation | Handoff or supersession |
+|---|---|---|---|---|---|---|
+
+| Contract or migration ID | Producer and version | Consumers | Predecessor and reservation | Compatibility and recovery | Review and test evidence |
+|---|---|---|---|---|---|
+
+## Open decision coordinators
+
+The owner decides. WP-23 records decisions and preserves contributors from the prompts. These 41 open decisions have one coordinator each. OD-40 is already approved for method only.
+
+| Coordinator | Open decisions |
+|---|---|
+| WP-02 | OD-32, OD-41 |
+| WP-03 | OD-16, OD-17, OD-35 |
+| WP-04 | OD-33, OD-42 |
+| WP-05 | OD-13, OD-34 |
+| WP-06 | OD-15, OD-18 |
+| WP-07 | OD-01, OD-02, OD-03, OD-04, OD-07, OD-08, OD-09, OD-10, OD-31, OD-37 |
+| WP-08 | OD-05, OD-06 |
+| WP-10 | OD-19 |
+| WP-11 | OD-11, OD-12 |
+| WP-13 | OD-30 |
+| WP-15 | OD-20, OD-21 |
+| WP-16 | OD-25, OD-39 |
+| WP-17 | OD-22, OD-23, OD-27 |
+| WP-18 | OD-24, OD-26 |
+| WP-20 | OD-29 |
+| WP-22 | OD-14, OD-28 |
+| WP-25 | OD-38 |
+| WP-26 | OD-36 |
+
+## How to follow a record
+
+1. Join requirement → canonical gap below, then gap → master task → primary package → local anchor → suite → evidence slot. These are design and coverage links. A shared gap can require multiple contributions. Each task owes only its scoped contribution, never sole closure of every associated requirement. §26 supplies closure criteria and affected paths. §29 selects the release gate.
+2. Expand each proposed local anchor into one or more owned child IDs such as `WP-15-T098-01`. Keep the anchor as a grouping key. Assign exact requirement/gap pairs and test cases per child. Add independent failure cases and one immutable evidence ID per child, test and run such as `EV-T098-01-COMM-04-001`. Do not count anchors as completed work. T032 links child evidence without a new implementation task.
+3. Append child and run records below, including failed and superseded runs. Update the scoped roll-up only after checking §40, links, cycles, release applicability and duplicate ownership. Each WP proposes updates to this register and references it in its own plan.
+4. For FR-073–083, current links may only reserve research, boundaries or synthetic design evidence. Keep future implementation and acceptance open until separately authorized, assigned and tested. Use REV-G73–REV-G91 exclusively for independent review items and resolve through master §26. G identifiers belong exclusively to the canonical register. No review reference earns credit.
+
+## Requirements and canonical gaps
+
+| Requirement | Scope | Gaps |
+|---|---|---|
+| FR-001 | F | G01, G02, G03 |
+| FR-002 | F | G03, G04, G05, G32 |
+| FR-003 | F | G04, G05 |
+| FR-004 | F | G04, G05, G06 |
+| FR-005 | F | G05, G06, G40 |
+| FR-006 | F | G08, G19 |
+| FR-007 | F | G08, G16 |
+| FR-008 | F | G35 |
+| FR-009 | F | G02, G27, G35 |
+| FR-010 | F | G27, G35 |
+| FR-011 | F | G20, G21 |
+| FR-012 | F | G15, G18, G69 |
+| FR-013 | F | G07, G25, G36 |
+| FR-014 | F | G19 |
+| FR-015 | F | G22, G23 |
+| FR-016 | F | G22, G26, G21 |
+| FR-017 | F | G01, G36, G65, G72 |
+| FR-018 | F | G66 |
+| FR-019 | C | G09, G77 |
+| FR-020 | C | G17, G18, G19, G32 |
+| FR-021 | C | G28 |
+| FR-022 | C | G10, G46, G74 |
+| FR-023 | C | G11, G12 |
+| FR-024 | C | G11, G12 |
+| FR-025 | C | G24, G46 |
+| FR-026 | C | G10, G11, G12, G13, G46 |
+| FR-027 | C | G10, G46 |
+| FR-028 | C | G46 |
+| FR-029 | C | G11, G30, G35 |
+| FR-030 | C | G12, G49, G68, G77, G78 |
+| FR-031 | C | G13, G75 |
+| FR-032 | C | G14, G22, G23, G24, G25 |
+| FR-033 | C | G29 |
+| FR-034 | C | G30, G74 |
+| FR-035 | C | G31, G16 |
+| FR-036 | C | G34, G72 |
+| FR-037 | C | G41 |
+| FR-038 | C | G42 |
+| FR-039 | C | G43 |
+| FR-040 | C | G44 |
+| FR-041 | C | G45 |
+| FR-042 | C | G45 |
+| FR-043 | C | G47 |
+| FR-044 | C | G48 |
+| FR-045 | C | G46, G47, G48, G49 |
+| FR-046 | C | G49, G68 |
+| FR-047 | C | G50 |
+| FR-048 | C | G50 |
+| FR-049 | C | G51, G33 |
+| FR-050 | C | G52 |
+| FR-051 | C | G53 |
+| FR-052 | C | G53 |
+| FR-053 | C | G54, G55 |
+| FR-054 | C | G54 |
+| FR-055 | C | G55 |
+| FR-056 | C | G55, G67 |
+| FR-057 | E | G56, G70 |
+| FR-058 | E | G57 |
+| FR-059 | E | G57, G71 |
+| FR-060 | E | G58 |
+| FR-061 | E | G58, G70, G71 |
+| FR-062 | E | G59 |
+| FR-063 | E | G59 |
+| FR-064 | E | G59 |
+| FR-065 | E | G60 |
+| FR-066 | E | G60 |
+| FR-067 | E | G61 |
+| FR-068 | E | G62 |
+| FR-069 | E | G62 |
+| FR-070 | E | G62, G71 |
+| FR-071 | E | G63 |
+| FR-072 | E | G64 |
+| FR-073 | B | G37 |
+| FR-074 | B | G38 |
+| FR-075 | B | G38 |
+| FR-076 | B | G38 |
+| FR-077 | B | G39 |
+| FR-078 | B | G39 |
+| FR-079 | B | G40 |
+| FR-080 | B | G64 |
+| FR-081 | B | G43 |
+| FR-082 | B | G42 |
+| FR-083 | B | G54, G55 |
+| FR-084 | C | G73, G41, G43 |
+| FR-085 | C | G74, G30 |
+| FR-086 | C | G74, G30, G49 |
+| FR-087 | C | G75, G13 |
+| FR-088 | C | G76 |
+| FR-089 | C | G77, G09 |
+| FR-090 | C | G78, G68 |
+| FR-091 | F | G79 |
+| FR-092 | C | G80, G22 |
+| FR-093 | C | G81, G82, G28 |
+| FR-094 | C | G84, G85 |
+| FR-095 | C | G66, G24 |
+| FR-096 | E | G59 |
+| FR-097 | F | G88, G08 |
+
+## Task contributions and reserved evidence
+
+| Master | Primary | Gaps | Local anchor | Required suite contributions | Evidence prefix |
+|---|---|---|---|---|---|
+| T001 | WP-23 | G01 | WP-23-T001 | GOV-01 | EV-T001 |
+| T002 | WP-23 | G01, G09, G39 | WP-23-T002 | GOV-01 | EV-T002 |
+| T003 | WP-23 | G01 | WP-23-T003 | GOV-01 | EV-T003 |
+| T004 | WP-23 | G01, G31, G39 | WP-23-T004 | GOV-01 | EV-T004 |
+| T005 | WP-23 | G01, G36 | WP-23-T005 | GOV-01 | EV-T005 |
+| T006 | WP-01 | G03 | WP-01-T006 | POC-001 | EV-T006 |
+| T007 | WP-01 | G02 | WP-01-T007 | POC-001 | EV-T007 |
+| T008 | WP-01 | G05 | WP-01-T008 | POC-001 | EV-T008 |
+| T009 | WP-01 | G03 | WP-01-T009 | POC-001 | EV-T009 |
+| T010 | WP-01 | G08, G20 | WP-01-T010 | POC-002, POC-003, POC-015, POC-016 | EV-T010 |
+| T011 | WP-01 | G16 | WP-01-T011 | POC-004, POC-005, POC-006, POC-007, POC-008, POC-009 | EV-T011 |
+| T012 | WP-01 | G16, G27 | WP-01-T012 | POC-010, POC-011, POC-012, POC-013, POC-014 | EV-T012 |
+| T013 | WP-01 | G08, G16, G26 | WP-01-T013 | POC-017, POC-018, POC-019, POC-020, POC-021, POC-022, POC-023 | EV-T013 |
+| T014 | WP-01 | G07, G25, G36 | WP-01-T014 | POC-024 | EV-T014 |
+| T015 | WP-01 | G02, G08, G40 | WP-01-T015 | POC-024 | EV-T015 |
+| T016 | WP-02 | G03 | WP-02-T016 | OPS-01 | EV-T016 |
+| T017 | WP-02 | G03 | WP-02-T017 | OPS-01 | EV-T017 |
+| T018 | WP-02 | G15 | WP-02-T018 | OPS-06 | EV-T018 |
+| T019 | WP-02 | G18, G33 | WP-02-T019 | OPS-06 | EV-T019 |
+| T020 | WP-02 | G35 | WP-02-T020 | OPS-10 | EV-T020 |
+| T021 | WP-27 | G37 | WP-27-T021 | FUT-01 | EV-T021 |
+| T022 | WP-27 | G37 | WP-27-T022 | FUT-01 | EV-T022 |
+| T023 | WP-06 | G32 | WP-06-T023 | OPS-07 | EV-T023 |
+| T024 | WP-06 | G32 | WP-06-T024 | OPS-07 | EV-T024 |
+| T025 | WP-27 | G37 | WP-27-T025 | FUT-01 | EV-T025 |
+| T026 | WP-06 | G06, G17 | WP-06-T026 | OPS-05 | EV-T026 |
+| T027 | WP-06 | G05, G17 | WP-06-T027 | OPS-05 | EV-T027 |
+| T028 | WP-06 | G17, G18 | WP-06-T028 | OPS-05 | EV-T028 |
+| T029 | WP-06 | G17, G19 | WP-06-T029 | OPS-05 | EV-T029 |
+| T030 | WP-06 | G17, G28 | WP-06-T030 | SEC-04 | EV-T030 |
+| T031 | WP-04 | G12 | WP-04-T031 | OPS-05 | EV-T031 |
+| T032 | WP-09 | G33, G47 | Roll-up T091 | ADMIN-01 | EV-T091 |
+| T033 | WP-08 | G12 | WP-08-T033 | COMM-08 | EV-T033 |
+| T034 | WP-08 | G12, G77 | WP-08-T034 | OPS-02, COMM-08 | EV-T034 |
+| T035 | WP-08 | G12, G13, G75 | WP-08-T035 | COMM-07, COMM-10 | EV-T035 |
+| T036 | WP-05 | G14, G22 | WP-05-T036 | DR-01, DR-02, DR-03 | EV-T036 |
+| T037 | WP-11 | G14, G22 | WP-11-T037 | DR-04 | EV-T037 |
+| T038 | WP-05 | G14, G21, G22, G80 | WP-05-T038 | DR-05, SEC-07 | EV-T038 |
+| T039 | WP-05 | G14, G22, G78 | WP-05-T039 | DR-01, DR-06 | EV-T039 |
+| T040 | WP-05 | G14, G22, G27 | WP-05-T040 | DR-07 | EV-T040 |
+| T041 | WP-21 | G16 | WP-21-T041 | OPS-08 | EV-T041 |
+| T042 | WP-21 | G16 | WP-21-T042 | OPS-08 | EV-T042 |
+| T043 | WP-21 | G16, G31 | WP-21-T043 | OPS-08 | EV-T043 |
+| T044 | WP-28 | G38 | WP-28-T044 | FUT-02 | EV-T044 |
+| T045 | WP-21 | G16, G27, G88 | WP-21-T045 | OPS-08, CARE-01 | EV-T045 |
+| T046 | WP-21 | G19, G20, G21, G33, G51 | WP-21-T046 | ADMIN-06, SEC-01, SEC-02, SEC-03 | EV-T046 |
+| T047 | WP-21 | G07, G25, G34, G36 | WP-21-T047 | OPS-09 | EV-T047 |
+| T048 | WP-21 | G26, G28, G79 | WP-21-T048 | OPS-11, SEC-04, SEC-06 | EV-T048 |
+| T049 | WP-21 | G32, G36 | WP-21-T049 | OPS-07 | EV-T049 |
+| T050 | WP-21 | G09, G35, G66 | WP-21-T050 | OPS-01, OPS-10, SEC-05 | EV-T050 |
+| T051 | WP-22 | G34, G85 | WP-22-T051 | OPS-09 | EV-T051 |
+| T052 | WP-22 | G33 | WP-22-T052 | OPS-12 | EV-T052 |
+| T053 | WP-22 | G29 | WP-22-T053 | OPS-11 | EV-T053 |
+| T054 | WP-22 | G31 | WP-22-T054 | OPS-12 | EV-T054 |
+| T055 | WP-22 | G31 | WP-22-T055 | OPS-12 | EV-T055 |
+| T056 | WP-28 | G38 | WP-28-T056 | FUT-03 | EV-T056 |
+| T057 | WP-28 | G38 | WP-28-T057 | FUT-03 | EV-T057 |
+| T058 | WP-28 | G38 | WP-28-T058 | FUT-02 | EV-T058 |
+| T059 | WP-28 | G38 | WP-28-T059 | FUT-02 | EV-T059 |
+| T060 | WP-28 | G38 | WP-28-T060 | FUT-02 | EV-T060 |
+| T061 | WP-03 | G04 | WP-03-T061 | OPS-03 | EV-T061 |
+| T062 | WP-03 | G05 | WP-03-T062 | OPS-03 | EV-T062 |
+| T063 | WP-03 | G05 | WP-03-T063 | OPS-03 | EV-T063 |
+| T064 | WP-03 | G06, G40, G81 | WP-03-T064 | OPS-03 | EV-T064 |
+| T065 | WP-07 | G10, G46 | WP-07-T065 | COMM-03 | EV-T065 |
+| T066 | WP-07 | G10, G46 | WP-07-T066 | COMM-03 | EV-T066 |
+| T067 | WP-07 | G11, G46 | WP-07-T067 | COMM-01, COMM-02 | EV-T067 |
+| T068 | WP-07 | G11, G24, G30, G46 | WP-07-T068 | COMM-01, COMM-02 | EV-T068 |
+| T069 | WP-07 | G11, G30, G46, G76 | WP-07-T069 | COMM-06, COMM-11 | EV-T069 |
+| T070 | WP-07 | G11, G13, G30, G35, G46, G75 | WP-07-T070 | COMM-05, COMM-10 | EV-T070 |
+| T071 | WP-05 | G09, G23 | WP-05-T071 | DR-02, DR-03 | EV-T071 |
+| T072 | WP-11 | G09, G24 | WP-11-T072 | COMM-09 | EV-T072 |
+| T073 | WP-11 | G23, G25 | WP-11-T073 | DR-04 | EV-T073 |
+| T074 | WP-06 | G04 | WP-06-T074 | OPS-05 | EV-T074 |
+| T075 | WP-06 | G18, G26 | WP-06-T075 | OPS-05 | EV-T075 |
+| T076 | WP-06 | G37 | WP-06-T076 | OPS-07 | EV-T076 |
+| T077 | WP-12 | G41 | WP-12-T077 | SCALE-01 | EV-T077 |
+| T078 | WP-12 | G41, G42 | WP-12-T078 | SCALE-01, SCALE-03 | EV-T078 |
+| T079 | WP-12 | G43 | WP-12-T079 | SCALE-02 | EV-T079 |
+| T080 | WP-12 | G44 | WP-12-T080 | SCALE-02 | EV-T080 |
+| T081 | WP-13 | G45 | WP-13-T081 | SCALE-04 | EV-T081 |
+| T082 | WP-13 | G45 | WP-13-T082 | SCALE-03, SCALE-04 | EV-T082 |
+| T083 | WP-09 | G46 | WP-09-T083 | COMM-03 | EV-T083 |
+| T084 | WP-09 | G47, G48 | WP-09-T084 | ADMIN-01 | EV-T084 |
+| T085 | WP-09 | G48, G50 | WP-09-T085 | ADMIN-01 | EV-T085 |
+| T086 | WP-08 | G49 | WP-08-T086 | ADMIN-02, ADMIN-03 | EV-T086 |
+| T087 | WP-10 | G50, G82 | WP-10-T087 | OPS-04 | EV-T087 |
+| T088 | WP-10 | G33, G51 | WP-10-T088 | ADMIN-06 | EV-T088 |
+| T089 | WP-10 | G52 | WP-10-T089 | COMM-11 | EV-T089 |
+| T090 | WP-09 | G53 | WP-09-T090 | ADMIN-04, ADMIN-05 | EV-T090 |
+| T091 | WP-09 | G47, G53 | WP-09-T091 | ADMIN-01, ADMIN-04, ADMIN-05 | EV-T091 |
+| T092 | WP-14 | G54 | WP-14-T092 | NOTIFY-01, NOTIFY-02, NOTIFY-03 | EV-T092 |
+| T093 | WP-14 | G54 | WP-14-T093 | NOTIFY-01, NOTIFY-02, NOTIFY-03 | EV-T093 |
+| T094 | WP-14 | G54 | WP-14-T094 | NOTIFY-01, NOTIFY-02, NOTIFY-03 | EV-T094 |
+| T095 | WP-14 | G55 | WP-14-T095 | NOTIFY-04, NOTIFY-05, NOTIFY-06 | EV-T095 |
+| T096 | WP-14 | G55 | WP-14-T096 | NOTIFY-04, NOTIFY-05, NOTIFY-06, NOTIFY-09 | EV-T096 |
+| T097 | WP-14 | G55 | WP-14-T097 | NOTIFY-07, NOTIFY-09 | EV-T097 |
+| T098 | WP-15 | G56 | WP-15-T098 | COMM-04, INV-12 | EV-T098 |
+| T099 | WP-16 | G57, G71 | WP-16-T099 | INV-10 | EV-T099 |
+| T100 | WP-16 | G58 | WP-16-T100 | INV-01 | EV-T100 |
+| T101 | WP-16 | G58 | WP-16-T101 | INV-01 | EV-T101 |
+| T102 | WP-16 | G59 | WP-16-T102 | INV-02, INV-03 | EV-T102 |
+| T103 | WP-16 | G59 | WP-16-T103 | INV-04, INV-05 | EV-T103 |
+| T104 | WP-17 | G60 | WP-17-T104 | INV-07 | EV-T104 |
+| T105 | WP-17 | G60 | WP-17-T105 | INV-11 | EV-T105 |
+| T106 | WP-17 | G61 | WP-17-T106 | INV-06, INV-08 | EV-T106 |
+| T107 | WP-18 | G62 | WP-18-T107 | PROC-01 | EV-T107 |
+| T108 | WP-18 | G62 | WP-18-T108 | PROC-01 | EV-T108 |
+| T109 | WP-18 | G62 | WP-18-T109 | PROC-01 | EV-T109 |
+| T110 | WP-18 | G62 | WP-18-T110 | PROC-02, PROC-03 | EV-T110 |
+| T111 | WP-18 | G62 | WP-18-T111 | PROC-02 | EV-T111 |
+| T112 | WP-18 | G62 | WP-18-T112 | PROC-03 | EV-T112 |
+| T113 | WP-19 | G63 | WP-19-T113 | ASSET-01 | EV-T113 |
+| T114 | WP-19 | G63 | WP-19-T114 | ASSET-01 | EV-T114 |
+| T115 | WP-19 | G63 | WP-19-T115 | ASSET-01 | EV-T115 |
+| T116 | WP-20 | G64 | WP-20-T116 | SHOP-01, SHOP-02 | EV-T116 |
+| T117 | WP-01 | G65 | WP-01-T117 | POC-001 | EV-T117 |
+| T118 | WP-02 | G66 | WP-02-T118 | SEC-05 | EV-T118 |
+| T119 | WP-14 | G55, G67 | WP-14-T119 | NOTIFY-08 | EV-T119 |
+| T120 | WP-08 | G68 | WP-08-T120 | ADMIN-02, ADMIN-03 | EV-T120 |
+| T121 | WP-02 | G69 | WP-02-T121 | OPS-06 | EV-T121 |
+| T122 | WP-15 | G70 | WP-15-T122 | INV-09, INV-12 | EV-T122 |
+| T123 | WP-18 | G71 | WP-18-T123 | INV-10, PROC-04 | EV-T123 |
+| T124 | WP-23 | G01, G36, G72 | WP-23-T124 | GOV-01 | EV-T124 |
+| T125 | WP-02 | G09 | WP-02-T125 | OPS-01 | EV-T125 |
+| T126 | WP-05 | G79 | WP-05-T126 | SEC-06 | EV-T126 |
+| T127 | WP-02 | G88 | WP-02-T127 | CARE-01 | EV-T127 |
+| T128 | WP-03 | G81 | WP-03-T128 | OPS-03 | EV-T128 |
+| T129 | WP-07 | G75 | WP-07-T129 | COMM-10 | EV-T129 |
+| T130 | WP-07 | G76 | WP-07-T130 | COMM-11 | EV-T130 |
+| T131 | WP-08 | G77 | WP-08-T131 | OPS-02 | EV-T131 |
+| T132 | WP-04 | G68, G78 | WP-04-T132 | DR-06, DR-08 | EV-T132 |
+| T133 | WP-06 | G80 | WP-06-T133 | SEC-07 | EV-T133 |
+| T134 | WP-06 | G28, G82 | WP-06-T134 | OPS-04 | EV-T134 |
+| T135 | WP-26 | G84 | WP-26-T135 | CLOUD-01 | EV-T135 |
+| T136 | WP-26 | G85 | WP-26-T136 | CLOUD-02 | EV-T136 |
+| T137 | WP-16 | G59 | WP-16-T137 | INV-11 | EV-T137 |
+| T138 | WP-24 | G73 | WP-24-T138 | LIFE-01 | EV-T138 |
+| T139 | WP-24 | G73 | WP-24-T139 | LIFE-01 | EV-T139 |
+| T140 | WP-24 | G74 | WP-24-T140 | LIFE-02 | EV-T140 |
+| T141 | WP-24 | G74 | WP-24-T141 | LIFE-02, LIFE-03 | EV-T141 |
+| T142 | WP-25 | G74 | WP-25-T142 | LIFE-04 | EV-T142 |
+| T143 | WP-25 | G74 | WP-25-T143 | LIFE-05 | EV-T143 |
+| T144 | WP-25 | G66, G74 | WP-25-T144 | LIFE-06 | EV-T144 |
+
+## Child record format
+
+| Child ID | Parent and owner WP | Accountable lead | FR and gap pairs | Prerequisites and decisions | Change paths, effort, risk and rollback | Tests and run IDs | Status and blockers |
+|---|---|---|---|---|---|---|---|
+
+## Evidence and decision record format
+
+| Evidence ID and child | Suite and gate | Implemented revision and date | Candidate, environment, method and dataset | Expected and observed outcome | Redacted artifact, digest, timestamp | Verified by and date | Accepted by, scope, decision and date | Defects and supersession |
+|---|---|---|---|---|---|---|---|---|
+
+These slots reserve identifiers. Governance documents and owner decisions do not establish product verification or acceptance.
