@@ -45,9 +45,12 @@ RUN VITE_API_URL=/api/v1/platform npm run build -w admin
 RUN npm run build -w landing
 
 ### ---- runtime --------------------------------------------------------------------------------------------------
-# 029 (R14 version rule): an exact Caddy release at least two weeks old (2.11.7, released 2026-10-03) — never a
-# floating `2-alpine`.
-FROM caddy:2.11.7-alpine@sha256:e70b164da81ef698b3ad19af799ea6086ce6d9e48ed4079eb9fe26f6fbf14ee5 AS runtime
+# 029 (R14 version rule): an exact Caddy release at least two weeks old (2.11.9, released 2026-11-13) — never a
+# floating `2-alpine`. 2026-12-14: 2.11.7-alpine carried brotli-libs 1.2.0-r0, which Trivy fails the build on
+# (CVE-2026-111497, CRITICAL, fixed in 1.2.1-r0). The 2.11.9 image is built on alpine 3.24.4 and carries brotli-libs
+# 1.2.1-r0, so the base image is the fix: a runtime `apk upgrade` would leave this pin describing a base the image
+# does not actually run.
+FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 COPY --from=build /app/client/dist /srv/app
 # 027: the operator console, served on its own host by deploy/Caddyfile.
 COPY --from=build /app/admin/dist /srv/admin
