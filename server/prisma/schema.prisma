@@ -819,7 +819,7 @@ model AccountingPeriod {
 }
 
 model AccountingPeriodPublication {
-  id                 String           @id @default(uuid()) @db.Uuid
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id    String           @db.Uuid
   book_id            String           @db.Uuid
   period_id          String           @db.Uuid
@@ -839,7 +839,7 @@ model AccountingPeriodPublication {
 }
 
 model AccountingPeriodReopen {
-  id                   String           @id @default(uuid()) @db.Uuid
+  id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id      String           @db.Uuid
   book_id              String           @db.Uuid
   period_id            String           @db.Uuid
@@ -875,10 +875,10 @@ model AccountingSourceEvent {
   status            AccountingEventStatus   @default(pending)
   captured_at       DateTime                @default(now())
   attempt_count     Int                     @default(0)
-  next_attempt_at   DateTime?
-  last_attempt_at   DateTime?
+  next_attempt_at   DateTime? @db.Timestamptz(6)
+  last_attempt_at   DateTime? @db.Timestamptz(6)
   last_error_code   String?                 @db.VarChar(80)
-  processed_at      DateTime?
+  processed_at      DateTime? @db.Timestamptz(6)
   book              AccountingBook          @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   journals          AccountingJournal[]
   predecessor       AccountingSourceEvent?  @relation("AccountingEventHistory", fields: [organization_id, book_id, predecessor_id], references: [organization_id, book_id, id], onDelete: Restrict, map: "accounting_event_predecessor_fkey")
@@ -942,8 +942,8 @@ enum BankStatementLineStatus {
 
 // Navigation is deliberately omitted: migration SQL owns the composite tenant FKs and guards.
 model BankStatement {
-  id              String   @id @default(uuid()) @db.Uuid
-  organization_id String   @db.Uuid
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organization_id String   @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   book_id         String   @db.Uuid
   account_id      String   @db.Uuid
   statement_ref   String   @db.VarChar(120)
@@ -957,7 +957,7 @@ model BankStatement {
 }
 
 model BankStatementLine {
-  id              String                  @id @default(uuid()) @db.Uuid
+  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id String                  @db.Uuid
   book_id         String                  @db.Uuid
   statement_id    String                  @db.Uuid
@@ -977,7 +977,7 @@ model BankStatementLine {
 }
 
 model BankReconciliationMatch {
-  id                String   @id @default(uuid()) @db.Uuid
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id   String   @db.Uuid
   book_id           String   @db.Uuid
   statement_line_id String   @db.Uuid
@@ -1034,7 +1034,7 @@ model AccountingStockBalance {
   branch_id       String              @db.Uuid
   quantity_milli  BigInt              @default(0)
   value_minor     BigInt              @default(0)
-  updated_at      DateTime            @updatedAt
+  updated_at      DateTime            @default(now()) @updatedAt
   book            AccountingBook      @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   item            AccountingStockItem @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch          Branch              @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
@@ -1102,7 +1102,7 @@ model AccountingStockLayer {
   original_value_minor     BigInt
   remaining_quantity_milli BigInt
   remaining_value_minor    BigInt
-  created_at               DateTime                      @default(now())
+  created_at               DateTime                      @default(now()) @db.Timestamptz(6)
   book                     AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   item                     AccountingStockItem           @relation(fields: [organization_id, book_id, item_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch                   Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
@@ -1130,7 +1130,7 @@ model AccountingStockMovement {
   request_hash          String                        @db.VarChar(64)
   supplier_credit_minor BigInt                        @default(0)
   supplier_tax_minor    BigInt                        @default(0)
-  created_at            DateTime                      @default(now())
+  created_at            DateTime                      @default(now()) @db.Timestamptz(6)
   book                  AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch                Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   target_branch         Branch?                       @relation("stock_transfer_target", fields: [organization_id, target_branch_id], references: [organization_id, id], onDelete: Restrict)
@@ -1261,7 +1261,7 @@ model AccountingContractSchedule {
   actor_id              String                           @db.Uuid
   idempotency_key       String                           @db.VarChar(128)
   request_hash          String                           @db.VarChar(64)
-  created_at            DateTime                         @default(now())
+  created_at            DateTime                         @default(now()) @db.Timestamptz(6)
   book                  AccountingBook                   @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch                Branch                           @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   lines                 AccountingContractScheduleLine[]
@@ -1310,7 +1310,7 @@ model AccountingFixedAsset {
   actor_id                String                        @db.Uuid
   idempotency_key         String                        @db.VarChar(128)
   request_hash            String                        @db.VarChar(64)
-  created_at              DateTime                      @default(now())
+  created_at              DateTime                      @default(now()) @db.Timestamptz(6)
   book                    AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch                  Branch                        @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   schedule_lines          AccountingAssetScheduleLine[]
@@ -1345,7 +1345,7 @@ model AccountingCompensationVersion {
   basis             AccountingPayrollBasis?
   actor_id          String                     @db.Uuid
   reason            String                     @db.Text
-  created_at        DateTime                   @default(now())
+  created_at        DateTime                   @default(now()) @db.Timestamptz(6)
 
   @@unique([organization_id, book_id, id])
   @@unique([organization_id, book_id, provider_id, version])
@@ -1361,7 +1361,7 @@ model AccountingPayrollBatch {
   period_start    DateTime               @db.Date
   actor_id        String                 @db.Uuid
   request_hash    String                 @db.VarChar(64)
-  created_at      DateTime               @default(now())
+  created_at      DateTime               @default(now()) @db.Timestamptz(6)
   rows            AccountingPayrollRow[]
 
   @@unique([organization_id, book_id, id])
@@ -1380,7 +1380,7 @@ model AccountingPayrollRow {
   amount_minor    BigInt
   outcome         String                 @db.VarChar(32)
   event_id        String?                @db.Uuid
-  created_at      DateTime               @default(now())
+  created_at      DateTime               @default(now()) @db.Timestamptz(6)
   batch           AccountingPayrollBatch @relation(fields: [organization_id, book_id, batch_id], references: [organization_id, book_id, id], onDelete: Restrict)
   branch          Branch                 @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
 
@@ -1418,11 +1418,11 @@ model AccountingManualEntry {
   entry_kind      AccountingManualEntryKind   @default(manual)
   prepared_by     String                      @db.Uuid
   approved_by     String?                     @db.Uuid
-  approved_at     DateTime?
+  approved_at     DateTime? @db.Timestamptz(6)
   event_id        String?                     @db.Uuid
   idempotency_key String                      @db.VarChar(128)
   request_hash    String                      @db.VarChar(64)
-  created_at      DateTime                    @default(now())
+  created_at      DateTime                    @default(now()) @db.Timestamptz(6)
   book            AccountingBook              @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
   branch          Branch                      @relation(fields: [organization_id, branch_id], references: [organization_id, id], onDelete: Restrict)
   preparer        User                        @relation("AccountingManualEntryPreparedBy", fields: [prepared_by], references: [id], onDelete: Restrict)
@@ -3646,7 +3646,7 @@ model Payment {
 /// Cash received before an invoice exists is a patient liability, never invoice revenue.
 model PatientAdvance {
   id               String                      @id @default(uuid()) @db.Uuid
-  organization_id  String                      @db.Uuid
+  organization_id  String                      @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id        String                      @db.Uuid
   patient_id       String                      @db.Uuid
   receipt_number   String                      @db.VarChar(24)
@@ -3676,7 +3676,7 @@ model PatientAdvance {
 
 model PatientAdvanceApplication {
   id               String         @id @default(uuid()) @db.Uuid
-  organization_id  String         @db.Uuid
+  organization_id  String         @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   advance_id       String         @db.Uuid
   invoice_id       String         @db.Uuid
   actor_id         String         @db.Uuid
@@ -3698,7 +3698,7 @@ model PatientAdvanceApplication {
 
 model PatientAdvanceRefund {
   id               String         @id @default(uuid()) @db.Uuid
-  organization_id  String         @db.Uuid
+  organization_id  String         @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   advance_id       String         @db.Uuid
   actor_id         String         @db.Uuid
   amount           Decimal        @db.Decimal(13, 3)
@@ -3720,7 +3720,7 @@ model PatientAdvanceRefund {
 /// Authorized corrective reversal of an advance receipt; the receipt and prior movements remain immutable.
 model PatientAdvanceReversal {
   id               String         @id @default(uuid()) @db.Uuid
-  organization_id  String         @db.Uuid
+  organization_id  String         @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   advance_id       String         @db.Uuid
   actor_id         String         @db.Uuid
   amount           Decimal        @db.Decimal(13, 3)
@@ -3749,7 +3749,7 @@ enum InsurerAdjudicationDecision {
 /// Immutable evidence and disposition for an insurer denial. Repricing remains an ordinary, separately issued credit note.
 model InsurerAdjudication {
   id                       String                      @id @default(uuid()) @db.Uuid
-  organization_id          String                      @db.Uuid
+  organization_id          String                      @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   invoice_id               String                      @db.Uuid
   credit_note_id           String?                     @unique @db.Uuid
   resolves_adjudication_id String?                     @db.Uuid
@@ -3872,7 +3872,7 @@ model InvoiceDiscountRequest {
   decider                   User?                 @relation("InvoiceDiscountDecidedBy", fields: [decided_by], references: [id])
   expected_episode_revision Int?
   care_financial_request_id String?               @unique @db.Uuid
-  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + interval '24 hours')"))
+  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)")) @db.Timestamptz(6)
   care_financial_request    CareFinancialRequest? @relation(fields: [care_financial_request_id], references: [id], onDelete: Restrict)
 
   @@index([organization_id, branch_id, status, created_at], map: "invoice_discount_requests_org_branch_status_idx")
@@ -6408,7 +6408,7 @@ model PlanAgreement {
 
 /// 078 FR-04: immutable, versioned net-price allocation approved for delivery obligations.
 model TreatmentPlanAllocation {
-  id                String                        @id @default(uuid()) @db.Uuid
+  id                String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id   String                        @db.Uuid
   book_id           String                        @db.Uuid
   treatment_plan_id String                        @db.Uuid
@@ -6419,8 +6419,8 @@ model TreatmentPlanAllocation {
   reason            String                        @db.Text
   prepared_by       String?                       @db.Uuid
   approved_by       String?                       @db.Uuid
-  approved_at       DateTime?
-  created_at        DateTime                      @default(now())
+  approved_at       DateTime? @db.Timestamptz(6)
+  created_at        DateTime                      @default(now()) @db.Timestamptz(6)
   predecessor_id    String?                       @db.Uuid
   status            String                        @default("draft") @db.VarChar(16)
   book              AccountingBook                @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
@@ -6438,7 +6438,7 @@ model TreatmentPlanAllocation {
 }
 
 model TreatmentPlanAllocationLine {
-  id                   String                  @id @default(uuid()) @db.Uuid
+  id                   String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id      String                  @db.Uuid
   book_id              String                  @db.Uuid
   allocation_id        String                  @db.Uuid
@@ -6818,7 +6818,7 @@ model ProcedureReturnRequest {
   settlement                InvoiceSettlement?
   expected_episode_revision Int?
   care_financial_request_id String?               @unique @db.Uuid
-  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + interval '24 hours')"))
+  expires_at                DateTime              @default(dbgenerated("(CURRENT_TIMESTAMP + '24:00:00'::interval)")) @db.Timestamptz(6)
   care_financial_request    CareFinancialRequest? @relation(fields: [care_financial_request_id], references: [id], onDelete: Restrict)
 
   @@index([organization_id, status, created_at])
@@ -6873,7 +6873,7 @@ model CashCount {
 /// Feature 078 FR-09: physical cash custody is independent from a count's immutable slip. A count handover persists
 /// even if that count is later voided; corrections are new linked movements rather than edits to history.
 model CashCustodyMovement {
-  id                   String                  @id @default(uuid()) @db.Uuid
+  id                   String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id      String                  @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   branch_id            String                  @db.Uuid
   cashier_id           String                  @db.Uuid
@@ -6908,7 +6908,7 @@ model CashCustodyMovement {
 /// Outgoing drawer payments require a preparer and an independent approver. Approval records the linked journal source
 /// and immutable custody movement in one transaction.
 model CashDisbursement {
-  id                  String                 @id @default(uuid()) @db.Uuid
+  id                  String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organization_id     String                 @default(dbgenerated("(NULLIF(current_setting('app.organization_id'::text, true), ''::text))::uuid")) @db.Uuid
   book_id             String                 @db.Uuid
   branch_id           String                 @db.Uuid
@@ -6922,8 +6922,8 @@ model CashDisbursement {
   accounting_event_id String?                @unique @db.Uuid
   idempotency_key     String                 @db.VarChar(128)
   request_hash        String                 @db.VarChar(64)
-  requested_at        DateTime               @default(now())
-  approved_at         DateTime?
+  requested_at        DateTime               @default(now()) @db.Timestamptz(6)
+  approved_at         DateTime? @db.Timestamptz(6)
 
   organization Organization           @relation(fields: [organization_id], references: [id], onDelete: Restrict)
   book         AccountingBook         @relation(fields: [organization_id, book_id], references: [organization_id, id], onDelete: Restrict)
@@ -7048,7 +7048,7 @@ model StaffConversation {
   participant_a_id String   @db.Uuid
   participant_b_id String   @db.Uuid
   created_at       DateTime @default(now())
-  updated_at       DateTime @default(now()) @updatedAt
+  updated_at       DateTime @updatedAt
 
   organization  Organization              @relation(fields: [organization_id], references: [id])
   participant_a User                      @relation("StaffChatParticipantA", fields: [participant_a_id], references: [id])
