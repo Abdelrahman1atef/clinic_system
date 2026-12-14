@@ -77,15 +77,22 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.locator('button[type="submit"][form="branch-form"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Add room' }).click();
-    await page.locator('input[name="name"]').fill('Room 1');
-    await page.locator('button[type="submit"][form="room-form"]').click();
+    // A CI retry re-runs this test against the same stack (e2e/README.md), so the room and the hours from the
+    // failed attempt are already there. Check before writing: the app correctly refuses a second range that
+    // overlaps an existing one ("This range overlaps an existing range on the same day"), and the retry that
+    // added one anyway is what left the range dialog open and this step red.
+    if ((await page.getByText('Room 1', { exact: true }).count()) === 0) {
+      await page.getByRole('button', { name: 'Add room' }).click();
+      await page.locator('input[name="name"]').fill('Room 1');
+      await page.locator('button[type="submit"][form="room-form"]').click();
+    }
     await expect(page.getByText('Room 1').first()).toBeVisible();
 
     for (const day of DAY_NAMES) {
       // Each day's row has its own "Add hours" button (aria-label "Add hours: <Day>"); the defaults
       // (09:00-17:00) are already valid, so the dialog only needs Save. Waiting for the dialog to actually
       // close (not just a fixed delay) avoids the next day's button being hidden behind the still-open one.
+      if ((await page.getByRole('button', { name: new RegExp(`^Edit hours: ${day}`) }).count()) > 0) continue;
       await page.getByRole('button', { name: new RegExp(`^Add hours: ${day}`) }).click();
       const submit = page.locator('button[type="submit"][form="range-form"]');
       await submit.click();
@@ -234,7 +241,14 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('11. add a diagnosis', async () => {
     // 051 (MVP v1.49 §9 rule 16): the complaint, notes and diagnoses are one *Diagnosis* section (the visit opens on it).
     await openPanel(page, encounterId, 'diagnosis');
-    await page.getByLabel('Search diagnoses').fill('Mild sensitivity');
+    // 051 moved the catalogue search into the card's management dialog: the card's own "Add" button
+    // (encounter.findings.manage reads "Add") opens it and the combobox exists only inside it
+    // (EncounterFindingsCard.tsx:303 opens the Modal, :384 renders the search). Driving the same path a
+    // person does, which is what the unit test does too.
+    const findingsCard = page.locator('#step-diagnosis [data-section="findings"]').first();
+    await findingsCard.getByRole('button', { name: 'Add', exact: true }).click();
+    const manager = page.getByRole('dialog');
+    await manager.getByRole('combobox', { name: 'Search diagnoses' }).fill('Mild sensitivity');
     await page.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
     await page.locator('button[type="submit"][form="finding-form"]').click();
     // In the Diagnosis card — the notes field of the same section holds the same words.
