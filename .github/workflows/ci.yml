@@ -15,8 +15,11 @@ concurrency:
 
 # 044 (audit 2026-10-25 REL-01 / SEC-10): the token is read-only unless a job asks for more (only `publish` writes
 # packages); every action is pinned to a commit (`# vN` = the tag it stood for when pinned) so a moved tag cannot change
-# what runs. The workflow itself stays switched off on GitHub (owner decision 2026-10-26) — it is the release gate the day
-# it is re-enabled (`gh workflow enable CI`); until then the local gate log in the Release record replaces it.
+# what runs.
+# 2026-12-14 (owner): the workflow is switched back on and now runs the suites against the disposable test environment the
+# harness actually asserts — PostgreSQL on host port 5434 with TEST_DATABASE_URL (database named
+# clinic_078_accounting_<shard>_test) and an ephemeral TEST_DB_ROLE_PASSWORD, Redis on 127.0.0.1:6381 (server/.env.test).
+# Before this, the server job pointed at 5433 with DATABASE_URL only, which tests/setup/env.ts refuses at global setup.
 # Guard: server/tests/architecture/ci-workflow.test.ts.
 permissions:
   contents: read
@@ -52,27 +55,39 @@ jobs:
       - run: npm run typecheck -w client
       - run: npm run typecheck -w admin
       - run: npm run typecheck -w packages/ui
+      # Audit G13: the committed docs/api/openapi.json must match the routes. The script loads the app from .env.test and
+      # never connects, but config/env.ts requires DATABASE_URL to be present, so give it an unroutable placeholder.
+      - name: openapi contract
+        run: npm run openapi:check
+        working-directory: server
+        env:
+          DATABASE_URL: postgresql://unused:unused@127.0.0.1:5432/unused?schema=public
 
   server-test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         shard: [1, 2, 3]
     services:
+      # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
+      # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
       postgres:
         image: postgres:15-alpine
         env:
-          POSTGRES_PASSWORD: mysecretpassword
-        ports: ['5433:5432']
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+        ports: ['5434:5432']
         options: >-
           --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # server/.env.test pins REDIS_PORT=6381; the harness loads that file with override, so the service must answer there.
       redis:
         image: redis:7-alpine
-        ports: ['6379:6379']
+        ports: ['6381:6379']
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 10s
@@ -94,8 +109,18 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_s${{ matrix.shard }}_test?schema=public
+      # The harness reads these two from the invoking shell (server/.env.test deliberately carries no database URL) and
+      # creates the clinic_app / clinic_bypass roles with TEST_DB_ROLE_PASSWORD before `prisma migrate deploy`.
+      TEST_DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_shard${{ matrix.shard }}_test?schema=public
+      TEST_DB_ROLE_PASSWORD: clinic_ci_role_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6381
       REDIS_DB: ${{ matrix.shard }}
+      # One shard is ~236 suites in a single worker; the local gate needs 3-4 GB of heap for that.
+      NODE_OPTIONS: --max-old-space-size=4096
+      # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
+      # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
+      TZ: UTC
       S3_TEST_ENDPOINT: http://localhost:9000
       S3_ENDPOINT: http://localhost:9000
       S3_REGION: us-east-1
@@ -114,13 +139,17 @@ jobs:
       # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) —
       # two of them running in true parallel inside the same shard's one database raced on it (the e2e run
       # surfaced this, T065). Each of the 3 shards still runs as its own job against its own database.
-      - run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit
+      # --testTimeout=60000: several suites set a longer budget for their own slow cases; the 20 s config default was what
+      # the local gate tripped on. Jest still prints one FAIL line per failing suite and its own summary, not the passing ones.
+      - name: server tests (shard ${{ matrix.shard }}/3)
+        run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
         working-directory: server
 
   client-test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -131,8 +160,10 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npx vitest run --shard=${{ matrix.shard }}/4 --maxWorkers=2
-        working-directory: client
+      # `npm test -w client` and not `npx vitest`, so the package's `pretest` runs: it copies the gitignored Cairo font and
+      # UI assets into client/public, which src/test/reports/VisitDocumentPdf.test.tsx reads from disk.
+      - name: client tests (shard ${{ matrix.shard }}/4)
+        run: npm test -w client -- --shard=${{ matrix.shard }}/4 --maxWorkers=2
 
   # 027 (FR-040): the shared kit's own tests (components, tokens, fonts) — run once, not per app shard.
   ui-test:
@@ -177,6 +208,10 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run lint -w landing
+      # landing/src/data/snapshot.json is gitignored. scripts/snapshot.mjs reads the public API and, when it cannot be
+      # reached (always, on a runner), copies the committed snapshot.fallback.json, so the suites have the module they import.
+      - run: node scripts/snapshot.mjs
+        working-directory: landing
       - run: npm test -w landing
 
   migrations:
@@ -195,6 +230,9 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
+      # prisma/schema.prisma sets `directUrl = env("DATABASE_MIGRATION_URL")` (028: migrations run as the owner), so both
+      # `prisma migrate deploy` and `migrate diff` refuse to start without it. Same owner connection in this job.
+      DATABASE_MIGRATION_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
       SHADOW_DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations_shadow?schema=public
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

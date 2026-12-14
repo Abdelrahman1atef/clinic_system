@@ -71,7 +71,11 @@ describe('<Modal variant="sheet">', () => {
     expect(screen.getByRole('button', { name: 'Next field' })).toHaveFocus();
   });
 
-  it('leaves the default dialog centred', () => {
+  // 6ccd56d1 ("fix(ui): size dialogs to their content") replaced `inset-0 m-auto` around a fixed 80vh box with
+  // `mx-auto` + `top-1/2` + `-translate-y-1/2` around a content-sized box. The intent it was written for is unchanged and
+  // is what this case guards: the dialog is centred in both axes, and it does not stretch to the viewport. jsdom does no
+  // layout, so the classes are the only place those two properties exist; each assertion below names the one it stands for.
+  it('keeps the default dialog centred in both axes and sized to its content', () => {
     render(
       <Modal open onClose={() => undefined} title="Plain">
         x
@@ -79,7 +83,17 @@ describe('<Modal variant="sheet">', () => {
     );
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('data-variant', 'dialog');
-    expect(dialog).toHaveClass('m-auto');
+    // Centred horizontally: auto margins on both sides, not pinned to an edge.
+    expect(dialog).toHaveClass('mx-auto');
+    // Centred vertically: the top edge sits at the middle and the box is pulled back by half its own height.
+    expect(dialog).toHaveClass('top-1/2');
+    expect(dialog).toHaveClass('-translate-y-1/2');
+    // Content-sized, not viewport-sized: it grows with its content inside a cap, and it never fills the screen height.
+    expect(dialog).toHaveClass('h-auto');
+    expect(dialog).toHaveClass('max-h-[calc(100dvh-2rem)]');
     expect(dialog).not.toHaveClass('h-full');
+    expect(dialog).not.toHaveClass('h-[min(80vh,56rem)]');
+    // Still inset from the side edges rather than edge-to-edge.
+    expect(dialog).toHaveClass('w-[calc(100%-40px)]');
   });
 });
