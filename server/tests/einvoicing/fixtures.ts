@@ -43,7 +43,8 @@ export const onboard = async (app: Express, ctx: CycleContext, enable = true) =>
   ok(await api('post', ctx.ownerToken, 'einvoicing/onboarding/compliance-csid', { otp: '123456' }), 'POST einvoicing/onboarding/compliance-csid');
   ok(await api('post', ctx.ownerToken, 'einvoicing/onboarding/compliance-checks'), 'POST einvoicing/onboarding/compliance-checks');
   ok(await api('post', ctx.ownerToken, 'einvoicing/onboarding/production-csid'), 'POST einvoicing/onboarding/production-csid');
-  if (enable) ok(await api('put', ctx.ownerToken, 'einvoicing/switch', { enabled: true }), 'PUT einvoicing/switch');
+  // MUTATION, not to be merged: the switch call is made to fail, to show the helper names it.
+  if (enable) ok(await api('put', ctx.ownerToken, 'einvoicing/switch', { enabled: 'yes' as unknown as boolean }), 'PUT einvoicing/switch');
 };
 
 let seq = 0;
