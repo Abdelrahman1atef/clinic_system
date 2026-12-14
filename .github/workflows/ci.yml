@@ -157,8 +157,10 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - run: npx vitest run --shard=${{ matrix.shard }}/4 --maxWorkers=2
-        working-directory: client
+      # `npm test -w client` and not `npx vitest`, so the package's `pretest` runs: it copies the gitignored Cairo font and
+      # UI assets into client/public, which src/test/reports/VisitDocumentPdf.test.tsx reads from disk.
+      - name: client tests (shard ${{ matrix.shard }}/4)
+        run: npm test -w client -- --shard=${{ matrix.shard }}/4 --maxWorkers=2
 
   # 027 (FR-040): the shared kit's own tests (components, tokens, fonts) — run once, not per app shard.
   ui-test:
@@ -203,6 +205,10 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run lint -w landing
+      # landing/src/data/snapshot.json is gitignored. scripts/snapshot.mjs reads the public API and, when it cannot be
+      # reached (always, on a runner), copies the committed snapshot.fallback.json, so the suites have the module they import.
+      - run: node scripts/snapshot.mjs
+        working-directory: landing
       - run: npm test -w landing
 
   migrations:
@@ -221,6 +227,9 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
+      # prisma/schema.prisma sets `directUrl = env("DATABASE_MIGRATION_URL")` (028: migrations run as the owner), so both
+      # `prisma migrate deploy` and `migrate diff` refuse to start without it. Same owner connection in this job.
+      DATABASE_MIGRATION_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
       SHADOW_DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations_shadow?schema=public
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
