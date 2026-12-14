@@ -225,8 +225,14 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
       const main = screen.getByRole('main');
       await screen.findByText('Visit ENC-00001');
 
-      main.scrollTop = 250;
-      fireEvent.scroll(main);
+      // The strip collapses from a scroll listener attached in an effect, so the collapse is a state change
+      // that lands after the event, not during it. Retry the scroll and wait for the state it produces:
+      // asserting in the dispatch's own tick is what lost this race on a busy machine.
+      await waitFor(() => {
+        main.scrollTop = 250;
+        fireEvent.scroll(main);
+        expect(screen.getByTestId('visit-header')).toHaveAttribute('data-collapsed', 'true');
+      });
       const toggle = screen.getByRole('button', { name: 'Show visit details' });
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(toggle).toHaveAccessibleDescription('Clinical alerts');
@@ -241,7 +247,7 @@ describe('<Encounter> — 021 US4: the patient in view, follow-up after completi
 
       main.scrollTop = 0;
       fireEvent.scroll(main);
-      expect(toggle).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Show visit details' })).not.toBeInTheDocument());
       expect(screen.getByTestId('visit-header')).toHaveAttribute('data-collapsed', 'false');
     });
 
