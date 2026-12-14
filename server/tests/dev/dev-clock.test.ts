@@ -1,3 +1,5 @@
+import { execFileSync } from 'child_process';
+import path from 'path';
 import express from 'express';
 import request from 'supertest';
 import app from '../../src/app';
@@ -5,7 +7,6 @@ import i18next, { i18nMiddleware } from '../../src/config/i18n';
 import redisClient from '../../src/config/redis';
 import { notFoundHandler, errorHandler } from '../../src/middleware/error.middleware';
 import { isDevClockEnabled, DEV_CLOCK_REDIS_KEY } from '../../src/modules/dev/dev.constants';
-import { setClockDate } from '../../src/modules/dev/dev.clock';
 import { mountDevClockRoutes } from '../../src/modules/dev/dev.routes';
 import { devClockOffset, uninstallDevClock } from '../../src/shared/dev-clock';
 import { env } from '../../src/config/env';
@@ -89,21 +90,43 @@ describe('dev clock — routes', () => {
     expect(globalThis.Date).not.toBe(RealDate);
   });
 
-  // Pinned wall clock, not the real one: 23:30 local on 9 November (standard time) moved to 17 May 2030 (daylight time) in a zone that has both. The old
-  // "now plus a whole number of days" offset was an hour off here, so the last local hour of the day became the next date - and it fails on the old code
-  // whatever time of day the suite runs (the case above failed only in the 23:00 hour).
-  it('PUT { date } keeps the local time of day across a daylight-saving change (23:30 in New York)', async () => {
-    const previousZone = process.env.TZ;
-    process.env.TZ = 'America/New_York';
-    try {
-      const realNow = new Date(2026, 10, 9, 23, 30, 0, 0);
-      const state = await setClockDate('2030-05-17', realNow);
-      expect(state.offset_ms).toBe(new Date(2030, 4, 17, 23, 30, 0, 0).getTime() - realNow.getTime());
-      expect(state.offset_ms % 86_400_000).not.toBe(0); // the daylight-saving hour is in it
-    } finally {
-      if (previousZone === undefined) delete process.env.TZ;
-      else process.env.TZ = previousZone;
-    }
+  // Pinned wall clock, not the real one: 23:30 on 9 November (standard time) moved to 17 May 2030 (daylight time) in a
+  // zone that has both. The old "now plus a whole number of days" offset was an hour off here, so the last local hour of
+  // the day became the next date.
+  //
+  // It runs in a child process with TZ in its environment, because a Jest worker gets a copied `process.env`: assigning
+  // `process.env.TZ` inside a test never reaches the runtime, and the case then measured the machine's own zone instead
+  // (it passed on a machine whose zone shifts and failed on a UTC runner, with no code change in between).
+  it('PUT { date } keeps the local time of day across a daylight-saving change (23:30 in New York)', () => {
+    const fixture = path.join(__dirname, 'dst-clock-child.ts');
+    const out = execFileSync('npx', ['--no-install', 'tsx', fixture], {
+      cwd: path.resolve(__dirname, '../..'),
+      encoding: 'utf8',
+      // The child's zone, not the host's: whatever TZ this process has, the child resolves in New York. REDIS_* are
+      // inherited, because tests/setup/env.ts has already put .env.test's values in this process's environment.
+      env: { ...process.env, TZ: 'America/New_York', NODE_ENV: 'test' },
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    // The child's own log lines go to stderr; the last line on stdout is the JSON it prints.
+    const state = JSON.parse(out.trim().split('\n').pop() as string) as {
+      offset_ms: number; zone: string; shifted_day: string; shifted_hours: number; shifted_minutes: number;
+    };
+
+    // 23:30 EST on 2026-11-09 is 04:30Z; 23:30 EDT on 2030-05-17 is 03:30Z the next day. The hour between them is the
+    // daylight-saving hour, and it is in the offset only if the zone the runtime used has a transition.
+    const DAY = 86_400_000;
+    const expected = Date.parse('2030-05-18T03:30:00Z') - Date.parse('2026-11-10T04:30:00Z');
+    expect(state.offset_ms).toBe(expected);
+    // One hour short of a whole number of days: the daylight-saving hour is in the offset. "Now plus N days" would land
+    // exactly on 0 and put the last local hour of the day on the next date.
+    expect(state.offset_ms % DAY).toBe(DAY - 3_600_000);
+    // The pinned instant lands on the target date at the same wall clock: this is what the last local hour of the day
+    // turning into the next date looked like.
+    expect(state.zone).toBe('America/New_York');
+    expect(state.shifted_day).toBe('2030-05-17');
+    expect(state.shifted_hours).toBe(23);
+    expect(state.shifted_minutes).toBe(30);
   });
 
   it('PUT { offset_ms } sets the offset directly', async () => {

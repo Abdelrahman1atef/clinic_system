@@ -118,6 +118,9 @@ jobs:
       REDIS_DB: ${{ matrix.shard }}
       # One shard is ~236 suites in a single worker; the local gate needs 3-4 GB of heap for that.
       NODE_OPTIONS: --max-old-space-size=4096
+      # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
+      # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
+      TZ: UTC
       S3_TEST_ENDPOINT: http://localhost:9000
       S3_ENDPOINT: http://localhost:9000
       S3_REGION: us-east-1
