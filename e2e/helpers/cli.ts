@@ -23,6 +23,23 @@ export function flushCaches(): void {
   execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'redis', 'redis-cli', 'FLUSHALL'], { cwd: repoRoot, encoding: 'utf8' });
 }
 
+/**
+ * 028: invalidates the entitlement resolution the way the product does - `entitlementService.bustAll` is a bump of the
+ * `entitlements:v` version stamp, and `resolve` treats an entry written under another stamp as a miss.
+ *
+ * `flushCaches()` alone is not enough after a SQL plan change, and that is the whole reason this exists. FLUSHALL
+ * deletes the version key, so every resolution written afterwards carries the same stamp the next read expects, and a
+ * request that resolved the OLD plan before the flush writes it back after it - a hit for the rest of the 60 s TTL.
+ * A bump leaves any such write-back stamped with a version `resolve` no longer reads. Call it AFTER `flushCaches()`:
+ * the other order deletes the stamp the bump just made.
+ *
+ * Database 0 is the e2e API's (`REDIS_DB` in global-setup.ts). If that ever moves, this bump lands in another database and the
+ * resolution stays stale - which fails the spec that called it, loudly, rather than passing on a plan nobody invalidated.
+ */
+export function bumpEntitlementVersion(): void {
+  execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'redis', 'redis-cli', '-n', '0', 'INCR', 'entitlements:v'], { cwd: repoRoot, encoding: 'utf8' });
+}
+
 /** Runs one communication tick as if it were `at` (ISO datetime) — confirmations, reminders, follow-ups, overdue. */
 export function communicationTick(at: Date): string {
   return runApiCli('communication-tick', ['--at', at.toISOString()]);
