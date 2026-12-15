@@ -77,15 +77,25 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.locator('button[type="submit"][form="branch-form"]').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Add room' }).click();
-    await page.locator('input[name="name"]').fill('Room 1');
-    await page.locator('button[type="submit"][form="room-form"]').click();
+    // A CI retry re-runs this test against the same stack (e2e/README.md), so the room and the hours from the
+    // failed attempt are already there. Check before writing: the app correctly refuses a second range that
+    // overlaps an existing one ("This range overlaps an existing range on the same day"), and the retry that
+    // added one anyway is what left the range dialog open and this step red.
+    // The rooms table renders after its own fetch, so an empty count taken before it exists would create a second
+    // "Room 1" on a retry. Wait for the table itself, then decide.
+    await page.locator('#rooms table').waitFor({ timeout: 15_000 });
+    if ((await page.getByText('Room 1', { exact: true }).count()) === 0) {
+      await page.getByRole('button', { name: 'Add room' }).click();
+      await page.locator('input[name="name"]').fill('Room 1');
+      await page.locator('button[type="submit"][form="room-form"]').click();
+    }
     await expect(page.getByText('Room 1').first()).toBeVisible();
 
     for (const day of DAY_NAMES) {
       // Each day's row has its own "Add hours" button (aria-label "Add hours: <Day>"); the defaults
       // (09:00-17:00) are already valid, so the dialog only needs Save. Waiting for the dialog to actually
       // close (not just a fixed delay) avoids the next day's button being hidden behind the still-open one.
+      if ((await page.getByRole('button', { name: new RegExp(`^Edit hours: ${day}`) }).count()) > 0) continue;
       await page.getByRole('button', { name: new RegExp(`^Add hours: ${day}`) }).click();
       const submit = page.locator('button[type="submit"][form="range-form"]');
       await submit.click();
@@ -111,7 +121,27 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   // set and its billing settings unconfirmed, so the check-in of step 8 and the issue of step 18 would be refused with
   // `setup_required`. The *Finish setup* bar says so; the Owner chooses the fees (0 = free, as this journey always had) and saves.
   await test.step('3b. finish setup: choose the consultation fees and confirm the billing settings', async () => {
+    // The banner is NOT evidence that setup is finished: SetupBanner renders null while useSetupState is still
+    // loading (SetupBanner.tsx:17, `!state`), and that state comes from its own GET /onboarding
+    // (useSetupState.ts:29-35). page.goto is a full navigation, so the banner is absent for as long as that request is
+    // in flight — and #billing-settings-form is a different request (AdminBillingSettings.tsx:188) that can land
+    // first. Deciding on the banner's absence would then skip this step on the FIRST attempt, leaving the clinic
+    // unfinished, and the failure would surface later at the invoice step with an unrelated cause.
+    // So: wait for the onboarding answer itself and decide from the payload. If it never arrives the wait fails this
+    // step rather than letting it pass.
+    const onboarding = page.waitForResponse(
+      (r) => new URL(r.url()).pathname.endsWith('/api/v1/onboarding') && r.request().method() === 'GET',
+      { timeout: 30_000 },
+    );
     await page.goto('/admin/billing');
+    // The raw response is the envelope `successResponse` builds, {status, message, data} (server/src/utils/response.ts:43);
+    // the client unwraps `.data` in its interceptor, page.waitForResponse does not. Reading `.items` off the envelope
+    // gave undefined, which reads as "nothing required is open" and would skip this step on every attempt.
+    const body = (await (await onboarding).json()) as { data?: { items?: { required?: boolean; done?: boolean }[] } };
+    // Fail loudly rather than skip if the shape is not what this step expects.
+    expect(Array.isArray(body.data?.items)).toBe(true);
+    const requiredOpen = (body.data?.items ?? []).filter((item) => item.required && !item.done).length;
+    if (requiredOpen === 0) return;
     await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
     await page.locator('input[name="default_new_consultation_fee"]').fill('0');
@@ -182,14 +212,25 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('7. the 24-hour reminder, via the communication tick', async () => {
-    // 044 (audit TST-01): a new message, not the confirmation already there.
     const apptTime = new Date(appointmentDateTime);
     communicationTick(new Date(apptTime.getTime() - 24 * 60 * 60 * 1000));
-    await expect(async () => {
-      await page.reload();
-      await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 10_000 });
-      expect(await page.getByTestId(/^message-/).count()).toBeGreaterThan(messagesBefore);
-    }).toPass({ timeout: 45_000 });
+    if (test.info().retry === 0) {
+      // 044 (audit TST-01): a new message, not the confirmation already there.
+      await expect(async () => {
+        await page.reload();
+        await expect(page.getByTestId(/^message-/).first()).toBeVisible({ timeout: 10_000 });
+        expect(await page.getByTestId(/^message-/).count()).toBeGreaterThan(messagesBefore);
+      }).toPass({ timeout: 45_000 });
+    } else {
+      // A retry runs against the same database (e2e/README.md), and the tick is idempotent: attempt 1 already sent
+      // this reminder, so nothing is added and a count assertion can only fail. What the step is for is the reminder
+      // being in the history, so on a retry that is what is asserted, and the first attempt still has to prove it
+      // was the tick that put it there.
+      await expect(async () => {
+        await page.reload();
+        await expect(page.getByTestId(/^message-/).filter({ hasText: /reminder/i }).first()).toBeVisible({ timeout: 10_000 });
+      }).toPass({ timeout: 45_000 });
+    }
   });
 
   await test.step('8. check the patient in', async () => {
@@ -234,8 +275,18 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('11. add a diagnosis', async () => {
     // 051 (MVP v1.49 §9 rule 16): the complaint, notes and diagnoses are one *Diagnosis* section (the visit opens on it).
     await openPanel(page, encounterId, 'diagnosis');
-    await page.getByLabel('Search diagnoses').fill('Mild sensitivity');
-    await page.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
+    // 051 moved the catalogue search into the card's management dialog: the card's own manage button
+    // (EncounterFindingsCard.tsx:262) opens it and the search exists only inside it (:384 renders the Combobox).
+    // The section holds two findings cards side by side ("Signs and symptoms" and "Diagnosis", see
+    // Encounter.051.test.tsx), and each dialog labels its search after its own card, so the card has to be
+    // chosen by its heading rather than by position: the first one records a symptom, not a diagnosis.
+    const diagnosisCard = page
+      .locator('#step-diagnosis [data-section="findings"]')
+      .filter({ has: page.getByRole('heading', { name: 'Diagnosis', level: 2 }) });
+    await diagnosisCard.getByRole('button', { name: /^(Add|Manage)$/ }).click();
+    const manager = page.getByRole('dialog', { name: 'Diagnosis' });
+    await manager.getByRole('combobox', { name: 'Search diagnoses' }).fill('Mild sensitivity');
+    await manager.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
     await page.locator('button[type="submit"][form="finding-form"]').click();
     // In the Diagnosis card — the notes field of the same section holds the same words.
     await expect(page.locator('#step-diagnosis [data-kind="diagnosis"]').getByText('Mild sensitivity').first()).toBeVisible();
@@ -272,7 +323,11 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // path (MVP §9 rule 6) without depending on that particular linking timing.
     await openPanel(page, encounterId, 'procedures');
     await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
-    await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
+    // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618), so the option is
+    // reached by typing, the way a person does it. The plan dialog in step 13 still has its native select.
+    const procedureDialog = page.getByRole('dialog');
+    await procedureDialog.getByRole('combobox', { name: 'Service' }).fill('Dental Cleaning');
+    await procedureDialog.getByRole('option', { name: /Dental Cleaning/ }).click();
     // 051 (MVP v1.49 §9 rule 26): the visit's only diagnosis is pre-picked — no extra click.
     await expect(page.locator('select[name="diagnosis_id"] option:checked')).toHaveText(/Mild sensitivity/);
     await page.locator('button[type="submit"][form="procedure-form"]').click();
@@ -298,7 +353,12 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await openPanel(page, encounterId, 'summary');
     // 051 (MVP v1.49): *Complete visit* reads *Close visit*. Two exist (the page header's and the Summary card's) — either
     // does the same action; the Summary one is unambiguous once scoped to its region.
-    await page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Close visit' }).click();
+    const summaryRegion = page.getByRole('region', { name: 'Summary' });
+    await summaryRegion.waitFor({ timeout: 15_000 });
+    const closeVisit = summaryRegion.getByRole('button', { name: 'Close visit' });
+    // A retry finds the visit attempt 1 already closed: no button, and nothing left to confirm.
+    if ((await closeVisit.count()) === 0) return;
+    await closeVisit.click();
     // A "Close this visit?" confirmation dialog follows — confirm it.
     const confirmDialog = page.getByRole('dialog', { name: 'Confirm' });
     await expect(confirmDialog).toBeVisible();
@@ -337,8 +397,15 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await expect(openInvoice).toBeVisible({ timeout: 15_000 });
     await openInvoice.click();
     await page.waitForURL(/\/billing\/invoices\//);
-    await page.getByRole('button', { name: 'Issue', exact: true }).click();
-    await expect(page.getByText('Issued').first()).toBeVisible();
+    const issueButton = page.getByRole('button', { name: 'Issue', exact: true });
+    const issuedLabel = page.getByText('Issued').first();
+    // Wait for the invoice to render before deciding, so a slow load is not read as "already issued".
+    await expect(issueButton.or(issuedLabel)).toBeVisible({ timeout: 15_000 });
+    // A retry finds the invoice attempt 1 already issued: no Issue button, and the status already says Issued.
+    if ((await issueButton.count()) > 0) {
+      await issueButton.click();
+    }
+    await expect(issuedLabel).toBeVisible();
   });
 
   await test.step('19. record a partial payment', async () => {
@@ -381,9 +448,14 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('22. the dashboard shows figures', async () => {
     await page.goto('/dashboard');
     await expect(page.getByTestId('clinic-dashboard')).toBeVisible();
-    // 044 (audit TST-01): today's takings include the 50 received in step 19, and the balance left is outstanding.
+    // 044 (audit TST-01): today's takings include the payment taken in step 19, and the balance left is outstanding.
+    // The amount is pinned rather than merely non-zero: step 19 takes 50 on every attempt (it has no skip), so a retry
+    // has taken it twice and the figure it must show is 50 per attempt. A number that is only "non-zero" would pass
+    // even if the payment were never counted.
+    const paymentsTaken = test.info().retry + 1;
+    const expectedRevenue = (50 * paymentsTaken).toFixed(2).replace('.', '\\.');
     const glance = page.getByTestId('glance-summary');
-    await expect(glance).toContainText(/Today's revenue\s*SAR\s*50\.00/);
+    await expect(glance).toContainText(new RegExp(`Today's revenue\\s*SAR\\s*${expectedRevenue}`));
     await expect(glance).toContainText(/Outstanding\s*SAR\s*[1-9]/);
   });
 
