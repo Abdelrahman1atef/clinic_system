@@ -116,12 +116,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('3. create a service', async () => {
-    await page.goto('/admin/services');
-    await page.getByRole('button', { name: 'Add service' }).click();
-    await page.locator('input[name="name"]').fill('Dental Cleaning');
-    await page.locator('input[name="default_price"]').fill('150');
-    await page.locator('button[type="submit"][form="service-form"]').click();
-    await expect(page.getByText('Dental Cleaning').first()).toBeVisible();
+    await createService(page, { name: 'Dental Cleaning', price: '150' });
   });
 
   // 049 (MVP v1.47 §5 SR2–SR4, §22 step 0 note): the bootstrapped clinic starts not ready — its default consultation fees are not
@@ -493,6 +488,36 @@ async function openPanel(page: import('@playwright/test').Page, encounterId: str
   await expect(page.locator(`#step-${panel}`)).toHaveAttribute('data-panel-open', 'true');
 }
 
+/**
+ * Step 3's service, created only when the list does not already hold it. A retry finds the service the failed attempt
+ * created, and a second "Dental Cleaning" is not cosmetic: step 13's `selectByPartialLabel` expects exactly one option
+ * with that name and sees two, which is how the retry-proof run failed (run 49520324632, job 152478627219, issue #24).
+ * The name stays fixed rather than per-attempt because send-bill.spec.ts depends on it.
+ */
+async function createService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
+  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
+  await page.goto('/admin/services');
+  await listed;
+  // The response is not the render, and `count()` below does not auto-wait. The row that exists first is the skeleton:
+  // AdminServices renders a TableRow holding a Skeleton while `loading` (AdminServices.tsx:303-306), and `loading` starts
+  // true (:58) and clears only after both lists resolve (:74-85). So waiting for `table tbody tr` would resolve on that
+  // skeleton at the first paint and prove nothing - the row is there before any service is. Wait for the skeleton to
+  // leave, which is the commit that carries the rows this count is about.
+  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
+  if ((await page.getByRole('row').filter({ hasText: opts.name }).count()) > 0) {
+    await expect(page.getByText(opts.name).first()).toBeVisible();
+    return;
+  }
+  await page.getByRole('button', { name: 'Add service' }).click();
+  await page.locator('input[name="name"]').fill(opts.name);
+  await page.locator('input[name="default_price"]').fill(opts.price);
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'POST');
+  await page.locator('button[type="submit"][form="service-form"]').click();
+  // Only a real create reaches this line, so the status is pinned rather than inferred from the row appearing.
+  expect((await created).status()).toBe(201);
+  await expect(page.getByText(opts.name).first()).toBeVisible();
+}
+
 async function createUser(
   page: import('@playwright/test').Page,
   opts: { firstName: string; lastName: string; email: string; password: string; role: string },
@@ -501,7 +526,9 @@ async function createUser(
   // Ask before writing. A retry finds the user the failed attempt created; @@unique([organization_id, email]) would
   // refuse a second one, and the "is the email visible" assertion after it would pass on the first attempt's row — a
   // green that proves nothing and would hide a real 409.
-  await page.locator('table tbody tr').first().waitFor({ timeout: 15_000 });
+  // Same gate as the service list: AdminUsers renders a skeleton row while `loading` (AdminUsers.tsx:292-301, `loading`
+  // true at :57 and cleared at :109), so `table tbody tr` exists at the first paint and waiting for it would prove nothing.
+  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
   if ((await page.getByRole('row').filter({ hasText: opts.email }).count()) > 0) return;
   await page.getByRole('button', { name: 'Add User' }).click();
   await page.locator('input[name="first_name"]').fill(opts.firstName);
