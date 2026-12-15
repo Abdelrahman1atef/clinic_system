@@ -134,8 +134,13 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
       { timeout: 30_000 },
     );
     await page.goto('/admin/billing');
-    const state = (await (await onboarding).json()) as { items?: { required?: boolean; done?: boolean }[] };
-    const requiredOpen = (state.items ?? []).filter((item) => item.required && !item.done).length;
+    // The raw response is the envelope `successResponse` builds, {status, message, data} (server/src/utils/response.ts:43);
+    // the client unwraps `.data` in its interceptor, page.waitForResponse does not. Reading `.items` off the envelope
+    // gave undefined, which reads as "nothing required is open" and would skip this step on every attempt.
+    const body = (await (await onboarding).json()) as { data?: { items?: { required?: boolean; done?: boolean }[] } };
+    // Fail loudly rather than skip if the shape is not what this step expects.
+    expect(Array.isArray(body.data?.items)).toBe(true);
+    const requiredOpen = (body.data?.items ?? []).filter((item) => item.required && !item.done).length;
     if (requiredOpen === 0) return;
     await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
