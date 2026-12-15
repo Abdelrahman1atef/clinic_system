@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
-import { flushCaches, psql } from './helpers/cli';
+import { bumpEntitlementVersion, flushCaches, psql } from './helpers/cli';
 import { CONSOLE_URL, consoleSignIn } from './helpers/console';
 import { t } from './helpers/i18n';
 
@@ -25,7 +25,10 @@ test.afterAll(() => {
   // Safety net: the clinic must not keep the specialty whatever happened above (the dental starter content stays untouched).
   if (psql(DERM_ASSIGNED).trim() !== '0') {
     psql(`delete from organization_specialties where specialty_id = (select id from specialties where slug = 'dermatology')`);
+    // A specialty feeds entitlements, so this teardown has the same gap entitlements.spec.ts had: a flush alone leaves a resolution
+    // written back by a request in flight stamped with the version the next read expects. Bump after flushing.
     flushCaches();
+    bumpEntitlementVersion();
   }
 });
 

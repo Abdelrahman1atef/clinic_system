@@ -27,11 +27,14 @@ export function flushCaches(): void {
  * 028: invalidates the entitlement resolution the way the product does - `entitlementService.bustAll` is a bump of the
  * `entitlements:v` version stamp, and `resolve` treats an entry written under another stamp as a miss.
  *
- * `flushCaches()` alone is not enough after a SQL plan change, and that is the whole reason this exists. FLUSHALL
- * deletes the version key, so every resolution written afterwards carries the same stamp the next read expects, and a
- * request that resolved the OLD plan before the flush writes it back after it - a hit for the rest of the 60 s TTL.
- * A bump leaves any such write-back stamped with a version `resolve` no longer reads. Call it AFTER `flushCaches()`:
- * the other order deletes the stamp the bump just made.
+ * `flushCaches()` alone is not enough after a SQL change to a plan or a specialty, and that is the whole reason this
+ * exists. FLUSHALL deletes the version key, so every resolution written afterwards carries the same stamp the next read
+ * expects - and a request that resolved the OLD plan before the flush writes that resolution back after it, stamped
+ * with the version the next read now expects. It is a hit for the rest of the 60 s TTL. That is why the same spec can
+ * be green in one run and red in the next with nothing changed between them: whether a request was in flight across the
+ * flush is timing, not code. A bump leaves any such write-back stamped with a version `resolve` no longer reads, so the
+ * next request recomputes from the database. Call it AFTER `flushCaches()`: the other order deletes the stamp the bump
+ * just made.
  *
  * Database 0 is the e2e API's (`REDIS_DB` in global-setup.ts). If that ever moves, this bump lands in another database and the
  * resolution stays stale - which fails the spec that called it, loudly, rather than passing on a plan nobody invalidated.
