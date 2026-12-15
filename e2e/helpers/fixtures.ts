@@ -48,3 +48,18 @@ export async function waitForToasts(page: import('@playwright/test').Page) {
   }
   await baseExpect(toasts).toHaveCount(0, { timeout: 10_000 });
 }
+
+/**
+ * Clicks a button that a toast may cover. `waitForToasts` clears what is already there, but a toast can also appear
+ * between that check and the click (a save finishing late), so the click gets one retry after clearing again rather
+ * than spending its whole timeout being intercepted.
+ */
+export async function clickThroughToasts(page: import('@playwright/test').Page, target: import('@playwright/test').Locator) {
+  await waitForToasts(page);
+  try {
+    await target.click({ timeout: 5_000 });
+  } catch {
+    await waitForToasts(page);
+    await target.click();
+  }
+}
