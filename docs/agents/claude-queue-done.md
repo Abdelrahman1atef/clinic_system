@@ -3,6 +3,13 @@
 Entries moved here from [`claude-queue.md`](claude-queue.md) once finished, each with the commit that finished it (owner,
 2026-11-09). Newest first from 2026-11-09 on; the older ones keep the order they had.
 
+### [x] 2026-12-15 — Detailed optional accounting design, Egypt payroll and provider percentages
+
+- **Owner request:** prepare a detailed accounting concept linked to this project, usable as an optional add-on and ready for a future standalone product. Follow-up answers: Egypt first; calculate payroll and provider percentages automatically.
+- **Delivered in `e5fbf7cb`, branch `codex/accounting-blueprint`.** [Functional blueprint](../finance/accounting-blueprint.ar.md), [technical design](../finance/accounting-technical-design.md), [worked accounting/payroll examples](../finance/accounting-examples.ar.md), an archive cross-reference and Phase 26 scope. Covers accounting policies, invoice/credit/refund/insurance/credit-application integration, expenses, treasury, payroll and provider contracts, materials/assets, statements, closing, entitlement stop/resume, rule versions, privacy and acceptance criteria.
+- **Verification:** checked all three documents' local links, table widths and code fences; independently derived the 14-entry ledger, trial balance 305,500 per side, profit 30,000, assets 139,000 and cash increase 1,000; checked payroll, commission allocation, prepayments and material-cost arithmetic. `git diff --cached --check` passed. No application tests, migrations or dev services were needed for this documentation-only task.
+- **Scope remaining:** the requested design is complete; accounting implementation is not started. Legal form, opening/cutover, provider contract basis and the reviewed Egyptian statutory rules remain documented inputs for implementation. No separate Lane 3 gate or Spec Kit workflow is introduced.
+
 ### [x] 2026-11-29 — Manage selectable clinical content from one clinic settings page
 
 - **Delivered in `1b79ace7`.** Clinical content settings link to the existing permission-aware editors. Allergy and chronic-condition options supplement patient history, and visit allergy editing uses the same catalogue.

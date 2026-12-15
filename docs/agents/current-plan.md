@@ -1,5 +1,9 @@
 # Current plan: continue from here
 
+## Accounting design update — 2026-12-15
+
+Owner requested a detailed design, with Egypt first and automatic payroll/provider percentages. Delivered documentation in `e5fbf7cb` on `codex/accounting-blueprint`: [functional blueprint](../finance/accounting-blueprint.ar.md), [technical proposal](../finance/accounting-technical-design.md), and [worked examples](../finance/accounting-examples.ar.md). Phase 26.1 is documentation complete; 26.2–26.7 remain unimplemented. The runtime product specification, schema and money records were not changed. Checked repository links, Markdown tables/fences, 14 journal entries and the financial/payroll/commission examples. Before implementation, resolve the documented policies and update the authoritative specification; follow the owner's current direct-work instructions without Spec Kit. The design branch is the hand-off point for this work; the historical plan below remains intact.
+
 Updated 2026-11-09 by the planner. This is the one plan to continue from. Read it first, then `git fetch` and take the
 first step that is not ticked. Tick a step with its merge commit when it is done.
 
