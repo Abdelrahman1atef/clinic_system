@@ -123,9 +123,11 @@ describe('toasts', () => {
     fireEvent.click(screen.getByText('fire'));
     const card = screen.getByText('msg 0').closest('[data-variant]');
     expect(card).not.toBeNull();
-    expect(card.className).toContain('pointer-events-auto');
-    // The card is a child of the region, so this also proves the two rules are not accidentally on the same element.
-    expect(region.contains(card)).toBe(true);
+    expect(card!.className).toContain('pointer-events-auto');
+    // `Node.contains` is inclusive - `a.contains(a)` is true - so `contains` alone would pass if the card and the region
+    // were the same element, which is exactly the defect this case exists to catch. Identity is what rules it out.
+    expect(card).not.toBe(region);
+    expect(region.querySelector('[data-variant]')).toBe(card);
   });
 
   it('pauses the remaining duration while hovered or focused', () => {

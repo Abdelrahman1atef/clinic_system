@@ -31,19 +31,3 @@ export async function closeDialog(page: import('@playwright/test').Page) {
   await page.keyboard.press('Escape');
   await baseExpect(page.getByRole('dialog')).toHaveCount(0);
 }
-
-/**
- * Waits for the toast region to be empty.
- *
- * This used to force-click each toast's Close in a loop with a sleep between attempts, because a toast covered the
- * dialog footer it lives in and paused its own timer while the pointer was near it - so waiting for it to expire was
- * not reliable and closing it was the only way past. That was a workaround for a component defect: the region took
- * pointer events over its whole 360 px column, and it now takes none, so nothing here needs to clear a toast in order
- * to click past it.
- *
- * What remains is a plain assertion, kept for the steps that want to assert a clean state rather than to get past one.
- */
-export async function waitForToasts(page: import('@playwright/test').Page) {
-  const toasts = page.locator('[data-app-chrome][role="status"] [data-variant]');
-  await baseExpect(toasts).toHaveCount(0, { timeout: 10_000 });
-}
