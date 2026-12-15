@@ -147,18 +147,29 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
     // billing info refetches, and the header is empty in that gap.
     await expect(collectedRows(page)).toHaveCount(1);
     const send = page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true });
-    if (!(await send.isVisible())) {
-      // The retry path: attempt 0 already sent this visit's bill, so the header offers nothing to send and this step
-      // has nothing left to do. Assert that state rather than returning on a bare `if` - the sent chip is there, it
-      // reads as a draft, and there is no *Send again* - so the retry still verifies the post-send state instead of
-      // asserting nothing. Without this branch attempt 1 dies on the same "element(s) not found" that #45 spent an
-      // evening tracing to a product bug, and the next reader reads it as the staleness coming back.
+    // The retry path, and the marker it uses is the one the send itself produces. A billed row reads "Billed on invoice
+    // INV-…" in its service-name cell; an unbilled one reads "Not billed yet". The check-in's own draft does not make a
+    // row read as billed, so this condition cannot hold for a reason other than the send having happened - which is the
+    // whole point: `[data-testid="sent-bill"]` renders for any visit invoice, including the one check-in created, so a
+    // branch keyed on the chip would pass without anything having been sent and the failure would reappear downstream
+    // reading as something else. A condition that can hold for a reason other than the one it names is the class of bug
+    // this evening found four times.
+    const billed = await collectedRows(page).first().getByText(/Billed on invoice INV-\d{4}-\d{5}/).isVisible();
+    if (billed) {
+      // Attempt 0 sent this bill, so there is nothing left to send. Assert the state that proves it rather than
+      // returning on a bare `if`: the chip is there and reads as a draft, and no *Send again* is offered.
       const sentChip = page.getByTestId('sent-bill');
       await expect(sentChip).toBeVisible();
       await expect(sentChip).toContainText(t('en', 'encounter.bill.chip_coverage', { state: t('en', 'invoice.status.draft') }));
       await expect(send).toHaveCount(0);
       return;
     }
+    // The header and the table are two queries: the row is rendered from `encounter.procedures` while the button comes
+    // from `billingInfo`, and #46's version bump fires when the procedure is saved. So the refetch is still in flight
+    // while the row is already there, and an immediate `isVisible()` would answer false on the first attempt and take
+    // the already-sent branch with nothing sent. Wait for the button, then assert it arrived.
+    const appeared = await send.waitFor({ state: 'visible', timeout: 15_000 }).then(() => true, () => false);
+    expect(appeared).toBe(true);
     await sendAndWait(page, encounterId, send);
     await expect(page.getByText(t('en', 'encounter.bill.sent'), { exact: true }).first()).toBeVisible();
     const chips = page.getByTestId('sent-bill');
