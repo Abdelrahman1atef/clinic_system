@@ -1,9 +1,10 @@
 name: CI
 
 on:
-  # A branch is verified once, by the pull_request event: both events ran the
-  # whole 15-job matrix for the same commit, on different refs, so neither
-  # cancelled the other. Measured 2026-12-15: 49 of 173 runs were push twins.
+  # A branch is verified once, by the pull_request event. Both events ran the whole
+  # matrix for the same commit, on different refs (`refs/heads/<branch>` and
+  # `refs/pull/<n>/merge`), so the concurrency group keyed on github.ref could not
+  # cancel either one. The measurements behind this are in the pull request body.
   push:
     branches: [master]
   pull_request:
