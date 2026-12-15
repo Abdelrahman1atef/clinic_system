@@ -126,16 +126,35 @@ describe('toasts', () => {
     expect(screen.queryByText('msg 0')).toBeNull();
   });
 
-  it('dismisses a toast whose pointer never leaves, once the pause cap passes', () => {
+  it('dismisses a toast whose pointer never leaves, one remaining life after the cap', () => {
     render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
     fireEvent.click(screen.getByText('fire'));
     const toast = screen.getByText('msg 0').parentElement!;
-    // The pointer arrives and stays - the state that pinned a toast for 30 s in the e2e suite (issue #31).
+    // The pointer arrives at 60% of the life and stays - the state that pinned a toast for 30 s in the e2e suite
+    // (issue #31). Hovering at t=0 would not distinguish a cap that re-arms the remainder from one that re-arms the
+    // whole life; 400 ms are left here, so the two differ by 600 ms.
+    act(() => vi.advanceTimersByTime(600));
     fireEvent.mouseEnter(toast);
     act(() => vi.advanceTimersByTime(MAX_PAUSE_MS - 1));
     expect(screen.getByText('msg 0')).toBeInTheDocument();
-    act(() => vi.advanceTimersByTime(1 + 1000));
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.queryByText('msg 0')).toBeNull();
+  });
+
+  it('gives focus back when the cap dismisses a toast that holds it', () => {
+    render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
+    const fire = screen.getByText('fire');
+    fire.focus();
+    fireEvent.click(fire);
+    const close = screen.getByRole('button', { name: 'Close' });
+    // The keyboard user tabs into the toast: real focus moves, and the element that had it is the one to give it back to.
+    close.focus();
+    fireEvent.focusIn(close, { relatedTarget: fire });
+    act(() => vi.advanceTimersByTime(MAX_PAUSE_MS + 1000));
+    expect(screen.queryByText('msg 0')).toBeNull();
+    expect(document.activeElement).toBe(fire);
   });
 });
 

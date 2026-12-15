@@ -35,6 +35,8 @@ interface ToastTimer {
   startedAt: number;
   hovered: boolean;
   focused: boolean;
+  /** What held focus when focus moved inside the toast, so it can be given back when the toast dismisses under it. */
+  returnFocus: HTMLElement | null;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -74,6 +76,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
   const timers = useRef(new Map<number, ToastTimer>());
+  const nodes = useRef(new Map<number, HTMLElement>());
 
   // Auto-dismiss timers die with the provider — none may fire into an unmounted tree.
   useEffect(() => {
@@ -92,6 +95,12 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
     if (timer?.timeout) clearTimeout(timer.timeout);
     if (timer?.pauseTimeout) clearTimeout(timer.pauseTimeout);
     timers.current.delete(id);
+    const node = nodes.current.get(id);
+    nodes.current.delete(id);
+    // A toast dismissed while focus is inside it drops the keyboard user to <body>. Give focus back to what held it
+    // before the toast took it - the cap makes this reachable by design, since a focused toast is now dismissed under
+    // the person rather than waiting for them to leave it.
+    if (node && node.contains(document.activeElement) && timer?.returnFocus?.isConnected) timer.returnFocus.focus();
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -153,6 +162,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
           startedAt: Date.now(),
           hovered: false,
           focused: false,
+          returnFocus: null,
         });
       }
       return id;
@@ -173,9 +183,17 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       {items.map((item) => (
         <div
           key={item.id}
+          ref={(el) => {
+            if (el) nodes.current.set(item.id, el);
+            else nodes.current.delete(item.id);
+          }}
           onMouseEnter={() => pause(item.id, 'hovered')}
           onMouseLeave={() => resume(item.id, 'hovered')}
-          onFocusCapture={() => pause(item.id, 'focused')}
+          onFocusCapture={(e) => {
+            const timer = timers.current.get(item.id);
+            if (timer && !timer.focused) timer.returnFocus = (e.relatedTarget as HTMLElement | null) ?? timer.returnFocus;
+            pause(item.id, 'focused');
+          }}
           onBlurCapture={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resume(item.id, 'focused');
           }}
