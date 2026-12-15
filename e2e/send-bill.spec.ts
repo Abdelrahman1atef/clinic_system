@@ -65,7 +65,13 @@ async function openServices(page: Page, encounterId: string) {
 /** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the setting is switched off for this run above). */
 async function addService(page: Page) {
   await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
-  await selectByPartialLabel(page.locator('select[name="service_id"]'), SERVICE);
+  // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618) - the same replacement
+  // critical-path.spec.ts already drives in its step 15. A select locator here matched nothing at all: 34 x resolved to
+  // 0 elements while GET /api/v1/services was answering 200 with the service in the body (issue #27). selectByPartialLabel
+  // stays for chooseDoctor, whose provider control is still a native select.
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Service' }).fill(SERVICE);
+  await dialog.getByRole('option', { name: new RegExp(SERVICE) }).click();
   await page.locator('button[type="submit"][form="procedure-form"]').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
