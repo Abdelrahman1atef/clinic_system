@@ -82,8 +82,11 @@ export const compute = (
 };
 
 /**
- * The organisation's entitlements, cached 60 s with one Redis round trip (value, global version, database stamp). The
- * TTL still bounds the time-based inputs - an override whose `ends_at` passes - while the stamp bounds every write.
+ * The organisation's entitlements. Every call reads the database stamp (one aggregate query, see `findStamp`) and, on a
+ * miss, the inputs themselves (four queries) and then computes; a hit costs the stamp query plus one Redis round trip.
+ * That is a database round trip on every resolution, and `resolve` runs on every `requirePermission` - the cost of never
+ * serving a plan that has been taken away, accepted for this app at this scale. The 60 s TTL still bounds the one input
+ * that changes with time rather than with a write: an override whose `ends_at` passes.
  */
 export const resolve = async (organizationId: string): Promise<Entitlements> => {
   const key = keyOf(organizationId);
@@ -94,27 +97,34 @@ export const resolve = async (organizationId: string): Promise<Entitlements> => 
   // 2026-12-15). The database stamp moves on the write itself.
   let stamp = '';
   try {
+    // The stamp is read BEFORE the inputs, and that order is the whole correctness argument: a write landing between the
+    // two leaves this call storing {old stamp, new value}, which the next request misses - a wasted entry, never a stale
+    // hit. The reverse order stores {new stamp, old value}, which IS a hit, and it would be served as stale for the rest
+    // of the TTL. One refactor that swaps these two lines reverses the failure from harmless to fatal, and every test
+    // would still pass.
     stamp = await entitlementRepository.findStamp(organizationId);
   } catch (err) {
-    // No stamp means no cache hit below (an empty stamp never equals a stored one), so a failing read costs a recompute
-    // rather than a stale answer.
     logger.warn('Entitlement stamp read failed', { error: (err as Error).message });
   }
   try {
     const [v, hit] = await redis.mget(VERSION_KEY, key);
     version = v ?? '0';
-    if (hit) {
+    if (hit && stamp) {
       const cached = JSON.parse(hit) as { v: string; stamp?: string; value: Entitlements };
+      // `stamp` is required to be truthy: an entry written during a failed stamp read holds `stamp: ''`, and matching
+      // two empty stamps would serve that entry for the rest of the TTL.
       if (cached.v === version && cached.stamp === stamp) return cached.value;
     }
   } catch (err) {
     logger.warn('Entitlement cache read failed', { error: (err as Error).message });
   }
   const value = compute(await entitlementRepository.findInputs(organizationId, new Date()), new Date());
-  try {
-    await redis.set(key, JSON.stringify({ v: version, stamp, value }), 'EX', TTL_SECONDS);
-  } catch (err) {
-    logger.warn('Entitlement cache write failed', { error: (err as Error).message });
+  if (stamp) {
+    try {
+      await redis.set(key, JSON.stringify({ v: version, stamp, value }), 'EX', TTL_SECONDS);
+    } catch (err) {
+      logger.warn('Entitlement cache write failed', { error: (err as Error).message });
+    }
   }
   return value;
 };

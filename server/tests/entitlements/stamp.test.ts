@@ -1,5 +1,6 @@
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import * as entitlementService from '../../src/modules/entitlement/entitlement.service';
+import * as entitlementRepository from '../../src/modules/entitlement/entitlement.repository';
 import { seedOrgBranchAdmin, SeededContext } from '../setup/auth';
 
 /**
@@ -60,5 +61,22 @@ describe('entitlement resolution follows a plan written behind the API', () => {
     expect(after.modules).not.toContain('core.billing');
     expect(after.readOnlyModules).toContain('core.billing');
     expect(after.sources['core.billing'].override).toBe('off');
+  });
+
+  /**
+   * The other half of the guard: the stamp must not defeat the cache. A stamp that moved on every call - a timestamp in
+   * it, an unstable ordering, a row id - would pass both assertions above while turning the cache off, and the cost of
+   * the stamp query would then be paid twice on every resolution with nothing to show for it.
+   */
+  it('computes the inputs once across two resolutions with no write between them', async () => {
+    await entitlementService.resolve(ctx.organizationId);
+    const spy = jest.spyOn(entitlementRepository, 'findInputs');
+    try {
+      await entitlementService.resolve(ctx.organizationId);
+      await entitlementService.resolve(ctx.organizationId);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
