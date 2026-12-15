@@ -136,6 +136,7 @@ the plan review or the quickstart walk.
   advisories are reported), the image builds and the end-to-end journey. `master` only receives commits whose checks
   passed.
   *(amended 2026-11-06, DOC-02: hosted GitHub CI is disabled by the owner; the checks are run locally and recorded, see `.specify/memory/constitution.md` 1.4.2 and `.github/workflows/ci.yml`.)*
+  *(amended 2026-12-15, CI-01: `push` runs on `master` only. A feature branch is covered by its pull request; a branch without one is dispatched by hand. The checks are unchanged.)*
 - **D13 — The critical path, automated.** The 23 steps of §22 run as one automated journey in a real browser against
   the built images with the message channel set to *log*: the 24-hour reminder is produced by running the
   communication tick at a chosen time. An Arabic pass checks the main screens (sign-in, patient registration, booking,
@@ -689,6 +690,8 @@ staging server and reaches a working clinic with a restore drill done, using onl
   the client download-size budget and the end-to-end journey.
 
   > **Amended 2026-11-06 (DOC-02):** the pipeline is defined in `.github/workflows/ci.yml`, but the owner keeps hosted GitHub CI disabled and merges go straight to `master` (no pull requests), so no hosted run gates `master`. The real gate is the same checks run locally and recorded in the feature's `quickstart.md` (`.specify/memory/constitution.md` 1.4.2, lines 231, 289). Re-enabling CI is an owner decision.
+  >
+  > **Amended 2026-12-15 (CI-01):** `push` now runs on `master` only. A feature branch is verified by its `pull_request` run, which runs the same jobs and produces the same check names; a branch with no pull request runs nothing automatically and is started by hand with `workflow_dispatch`. The checks themselves are unchanged.
 - **FR-036**: The end-to-end journey MUST perform the 23 steps of §22 in a real browser against the built images in
   English, with message sending on the log channel and the 24-hour reminder produced by running the communication tick
   at a chosen time; an Arabic pass MUST check that sign-in, patient registration, booking, the visit, the invoice and

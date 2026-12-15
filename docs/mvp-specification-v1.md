@@ -588,7 +588,8 @@ depends on a specific provider.
   branch also rehearses a backup and restore. `master` receives only commits whose checks passed. *v1.42*: the workflow
   runs with a read-only token, actions pinned to commit hashes, the kit and console suites, the backup image build and
   the local backup rehearsal before an image is published; it stays switched off by owner decision (2026-10-26) — the
-  same gate runs locally before every merge.
+  same gate runs locally before every merge. *v1.43*: `push` runs on `master` only — a feature branch is covered by its
+  pull request, and a branch without one is started by hand with `workflow_dispatch`; the checks are unchanged.
 - **O11 — Performance.** On a 2-vCPU / 4 GB server with the *pilot-plus* dataset (20 000 patients; about 60 000
   appointments, 45 000 visits, 45 000 invoices, 50 000 payments and 1 000 000 audit entries over two years), uncached,
   95% of calls answer within 500 ms for patient search, the calendar day, the *Today* board, the patient summary, the
