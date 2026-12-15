@@ -150,6 +150,9 @@ describe('toasts', () => {
     fireEvent.click(fire);
     const close = screen.getByRole('button', { name: 'Close' });
     // The keyboard user tabs into the toast: real focus moves, and the element that had it is the one to give it back to.
+    // `close.focus()` is load-bearing - the restore only fires when focus is actually inside the toast at dismissal, so a
+    // test that dispatches focusIn with a relatedTarget without moving document.activeElement would see the guard decline
+    // and read that as a broken restore.
     close.focus();
     fireEvent.focusIn(close, { relatedTarget: fire });
     act(() => vi.advanceTimersByTime(MAX_PAUSE_MS + 1000));

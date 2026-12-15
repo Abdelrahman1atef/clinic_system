@@ -183,6 +183,8 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       {items.map((item) => (
         <div
           key={item.id}
+          // Block body on purpose: `ref={(el) => nodes.current.set(item.id, el)}` returns the Map, and React 19 treats a
+          // returned value from a ref callback as a cleanup function and calls it on unmount. This returns undefined.
           ref={(el) => {
             if (el) nodes.current.set(item.id, el);
             else nodes.current.delete(item.id);
