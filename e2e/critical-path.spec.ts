@@ -294,7 +294,11 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // path (MVP §9 rule 6) without depending on that particular linking timing.
     await openPanel(page, encounterId, 'procedures');
     await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
-    await selectByPartialLabel(page.locator('select[name="service_id"]'), 'Dental Cleaning');
+    // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618), so the option is
+    // reached by typing, the way a person does it. The plan dialog in step 13 still has its native select.
+    const procedureDialog = page.getByRole('dialog');
+    await procedureDialog.getByRole('combobox', { name: 'Service' }).fill('Dental Cleaning');
+    await procedureDialog.getByRole('option', { name: /Dental Cleaning/ }).click();
     // 051 (MVP v1.49 §9 rule 26): the visit's only diagnosis is pre-picked — no extra click.
     await expect(page.locator('select[name="diagnosis_id"] option:checked')).toHaveText(/Mild sensitivity/);
     await page.locator('button[type="submit"][form="procedure-form"]').click();
