@@ -500,6 +500,10 @@ async function createService(page: import('@playwright/test').Page, opts: { name
   // The list, not the table, is the evidence: a clinic with no services yet renders an empty-state row, so waiting for
   // a row would time out on a first attempt and pass on a retry, which is the wrong way round.
   await listed;
+  // The response is not the render. `count()` below does not auto-wait, so without this the retry can read zero rows
+  // between the list arriving and the table committing, and create the second service this whole guard exists to
+  // prevent. The wait resolves on the empty-state row too: TableEmpty is cloned as a table row (packages/ui/src/Table.tsx:37).
+  await page.locator('table tbody tr').first().waitFor({ timeout: 15_000 });
   if ((await page.getByRole('row').filter({ hasText: opts.name }).count()) > 0) {
     await expect(page.getByText(opts.name).first()).toBeVisible();
     return;
