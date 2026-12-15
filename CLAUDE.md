@@ -2,12 +2,15 @@
 
 Bilingual (Arabic/English) clinic management platform: single-branch dental clinic first, architected
 to scale to multi-specialty clinics and hospitals. TypeScript monorepo — `server/` (Express + Prisma), `client/` (React + Vite clinic app), `admin/` (operator console),
-`landing/` (Astro public site) and `packages/ui` (shared kit). Development is **spec-driven** with GitHub Spec Kit (installed with
+`landing/` (Astro public site) and `packages/ui` (shared kit). Development follows approved product specifications and owner-directed workflow; GitHub Spec Kit is available (installed with
 `uv tool install specify-cli --from git+https://github.com/github/spec-kit.git@v1.0.8`). Features 001–064 are built and merged, except 062 (export quality, in progress); 042 was the
 production readiness audit (no build) and prescriptions phase 2 is on hold (MVP v1.63.17, 2026-11-06); `AGENTS.md` holds the rules for Codex, which maintains the project from here on.
 
+> **Mandatory owner engineering policy (2026-12-15):** Read [docs/engineering-rules.md](docs/engineering-rules.md) before all work. All 28 rules apply. The PR and exact-SHA approval workflow supersedes historical automatic-merge/no-PR instructions. Feature 079 follows its separately approved planning and execution gates.
+
 ## Read first, in this order
 
+- **`docs/engineering-rules.md`** — authoritative engineering workflow and approval rules.
 00. **`docs/agents/current-plan.md`** — THE plan to continue from (owner 2026-11-09): one working copy, the main
    project folder, no new worktrees; the next steps in order, who does each, and what waits on the owner.
 0. **`docs/agents/claude-queue.md`** — tasks Codex (or another agent) was blocked on and handed over (AGENTS.md §0a).
@@ -65,13 +68,8 @@ numbers (see the 2026-10-12 note in `specs/README.md` and `docs/saas-docs/README
 /speckit-implement
 ```
 
-- The `git` extension creates the `NNN-short-name` branch on `/speckit-specify`; the spec lives in
-  `specs/NNN-short-name/`. Hotfixes use `bugfix/<slug>`.
-- **When `/speckit-implement` finishes a feature** (all tasks `[X]`, server + client tests/lint/build
-  green, docs polished per the checklist below): commit the work, then merge the feature branch into
-  `master` with `git merge --no-ff` and push both `master` and the feature branch — no pull requests
-  (owner decision 2026-09-21, `docs/rules.md` §9). Do this automatically as the last step of
-  finishing a feature; don't leave a finished feature sitting unmerged on its branch.
+- Use the approved feature branch from updated master; Spec Kit artifact paths remain `specs/NNN-short-name/`.
+- **When implementation finishes:** record verification and prepare a PR under `docs/engineering-rules.md` rules 1–13. Required CI, independent review and exact head-SHA owner approval precede merging. No automatic merge, direct master push or deployment.
 - Every `/speckit-specify` prompt **must cite the spec section(s)** and the `phases.md` items.
 - `/speckit-constitution` amends `.specify/memory/constitution.md` (semantic versioning).
 - Helper scripts are PowerShell: `.specify/scripts/powershell/*.ps1`.
@@ -319,7 +317,7 @@ server/src/
                                      #   + arabic.spec.ts, global-setup.ts (bootstraps a fresh stack), helpers/{sign-in,cli,console-guard,i18n}.ts.
                                      #   .github/workflows/ci.yml (NEW, R23): lint-types, build, migrations (safety + drift), audit (npm audit), 3
                                      #   server-test shards + 4 client-test shards against real Postgres/Redis/MinIO, e2e, backup-restore (nightly and on master, runs rehearse-local.sh),
-                                     #   publish (image build) — direct pushes to master (no PRs), so this is a local-before-push gate, not a merge block.
+                                     #   publish (image build) — historical CI note; current PR checks and exact-SHA owner approval are mandatory.
                                      #   docs/operations/{deployment,go-live-checklist,first-day-setup,support,incident-response,backup-restore,
                                      #   release-rollback,pilot-exit}.md (NEW) + docs/audits/2026-10-security-review.md (NEW, D20).
   # 027 (platform core, MVP v1.22 §25 — see specs/027-platform-core/tasks.md): organisation required in every clinic-data look-up (isolation
