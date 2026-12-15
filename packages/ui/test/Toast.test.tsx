@@ -108,6 +108,26 @@ describe('toasts', () => {
     expect(screen.getByRole('status').closest('dialog')).toBeNull();
   });
 
+  it('owns only the box it draws in, so the rest of its corner stays clickable', () => {
+    // Issue #31: the region is a 360 px column pinned to the bottom-end corner, and inside a modal it portals into the
+    // dialog, so the column sits over that dialog own footer. With no pointer-events of its own it took every click in
+    // that column out of service - gaps and padding included - and a submit button underneath it was unclickable for a
+    // whole timeout. The region must not receive events; each card must, or Close, the action and the pause stop working.
+    render(
+      <ToastProvider>
+        <Trigger />
+      </ToastProvider>
+    );
+    const region = screen.getByRole('status');
+    expect(region.className).toContain('pointer-events-none');
+    fireEvent.click(screen.getByText('fire'));
+    const card = screen.getByText('msg 0').closest('[data-variant]');
+    expect(card).not.toBeNull();
+    expect(card.className).toContain('pointer-events-auto');
+    // The card is a child of the region, so this also proves the two rules are not accidentally on the same element.
+    expect(region.contains(card)).toBe(true);
+  });
+
   it('pauses the remaining duration while hovered or focused', () => {
     render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
     fireEvent.click(screen.getByText('fire'));

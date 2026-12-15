@@ -33,33 +33,17 @@ export async function closeDialog(page: import('@playwright/test').Page) {
 }
 
 /**
- * 044: the same overlap, for a button that has to be clicked rather than escaped past. A toast sits in the top layer
- * above an open dialog and, while it is there, Playwright cannot click the footer button underneath it — the click
- * retries for its whole timeout and the step fails with the button "visible, enabled and stable". A toast also pauses
- * its own 4-second timer while the pointer is near it, so waiting for it to expire is not reliable: close it instead.
+ * Waits for the toast region to be empty.
  *
- * Call this before any click that follows a save in the same dialog.
+ * This used to force-click each toast's Close in a loop with a sleep between attempts, because a toast covered the
+ * dialog footer it lives in and paused its own timer while the pointer was near it - so waiting for it to expire was
+ * not reliable and closing it was the only way past. That was a workaround for a component defect: the region took
+ * pointer events over its whole 360 px column, and it now takes none, so nothing here needs to clear a toast in order
+ * to click past it.
+ *
+ * What remains is a plain assertion, kept for the steps that want to assert a clean state rather than to get past one.
  */
 export async function waitForToasts(page: import('@playwright/test').Page) {
   const toasts = page.locator('[data-app-chrome][role="status"] [data-variant]');
-  for (let attempt = 0; attempt < 5 && (await toasts.count()) > 0; attempt += 1) {
-    await toasts.first().getByRole('button', { name: 'Close' }).click({ force: true }).catch(() => undefined);
-    await page.waitForTimeout(100);
-  }
   await baseExpect(toasts).toHaveCount(0, { timeout: 10_000 });
-}
-
-/**
- * Clicks a button that a toast may cover. `waitForToasts` clears what is already there, but a toast can also appear
- * between that check and the click (a save finishing late), so the click gets one retry after clearing again rather
- * than spending its whole timeout being intercepted.
- */
-export async function clickThroughToasts(page: import('@playwright/test').Page, target: import('@playwright/test').Locator) {
-  await waitForToasts(page);
-  try {
-    await target.click({ timeout: 5_000 });
-  } catch {
-    await waitForToasts(page);
-    await target.click();
-  }
 }
