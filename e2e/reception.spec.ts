@@ -75,13 +75,20 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
       await radio.click();
       expect((await mode).status()).toBe(200);
     }
-    // And the screen: adding "Hall TV" twice would duplicate its name, so only add it when it is not there.
-    const link = page.getByLabel('Link for Hall TV');
-    if ((await link.count()) === 0) {
-      await page.locator('input[name="hall_screen_name"]').fill('Hall TV');
-      await page.getByRole('button', { name: 'Add screen' }).click();
+    // The screen. Its link exists only for the screen this mount created: the server stores a key hash, not the URL
+    // (waiting-display.service.ts:65), so a screen a retry inherits can never produce a usable link. Detect-and-skip
+    // therefore cannot work — on a retry the screen is there and the link is not, and adding again succeeds silently
+    // because the name is not unique, leaving two "Hall TV" rows for the later step to trip over. Remove any existing
+    // one and create a fresh screen: the only shape in which a retry gets a link it can use.
+    const removeHallTv = page.getByRole('button', { name: 'Remove Hall TV' });
+    for (let attempt = 0; attempt < 3 && (await removeHallTv.count()) > 0; attempt += 1) {
+      await clickThroughToasts(page, removeHallTv.first());
+      await expect(removeHallTv).toHaveCount(0, { timeout: 15_000 });
     }
-    await expect(link).toBeVisible();
+    await page.locator('input[name="hall_screen_name"]').fill('Hall TV');
+    await clickThroughToasts(page, page.getByRole('button', { name: 'Add screen' }));
+    const link = page.getByLabel('Link for Hall TV');
+    await expect(link).toBeVisible({ timeout: 15_000 });
     hallLink = await link.inputValue();
     expect(hallLink).toMatch(/\/waiting-display#key=/);
   });
