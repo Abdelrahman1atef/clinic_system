@@ -71,6 +71,14 @@ jobs:
         working-directory: server
         env:
           DATABASE_URL: postgresql://unused:unused@127.0.0.1:5432/unused?schema=public
+      # The audit job's four commands live here: they need the two `npm ci` runs above and nothing else, so a separate
+      # runner was a slot spent on an install we had already paid for.
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: server
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit || true
+        working-directory: server
+      - run: npm audit || true
 
   server-test:
     if: github.event_name != 'schedule'
@@ -155,14 +163,18 @@ jobs:
         run: npx jest --shard=${{ matrix.shard }}/3 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
         working-directory: server
 
-  client-test:
+  # 027 + C7-29: every web suite in one job. A clinic run wants eight jobs against a twenty-job account ceiling, so the
+  # shared kit, the four client shards, the operator console and the public site run in sequence in one runner instead of
+  # seven. They share the root lockfile and one `npm ci`, and each `pretest` writes only gitignored files - proven by
+  # running exactly this order in one tree before the change (see the pull request: every suite green, no tracked change
+  # left behind by any of them).
+  web-test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+    # The ten steps below took 5m19s on a runner and 22.7 minutes on the workstation that proved the order. Thirty is a
+    # hang-killer with room for a slow runner, not a budget for honest work: #35's numbers are large because
+    # `server-test` legitimately varies from 46 to 95 minutes, and these seven suites do not.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -171,56 +183,22 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
+      # The kit first: both apps consume it, so a broken kit fails in 47 s instead of behind a six-minute shard.
+      - run: npm test -w packages/ui
       # `npm test -w client` and not `npx vitest`, so the package's `pretest` runs: it copies the gitignored Cairo font and
       # UI assets into client/public, which src/test/reports/VisitDocumentPdf.test.tsx reads from disk.
-      - name: client tests (shard ${{ matrix.shard }}/4)
-        run: npm test -w client -- --shard=${{ matrix.shard }}/4 --maxWorkers=2
-
-  # 027 (FR-040): the shared kit's own tests (components, tokens, fonts) — run once, not per app shard.
-  ui-test:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
-      - run: npm test -w packages/ui
-
-  # 027: the operator console (admin/) — its own tests, build and download budget.
-  admin-test:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
+      - name: client tests (shard 1/4)
+        run: npm test -w client -- --shard=1/4 --maxWorkers=2
+      - name: client tests (shard 2/4)
+        run: npm test -w client -- --shard=2/4 --maxWorkers=2
+      - name: client tests (shard 3/4)
+        run: npm test -w client -- --shard=3/4 --maxWorkers=2
+      - name: client tests (shard 4/4)
+        run: npm test -w client -- --shard=4/4 --maxWorkers=2
+      # 027: the operator console - its own tests and build.
       - run: npm test -w admin
       - run: npm run build:check -w admin
-
-  # C7-29 (audit 2026-10-25): the public site (landing/) had no tests in CI - its own suite (the explorer, scenes, budget helpers; `pretest` copies the
-  # shared UI assets) and lint. The site's build runs inside the `build` job's web image.
-  landing-test:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: package-lock.json
-      - run: npm ci
+      # C7-29 (audit 2026-10-25): the public site had no tests in CI - its suite and lint.
       - run: npm run lint -w landing
       # landing/src/data/snapshot.json is gitignored. scripts/snapshot.mjs reads the public API and, when it cannot be
       # reached (always, on a runner), copies the committed snapshot.fallback.json, so the suites have the module they import.
@@ -275,29 +253,6 @@ jobs:
         working-directory: server
       - run: node scripts/check-migration-safety.mjs --all
         working-directory: server
-
-  audit:
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: |
-            server/package-lock.json
-            package-lock.json
-      - run: npm ci
-        working-directory: server
-      - run: npm ci
-      - run: npm audit --omit=dev --audit-level=high
-        working-directory: server
-      - run: npm audit --omit=dev --audit-level=high
-      - run: npm audit || true
-        working-directory: server
-      - run: npm audit || true
 
   # 026 (US6, R23, FR-035, T065): both production builds, the client download-size budget (T062) and both
   # images (no push — `publish` below pushes on master once every other job is green).
@@ -414,7 +369,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/master'
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
-    needs: [lint-types, server-test, client-test, ui-test, admin-test, landing-test, migrations, audit, build, e2e, backup-restore]
+    needs: [lint-types, server-test, web-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

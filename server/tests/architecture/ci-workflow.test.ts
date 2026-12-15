@@ -49,7 +49,9 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
   });
 
   it('runs the public sites own tests (C7-29)', () => {
-    const runs = workflow.jobs['landing-test'].steps.map((step) => step.run ?? '').join('\n');
+    // The landing suite shares the `web-test` job with the kit, the client shards and the console: one runner for every
+    // web suite, so a clinic run wants eight jobs instead of fifteen.
+    const runs = workflow.jobs['web-test'].steps.map((step) => step.run ?? '').join('\n');
     expect(runs).toContain('npm test -w landing');
     expect(runs).toContain('npm run lint -w landing');
   });

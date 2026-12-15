@@ -16,8 +16,8 @@ go-live-checklist.md`/`deployment.md` for the first deploy.
 3. a row in the *Release record* at the end of this file: the SHA, the image digests, the gate log, the date and who
    deployed it.
 
-When CI runs again, every push to `master` with every other CI job green (`lint-types`, `server-test`, `client-test`,
-`migrations`, `audit`, `build`, `e2e`) runs the `publish` job, which pushes a matching pair of images to GHCR:
+When CI runs again, every push to `master` with every other CI job green (`lint-types`, `server-test`, `web-test`,
+`migrations`, `build`, `e2e`) runs the `publish` job, which pushes a matching pair of images to GHCR:
 
 ```
 ghcr.io/<owner>/clinic-api:<sha>
