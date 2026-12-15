@@ -57,12 +57,18 @@ async function openServices(page: Page, encounterId: string) {
 const collectedRows = (page: Page) => page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE });
 
 /** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the setting is switched off for this run above). */
-async function addService(page: Page) {
+async function addService(page: Page, opts: { addAnother?: boolean } = {}) {
   // Ask before writing. A retry re-enters this step on the same visit, and the first attempt's procedure is still there -
   // adding a second one made `toHaveCount(1)` fail on two rows on attempt 1, which is a defect in the spec rather than in
   // the app. `critical-path.spec.ts`'s `createService` carries the same guard for the same reason.
-  if ((await collectedRows(page).count()) > 0) {
-    await expect(collectedRows(page)).toHaveCount(1);
+  //
+  // `addAnother` is the exception that proves the guard: the step that adds a service *after* the bill was sent needs a
+  // second row on purpose, and a guard that skips the write there leaves the visit unchanged, so the "out of date" state
+  // the step is about never exists and the failure reads as a product defect. A guard that silently skips the thing the
+  // caller asked for is the same class as a condition that holds for the wrong reason.
+  const expected = opts.addAnother ? 2 : 1;
+  if (!opts.addAnother && (await collectedRows(page).count()) > 0) {
+    await expect(collectedRows(page)).toHaveCount(expected);
     return;
   }
   await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
@@ -75,7 +81,7 @@ async function addService(page: Page) {
   await dialog.getByRole('option', { name: new RegExp(SERVICE) }).click();
   await page.locator('button[type="submit"][form="procedure-form"]').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(collectedRows(page)).toHaveCount(1);
+  await expect(collectedRows(page)).toHaveCount(expected);
 }
 
 /** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental Cleaning* row). */
@@ -193,7 +199,11 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
 
   await test.step('a service added after the bill was sent: out of date; Send again refreshes the same draft', async () => {
     await openServices(page, encounterId);
-    await addService(page);
+    // A second row on purpose: this step is about the bill being out of date, which needs a service the invoice does not
+    // carry. With the retry guard left on, the add is skipped, the visit is unchanged, and the missing warning reads as a
+    // product defect when nothing was added.
+    await addService(page, { addAnother: true });
+    await expect(collectedRows(page)).toHaveCount(2);
     await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toBeVisible();
     await sendAndWait(page, encounterId, page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true }));
     await expect(page.getByText(t('en', 'encounter.bill.sent'), { exact: true }).first()).toBeVisible();
