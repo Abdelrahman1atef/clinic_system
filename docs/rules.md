@@ -1,6 +1,6 @@
 # Clinic Management System — Project Rules & Standards
 
-> **Coding standards** for the project. The agent workflow lives in `AGENTS.md` (Codex) and `CLAUDE.md` (Claude).
+> **Coding standards** for the project. [Mandatory engineering rules](engineering-rules.md) govern all agent workflows and approval gates. `AGENTS.md` and `CLAUDE.md` are entry points. Historical no-PR and automatic-merge rules are superseded.
 
 ---
 
@@ -221,19 +221,17 @@ page), is **not done**.
 
 1. **Conventional Commits:** Use `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:` prefixes.
 2. **Small Commits:** Commit often with descriptive messages.
-3. **Branching:**
-   - Spec-driven features: `NNN-short-name` (e.g. `005-appointments`) — created automatically by `/speckit-specify` via the Spec Kit `git` extension and matching the `specs/NNN-short-name/` folder.
-   - Hotfixes: `bugfix/<slug>`.
-4. **No pull requests** (owner decision 2026-09-21): a finished feature branch is merged into `master` with `git merge --no-ff`, then both `master` and the feature branch are pushed. A merge that ticks a `phases.md` item must contain the tests that prove it.
+3. **Branching:** Start from verified updated master on `feat/<feature>-<slice>` or approved equivalent. Preserve existing feature-spec directory names. Follow engineering rule 1 for stale branches and work preservation.
+4. **Pull requests required:** Required CI, independent review and exact head-SHA owner approval precede integration. No direct master commits/pushes, automatic merge or check bypass. Follow engineering rules 7–9; a completed `phases.md` item requires evidence.
 
 ---
 
-## 10. Spec-Driven Development (GitHub Spec Kit) — MANDATORY
+## 10. Spec-Driven Development (GitHub Spec Kit) — when authorized
 
 1. `docs/mvp-specification-v1.md` is the **authoritative product spec**. Every feature spec MUST cite the section(s) it implements and MUST NOT contradict them; deviations require amending the MVP spec first (bump its Document Version).
 2. `.specify/memory/constitution.md` holds the non-negotiable principles and the **Constitution Check** gates. It supersedes this file where they conflict.
-3. Workflow for every feature (Claude Code skills, hyphenated):
-   `/speckit-specify` → `/speckit-clarify` (optional) → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement` → tick `phases.md` → commit → `git merge --no-ff` into `master` → push both branches (no pull requests).
+3. Workflow for features using the owner-authorized Spec Kit process (Claude Code skills, hyphenated):
+   `/speckit-specify` → `/speckit-clarify` (optional) → `/speckit-plan` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement` → record verified `phases.md` status → commit on feature branch → PR → required CI and exact-SHA owner approval → authorized integration.
 4. The `/speckit-specify` prompt MUST name the spec section(s) and the `phases.md` items covered. Ready-to-paste prompts live in `specs/README.md`.
 5. `/speckit-analyze` MUST pass before `/speckit-implement`. Constitution violations MUST be justified in the plan's Complexity Tracking table.
 6. Feature artifacts live in `specs/NNN-short-name/` (`spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, `tasks.md`, `checklists/`) and are committed with the code.
