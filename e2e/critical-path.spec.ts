@@ -56,7 +56,14 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   test.setTimeout(420_000);
   const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
   const receptionist = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
-  const patientName = { first: 'Sara', last: 'Alamri' };
+  // A retry runs this story against the database the failed attempt left (e2e/README.md). The patient is the fixture
+  // that cannot simply be asked for: a delete exists (DELETE /patients/:id soft-deletes behind patients.delete,
+  // patient.routes.ts:51) but the appointment is what cannot be un-checked, and step 8 needs an appointment it can act
+  // on. So each attempt gets its own patient, by name and phone, and every lookup by name stays unambiguous. The Doctor
+  // and Receptionist are asked for instead, since their names are looked up too.
+  const attempt = test.info().retry;
+  const patientName = { first: 'Sara', last: attempt === 0 ? 'Alamri' : `Alamri ${attempt + 1}` };
+  const patientPhone = `050123456${attempt}`;
   let appointmentDateTime = '';
   let patientId = '';
   let encounterId = '';
@@ -160,7 +167,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.goto('/patients/new');
     await page.locator('input[name="first_name"]').fill(patientName.first);
     await page.locator('input[name="last_name"]').fill(patientName.last);
-    await page.locator('input[name="phone"]').fill('0501234567');
+    await page.locator('input[name="phone"]').fill(patientPhone);
     await page.locator('input[name="date_of_birth"]').fill('1990-01-01');
     await page.getByRole('radio', { name: 'Male', exact: true }).click();
     await page.getByRole('button', { name: 'Register and book' }).click();
@@ -465,6 +472,16 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // 044 (audit TST-01): the front desk's billing steps are there under their author.
     await expect(page.locator('table tbody')).toContainText('Reem Nasser');
   });
+
+  // Debug only, off unless asked for: E2E_FORCE_ATTEMPT_FAILURE=1 fails the first attempt here, at the very end, so
+  // Playwright's retry runs the whole story again against everything this attempt created — the users, the room, the
+  // hours, the patient, the appointment, the encounter, the invoice and the payment. That is the only way to exercise
+  // the "already exists" paths, since a green run never takes the retry branch. It is how the retry fixes in this file
+  // were proved (run 4952... on branch tmp/e2e-retry-proof). Never set it in a gate run: it makes the job depend on a
+  // retry to go green.
+  if (process.env.E2E_FORCE_ATTEMPT_FAILURE === '1' && test.info().retry === 0) {
+    throw new Error('E2E_FORCE_ATTEMPT_FAILURE: attempt 0 fails here on purpose, after every record exists');
+  }
 });
 
 /**
@@ -481,13 +498,21 @@ async function createUser(
   opts: { firstName: string; lastName: string; email: string; password: string; role: string },
 ) {
   await page.goto('/admin/users');
+  // Ask before writing. A retry finds the user the failed attempt created; @@unique([organization_id, email]) would
+  // refuse a second one, and the "is the email visible" assertion after it would pass on the first attempt's row — a
+  // green that proves nothing and would hide a real 409.
+  await page.locator('table tbody tr').first().waitFor({ timeout: 15_000 });
+  if ((await page.getByRole('row').filter({ hasText: opts.email }).count()) > 0) return;
   await page.getByRole('button', { name: 'Add User' }).click();
   await page.locator('input[name="first_name"]').fill(opts.firstName);
   await page.locator('input[name="last_name"]').fill(opts.lastName);
   await page.locator('input[name="email"]').fill(opts.email);
   await page.locator('input[name="password"]').fill(opts.password);
   await page.getByRole('group', { name: 'Roles' }).getByRole('checkbox', { name: new RegExp(`^${opts.role}\\b`) }).check();
+  const created = page.waitForResponse((r) => /\/api\/v1\/users$/.test(new URL(r.url()).pathname) && r.request().method() === 'POST');
   await page.locator('button[type="submit"][form="add-user-form"]').click();
+  // Only a real create can reach this line, so the status is pinned rather than inferred from the row appearing.
+  expect((await created).status()).toBe(201);
   await expect(page.getByText(opts.email).first()).toBeVisible();
 }
 

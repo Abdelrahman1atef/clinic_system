@@ -44,8 +44,13 @@ const rowOf = (page: Page, name: string) => page.getByRole('table', { name: 'Wai
 
 test('the front desk: paid before the waiting room, let in unpaid, called, shown on the hall TV', async ({ page, browser, bootstrapInfo }) => {
   test.setTimeout(300_000);
-  const paid = { first: 'Omar', last: 'Haddad', phone: '0502223344' };
-  const unpaid = { first: 'Lina', last: 'Saleh', phone: '0503334455' };
+  // A retry runs this journey against the database the failed attempt left (e2e/README.md). The two patients cannot be
+  // "asked for" — there is no delete — and their names are matched again at the waiting room and in the search, so each
+  // attempt gets its own pair by name and phone and every later lookup stays unambiguous.
+  const attempt = test.info().retry;
+  const suffix = attempt === 0 ? '' : ` ${attempt + 1}`;
+  const paid = { first: 'Omar', last: `Haddad${suffix}`, phone: `050222334${attempt}` };
+  const unpaid = { first: 'Lina', last: `Saleh${suffix}`, phone: `050333445${attempt}` };
   const paidName = `${paid.first} ${paid.last}`;
   const unpaidName = `${unpaid.first} ${unpaid.last}`;
   let hallLink = '';
@@ -113,7 +118,7 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
     const dialog = page.getByRole('dialog', { name: 'Walk-in check-in' });
     await dialog.getByLabel('Search patient').fill(unpaidName);
     await dialog.getByLabel('Search patient').press('Enter');
-    await dialog.getByRole('option', { name: new RegExp(unpaidName) }).click();
+    await dialog.getByRole('option', { name: unpaidName }).click();
     await chooseDoctor(dialog);
     await dialog.getByRole('button', { name: 'Check in', exact: true }).click();
     // The payment opens; the patient walks away from the desk without paying — they wait there.
