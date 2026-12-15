@@ -81,23 +81,38 @@ export const compute = (
   };
 };
 
-/** The organisation's entitlements, cached 60 s with one Redis round trip (value + global version). */
+/**
+ * The organisation's entitlements, cached 60 s with one Redis round trip (value, global version, database stamp). The
+ * TTL still bounds the time-based inputs - an override whose `ends_at` passes - while the stamp bounds every write.
+ */
 export const resolve = async (organizationId: string): Promise<Entitlements> => {
   const key = keyOf(organizationId);
   let version = '0';
+  // The stamp is what makes the cache follow a change the API never heard about. The version stamp only moves when this
+  // process (or a peer) calls bust/bustAll, so a plan written with SQL used to stay live for the whole TTL - which is
+  // how a downgraded clinic kept writing on its old plan (e2e/entitlements.spec.ts, and master's own e2e run on
+  // 2026-12-15). The database stamp moves on the write itself.
+  let stamp = '';
+  try {
+    stamp = await entitlementRepository.findStamp(organizationId);
+  } catch (err) {
+    // No stamp means no cache hit below (an empty stamp never equals a stored one), so a failing read costs a recompute
+    // rather than a stale answer.
+    logger.warn('Entitlement stamp read failed', { error: (err as Error).message });
+  }
   try {
     const [v, hit] = await redis.mget(VERSION_KEY, key);
     version = v ?? '0';
     if (hit) {
-      const cached = JSON.parse(hit) as { v: string; value: Entitlements };
-      if (cached.v === version) return cached.value;
+      const cached = JSON.parse(hit) as { v: string; stamp?: string; value: Entitlements };
+      if (cached.v === version && cached.stamp === stamp) return cached.value;
     }
   } catch (err) {
     logger.warn('Entitlement cache read failed', { error: (err as Error).message });
   }
   const value = compute(await entitlementRepository.findInputs(organizationId, new Date()), new Date());
   try {
-    await redis.set(key, JSON.stringify({ v: version, value }), 'EX', TTL_SECONDS);
+    await redis.set(key, JSON.stringify({ v: version, stamp, value }), 'EX', TTL_SECONDS);
   } catch (err) {
     logger.warn('Entitlement cache write failed', { error: (err as Error).message });
   }
