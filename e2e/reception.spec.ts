@@ -118,7 +118,7 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
     const dialog = page.getByRole('dialog', { name: 'Walk-in check-in' });
     await dialog.getByLabel('Search patient').fill(unpaidName);
     await dialog.getByLabel('Search patient').press('Enter');
-    await dialog.getByRole('option', { name: new RegExp(unpaidName) }).click();
+    await dialog.getByRole('option', { name: unpaidName }).click();
     await chooseDoctor(dialog);
     await dialog.getByRole('button', { name: 'Check in', exact: true }).click();
     // The payment opens; the patient walks away from the desk without paying — they wait there.

@@ -56,10 +56,11 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   test.setTimeout(420_000);
   const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
   const receptionist = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
-  // A retry runs this story against the database the failed attempt left (e2e/README.md). The patient is the one
-  // fixture that cannot be "asked for": there is no way to delete a patient or un-check an appointment, and step 8
-  // needs an appointment it can check in. So each attempt gets its own patient, by name and phone, and every lookup
-  // by name stays unambiguous. The Doctor and Receptionist are asked for instead, since their names are looked up too.
+  // A retry runs this story against the database the failed attempt left (e2e/README.md). The patient is the fixture
+  // that cannot simply be asked for: a delete exists (DELETE /patients/:id soft-deletes behind patients.delete,
+  // patient.routes.ts:51) but the appointment is what cannot be un-checked, and step 8 needs an appointment it can act
+  // on. So each attempt gets its own patient, by name and phone, and every lookup by name stays unambiguous. The Doctor
+  // and Receptionist are asked for instead, since their names are looked up too.
   const attempt = test.info().retry;
   const patientName = { first: 'Sara', last: attempt === 0 ? 'Alamri' : `Alamri ${attempt + 1}` };
   const patientPhone = `050123456${attempt}`;
@@ -471,6 +472,16 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // 044 (audit TST-01): the front desk's billing steps are there under their author.
     await expect(page.locator('table tbody')).toContainText('Reem Nasser');
   });
+
+  // Debug only, off unless asked for: E2E_FORCE_ATTEMPT_FAILURE=1 fails the first attempt here, at the very end, so
+  // Playwright's retry runs the whole story again against everything this attempt created — the users, the room, the
+  // hours, the patient, the appointment, the encounter, the invoice and the payment. That is the only way to exercise
+  // the "already exists" paths, since a green run never takes the retry branch. It is how the retry fixes in this file
+  // were proved (run 4952... on branch tmp/e2e-retry-proof). Never set it in a gate run: it makes the job depend on a
+  // retry to go green.
+  if (process.env.E2E_FORCE_ATTEMPT_FAILURE === '1' && test.info().retry === 0) {
+    throw new Error('E2E_FORCE_ATTEMPT_FAILURE: attempt 0 fails here on purpose, after every record exists');
+  }
 });
 
 /**

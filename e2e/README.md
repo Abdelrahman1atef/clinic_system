@@ -31,13 +31,27 @@ Two consequences worth keeping in mind when writing a step:
     prevent.
   - **Replace it.** The waiting-hall screen is removed and recreated, because its link is returned once and can never
     be recovered for a screen a retry inherits.
-  - **Give it an identity unique to the attempt.** The patients are named and numbered per attempt, because there is
-    no delete for a patient and no way to un-check an appointment, and both journeys need a record they can act on.
+  - **Give it an identity unique to the attempt.** The patients are named and numbered per attempt. A delete exists
+    (`DELETE /patients/:id` soft-deletes behind `patients.delete`), but the appointment is what cannot be un-checked,
+    and both journeys need a record they can act on.
 
-  None of these is reading an absence as "already done". A control that has not rendered yet and a control that is
-  finished look identical, and that confusion has cost more runs in this suite than any product defect.
+  The room and the working-hours checks still decide from an absence, with a positive render signal in front of it;
+  that is the compromise the page allows, and it is not the same as reading an absence as "already done". A control
+  that has not rendered yet and a control that is finished look identical, and that confusion has cost more runs in
+  this suite than any product defect.
 - A failure on attempt 1 and a different failure on attempt 2 is not necessarily two bugs. Check whether the
   second one is the first one's leftovers.
+
+## Proving a retry fix
+
+A green run never takes the retry branch, so it cannot show that the re-entrant paths work. `critical-path.spec.ts`
+carries `E2E_FORCE_ATTEMPT_FAILURE`: with it set to `1`, the first attempt throws at the very end — after every
+record exists — and the retry runs the story against that state. Never set it in a gate run; it makes the job
+depend on a retry to go green.
+
+Do not reach for `E2E_REUSE_STACK` as the cheap version of this. It re-runs the suite in a *fresh* run, where
+`test.info().retry` is 0, so it computes attempt 0's names again and collides exactly as the first run did. A green
+reuse run would prove the opposite of what it looks like.
 
 The real fix is per-attempt isolation — a fresh database and a fresh bootstrap for every attempt — and it
 is a harness change, not a line in a spec. It is not done, and this note exists so the next person writing a
