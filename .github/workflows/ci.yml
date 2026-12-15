@@ -7,6 +7,9 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Without a dispatch trigger a branch pushed before its pull request exists would get no CI by any route; the
+  # pull_request event covers the normal case, this covers the rest.
+  workflow_dispatch:
   # 026 (US6, R20, R23, FR-024–FR-028, T065): nightly backup → restore drill (the `backup-restore` job below
   # also runs on every push to `master`).
   schedule:
