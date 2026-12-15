@@ -31,6 +31,7 @@ import { logger } from '../config/logger';
 import { assertNotProduction } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, parseDate } from '../shared/time';
+import { storyDays } from '../shared/demo-days';
 import { closeAudit } from '../modules/audit/audit.queue';
 // 063 (review item h): a CLI that issues invoices registers the e-invoice seam like the API does (the routes import it too).
 import '../modules/clinic-einvoice/clinic-einvoice.hooks';
@@ -237,7 +238,7 @@ const TIME_SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00
  * (14) × 2 providers = 28 bookable slots/day, so `wrap = floor(index / 28)` spends one more real day once a
  * day's slots are spent.
  */
-const slotOf = (index: number, doctorIds: readonly string[], today: string) => {
+export const slotOf = (index: number, doctorIds: readonly string[], today: string) => {
   const slotsPerDay = TIME_SLOTS.length * doctorIds.length;
   const wrap = Math.floor(index / slotsPerDay);
   // `+ 1`, not `+ 0`: booking "today" at a fixed 09:00 start could already be in the past by wall-clock time,
@@ -443,7 +444,14 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
     servicesByName.set(s.name, { id: created.id, price: s.price });
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  // The clinic's own day, never UTC's. Everything downstream compares the booked date with the day the clinic is
+  // living in: `appointmentService.transition` and `invoiceService.checkInPaymentDue` both ask
+  // `nowInZone(<clinic zone>)`. A UTC day and the clinic's day differ between 21:00Z and midnight in Riyadh, and in
+  // that window "tomorrow" in UTC is the clinic's today, so the check-in takes the pay-first path, the appointment is
+  // left in `awaiting_payment`, and the visit opened on it is refused with `errors.appointment_not_ready`. That is the
+  // route-sweep seeding failure: it appears in every run that starts after 21:00Z and in none before it.
+  const { timezone } = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } });
+  const { today } = storyDays(new Date(), timezone);
   const ctx: BuildCtx = { organizationId, branchId, roomId: room.id, today, doctorIds, ownerActor, servicesByName };
 
   const total = SIZE_PATIENTS[size];
