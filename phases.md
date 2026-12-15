@@ -384,3 +384,15 @@ Work resumed on the remaining service rules, document workflows and automated ve
 
 - [x] **25.1** Add Egypt and Saudi Arabia template catalog entries, Owner selection with audit, country-specific guidance, and immutable issued wording snapshots.
 - [x] **25.2** Render the selected bilingual layout side by side on one A4 page and cover owner access, selection, snapshot stability and PDF sections with automated checks.
+
+## Phase 26 — Optional clinic accounting and profitability (design, Egypt first)
+
+Owner direction, 2026-12-15: prepare a detailed design for accounting integrated with this project, offered as an optional module and designed for a future standalone product. Egypt is the first market; automatic payroll and provider percentage calculations belong in the first accounting release. [Functional blueprint](docs/finance/accounting-blueprint.ar.md), [technical proposal](docs/finance/accounting-technical-design.md), [worked examples](docs/finance/accounting-examples.ar.md). This is documentation, not an implemented feature or an amendment to the authoritative product specification. No Spec Kit workflow is used.
+
+- [x] **26.1** Prepare the repository-linked functional and technical design, decision register, and balanced worked examples. Documentation checks only; no runtime behavior changed.
+- [ ] **26.2** Resolve the documented accounting policies and Egyptian rule package; amend MVP §§12, 15, 17, 19, 20, 23 and 25 before implementing new behavior.
+- [ ] **26.3** Build optional-module controls, accounting setup, ledger, source-event integration, opening balances and reconciliation.
+- [ ] **26.4** Build supplier expenses, treasury, accruals/prepayments, and the material-cost and asset/depreciation foundations needed for complete profitability.
+- [ ] **26.5** Build automatic Egyptian payroll and provider compensation, including versioned contracts, statutory rules, approval, payment and corrections.
+- [ ] **26.6** Build financial statements, review/closing, profitability, authorized historical exports and subscription stop/resume behavior; verify a complete accounting month before pilot use.
+- [ ] **26.7** Add separate add-on subscription pricing when sold independently; a future standalone accounting application remains a later product stage.
