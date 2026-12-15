@@ -497,13 +497,13 @@ async function openPanel(page: import('@playwright/test').Page, encounterId: str
 async function createService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
   const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
   await page.goto('/admin/services');
-  // The list, not the table, is the evidence: a clinic with no services yet renders an empty-state row, so waiting for
-  // a row would time out on a first attempt and pass on a retry, which is the wrong way round.
   await listed;
-  // The response is not the render. `count()` below does not auto-wait, so without this the retry can read zero rows
-  // between the list arriving and the table committing, and create the second service this whole guard exists to
-  // prevent. The wait resolves on the empty-state row too: TableEmpty is cloned as a table row (packages/ui/src/Table.tsx:37).
-  await page.locator('table tbody tr').first().waitFor({ timeout: 15_000 });
+  // The response is not the render, and `count()` below does not auto-wait. The row that exists first is the skeleton:
+  // AdminServices renders a TableRow holding a Skeleton while `loading` (AdminServices.tsx:303-306), and `loading` starts
+  // true (:58) and clears only after both lists resolve (:74-85). So waiting for `table tbody tr` would resolve on that
+  // skeleton at the first paint and prove nothing - the row is there before any service is. Wait for the skeleton to
+  // leave, which is the commit that carries the rows this count is about.
+  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
   if ((await page.getByRole('row').filter({ hasText: opts.name }).count()) > 0) {
     await expect(page.getByText(opts.name).first()).toBeVisible();
     return;
@@ -526,7 +526,9 @@ async function createUser(
   // Ask before writing. A retry finds the user the failed attempt created; @@unique([organization_id, email]) would
   // refuse a second one, and the "is the email visible" assertion after it would pass on the first attempt's row — a
   // green that proves nothing and would hide a real 409.
-  await page.locator('table tbody tr').first().waitFor({ timeout: 15_000 });
+  // Same gate as the service list: AdminUsers renders a skeleton row while `loading` (AdminUsers.tsx:292-301, `loading`
+  // true at :57 and cleared at :109), so `table tbody tr` exists at the first paint and waiting for it would prove nothing.
+  await page.locator('table tbody tr .animate-pulse').first().waitFor({ state: 'detached', timeout: 15_000 });
   if ((await page.getByRole('row').filter({ hasText: opts.email }).count()) > 0) return;
   await page.getByRole('button', { name: 'Add User' }).click();
   await page.locator('input[name="first_name"]').fill(opts.firstName);
