@@ -1449,6 +1449,12 @@ export default function Encounter() {
               onEdit={(p) => setProcedureDialog({ open: true, item: p })}
               onExecutionChanged={encounter.status !== 'cancelled' && canUpdate && user?.id === encounter.provider?.id ? (saved) => {
                 setEncounter((e) => e?.id === saved.encounter_id ? { ...e, procedures: upsertById(e.procedures, saved) } : e);
+                // The row comes from `encounter.procedures`; the bill header comes from `billingInfo`, which is keyed on
+                // `billingVersion` (the query above). Without this bump the table shows the new service and the header
+                // still answers from the pre-add payload, where `bill_out_of_date` is false because `unbilled` is 0 -
+                // so a doctor who has just added a service is offered no way to send the bill at all (issue #45).
+                // `onRemoved` and the session control already bump it; adding a service changes exactly the same answer.
+                setBillingVersion((v) => v + 1);
               } : undefined}
               onCancelled={(saved) => {
                 setEncounter((e) => e && { ...e, procedures: saved.reduce((rows, row) => upsertById(rows, row), e.procedures) });
