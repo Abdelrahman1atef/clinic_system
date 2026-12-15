@@ -140,21 +140,23 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
   await test.step('add a service, then send the bill: a draft invoice and its chip', async () => {
     await openServices(page, encounterId);
     await addService(page);
-    // The check-in already put this visit on an invoice, so the header never offers a plain *Send bill* here: with an
-    // invoice present and current there is nothing to send, and once the service lands the bill is out of date and the
-    // header offers *Send again* - the third of `Encounter.tsx`'s four shapes. Waiting for the row before reading the
-    // header is part of the assertion, not politeness: `addService` returns when the dialog closes, which is before the
-    // billing info refetches, and the header is empty in that gap.
+    // The check-in's invoice is not this visit's: it is created with `encounter_id: null` and an `appointment_id`
+    // (`invoice.service.ts:589`), `findVisitInvoices` selects on `encounter_id` (`invoice.repository.ts:127`), and
+    // `visitBilling` labels it `source: 'check_in'` (`:1962`). So `Encounter.tsx:825`'s `sentInvoices`, which filters
+    // `source === 'visit'`, is empty on the first attempt and `:848` renders its *first* shape: a plain *Send bill* on a
+    // cash visit. *Send again* needs `bill_out_of_date && shownSent`, which needs a visit invoice that does not exist yet
+    // - waiting for it here was waiting for a state this flow cannot reach. Waiting for the row first is part of the
+    // assertion, not politeness: `addService` returns when the dialog closes, which is before the billing info refetches.
     await expect(collectedRows(page)).toHaveCount(1);
-    const send = page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true });
-    // The retry path, and the marker it uses is the one the send itself produces. A billed row reads "Billed on invoice
-    // INV-…" in its service-name cell; an unbilled one reads "Not billed yet". The check-in's own draft does not make a
-    // row read as billed, so this condition cannot hold for a reason other than the send having happened - which is the
-    // whole point: `[data-testid="sent-bill"]` renders for any visit invoice, including the one check-in created, so a
-    // branch keyed on the chip would pass without anything having been sent and the failure would reappear downstream
-    // reading as something else. A condition that can hold for a reason other than the one it names is the class of bug
-    // this evening found four times.
-    const billed = await collectedRows(page).first().getByText(/Billed on invoice INV-\d{4}-\d{5}/).isVisible();
+    const send = page.getByRole('button', { name: t('en', 'encounter.bill.send'), exact: true });
+    // The already-sent branch, keyed on the one thing only a send produces: a visit invoice. `[data-testid="sent-bill"]`
+    // is rendered from `sentInvoices`, which is exactly `source === 'visit'` (`Encounter.tsx:825`), and the check-in's
+    // invoice is `source: 'check_in'` - it never puts that chip on the page. So the chip cannot be there unless this visit
+    // has an invoice of its own, and the only route to one is the send. The previous marker was "a billed row shows an
+    // invoice number", which was true and insufficient: a draft never has a number, so the marker could not match after a
+    // send either and the branch was unreachable - unreachable and always-true both read as green, and neither is
+    // evidence.
+    const billed = await page.getByTestId('sent-bill').isVisible();
     if (billed) {
       // Attempt 0 sent this bill, so there is nothing left to send. Assert the state that proves it rather than
       // returning on a bare `if`: the chip is there and reads as a draft, and no *Send again* is offered.
@@ -174,7 +176,9 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
     await expect(page.getByText(t('en', 'encounter.bill.sent'), { exact: true }).first()).toBeVisible();
     const chips = page.getByTestId('sent-bill');
     await expect(chips).toContainText(t('en', 'encounter.bill.chip_coverage', { state: t('en', 'invoice.status.draft') }));
-    // The bill is up to date: no warning, no *Send again*.
+    // The bill is up to date: no warning, and neither send control - a visit invoice now exists and is current, so
+    // `Encounter.tsx:848` renders none of its shapes.
+    await expect(page.getByRole('button', { name: t('en', 'encounter.bill.send'), exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true })).toHaveCount(0);
     await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toHaveCount(0);
   });
