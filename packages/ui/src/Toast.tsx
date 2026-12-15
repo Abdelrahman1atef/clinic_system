@@ -29,6 +29,8 @@ interface ToastContextValue {
 
 interface ToastTimer {
   timeout: ReturnType<typeof setTimeout> | null;
+  /** The bounded pause: a pointer or focus that never leaves delays the dismissal, it does not cancel it. */
+  pauseTimeout: ReturnType<typeof setTimeout> | null;
   remaining: number;
   startedAt: number;
   hovered: boolean;
@@ -39,6 +41,13 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 export const MAX_TOASTS = 5;
 export const DEFAULT_TOAST_DURATION = 4000;
+/**
+ * How long a hover or a focus may hold a toast open. Without a cap the pause has no end: the pointer that rests on a
+ * toast keeps it alive, and the toast keeps its 360 px corner of the screen over whatever is beneath it - for a person
+ * that is a button that does nothing until the mouse moves, and in the e2e suite it was a click retried 72 times over
+ * 30 s (issue #31).
+ */
+export const MAX_PAUSE_MS = 10_000;
 
 const iconFor: Record<ToastVariant, { icon: ReactNode; variant: IconWrapperVariant }> = {
   success: { icon: <CheckCircle2 />, variant: 'green' },
@@ -70,7 +79,10 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     const pending = timers.current;
     return () => {
-      for (const timer of pending.values()) if (timer.timeout) clearTimeout(timer.timeout);
+      for (const timer of pending.values()) {
+        if (timer.timeout) clearTimeout(timer.timeout);
+        if (timer.pauseTimeout) clearTimeout(timer.pauseTimeout);
+      }
       pending.clear();
     };
   }, []);
@@ -78,6 +90,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
   const dismiss = useCallback((id: number) => {
     const timer = timers.current.get(id);
     if (timer?.timeout) clearTimeout(timer.timeout);
+    if (timer?.pauseTimeout) clearTimeout(timer.pauseTimeout);
     timers.current.delete(id);
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
@@ -91,12 +104,29 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       timer.timeout = null;
       timer.remaining = Math.max(0, timer.remaining - (Date.now() - timer.startedAt));
     }
-  }, []);
+    // The pause is bounded, whatever the pointer and the focus do next. This is the whole point: a toast that never
+    // expires because the cursor happens to rest on it blocks everything under its box, and nothing on screen explains
+    // why (issue #31). After the cap the toast dismisses under the pointer like any other.
+    if (!timer.pauseTimeout) {
+      timer.pauseTimeout = setTimeout(() => {
+        timer.pauseTimeout = null;
+        timer.hovered = false;
+        timer.focused = false;
+        if (timer.timeout) return;
+        timer.startedAt = Date.now();
+        timer.timeout = setTimeout(() => dismiss(id), timer.remaining);
+      }, MAX_PAUSE_MS);
+    }
+  }, [dismiss]);
 
   const resume = useCallback((id: number, reason: 'hovered' | 'focused') => {
     const timer = timers.current.get(id);
     if (!timer) return;
     timer[reason] = false;
+    if (timer.pauseTimeout) {
+      clearTimeout(timer.pauseTimeout);
+      timer.pauseTimeout = null;
+    }
     if (timer.hovered || timer.focused || timer.timeout) return;
     timer.startedAt = Date.now();
     timer.timeout = setTimeout(() => dismiss(id), timer.remaining);
@@ -118,6 +148,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       if (duration > 0) {
         timers.current.set(id, {
           timeout: setTimeout(() => dismiss(id), duration),
+          pauseTimeout: null,
           remaining: duration,
           startedAt: Date.now(),
           hovered: false,

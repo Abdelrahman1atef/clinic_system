@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { ToastProvider, useToast, MAX_TOASTS } from '../src/Toast';
+import { ToastProvider, useToast, MAX_TOASTS, MAX_PAUSE_MS } from '../src/Toast';
 import { Modal } from '../src/Modal';
 import { switchLanguage } from './setup';
 
@@ -123,6 +123,18 @@ describe('toasts', () => {
     expect(screen.getByText('msg 0')).toBeInTheDocument();
     fireEvent.focusOut(screen.getByRole('button', { name: 'Close' }));
     act(() => vi.advanceTimersByTime(301));
+    expect(screen.queryByText('msg 0')).toBeNull();
+  });
+
+  it('dismisses a toast whose pointer never leaves, once the pause cap passes', () => {
+    render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
+    fireEvent.click(screen.getByText('fire'));
+    const toast = screen.getByText('msg 0').parentElement!;
+    // The pointer arrives and stays - the state that pinned a toast for 30 s in the e2e suite (issue #31).
+    fireEvent.mouseEnter(toast);
+    act(() => vi.advanceTimersByTime(MAX_PAUSE_MS - 1));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1 + 1000));
     expect(screen.queryByText('msg 0')).toBeNull();
   });
 });
