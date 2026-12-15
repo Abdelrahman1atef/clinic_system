@@ -1,7 +1,11 @@
 name: CI
 
 on:
+  # A branch is verified once, by the pull_request event: both events ran the
+  # whole 15-job matrix for the same commit, on different refs, so neither
+  # cancelled the other. Measured 2026-12-15: 49 of 173 runs were push twins.
   push:
+    branches: [master]
   pull_request:
   # 026 (US6, R20, R23, FR-024–FR-028, T065): nightly backup → restore drill (the `backup-restore` job below
   # also runs on every push to `master`).
@@ -311,6 +315,8 @@ jobs:
           push: false
           load: true
           tags: clinic-api:ci
+          cache-from: type=gha,scope=clinic-ci-api
+          cache-to: type=gha,scope=clinic-ci-api,mode=max
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
@@ -318,6 +324,8 @@ jobs:
           push: false
           load: true
           tags: clinic-web:ci
+          cache-from: type=gha,scope=clinic-ci-web
+          cache-to: type=gha,scope=clinic-ci-web,mode=max
       # 044 (audit BKP-01 / BKP-05): the backup image is part of every release — it was unbuildable for weeks unseen.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
@@ -326,6 +334,8 @@ jobs:
           push: false
           load: true
           tags: clinic-backup:ci
+          cache-from: type=gha,scope=clinic-ci-backup
+          cache-to: type=gha,scope=clinic-ci-backup,mode=max
       # D3 P10 (audit SEC-10): every image of the release is scanned for known vulnerabilities (a fixable CRITICAL one stops the build) and gets a
       # CycloneDX software bill of materials, kept as a build artifact. Trivy itself is pinned by digest (0.76.1).
       - name: Scan the images and write their SBOMs
