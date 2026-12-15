@@ -31,3 +31,20 @@ export async function closeDialog(page: import('@playwright/test').Page) {
   await page.keyboard.press('Escape');
   await baseExpect(page.getByRole('dialog')).toHaveCount(0);
 }
+
+/**
+ * 044: the same overlap, for a button that has to be clicked rather than escaped past. A toast sits in the top layer
+ * above an open dialog and, while it is there, Playwright cannot click the footer button underneath it — the click
+ * retries for its whole timeout and the step fails with the button "visible, enabled and stable". A toast also pauses
+ * its own 4-second timer while the pointer is near it, so waiting for it to expire is not reliable: close it instead.
+ *
+ * Call this before any click that follows a save in the same dialog.
+ */
+export async function waitForToasts(page: import('@playwright/test').Page) {
+  const toasts = page.locator('[data-app-chrome][role="status"] [data-variant]');
+  for (let attempt = 0; attempt < 5 && (await toasts.count()) > 0; attempt += 1) {
+    await toasts.first().getByRole('button', { name: 'Close' }).click({ force: true }).catch(() => undefined);
+    await page.waitForTimeout(100);
+  }
+  await baseExpect(toasts).toHaveCount(0, { timeout: 10_000 });
+}
