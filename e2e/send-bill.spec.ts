@@ -53,8 +53,18 @@ async function openServices(page: Page, encounterId: string) {
   await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
 }
 
+/** The service's row(s) in the procedures table - the consultation row is not a *Dental Cleaning* row. */
+const collectedRows = (page: Page) => page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE });
+
 /** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the setting is switched off for this run above). */
 async function addService(page: Page) {
+  // Ask before writing. A retry re-enters this step on the same visit, and the first attempt's procedure is still there -
+  // adding a second one made `toHaveCount(1)` fail on two rows on attempt 1, which is a defect in the spec rather than in
+  // the app. `critical-path.spec.ts`'s `createService` carries the same guard for the same reason.
+  if ((await collectedRows(page).count()) > 0) {
+    await expect(collectedRows(page)).toHaveCount(1);
+    return;
+  }
   await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
   // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618) - the same replacement
   // critical-path.spec.ts already drives in its step 15. A select locator here matched nothing at all: 34 x resolved to
@@ -65,10 +75,8 @@ async function addService(page: Page) {
   await dialog.getByRole('option', { name: new RegExp(SERVICE) }).click();
   await page.locator('button[type="submit"][form="procedure-form"]').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(collectedRows(page)).toHaveCount(1);
 }
-
-/** The service's row(s) in the procedures table - the consultation row is not a *Dental Cleaning* row. */
-const collectedRows = (page: Page) => page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE });
 
 /** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental Cleaning* row). */
 const collectedCells = (page: Page) =>
