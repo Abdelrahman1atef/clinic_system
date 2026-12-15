@@ -362,6 +362,9 @@ jobs:
         working-directory: e2e
       - run: npx playwright test
         working-directory: e2e
+        env:
+          # Throwaway branch only: fail attempt 0 at the end of the story so attempt 1 runs against its data.
+          E2E_FORCE_ATTEMPT_FAILURE: '1'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
