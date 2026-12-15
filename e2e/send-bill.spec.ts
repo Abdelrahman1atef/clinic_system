@@ -100,7 +100,18 @@ async function sendAndWait(page: Page, encounterId: string, button: Locator) {
 
 test('the doctor hands the bill to the desk: send, add, send again, issue, collect, supplementary bill', async ({ page, bootstrapInfo }) => {
   test.setTimeout(480_000);
-  const patient = { first: 'Hana', last: 'Mansour', phone: '0504445566' };
+  // A retry runs this journey against the database the failed attempt left (e2e/README.md). This spec adds a service, so a
+  // retry of a later step would inherit two `Dental Cleaning` rows and every count below would be a statement about what
+  // the page happened to hold rather than about what this attempt did. Each attempt therefore gets its own patient by name
+  // and phone, as reception.spec.ts:47-52, critical-path.spec.ts:59-64 and prescriptions-speed already do - then each count
+  // is absolute and true, and the ask-before-writing guard in `addService` stops depending on the caller's position in a
+  // retry.
+  const attempt = test.info().retry;
+  const patient = {
+    first: 'Hana',
+    last: attempt === 0 ? 'Mansour' : `Mansour ${attempt + 1}`,
+    phone: `050444556${attempt}`,
+  };
   const patientName = `${patient.first} ${patient.last}`;
   let encounterId = '';
   let invoicePath = '';
