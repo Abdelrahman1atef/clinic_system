@@ -13,10 +13,20 @@ import path from 'path';
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
 type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
-type Job = { needs?: string | string[]; if?: string; permissions?: Record<string, string>; steps: Step[] };
+type Job = {
+  needs?: string | string[];
+  if?: string;
+  permissions?: Record<string, string>;
+  concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
+  steps: Step[];
+};
 const workflowPath = path.resolve(__dirname, '../../../.github/workflows/ci.yml');
 const text = fs.readFileSync(workflowPath, 'utf8');
-const workflow = yaml.safeLoad(text) as { permissions?: Record<string, string>; jobs: Record<string, Job> };
+const workflow = yaml.safeLoad(text) as {
+  permissions?: Record<string, string>;
+  concurrency?: { group?: string; 'cancel-in-progress'?: string | boolean };
+  jobs: Record<string, Job>;
+};
 const jobs = Object.entries(workflow.jobs);
 
 describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
@@ -54,6 +64,19 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     const runs = workflow.jobs['web-test'].steps.map((step) => step.run ?? '').join('\n');
     expect(runs).toContain('npm test -w landing');
     expect(runs).toContain('npm run lint -w landing');
+  });
+
+  it('serializes publishes without serializing master runs', () => {
+    // 2026-12-15: the workflow-level group `ci-${{ github.ref }}` with `cancel-in-progress` false on master put every
+    // master run behind the one before it, so one slow run held every later commit's verdict (run 49633211731 held
+    // 49639861605 pending, no job enumerated, for 45 minutes). Both properties are asserted, because each one alone has
+    // been wrong: master runs must never share a group (that is what `github.run_id` buys), and a branch or PR push must
+    // still cancel the run it supersedes. The D2 publish guarantee is asserted on `publish`, where it lives.
+    expect(workflow.concurrency).toEqual({
+      group: "ci-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}",
+      'cancel-in-progress': "${{ github.ref != 'refs/heads/master' }}",
+    });
+    expect(workflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.ref }}', 'cancel-in-progress': false });
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {

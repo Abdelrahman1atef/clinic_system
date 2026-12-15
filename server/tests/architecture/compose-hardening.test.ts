@@ -62,6 +62,17 @@ describe('compose hardening', () => {
 
   it('a push to master never cancels the run that publishes the previous one', () => {
     const ci = fs.readFileSync(path.join(repo, '.github/workflows/ci.yml'), 'utf8');
-    expect(ci).toContain("cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}");
+    // 2026-12-15: the guarantee moved from the workflow-level group to `publish`. At workflow level it also serialized
+    // every master run behind the previous one, so one slow run held every later commit's verdict (run 49639861605
+    // waited 45 minutes with no job enumerated behind 49633211731). The requirement is unchanged - the run that
+    // publishes the previous commit's images is never cancelled - so the assertion follows the block to where it lives.
+    // The forward search from `publish:` is safe here for a reason worth keeping: `publish` is the last job in the file,
+    // so a block moved to any other job cannot be found by searching forward from it and this goes red.
+    expect(ci).toMatch(
+      /publish:\n[\s\S]*?concurrency:\n\s+group: publish-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: false/,
+    );
+    // And the workflow-level group must never be shared by master runs: `github.run_id` is what makes each one its own.
+    expect(ci).toMatch(/^concurrency:\n  group: ci-\$\{\{ github\.ref == 'refs\/heads\/master' && github\.run_id \|\| github\.ref \}\}/m);
+    expect(ci).toContain("  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}");
   });
 });
