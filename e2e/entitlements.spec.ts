@@ -1,10 +1,17 @@
 // 028 (T108, quickstart steps 3-5): the clinic app follows the clinic's plan - a module the plan lacks turns read-only with a
 // "not in your plan" notice, and a plan limit refuses a creation with the upgrade hint. The plan is changed with SQL
-// (the console's change-plan dialog is covered by the admin tests); caches are flushed because SQL bypasses invalidation.
+// (the console's change-plan dialog is covered by the admin tests); the entitlement cache is then invalidated the way the
+// product invalidates it, by bumping the version stamp (see bumpEntitlementVersion in helpers/cli).
+//
+// The eventual shape is the console's own change-plan flow, driven through the API instead of SQL, so the spec exercises the
+// invalidation the product actually performs rather than imitating it. It is not done here because the plan assignment is
+// `PUT /api/v1/platform/tenants/:id/plan` behind `authenticatePlatform` + `requirePlatformPermission('tenants:plan')` +
+// `requireStepUp`, and the step-up is a browser form on the admin origin while this spec runs on the clinic origin: it needs
+// the console page driven for the step-up, or a request-context platform login plus TOTP added to a helper.
 // Needs the e2e stack (docker compose, see global-setup.ts); not run by unit-test jobs.
 import { test, expect } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
-import { flushCaches, psql } from './helpers/cli';
+import { bumpEntitlementVersion, flushCaches, psql } from './helpers/cli';
 
 const TINY_PLAN = '00000000-0000-4000-8000-0000000000f1';
 const ENTERPRISE = '00000000-0000-4000-8000-0000000000e1';
@@ -14,6 +21,7 @@ test.describe.serial('entitlements follow the plan', () => {
     psql(`update organizations set plan_id = '${ENTERPRISE}'`);
     psql(`delete from plans where id = '${TINY_PLAN}'`);
     flushCaches();
+    bumpEntitlementVersion();
   });
 
   test('a module the plan lacks is read-only with a notice', async ({ page, bootstrapInfo }) => {
@@ -23,16 +31,21 @@ test.describe.serial('entitlements follow the plan', () => {
     );
     psql(`update organizations set plan_id = '${TINY_PLAN}'`);
     flushCaches();
+    bumpEntitlementVersion();
 
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
     // The billing pages stay readable, the billing modules are read-only in the session payload, and a billing write is refused.
     await page.goto('/billing/invoices');
-    // The plan was edited with SQL behind the API's back: a request already in flight when the caches were flushed can write the OLD plan's
-    // resolution back (60 s TTL; seen once as a 422 - the write passed the permission check on the old, full plan). Flush and ask again until
-    // the new plan is what the API reads; the assertion itself is unchanged.
+    // The plan was edited with SQL behind the API's back, so the API has to be told: the entitlement resolution is cached for 60 s and
+    // only the product's own plan change invalidates it. FLUSHALL does not settle it on its own - it deletes the version stamp, so a
+    // request already in flight that resolved the OLD plan writes that resolution back with the stamp the next read expects, and the
+    // gate then answers on the full plan (seen once as a 422: the write passed the permission check and failed validation). The bump
+    // leaves such a write-back stamped with a version nothing reads, so the next request recomputes from the database. Both calls, in
+    // this order, before every attempt.
     let result!: { readOnly: string[]; writeStatus: number; writeBody: { error: { code?: string; key?: string } } };
     await expect(async () => {
       flushCaches();
+      bumpEntitlementVersion();
       result = await page.evaluate(async () => {
         const refresh = await fetch('/api/v1/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'clinic-web' } });
         const token = (await refresh.json()).data.token as string;
@@ -43,7 +56,7 @@ test.describe.serial('entitlements follow the plan', () => {
       });
       expect(result.readOnly.length).toBeGreaterThan(0);
       if (result.writeStatus !== 403) {
-        // evidence for the one failure that did not clear by flushing (2 of ~9 runs): what the database and the API each say
+        // evidence for a failure that did not clear by invalidating (2 of ~9 runs before the version bump): what the database and the API each say
         console.log(
           'entitlements diag:',
           psql(`select o.id, o.plan_id, p.code, p.module_keys from organizations o left join plans p on p.id = o.plan_id`).trim(),
