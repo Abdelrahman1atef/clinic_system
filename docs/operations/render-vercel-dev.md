@@ -60,7 +60,9 @@ and 6 below apply only when switching back to `NODE_ENV=production` + `APP_ENV=s
    `PLATFORM_ALLOWED_IPS` from `deploy/.env.render`. Then *Manual Deploy*.
 7. **Check**: `https://clinic-api-clbo.onrender.com/health/ready`, then sign in on the clinic app with a demo account.
 
-Deploys are by hand (`autoDeployTrigger: off`) to save free build minutes; Vercel builds on every push to `master`.
+Deploys are by hand on both platforms, to save free build minutes: Render's API service has `autoDeployTrigger: off`, and each of
+the three `vercel.json` files sets `git.deploymentEnabled: false`, so a push to `master` starts no build on either side. A
+deploy is the *Manual Deploy* button on Render and `vercel deploy` (or the project's *Deploy* button) on Vercel.
 
 ## Load data from the local development database (068)
 
