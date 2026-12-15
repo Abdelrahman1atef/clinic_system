@@ -1,6 +1,6 @@
 # Feature 079 · Central progress register
 
-[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Only governance documentation and WP-01 approval preparation are authorized. Product implementation and testing remain unstarted. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
+[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Owner authorized WP-23 completion and WP-01 specification on 2026-12-15. Product implementation and testing remain unstarted. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
 
 | Scope | Executable | Implemented | Verified | Accepted |
 |---|---:|---:|---:|---:|
@@ -11,7 +11,7 @@
 
 ## Authorization and applicability
 
-- The master baseline and final corrections are approved. WP-23 documentation is authorized. WP-01 requires a separate owner decision. No package may execute a proof or modify product code under this authorization.
+- The master baseline and final corrections are approved. WP-23 documentation is authorized. WP-01 execution requires a separate owner decision. No package may execute a proof or modify product code under this authorization.
 - OD-40 approves only the §32 method. Record T014 baseline and T047 full qualification separately. Keep failed measurements, overhead and exclusions.
 - Record a blocked attempt under its proof step with change ID, authorization and repeat run IDs. T015 aggregates POC-001–024 evidence, including any failed and corrected attempts. Do not assign a second T016.
 - For each release record client, build and OD-18 disposition. T050 consumes T022 for Tauri or T025 for Electron plus FUT-01 when required. Mandatory scope becomes 114 or 113 executable tasks respectively. Supersede affected evidence after a technology change and repeat checks through the release gate.
@@ -20,8 +20,8 @@
 
 | Package | Current disposition | Record |
 |---|---|---|
-| WP-23 | Governance documentation prepared by Codex, independent acceptance pending | [Specification](work-packages/wp-23/spec.md) · [Child records](work-packages/wp-23/tasks.md) · [GOV-01 checks](work-packages/wp-23/acceptance.md) |
-| WP-01 | Approval packet prepared, execution not authorized | [Owner decision](work-packages/wp-01/approval.md) |
+| WP-23 | Governance documentation prepared by Codex, independently accepted 2026-12-15 | [Specification](work-packages/wp-23/spec.md) · [Child records](work-packages/wp-23/tasks.md) · [GOV-01 checks](work-packages/wp-23/acceptance.md) |
+| WP-01 | [Specified](work-packages/wp-01/spec.md) with [consistency review](work-packages/wp-01/analysis.md), execution not authorized | [Owner decision](work-packages/wp-01/approval.md) |
 | Remaining packages | No execution assigned | [Ownership baseline](agent-prompts/README.md) |
 
 GOV-01 A–F use the [saved-document review](review-r3.1.md) and [frozen fingerprint](work-packages/wp-23/plan.md). Documentation is tracked separately from product progress.
@@ -32,6 +32,7 @@ Append a scoped row when a lead is assigned or an authorized change is proposed.
 
 | Record ID and scope | WP and child | Accountable lead and reviewer | Authority, date and status | Base, branch, writer, paths | Dependencies and test isolation | Handoff or supersession |
 |---|---|---|---|---|---|---|
+| DOC-079 governance and proof planning | WP-23 and WP-01 documentation | Codex leads both and coordinates integration. /root/independent_review accepted WP-23 documentation only | Owner chat 2026-12-15, documents only | 9481fbb28a815068bb12d0cc2bac8c2218d59255 feat/079-governance-windows-spec, Codex sole writer under Feature 079 | T124 before T117, no infrastructure | [Reconciliation](work-packages/wp-23/reconciliation.md) |
 
 | Contract or migration ID | Producer and version | Consumers | Predecessor and reservation | Compatibility and recovery | Review and test evidence |
 |---|---|---|---|---|---|
@@ -323,10 +324,33 @@ The owner decides. WP-23 records decisions and preserves contributors from the p
 
 | Child ID | Parent and owner WP | Accountable lead | FR and gap pairs | Prerequisites and decisions | Change paths, effort, risk and rollback | Tests and run IDs | Status and blockers |
 |---|---|---|---|---|---|---|---|
+| WP-01-T117-01 | T117 WP-01 | Codex planning | G65 FR-017 | T124 and separate M1 authority | wp-01, 1 day, see plan for rollback | POC-001 EV-T117-01 reserved | Specified only |
+| WP-01-T006-01 | T006 WP-01 | Codex planning | G03 FR-001/FR-002 | T117 and separate M1 authority | wp-01, 2 days, see plan for rollback | POC-001 EV-T006-01 reserved | Specified only |
+| WP-01-T007-01 | T007 WP-01 | Codex planning | G02 FR-001/FR-009 | T117 and separate M1 authority | wp-01, 2 days, see plan for rollback | POC-001 EV-T007-01 reserved | Specified only |
+| WP-01-T008-01 | T008 WP-01 | Codex planning | G05 FR-002/FR-003/FR-004/FR-005 | T006, T007 and separate M1 authority | wp-01, 2 days, see plan for rollback | POC-001 EV-T008-01 reserved | Specified only |
+| WP-01-T009-01 | T009 WP-01 | Codex planning | G03 FR-001/FR-002 | T008 and separate M1 authority | wp-01, 1 day, see plan for rollback | POC-001 EV-T009-01 reserved | Specified only |
+| WP-01-T010-01 | T010 WP-01 | Codex planning | G08 FR-006/FR-007/FR-097, G20 FR-011 | T009 and separate M1 authority | wp-01, 2 days, see plan for rollback | POC-002, POC-003, POC-015, POC-016 EV-T010-01 reserved | Specified only |
+| WP-01-T011-01 | T011 WP-01 | Codex planning | G16 FR-007/FR-035 | T010 and separate M1 authority | wp-01, 3 days, see plan for rollback | POC-004, POC-005, POC-006, POC-007, POC-008, POC-009 EV-T011-01 reserved | Specified only |
+| WP-01-T012-01 | T012 WP-01 | Codex planning | G16 FR-007/FR-035, G27 FR-009/FR-010 | T011 and separate M1 authority | wp-01, 4 days, see plan for rollback | POC-010, POC-011, POC-012, POC-013, POC-014 EV-T012-01 reserved | Specified only |
+| WP-01-T013-01 | T013 WP-01 | Codex planning | G08 FR-006/FR-007/FR-097, G16 FR-007/FR-035, G26 FR-016 | T012 and separate M1 authority | wp-01, 4 days, see plan for rollback | POC-017, POC-018, POC-019, POC-020, POC-021, POC-022, POC-023 EV-T013-01 reserved | Specified only |
+| WP-01-T014-01 | T014 WP-01 | Codex planning | G07 FR-013, G25 FR-013/FR-032, G36 FR-013/FR-017 | T013 and separate M1 authority | wp-01, 6 days, see plan for rollback | POC-024 EV-T014-01 reserved | Specified only |
+| WP-01-T015-01 | T015 WP-01 | Codex planning | G02 FR-001/FR-009, G08 FR-006/FR-007/FR-097, G40 FR-005/FR-079 | T014 and separate M1 authority | wp-01, 1 day, see plan for rollback | POC-024 EV-T015-01 reserved | Specified only |
+| WP-23-T001-01 | T001 WP-23 | Codex | G01 FR-001/FR-017 | — / OD-40 method only | WP-23 docs and register, shared workstream A estimate, preserve history on correction | GOV-01 A EV-T001-01-GOV-01-001 | Documentation checked |
+| WP-23-T002-01 | T002 WP-23 | Codex | G01 FR-001/FR-017, G09 FR-019/FR-089, G39 FR-077/FR-078 | T001 / OD-40 method only | WP-23 docs and register, shared workstream A estimate, preserve history on correction | GOV-01 B EV-T002-01-GOV-01-001 | Documentation checked |
+| WP-23-T003-01 | T003 WP-23 | Codex | G01 FR-001/FR-017 | T001 / OD-40 method only | WP-23 docs and register, shared workstream A estimate, preserve history on correction | GOV-01 C EV-T003-01-GOV-01-001 | Documentation checked |
+| WP-23-T004-01 | T004 WP-23 | Codex | G01 FR-001/FR-017, G31 FR-035, G39 FR-077/FR-078 | T002, T003 / OD-40 method only | WP-23 docs and register, shared workstream A estimate, preserve history on correction | GOV-01 D EV-T004-01-GOV-01-001 | Documentation checked |
+| WP-23-T005-01 | T005 WP-23 | Codex | G01 FR-001/FR-017, G36 FR-013/FR-017 | T004 / OD-40 method only | WP-23 docs and register, shared workstream A estimate, preserve history on correction | GOV-01 E EV-T005-01-GOV-01-001 | Documentation checked |
+| WP-23-T124-01 | T124 WP-23 | Codex | G01 FR-001/FR-017, G36 FR-013/FR-017, G72 FR-017/FR-036 | T005 / OD-40 method only | WP-23 docs and register, shared workstream A estimate, preserve history on correction | GOV-01 F EV-T124-01-GOV-01-001 | Documentation checked |
 
 ## Evidence and decision record format
 
 | Evidence ID and child | Suite and gate | Implemented revision and date | Candidate, environment, method and dataset | Expected and observed outcome | Redacted artifact, digest, timestamp | Verified by and date | Accepted by, scope, decision and date | Defects and supersession |
 |---|---|---|---|---|---|---|---|---|
+| EV-T001-01-GOV-01-001 WP-23-T001-01 | GOV-01 A | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case A](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
+| EV-T002-01-GOV-01-001 WP-23-T002-01 | GOV-01 B | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case B](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
+| EV-T003-01-GOV-01-001 WP-23-T003-01 | GOV-01 C | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case C](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
+| EV-T004-01-GOV-01-001 WP-23-T004-01 | GOV-01 D | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case D](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
+| EV-T005-01-GOV-01-001 WP-23-T005-01 | GOV-01 E | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case E](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
+| EV-T124-01-GOV-01-001 WP-23-T124-01 | GOV-01 F | Documentation only 2026-12-15 | 9481fbb2 Windows static review | [Case F](work-packages/wp-23/reconciliation.md) | Reconciliation SHA-256 6db84df525dfff2d461f5c8b9ca1fba2358c4368a5fcddfa00b0ee4bb97b7d2e, 2026-12-15 | Codex 2026-12-15 | /root/independent_review accepted GOV-01 documentation 2026-12-15 | Retain initial red for F |
 
 These slots reserve identifiers. Governance documents and owner decisions do not establish product verification or acceptance.
