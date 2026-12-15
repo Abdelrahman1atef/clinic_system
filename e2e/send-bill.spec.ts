@@ -264,13 +264,19 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
     await closeDialog(page);
   });
 
-  await test.step('the Doctor sees the state without names, and a service added after the issue goes on an added cash bill', async () => {
+  await test.step('the Doctor sees the state and who collected, without the payment detail, and a service added after the issue goes on an added cash bill', async () => {
     await switchUser(page, doctor.email, doctor.password, 'en');
     await openServices(page, encounterId);
     const cells = collectedCells(page);
     await expect(cells).toHaveCount(2);
-    await expect(cells.first()).toContainText(t('en', 'encounter.collected.state.part_paid'));
-    await expect(cells.first().getByRole('button')).toHaveCount(1); // the number only: `collected_by` is null for a doctor
+    // The state is the cell before this one (`CollectedByCell` renders the badge, then `collected-by`, then the invoice
+    // link), so it is the row that carries it - asserting it inside `collected-by` asserted the wrong cell's contents.
+    await expect(collectedRows(page).first()).toContainText(t('en', 'encounter.collected.state.part_paid'));
+    // And the collector's name *is* here for the doctor: `invoice.service.ts:1982-1985` returns `collected_by` for the
+    // visit's own provider (and for anyone with `payments:read`), stripping the amount and method only for the provider
+    // (`:2006-2010`). The step used to assert `collected_by` was null for a doctor, which the server does not do and the
+    // screen never showed - the cell holds one button, the collector's name.
+    await expect(cells.first().getByRole('button')).toHaveCount(1);
     await expect(page.getByTestId('sent-bill')).toContainText(t('en', 'encounter.bill.chip_cash', { state: t('en', 'invoice.status.partially_paid') }));
 
     await addService(page);
