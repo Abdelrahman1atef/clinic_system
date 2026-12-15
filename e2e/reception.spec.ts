@@ -3,7 +3,7 @@
 // the waiting-room table (041), letting a patient in without payment (039), calling a patient (041) and the waiting-hall
 // TV that opens with its own link — never a staff session — and stops when its link is removed (044 TEN-01).
 // Runs after the critical path, whose Doctor (Dana Khan) sees these patients.
-import { test, expect, closeDialog } from './helpers/fixtures';
+import { test, expect, closeDialog, clickThroughToasts } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
 import type { Page } from '@playwright/test';
 
@@ -32,7 +32,10 @@ async function chooseDoctor(dialog: import('@playwright/test').Locator) {
 async function payTheFee(page: Page) {
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('input[name="amount"]')).toHaveValue(/^1\d\d(\.\d\d)?$/);
-  await dialog.getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }).click();
+  // The save before this one leaves a success toast in the top layer, over this dialog's footer button. Without this
+  // the click retries until it times out and the step fails with the button "visible, enabled and stable" (run
+  // 49499579038: 30s, then 12 specs behind this one never ran).
+  await clickThroughToasts(page, dialog.getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }));
   await expect(page.getByTestId('payment-saved')).toBeVisible();
   await closeDialog(page);
 }
@@ -63,13 +66,29 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
   await test.step('the branch calls patients on a waiting-hall screen, and a TV gets its own link', async () => {
     await page.goto('/admin/branch');
     const calls = page.getByRole('region', { name: 'Calling patients' }).or(page.getByLabel('Calling patients', { exact: true })).first();
-    const mode = page.waitForResponse((r) => /\/api\/v1\/branches\/[0-9a-f-]{36}$/.test(r.url()) && r.request().method() === 'PUT');
-    await calls.getByRole('radio', { name: 'Table, sound and waiting-hall screen' }).click();
-    expect((await mode).status()).toBe(200);
+    await calls.waitFor({ timeout: 15_000 });
+    const radio = calls.getByRole('radio', { name: 'Table, sound and waiting-hall screen' });
+    // A retry finds the mode already chosen: clicking a checked radio fires no PUT, so waiting for one can only time
+    // out. Same "already done" shape as the rest of this spec.
+    if (!(await radio.isChecked())) {
+      const mode = page.waitForResponse((r) => /\/api\/v1\/branches\/[0-9a-f-]{36}$/.test(r.url()) && r.request().method() === 'PUT');
+      await radio.click();
+      expect((await mode).status()).toBe(200);
+    }
+    // The screen. Its link exists only for the screen this mount created: the server stores a key hash, not the URL
+    // (waiting-display.service.ts:65), so a screen a retry inherits can never produce a usable link. Detect-and-skip
+    // therefore cannot work — on a retry the screen is there and the link is not, and adding again succeeds silently
+    // because the name is not unique, leaving two "Hall TV" rows for the later step to trip over. Remove any existing
+    // one and create a fresh screen: the only shape in which a retry gets a link it can use.
+    const removeHallTv = page.getByRole('button', { name: 'Remove Hall TV' });
+    for (let attempt = 0; attempt < 3 && (await removeHallTv.count()) > 0; attempt += 1) {
+      await clickThroughToasts(page, removeHallTv.first());
+      await expect(removeHallTv).toHaveCount(0, { timeout: 15_000 });
+    }
     await page.locator('input[name="hall_screen_name"]').fill('Hall TV');
-    await page.getByRole('button', { name: 'Add screen' }).click();
+    await clickThroughToasts(page, page.getByRole('button', { name: 'Add screen' }));
     const link = page.getByLabel('Link for Hall TV');
-    await expect(link).toBeVisible();
+    await expect(link).toBeVisible({ timeout: 15_000 });
     hallLink = await link.inputValue();
     expect(hallLink).toMatch(/\/waiting-display#key=/);
   });
