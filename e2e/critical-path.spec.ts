@@ -119,6 +119,11 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   // `setup_required`. The *Finish setup* bar says so; the Owner chooses the fees (0 = free, as this journey always had) and saves.
   await test.step('3b. finish setup: choose the consultation fees and confirm the billing settings', async () => {
     await page.goto('/admin/billing');
+    // A CI retry runs against the same stack (e2e/README.md), so setup may already be finished by the attempt that
+    // failed: the banner is gone and there is nothing left to confirm. Wait for the form (always present) before
+    // deciding, so a slow render cannot be mistaken for "already done".
+    await page.locator('#billing-settings-form').waitFor({ timeout: 15_000 });
+    if ((await page.getByTestId('setup-banner').count()) === 0) return;
     await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
     await page.locator('input[name="default_new_consultation_fee"]').fill('0');
@@ -241,15 +246,18 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   await test.step('11. add a diagnosis', async () => {
     // 051 (MVP v1.49 §9 rule 16): the complaint, notes and diagnoses are one *Diagnosis* section (the visit opens on it).
     await openPanel(page, encounterId, 'diagnosis');
-    // 051 moved the catalogue search into the card's management dialog: the card's own "Add" button
-    // (encounter.findings.manage reads "Add") opens it and the combobox exists only inside it
-    // (EncounterFindingsCard.tsx:303 opens the Modal, :384 renders the search). Driving the same path a
-    // person does, which is what the unit test does too.
-    const findingsCard = page.locator('#step-diagnosis [data-section="findings"]').first();
-    await findingsCard.getByRole('button', { name: 'Add', exact: true }).click();
-    const manager = page.getByRole('dialog');
+    // 051 moved the catalogue search into the card's management dialog: the card's own manage button
+    // (EncounterFindingsCard.tsx:262) opens it and the search exists only inside it (:384 renders the Combobox).
+    // The section holds two findings cards side by side ("Signs and symptoms" and "Diagnosis", see
+    // Encounter.051.test.tsx), and each dialog labels its search after its own card, so the card has to be
+    // chosen by its heading rather than by position: the first one records a symptom, not a diagnosis.
+    const diagnosisCard = page
+      .locator('#step-diagnosis [data-section="findings"]')
+      .filter({ has: page.getByRole('heading', { name: 'Diagnosis', level: 2 }) });
+    await diagnosisCard.getByRole('button', { name: /^(Add|Manage)$/ }).click();
+    const manager = page.getByRole('dialog', { name: 'Diagnosis' });
     await manager.getByRole('combobox', { name: 'Search diagnoses' }).fill('Mild sensitivity');
-    await page.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
+    await manager.getByRole('option', { name: 'Add "Mild sensitivity" as free text' }).click();
     await page.locator('button[type="submit"][form="finding-form"]').click();
     // In the Diagnosis card — the notes field of the same section holds the same words.
     await expect(page.locator('#step-diagnosis [data-kind="diagnosis"]').getByText('Mild sensitivity').first()).toBeVisible();
