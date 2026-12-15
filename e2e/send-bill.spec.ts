@@ -250,8 +250,12 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
       // badge, `collected-by` with the collector, then the invoice link), so it is the row that carries it, not that cell.
       await expect(row).toContainText(/INV-\d{4}-\d{5}/);
       await expect(row).toContainText(t('en', 'encounter.collected.state.part_paid'));
-      // Two buttons in the row: the collector opens the names, the invoice number opens the invoice.
-      await expect(row.getByRole('button')).toHaveCount(2);
+      // The two controls this step is about, named rather than counted. The row also carries its own actions when this user
+      // may change the visit - `VisitServicesCard.tsx` renders an edit button and, when the caller passes `onRemoved`, a
+      // remove button in the actions cell - so `row.getByRole('button')` counts the visit's controls, not the bill's, and
+      // three is what the Owner's row actually holds. Counting buttons here asserted something the step does not mean.
+      await expect(row.getByRole('button', { name: /INV-\d{4}-\d{5}/ })).toHaveCount(1);
+      await expect(row.locator('[data-testid="collected-by"]').getByRole('button')).toHaveCount(1);
       // And the collector's own cell holds the person, which is what that cell is for.
       await expect(row.locator('[data-testid="collected-by"]')).not.toHaveText('—');
     }
