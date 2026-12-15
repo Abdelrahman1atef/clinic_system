@@ -116,12 +116,7 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   });
 
   await test.step('3. create a service', async () => {
-    await page.goto('/admin/services');
-    await page.getByRole('button', { name: 'Add service' }).click();
-    await page.locator('input[name="name"]').fill('Dental Cleaning');
-    await page.locator('input[name="default_price"]').fill('150');
-    await page.locator('button[type="submit"][form="service-form"]').click();
-    await expect(page.getByText('Dental Cleaning').first()).toBeVisible();
+    await createService(page, { name: 'Dental Cleaning', price: '150' });
   });
 
   // 049 (MVP v1.47 §5 SR2–SR4, §22 step 0 note): the bootstrapped clinic starts not ready — its default consultation fees are not
@@ -491,6 +486,32 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
 async function openPanel(page: import('@playwright/test').Page, encounterId: string, panel: 'diagnosis' | 'chart' | 'procedures' | 'plan' | 'summary') {
   await page.goto(`/encounters/${encounterId}?panel=${panel}`);
   await expect(page.locator(`#step-${panel}`)).toHaveAttribute('data-panel-open', 'true');
+}
+
+/**
+ * Step 3's service, created only when the list does not already hold it. A retry finds the service the failed attempt
+ * created, and a second "Dental Cleaning" is not cosmetic: step 13's `selectByPartialLabel` expects exactly one option
+ * with that name and sees two, which is how the retry-proof run failed (run 49520324632, job 152478627219, issue #24).
+ * The name stays fixed rather than per-attempt because send-bill.spec.ts depends on it.
+ */
+async function createService(page: import('@playwright/test').Page, opts: { name: string; price: string }) {
+  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'GET');
+  await page.goto('/admin/services');
+  // The list, not the table, is the evidence: a clinic with no services yet renders an empty-state row, so waiting for
+  // a row would time out on a first attempt and pass on a retry, which is the wrong way round.
+  await listed;
+  if ((await page.getByRole('row').filter({ hasText: opts.name }).count()) > 0) {
+    await expect(page.getByText(opts.name).first()).toBeVisible();
+    return;
+  }
+  await page.getByRole('button', { name: 'Add service' }).click();
+  await page.locator('input[name="name"]').fill(opts.name);
+  await page.locator('input[name="default_price"]').fill(opts.price);
+  const created = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/services' && r.request().method() === 'POST');
+  await page.locator('button[type="submit"][form="service-form"]').click();
+  // Only a real create reaches this line, so the status is pinned rather than inferred from the row appearing.
+  expect((await created).status()).toBe(201);
+  await expect(page.getByText(opts.name).first()).toBeVisible();
 }
 
 async function createUser(
