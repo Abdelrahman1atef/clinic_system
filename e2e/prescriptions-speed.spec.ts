@@ -14,8 +14,8 @@ import { t } from './helpers/i18n';
 const DOCTOR = { name: 'Dana Khan', email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
 const RECEPTIONIST = { email: 'reception@e2e.clinic.test', password: 'Frontdesk-E2e-1Aa!' };
 const LICENSE = 'DHA-E2E-48213';
+/** The base name and phone. Each attempt derives its own from these (see the test body), so a retry starts from a patient it owns. */
 const PATIENT = { first: 'Karim', last: 'Speedwell', phone: '0507778899' };
-const PATIENT_NAME = `${PATIENT.first} ${PATIENT.last}`;
 const SET_NAME = 'After extraction'; // the clinic-wide starter set `dental:after-extraction` (ibuprofen, paracetamol, chlorhexidine)
 
 const NUMBER_RE = /^RX-\d{4}-\d{5}$/;
@@ -34,11 +34,11 @@ async function giveDoctorLicense(page: Page) {
 }
 
 /** An adult man with no listed allergy and nothing else to warn about: the set's draft has no high warning, so *Issue and print* needs no acknowledgement. */
-async function registerAndCheckIn(page: Page) {
+async function registerAndCheckIn(page: Page, patient: { first: string; last: string; phone: string }) {
   await page.goto('/patients/new');
-  await page.locator('input[name="first_name"]').fill(PATIENT.first);
-  await page.locator('input[name="last_name"]').fill(PATIENT.last);
-  await page.locator('input[name="phone"]').fill(PATIENT.phone);
+  await page.locator('input[name="first_name"]').fill(patient.first);
+  await page.locator('input[name="last_name"]').fill(patient.last);
+  await page.locator('input[name="phone"]').fill(patient.phone);
   await page.locator('input[name="date_of_birth"]').fill('1982-06-20');
   await page.getByRole('radio', { name: 'Male', exact: true }).click();
   await page.getByRole('button', { name: t('en', 'add_patient.register_and_check_in'), exact: true }).click();
@@ -80,11 +80,23 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   let encounterId = '';
   let prescriptionId = '';
   let number = '';
+  // A retry runs this journey against the database the failed attempt left (e2e/README.md). The first attempt issues
+  // RX-… for this patient, so a second draft made from the same set is three genuine duplicate-therapy warnings - the
+  // patient really is still on ibuprofen, paracetamol and chlorhexidine - and the panel rightly offers *Issue anyway*.
+  // Each attempt therefore gets its own patient by name and phone, so the draft's warnings are the ones this attempt's
+  // own drugs produced and the plain *Issue and print* below is a statement about a patient who is on nothing yet.
+  const attempt = test.info().retry;
+  const patient = {
+    first: PATIENT.first,
+    last: attempt === 0 ? PATIENT.last : `${PATIENT.last} ${attempt + 1}`,
+    phone: `050777889${attempt}`,
+  };
+  const patientName = `${patient.first} ${patient.last}`;
 
   await test.step('the Owner gives the Doctor a licence, then the front desk registers and checks the patient in with the Doctor', async () => {
     await signIn(page, bootstrapInfo.ownerEmail, bootstrapInfo.ownerPassword, 'en');
     await giveDoctorLicense(page);
-    await registerAndCheckIn(page);
+    await registerAndCheckIn(page, patient);
     const dialog = page.getByRole('dialog', { name: t('en', 'patient_profile.walk_in_checkin.title') });
     await expect(dialog).toBeVisible();
     await chooseDoctor(dialog);
@@ -94,7 +106,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
 
   await test.step('the Doctor opens the visit', async () => {
     await switchUser(page, DOCTOR.email, DOCTOR.password, 'en');
-    await openAppointmentDialog(page, PATIENT_NAME);
+    await openAppointmentDialog(page, patientName);
     await page.getByRole('button', { name: 'Open visit' }).click();
     await page.waitForURL(/\/encounters\//);
     encounterId = page.url().split('/encounters/')[1]?.split(/[/?]/)[0] ?? '';
@@ -160,7 +172,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   await test.step('RX16: the Receptionist sees the prescription ready on the Today board and prints it', async () => {
     await switchUser(page, RECEPTIONIST.email, RECEPTIONIST.password, 'en');
     await page.goto('/dashboard');
-    const row = page.getByRole('row', { name: new RegExp(PATIENT_NAME) }).first();
+    const row = page.getByRole('row', { name: new RegExp(patientName) }).first();
     await expect(row).toBeVisible({ timeout: 30_000 });
     const reprinted = page.waitForResponse(isPost(/\/api\/v1\/report-events$/), { timeout: 60_000 });
     await boardAction(page, row, t('en', 'today.actions.print_prescription'));
@@ -170,7 +182,7 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   });
 
   await test.step('RX17: the Receptionist sends the prescription to the patient from the same card (the log channel delivers it)', async () => {
-    const row = page.getByRole('row', { name: new RegExp(PATIENT_NAME) }).first();
+    const row = page.getByRole('row', { name: new RegExp(patientName) }).first();
     await boardAction(page, row, t('en', 'today.actions.send_prescription'));
     const dialog = page.getByTestId('prescription-send-dialog');
     await expect(dialog).toBeVisible({ timeout: 20_000 });
@@ -181,13 +193,18 @@ test('a set printed in three clicks, the print in Arabic, and the Receptionist p
   });
 });
 
-/** A card's action by its name: inline on the row, else under *More* (the board keeps the primary actions inline and the rest in the menu). */
+/**
+ * A row's action by its name: inline on the row, else under the overflow menu (the board keeps the primary actions
+ * inline and the rest in the menu). The overflow button is `WaitingTable.tsx:283`'s `waiting.actions.more` -
+ * "More actions". It is not `hub.actions.more` ("More"), which is the patient hub's own menu and never renders on this
+ * board, so asking for "More" here waits out the 30s click timeout on a button that does not exist.
+ */
 async function boardAction(page: Page, row: Locator, name: string) {
   const inline = row.getByRole('button', { name, exact: true });
   if (await inline.count()) {
     await inline.first().click();
     return;
   }
-  await row.getByRole('button', { name: t('en', 'hub.actions.more'), exact: true }).click();
+  await row.getByRole('button', { name: t('en', 'waiting.actions.more'), exact: true }).click();
   await page.getByRole('menuitem', { name, exact: true }).or(page.getByRole('button', { name, exact: true })).first().click();
 }
