@@ -47,15 +47,6 @@ async function chooseDoctor(dialog: Locator) {
   await select.selectOption({ label });
 }
 
-/** The options list loads after the dialog mounts - poll for the one option, then choose it by its full text (price and all). */
-async function selectByPartialLabel(select: Locator, partial: string) {
-  await expect(select.locator('option', { hasText: partial })).toHaveCount(1, { timeout: 15_000 });
-  const texts = await select.locator('option').allTextContents();
-  const match = texts.find((text) => text.includes(partial));
-  if (!match) throw new Error(`no <option> containing "${partial}" (have: ${texts.join(', ')})`);
-  await select.selectOption({ label: match });
-}
-
 /** The visit page shows one section at a time (`?panel=`) - open the Services section as a person would. */
 async function openServices(page: Page, encounterId: string) {
   await page.goto(`/encounters/${encounterId}?panel=procedures`);
@@ -67,8 +58,8 @@ async function addService(page: Page) {
   await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
   // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618) - the same replacement
   // critical-path.spec.ts already drives in its step 15. A select locator here matched nothing at all: 34 x resolved to
-  // 0 elements while GET /api/v1/services was answering 200 with the service in the body (issue #27). selectByPartialLabel
-  // stays for chooseDoctor, whose provider control is still a native select.
+  // 0 elements while GET /api/v1/services was answering 200 with the service in the body (issue #27). The select helper
+  // that drove it is gone with its last caller; chooseDoctor reads its provider select directly.
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('combobox', { name: 'Service' }).fill(SERVICE);
   await dialog.getByRole('option', { name: new RegExp(SERVICE) }).click();
