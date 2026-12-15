@@ -1,7 +1,6 @@
 // 026 (US6, R24): runs a production CLI inside the running `api` container of the e2e stack — used for the
 // steps §22 does not perform through the browser (the 24-hour reminder's communication tick).
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { COMPOSE_ARGS, envE2ePath, repoRoot } from '../env';
 
@@ -38,11 +37,13 @@ export function flushCaches(): void {
  * reads, so the next request recomputes from the database. Call it AFTER `flushCaches()`: the other order deletes the
  * stamp this just set.
  *
- * The stamp must not repeat, which is why this is a random value and not `bustAll`'s `INCR`. INCR is right in the
- * product, where the counter survives; here every call site flushes first, and FLUSHALL deletes the counter too, so
- * INCR would answer 1 every time - one protected cycle, then the same stamp for every cycle after it, which is a hit
- * again for any write-back captured under it. `resolve` compares the stamp as a string, so any value that cannot
- * repeat works.
+ * The stamp must not repeat, which is why it is the clock and not `bustAll`'s `INCR`. INCR is right in the product,
+ * where the counter survives; here every call site flushes first, and FLUSHALL deletes the counter too, so INCR would
+ * answer 1 every time - one protected cycle, then the same stamp for every cycle after it, which is a hit again for any
+ * write-back captured under it. Time moves forward and the call sites are seconds apart, so the millisecond value
+ * cannot repeat between them (a bump from another worker inside the same millisecond would reuse it; nothing here bumps
+ * that fast). It stays an integer on purpose: `bustAll` is an INCR of this same key, and INCR on a non-integer fails
+ * with an error the product only logs, which would lose the product's own invalidation for the rest of the run.
  *
  * The database comes from the stack's own env file rather than a literal 0. If `REDIS_DB` ever moves, this moves with
  * it - and it has to, because a stamp written into the wrong database fails in silence: `flushCaches()` is a FLUSHALL
@@ -50,7 +51,7 @@ export function flushCaches(): void {
  * plan and pass, while the race this helper exists for came back.
  */
 export function bumpEntitlementVersion(): void {
-  execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'redis', 'redis-cli', '-n', stackRedisDb(), 'SET', 'entitlements:v', randomUUID()], {
+  execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'exec', '-T', 'redis', 'redis-cli', '-n', stackRedisDb(), 'SET', 'entitlements:v', String(Date.now())], {
     cwd: repoRoot,
     encoding: 'utf8',
   });
