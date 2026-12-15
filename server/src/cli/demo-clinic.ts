@@ -30,7 +30,8 @@ import redis from '../config/redis';
 import { logger } from '../config/logger';
 import { assertNotProduction } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
-import { addDays, dateInZone, parseDate } from '../shared/time';
+import { addDays, parseDate } from '../shared/time';
+import { storyDays } from '../shared/demo-days';
 import { closeAudit } from '../modules/audit/audit.queue';
 // 063 (review item h): a CLI that issues invoices registers the e-invoice seam like the API does (the routes import it too).
 import '../modules/clinic-einvoice/clinic-einvoice.hooks';
@@ -450,7 +451,7 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
   // left in `awaiting_payment`, and the visit opened on it is refused with `errors.appointment_not_ready`. That is the
   // route-sweep seeding failure: it appears in every run that starts after 21:00Z and in none before it.
   const { timezone } = await prisma.organization.findUniqueOrThrow({ where: { id: organizationId }, select: { timezone: true } });
-  const today = dateInZone(new Date(), timezone);
+  const { today } = storyDays(new Date(), timezone);
   const ctx: BuildCtx = { organizationId, branchId, roomId: room.id, today, doctorIds, ownerActor, servicesByName };
 
   const total = SIZE_PATIENTS[size];
