@@ -314,9 +314,11 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
 
     // On the page: three services, two on the part-paid invoice and one on the added draft - none on a third invoice.
     await expect(page.locator('#step-procedures')).toHaveAttribute('data-panel-open', 'true');
-    const cells = collectedCells(page);
-    await expect(cells).toHaveCount(3);
-    await expect(cells.filter({ hasText: t('en', 'encounter.collected.state.part_paid') })).toHaveCount(2);
-    await expect(cells.filter({ hasText: t('en', 'encounter.collected.state.draft') })).toHaveCount(1);
+    const rows = collectedRows(page);
+    await expect(rows).toHaveCount(3);
+    // The state is the cell before `collected-by`, so filtering the `collected-by` cells by the state text matches nothing:
+    // the same mistake as `:272`, in the step after it. The row is what carries the badge.
+    await expect(rows.filter({ hasText: t('en', 'encounter.collected.state.part_paid') })).toHaveCount(2);
+    await expect(rows.filter({ hasText: t('en', 'encounter.collected.state.draft') })).toHaveCount(1);
   });
 });
