@@ -68,15 +68,28 @@ describe('entitlement resolution follows a plan written behind the API', () => {
    * it, an unstable ordering, a row id - would pass both assertions above while turning the cache off, and the cost of
    * the stamp query would then be paid twice on every resolution with nothing to show for it.
    */
-  it('computes the inputs once across two resolutions with no write between them', async () => {
+  it('reads the stamp on every resolution and recomputes nothing while it holds', async () => {
+    // Warm the cache, so both resolutions below are hits and the only database work left is the stamp.
     await entitlementService.resolve(ctx.organizationId);
-    const spy = jest.spyOn(entitlementRepository, 'findInputs');
+    const stampSpy = jest.spyOn(entitlementRepository, 'findStamp');
+    const inputsSpy = jest.spyOn(entitlementRepository, 'findInputs');
     try {
       await entitlementService.resolve(ctx.organizationId);
       await entitlementService.resolve(ctx.organizationId);
-      expect(spy).toHaveBeenCalledTimes(1);
+      // One stamp read per resolution, and the calls have to be visible: a spy that intercepts nothing also reports
+      // zero, which is how the previous version of this test passed while asserting the opposite of what the code does.
+      expect(stampSpy).toHaveBeenCalledTimes(2);
+      // The stamp held, so the cache held: with no write between the two resolutions, no input is recomputed.
+      expect(inputsSpy).toHaveBeenCalledTimes(0);
+      // The same stamp both times. A stamp that moved on every call - a timestamp in it, an unstable ordering, a row id
+      // - would turn the cache off rather than fix it, and the assertion above is what catches that.
+      const stamps = await Promise.all(stampSpy.mock.results.map((r) => r.value as Promise<string>));
+      expect(stamps).toHaveLength(2);
+      expect(stamps[0]).not.toBe('');
+      expect(stamps[0]).toBe(stamps[1]);
     } finally {
-      spy.mockRestore();
+      stampSpy.mockRestore();
+      inputsSpy.mockRestore();
     }
   });
 });
