@@ -28,10 +28,15 @@ export const findInputs = async (organization_id: string, now: Date) => {
  * a miss, so a plan changed behind the API's back (SQL, a script, a support action) is read stale only until the next
  * request rather than for the life of the TTL.
  *
- * The values are in the stamp, not just the row counts: a dump and restore that reassigns transaction ids in insert
- * order can reproduce the same count against different data, and a stamp that only counted would call that a hit. It is
- * one aggregate query instead of the four `findInputs` makes, which is what the cache still buys - the values decide
- * whether it is worth computing, they do not remove the read.
+ * Two properties it has to keep, both easy to lose in an edit:
+ *
+ * - The values are in it, not row counts. A dump and restore that reassigns transaction ids in insert order can
+ *   reproduce the same count against different data; it cannot reproduce the same values by accident of ordering.
+ * - It is injective. Every free-form value is hashed before it is joined, so a key or slug containing one of the
+ *   separators cannot make two different states produce the same string - `feature_flags.key` is a free VarChar(80), and
+ *   a flag named with a comma would otherwise be enough for the stamp to match while the data differs. Every part is
+ *   also coalesced: `concat_ws` skips NULLs, so an organisation with no plan would otherwise shift the remaining parts
+ *   into another position and collide with a different state.
  *
  * `feature_flags` is global and has no index to narrow by, so that part is a small sequential scan on every resolution.
  * The other three are index lookups.
@@ -39,14 +44,14 @@ export const findInputs = async (organization_id: string, now: Date) => {
 export const findStamp = async (organization_id: string): Promise<string> => {
   const rows = await prisma.$queryRaw<{ stamp: string | null }[]>`
     SELECT concat_ws('|',
-      (SELECT p.module_keys::text
+      (SELECT coalesce(md5(p.module_keys::text), '')
          FROM organizations o JOIN plans p ON p.id = o.plan_id WHERE o.id = ${organization_id}::uuid),
-      (SELECT coalesce(string_agg(key || '=' || enabled::text || '@' || ends_at::text, ',' ORDER BY key), '')
+      (SELECT coalesce(string_agg(md5(key) || ':' || enabled::text || ':' || ends_at::text, ',' ORDER BY md5(key)), '')
          FROM tenant_feature_overrides WHERE organization_id = ${organization_id}::uuid),
-      (SELECT coalesce(string_agg(s.slug || '=' || s.module_keys::text, ',' ORDER BY s.slug), '')
+      (SELECT coalesce(string_agg(md5(s.slug) || ':' || md5(s.module_keys::text), ',' ORDER BY md5(s.slug)), '')
          FROM organization_specialties os JOIN specialties s ON s.id = os.specialty_id
         WHERE os.organization_id = ${organization_id}::uuid),
-      (SELECT coalesce(string_agg(key || '=' || default_enabled::text || '@' || coalesce(starts_at::text, '-'), ',' ORDER BY key), '')
+      (SELECT coalesce(string_agg(md5(key) || ':' || default_enabled::text || ':' || coalesce(starts_at::text, '-'), ',' ORDER BY md5(key)), '')
          FROM feature_flags)
     ) AS stamp`;
   return rows[0]?.stamp ?? '';
