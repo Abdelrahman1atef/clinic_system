@@ -81,6 +81,9 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     // failed attempt are already there. Check before writing: the app correctly refuses a second range that
     // overlaps an existing one ("This range overlaps an existing range on the same day"), and the retry that
     // added one anyway is what left the range dialog open and this step red.
+    // The rooms table renders after its own fetch, so an empty count taken before it exists would create a second
+    // "Room 1" on a retry. Wait for the table itself, then decide.
+    await page.locator('#rooms table').waitFor({ timeout: 15_000 });
     if ((await page.getByText('Room 1', { exact: true }).count()) === 0) {
       await page.getByRole('button', { name: 'Add room' }).click();
       await page.locator('input[name="name"]').fill('Room 1');
@@ -118,12 +121,22 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
   // set and its billing settings unconfirmed, so the check-in of step 8 and the issue of step 18 would be refused with
   // `setup_required`. The *Finish setup* bar says so; the Owner chooses the fees (0 = free, as this journey always had) and saves.
   await test.step('3b. finish setup: choose the consultation fees and confirm the billing settings', async () => {
+    // The banner is NOT evidence that setup is finished: SetupBanner renders null while useSetupState is still
+    // loading (SetupBanner.tsx:17, `!state`), and that state comes from its own GET /onboarding
+    // (useSetupState.ts:29-35). page.goto is a full navigation, so the banner is absent for as long as that request is
+    // in flight — and #billing-settings-form is a different request (AdminBillingSettings.tsx:188) that can land
+    // first. Deciding on the banner's absence would then skip this step on the FIRST attempt, leaving the clinic
+    // unfinished, and the failure would surface later at the invoice step with an unrelated cause.
+    // So: wait for the onboarding answer itself and decide from the payload. If it never arrives the wait fails this
+    // step rather than letting it pass.
+    const onboarding = page.waitForResponse(
+      (r) => new URL(r.url()).pathname.endsWith('/api/v1/onboarding') && r.request().method() === 'GET',
+      { timeout: 30_000 },
+    );
     await page.goto('/admin/billing');
-    // A CI retry runs against the same stack (e2e/README.md), so setup may already be finished by the attempt that
-    // failed: the banner is gone and there is nothing left to confirm. Wait for the form (always present) before
-    // deciding, so a slow render cannot be mistaken for "already done".
-    await page.locator('#billing-settings-form').waitFor({ timeout: 15_000 });
-    if ((await page.getByTestId('setup-banner').count()) === 0) return;
+    const state = (await (await onboarding).json()) as { items?: { required?: boolean; done?: boolean }[] };
+    const requiredOpen = (state.items ?? []).filter((item) => item.required && !item.done).length;
+    if (requiredOpen === 0) return;
     await expect(page.getByTestId('setup-banner')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Review these settings and press Save — invoices cannot be issued before.')).toBeVisible();
     await page.locator('input[name="default_new_consultation_fee"]').fill('0');
@@ -431,10 +444,13 @@ test('the §22 critical path, 23 steps, in English', async ({ page, bootstrapInf
     await page.goto('/dashboard');
     await expect(page.getByTestId('clinic-dashboard')).toBeVisible();
     // 044 (audit TST-01): today's takings include the payment taken in step 19, and the balance left is outstanding.
-    // The exact figure is not asserted: a retry takes another 50 on the same invoice, so the step asks for a non-zero
-    // revenue rather than one particular number that only holds on the first attempt.
+    // The amount is pinned rather than merely non-zero: step 19 takes 50 on every attempt (it has no skip), so a retry
+    // has taken it twice and the figure it must show is 50 per attempt. A number that is only "non-zero" would pass
+    // even if the payment were never counted.
+    const paymentsTaken = test.info().retry + 1;
+    const expectedRevenue = (50 * paymentsTaken).toFixed(2).replace('.', '\\.');
     const glance = page.getByTestId('glance-summary');
-    await expect(glance).toContainText(/Today's revenue\s*SAR\s*[1-9][0-9]*\.\d\d/);
+    await expect(glance).toContainText(new RegExp(`Today's revenue\\s*SAR\\s*${expectedRevenue}`));
     await expect(glance).toContainText(/Outstanding\s*SAR\s*[1-9]/);
   });
 
