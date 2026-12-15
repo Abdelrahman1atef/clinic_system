@@ -1,0 +1,247 @@
+name: CI performance lab
+
+on:
+  push:
+    branches: [feat/ci-performance-lab]
+    paths:
+      - '.github/workflows/ci-lab.yml'
+      - 'scripts/ci-lab/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-lab-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lab-checks:
+    if: github.ref == 'refs/heads/feat/ci-performance-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/ci-lab/core.test.mjs
+
+  baseline:
+    needs: lab-checks
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
+      # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # server/.env.test pins REDIS_PORT=6381; the harness loads that file with override, so the service must answer there.
+      redis:
+        image: redis:7-alpine
+        ports: ['6381:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # 026 (R18, T043): the official `minio/minio` image can no longer be pulled anonymously from Docker Hub or
+      # quay.io (a 2024/2025 licensing change upstream) — `bitnamilegacy/minio` is pullable and a verified
+      # drop-in (same env vars, default command already runs the server, S3 API on 9000). Makes
+      # `tests/storage/s3-storage.test.ts` run instead of skip.
+      minio:
+        image: bitnamilegacy/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin123
+        ports: ['9000:9000']
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The harness reads these two from the invoking shell (server/.env.test deliberately carries no database URL) and
+      # creates the clinic_app / clinic_bypass roles with TEST_DB_ROLE_PASSWORD before `prisma migrate deploy`.
+      TEST_DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_lab_baseline_${{ matrix.shard }}_test?schema=public
+      TEST_DB_ROLE_PASSWORD: clinic_ci_role_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6381
+      REDIS_DB: ${{ matrix.shard }}
+      # One shard is ~236 suites in a single worker; the local gate needs 3-4 GB of heap for that.
+      NODE_OPTIONS: --max-old-space-size=4096
+      # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
+      # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
+      TZ: UTC
+      S3_TEST_ENDPOINT: http://localhost:9000
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin123
+      S3_FORCE_PATH_STYLE: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - name: baseline backend shard ${{ matrix.shard }}
+        run: node scripts/ci-lab/run.mjs baseline ${{ matrix.shard }} lab-reports/shard-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: lab-baseline-${{ matrix.shard }}
+          path: lab-reports/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  balance-plan:
+    needs: baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: lab-baseline-*
+          path: baseline-reports
+      - run: node scripts/ci-lab/analyze.mjs plan baseline-reports lab-plan/plan.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lab-balanced-plan
+          path: lab-plan/plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+  candidate:
+    needs: balance-plan
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    services:
+      # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
+      # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # server/.env.test pins REDIS_PORT=6381; the harness loads that file with override, so the service must answer there.
+      redis:
+        image: redis:7-alpine
+        ports: ['6381:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # 026 (R18, T043): the official `minio/minio` image can no longer be pulled anonymously from Docker Hub or
+      # quay.io (a 2024/2025 licensing change upstream) — `bitnamilegacy/minio` is pullable and a verified
+      # drop-in (same env vars, default command already runs the server, S3 API on 9000). Makes
+      # `tests/storage/s3-storage.test.ts` run instead of skip.
+      minio:
+        image: bitnamilegacy/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin123
+        ports: ['9000:9000']
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The harness reads these two from the invoking shell (server/.env.test deliberately carries no database URL) and
+      # creates the clinic_app / clinic_bypass roles with TEST_DB_ROLE_PASSWORD before `prisma migrate deploy`.
+      TEST_DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_lab_candidate_${{ matrix.shard }}_test?schema=public
+      TEST_DB_ROLE_PASSWORD: clinic_ci_role_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6381
+      REDIS_DB: ${{ matrix.shard }}
+      # One shard is ~236 suites in a single worker; the local gate needs 3-4 GB of heap for that.
+      NODE_OPTIONS: --max-old-space-size=4096
+      # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
+      # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
+      TZ: UTC
+      S3_TEST_ENDPOINT: http://localhost:9000
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin123
+      S3_FORCE_PATH_STYLE: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: lab-balanced-plan
+          path: lab-plan
+      - name: candidate backend shard ${{ matrix.shard }}
+        run: node scripts/ci-lab/run.mjs candidate ${{ matrix.shard }} lab-reports/shard-${{ matrix.shard }}.json lab-plan/plan.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: lab-candidate-${{ matrix.shard }}
+          path: lab-reports/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  compare:
+    needs: [baseline, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: lab-baseline-*
+          path: baseline-reports
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: lab-candidate-*
+          path: candidate-reports
+      - run: node scripts/ci-lab/analyze.mjs compare baseline-reports candidate-reports
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: lab-comparison
+          path: ci-lab-comparison.json
+          if-no-files-found: error
+          retention-days: 7

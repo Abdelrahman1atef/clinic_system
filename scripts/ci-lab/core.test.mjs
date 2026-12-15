@@ -1,0 +1,32 @@
+import * as api from "./core.mjs";
+function exercise(api){
+  const tests=[];const test=(name,f)=>{f();tests.push(name)};const ok=(b)=>{if(!b)throw Error("assertion failed")};const rejects=f=>{let failed=false;try{f()}catch{failed=true}ok(failed)};
+  const suite=(n,ms)=>({path:"tests/s"+n+".test.ts",ms,tests:[{id:"id"+n,status:"passed"}]});
+  const report=(i,s,start=0,end=100)=>({shard:i,exitCode:0,success:true,startedAt:start,finishedAt:end,suites:s});
+  const a=[report(1,[suite(1,90),suite(2,20)]),report(2,[suite(3,80),suite(4,10)])];
+  const b=[report(1,[suite(1,90)],0,50),report(2,[suite(3,80)],0,50),report(3,[suite(2,20),suite(4,10)],0,50)];
+  test("partition exact suite set",()=>ok(api.balance(a,2,3).flatMap(g=>g.paths).sort().join()===a.flatMap(r=>r.suites.map(s=>s.path)).sort().join()));
+  test("longest suite first",()=>ok(api.balance(a,2,3)[0].paths[0]==="tests/s1.test.ts"));
+  test("deterministic assignment",()=>ok(JSON.stringify(api.balance(a,2,3))===JSON.stringify(api.balance([...a].reverse(),2,3))));
+  test("coverage and timing parity",()=>ok(api.compare(a,b,2,3).meetsProposedTarget===true));
+  test("reject missing report",()=>rejects(()=>api.balance(a.slice(0,1),2,3)));
+  test("reject duplicated shard",()=>rejects(()=>api.balance([a[0],a[0]],2,3)));
+  test("reject failed shard",()=>rejects(()=>api.balance([{...a[0],exitCode:1},a[1]],2,3)));
+  test("reject duplicate suite",()=>rejects(()=>api.balance([a[0],{...a[1],suites:[a[0].suites[0]]}],2,3)));
+  test("reject unsafe suite path",()=>rejects(()=>api.balance([{...a[0],suites:[{...a[0].suites[0],path:"tests/../evil.test.ts"}]},a[1]],2,3)));
+  test("reject missing test",()=>rejects(()=>api.compare(a,[b[0],b[1],{...b[2],suites:[b[2].suites[0]]}],2,3)));
+  test("reject skipped status change",()=>rejects(()=>api.compare(a,[{...b[0],suites:[{...b[0].suites[0],tests:[{id:"id1",status:"pending"}]}]},b[1],b[2]],2,3)));
+  test("reject new test",()=>rejects(()=>api.compare(a,[{...b[0],suites:[{...b[0].suites[0],tests:[...b[0].suites[0].tests,{id:"new",status:"passed"}]}]},b[1],b[2]],2,3)));
+  test("reject failed test",()=>rejects(()=>api.compare(a,[{...b[0],suites:[{...b[0].suites[0],tests:[{id:"id1",status:"failed"}]}]},b[1],b[2]],2,3)));
+  test("reject non-improvement",()=>ok(api.compare(a,b.map(r=>({...r,finishedAt:120})),2,3).meetsProposedTarget===false));
+  test("planning docs only advisory",()=>ok(api.classify([{status:"M",path:"specs/079-hybrid-local-first/progress-register.md"}])==="planning-docs-candidate"));
+  test("mixed change full",()=>ok(api.classify([{status:"M",path:"specs/079-hybrid-local-first/progress-register.md"},{status:"M",path:"server/src/app.ts"}])==="full"));
+  test("workflow change full",()=>ok(api.classify([{status:"M",path:".github/workflows/ci.yml"}])==="full"));
+  test("governance change full",()=>ok(api.classify([{status:"M",path:"AGENTS.md"}])==="full"));
+  test("delete and rename full",()=>ok(["D","R"].every(status=>api.classify([{status,path:"specs/079-hybrid-local-first/spec.md"}])==="full")));
+  test("empty or ambiguous full",()=>ok(api.classify([])==="full"&&api.classify(null)==="full"&&api.classify([{status:"M",path:"specs/079-hybrid-local-first/../foo.md"}])==="full"));
+  return tests;
+}
+const tests=exercise(api);
+for(const name of tests) console.log("PASS "+name);
+console.log("CI lab checks: "+tests.length+" passed, 0 failed, 0 skipped");
