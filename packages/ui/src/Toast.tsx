@@ -178,7 +178,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
       role="status"
       aria-live="polite"
       data-app-chrome
-      className="fixed bottom-ds-5 end-ds-5 z-50 flex w-[360px] max-w-[calc(100vw-40px)] flex-col gap-ds-2"
+      className="pointer-events-none fixed bottom-ds-5 end-ds-5 z-50 flex w-[360px] max-w-[calc(100vw-40px)] flex-col gap-ds-2"
     >
       {items.map((item) => (
         <div
@@ -200,7 +200,7 @@ export const ToastProvider = ({ children }: { children: ReactNode }) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) resume(item.id, 'focused');
           }}
           className={cn(
-            'flex items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
+            'pointer-events-auto flex items-start gap-ds-3 rounded-md border border-border border-s-4 bg-surface p-ds-4 shadow-lg',
             'motion-safe:animate-[toast-in_0.22s_var(--ease-ds)]',
             accentFor[item.variant]
           )}

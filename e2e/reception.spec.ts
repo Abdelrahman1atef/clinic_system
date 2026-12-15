@@ -3,7 +3,7 @@
 // the waiting-room table (041), letting a patient in without payment (039), calling a patient (041) and the waiting-hall
 // TV that opens with its own link — never a staff session — and stops when its link is removed (044 TEN-01).
 // Runs after the critical path, whose Doctor (Dana Khan) sees these patients.
-import { test, expect, closeDialog, clickThroughToasts } from './helpers/fixtures';
+import { test, expect, closeDialog } from './helpers/fixtures';
 import { signIn } from './helpers/sign-in';
 import type { Page } from '@playwright/test';
 
@@ -35,7 +35,7 @@ async function payTheFee(page: Page) {
   // The save before this one leaves a success toast in the top layer, over this dialog's footer button. Without this
   // the click retries until it times out and the step fails with the button "visible, enabled and stable" (run
   // 49499579038: 30s, then 12 specs behind this one never ran).
-  await clickThroughToasts(page, dialog.getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }));
+  await dialog.getByRole('button', { name: /^(Issue and save payment|Save payment)$/ }).click();
   await expect(page.getByTestId('payment-saved')).toBeVisible();
   await closeDialog(page);
 }
@@ -87,11 +87,11 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
     // one and create a fresh screen: the only shape in which a retry gets a link it can use.
     const removeHallTv = page.getByRole('button', { name: 'Remove Hall TV' });
     for (let attempt = 0; attempt < 3 && (await removeHallTv.count()) > 0; attempt += 1) {
-      await clickThroughToasts(page, removeHallTv.first());
+      await removeHallTv.first().click();
       await expect(removeHallTv).toHaveCount(0, { timeout: 15_000 });
     }
     await page.locator('input[name="hall_screen_name"]').fill('Hall TV');
-    await clickThroughToasts(page, page.getByRole('button', { name: 'Add screen' }));
+    await page.getByRole('button', { name: 'Add screen' }).click();
     const link = page.getByLabel('Link for Hall TV');
     await expect(link).toBeVisible({ timeout: 15_000 });
     hallLink = await link.inputValue();
