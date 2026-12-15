@@ -16,9 +16,17 @@ on:
   schedule:
     - cron: '17 2 * * *'
 
+# 2026-12-15: two properties, and one group cannot hold both.
+#   - master: a newer push must not wait for the run before it, and must not cancel it either. `github.run_id` makes each
+#     master run its own group, so master runs never serialize: the old shared group `ci-${{ github.ref }}` with
+#     `cancel-in-progress` false held run 49639861605 (defbcfc0) pending with no job enumerated for 45 minutes behind run
+#     49633211731 (a2ccbfe6), and that run was not stuck - it was running ~75 minutes of server tests.
+#   - branch and PR: a new push must cancel the run it supersedes. On `refs/pull/<n>/merge` the group is still
+#     `ci-<ref>` with `cancel-in-progress` true, so a superseded matrix does not sit in the queue behind the push that
+#     replaced it.
+# The publish guarantee is separate and lives on the `publish` job below.
 concurrency:
-  group: ci-${{ github.ref }}
-  # D2 (audit C7-29): a newer push to master must not cancel the run that is publishing the previous one's images.
+  group: ci-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 # 044 (audit 2026-10-25 REL-01 / SEC-10): the token is read-only unless a job asks for more (only `publish` writes
@@ -368,6 +376,11 @@ jobs:
   # only images `deploy/scripts/deploy.sh`/`rollback.sh` ever point at.
   publish:
     if: github.ref == 'refs/heads/master'
+    # D2 (audit C7-29): a newer push to master must not cancel the run that is publishing the previous one's images.
+    # Publishes serialize and none is cancelled; every other run of a commit is unaffected by this group.
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
     needs: [lint-types, server-test, web-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
