@@ -238,7 +238,7 @@ const TIME_SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00
  * (14) × 2 providers = 28 bookable slots/day, so `wrap = floor(index / 28)` spends one more real day once a
  * day's slots are spent.
  */
-const slotOf = (index: number, doctorIds: readonly string[], today: string) => {
+export const slotOf = (index: number, doctorIds: readonly string[], today: string) => {
   const slotsPerDay = TIME_SLOTS.length * doctorIds.length;
   const wrap = Math.floor(index / slotsPerDay);
   // `+ 1`, not `+ 0`: booking "today" at a fixed 09:00 start could already be in the past by wall-clock time,
