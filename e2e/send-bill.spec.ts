@@ -57,20 +57,12 @@ async function openServices(page: Page, encounterId: string) {
 const collectedRows = (page: Page) => page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE });
 
 /** Procedures -> Add procedure -> the service -> Save (no tooth, no diagnosis: the setting is switched off for this run above). */
-async function addService(page: Page, opts: { addAnother?: boolean } = {}) {
-  // Ask before writing. A retry re-enters this step on the same visit, and the first attempt's procedure is still there -
-  // adding a second one made `toHaveCount(1)` fail on two rows on attempt 1, which is a defect in the spec rather than in
-  // the app. `critical-path.spec.ts`'s `createService` carries the same guard for the same reason.
-  //
-  // `addAnother` is the exception that proves the guard: the step that adds a service *after* the bill was sent needs a
-  // second row on purpose, and a guard that skips the write there leaves the visit unchanged, so the "out of date" state
-  // the step is about never exists and the failure reads as a product defect. A guard that silently skips the thing the
-  // caller asked for is the same class as a condition that holds for the wrong reason.
-  const expected = opts.addAnother ? 2 : 1;
-  if (!opts.addAnother && (await collectedRows(page).count()) > 0) {
-    await expect(collectedRows(page)).toHaveCount(expected);
-    return;
-  }
+async function addService(page: Page) {
+  // No ask-before-writing guard here: each attempt now gets its own patient, so a retry never re-enters a visit that
+  // already has rows, and a guard for that case could never fire. It was here until this commit - correct when it was
+  // written, dead once the patient became per-attempt, and worse than dead in between: it silently skipped the write the
+  // out-of-date step asked for, and the missing warning read as a product defect. The row count is the caller's
+  // assertion, because only the caller knows how many rows this step is supposed to have.
   await page.getByRole('button', { name: 'Add procedure', exact: true }).click();
   // 051 replaced this dialog's service <select> with a search Combobox (ProcedureDialog.tsx:618) - the same replacement
   // critical-path.spec.ts already drives in its step 15. A select locator here matched nothing at all: 34 x resolved to
@@ -81,7 +73,6 @@ async function addService(page: Page, opts: { addAnother?: boolean } = {}) {
   await dialog.getByRole('option', { name: new RegExp(SERVICE) }).click();
   await page.locator('button[type="submit"][form="procedure-form"]').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(collectedRows(page)).toHaveCount(expected);
 }
 
 /** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental Cleaning* row). */
@@ -157,6 +148,7 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
   await test.step('add a service, then send the bill: a draft invoice and its chip', async () => {
     await openServices(page, encounterId);
     await addService(page);
+    await expect(collectedRows(page)).toHaveCount(1);
     // The check-in's invoice is not this visit's: it is created with `encounter_id: null` and an `appointment_id`
     // (`invoice.service.ts:589`), `findVisitInvoices` selects on `encounter_id` (`invoice.repository.ts:127`), and
     // `visitBilling` labels it `source: 'check_in'` (`:1962`). So `Encounter.tsx:825`'s `sentInvoices`, which filters
@@ -211,9 +203,8 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
   await test.step('a service added after the bill was sent: out of date; Send again refreshes the same draft', async () => {
     await openServices(page, encounterId);
     // A second row on purpose: this step is about the bill being out of date, which needs a service the invoice does not
-    // carry. With the retry guard left on, the add is skipped, the visit is unchanged, and the missing warning reads as a
-    // product defect when nothing was added.
-    await addService(page, { addAnother: true });
+    // carry.
+    await addService(page);
     await expect(collectedRows(page)).toHaveCount(2);
     await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toBeVisible();
     await sendAndWait(page, encounterId, page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true }));
@@ -279,6 +270,7 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
     await expect(page.getByTestId('sent-bill')).toContainText(t('en', 'encounter.bill.chip_cash', { state: t('en', 'invoice.status.partially_paid') }));
 
     await addService(page);
+    await expect(collectedRows(page)).toHaveCount(3);
     await expect(page.getByText(t('en', 'encounter.bill.out_of_date', { n: 1 }), { exact: true })).toBeVisible();
     await sendAndWait(page, encounterId, page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true }));
     await expect(page.getByText(t('en', 'encounter.bill.sent_supplementary'), { exact: true }).first()).toBeVisible();
