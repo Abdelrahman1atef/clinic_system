@@ -74,7 +74,7 @@ Full steps in `docs/operations/first-day-setup.md`.
 | # | Item | ☑ | Who | Date | Notes |
 |---|---|---|---|---|---|
 | F1 | Branch protection configured on `master` (see below) | ☐ | | | |
-| F2 | CI green on the commit being deployed (`lint-types`, `server-test`, `client-test`, `migrations`, `audit`, `build`, `e2e`) — **while CI is switched off** (since 2026-10-18): the full local gate (`AGENTS.md` §3) and `npm audit --omit=dev` run on that commit, logs kept in the release record (`docs/operations/release-rollback.md`) | ☐ | | | Commit: ____ |
+| F2 | CI green on the commit being deployed (`lint-types`, `server-test`, `web-test`, `migrations`, `build`, `e2e`) — **while CI is switched off** (since 2026-10-18): the full local gate (`AGENTS.md` §3) and `npm audit --omit=dev` run on that commit, logs kept in the release record (`docs/operations/release-rollback.md`) | ☐ | | | Commit: ____ |
 
 ### Branch protection on `master`
 
@@ -85,8 +85,8 @@ the following under the repository's **Settings → Branches → Branch protecti
 `master`):
 
 1. **Block force pushes** — prevents a push from rewriting history that CI already validated.
-2. **Require status checks to pass before merging** (select `lint-types`, `server-test`, `client-test`,
-   `migrations`, `audit`, `build`, `e2e`) and **Require branches to be up to date before merging** — these apply
+2. **Require status checks to pass before merging** (select `lint-types`, `server-test`, `web-test`,
+   `migrations`, `build`, `e2e`) and **Require branches to be up to date before merging** — these apply
    if anyone later opens a pull request into `master` (e.g. a contributor without direct push access), and they
    document the bar every commit on `master` is expected to clear.
 3. Optionally, **Restrict who can push to matching branches** to the owner/deploy account(s), if other
