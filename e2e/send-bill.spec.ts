@@ -67,9 +67,12 @@ async function addService(page: Page) {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
+/** The service's row(s) in the procedures table - the consultation row is not a *Dental Cleaning* row. */
+const collectedRows = (page: Page) => page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE });
+
 /** One *Collected by* cell per service row (the consultation row, if any, is not a *Dental Cleaning* row). */
 const collectedCells = (page: Page) =>
-  page.locator('#step-procedures tbody tr').filter({ hasText: SERVICE }).locator('[data-testid="collected-by"]');
+  collectedRows(page).locator('[data-testid="collected-by"]');
 
 const sentBillPath = (encounterId: string) => `/api/v1/encounters/${encounterId}/bill`;
 
@@ -129,8 +132,13 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
   await test.step('add a service, then send the bill: a draft invoice and its chip', async () => {
     await openServices(page, encounterId);
     await addService(page);
-    // No coverage on file: one *Send bill* (with insurance on file there would be *Send insurance bill* and *Send cash bill*).
-    const send = page.getByRole('button', { name: /^Send (cash )?bill$/ });
+    // The check-in already put this visit on an invoice, so the header never offers a plain *Send bill* here: with an
+    // invoice present and current there is nothing to send, and once the service lands the bill is out of date and the
+    // header offers *Send again* - the third of `Encounter.tsx`'s four shapes. Waiting for the row before reading the
+    // header is part of the assertion, not politeness: `addService` returns when the dialog closes, which is before the
+    // billing info refetches, and the header is empty in that gap.
+    await expect(collectedRows(page)).toHaveCount(1);
+    const send = page.getByRole('button', { name: t('en', 'encounter.bill.send_again'), exact: true });
     await expect(send).toBeVisible();
     await sendAndWait(page, encounterId, send);
     await expect(page.getByText(t('en', 'encounter.bill.sent'), { exact: true }).first()).toBeVisible();
@@ -189,15 +197,19 @@ test('the doctor hands the bill to the desk: send, add, send again, issue, colle
 
   await test.step('the Owner sees who collected each service on the visit: the number, Part paid and the collector', async () => {
     await openServices(page, encounterId);
-    const cells = collectedCells(page);
-    await expect(cells).toHaveCount(2);
-    for (const cell of await cells.all()) {
-      await expect(cell).toContainText(/INV-\d{4}-\d{5}/);
-      await expect(cell).toContainText(t('en', 'encounter.collected.state.part_paid'));
-      // The invoice number and the collector's name are two buttons.
-      await expect(cell.getByRole('button')).toHaveCount(2);
+    const rows = collectedRows(page);
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) {
+      // The invoice number sits in its own cell after the collector (`CollectedByCell.tsx` renders three: the state
+      // badge, `collected-by` with the collector, then the invoice link), so it is the row that carries it, not that cell.
+      await expect(row).toContainText(/INV-\d{4}-\d{5}/);
+      await expect(row).toContainText(t('en', 'encounter.collected.state.part_paid'));
+      // Two buttons in the row: the collector opens the names, the invoice number opens the invoice.
+      await expect(row.getByRole('button')).toHaveCount(2);
+      // And the collector's own cell holds the person, which is what that cell is for.
+      await expect(row.locator('[data-testid="collected-by"]')).not.toHaveText('—');
     }
-    await cells.first().getByRole('button').last().click();
+    await collectedCells(page).first().getByRole('button').last().click();
     await expect(page.getByRole('dialog')).toContainText(/50\.00/);
     await closeDialog(page);
   });
