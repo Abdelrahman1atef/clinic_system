@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
-import { ToastProvider, useToast, MAX_TOASTS } from '../src/Toast';
+import { ToastProvider, useToast, MAX_TOASTS, MAX_PAUSE_MS } from '../src/Toast';
 import { Modal } from '../src/Modal';
 import { switchLanguage } from './setup';
 
@@ -124,6 +124,40 @@ describe('toasts', () => {
     fireEvent.focusOut(screen.getByRole('button', { name: 'Close' }));
     act(() => vi.advanceTimersByTime(301));
     expect(screen.queryByText('msg 0')).toBeNull();
+  });
+
+  it('dismisses a toast whose pointer never leaves, one remaining life after the cap', () => {
+    render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
+    fireEvent.click(screen.getByText('fire'));
+    const toast = screen.getByText('msg 0').parentElement!;
+    // The pointer arrives at 60% of the life and stays - the state that pinned a toast for 30 s in the e2e suite
+    // (issue #31). Hovering at t=0 would not distinguish a cap that re-arms the remainder from one that re-arms the
+    // whole life; 400 ms are left here, so the two differ by 600 ms.
+    act(() => vi.advanceTimersByTime(600));
+    fireEvent.mouseEnter(toast);
+    act(() => vi.advanceTimersByTime(MAX_PAUSE_MS - 1));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(400));
+    expect(screen.getByText('msg 0')).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByText('msg 0')).toBeNull();
+  });
+
+  it('gives focus back when the cap dismisses a toast that holds it', () => {
+    render(<ToastProvider><Trigger duration={1000} /></ToastProvider>);
+    const fire = screen.getByText('fire');
+    fire.focus();
+    fireEvent.click(fire);
+    const close = screen.getByRole('button', { name: 'Close' });
+    // The keyboard user tabs into the toast: real focus moves, and the element that had it is the one to give it back to.
+    // `close.focus()` is load-bearing - the restore only fires when focus is actually inside the toast at dismissal, so a
+    // test that dispatches focusIn with a relatedTarget without moving document.activeElement would see the guard decline
+    // and read that as a broken restore.
+    close.focus();
+    fireEvent.focusIn(close, { relatedTarget: fire });
+    act(() => vi.advanceTimersByTime(MAX_PAUSE_MS + 1000));
+    expect(screen.queryByText('msg 0')).toBeNull();
+    expect(document.activeElement).toBe(fire);
   });
 });
 
