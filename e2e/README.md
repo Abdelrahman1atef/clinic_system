@@ -23,9 +23,19 @@ adding one.
 
 Two consequences worth keeping in mind when writing a step:
 
-- A step that creates something must first ask whether it is already there (`Room 1`, a service, a user, an
-  appointment on a given slot). A step that assumes a clean database will pass locally and fail on the
-  second CI attempt, which is the worst place to find out.
+- A step that creates something must be safe to run a second time. There are three ways, and a step should use the one
+  that fits what the API allows:
+  - **Ask first.** The Doctor and the Receptionist in `critical-path.spec.ts` are checked against the user list before
+    they are created, and the room and the working hours are checked the same way. This needs a positive signal that
+    the list has rendered: a count taken before it does reads zero and creates the duplicate the check was meant to
+    prevent.
+  - **Replace it.** The waiting-hall screen is removed and recreated, because its link is returned once and can never
+    be recovered for a screen a retry inherits.
+  - **Give it an identity unique to the attempt.** The patients are named and numbered per attempt, because there is
+    no delete for a patient and no way to un-check an appointment, and both journeys need a record they can act on.
+
+  None of these is reading an absence as "already done". A control that has not rendered yet and a control that is
+  finished look identical, and that confusion has cost more runs in this suite than any product defect.
 - A failure on attempt 1 and a different failure on attempt 2 is not necessarily two bugs. Check whether the
   second one is the first one's leftovers.
 
