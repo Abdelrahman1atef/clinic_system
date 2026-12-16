@@ -1,11 +1,11 @@
 import bcrypt from 'bcryptjs';
-import { runDemoClinic } from '../../src/cli/demo-clinic';
+import { ensureOrganizationAndStaff, runDemoClinic } from '../../src/cli/demo-clinic';
 import { prisma, resetDb, disconnectDb } from '../setup/db';
 import { startAudit } from '../setup/audit';
 import { provisionRoles, setUpBilling, ADMIN_PASSWORD } from '../setup/auth';
 
 /**
- * #101, the half the first test could not see (and #108, which the reset path runs into first): `enableStaffChat` is called on the `--reset` path as well as the create path, and
+ * #101, the half the first test could not see (reached directly because #108 blocks the command's own reset path): `enableStaffChat` is called on the `--reset` path as well as the create path, and
  * a test that starts from an empty database only ever takes the create path - deleting the reset call left everything green.
  *
  * It also pins the scoping: the repair touches the demo organisation and the users whose address is on the demo domain, and a
@@ -56,14 +56,11 @@ describe('a --reset run repairs an old demo and leaves another clinic alone (#10
     await prisma.user.updateMany({ where: { organization_id: demoOrgId }, data: { staff_chat_enabled: false } });
     expect(await prisma.user.count({ where: { organization_id: demoOrgId, staff_chat_enabled: true } })).toBe(0);
 
-    // #108: the reset refuses a demo that carries care-episode assignment history, and the seed's own population writes it - so the
-    // guard cannot tell the seed's rows from a person's and the documented reset path is refused today. Clearing the two guard
-    // tables here keeps this test about the code it exists for (the reset path's staff-chat repair); whether the guard should count
-    // the seed's own rows is #108's question, not this case's.
-    await prisma.careEpisodeAssignmentHistory.deleteMany({ where: { organization_id: demoOrgId } });
-    await prisma.careFinancialRequest.deleteMany({ where: { organization_id: demoOrgId } });
-
-    await runDemoClinic({ size: 'small', password: PASSWORD, reset: true });
+    // The reset path, called the way the command calls it for an organisation that already exists. The command itself cannot get
+    // here: #108 records that `resetDemoContent` refuses a demo carrying the assignment history the seed itself writes, and that
+    // table is append-only, so a test cannot clear the way in either. The function under test is the one the reset path runs
+    // before any of that, which is where the staff-chat repair lives.
+    await ensureOrganizationAndStaff(PASSWORD);
 
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: demoOrgId }, select: { staff_chat_enabled: true } })).staff_chat_enabled).toBe(true);
     expect(await prisma.user.count({ where: { organization_id: demoOrgId, staff_chat_enabled: false } })).toBe(0);

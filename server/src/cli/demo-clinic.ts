@@ -415,7 +415,11 @@ const enableStaffChat = async (organizationId: string): Promise<void> => {
   });
 };
 
-const ensureOrganizationAndStaff = async (password: string): Promise<{ organizationId: string; branchId: string; staff: BuiltStaff }> => {
+/**
+ * Exported for the tests that pin the `--reset` path: the command calls this for an organisation that already exists, and #108
+ * (the immutability guard refuses the reset on a demo the seed built) keeps a test from reaching it through the command itself.
+ */
+export const ensureOrganizationAndStaff = async (password: string): Promise<{ organizationId: string; branchId: string; staff: BuiltStaff }> => {
   const existing = await findDemoOrganization();
   if (existing) {
     const { branch, users } = await runAsOrganization(existing.id, async () => ({
