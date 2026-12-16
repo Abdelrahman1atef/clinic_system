@@ -75,3 +75,50 @@ function Save-Artifact($Ctx, [string]$CaseId, [string]$Name, $Content) {
     else { $Content | ConvertTo-Json -Depth 12 | Set-Content -Path $path -Encoding UTF8 }
     return $path
 }
+
+
+# ---- fixtures and recovery helpers used by the restart cases ------------------------------------------------
+
+function Wait-Ready($Ctx, [int]$TimeoutSeconds = 180) {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $anon = New-ApiSession $Ctx.BaseUrl
+    $last = $null
+    while ($sw.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        $last = Invoke-Api -Session $anon -Method 'GET' -Path '/health/ready' -TimeoutSec 10
+        if ($last.Status -eq 200) { return [pscustomobject]@{ Ok = $true; Seconds = [int]$sw.Elapsed.TotalSeconds; Last = $last } }
+        Start-Sleep -Seconds 3
+    }
+    return [pscustomobject]@{ Ok = $false; Seconds = [int]$sw.Elapsed.TotalSeconds; Last = $last }
+}
+
+function New-PaidInvoiceFixture($Ctx, [string]$CaseId, [int]$Amount = 300) {
+    # A patient with an issued invoice and a cash payment against it: committed state a restart has to preserve.
+    $owner = Connect-Owner $Ctx
+    if (-not $owner.Ok) { throw 'the owner could not sign in, so the fixture cannot be built' }
+    $branches = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/branches'
+    $branch = @((ConvertFrom-ApiBody $branches).data) | Select-Object -First 1
+    if (-not $branch) { $branch = @((ConvertFrom-ApiBody $branches).branches) | Select-Object -First 1 }
+    $suffix = (Get-Random -Minimum 1000 -Maximum 9999)
+    $surname = "Recovery$suffix"
+    $pCreated = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/patients' -Body @{ branch_id = $branch.id; first_name = 'Synthetic'; last_name = $surname; date_of_birth = '1984-05-19'; gender = 'female' }
+    $pBody = ConvertFrom-ApiBody $pCreated
+    $patientId = if ($pBody.data) { $pBody.data.id } else { $pBody.id }
+    $invoice = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/invoices' -Body @{ patient_id = $patientId; items = @(@{ description = 'Consultation'; quantity = 1; unit_price = $Amount }) }
+    $invBody = ConvertFrom-ApiBody $invoice
+    $invoiceId = if ($invBody.data) { $invBody.data.id } else { $invBody.id }
+    $issued = Invoke-Api -Session $owner.Session -Method 'POST' -Path "/api/v1/invoices/$invoiceId/issue" -Body @{ }
+    $payment = Invoke-Api -Session $owner.Session -Method 'POST' -Path "/api/v1/invoices/$invoiceId/payments" -Body @{ amount = $Amount; payment_method = 'cash' } -Headers @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+    Save-Artifact $Ctx $CaseId 'fixture.json' @{
+        patient_create = $pCreated.Status; patient_id = $patientId; surname = $surname
+        invoice_create = $invoice.Status; invoice_id = $invoiceId; issue = $issued.Status
+        payment = $payment.Status; amount = $Amount
+    }
+    return [pscustomobject]@{ Owner = $owner; PatientId = $patientId; Surname = $surname; InvoiceId = $invoiceId; Amount = $Amount; PaymentStatus = $payment.Status }
+}
+
+function Get-InvoiceState($Ctx, $Session, [string]$InvoiceId) {
+    $read = Invoke-Api -Session $Session -Method 'GET' -Path "/api/v1/invoices/$InvoiceId"
+    $body = ConvertFrom-ApiBody $read
+    $inv = if ($body -and $body.data) { $body.data } else { $body }
+    return [pscustomobject]@{ Status = $read.Status; Invoice = $inv; Raw = $read.Body }
+}

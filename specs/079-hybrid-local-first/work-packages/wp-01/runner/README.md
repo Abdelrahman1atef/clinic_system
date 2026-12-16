@@ -55,9 +55,8 @@ Automated means the runner decides pass or fail from the response it got, and th
 
 | Cases | How |
 |---|---|
-| POC-001 to POC-012, POC-014 | Fully automated over the API with separate cookie jars per synthetic identity. Each builds its own patient, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
-| POC-013, POC-015, POC-016, POC-018 to POC-023 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
-| POC-017 | Partly automated: the runner verifies internal reachability and drives the retry rows; the WAN block itself is a firewall rule it installs and removes, and the *zero outbound attempts* judgement is a log reading that a person must confirm. |
+| POC-001 to POC-012, POC-014, POC-019 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
+| POC-013, POC-015, POC-016, POC-017, POC-018 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
 
 Nothing in the current package asks you to judge a case by eye. The cases that would - the ones about what a doctor sees
 on screen - are exactly the ones not yet automated, so they cannot be silently marked passed either.
@@ -100,6 +99,30 @@ wp01-runs\wp01-20261217T061500Z-a1b2\
 response body kept in `artifacts\`. The runner stops there and prints the case id, the assertion name and the two values,
 because that is what a person has to see first. Everything the case had already collected stays in the folder - failures
 are kept, not cleaned up.
+
+## Rules the runner enforces rather than trusts
+
+- Refuses 5433, 5434, 6379 and 6381 outright, and never stops an existing service to free a port (`wp-01/plan.md`).
+- Refuses to start if the working tree has any change, and records the full SHA the run executes against.
+- One Docker Compose project per run, named after the run id, with volumes under the run directory.
+- No published port except on `127.0.0.1`, and the generated override is kept as evidence.
+- Stops at the first failed case and does not continue into the next one.
+- Refuses to reuse a run directory, so two runs cannot write into one evidence set.
+
+## What is still missing, named
+
+- **POC-013** (document upload and retrieval with SHA-256 parity): needs a multipart upload helper, which the runner does
+  not have yet.
+- **POC-015** (concurrent staff activity) and **POC-016** (the 174-cell refusal matrix): both need a fixture per role and
+  a per-cell expected contract. POC-016's cell list is in [refusals.md](../refusals.md), and a half-scored matrix is worse
+  than none, so it is not started rather than partly scored.
+- **POC-017** (WAN isolation): the case is about what the stack tries to reach when the outside world is gone. It needs a
+  firewall rule the runner installs and removes (elevation), and the judgement that nothing was attempted is a log
+  reading a person must confirm. Neither half is built.
+- **POC-018** (client termination): needs a client killed mid-write, with the half-written request observed from the
+  server side. The runner has no such client.
+- **TLS**: this package talks to the API over loopback HTTP. The proof's private-HTTPS requirement is carried by the T117
+  ISO evidence and by the browser work; it is not evidenced by this runner, and the manifest says so.
 
 ## Rules the runner enforces rather than trusts
 
