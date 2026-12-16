@@ -163,8 +163,13 @@ export const env = {
   REDIS_TLS_CA_FILE: process.env.REDIS_TLS_CA_FILE || undefined,
   /** Logical Redis database; tests use a separate index so flushing never touches development data. */
   REDIS_DB: redisUrl?.db ?? parseInt(optional('REDIS_DB', '0'), 10),
-  /** 029 (R3): validated; `debug` in development, `info` everywhere else. */
-  LOG_LEVEL: oneOf<LogLevel>('LOG_LEVEL', LOG_LEVELS, nodeEnv === 'development' ? 'debug' : 'info'),
+  /**
+   * 029 (R3): validated; `debug` in development, `error` under test, `info` everywhere else. Under test the level is
+   * what decides whether a failure can be read: at `info` every request line floods the job output, at `silent` (the
+   * old behaviour) an unexpected 500 arrived with no class, route or stack anywhere (#19). `error` keeps the suite
+   * quiet and still names what broke.
+   */
+  LOG_LEVEL: oneOf<LogLevel>('LOG_LEVEL', LOG_LEVELS, nodeEnv === 'development' ? 'debug' : nodeEnv === 'test' ? 'error' : 'info'),
   /** 029 (R3): `json` (one object per line) everywhere but development, where `pretty` is the readable default. */
   LOG_FORMAT: oneOf<LogFormat>('LOG_FORMAT', LOG_FORMATS, nodeEnv === 'development' ? 'pretty' : 'json'),
   /** 029 (R2): the `service` field on every line. */

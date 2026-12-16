@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `SERVICE_NAME` | `api` | `[a-z][a-z0-9-]{1,30}` | `service` field on every line |
 | `APP_VERSION` | image build arg; `dev` locally (development may fill it from `git rev-parse`) | string ≤ 40 | `version` field, `/health`, error-tracking release |
-| `LOG_LEVEL` | `debug` in development, `info` otherwise | `error`, `warn`, `info`, `http`, `debug` (validated; anything else refuses to start) | minimum level written |
+| `LOG_LEVEL` | `debug` in development, `error` under test, `info` otherwise | `error`, `warn`, `info`, `http`, `debug` (validated; anything else refuses to start) | minimum level written. Under test `error` is deliberate: the logger used to be silenced there, so an unexpected 500 arrived with no class, route or stack (#19) |
 | `LOG_FORMAT` | `pretty` in development, `json` otherwise | `json`, `pretty` | output layout (same fields) |
 | `LOG_DRILL_TOKEN` | — | platform access token | drill script only, never in the API's own environment |
 | `LOKI_QUERY_URL` | `http://localhost:3100` (development) | URL | drill script's store query address |

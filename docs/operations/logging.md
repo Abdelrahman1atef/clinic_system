@@ -108,7 +108,7 @@ API (`server/.env`, `deploy/.env*`):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `LOG_LEVEL` | `debug` in development, `info` elsewhere | minimum level written: `error`, `warn`, `info`, `http`, `debug` (anything else refuses to start) |
+| `LOG_LEVEL` | `debug` in development, `error` under test, `info` elsewhere | minimum level written: `error`, `warn`, `info`, `http`, `debug` (anything else refuses to start). Under test the level, not silence, keeps the suite quiet: an unexpected 500 prints its class, route and stack (#19) |
 | `LOG_FORMAT` | `pretty` in development, `json` elsewhere | output layout; the fields are the same |
 | `SERVICE_NAME` | `api` | the `service` field |
 | `APP_VERSION` | the image's build argument; `dev` (or the git revision in development) | the `version` field, `GET /health`, the error-tracking release |
