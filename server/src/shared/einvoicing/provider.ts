@@ -99,7 +99,7 @@ export type GatewayAnswer = { status: 'accepted' | 'rejected' | 'duplicate' | 'u
 /** ZATCA (or the sandbox) refused the request for a reason the user can act on (a wrong or expired one-time code, a failed check). Not thrown for an outage. */
 export class GatewayRejection extends Error {
   constructor(
-    readonly reason: 'otp_invalid' | 'otp_expired' | 'checks_pending' | 'rejected',
+    readonly reason: 'otp_invalid' | 'otp_expired' | 'checks_pending' | 'rejected' | 'certificate_unreadable',
     message: string
   ) {
     super(message);

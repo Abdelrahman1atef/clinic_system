@@ -5,7 +5,7 @@ import { open, seal } from '../../shared/secret-box';
 import { INITIAL_PIH } from '../../shared/einvoicing/chain';
 import { generateKeyAndCsr } from '../../shared/einvoicing/csr';
 import { buildUbl, type UblDocumentInput } from '../../shared/einvoicing/ubl';
-import { hashOf, qrOf, signHash } from '../../shared/einvoicing/xades';
+import { hashOf, qrOf, signHash, UnreadableCertificate } from '../../shared/einvoicing/xades';
 import { sandboxZatcaGateway } from '../../shared/einvoicing/sandbox';
 import { zatcaGateway } from '../../shared/einvoicing/zatca-gateway';
 import { GatewayRejection, type UnitCredentials, type UnitInvoiceTypes, type ZatcaGateway } from '../../shared/einvoicing/provider';
@@ -43,14 +43,21 @@ export const gatewayFor = (environment: Environment): ZatcaGateway => {
   return zatcaGateway(environment);
 };
 
-/** A gateway answer the user can act on becomes a 422 with ZATCA's own words; an outage becomes 503 and changes nothing. */
+/** A gateway refusal the user can act on becomes a 422 with ZATCA's own words; an outage becomes 503 and changes nothing. */
+const REJECTION_KEYS: Record<GatewayRejection['reason'], string> = {
+  otp_invalid: 'einvoicing.otp_invalid',
+  otp_expired: 'einvoicing.otp_expired',
+  checks_pending: 'einvoicing.compliance_step_failed',
+  rejected: 'einvoicing.compliance_step_failed',
+  certificate_unreadable: 'einvoicing.certificate_unreadable',
+};
+
 const guarded = async <T>(fn: () => Promise<T>): Promise<T> => {
   try {
     return await fn();
   } catch (err) {
     if (err instanceof GatewayRejection) {
-      const key = err.reason === 'otp_invalid' ? 'einvoicing.otp_invalid' : err.reason === 'otp_expired' ? 'einvoicing.otp_expired' : err.reason === 'checks_pending' ? 'einvoicing.compliance_step_failed' : 'einvoicing.compliance_step_failed';
-      throw new AppError(422, key, { reason: err.message });
+      throw new AppError(422, REJECTION_KEYS[err.reason], { reason: err.message });
     }
     if (err instanceof AppError) throw err;
     throw new AppError(503, 'einvoicing.gateway_unavailable');
@@ -167,6 +174,19 @@ const checkDocuments = (settings: Settings, types: UnitInvoiceTypes): { name: st
   return out;
 };
 
+/**
+ * Signing with the certificate the unit holds. A certificate that cannot be parsed is the one failure the operator can
+ * fix: it needs a new certificate, not a retry. Saying so is the difference between "ZATCA is down" and "re-issue" (#57).
+ */
+const signingWith = (identity: { privateKeyPem: string; certificatePem: string }, hash: string, issuedAt: Date) => {
+  try {
+    return signHash(hash, identity, issuedAt);
+  } catch (err) {
+    if (err instanceof UnreadableCertificate) throw new AppError(422, 'einvoicing.certificate_unreadable', { action: 'reissue', reason: err.reason });
+    throw err;
+  }
+};
+
 /** Step: the compliance checks. Answers every check's result; the production step follows only when none is pending. */
 export const complianceChecks = async (actor: Actor) => {
   const settings = await requireSettings(actor.organization_id);
@@ -185,7 +205,7 @@ export const complianceChecks = async (actor: Actor) => {
     counter += 1n;
     const input: UblDocumentInput = { ...doc.input, uuid: crypto.randomUUID(), icv: counter, pih: previous };
     const hash = hashOf(buildUbl(input));
-    const signed = signHash(hash, { privateKeyPem, certificatePem: creds.certificatePem }, input.issuedAt);
+    const signed = signingWith({ privateKeyPem, certificatePem: creds.certificatePem }, hash, input.issuedAt);
     const qr = qrOf({ sellerName: input.seller.name, vatNumber: input.seller.vatNumber ?? '', issuedAt: input.issuedAt, total: input.totals.taxInclusive, vatTotal: input.totals.taxTotal, signed });
     const xml = buildUbl(input, { extensions: signed.extensions, qr });
     const answer = await guarded(() => gateway.submitComplianceDocument(xml, hash, input.uuid, creds));
