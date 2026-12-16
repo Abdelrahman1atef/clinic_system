@@ -109,6 +109,15 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
     New-Item -ItemType Directory -Force -Path $p.RunDir, $p.DataDir, $p.CasesDir, $p.EnvDir, $p.StackDir, $p.Preflight | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $p.DataDir 'secrets') | Out-Null
 
+    # Parse gate: every .ps1 in the package must parse before anything else happens. The parser stops at the first error,
+    # so this is the only check that sees them all.
+    $parse = Test-PackageParses $PSScriptRoot
+    if (-not $parse.Ok) {
+        $lines = @($parse.Problems | ForEach-Object { "  $($_.file):$($_.line):$($_.column)  $($_.message)" })
+        $lines | Set-Content -Path (Join-Path $Dir 'preflight\parse-errors.log') -Encoding UTF8
+        throw ("The package does not parse, so nothing was started. " + $parse.Problems.Count + " error(s):`n" + ($lines -join "`n"))
+    }
+
     $runId = New-RunId
     $repoState = Get-RepoState $Repo
     if (-not $repoState.clean) {
