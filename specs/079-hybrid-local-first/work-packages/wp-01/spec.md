@@ -1,6 +1,6 @@
 # WP-01 | Isolated Windows production proof
 
-Specified 2026-12-15. Execution withheld. Candidate 9481fbb28a815068bb12d0cc2bac8c2218d59255 per [reconciliation](../wp-23/reconciliation.md). The [frozen master](../../master-plan-r3.md) sections 28, 29, 31, 32 and 40 and [package prompt](../../agent-prompts/WP-01-local-windows-proof.md) govern this proposal. The [approval packet](approval.md) preserves the original request. The owner authorized specification only.
+Specified 2026-12-15. Execution withheld. Use the [execution-day recheck](plan.md#execution-day-recheck). The historical candidate is recorded in [reconciliation](../wp-23/reconciliation.md). The [frozen master](../../master-plan-r3.md) sections 28, 29, 31, 32 and 40 and [package prompt](../../agent-prompts/WP-01-local-windows-proof.md) govern this proposal. The [approval packet](approval.md) preserves the original request. The owner authorized specification only.
 
 ## Questions the proof must answer
 

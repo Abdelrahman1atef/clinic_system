@@ -2,6 +2,12 @@
 
 Follow [tasks](tasks.md) in prerequisite order. [Research](research.md) maps affected paths. Initial source diff must be empty.
 
+## Execution-day recheck
+
+Before T117 on each authorized execution day, fetch origin and resolve current origin/master to its full SHA. The [historical selection](../wp-23/reconciliation.md) records provenance only. Verify clean HEAD, upstream, empty source diff and build inputs against that SHA. Recheck [source assumptions](research.md), governance fingerprints, grants, configuration, migrations and fixtures against current master. Record differences, build hashes and impact in the [register](../../progress-register.md). Require explicit owner run approval for that exact SHA before provisioning. A changed head invalidates approval. Stop on drift, reopen affected evidence and repeat review and authorization before proceeding. Never silently advance a running candidate.
+
+For POC-005/006, derive expected booking and waiting dates independently from UTC instants in the configured clinic timezone. Use controlled inputs during the last and first local hours across ordinary midnight and 31 December to 1 January, including instants when UTC and clinic dates disagree. Require the correct local date on both readbacks and no adjacent-day spill. Reject a UTC-day substitution in copied expectations. Recheck the demo helper's timezone source without executing it in production mode. Use supported synthetic setup only and block if time control requires changing shared clocks or source.
+
 ## T117 before provisioning
 
 On a representative physical Windows x64 host reserve a unique run ID, private network, isolated work directory, empty database and Redis data roots, upload and restore roots, ephemeral keys and a disposable client trust store. Record the OS build, CPU, RAM, disk headroom, runtime versions and resource ownership. Deny inherited secrets, environment files, shared volumes, public ingress and external traffic. Compare resolved addresses, paths, listeners and resource IDs to the manifest. Reject ambiguity, junctions to shared paths, collisions and shared ports including 5433, 5434, 6379 and 6381. Never stop an existing service to free a port.
@@ -22,4 +28,4 @@ Use [acceptance](acceptance.md). Keep local networking intact during WAN denial 
 
 On leakage risk stop affected operations immediately. Preserve sanitized evidence, isolate proof services and review scope. For any genuine blocker keep the failed step open and create a remediation child there with change ID, candidate, reproduction, failed run, attempted configuration, packaging and orchestration alternatives, smallest proposed diff, regression tests and reversible rollback. Require separate written owner approval for each correction. Repeat affected steps and all 24 cases on the corrected build. No dependency on T016.
 
-After evidence capture stop proof processes, revoke temporary credentials and trust, and dispose only of verified run-owned resources. Compare initial and final shared resource identities and working-tree state. If ownership is unclear quarantine and report. Preserve redacted evidence and supersession links.
+Run the [ABORT rehearsal](acceptance.md#poc-001-mandatory-isolation-cases) during T013 independently of backup restore. After evidence capture stop proof processes, revoke temporary credentials and trust, and dispose only of verified run-owned resources. Compare initial and final shared resource identities and working-tree state. If ownership is unclear quarantine and report. Preserve redacted evidence and supersession links.
