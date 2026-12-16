@@ -1,0 +1,108 @@
+# WP-03 | T061 supported Windows builds, editions and architectures
+
+Draft deliverable for T061, 2026-12-16. Written against master `5e26f820`. Parent specification: [spec.md](spec.md). Master §§7.1, 7.2, 28, 32 and the [package prompt](../../agent-prompts/WP-03-windows-runtime-qualification.md) govern it. Status: **Proposed**. No source change, no installer, no packaging.
+
+Every Microsoft date and build number below was read from Microsoft's own pages on 2026-12-16; the URLs are in §7. Nothing here is quoted from memory.
+
+## 1. What T061 has to answer
+
+1. Which Windows releases are supported for a clinic installation, and until when.
+2. Which editions the *application* needs, and which editions a *clinic deployment* needs. These are different questions and the gap between them is the deliverable.
+3. Which architectures are supported, and which are not yet qualified.
+4. What the host must have to build and to run, stated separately.
+
+## 2. What the application itself requires
+
+Verified in this repository, not assumed.
+
+| Requirement | Value | Where |
+|---|---|---|
+| Node.js | `>=24 <25`, so a Windows x64 Node 24 runtime | `server/package.json:6-8`, `client/package.json:6-8`, `.nvmrc` |
+| Prisma | 5.22, whose query engine is a per-platform binary, so each target architecture needs its own engine | `server/package.json` |
+| Password hashing | `bcryptjs` 3.0.3, pure JavaScript, no native addon to build on the host | `server/package.json` |
+| Queue and cache | `bullmq` 6.3.8 and `ioredis` 6, both Node packages. The **Redis server** is the external dependency and has no official Windows build (OD-16, T064) | `server/package.json` |
+| Database | PostgreSQL 15 | `deploy/compose.yaml` |
+| Edge | Caddy or a fronting proxy, selected by `EDGE_MODE` | `deploy/modes/caddy.caddy`, `deploy/modes/proxy.caddy`, `server/src/config/env.ts:343` |
+| Nothing needing a native toolchain at install time | no `sharp`, `canvas`, `puppeteer` or `better-sqlite3` in the server's dependencies | `server/package.json` |
+| Windows 11 minimum hardware | TPM 2.0, UEFI with Secure Boot capable firmware, 4 GB RAM, 64 GB storage, 2 or more cores on a compatible 64-bit processor, DirectX 12 with WDDM 2.0 | Microsoft, §7 |
+
+The last row is Microsoft's floor for the operating system, not ours. It is lower than what this application needs to build, which is why §6 separates the two.
+
+## 3. Supported Windows releases
+
+From Microsoft's release information and supported-versions pages, read 2026-12-16.
+
+| Release | Build | Available | End of updates, Home / Pro / Pro Education / Pro for Workstations | End of updates, Enterprise / Education / IoT Enterprise | Decision |
+|---|---|---|---|---|---|
+| **26H2** | 26300 | 2026-09-29 | 2028-10-10 | 2029-10-09 | **Supported.** The current annual release and the recommended target for a new installation |
+| **26H1** | 28000 | 2026-02-10 | 2028-03-14 | 2029-03-13 | **Supported where it exists, not a target.** Microsoft scopes 26H1 to new devices that came to market in early 2026 and does not offer it as an in-place update from 24H2 or 25H2 |
+| **25H2** | 26200 | 2025-09-30 | 2027-10-12 | 2028-10-10 | **Supported.** An existing clinic installation on 25H2 is not required to move |
+| **24H2** | 26100 | 2024-10-01 | End of updates | 2027-10-12 | **Not supported on Home, Pro, Pro Education or Pro for Workstations.** Supported only on Enterprise, Education and IoT Enterprise, and only until 2027-10-12 |
+| **23H2** | 22631 | 2023-10-31 | End of updates | End of updates | **Not supported** |
+| **LTSC 2024** | 26100 | 2024-10-01 | Mainstream 2029-10-09 | Extended 2034-10-10, IoT Enterprise only | **Supported for a clinic that buys LTSC**, with the caveat below |
+| **Windows 10 22H2** | 19045 | 2022-10-18 | End of updates 2025-10-14 | End of updates 2025-10-14 | **Not supported.** Windows 10 reached end of updates on 2025-10-14 |
+
+Two caveats that change how the table may be used:
+
+- **Windows 11 Enterprise LTSC 2024 has no extended support.** Its updates end 2029-10-09. Only Windows 11 IoT Enterprise LTSC 2024 runs to 2034-10-10. A clinic offered "LTSC" must be told which of the two it is getting.
+- **IoT Enterprise is not supported on 26H1**, so an IoT Enterprise LTSC installation stays on its own branch and does not follow the annual releases.
+
+**The rule this produces.** An installation is supported while the release it runs still receives updates *for the edition in use*, and the product must state a minimum supported build and an end-of-support policy rather than assume the customer updates (T134 owns that policy; this table is its input). A clinic sold 26H2 today is supported on Home or Pro until 2028-10-10, and that date is the one to put in the support statement.
+
+## 4. Editions: what the application needs and what a clinic needs
+
+**The application needs no particular edition.** Nothing in the dependency list in §2 requires Pro, domain join, BitLocker or Group Policy. The application runs on Home as well as Pro, and the one machine measured so far is a Home edition.
+
+**A clinic deployment needs more than the application does**, and that is an operating requirement rather than a product one:
+
+| Edition | Application | Clinic deployment | Why |
+|---|---|---|---|
+| Home | Runs | **Not recommended** | Encryption at rest is Device Encryption, which depends on a Microsoft account existing and holding the recovery key; a clinic on local accounts gets neither encryption at rest by default nor a policy surface to require it. No domain or Entra join, no Group Policy, no Remote Desktop |
+| Pro | Runs | **Recommended minimum** | BitLocker with administrator-controlled recovery material, domain or Entra join, Group Policy, Remote Desktop |
+| Pro Education, Pro for Workstations | Runs | Supported | Same management and encryption surface as Pro for this purpose |
+| Enterprise, Education | Runs | Supported | Longer update window: to 2029-10-09 on 26H2 |
+| IoT Enterprise LTSC 2024 | Runs | Supported where a fixed-function host is wanted | Updates to 2034-10-10, at the cost of staying on one branch |
+| Windows Server | Not a customer platform | Not supported | The register treats Windows x64 client as the customer baseline; Server images exist only in cloud infrastructure and cannot evidence a client-edition claim |
+
+The consequence for the proof, and it is uncomfortable: **the only measured machine is Windows 11 Home**, so the baseline was observed on the edition this document does not recommend for a clinic. That does not invalidate the measurement, it bounds it. What the Home measurement proves is that the application runs on Home; it says nothing about the BitLocker, domain-join or policy surface a clinic is being asked to rely on, and nothing about T126's storage-at-rest requirement, which WP-05 consumes.
+
+**This is an owner decision, not a package one.** Recommendation: support Home for the application, state Pro or above as the clinic requirement, and record the risk explicitly for any clinic that deploys on Home with local accounts. The owner's own machine is Home, and his proof target is that machine, so the distinction has to be written down rather than resolved silently in either direction.
+
+## 5. Architectures
+
+| Architecture | Status | Basis |
+|---|---|---|
+| **x64 (AMD64)**, Intel and AMD | **Supported**, one machine measured | Windows 11 Home 26H2 build 26300.10251 on an AMD Ryzen 7 5800H, Node 24.12.0 x64, the Prisma native query engine loading and the schema engine executing (master §4.4) |
+| **ARM64** (Windows 11 on Arm) | **Not yet qualified**, T063 | Windows 11 on Arm devices are on the 26H1 branch for new devices from early 2026. Three things must be shown before it is supported: a Windows ARM64 Node 24 runtime, a Prisma 5.22 query engine for that platform, and PostgreSQL and Redis reachable on that host. None of the three is verified today, and the Redis server has no official Windows build at all |
+| **x86 (32-bit)** | **Not supported** | Node 24 does not ship a 32-bit Windows runtime, so the question does not arise |
+| ARM64 by emulation on an x64 host | Not a supported configuration | Emulation is a development convenience; it is not evidence for a clinic machine |
+
+T063 owns the ARM64 verdict. It must not be pre-empted by packaging: nothing in WP-06 may ship an ARM64 artifact before T063 records its evidence.
+
+## 6. The build floor and the run floor are different numbers
+
+A clinic machine that satisfies the runtime requirement may still be unable to *build* the application from source, and that is a supported-configuration answer rather than an operational footnote.
+
+| Floor | What is known | Status |
+|---|---|---|
+| Runtime | Windows 11 minimum hardware (§2), 4 GB RAM, 64 GB storage, plus the database, Redis and storage the deployment adds | To be measured per profile by T062 |
+| Build, server | On a 2 GB Linux host the server does not build: `tsc` aborts with exit 134 and writes no `dist`, so the API image cannot be produced at all | Reported from the 2026-12-16 end-to-end run, not from this package |
+| Build, client | `tsc -b` aborts on a small heap and finishes in about 36 seconds with `NODE_OPTIONS=--max-old-space-size=6144` | Reported from the 2026-12-16 client build work |
+
+The consequence for packaging: a clinic host is not expected to build the application. It receives a built artifact (WP-06 T027), and the build floor is a requirement on the build machine and on CI, not on the clinic. Stating that plainly prevents a support case where a clinic is asked to run `npm run build` on a 4 GB machine.
+
+## 7. Sources
+
+- Windows 11 release information, current versions and end-of-updates dates, latest build 26300.10253 on 2026-12-11: https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information
+- Supported versions of Windows client, including Windows 10 end of updates on 2025-10-14 and the LTSC rows: https://learn.microsoft.com/en-us/windows/release-health/supported-versions-windows-client
+- Windows 11 minimum system requirements (TPM 2.0, UEFI Secure Boot capable, 4 GB RAM, 64 GB storage): https://www.microsoft.com/en-us/windows/windows-11-specifications
+- Edition management and encryption differences, cited in [spec.md](spec.md): Microsoft's Windows Home to Pro upgrade article and the business edition comparison
+- The measured Windows host: master §4.4
+
+## 8. What this does not decide
+
+- The clinic's edition requirement is the owner's decision, with the recommendation in §4.
+- Redis on Windows is OD-16, resolved by T064, and it decides whether a clinic host runs Redis natively, in a container, or not at all.
+- ARM64 is T063's verdict.
+- The build floor per target architecture is measured by T062 and T063, not assumed here.
+- No installer, service supervision, update channel or notification work appears here; those are WP-06 and WP-14.
