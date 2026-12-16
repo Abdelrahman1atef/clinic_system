@@ -9,11 +9,19 @@ const QUEUE_NAME = `obs-jobs-test-${Date.now()}`;
 /**
  * 029 US3 (R6, FR-009): one instrumentation covers start, success, failure/retry and connection trouble.
  *
- * #71: these tests wait on Redis, and a loaded runner can take longer than the budget to answer. Two of them timed out at
- * 15000 ms while the same commit passed on three other shards, so the budget is 30000 here and the waits are made cheaper
- * rather than longer: one `QueueEvents` subscription is opened for the file instead of one per test (each of the old ones
- * was never closed, so a run leaked a Redis connection per test), and the first test no longer leaves a listener that
- * never resolves. A genuine stall still fails, just later.
+ * #71: two of these timed out at 15000 ms on one shard of run 49723080580 while the same commit passed on three others. The
+ * cause is a race this file built for itself: each test created its `QueueEvents` *after* `queue.add`, so on a busy runner the
+ * in-process worker could finish the job before the subscription existed, the completion event was missed, and
+ * `waitUntilFinished` never resolved - a load-dependent timeout with no assertion behind it. One `QueueEvents` is now opened
+ * in `beforeAll` and awaited before any job is added, which is what makes the wait deterministic rather than merely longer.
+ *
+ * Two real defects went with it: every `new QueueEvents(...)` opened its own Redis connection and none was closed, so a run
+ * leaked one per test, and the first test left a `queue.once('waiting')` listener that never resolved. Neither explains a
+ * failure on one shard of four - the leak is a fixed cost of three, identical on every runner for the same commit - so they
+ * are fixed as defects, not as the cause.
+ *
+ * The budget is 30000 ms as well, and that is a trade worth naming: these tests assert log contents, not durations, so
+ * nothing else here would catch a 15-to-30-second regression.
  */
 describe('job instrumentation (FR-009, R6)', () => {
   let queue: Queue;
