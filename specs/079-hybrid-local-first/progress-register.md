@@ -41,11 +41,12 @@ The specification was authorized on 2026-12-15 and the T124 governance evidence 
 
 ## Operating system decision
 
-Owner decision, owner chat 2026-12-16: Windows is the baseline for customers, and Linux is for internal use, to experiment on freely.
+Owner decisions, owner chat 2026-12-16: Windows is the baseline for customers, Linux is for internal use to experiment on freely, and macOS stays on the line as a candidate.
 
 - **Windows x64 is the customer baseline.** That is why the proof target is Windows x64, and why the master classifies "Windows x64 infrastructure" as scope F. It is a customer decision, not a constraint on the application: nothing requires the application to run only on Windows. One component is Windows-native by requirement - notification delivery, ADR-014, master §12.2 and the "Native Windows component" row in §7.2 - so what Linux would not carry is that notification work rather than the application itself. The only environment measured so far is the owner's own Windows machine (master §4.4).
 - **Linux is internal and development use only.** It is not a customer support commitment, and it adds no packaging, installer, service or notification work. The application already runs on Linux today - the images build on `node:24-alpine` (`server/Dockerfile`), the service topology is in `deploy/compose.yaml`, CI runs on `ubuntu-latest` and the development host is Render (`render.yaml`) - which is how that internal use happens, so nothing new is needed for it.
-- **Nothing is promoted.** FR-077, "Implement macOS and Linux clients where approved", and the other conditional Linux entries stay deferred. This decision does not move them and adds no task, gap or count.
+- **macOS stays a candidate platform, and is not closed.** That is the whole of it: it is not a committed customer line, and no work is scheduled against it. If it became one, it would need the same layer Windows gets, done for macOS - the signed installer, service supervision, updates and rollback, and native notification delivery. What already carries over is the application, schema, migrations, RLS, the browser client, PostgreSQL and Redis; the operations scripts are POSIX shell (`deploy/backup/restore.sh`, `deploy/scripts/`), so they are closer to macOS than to the Windows host they currently have to run on.
+- **Nothing is promoted.** FR-077, "Implement macOS and Linux clients where approved", and the other conditional entries stay deferred. This record neither promotes nor closes either platform, and adds no task, gap or count.
 
 The frozen master is unchanged by this record and keeps its fingerprint in the [WP-23 plan](work-packages/wp-23/plan.md).
 
