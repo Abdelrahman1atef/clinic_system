@@ -21,12 +21,14 @@ Every check below can fail. A check that passes when the script is deleted, or t
 | SEC-06 storage coverage and key recovery by edition, including removed media | Per supported edition, what is encrypted at rest, proven by removing the disk and attempting to read it outside the installation. Home's gap is recorded as a gap, not as a pass |
 | SEC-07 rotate and retire trust, reject compromised signing material, restore older archives | A rotation completes; an archive taken before it restores after it; a revoked key is refused |
 
-## The four checks only an offline clinic needs
+## The five checks only an offline clinic needs
 
 1. **Target absent.** With the backup media unplugged, the clinic sees a stated last-success time and a stated reason, the run fails loudly, and nothing claims a backup was taken.
-2. **Mount point present, media detached.** The target path exists but resolves to the same device as the data directory. The run must fail by name and must not report success, because the alternative is a backup that lands on the disk it exists to survive.
+2. **Mount point present, media detached.** The target path exists but resolves to the same device as the clinic's data. The run must fail by name and must not report success, because the alternative is a backup that lands on the disk it exists to survive.
 
-   The comparison is coreutils, not rclone and not hardware: `stat -c %d "$BACKUP_REMOTE"` against `stat -c %d "$DATA_DIR"`. A mount point whose media is absent resolves to the parent filesystem, so the two devices are equal and the guard fires. A test proves it by pointing the target at a directory on the primary disk and asserting the failure, and by pointing it at a separate device and asserting success.
+   The comparison is coreutils, not rclone and not hardware: `stat -c %d` on the target against `stat -c %d` on each of the two directories that hold the clinic's data, `/var/lib/postgresql/data` (the `postgres_data` volume, `deploy/compose.yaml:229`) and `/uploads` (the read-only mount the backup container sees, `:216`). A mount point whose media is absent resolves to the parent filesystem, so the devices are equal and the guard fires. Run it where both paths are visible, which is the host or a backup container with the data directory mounted read-only. A test proves it by pointing the target at a directory on the primary disk and asserting the failure, then at a separate device and asserting success.
+
+   **It is a local-target check, and it says so.** On the hosted profile `BACKUP_REMOTE` is an rclone remote (`remote:path`), so `stat -c %d` cannot return a device from it. The guard applies when the target is a filesystem path, and on a remote target it records itself as skipped with that reason. It is never skipped silently, because a guard that quietly does nothing is the failure it was written to catch.
 3. **Unencrypted file in the target.** A single plaintext file placed in the target fails the check by name, and the run does not report success.
 4. **Retention without an upload.** A full local target does not silently stop retention; the rule that retention follows a successful write is exercised with no remote in play at all.
 5. **A backup nobody restored.** The rehearsal runs against a database being written to, restores into a cluster that has never seen the application roles, and reports the four §19.4 numbers: data loss at most one hour, recovery within four hours, zero missing referenced files, zero unreconciled financial totals.
