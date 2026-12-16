@@ -47,18 +47,18 @@ export const LOCAL_OUTBOUND: Record<OutboundTarget, { decision: TargetDecision; 
   meta_graph: {
     decision: 'excluded',
     setting: 'WHATSAPP_PROVIDER=none',
-    why: 'the channel surface is mounted at /api/v1/communication/channels (app.ts:320), and the Meta driver exists only when WHATSAPP_PROVIDER is not `none` (channel.service.ts:22), so the connect route refuses before any Graph call',
+    why: 'the channel surface is mounted at /api/v1/communication/channels (app.ts:335 in the tree this ships in), and the Meta driver exists only when WHATSAPP_PROVIDER is not `none` (channel.service.ts:22), so the connect route refuses before any Graph call',
   },
   dns: {
     decision: 'excluded',
     setting: 'no org.custom_domains entitlement',
-    why: 'the route is mounted at /api/v1/domains (app.ts:319) and every write is gated by the org.custom_domains entitlement (tenant-domain.service.ts:19-23), so a clinic without it is refused before any DNS call, and a disconnected installation has no domain to verify',
+    why: 'the route is mounted at /api/v1/domains (app.ts:334 in the tree this ships in) and every write is gated by the org.custom_domains entitlement (tenant-domain.service.ts:19-23), so a clinic without it is refused before any DNS call, and a disconnected installation has no domain to verify',
   },
   payment_gateway: { decision: 'none', setting: 'PAYMENT_GATEWAY=none', why: 'card payments need a provider; the clinic takes payment in the clinic' },
   einvoicing: {
     decision: 'excluded',
-    setting: 'EINVOICE_PROVIDER stays `sandbox` and no submission path runs',
-    why: 'ZATCA is an internet submission and this build only has the sandbox provider, so the local profile has no document to submit and asks for no seller details',
+    setting: 'EINVOICE_PROVIDER=sandbox, whose gateway never leaves the machine',
+    why: 'the reporting scheduler does run locally (`einvoice:tick` every five minutes, clinic-einvoice.queue.ts:8-12) and sends through gatewayFor() (clinic-einvoice.onboarding.ts:38), which returns the sandbox gateway for a sandbox environment (shared/einvoicing/sandbox.ts:142); that gateway makes no network call, so nothing reaches ZATCA, and only the production gateway calls out (zatca-gateway.ts:53-54)',
   },
   error_tracking: { decision: 'none', setting: 'ERROR_TRACKING_DSN unset', why: 'nothing leaves the installation, which is the point of the profile' },
 };
