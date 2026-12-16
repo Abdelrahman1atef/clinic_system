@@ -105,8 +105,21 @@ export const TableRow = ({
   </tr>
 );
 
-export const RecordListItem = ({ className, ...props }: Omit<HTMLAttributes<HTMLLIElement>, 'onClick'>) => (
-  <li {...props} className={cn('record-list-item', DETAIL_CURSOR, className)} onClick={openDetails} />
+export interface RecordListItemProps extends Omit<HTMLAttributes<HTMLLIElement>, 'onClick'> {
+  /**
+   * `false` when the row prints its own number (a lesion's `#3`, a finding's order), so the list's position counter is not drawn
+   * beside it. The row keeps its place in the list either way - only the marker the stylesheet adds is suppressed.
+   */
+  numbered?: boolean;
+}
+
+export const RecordListItem = ({ className, numbered = true, ...props }: RecordListItemProps) => (
+  <li
+    {...props}
+    data-row-number={numbered ? undefined : 'own'}
+    className={cn('record-list-item', DETAIL_CURSOR, className)}
+    onClick={openDetails}
+  />
 );
 
 export interface TableHeaderCellProps extends Omit<ThHTMLAttributes<HTMLTableCellElement>, 'align'> {

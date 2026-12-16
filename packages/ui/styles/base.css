@@ -76,7 +76,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Finding rows render their own ordered number beside the name. */
-.record-list-item[data-finding-id]::before {
+/* Rows that print their own number beside the name (a lesion's `#3`, a finding's order) leave the list's position counter off:
+   the row's own number is what a clinician tracks, and the position changes whenever the list reorders. `data-finding-id` is the
+   older spelling of the same thing, kept because the findings rows still set it. */
+.record-list-item[data-finding-id]::before,
+.record-list-item[data-row-number='own']::before {
   content: none;
 }
