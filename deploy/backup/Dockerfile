@@ -16,7 +16,8 @@ WORKDIR /app
 RUN apk add --no-cache openssl
 COPY server/package.json server/package-lock.json ./
 COPY server/prisma ./prisma
-RUN npm ci
+# Same fetch retries and timeout as `server/Dockerfile`: same registry, same silence when it stalls.
+RUN npm ci --fetch-retries=5 --fetch-timeout=120000
 COPY server/tsconfig.json server/tsconfig.test.json ./
 COPY server/scripts ./scripts
 COPY server/src ./src
@@ -28,7 +29,7 @@ RUN apk add --no-cache openssl postgresql16-client age rclone curl bash
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./
 COPY server/prisma ./prisma
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000 && npm cache clean --force
 COPY --from=build /app/dist ./dist
 
 COPY deploy/backup/backup.sh /backup.sh

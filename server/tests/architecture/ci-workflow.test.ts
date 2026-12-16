@@ -12,10 +12,11 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown> };
+type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown>; 'timeout-minutes'?: number };
 type Job = {
   needs?: string | string[];
   if?: string;
+  'timeout-minutes'?: number;
   permissions?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   steps: Step[];
@@ -97,6 +98,39 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // #86: the shared `publish-${{ github.ref }}` group held one running and one *pending* job, and a third publish
     // cancelled the pending one - so the middle of three merges published nothing. A group per run leaves no pending slot.
     expect(mainWorkflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
+  });
+
+  it('every network-fetching step in the e2e job has its own timeout, inside the job budget', () => {
+    // 2026-12-16: run 49847577180's e2e step stalled inside the docker build for 33 minutes and the job was killed at its
+    // own 35-minute budget, which GitHub reports as `cancelled`. A step timeout fails the step by name, with its logs, and
+    // keeps a stall from reading as a cancellation - and the budget it fails against is the suite's own, 14-15 minutes
+    // across thirteen master runs that day, not the job's ceiling.
+    for (const [file, doc] of [
+      ['ci.yml', workflow],
+      ['ci-main.yml', mainWorkflow],
+    ] as const) {
+      const e2e = (doc as unknown as { jobs: Record<string, Job> }).jobs.e2e;
+      // Everything in this job that fetches over the network: the runner's own install, the browser download, and the step
+      // whose docker build stalled on `npm ci` inside an image. The last one is the one that cost an evening; the first two
+      // are the same class and are bounded for the same reason.
+      const fetching = e2e.steps.filter((candidate) =>
+        /^(npm ci|npx playwright install|npx playwright test)\b/.test(candidate.run ?? ''),
+      );
+      expect({ file, count: fetching.length }).toEqual({ file, count: 3 });
+      for (const step of fetching) {
+        const budget = step['timeout-minutes'];
+        expect({ file, run: step.run, positive: typeof budget === 'number' && budget > 0 }).toEqual({
+          file,
+          run: step.run,
+          positive: true,
+        });
+        expect({ file, run: step.run, insideJob: budget! < (e2e['timeout-minutes'] ?? Infinity) }).toEqual({
+          file,
+          run: step.run,
+          insideJob: true,
+        });
+      }
+    }
   });
 
   it('the publish sweep suppresses only named commits, each a full sha (#86)', () => {

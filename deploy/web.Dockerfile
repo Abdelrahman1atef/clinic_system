@@ -12,7 +12,9 @@ COPY client/package.json client/package.json
 COPY admin/package.json admin/package.json
 COPY landing/package.json landing/package.json
 COPY packages/ui/package.json packages/ui/package.json
-RUN npm ci
+# Same fetch retries and timeout as `server/Dockerfile`: the same registry, the same failure mode, and the same silence when
+# it stalls (run 49847577180 stalled the api build; the web build in that run finished only because it got further first).
+RUN npm ci --fetch-retries=5 --fetch-timeout=120000
 COPY client client
 COPY admin admin
 COPY landing landing

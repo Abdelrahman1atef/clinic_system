@@ -14,7 +14,10 @@ RUN apk add --no-cache openssl
 COPY package.json package-lock.json ./
 # The schema must be present before `npm ci` (its postinstall runs `prisma generate`).
 COPY prisma ./prisma
-RUN npm ci
+# Explicit fetch retries and a per-request timeout. On 2026-12-16 this step stalled with no output for 33 minutes inside the
+# e2e job's docker build and was killed by the job's budget (run 49847577180, job 153602563577); npm's defaults wait far
+# longer than any build should, and a stall that says nothing for half an hour is worse than one that fails in a minute.
+RUN npm ci --fetch-retries=5 --fetch-timeout=120000
 COPY tsconfig.json tsconfig.test.json ./
 COPY scripts ./scripts
 COPY src ./src
@@ -29,7 +32,7 @@ COPY package.json package-lock.json ./
 # Kept in the final image: the `migrate` compose service runs `prisma migrate deploy` from this same image, and a
 # fresh `npm ci --omit=dev` here regenerates the Prisma client without carrying the build stage's dev dependencies.
 COPY prisma ./prisma
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --fetch-retries=5 --fetch-timeout=120000 && npm cache clean --force
 COPY --from=build /app/dist ./dist
 # The compose `uploads` named volume mounts here; a volume's first use inherits this directory's ownership from
 # the image, so the unprivileged `node` user can still read/write it (shared/storage.ts `ready()`/`put()`).

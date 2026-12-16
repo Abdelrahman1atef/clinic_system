@@ -363,10 +363,18 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - run: npm ci
+        timeout-minutes: 10
         working-directory: e2e
       - run: npx playwright install --with-deps chromium
+        timeout-minutes: 15
         working-directory: e2e
+      # A step timeout of 33, with the job's remaining minute or two as margin. The effective ceiling does move, by about a
+      # minute: setup before this step takes roughly that long on the observed runs, so the step used to be able to run to
+      # ~34 minutes before the job budget killed it and now stops at 33. Nothing is near it - the maximum observed is 14:31 -
+      # and what this buys is the diagnosis. On 2026-12-16 the job was killed at its budget, which GitHub reports as
+      # `cancelled`; killed at its own timeout the step is named, keeps its logs, and the log-dump step below runs.
       - run: npx playwright test
+        timeout-minutes: 33
         working-directory: e2e
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
       # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
