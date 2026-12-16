@@ -100,7 +100,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect(mainWorkflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
   });
 
-  it('the playwright step has its own timeout, inside the job budget', () => {
+  it('every network-fetching step in the e2e job has its own timeout, inside the job budget', () => {
     // 2026-12-16: run 49847577180's e2e step stalled inside the docker build for 33 minutes and the job was killed at its
     // own 35-minute budget, which GitHub reports as `cancelled`. A step timeout fails the step by name, with its logs, and
     // keeps a stall from reading as a cancellation - and the budget it fails against is the suite's own, 14-15 minutes
@@ -110,11 +110,26 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       ['ci-main.yml', mainWorkflow],
     ] as const) {
       const e2e = (doc as unknown as { jobs: Record<string, Job> }).jobs.e2e;
-      const step = e2e.steps.find((candidate) => candidate.run === 'npx playwright test');
-      expect({ file, found: Boolean(step) }).toEqual({ file, found: true });
-      const budget = step?.['timeout-minutes'];
-      expect({ file, positive: typeof budget === 'number' && budget > 0 }).toEqual({ file, positive: true });
-      expect({ file, insideJob: budget! < (e2e['timeout-minutes'] ?? Infinity) }).toEqual({ file, insideJob: true });
+      // Everything in this job that fetches over the network: the runner's own install, the browser download, and the step
+      // whose docker build stalled on `npm ci` inside an image. The last one is the one that cost an evening; the first two
+      // are the same class and are bounded for the same reason.
+      const fetching = e2e.steps.filter((candidate) =>
+        /^(npm ci|npx playwright install|npx playwright test)\b/.test(candidate.run ?? ''),
+      );
+      expect({ file, count: fetching.length }).toEqual({ file, count: 3 });
+      for (const step of fetching) {
+        const budget = step['timeout-minutes'];
+        expect({ file, run: step.run, positive: typeof budget === 'number' && budget > 0 }).toEqual({
+          file,
+          run: step.run,
+          positive: true,
+        });
+        expect({ file, run: step.run, insideJob: budget! < (e2e['timeout-minutes'] ?? Infinity) }).toEqual({
+          file,
+          run: step.run,
+          insideJob: true,
+        });
+      }
     }
   });
 

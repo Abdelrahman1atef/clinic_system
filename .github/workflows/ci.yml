@@ -363,15 +363,17 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/package-lock.json
       - run: npm ci
+        timeout-minutes: 10
         working-directory: e2e
       - run: npx playwright install --with-deps chromium
+        timeout-minutes: 15
         working-directory: e2e
-      # A step timeout, not just the job's. On 2026-12-16 this step stalled inside the docker build for 33 minutes and the
-      # job was killed at its own 35-minute budget, which GitHub reports as `cancelled` - a failure that reads as a
-      # cancellation and cost an evening to diagnose. At 25 minutes against a 14-15 minute norm (thirteen master runs,
-      # 2026-12-16) a stall now fails this step by name, with the step's own logs, well inside the job budget.
+      # A step timeout, not just the job's, and set one minute under the job's 35 so the ceiling does not move: a run that
+      # would have passed at 34 minutes still passes. What changes is the diagnosis. On 2026-12-16 this step stalled inside
+      # the docker build and the job was killed at its budget, which GitHub reports as `cancelled` - a failure that reads as
+      # a cancellation. Killed at its own timeout, the step is named, keeps its logs, and the log-dump step below runs.
       - run: npx playwright test
-        timeout-minutes: 25
+        timeout-minutes: 33
         working-directory: e2e
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
       # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
