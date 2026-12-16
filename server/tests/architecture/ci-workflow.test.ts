@@ -12,10 +12,11 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown> };
+type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown>; 'timeout-minutes'?: number };
 type Job = {
   needs?: string | string[];
   if?: string;
+  'timeout-minutes'?: number;
   permissions?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: boolean };
   steps: Step[];
@@ -97,6 +98,24 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // #86: the shared `publish-${{ github.ref }}` group held one running and one *pending* job, and a third publish
     // cancelled the pending one - so the middle of three merges published nothing. A group per run leaves no pending slot.
     expect(mainWorkflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
+  });
+
+  it('the playwright step has its own timeout, inside the job budget', () => {
+    // 2026-12-16: run 49847577180's e2e step stalled inside the docker build for 33 minutes and the job was killed at its
+    // own 35-minute budget, which GitHub reports as `cancelled`. A step timeout fails the step by name, with its logs, and
+    // keeps a stall from reading as a cancellation - and the budget it fails against is the suite's own, 14-15 minutes
+    // across thirteen master runs that day, not the job's ceiling.
+    for (const [file, doc] of [
+      ['ci.yml', workflow],
+      ['ci-main.yml', mainWorkflow],
+    ] as const) {
+      const e2e = (doc as unknown as { jobs: Record<string, Job> }).jobs.e2e;
+      const step = e2e.steps.find((candidate) => candidate.run === 'npx playwright test');
+      expect({ file, found: Boolean(step) }).toEqual({ file, found: true });
+      const budget = step?.['timeout-minutes'];
+      expect({ file, positive: typeof budget === 'number' && budget > 0 }).toEqual({ file, positive: true });
+      expect({ file, insideJob: budget! < (e2e['timeout-minutes'] ?? Infinity) }).toEqual({ file, insideJob: true });
+    }
   });
 
   it('the publish sweep suppresses only named commits, each a full sha (#86)', () => {

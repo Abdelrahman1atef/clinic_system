@@ -299,4 +299,19 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
     expect(at('compose up -d "${BUILD_FLAGS[@]}" backup')).toBeLessThan(at('if ! compose up -d "${BUILD_FLAGS[@]}" --wait'));
     expect(deploySh).not.toMatch(/warning: backup/);
   });
+
+  // 2026-12-16: run 49847577180's e2e job stalled on `RUN npm ci` in the api image for 33 minutes with no output and was
+  // killed by the job's budget. npm's default fetch retries wait far longer than a build should, so every `npm ci` in an
+  // image says how long it is willing to wait; without this, a registry stall is silence rather than an error.
+  it.each(['server/Dockerfile', 'deploy/web.Dockerfile'])('%s: every npm ci carries explicit fetch retries and a timeout', (file) => {
+    const lines = fs
+      .readFileSync(path.join(repoRoot, file), 'utf8')
+      .split('\n')
+      .filter((line) => /^RUN npm ci\b/.test(line));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).toContain('--fetch-retries=');
+      expect(line).toContain('--fetch-timeout=');
+    }
+  });
 });
