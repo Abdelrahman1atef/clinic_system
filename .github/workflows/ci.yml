@@ -116,7 +116,7 @@ jobs:
       # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
       # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
       postgres:
-        image: postgres:15-alpine
+        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: clinic_ci_owner_password
@@ -128,7 +128,7 @@ jobs:
           --health-retries 5
       # server/.env.test pins REDIS_PORT=6381; the harness loads that file with override, so the service must answer there.
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
         ports: ['6381:6379']
         options: >-
           --health-cmd "redis-cli ping"
@@ -140,7 +140,7 @@ jobs:
       # drop-in (same env vars, default command already runs the server, S3 API on 9000). Makes
       # `tests/storage/s3-storage.test.ts` run instead of skip.
       minio:
-        image: bitnamilegacy/minio:latest
+        image: mirror.gcr.io/bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
         env:
           MINIO_ROOT_USER: minioadmin
           MINIO_ROOT_PASSWORD: minioadmin123
@@ -237,7 +237,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:15-alpine
+        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
         env:
           POSTGRES_PASSWORD: mysecretpassword
         ports: ['5433:5432']
@@ -482,8 +482,8 @@ jobs:
         run: |
           mkdir -p sbom
           for image in api web backup; do
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --exit-code 1 --severity CRITICAL --ignore-unfixed "clinic-$image:ci"
-            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --format cyclonedx --output "/out/clinic-$image.cdx.json" "clinic-$image:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --exit-code 1 --severity CRITICAL --ignore-unfixed "clinic-$image:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" mirror.gcr.io/aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --format cyclonedx --output "/out/clinic-$image.cdx.json" "clinic-$image:ci"
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

@@ -5,7 +5,7 @@
 # workspaces (client/, packages/ui/) share one root lockfile; the root `.dockerignore` keeps server/ and e2e/ out.
 
 ### ---- build ---------------------------------------------------------------------------------------------------
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/package.json
@@ -52,7 +52,7 @@ RUN npm run build -w landing
 # (CVE-2026-111497, CRITICAL, fixed in 1.2.1-r0). The 2.11.9 image is built on alpine 3.24.4 and carries brotli-libs
 # 1.2.1-r0, so the base image is the fix: a runtime `apk upgrade` would leave this pin describing a base the image
 # does not actually run.
-FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
+FROM mirror.gcr.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS runtime
 COPY --from=build /app/client/dist /srv/app
 # 027: the operator console, served on its own host by deploy/Caddyfile.
 COPY --from=build /app/admin/dist /srv/admin

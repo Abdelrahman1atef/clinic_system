@@ -7,7 +7,7 @@
 # Built with this directory (`server/`) as the build context (`deploy/compose.yaml`: `context: ./server`).
 
 ### ---- build ---------------------------------------------------------------------------------------------------
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS build
 WORKDIR /app
 # Prisma's query engine needs libssl on Alpine.
 RUN apk add --no-cache openssl
@@ -24,7 +24,7 @@ COPY src ./src
 RUN npm run build
 
 ### ---- runtime --------------------------------------------------------------------------------------------------
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
+FROM mirror.gcr.io/library/node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN apk add --no-cache openssl

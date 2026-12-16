@@ -48,7 +48,7 @@ services:
       MINIO_KMS_SECRET_KEY: 'e2e-throwaway-key:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 
   mailpit:
-    image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    image: mirror.gcr.io/axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
     environment:
       MP_MAX_MESSAGES: '500'
       MP_SMTP_AUTH_ACCEPT_ANY: '1'
