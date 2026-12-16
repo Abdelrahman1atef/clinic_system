@@ -45,10 +45,32 @@ const randomSecret = (bytes: number) => crypto.randomBytes(bytes).toString('base
 /** Spec §6 rule 7 (8+ chars, upper, lower, digit) and not a known weak password or the e-mail's local part. */
 const ownerPassword = () => `E2e-${randomSecret(9)}1Aa`;
 
+/**
+ * #40: all of the file or none of it.
+ *
+ * `deploy/.env` is read back by `docker compose` during config resolution (env.ts:12-18 explains why the file has to exist
+ * even when `--env-file` names another one) and by `portOfRunningStack()` on a reuse run, so a process that dies between the
+ * truncate and the last byte leaves a file that parses as something else - a half-written `E2E_WEB_PORT=` line falls back to
+ * port 80, which is the fixed port this change removes, and the run then fails on a connection refused with nothing pointing
+ * at the write. A temp file renamed over the target is atomic within one directory: a reader sees the old file or the new
+ * one, never a torn one.
+ */
 function writeEnvFile(vars: Record<string, string>) {
   const lines = [E2E_MARKER, ...Object.entries(vars).map(([key, value]) => `${key}=${value}`)];
   fs.mkdirSync(deployDir, { recursive: true });
-  fs.writeFileSync(envE2ePath, lines.join('\n') + '\n', 'utf8');
+  const temp = `${envE2ePath}.${process.pid}.tmp`;
+  const fd = fs.openSync(temp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, lines.join('\n') + '\n', 'utf8');
+    // The bytes are on disk before the name points at them, so a crash cannot leave a renamed-but-empty file behind.
+    fs.fsyncSync(fd);
+  } catch (err) {
+    fs.closeSync(fd);
+    fs.rmSync(temp, { force: true });
+    throw err;
+  }
+  fs.closeSync(fd);
+  fs.renameSync(temp, envE2ePath);
 }
 
 function compose(args: string[], options: { allowFailure?: boolean } = {}) {
@@ -306,17 +328,23 @@ export default async function globalSetup() {
     // #40: the reserved port was taken between its release and docker's bind, or another run was handed the same one. One
     // retry with a fresh port self-corrects that window; a second collision is a real squatter and is left to fail.
     const retry = await reserveAnotherPort();
+    const abandonedPort = activePort;
     activePort = retry.webPort;
     stackEnv.CLIENT_URL = retry.baseUrl;
     stackEnv.CORS_ORIGINS = retry.baseUrl;
     stackEnv.ADMIN_ADDRESS = retry.adminUrl;
     stackEnv.ADMIN_URL = retry.adminUrl;
     stackEnv.E2E_WEB_PORT = String(retry.webPort);
-    writeEnvFile(stackEnv);
+    // The warning names the port this run gave up as well as the one it took: "re-reserved 41234" on its own cannot
+    // reconstruct what happened to the address every other line of the log is about. It is printed before the rewrite so the
+    // rewrite is the last thing that happens before the second `up` - no reader is handed a file that is on its way to
+    // another port, and if the process dies in between, the line explaining why is already in the log.
     console.warn(
-      `the stack could not bind the reserved host port; re-reserved ${retry.webPort} and retrying once (the published ` +
-        `address for this run is now ${retry.baseUrl})`,
+      `the stack could not bind the host port this run reserved (${abandonedPort}): address already in use; re-reserved ` +
+        `${retry.webPort} and retrying once - the published address for this run is now ${retry.baseUrl}, was ` +
+        `http://localhost:${abandonedPort}`,
     );
+    writeEnvFile(stackEnv);
     compose(upArgs);
   }
 
