@@ -122,7 +122,16 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     expect(psql(`select count(*) from pending_signups where email_normalized = '${owner.email}'`).trim()).toBe('0');
   });
 
-  await test.step('the dashboard shows the Finish setup checklist, with billing still to review', async () => {
+  await test.step('the dashboard points at Finish setup, and the setup page shows the checklist with billing still to review', async () => {
+    // The checklist is not on the dashboard any more: `OnboardingChecklist` is rendered by `ClinicSetupView` with
+    // `alwaysVisible` (`client/src/pages/ClinicSetupView.tsx:4`), and the dashboard carries a banner whose *Finish setup*
+    // link goes to `/clinic-setup` (`setup.banner_other` / `setup.finish`). This step asserted the card on the dashboard,
+    // which is where it used to be - the run's own page snapshot shows the banner and a "Finish setup" link, and no
+    // checklist, which is the component working as it is now written.
+    const finish = page.getByRole('link', { name: t('en', 'setup.finish') });
+    await expect(finish).toBeVisible();
+    await finish.click();
+    await page.waitForURL(/\/clinic-setup/);
     const checklist = page.getByTestId('onboarding-checklist');
     await expect(checklist).toBeVisible();
     await expect(checklist.getByText(t('en', 'onboarding.title'))).toBeVisible();
