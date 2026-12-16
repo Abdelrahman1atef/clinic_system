@@ -14,12 +14,17 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import yaml from 'js-yaml';
+
+/**
+ * js-yaml ships with Jest (istanbul's config loader) and has no declaration file in this project; the three sibling
+ * workflow tests read it the same way rather than adding a dependency. It is used here only to parse `ci.yml`.
+ */
+const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const wp01Dir = path.join(repoRoot, 'specs/079-hybrid-local-first/work-packages/wp-01');
 const read = (file: string) => fs.readFileSync(file, 'utf8');
-const idsIn = (text: string) => text.match(/POC-\d{3}/g) ?? [];
+const idsIn = (text: string): string[] => text.match(/POC-\d{3}/g) ?? [];
 
 /** The text between `open` and the first `close` after it, so a list is read from its own declaration. */
 const slice = (source: string, open: string, close: string): string => {
@@ -32,7 +37,7 @@ const slice = (source: string, open: string, close: string): string => {
 
 const runnerSource = read(path.join(wp01Dir, 'runner/wp01.ps1'));
 const driverSource = read(path.join(wp01Dir, 'linux-harness/run-all.mjs'));
-const workflow = yaml.load(read(path.join(repoRoot, '.github/workflows/ci.yml'))) as {
+const workflow = yaml.safeLoad(read(path.join(repoRoot, '.github/workflows/ci.yml'))) as {
   jobs: Record<string, { steps: { name?: string; run?: string }[] }>;
 };
 

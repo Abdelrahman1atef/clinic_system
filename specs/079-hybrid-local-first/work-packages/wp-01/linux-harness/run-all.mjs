@@ -160,11 +160,19 @@ async function main() {
 
   const runner = runnerCaseOrder();
   if (runner.join(' ') !== CASE_ORDER.join(' ')) {
+    // A pure reorder has no missing and no extra id, so the position is named first: a message that only lists membership
+    // says "nothing is wrong" about the one difference that is there.
+    const position = runner.findIndex((id, index) => CASE_ORDER[index] !== id);
     const missing = runner.filter((id) => !CASE_ORDER.includes(id));
     const extra = CASE_ORDER.filter((id) => !runner.includes(id));
-    console.error(
-      `the driver's case order does not match runner/wp01.ps1 (missing here: ${missing.join(' ') || 'none'}; not in the runner: ${extra.join(' ') || 'none'}); nothing was run`,
-    );
+    const detail = [
+      `position ${position + 1} is ${CASE_ORDER[position] ?? 'nothing'} here and ${runner[position] ?? 'nothing'} in the runner`,
+      missing.length ? `missing here: ${missing.join(' ')}` : null,
+      extra.length ? `not in the runner: ${extra.join(' ')}` : null,
+    ]
+      .filter(Boolean)
+      .join('; ');
+    console.error(`the driver's case order does not match runner/wp01.ps1: ${detail}; nothing was run`);
     return 1;
   }
 
