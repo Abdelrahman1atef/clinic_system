@@ -43,6 +43,11 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
     return errorResponse(res, err.status, err.messageKey, err.details, err.params);
   }
 
+  // #20: two concurrent transactions that deadlock, or one that cannot complete. Both used to fall through to a bare 500
+  // with no key, so a client could not tell a transient conflict from a real failure.
+  // Rule for this table: a row that answers 5xx must log (and forward to error tracking) before it returns; a row that
+  // answers 4xx must not, because a routine refusal does not belong in the error log. Copying a 4xx row when adding a 5xx
+  // one is how a server-side failure goes quiet - which is what #59 was for.
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     switch (err.code) {
       case 'P2002':
@@ -51,16 +56,23 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
         return errorResponse(res, 404, 'errors.not_found');
       case 'P2003':
         return errorResponse(res, 400, 'errors.invalid_reference');
-      // #20: two concurrent transactions that deadlock, or one that outlives its budget. Both used to fall through to a
-      // bare 500 with no key, so a client could not tell a transient conflict from a real failure.
       // A write conflict is retryable and the retry is the caller's: 409, and deliberately not a 5xx, because contention
       // is not the API being broken and must not feed the 5xx ratio the error-rate alert watches.
       case 'P2034':
         return errorResponse(res, 409, 'errors.write_conflict');
-      // A transaction that ran past its budget is a server-side resource condition: nothing was saved, and it belongs in
-      // the 5xx ratio. Its own key, because the caller's move is to wait rather than to re-read and retry at once.
+      // Prisma's P2028 is "Transaction API error": a transaction that ran past its budget, or one that was already closed.
+      // The key names neither, because this handler cannot tell them apart - reporting a closed transaction as a timeout
+      // would assert a cause the code never established. The log line carries the code, so whoever reads it can tell; the
+      // caller is told only what is true: it did not complete, nothing was saved, try again.
       case 'P2028':
-        return errorResponse(res, 503, 'errors.transaction_timeout');
+        logEvent('http.error', { method: req.method, route: routeOf(req), status: 503, ...errorFields(err) });
+        void reportError(err, {
+          reference: currentContext()?.requestId,
+          route: stripQuery(req.originalUrl),
+          organizationId: (req as Request & { user?: { organization_id?: string } }).user?.organization_id,
+          userId: (req as Request & { user?: { id?: string } }).user?.id,
+        });
+        return errorResponse(res, 503, 'errors.transaction_failed');
       default:
         break;
     }

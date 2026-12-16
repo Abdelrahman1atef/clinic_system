@@ -66,7 +66,7 @@
     "invalid_reference": "A referenced record does not exist",
     "conflict": "The request conflicts with existing data",
     "write_conflict": "Someone else changed this at the same moment. Nothing was saved - try again.",
-    "transaction_timeout": "The request took too long and nothing was saved. Try again.",
+    "transaction_failed": "The change could not be completed and nothing was saved. Try again.",
     "invalid_credentials": "Invalid email or password",
     "account_inactive": "User account is not active",
     "branch_code_taken": "A branch with this code already exists in the organization",
