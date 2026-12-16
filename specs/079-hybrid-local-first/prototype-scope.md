@@ -28,21 +28,23 @@ One clinic, one machine, no internet:
 9. A backup runs to clinic-controlled media, encrypted, with the documents encrypted too.
 10. That backup restores onto a clean machine, and the same patient, visit, invoice and payment are there.
 
-Steps 1 to 8 are what the existing Linux harness already exercises as POC-001 to POC-016, on a source build. Steps 9 and 10 are what WP-05 adds. **The prototype is therefore mostly a local profile plus a complete, encrypted, restored backup, not a new product.**
+Steps 1 to 8 are covered by the existing Linux harness, and the honest state of that harness matters: **it has never been executed since it was committed.** Its README says so in its first line, thirteen cases are implemented (POC-001 to POC-011, POC-014, POC-015), POC-012, POC-013 and POC-016 are `not_implemented` inside that range, and POC-017 to POC-023 come after it. The 2026-12-16 run was manual, against the source entry point. So the harness is what *will* evidence the slice rather than what already did, and four cases have been run by hand.
+
+Steps 9 and 10 are what WP-05 adds. **The prototype is therefore a local profile plus a complete, encrypted, restored backup on top of a harness that exists but has never run - not a new product, and not a finished proof either.**
 
 ## 3. The prototype path
 
-In order. Days are engineering days from the package registers, not calendar days.
+In order. Days are engineering days. Three rows are reduced from their register estimate and say so in the row: T017-01 is 4 in the register and 2 here, T038-01 is 6 and 2, T040-01 is 4 and 3. The other four are the register's numbers.
 
 | Order | Task | What it delivers | Days |
 |---|---|---|---:|
 | 1 | WP-02 T016-01 | The deployment profile and the guard set, so a local installation satisfies the same safety intent as production without a network | 4 |
-| 2 | WP-02 T017-01, reduced | The cloud-only routes refused in a local profile: the admin console, signup, payment and provider webhooks, domain verification. Nine outbound targets become six plus three that are absent | 2 |
+| 2 | WP-02 T017-01, reduced from 4 | The cloud-only routes refused in a local profile: the admin console, signup, payment and provider webhooks, domain verification. Nine outbound targets become six plus three that are absent | 2 |
 | 3 | WP-05 T036-01 | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
 | 4 | WP-05 T071-01 | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
-| 5 | WP-05 T038-01, reduced | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
+| 5 | WP-05 T038-01, reduced from 6 | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
 | 6 | WP-05 T039-01 | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
-| 7 | WP-05 T040-01, reduced | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
+| 7 | WP-05 T040-01, reduced from 4 | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
 | | **Total** | | **27** |
 
 Two things that cost no engineering days and must not be forgotten in the script:
@@ -84,7 +86,7 @@ Thirty-three issues, filed 2026-12-17.
 | WP-18 | T107-T112, T123 | Needs WP-15 to WP-17, and the slice buys nothing | #165 |
 | WP-19 | T113-T115 | An extension with no role in the slice | #166 |
 | WP-20 | T116 | A contract for future work | #167 |
-| WP-21 | T041-T045, T047-T050 | Commercial release gates; the tenant-isolation checks stay in CI | #168 |
+| WP-21 | T041-T043, T045, T047-T050 | Commercial release gates; the tenant-isolation checks stay in CI | #168 |
 | WP-22 | T051-T055 | A pilot needs a product to pilot; the runbooks are the first piece back | #169 |
 | WP-24 | T138-T141 | The prototype is set up by hand | #170 |
 | WP-25 | T142-T144 | Assumes a customer relationship that does not exist yet | #171 |
