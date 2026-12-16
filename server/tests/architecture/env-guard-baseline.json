@@ -2,19 +2,17 @@
   "captured_at": "62eceaba",
   "captured_on": "2026-12-17",
   "profile": "hosted",
-  "note": "server/src is identical at 62eceaba and fb6b2520 (checked with git diff). Measured by importing assertNoDeveloperSwitches and assertProductionSecretsAreSafe from server/src/config/env.ts and running 58 cases, one broken setting at a time, each case against a fresh valid hosted base environment.",
+  "note": "Measured at 62eceaba, then re-measured on feat/079-wp-02-t016-01 after the DEPLOYMENT_PROFILE change: reading CLIENT_URL/ADMIN_URL from the parsed vars instead of process.env made the ADMIN_URL refusal reachable, and the origin loop now skips an empty value (an empty value is 'required', not 'invalid'). The site count did not change.",
   "counts": {
     "refusal_sites": 36,
     "measured_firing": 35,
-    "reachable_from_bootable_configuration": 27,
+    "reachable_from_bootable_configuration": 28,
     "only_when_the_process_cannot_start": 7,
-    "only_in_a_state_a_start_up_cannot_produce": 1,
     "never": 1
   },
   "classes": {
     "reachable": "fires from a valid hosted configuration with only that setting broken",
     "unbootable-only": "fires only when ALLOW_SANDBOX_EINVOICING=false, a configuration the process then refuses to start in (#177)",
-    "impossible-state": "fires only when the parsed vars and process.env disagree, which cannot happen at start-up (#178)",
     "never": "cannot fire in any configuration (#178)"
   },
   "refusals": [
@@ -154,7 +152,7 @@
         "ADMIN_URL"
       ],
       "line": ":509-512",
-      "reason": "ADMIN_URL must be a valid address (empty value)",
+      "reason": "ADMIN_URL must be a valid address",
       "class": "reachable",
       "measured": true,
       "message": "ADMIN_URL is not a valid address — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
@@ -174,8 +172,8 @@
         "ADMIN_URL"
       ],
       "line": ":518",
-      "reason": "ADMIN_URL required (raw environment)",
-      "class": "impossible-state",
+      "reason": "ADMIN_URL required (parsed configuration)",
+      "class": "reachable",
       "measured": true,
       "message": "ADMIN_URL is required in production"
     },

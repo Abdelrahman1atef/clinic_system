@@ -254,6 +254,25 @@ export const env = {
   /** Test only: a MinIO endpoint that makes the S3 storage integration tests run instead of skip. */
   S3_TEST_ENDPOINT: process.env.S3_TEST_ENDPOINT || undefined,
 
+  // ---- 079 (WP-02 T016-01): what this installation is -------------------------------------------------------------
+  /**
+   * What this installation is: `hosted` (a clinic on the platform's servers — today's behaviour, and the default, so
+   * nothing changes until someone sets it) or `local` (one clinic, one machine, no internet). This is configuration and
+   * never NODE_ENV: APP_ENV keeps answering the other question, how strict to be about secrets. The four capabilities
+   * below are derived from it and are the only thing the guards — and, from T017, the routes — may read.
+   */
+  DEPLOYMENT_PROFILE: oneOf<'hosted' | 'local'>('DEPLOYMENT_PROFILE', ['hosted', 'local'] as const, 'hosted'),
+  /**
+   * Local profile only: force the operator console on. It exists so the capability and its guards cannot drift apart —
+   * a local installation that asks for the console must hold the console's secrets, exactly as hosted does.
+   */
+  LOCAL_CONSOLE_ENABLED: flag('LOCAL_CONSOLE_ENABLED', false),
+  /**
+   * Local profile: the file the backup writes on success and readiness reads, in place of the external monitor's URL.
+   * A disconnected clinic has no monitor to ping and the alert still has to exist (WP-05 T036-01, T071-01).
+   */
+  BACKUP_HEARTBEAT_FILE: optional('BACKUP_HEARTBEAT_FILE', ''),
+
   // ---- 027 (MVP v1.22 §25, App. B): platform core ----------------------------------------------------------------
   /** Where the operator console is served (admin.<domain>); its origin is the only one allowed for platform cookies. */
   ADMIN_URL: optional('ADMIN_URL', 'http://localhost:5174'),
@@ -390,6 +409,36 @@ export const env = {
   BANK_TRANSFER_DUE_DAYS: intIn('BANK_TRANSFER_DUE_DAYS', 1, 90, 14),
 } as const;
 
+/** 079 (WP-02 T016-01): what this installation is, and the four things that follow from it. */
+export type DeploymentProfile = 'hosted' | 'local';
+export type DeploymentCapabilities = {
+  /** The central operator console (many tenants). A clinic has one. */
+  console: boolean;
+  /** Signup, leads and the public bot check exist to acquire customers. */
+  publicSite: boolean;
+  /** ZATCA is an internet submission, and this build's only provider value is `sandbox`. */
+  einvoicing: boolean;
+  /** Where the backup's dead-man switch lives: an external monitor, or a file on the clinic's own disk. */
+  heartbeat: 'external' | 'file';
+};
+
+/**
+ * The capabilities of a profile, derived in one place so the guards and the routes cannot hold two copies of the same
+ * logic (WP-02 T016-01 §3). Takes the parsed object rather than reading `process.env`, so a test can pass a profile.
+ */
+export const capabilitiesOf = (vars: Pick<typeof env, 'DEPLOYMENT_PROFILE' | 'LOCAL_CONSOLE_ENABLED'>): DeploymentCapabilities => {
+  const local = vars.DEPLOYMENT_PROFILE === 'local';
+  return {
+    console: !local || vars.LOCAL_CONSOLE_ENABLED,
+    publicSite: !local,
+    einvoicing: !local,
+    heartbeat: local ? 'file' : 'external',
+  };
+};
+
+/** The capabilities of the running installation. */
+export const capabilities: DeploymentCapabilities = capabilitiesOf(env);
+
 if (env.PLATFORM_JWT_SECRET !== undefined && env.PLATFORM_JWT_SECRET.length < 32) {
   throw new Error('PLATFORM_JWT_SECRET must be at least 32 characters');
 }
@@ -482,6 +531,7 @@ export const assertNoDeveloperSwitches = (vars: typeof env = env): void => {
 
 export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => {
   assertNoDeveloperSwitches(vars);
+  const caps = capabilitiesOf(vars);
   // Finish plan B1 review: the two escape switches below exist for the e2e / staging stack (APP_ENV=staging) only — in production one
   // line of environment would bring back exactly what MSG-04 / C7-26 / C7-27 close. A clinic without an SMS or e-mail channel uses
   // `none` (a visible failure), never `log` (a silent success).
@@ -492,7 +542,7 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   if (vars.JWT_SECRET.length < 32 || isKnownExampleSecret(vars.JWT_SECRET)) {
     throw new Error('JWT_SECRET is too short or a known example value — set a strong, unique secret in production');
   }
-  if (!process.env.CLIENT_URL || !process.env.CLIENT_URL.trim()) {
+  if (!vars.CLIENT_URL || !vars.CLIENT_URL.trim()) {
     throw new Error('CLIENT_URL is required in production');
   }
   if (!vars.COOKIE_SECURE) {
@@ -501,29 +551,36 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   if (!vars.REDIS_PASSWORD || !vars.REDIS_PASSWORD.trim()) {
     throw new Error('REDIS_PASSWORD is required in production');
   }
-  if (!vars.CORS_ORIGINS.trim() && !process.env.CLIENT_URL?.trim()) {
+  if (!vars.CORS_ORIGINS.trim() && !vars.CLIENT_URL.trim()) {
     throw new Error('CORS_ORIGINS is required in production (no allowed origin would be configured)');
   }
   // Audit C7-27: the production template ships `http://localhost:5174`-style values; refuse them rather than break origins and passkeys quietly.
   if (!vars.ALLOW_LOCAL_ORIGINS) {
     for (const name of ['CLIENT_URL', 'ADMIN_URL'] as const) {
+      // An empty value is "required", not "invalid": `:496` and the console's own check say so, and reporting it here as
+      // an unparseable address hid the ADMIN_URL refusal behind a message about its shape (#178).
+      if (!vars[name] || !vars[name].trim()) continue;
       const problem = placeholderOriginProblem(vars[name]);
       if (problem) throw new Error(`${name} ${problem} — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)`);
     }
   }
-  if (!vars.PLATFORM_JWT_SECRET || isKnownExampleSecret(vars.PLATFORM_JWT_SECRET)) {
-    throw new Error('PLATFORM_JWT_SECRET is required in production (a strong secret, different from JWT_SECRET)');
-  }
-  if (!process.env.ADMIN_URL?.trim()) {
-    throw new Error('ADMIN_URL is required in production');
-  }
-  if (!vars.PLATFORM_ALLOWED_IPS.trim()) {
-    throw new Error('PLATFORM_ALLOWED_IPS is required in production (the console must not be open to the internet)');
-  }
-  // D1 (audit OPS-06, C7-16): Caddy reads this list when its configuration loads and splits it on whitespace only - one comma makes
-  // the range invalid and takes the app, the console and the public site down together. The API would accept a comma; Caddy does not.
-  if (vars.PLATFORM_ALLOWED_IPS.includes(',')) {
-    throw new Error('PLATFORM_ALLOWED_IPS must be space-separated, not comma-separated - Caddy reads it as written and a comma breaks its whole configuration');
+  // 079 (WP-02 T016-01): the console's secrets exist for a console that is mounted. A local installation without one
+  // holds none of them, and `LOCAL_CONSOLE_ENABLED=true` puts every one of these back, so the capability cannot drift.
+  if (caps.console) {
+    if (!vars.PLATFORM_JWT_SECRET || isKnownExampleSecret(vars.PLATFORM_JWT_SECRET)) {
+      throw new Error('PLATFORM_JWT_SECRET is required in production (a strong secret, different from JWT_SECRET)');
+    }
+    if (!vars.ADMIN_URL?.trim()) {
+      throw new Error('ADMIN_URL is required in production');
+    }
+    if (!vars.PLATFORM_ALLOWED_IPS.trim()) {
+      throw new Error('PLATFORM_ALLOWED_IPS is required in production (the console must not be open to the internet)');
+    }
+    // D1 (audit OPS-06, C7-16): Caddy reads this list when its configuration loads and splits it on whitespace only - one comma makes
+    // the range invalid and takes the app, the console and the public site down together. The API would accept a comma; Caddy does not.
+    if (vars.PLATFORM_ALLOWED_IPS.includes(',')) {
+      throw new Error('PLATFORM_ALLOWED_IPS must be space-separated, not comma-separated - Caddy reads it as written and a comma breaks its whole configuration');
+    }
   }
   if (!vars.PLATFORM_MASTER_KEY_FILE) {
     throw new Error('PLATFORM_MASTER_KEY_FILE is required in production');
@@ -532,16 +589,24 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
     throw new Error('DATABASE_BYPASS_URL is required in production (the audited bypass role of row-level security)');
   }
   // 043 (audit 2026-10-25 OPS-01): without a heartbeat monitor a backup that stops is never noticed (BKP-01 ran unseen).
-  if (!vars.BACKUP_HEARTBEAT_URL || !/^https?:\/\/\S+$/.test(vars.BACKUP_HEARTBEAT_URL)) {
-    throw new Error('BACKUP_HEARTBEAT_URL is required in production (an http(s) address of the monitor the hourly backup pings)');
+  // 079 (WP-02 T016-01): a disconnected clinic has no monitor to ping, so the local profile's equivalent is a file the
+  // backup writes on success and readiness reads. The requirement does not disappear with the network, only its address.
+  if (caps.heartbeat === 'external') {
+    if (!vars.BACKUP_HEARTBEAT_URL || !/^https?:\/\/\S+$/.test(vars.BACKUP_HEARTBEAT_URL)) {
+      throw new Error('BACKUP_HEARTBEAT_URL is required in production (an http(s) address of the monitor the hourly backup pings)');
+    }
+  } else if (!vars.BACKUP_HEARTBEAT_FILE || !vars.BACKUP_HEARTBEAT_FILE.trim()) {
+    throw new Error('BACKUP_HEARTBEAT_FILE is required in a local profile (the file the backup writes and readiness reads) — a backup that stops has to be noticed without a monitor to ping');
   }
-  if (vars.PUBLIC_CHALLENGE_SECRET.length < 32 || isKnownExampleSecret(vars.PUBLIC_CHALLENGE_SECRET)) {
+  // 079: the bot check signs the public site's forms. No public site, no secret to sign with.
+  if (caps.publicSite && (vars.PUBLIC_CHALLENGE_SECRET.length < 32 || isKnownExampleSecret(vars.PUBLIC_CHALLENGE_SECRET))) {
     throw new Error('PUBLIC_CHALLENGE_SECRET is required in production (at least 32 characters) — it signs the public bot check');
   }
   // 032 (rule B5, research R4/R15): a sandbox gateway takes no real money — production allows it only for a pilot.
   // 044 (MVP v1.42 rules B15/B16; audit 2026-10-25 FIN-03): production printed "Tax invoice" PDFs from the sandbox provider with
   // placeholder seller data. Real seller data and a real provider — or the pilot flag, which marks every document a test.
-  if (!vars.ALLOW_SANDBOX_EINVOICING) {
+  // 079: e-invoicing is an internet submission. With it off there is no document to sign, so no seller details to check.
+  if (caps.einvoicing && !vars.ALLOW_SANDBOX_EINVOICING) {
     // The city is not checked: the placeholder (Riyadh) is also a real seller's city.
     for (const name of ['SELLER_NAME', 'SELLER_NAME_AR', 'SELLER_VAT_NUMBER', 'SELLER_CR_NUMBER', 'SELLER_ADDRESS'] as const) {
       if (!vars[name].trim() || vars[name] === SELLER_PLACEHOLDERS[name]) {
