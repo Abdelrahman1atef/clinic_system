@@ -515,6 +515,22 @@ describe('<Encounter> — 052: send the bill while the visit is open', () => {
     expect(services().getByRole('button', { name: 'Close visit' })).toBeInTheDocument();
   });
 
+  it('a plan without billing: the Send bill control is disabled and says why instead of vanishing (#47)', async () => {
+    // The session carries the pair in `withheld_permissions` and not in `permissions`, which is what the server sends when
+    // the plan removes it. The control must still be there, disabled, with the reason beside it.
+    const withoutBilling = {
+      ...sender,
+      permissions: sender.permissions.filter((p) => p !== 'invoices:send'),
+      withheld_permissions: ['invoices:send'],
+    } as typeof sender;
+    renderServices(withoutBilling);
+    await screen.findByText('Visit ENC-00001');
+    const control = await services().findByTestId('bill-not-in-plan');
+    expect(within(control).getByRole('button', { name: 'Send bill' })).toBeDisabled();
+    expect(within(control).getByText('Not included in your clinic plan')).toBeInTheDocument();
+    expect(invoicesApi.sendBill).not.toHaveBeenCalled();
+  });
+
   it('a patient without insurance in force: one Send bill (coverage, billed as cash by the rule)', async () => {
     const user = userEvent.setup();
     renderServices(sender);
