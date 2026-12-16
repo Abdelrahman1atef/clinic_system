@@ -64,7 +64,8 @@ function Invoke-Wp01Case {
     $assertions = @(
         (New-Assertion 'the abandoned request was really half-written and closed' ($closed -and $halfSent -gt 0 -and $halfSent -lt $bodyBytes.Length) 'a truncated body on a closed socket' "sent $halfSent of $($bodyBytes.Length), closed=$closed"),
         (New-Assertion 'the API is still ready afterwards' ($ready.Status -eq 200) 200 $ready.Status),
-        (New-Assertion 'no partial patient was left behind' ($hits.Count -eq 0) 0 $hits.Count),
+        (New-Assertion 'the search that looks for the partial record answers 200' ($search.Status -eq 200) 200 $search.Status),
+        (New-Assertion 'no partial patient was left behind' ($search.Status -eq 200 -and $hits.Count -eq 0) '0 hits on a 200' "$($hits.Count) hits on status $($search.Status)"),
         (New-Assertion 'the server still accepts a complete write' ($after.Status -eq 201) 201 $after.Status)
     )
     return New-CaseResult -Id 'POC-018' -Status 'pass' -Assertions $assertions -Facts @{ abandoned_surname = $surname; bytes_sent = $halfSent; declared = $bodyBytes.Length }

@@ -68,6 +68,28 @@ function Get-CaseContext([string]$Dir, [string]$Repo) {
     }
 }
 
+function Restore-Isolation($Ctx) {
+    # POC-017 moves containers off the default network. If a run dies inside that window the stack keeps no egress, and
+    # every case after it fails for a reason that has nothing to do with the case. The intent is written before the move,
+    # so a later start or run can put it back instead of inheriting a broken stack.
+    $marker = Join-Path $Ctx.RunDir 'stack\isolation.json'
+    if (-not (Test-Path $marker)) { return $false }
+    $state = Get-Content -Path $marker -Raw | ConvertFrom-Json
+    $defaultNet = "$($Ctx.ProjectName)_default"
+    foreach ($name in @($state.moved)) {
+        & docker network connect $defaultNet $name 2>&1 | Out-Null
+        & docker network disconnect $state.offline_network $name 2>&1 | Out-Null
+    }
+    foreach ($name in @($state.others)) {
+        if ($name) { & docker network disconnect $state.offline_network $name 2>&1 | Out-Null }
+    }
+    if ($state.sidecar) { & docker rm -f $state.sidecar 2>&1 | Out-Null }
+    & docker network rm $state.offline_network 2>&1 | Out-Null
+    Remove-Item $marker -Force
+    Write-Host "restored the stack after an interrupted POC-017: containers back on $defaultNet"
+    return $true
+}
+
 function Assert-SameSha($Ctx) {
     # The SHA is what makes a run evidence. Re-checked before the images are built and before a case executes, because
     # an hour of building is long enough for a branch to move underneath it.
@@ -254,6 +276,7 @@ function Invoke-Run([string]$Dir, [string]$Repo, [switch]$AllowFirewallChanges) 
 function Invoke-Stop([string]$Dir, [string]$Repo, [switch]$AllowFirewallChanges) {
     $ctx = Get-CaseContext -Dir $Dir -Repo $Repo
     $ctx.Firewall = [bool]$AllowFirewallChanges
+    Restore-Isolation $ctx | Out-Null
     Invoke-Compose $ctx @('down','-v','--remove-orphans') -AllowFailure | Out-Null
     $ps = (& docker ps -a --filter "label=com.docker.compose.project=$($ctx.ProjectName)" --format '{{.Names}}' 2>&1 | Out-String).Trim()
     $vols = (& docker volume ls --filter "label=com.docker.compose.project=$($ctx.ProjectName)" --format '{{.Name}}' 2>&1 | Out-String).Trim()
@@ -287,7 +310,9 @@ function Invoke-Report([string]$Dir) {
     $md.Add("SHA under test: ``$($summary.sha)``  ")
     $md.Add("Host: $($manifest.host.os_caption) $($manifest.host.os_build) · $($manifest.host.cpu) · $($manifest.host.ram_gb) GB  ")
     $md.Add("Environment: $($manifest.env_model)  ")
-    $md.Add("Stopped at: $(if ($summary.stopped_at) { $summary.stopped_at } else { 'no stop - every implemented case passed' })")
+    $partialNames = @($summary.partial_cases)
+    $md.Add("Stopped at: $(if ($summary.stopped_at) { $summary.stopped_at } else { 'no stop - every case that ran reached its end' })")
+    $md.Add("Partial: $(if ($partialNames.Count -gt 0) { ($partialNames -join ', ') + ' - automated half passed, the other half was NOT run' } else { 'none' })")
     $md.Add('')
     $md.Add('| Case | Status | Note |')
     $md.Add('|---|---|---|')

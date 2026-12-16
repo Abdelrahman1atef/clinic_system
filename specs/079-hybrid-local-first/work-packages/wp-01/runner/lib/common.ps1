@@ -132,6 +132,15 @@ function New-CaseResult {
     if ($Status -eq 'pass' -and @($Assertions).Count -eq 0) {
         throw "Case $Id asked for a pass with no assertions. A pass has to rest on something it checked."
     }
+    if ($Status -eq 'partial') {
+        # A partial is the claim "the automated half passed and the other half was not run". Both halves need evidence,
+        # or the status is a way of passing a case without checking anything.
+        $passedHere = @($Assertions | Where-Object { $_.ok -eq $true })
+        $notRun = @($Parts | Where-Object { $_.status -eq 'not_run' })
+        if ($passedHere.Count -eq 0 -or $notRun.Count -eq 0) {
+            throw "Case $Id asked for a partial without evidence: a partial needs at least one passing assertion and at least one part marked not_run. Got $($passedHere.Count) passing assertions and $($notRun.Count) not_run parts."
+        }
+    }
     return [ordered]@{
         case       = $Id
         status     = $Status

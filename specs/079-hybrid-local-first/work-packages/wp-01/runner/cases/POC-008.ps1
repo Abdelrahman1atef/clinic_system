@@ -27,7 +27,7 @@ function Invoke-Wp01Case {
 
     $condition = $null
     if ($toothId) {
-        $condition = Invoke-Api -Session $owner.Session -Method 'POST' -Path "/api/v1/dental-charts/$chartId/conditions/bulk" -Body @{ tooth_ids = @($toothId); condition = 'caries' }
+        $condition = Invoke-Api -Session $owner.Session -Method 'POST' -Path "/api/v1/dental-charts/$chartId/conditions/bulk" -Body @{ tooth_ids = @($toothId); condition = 'caries'; severity = 'moderate'; surfaces = @('O','M') }
         Save-Artifact $Ctx 'POC-008' 'condition.json' @{ status = $condition.Status; body = $condition.Body }
     }
     $after = $null
@@ -38,7 +38,7 @@ function Invoke-Wp01Case {
     $assertions = @(
         (New-Assertion 'the chart is created' ($chart.Status -eq 201) 201 $chart.Status),
         (New-Assertion 'the chart lists its teeth' ($teethList.Count -gt 0) 'at least one tooth' $teethList.Count),
-        (New-Assertion 'a caries condition is accepted' ($condition -and ($condition.Status -eq 200 -or $condition.Status -eq 201)) '200 or 201' $(if ($condition) { $condition.Status } else { 'no tooth id' })),
+        (New-Assertion 'a caries condition with severity and surfaces is accepted' ($condition -and ($condition.Status -eq 200 -or $condition.Status -eq 201)) '200 or 201' $(if ($condition) { $condition.Status } else { 'no tooth id' })),
         (New-Assertion 'the condition reads back on the chart' ($afterText -match 'caries') $true ($afterText -match 'caries'))
     )
     return New-CaseResult -Id 'POC-008' -Status 'pass' -Assertions $assertions -Facts @{ chart_id = $chartId; patient_id = $patientId; tooth_id = $toothId }

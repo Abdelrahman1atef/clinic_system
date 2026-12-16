@@ -146,3 +146,40 @@ function Get-InvoiceState($Ctx, $Session, [string]$InvoiceId) {
     $inv = if ($body -and $body.data) { $body.data } else { $body }
     return [pscustomobject]@{ Status = $read.Status; Invoice = $inv; Raw = $read.Body }
 }
+
+
+function Get-OrCreateProvider($Ctx) {
+    # A visit can only be started by the appointment's assigned provider, so a case that needs a clinical write needs a
+    # provider of its own rather than the owner. Created once per run and reused.
+    $owner = Connect-Owner $Ctx
+    if (-not $owner.Ok) { throw 'the owner could not sign in, so no provider can be created' }
+    $pwPath = Join-Path $Ctx.DataDir 'secrets\provider-password'
+    if (-not (Test-Path $pwPath)) {
+        $branches = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/branches'
+        $branch = @((ConvertFrom-ApiBody $branches).data) | Select-Object -First 1
+        if (-not $branch) { $branch = @((ConvertFrom-ApiBody $branches).branches) | Select-Object -First 1 }
+        $roles = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/roles'
+        $roleList = @((ConvertFrom-ApiBody $roles).data)
+        if ($roleList.Count -eq 0) { $roleList = @((ConvertFrom-ApiBody $roles).roles) }
+        $doctorRole = $roleList | Where-Object { $_.slug -eq 'doctor' } | Select-Object -First 1
+        if (-not $doctorRole) { throw 'organisation has no doctor role, so a provider cannot be created' }
+        $pw = 'Pr00f-Provider-' + (New-Secret 8)
+        $res = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/users' -Body @{
+            branch_id = $branch.id; role_ids = @($doctorRole.id); email = 'doctor@proof.local'; password = $pw
+            first_name = 'Synthetic'; last_name = 'Provider'; is_provider = $true
+        }
+        if ($res.Status -ne 201) { throw "the provider member could not be created (status $($res.Status)): $($res.Body)" }
+        $pw | Set-Content -Path $pwPath -Encoding ASCII -NoNewline
+        $branch.id | Set-Content -Path (Join-Path $Ctx.DataDir 'secrets\branch-id') -Encoding ASCII -NoNewline
+    }
+    $password = (Get-Content -Path $pwPath -Raw).Trim()
+    $session = Connect-User -Ctx $Ctx -Email 'doctor@proof.local' -Password $password -SecretPath (Join-Path $Ctx.DataDir 'secrets\provider-totp')
+    if (-not $session.Ok) { throw 'the provider could not sign in' }
+    $providers = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/providers'
+    $body = ConvertFrom-ApiBody $providers
+    $list = @()
+    if ($body) { if ($body.data) { $list = @($body.data) } elseif ($body.providers) { $list = @($body.providers) } }
+    $mine = @($list | Where-Object { "$($_.email)" -eq 'doctor@proof.local' -or "$($_.user.email)" -eq 'doctor@proof.local' })
+    if ($mine.Count -eq 0) { $mine = @($list) }
+    return [pscustomobject]@{ Session = $session.Session; ProviderId = $(if ($mine.Count -gt 0) { $mine[-1].id } else { $null }); Count = $list.Count }
+}
