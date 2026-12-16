@@ -157,3 +157,45 @@ describe('the recovery-point manifest', () => {
     expect(dockerfile).toContain('COPY deploy/backup/manifest.mjs /manifest.mjs');
   });
 });
+
+/**
+ * 2026-12-17: the manifest query shipped in #186 naming `"Message"`, the Prisma model, where the database has `messages`,
+ * the table the migration creates. Nothing caught it: the manifest unit tests exercise `manifest.mjs`, and the query
+ * itself only runs inside a real backup. The rehearsal on master found it the expensive way (`ERROR: relation "Message"
+ * does not exist`, `backup_failed reason:"manifest"`, no dump, and every later step failing behind it).
+ */
+describe('the manifest query reads tables that exist', () => {
+  /** The SQL heredoc `backup.sh` hands to psql. */
+  const sql = (): string => {
+    const sh = fs.readFileSync(BACKUP_SH, 'utf8');
+    const start = sh.indexOf("<<'SQL'");
+    const end = sh.indexOf('\nSQL', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    return sh.slice(start, end);
+  };
+
+  /** Every table the migrations create, spelled as the database spells it. */
+  const created = (): Set<string> => {
+    const dir = path.resolve(__dirname, '../../prisma/migrations');
+    const names = new Set<string>();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = path.join(dir, entry.name, 'migration.sql');
+      if (!fs.existsSync(file)) continue;
+      for (const match of fs.readFileSync(file, 'utf8').matchAll(/CREATE TABLE (?:IF NOT EXISTS )?"?([A-Za-z_][\w.]*)"?/g)) {
+        names.add(match[1]);
+      }
+    }
+    return names;
+  };
+
+  it('names only tables the migrations create, so a model name cannot stand in for a table name', () => {
+    const known = created();
+    // `_prisma_migrations` is Prisma's own bookkeeping and the catalogs are not ours to create.
+    const ignored = (name: string) => name === '_prisma_migrations' || name.startsWith('information_schema');
+    const referenced = [...sql().matchAll(/\b(?:FROM|JOIN|UPDATE|INTO)\s+"?([A-Za-z_][\w.]*)"?/g)].map((match) => match[1]);
+    const missing = [...new Set(referenced)].filter((name) => !ignored(name) && !known.has(name));
+    expect(missing).toEqual([]);
+  });
+});
