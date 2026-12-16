@@ -53,7 +53,17 @@ Every refusal, what it is for, and what happens in each profile. "Keep" means th
 | 24 | `TLS_ASK_TOKEN` when `EDGE_MODE=caddy` | `:568` | Keep | Keep: the local edge is Caddy with a local authority |
 | 25 | Channel providers must not be `log` | `:573-575` | Keep | Keep: `none` is the local setting |
 
-Eleven refusals are unconditional, nine are conditional on a capability, one gets a local equivalent, and none is dropped.
+The split across the twenty-five rows, counted from the table rather than asserted:
+
+| Kind | Count | Rows |
+|---|---:|---|
+| Plain Keep, identical in both profiles | 17 | 1-11, 16, 17, 22-25 |
+| Conditional on a capability | 5 | 13, 14, 15 (console), 19 (public site), 20 (e-invoicing) |
+| Mixed: one refusal covering two settings with different answers | 1 | 12 (`CLIENT_URL` keeps, `ADMIN_URL` is conditional) |
+| Not reached locally rather than changed | 1 | 21 (the provider guard is dead code when e-invoicing is off) |
+| Given a local equivalent | 1 | 18 (the heartbeat becomes a file) |
+
+Row 12 is worth keeping distinct because it is the only place where one refusal covers two settings whose answers differ per profile, and row 21 is worth keeping distinct because it is not a guard that changes but one that cannot be reached. None of the twenty-five is dropped.
 
 ## 3. What must not happen
 
@@ -80,9 +90,17 @@ The check is a fixture, not a before-and-after comparison in the same tree, beca
 }
 ```
 
-The test builds a hosted environment, runs `assertProductionSecretsAreSafe` and `assertNoDeveloperSwitches`, and compares the resulting `(setting, reason)` pairs with the fixture as **sets in both directions**: a pair missing from the run fails, and a pair the run produces that the fixture does not contain fails too. `reason` is matched as a stable phrase, so a reworded message is a deliberate fixture update rather than a silent pass.
+**The test iterates, because one call cannot see more than one refusal.** Every guard throws, so a single run against a hosted environment yields exactly one pair - the first failure ends the function - and a fixture captured the same way would hold one entry and detect nothing. The shape that works:
 
-The fixture includes the developer-switch refusals, so a change that quietly allows `DEV_QUICK_LOGIN` in production fails by name.
+1. Build a **valid** hosted environment that produces no refusal at all. That is the base case, and it is the test that catches a guard that has started refusing a configuration that used to work.
+2. For each setting in the matrix, take a fresh copy of that valid environment, break **only that setting**, run `assertProductionSecretsAreSafe` and `assertNoDeveloperSwitches`, and record the single `(setting, reason)` pair that comes back.
+3. Collect all twenty-five into a set and compare with the fixture as **sets in both directions**: a pair the fixture holds and the run does not is a guard that was deleted or weakened, and a pair the run produces that the fixture does not hold is a guard that was added or reworded. `reason` is matched as a stable phrase, so rewording a message is a deliberate fixture update rather than a silent pass.
+4. The developer-switch refusals are in the same set, so a change that quietly allows `DEV_QUICK_LOGIN` in production fails by name rather than by omission.
+
+Two traps in the code itself, both found by the reviewer, and both recorded here so the test does not fall into them:
+
+- **`env.ts:495` and `:517` read `process.env.CLIENT_URL` and `process.env.ADMIN_URL` directly instead of reading `vars`.** A test that builds a configuration object without also setting those two on `process.env` silently misses two of the twenty-five, and the localhost refusal never fires. The test sets both on `process.env` for every case, or the two refusals are refactored to read `vars` first - the second is the better fix and belongs in this task.
+- **`isProductionLike` is the gate for the whole body.** A case that breaks a setting while also making the configuration non-production-like gets no refusal at all, so every case asserts that the base environment is production-like before it breaks anything.
 
 ## 5. What changes, and where
 
