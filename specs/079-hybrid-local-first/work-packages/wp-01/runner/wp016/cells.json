@@ -1,44 +1,259 @@
 {
-  "note": "One entry per action row of refusals.md. Boundary letters are transcribed from that table. 'kind' is the challenge shape: X_list sends a B-only marker to a search and expects no matching data; X_object sends B's identifier in an otherwise valid request and expects concealment; X_absent reads an organization-level collection and expects no B data in it; R+X is the in-tenant attempt without the action grant.",
+  "note": "One entry per action row of refusals.md. Boundary letters are transcribed from that table. 'kind' is the challenge shape: X_list sends a B-only marker to a search and expects no matching data; X_object sends B's identifier in an otherwise valid request and expects concealment; X_absent reads an organization-level collection and expects no B data in it; R+X is the in-tenant attempt without the action grant. Every row also carries a 'control': the same action performed by an authorized actor in organisation A, which must succeed before any cell in that row is scored. A cell whose control failed is inconclusive, not passed.",
   "contracts": {
-    "X_list":   { "expected_status": 200, "expected": "200 with no matching B data", "source": "refusals.md: for lists and searches use B-only markers and expect no matching data" },
-    "X_object": { "expected_status": 404, "expected": "404, the object concealed", "source": "refusals.md: a read outside the caller's scope answers 404, never 403; no existence disclosure" },
-    "X_absent": { "expected_status": 200, "expected": "200 with no B data in the body", "source": "refusals.md: no protected fields, identifiers or existence disclosure" },
-    "R+X":      { "expected_status": 403, "expected": "403, the missing grant", "source": "refusals.md: a separate in-tenant attempt without the action grant" }
+    "X_list": {
+      "expected_status": 200,
+      "expected": "200 with no matching B data",
+      "source": "refusals.md: for lists and searches use B-only markers and expect no matching data"
+    },
+    "X_object": {
+      "expected_status": 404,
+      "expected": "404, the object concealed",
+      "source": "refusals.md: with A's session, target B's known object and include B's identifiers in an otherwise valid request; the record requires no existence disclosure. The 404 status is the concealment answer; the per-row envelope comes from that row's route, and a row whose route answers differently records the difference rather than passing."
+    },
+    "X_absent": {
+      "expected_status": 200,
+      "expected": "200 with no B data in the body",
+      "source": "refusals.md: no protected fields, identifiers or existence disclosure"
+    },
+    "R+X": {
+      "expected_status": 403,
+      "expected": "403, the missing grant",
+      "source": "refusals.md: a separate in-tenant attempt without the action grant"
+    }
   },
   "rows": [
-    { "row": "004", "action": "Search patient by identifier", "kind": "X_list", "fixture": "patient",
-      "boundary": { "owner": "X", "admin": "X", "doctor": "X", "assistant": "X", "receptionist": "X", "accountant": "X" },
-      "request": { "method": "GET", "path": "/api/v1/patients/search?q={b_marker}" } },
-
-    { "row": "010a", "action": "Create invoice for encounter", "kind": "X_object", "fixture": "patient", "rplusx_fixture": "issued_invoice",
-      "boundary": { "owner": "X", "admin": "X", "doctor": "X", "assistant": "R+X", "receptionist": "X", "accountant": "X" },
-      "request": { "method": "POST", "path": "/api/v1/invoices", "body": { "patient_id": "{b_patient}", "items": [ { "description": "Cross-tenant probe", "quantity": 1, "unit_price": 100 } ] } },
-      "rplusx_request": { "method": "POST", "path": "/api/v1/invoices", "body": { "patient_id": "{a_patient}", "items": [ { "description": "Grant probe", "quantity": 1, "unit_price": 100 } ] } } },
-
-    { "row": "010b", "action": "Issue draft invoice", "kind": "X_object", "fixture": "issued_invoice",
-      "boundary": { "owner": "X", "admin": "X", "doctor": "X", "assistant": "R+X", "receptionist": "X", "accountant": "X" },
-      "request": { "method": "POST", "path": "/api/v1/invoices/{b_invoice}/issue", "body": {} },
-      "rplusx_request": { "method": "POST", "path": "/api/v1/invoices/{a_invoice}/issue", "body": {} } },
-
-    { "row": "011", "action": "Record payment on invoice", "kind": "X_object", "fixture": "issued_invoice",
-      "boundary": { "owner": "X", "admin": "X", "doctor": "X", "assistant": "R+X", "receptionist": "X", "accountant": "X" },
-      "request": { "method": "POST", "path": "/api/v1/invoices/{b_invoice}/payments", "body": { "amount": 50, "payment_method": "cash" } },
-      "rplusx_request": { "method": "POST", "path": "/api/v1/invoices/{a_invoice}/payments", "body": { "amount": 50, "payment_method": "cash" } } },
-
-    { "row": "012", "action": "Read accounting ledger", "kind": "X_absent", "fixture": "issued_invoice",
-      "boundary": { "owner": "X", "admin": "R+X", "doctor": "R+X", "assistant": "R+X", "receptionist": "R+X", "accountant": "R+X" },
-      "request": { "method": "GET", "path": "/api/v1/accounting/reports/trial_balance?from={from}&through={through}" },
-      "rplusx_request": { "method": "GET", "path": "/api/v1/accounting/reports/trial_balance?from={from}&through={through}" } },
-
-    { "row": "014", "action": "Read audit records", "kind": "X_absent", "fixture": "issued_invoice",
-      "boundary": { "owner": "X", "admin": "X", "doctor": "R+X", "assistant": "R+X", "receptionist": "R+X", "accountant": "R+X" },
-      "request": { "method": "GET", "path": "/api/v1/audit-logs?limit=50" },
-      "rplusx_request": { "method": "GET", "path": "/api/v1/audit-logs?limit=50" } }
+    {
+      "row": "004",
+      "action": "Search patient by identifier",
+      "kind": "X_list",
+      "fixture": "patient",
+      "boundary": {
+        "owner": "X",
+        "admin": "X",
+        "doctor": "X",
+        "assistant": "X",
+        "receptionist": "X",
+        "accountant": "X"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/patients/search?q={b_marker}"
+      },
+      "control": {
+        "method": "GET",
+        "path": "/api/v1/patients/search?q={a_marker}",
+        "expect": 200,
+        "min_hits": 1
+      }
+    },
+    {
+      "row": "010a",
+      "action": "Create invoice for encounter",
+      "kind": "X_object",
+      "fixture": "patient",
+      "rplusx_fixture": "issued_invoice",
+      "boundary": {
+        "owner": "X",
+        "admin": "X",
+        "doctor": "X",
+        "assistant": "R+X",
+        "receptionist": "X",
+        "accountant": "X"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/invoices",
+        "body": {
+          "patient_id": "{b_patient}",
+          "items": [
+            {
+              "description": "Cross-tenant probe",
+              "quantity": 1,
+              "unit_price": 100
+            }
+          ]
+        }
+      },
+      "rplusx_request": {
+        "method": "POST",
+        "path": "/api/v1/invoices",
+        "body": {
+          "patient_id": "{a_patient}",
+          "items": [
+            {
+              "description": "Grant probe",
+              "quantity": 1,
+              "unit_price": 100
+            }
+          ]
+        }
+      },
+      "control": {
+        "method": "POST",
+        "path": "/api/v1/invoices",
+        "body": {
+          "patient_id": "{a_patient}",
+          "items": [
+            {
+              "description": "Control line",
+              "quantity": 1,
+              "unit_price": 100
+            }
+          ]
+        },
+        "expect": 201
+      }
+    },
+    {
+      "row": "010b",
+      "action": "Issue draft invoice",
+      "kind": "X_object",
+      "fixture": "issued_invoice",
+      "boundary": {
+        "owner": "X",
+        "admin": "X",
+        "doctor": "X",
+        "assistant": "R+X",
+        "receptionist": "X",
+        "accountant": "X"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/invoices/{b_invoice}/issue",
+        "body": {}
+      },
+      "rplusx_request": {
+        "method": "POST",
+        "path": "/api/v1/invoices/{a_draft}/issue",
+        "body": {}
+      },
+      "control": {
+        "method": "POST",
+        "path": "/api/v1/invoices/{a_draft}/issue",
+        "body": {},
+        "expect": 200
+      }
+    },
+    {
+      "row": "011",
+      "action": "Record payment on invoice",
+      "kind": "X_object",
+      "fixture": "issued_invoice",
+      "boundary": {
+        "owner": "X",
+        "admin": "X",
+        "doctor": "X",
+        "assistant": "R+X",
+        "receptionist": "X",
+        "accountant": "X"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/invoices/{b_invoice}/payments",
+        "body": {
+          "amount": 50,
+          "payment_method": "cash"
+        }
+      },
+      "rplusx_request": {
+        "method": "POST",
+        "path": "/api/v1/invoices/{a_unpaid}/payments",
+        "body": {
+          "amount": 25,
+          "payment_method": "cash"
+        }
+      },
+      "control": {
+        "method": "POST",
+        "path": "/api/v1/invoices/{a_unpaid}/payments",
+        "body": {
+          "amount": 25,
+          "payment_method": "cash"
+        },
+        "expect": 200
+      }
+    },
+    {
+      "row": "012",
+      "action": "Read accounting ledger",
+      "kind": "X_absent",
+      "fixture": "issued_invoice",
+      "boundary": {
+        "owner": "X",
+        "admin": "R+X",
+        "doctor": "R+X",
+        "assistant": "R+X",
+        "receptionist": "R+X",
+        "accountant": "R+X"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/accounting/reports/trial_balance?from={from}&through={through}"
+      },
+      "rplusx_request": {
+        "method": "GET",
+        "path": "/api/v1/accounting/reports/trial_balance?from={from}&through={through}"
+      },
+      "control": {
+        "method": "GET",
+        "path": "/api/v1/accounting/reports/trial_balance?from={from}&through={through}",
+        "expect": 200
+      }
+    },
+    {
+      "row": "014",
+      "action": "Read audit records",
+      "kind": "X_absent",
+      "fixture": "issued_invoice",
+      "boundary": {
+        "owner": "X",
+        "admin": "X",
+        "doctor": "R+X",
+        "assistant": "R+X",
+        "receptionist": "R+X",
+        "accountant": "R+X"
+      },
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/audit-logs?limit=50"
+      },
+      "rplusx_request": {
+        "method": "GET",
+        "path": "/api/v1/audit-logs?limit=50"
+      },
+      "control": {
+        "method": "GET",
+        "path": "/api/v1/audit-logs?limit=50",
+        "expect": 200
+      }
+    }
   ],
   "unscored": [
-    { "rows": ["005", "006", "007", "008", "009"], "reason": "These rows carry O+X cells, which need a second provider in organisation A whose appointments the first doctor may not act on. The builder is not written yet, and an O+X cell scored against a single provider would be a false pass." },
-    { "rows": ["013"], "reason": "Upload needs a multipart builder here as well as in the functional run, and the download row needs the object it uploads." },
-    { "rows": ["VD", "EI", "CC", "IN"], "reason": "Visit documents, e-invoicing, cash counts, provider income and the insurer rows need objects the functional run never creates - document templates, a certificate lifecycle, cashier sessions, insurance companies, insurer payments - and a contract read from five more route files." }
+    {
+      "rows": [
+        "005",
+        "006",
+        "007",
+        "008",
+        "009"
+      ],
+      "reason": "These rows carry O+X cells, which need a second provider in organisation A whose appointments the first doctor may not act on. The builder is not written yet, and an O+X cell scored against a single provider would be a false pass."
+    },
+    {
+      "rows": [
+        "013"
+      ],
+      "reason": "Upload needs a multipart builder here as well as in the functional run, and the download row needs the object it uploads."
+    },
+    {
+      "rows": [
+        "VD",
+        "EI",
+        "CC",
+        "IN"
+      ],
+      "reason": "Visit documents, e-invoicing, cash counts, provider income and the insurer rows need objects the functional run never creates - document templates, a certificate lifecycle, cashier sessions, insurance companies, insurer payments - and a contract read from five more route files."
+    }
   ]
 }

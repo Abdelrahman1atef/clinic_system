@@ -70,13 +70,13 @@ services:
       - "127.0.0.1:$($Ctx.Ports.Api):5000"
     volumes: !override
       - "$data/uploads:/var/lib/clinic/uploads"
-      - "$keyFile:/run/secrets/platform-master-key.json:ro"
+      - "${keyFile}:/run/secrets/platform-master-key.json:ro"
   worker:
     env_file: !override
       - "$envFile"
     volumes: !override
       - "$data/uploads:/var/lib/clinic/uploads"
-      - "$keyFile:/run/secrets/platform-master-key.json:ro"
+      - "${keyFile}:/run/secrets/platform-master-key.json:ro"
   web:
     ports: !override
       - "127.0.0.1:$($Ctx.Ports.Web):80"

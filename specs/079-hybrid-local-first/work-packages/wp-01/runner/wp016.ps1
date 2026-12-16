@@ -72,6 +72,15 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
     if (Test-Path $Dir) { throw "Run directory $Dir already exists. A run never reuses a directory." }
     $p = Get-Wp016Paths $Dir
     New-Item -ItemType Directory -Force -Path $p.RunDir, $p.DataDir, $p.CellsDir, (Join-Path $p.RunDir 'preflight'), (Join-Path $p.RunDir 'stack'), (Join-Path $p.DataDir 'secrets') | Out-Null
+    # Parse gate: every .ps1 in the package must parse before anything else happens. The parser stops at the first error,
+    # so this is the only check that sees them all.
+    $parse = Test-PackageParses $PSScriptRoot
+    if (-not $parse.Ok) {
+        $lines = @($parse.Problems | ForEach-Object { "  $($_.file):$($_.line):$($_.column)  $($_.message)" })
+        $lines | Set-Content -Path (Join-Path $Dir 'preflight\parse-errors.log') -Encoding UTF8
+        throw ("The package does not parse, so nothing was started. " + $parse.Problems.Count + " error(s):`n" + ($lines -join "`n"))
+    }
+
     $runId = New-RunId
     $repoState = Get-RepoState $Repo
     if (-not $repoState.clean) { throw "The working tree has uncommitted changes, so the run would not be evidence for one SHA: $($repoState.source_diff)" }
@@ -219,7 +228,19 @@ function Invoke-Cells([string]$Dir, [string]$Repo) {
         $inv = Invoke-Api -Session $side.owner.Session -Method 'POST' -Path '/api/v1/invoices' -Body @{ patient_id = $patientId; items = @(@{ description = 'Fixture consultation'; quantity = 1; unit_price = 100 }) }
         $invBody = ConvertFrom-ApiBody $inv
         $invoiceId = if ($invBody.data) { $invBody.data.id } else { $invBody.id }
-        Invoke-Api -Session $side.owner.Session -Method 'POST' -Path "/api/v1/invoices/$invoiceId/issue" -Body @{ } | Out-Null
+        if ($side.tag -eq 'a') {
+            # A keeps a draft (for the issue control and the grant probe) and an issued, unpaid invoice (for the payment
+            # control). B's invoice is issued, because the cross-tenant challenges target an object that really exists.
+            $subs['a_draft'] = $invoiceId
+            $unpaid = Invoke-Api -Session $side.owner.Session -Method 'POST' -Path '/api/v1/invoices' -Body @{ patient_id = $patientId; items = @(@{ description = 'Fixture unpaid'; quantity = 1; unit_price = 100 }) }
+            $unpaidBody = ConvertFrom-ApiBody $unpaid
+            $unpaidId = if ($unpaidBody.data) { $unpaidBody.data.id } else { $unpaidBody.id }
+            Invoke-Api -Session $side.owner.Session -Method 'POST' -Path "/api/v1/invoices/$unpaidId/issue" -Body @{ } | Out-Null
+            $subs['a_unpaid'] = $unpaidId
+        } else {
+            Invoke-Api -Session $side.owner.Session -Method 'POST' -Path "/api/v1/invoices/$invoiceId/issue" -Body @{ } | Out-Null
+            $subs['b_invoice'] = $invoiceId
+        }
         $subs["$($side.tag)_patient"] = $patientId
         $subs["$($side.tag)_invoice"] = $invoiceId
         $subs["$($side.tag)_marker"] = $side.surname
@@ -229,14 +250,40 @@ function Invoke-Cells([string]$Dir, [string]$Repo) {
     $subs['through'] = (Get-Date).ToString('yyyy-MM-dd')
 
     $results = New-Object System.Collections.Generic.List[object]
+    $controls = New-Object System.Collections.Generic.List[object]
     $sessions = @{}
     foreach ($row in $contracts.rows) {
+        # The control comes first: an authorized actor in organisation A performs the same action on a fresh A fixture.
+        # A cell is only scored when the object provably exists and the action provably works, because 404 and "no hits"
+        # are also what a failed fixture, an unsubstituted placeholder or a moved route answers.
+        $controlRequest = Expand-CellRequest $row.control $subs
+        $controlResponse = Invoke-Api -Session $ownerA.Session -Method $controlRequest.Method -Path $controlRequest.Path -Body $controlRequest.Body
+        $controlOk = ($controlResponse.Status -eq [int]$row.control.expect)
+        if ($row.control.PSObject.Properties.Name -contains 'min_hits' -and $controlOk) {
+            $controlBody = ConvertFrom-ApiBody $controlResponse
+            $controlHits = @()
+            if ($controlBody) {
+                if ($controlBody.data) { $controlHits = @($controlBody.data) } elseif ($controlBody.patients) { $controlHits = @($controlBody.patients) } elseif ($controlBody -is [array]) { $controlHits = @($controlBody) }
+            }
+            $controlOk = ($controlHits.Count -ge [int]$row.control.min_hits)
+        }
+        $controlRecord = [ordered]@{
+            row = $row.row; action = $row.action; request = "$($controlRequest.Method) $($controlRequest.Path)"
+            expected_status = $row.control.expect; actual_status = $controlResponse.Status; ok = $controlOk
+            body = $controlResponse.Body; at = (Get-Date).ToUniversalTime().ToString('o')
+        }
+        Write-Evidence (Join-Path $Dir "cells\_control-$($row.row).json") $controlRecord
+        $controls.Add($controlRecord)
         foreach ($role in $script:Roles) {
             $kind = $row.boundary.$role
             if (-not $kind) { continue }
             $cellId = "$($row.row)-$role"
             if (-not $sessions.ContainsKey($role)) { $sessions[$role] = Get-MemberSession $ctx $role }
             $session = $sessions[$role]
+            if (-not $controlOk) {
+                $results.Add([ordered]@{ cell = $cellId; row = $row.row; action = $row.action; role = $role; boundary = $kind; status = 'inconclusive'; note = "the control failed (expected $($row.control.expect), got $($controlResponse.Status)), so this cell cannot be scored"; at = (Get-Date).ToUniversalTime().ToString('o') })
+                continue
+            }
             if (-not $session.Ok) {
                 $results.Add([ordered]@{ cell = $cellId; row = $row.row; action = $row.action; role = $role; boundary = $kind; status = 'failed'; note = 'the role could not sign in, so its cell cannot be scored'; at = (Get-Date).ToUniversalTime().ToString('o') })
                 continue
@@ -281,12 +328,21 @@ function Invoke-Cells([string]$Dir, [string]$Repo) {
     }
     $passed = @($results | Where-Object { $_.status -eq 'passed' })
     $failed = @($results | Where-Object { $_.status -eq 'failed' })
-    # 29 action rows across six system roles is the 174 cells the record names. What this table scores is subtracted from
-    # that number rather than counted up, so the figure cannot drift from the record.
-    $unscoredCount = 174 - $results.Count
+    $inconclusive = @($results | Where-Object { $_.status -eq 'inconclusive' })
+    # 29 action rows across six system roles is the 174 cells the record names. The unscored count is a set difference
+    # over cell ids, not arithmetic on a count: a duplicated row id would otherwise make the arithmetic silently wrong.
+    $allCellIds = @()
+    foreach ($row in $contracts.rows) { foreach ($role in $script:Roles) { $allCellIds += "$($row.row)-$role" } }
+    $scoredIds = @($results | ForEach-Object { $_.cell })
+    $duplicates = @($scoredIds | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    if ($duplicates.Count -gt 0) { throw "two cells share an id, so the evidence cannot be tied to a cell: $($duplicates -join ', ')" }
+    $unscoredInTable = @($allCellIds | Where-Object { $scoredIds -notcontains $_ })
+    $unscoredCount = 174 - $scoredIds.Count
     $summary = [ordered]@{
         run_id = $ctx.RunId; sha = $ctx.Sha
-        cells_scored = $results.Count; cells_passed = $passed.Count; cells_failed = $failed.Count
+        cells_total = 174
+        cells_scored = $scoredIds.Count; cells_passed = $passed.Count; cells_failed = $failed.Count; cells_inconclusive = $inconclusive.Count
+        controls = $controls
         rows_scored = @($contracts.rows | ForEach-Object { $_.row })
         rows_unscored = @($contracts.unscored | ForEach-Object { $_.rows } | ForEach-Object { $_ })
         cells_unscored = $unscoredCount
@@ -294,7 +350,11 @@ function Invoke-Cells([string]$Dir, [string]$Repo) {
     }
     Write-Evidence (Join-Path $Dir 'cells\_summary.json') $summary
     Write-Host "cells scored $($results.Count) of 174: $($passed.Count) passed, $($failed.Count) failed, $unscoredCount unscored; unscored rows: $(($contracts.unscored | ForEach-Object { $_.rows }) -join ',')"
-    if ($failed.Count -gt 0) { $script:ExitCode = 1 } else { $script:ExitCode = 2 }
+    # 0 only when every one of the 174 cells was scored and passed. A failed cell is 1; anything scored short of the full
+    # matrix is 2, so 36 scored and 174 scored cannot read the same from outside.
+    if ($failed.Count -gt 0 -or $inconclusive.Count -gt 0) { $script:ExitCode = 1 }
+    elseif ($scoredIds.Count -lt 174) { $script:ExitCode = 2 }
+    else { $script:ExitCode = 0 }
     return $summary
 }
 

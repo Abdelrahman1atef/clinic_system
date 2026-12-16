@@ -155,3 +155,26 @@ function New-CaseResult {
 function New-Assertion([string]$Name, [bool]$Ok, $Expected = $null, $Actual = $null) {
     return [ordered]@{ name = $Name; ok = $Ok; expected = $Expected; actual = $Actual }
 }
+
+
+function Test-PackageParses([string]$Root) {
+    # The parser stops at the first error, so a package that has never been parsed can carry several. This parses every
+    # .ps1 in the package before anything runs: a variable followed by a colon inside a double-quoted string ("$host:8080")
+    # is read as a drive-qualified variable and rejects the whole file before a single line executes.
+    $files = @(Get-ChildItem -Path $Root -Recurse -Filter '*.ps1' -File)
+    $problems = @()
+    foreach ($f in $files) {
+        $tokens = $null
+        $errors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$errors)
+        foreach ($e in @($errors)) {
+            $problems += [ordered]@{
+                file = $f.FullName.Substring($Root.Length).TrimStart('\', '/')
+                line = $e.Extent.StartLineNumber
+                column = $e.Extent.StartColumnNumber
+                message = $e.Message
+            }
+        }
+    }
+    return [pscustomobject]@{ Ok = ($problems.Count -eq 0); Files = $files.Count; Problems = $problems }
+}
