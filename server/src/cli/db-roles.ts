@@ -3,6 +3,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { PrismaClient } from '@prisma/client';
+import { expandReferences } from '../config/expand-env';
 
 /**
  * 028 (research R1): creates / refreshes the application roles of row-level security through the owner
@@ -186,10 +187,28 @@ export const ensureRoles = async (ownerUrl: string, passwords: RolePasswords): P
   }
 };
 
+/**
+ * The owner connection: `--url`, else `DATABASE_MIGRATION_URL`. The shipped `.env.example` writes those URLs as templates
+ * (`postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/...`) and the server expands them in `config/env.ts`; this
+ * CLI read the value raw and handed Prisma the literal `${...}`, which fails on a fresh clone with "invalid port number in
+ * database URL" before the API ever starts. Expansion happens here, the way the server does it, and applies to a `--url`
+ * value too, so both routes resolve the same references.
+ */
+export const ownerConnectionUrl = (
+  argv: readonly string[] = process.argv,
+  source: NodeJS.ProcessEnv = process.env,
+): string => {
+  const urlFlag = argv.indexOf('--url');
+  const url = urlFlag > -1 ? argv[urlFlag + 1] : source.DATABASE_MIGRATION_URL;
+  if (!url) throw new Error('DATABASE_MIGRATION_URL (or --url) is required — the roles are created as the database owner');
+  // One URL reaches Prisma, so one expansion on that URL covers both routes: the `.env.example` template and a `--url` value
+  // written the same way. Expanding the variables in place first (what the server does for its three connections) would be a
+  // second pass over the same string and change nothing here.
+  return expandReferences(url, source);
+};
+
 export const main = async () => {
-  const urlFlag = process.argv.indexOf('--url');
-  const ownerUrl = urlFlag > -1 ? process.argv[urlFlag + 1] : process.env.DATABASE_MIGRATION_URL;
-  if (!ownerUrl) throw new Error('DATABASE_MIGRATION_URL (or --url) is required — the roles are created as the database owner');
+  const ownerUrl = ownerConnectionUrl();
   const passwords = { app: process.env.DB_APP_PASSWORD, bypass: process.env.DB_BYPASS_PASSWORD };
   const production = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production';
   if (production && (!passwords.app || !passwords.bypass)) {
