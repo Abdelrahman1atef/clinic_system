@@ -50,11 +50,21 @@ test.beforeEach(async ({ page, bootstrapInfo }) => {
 
 /** Opens the clinic's first issued invoice that has a payment (the front desk's journeys leave one) and keeps what the API said about it. */
 const openPaidInvoice = async (page: Page): Promise<InvoiceJson> => {
-  const listed = dataOf(page, /\/api\/v1\/invoices\?/);
-  await page.goto('/billing/invoices');
-  const rows = ((await listed).data as { items?: { id: string; status: string; patient_total?: string; patient_balance?: string }[] }).items ?? [];
-  // a list row has no paid figure: paid = what the patient owes in total minus what is still owing
-  const paid = rows.find((r) => r.status !== 'draft' && Number(r.patient_total ?? 0) - Number(r.patient_balance ?? 0) > 0);
+  // `?view=invoices`, because the bare path does not show this list to everyone: `Invoices.tsx:84` resolves the view as
+  // `requested === 'invoices' ? 'invoices' : requested === 'visits' ? 'visits' : canCollect ? 'to-collect' : 'invoices'`,
+  // so a user who can collect lands on *Bills to collect*, which returns early (`:177-185`) and calls
+  // `/billing/to-collect` (`api/billing.ts:252`). Waiting for the list there waited thirty seconds for a request the page
+  // had no reason to make.
+  const listed = dataOf(page, /\/api\/v1\/invoices(\?|$)/);
+  await page.goto('/billing/invoices?view=invoices');
+  const rows = ((await listed).data as { items?: { id: string; invoice_number?: string | null; status: string; patient_total?: string; patient_balance?: string }[] }).items ?? [];
+  // An issued invoice with a payment: `status !== 'draft'` alone is not enough, because *Bills to collect* carries rows
+  // that have no invoice number at all - a bill, not an issued invoice - and the file name below is built from that
+  // number, so picking one would compare a name against `null.pdf` and ask the detail endpoint for an id that is not an
+  // invoice. Requiring the number is the same condition the PDF and the report event depend on.
+  const paid = rows.find(
+    (r) => r.status !== 'draft' && !!r.invoice_number && Number(r.patient_total ?? 0) - Number(r.patient_balance ?? 0) > 0,
+  );
   expect(paid, 'an issued invoice with a payment is left by the earlier journeys').toBeTruthy();
   const detail = dataOf(page, new RegExp(`/api/v1/invoices/${paid!.id}$`));
   await page.goto(`/billing/invoices/${paid!.id}`);
