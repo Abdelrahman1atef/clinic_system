@@ -125,7 +125,10 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
         throw ("The package does not parse, so nothing was started. " + $parse.Problems.Count + " error(s):`n" + ($lines -join "`n"))
     }
 
-    $runId = New-RunId
+    # The run id is the evidence directory's own name, taken from it rather than generated a second time. Generating it
+    # here as well is how one run ended up printed as ghc3 and stored under rmkp: two ids, and nothing tying the folder to
+    # the run that wrote it. One id, generated once by the caller, used everywhere.
+    $runId = Split-Path -Leaf $Dir
     $repoState = Get-RepoState $Repo
     if (-not $repoState.clean) {
         throw "The working tree has uncommitted changes, so the run would not be evidence for one SHA. Commit or stash first. git status: $($repoState.source_diff)"
@@ -217,6 +220,13 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
         at = (Get-Date).ToUniversalTime().ToString('o')
     }
     Write-Evidence (Join-Path $p.Preflight 'iso-preflight.json') $preflight
+    # Read the manifest back and prove the three names agree before anything is printed as a success.
+    $written = Get-Content -Path $p.Manifest -Raw | ConvertFrom-Json
+    $dirName = Split-Path -Leaf $Dir
+    if ($written.run_id -ne $dirName -or $runId -ne $dirName) {
+        throw "The run identity does not hold: manifest run_id is '$($written.run_id)', the directory is '$dirName', the run in hand is '$runId'. Evidence that cannot be matched to its run is not evidence, so the run stops here."
+    }
+    Add-Content -Path (Join-Path $p.Preflight 'run-identity.txt') -Value ("run_id=$($written.run_id)`ndirectory=$dirName`nmanifest_sha=$($written.sha)`nmatch=true")
     Write-Host "preflight ok · run $runId · sha $($repoState.sha)"
     Write-Host "evidence: $($p.RunDir)"
     return $p.RunDir
