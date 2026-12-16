@@ -347,8 +347,26 @@ jobs:
         working-directory: e2e
       - run: npx playwright install --with-deps chromium
         working-directory: e2e
+      # #40 probe C (throwaway branch, never merged): pin the host port the run would otherwise choose, and hold it, so the
+      # collision lands on a port this run named itself - the only shape in which global-setup.ts's one retry can fire.
+      # Probes A and B both leave the retry unexecuted: A is master, which has no retry, and B asks for a free ephemeral
+      # port, which cannot collide.
+      - name: hold the port this run is pinned to
+        run: |
+          cat > /tmp/squat.py <<'PY'
+          import socket, sys, time
+          s = socket.socket()
+          s.bind(("0.0.0.0", int(sys.argv[1])))
+          s.listen(5)
+          time.sleep(3600)
+          PY
+          nohup sudo python3 /tmp/squat.py 8443 >/tmp/squat-8443.log 2>&1 &
+          sleep 2
+          sudo ss -lntp | grep -E ':8443\b' || echo "nothing holds 8443 - this probe would prove nothing"
       - run: npx playwright test
         working-directory: e2e
+        env:
+          E2E_WEB_PORT: '8443'
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
       # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
       # so the container's output goes there on failure, beside the Playwright artifact rather than behind it.
