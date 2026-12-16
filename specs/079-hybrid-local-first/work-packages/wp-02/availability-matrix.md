@@ -89,16 +89,16 @@ Why it is a defect rather than a style note. A clinic install and a hosted tenan
 
 The rest of the deployment-mode surface is already correct and should not be rewritten: `APP_ENV` exists separately from `NODE_ENV` (`server/src/config/env.ts:80`, `:219`, `:466`) and every production guard keys on it. `queueName` is the one place still reading the wrong variable for a deployment decision.
 
-### 4.2 A disconnected clinic cannot boot today
+### 4.2 A disconnected clinic cannot boot honestly
 
-`assertProductionSecretsAreSafe()` in `server/src/config/env.ts:520-580` refuses to start when any of the following is missing, and none of them has a local answer:
+`assertProductionSecretsAreSafe()` in `server/src/config/env.ts:483-580` refuses to start unless a set of settings are present and shaped like a network service. **Every one of them can be made to pass** - they are shape checks, not reachability checks - and that is the actual problem: a disconnected clinic can boot today only by being configured to describe a monitor, a console and a certificate authority it does not have. A guard that is satisfied by a lie is not a guard.
 
-| Setting | Line | Why it blocks L3 |
+| Setting | Line | What it costs a disconnected clinic |
 |---|---|---|
-| `BACKUP_HEARTBEAT_URL` | `:539` | Requires an `http(s)` monitor the hourly backup pings. A disconnected clinic has no monitor to ping, so either it lies with a dead address or it does not start. |
-| `PLATFORM_JWT_SECRET`, `ADMIN_URL`, `PLATFORM_ALLOWED_IPS`, `PLATFORM_MASTER_KEY_FILE` | `:520-531` | The central console's configuration is mandatory in production even where the console is unreachable. A local-only installation would be issued secrets and an address for a service it can never reach. |
-| `CLIENT_URL` / `ADMIN_URL` must be real HTTPS, and `TLS_ASK_TOKEN` when `EDGE_MODE=caddy` | `:508-512`, `:567-570` | Requires a certificate for a public hostname. Without internet Caddy cannot obtain one, so the local profile needs the local certificate path WP-04 T029/T126 owns, and the guard has to accept it. |
-| `EINVOICE_PROVIDER=sandbox` refused | `:555` | The only provider value this build accepts is refused in production unless the pilot flag is set. |
+| `BACKUP_HEARTBEAT_URL` | `:536` | Only checks that the value is an `http(s)` address, so `http://127.0.0.1:1/` passes a production boot with no monitor in existence. A disconnected clinic either lies with a dead address or does not start. |
+| `PLATFORM_JWT_SECRET`, `ADMIN_URL`, `PLATFORM_ALLOWED_IPS`, `PLATFORM_MASTER_KEY_FILE` | `:515`, `:518`, `:521`, `:529` | The central console's configuration is mandatory in production even where the console is unreachable. A local-only installation would be issued secrets and an address for a service it can never reach. |
+| `CLIENT_URL` / `ADMIN_URL` must be HTTPS on a non-loopback host, and `TLS_ASK_TOKEN` when `EDGE_MODE=caddy` | `:508-512`, `:567-570` | `placeholderOriginProblem` (`:437-449`) refuses `localhost`, `127.x`, `::1` and anything containing `example`, and requires `https`. A LAN name or a LAN address passes, so the requirement is not a public hostname: it is a certificate for whatever name the clinic uses, which offline means a local authority (WP-04 T029/T126 owns it). |
+| `EINVOICE_PROVIDER` | `:361`, `:556` | The only provider value this build accepts is `sandbox`, and production refuses it unless `ALLOW_SANDBOX_EINVOICING` is set. So a production clinic must set the pilot flag, or e-invoicing must be excluded from its profile. |
 | `WHATSAPP_PROVIDER` / `SMS_PROVIDER` / `EMAIL_PROVIDER` = `log` refused | `:573` | `none` is allowed, so the offline setting exists; the guard is correct and the matrix cell for messaging depends on it. |
 
 That is the honest shape of the package's first execution task: the offline profile is not a new feature, it is a set of production guards that assume a network. T016 introduces the deployment-mode configuration that lets a local installation satisfy the same safety intent without the network, and T019 turns each of the eight §6.2 conditions into a diagnostic rather than a startup refusal.
