@@ -347,6 +347,20 @@ jobs:
         working-directory: e2e
       - run: npx playwright install --with-deps chromium
         working-directory: e2e
+      # #40 probe (throwaway branch, never merged): hold the two host ports this stack used to publish, so the only
+      # difference between the run that goes red and the run that goes green is the fix under test.
+      - name: hold the fixed host ports
+        run: |
+          cat > /tmp/squat.py <<'PY'
+          import socket, sys, time
+          s = socket.socket()
+          s.bind(("0.0.0.0", int(sys.argv[1])))
+          s.listen(5)
+          time.sleep(3600)
+          PY
+          for port in 80 443; do nohup sudo python3 /tmp/squat.py "$port" >"/tmp/squat-$port.log" 2>&1 & done
+          sleep 2
+          sudo ss -lntp | grep -E ':(80|443)\b' || echo "nothing holds 80 or 443 - this probe would prove nothing"
       - run: npx playwright test
         working-directory: e2e
       # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
