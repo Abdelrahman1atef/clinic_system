@@ -1,6 +1,6 @@
 # Feature 079 · Central progress register
 
-[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Owner authorized WP-23 completion and WP-01 specification on 2026-12-15. Product implementation and testing remain unstarted. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
+[Frozen Revision 3.1](master-plan-r3.md) §§8, 26, 28, 29 and 40 govern this record. WP-23 maintains it. Owner authorized WP-23 completion and WP-01 specification on 2026-12-15 and named the WP-01 execution lead on 2026-12-16; the evidence retention period and the host are proposed and await his word. Product implementation and testing remain unstarted. The tables below are trace views of the master. Change ownership or dependencies only in the master through approved change control. T032 receives no execution credit.
 
 | Scope | Executable | Implemented | Verified | Accepted |
 |---|---:|---:|---:|---:|
@@ -11,7 +11,7 @@
 
 ## Authorization and applicability
 
-- The master baseline and final corrections are approved. WP-23 documentation is authorized. WP-01 execution requires a separate owner decision. No package may execute a proof or modify product code under this authorization.
+- The master baseline and final corrections are approved. WP-23 documentation is authorized. WP-01 execution requires a separate owner decision, which nothing recorded below supplies. No package may execute a proof or modify product code under this authorization.
 - OD-40 approves only the §32 method. Record T014 baseline and T047 full qualification separately. Keep failed measurements, overhead and exclusions.
 - Record a blocked attempt under its proof step with change ID, authorization and repeat run IDs. T015 aggregates POC-001–024 evidence, including any failed and corrected attempts. Do not assign a second T016.
 - For each release record client, build and OD-18 disposition. T050 consumes T022 for Tauri or T025 for Electron plus FUT-01 when required. Mandatory scope becomes 114 or 113 executable tasks respectively. Supersede affected evidence after a technology change and repeat checks through the release gate.
@@ -21,10 +21,23 @@
 | Package | Current disposition | Record |
 |---|---|---|
 | WP-23 | Governance documentation prepared by Codex, independently accepted 2026-12-15 | [Specification](work-packages/wp-23/spec.md) · [Child records](work-packages/wp-23/tasks.md) · [GOV-01 checks](work-packages/wp-23/acceptance.md) |
-| WP-01 | [Specified](work-packages/wp-01/spec.md) with [consistency review](work-packages/wp-01/analysis.md), execution not authorized | [Owner decision](work-packages/wp-01/approval.md) |
+| WP-01 | [Specified](work-packages/wp-01/spec.md) with [consistency review](work-packages/wp-01/analysis.md); execution lead recorded and reviewer shape agreed, retention and host still proposed, execution not authorized | [Owner decision](work-packages/wp-01/approval.md) · [Readiness decisions](#wp-01-readiness-decisions) |
 | Remaining packages | No execution assigned | [Ownership baseline](agent-prompts/README.md) |
 
 GOV-01 A–F use the [saved-document review](review-r3.1.md) and [frozen fingerprint](work-packages/wp-23/plan.md). Documentation is tracked separately from product progress.
+
+## WP-01 readiness decisions
+
+The owner named the execution lead and the split of work in the owner chat on 2026-12-16, and the reviewer shape was agreed earlier the same day when he asked for one brief per discipline. The evidence retention period and the host were proposed and he has not answered them, so those two are recorded as proposals rather than decisions. None of this is M1 authority or a run authorization.
+
+| Decision | Recorded decision | Date | Status |
+|---|---|---|---|
+| Execution lead | Codex is the named execution lead, in a fresh session with no prior context. The owner splits the work between Codex and the assistant: the assistant prepares the inputs and coordinates, Codex executes. Anything found during the work is raised as an issue. | 2026-12-16 | Satisfied, in the owner's own words |
+| Independent reviewers | Four reviewers, each a separate agent, one per discipline: clinical, financial, privacy and security. None of them is the lead and none is the author of the specification. Agreed when he asked for a brief per discipline (11:17, before the lead was named at 14:08). | 2026-12-16 | Shape agreed, the four individuals not yet named |
+| Evidence retention | Proposed: 24 months, custodian the owner, artifacts digest-stamped and linked from this register, failed runs kept as well as successful ones. The owner has not acknowledged the 24-month figure, and a general approval he gave earlier that day predates it, so it cannot confirm a value that did not exist when it was given. No evidence-retention period was recorded for proof artifacts before this proposal, so whichever period he sets is a decision to apply rather than a convention to infer; the repository's other retention settings govern product data lifecycle and logs, not WP-01 evidence. | 2026-12-16 | Proposed, awaiting one word from the owner |
+| Host | Proposed: a physical Windows x64 machine, not a VM, supplied by the owner. | 2026-12-16 | Proposed, not confirmed; asked twice, no answer yet |
+
+The specification was authorized on 2026-12-15 and the T124 governance evidence is accepted; neither authorizes a run. The lead decision closes the named-lead prerequisite, and the reviewer shape is agreed with the four individuals still to be named. Still open before a run, per the [operator checklist](work-packages/wp-01/quickstart.md): written M1 authority, the four reviewers named, the evidence retention period and the host confirmed, the approved isolation design, candidate verification at execution day, and the host in place.
 
 ## Coordination records
 
@@ -33,7 +46,8 @@ Append a scoped row when a lead is assigned or an authorized change is proposed.
 | Record ID and scope | WP and child | Accountable lead and reviewer | Authority, date and status | Base, branch, writer, paths | Dependencies and test isolation | Handoff or supersession |
 |---|---|---|---|---|---|---|
 | DOC-079 governance and proof planning | WP-23 and WP-01 documentation | Codex leads both and coordinates integration. /root/independent_review accepted WP-23 documentation only | Owner chat 2026-12-15, documents only | 9481fbb28a815068bb12d0cc2bac8c2218d59255 feat/079-governance-windows-spec, Codex sole writer under Feature 079 | T124 before T117, no infrastructure | [Reconciliation](work-packages/wp-23/reconciliation.md) |
-| COV-079 refusal coverage for visit documents, e-invoicing, cash counts and income | WP-01 T010, POC-016 | Execution lead and the four reviewers not yet named | Owner chat 2026-12-16, documentation only, review pending | 3ca50671089aeac44768cdd44b8205f4d98a2695, feat/079-refusal-coverage, one writer on `work-packages/wp-01/` and this register | T010 after T117; cells need the isolated proof fixtures, no infrastructure before it | Reviewed like #77. Adds no canonical case or child |
+| COV-079 refusal coverage for visit documents, e-invoicing, cash counts and income | WP-01 T010, POC-016 | Codex as execution lead ([RDY-079](#wp-01-readiness-decisions)); the four reviewers not yet named | Owner chat 2026-12-16, documentation only, review pending | 3ca50671089aeac44768cdd44b8205f4d98a2695, feat/079-refusal-coverage, one writer on `work-packages/wp-01/` and this register | T010 after T117; cells need the isolated proof fixtures, no infrastructure before it | Reviewed like #77. Adds no canonical case or child |
+| RDY-079 WP-01 readiness decisions | WP-01, T117 and T006–T015 | Codex is the named execution lead. The assistant prepares the inputs and coordinates; Codex executes. Four independent reviewers, one each for clinical, financial, privacy and security, none of them the lead and none the author of the specification | Owner chat 2026-12-16: execution lead and split, and the reviewer shape agreed when he asked for a brief per discipline; retention period and host proposed and awaiting his word; execution not authorized | a024d9eca80113f74029e84e227c22450396e0ae, docs/079-wp-01-readiness, one writer on `work-packages/wp-01/` and this register | T117 before T006–T015; reviewers independent of the lead and of the specification author | Lead recorded and reviewer shape agreed; retention and host proposed in [WP-01 readiness decisions](#wp-01-readiness-decisions) |
 
 | Contract or migration ID | Producer and version | Consumers | Predecessor and reservation | Compatibility and recovery | Review and test evidence |
 |---|---|---|---|---|---|

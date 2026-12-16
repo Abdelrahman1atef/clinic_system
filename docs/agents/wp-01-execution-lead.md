@@ -8,6 +8,8 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
 [`approval.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/approval.md), and the central
 [progress register](../../specs/079-hybrid-local-first/progress-register.md).
 
+The execution lead is **Codex**, in a fresh session with no prior context, which is the owner's requirement: read without being influenced by what came before. The assistant prepares the inputs and coordinates; Codex executes. Codex also wrote the acceptance criteria, so a fresh session is the substitute for a different author, not the same thing. Independence from those criteria comes from the four reviewers, one each for clinical, financial, privacy and security, none of whom is the lead or the specification author. The readiness record is in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`: the lead is decided and the reviewer shape is agreed; the evidence retention period and the host are still proposals awaiting the owner. The stop list below is written against that state.
+
 ## You are the WP-01 execution lead
 
 - T117 first, then T006 to T015, 28 engineering days.
@@ -38,7 +40,7 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
   security. You are the one who briefs them.
 - Accepted T124.
 - The approved isolation design, which is recorded as part of the M1 decision.
-- The evidence retention decision.
+- The evidence retention decision. Proposed at 24 months with the owner as custodian and awaiting his word (`RDY-079`): stop rather than assume it, and never decide it yourself.
 - A physical Windows x64 host, not a VM.
 
 ## Report
