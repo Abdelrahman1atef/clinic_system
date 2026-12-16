@@ -85,6 +85,28 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect([...(Array.isArray(needs) ? needs : [needs])].sort()).toEqual(others.sort());
   });
 
+  it('publishes to a lowercase OCI repository name (#73)', () => {
+    // #73: an OCI repository name must be lowercase and this account's login is not (`Abdelrahman1atef`), so a tag built from
+    // `${{ github.repository_owner }}` was rejected on every master run with "repository name must be lowercase" - and
+    // `publish` runs only on master, so no pull request ever saw it. Each `tags:` value is checked with its expressions
+    // substituted: the ones whose value is a GitHub login or a repository path can carry capitals and become a mixed-case
+    // placeholder, everything else a lowercase one. The literal text has to be lowercase either way.
+    const MIXED_CASE = 'MixedCaseOwner';
+    const LOWER = 'placeholder';
+    const substitute = (value: string) =>
+      value
+        .replace(/\$\{\{\s*(github\.repository_owner|github\.actor|github\.repository)\s*\}\}/g, MIXED_CASE)
+        .replace(/\$\{\{[^}]*\}\}/g, LOWER);
+    const tags = jobs.flatMap(([name, job]) =>
+      job.steps
+        .filter((step) => typeof step.with?.tags === 'string')
+        .map((step) => ({ job: name, tag: substitute(String(step.with?.tags)) })),
+    );
+    expect(tags.length).toBeGreaterThan(0);
+    const offenders = tags.filter(({ tag }) => !/^[a-z0-9][a-z0-9./_-]*:[a-z0-9._-]+$/.test(tag)).map(({ job, tag }) => `${job}: ${tag}`);
+    expect(offenders).toEqual([]);
+  });
+
   it('dumps the api and web container logs when the e2e run fails (#19)', () => {
     // The API runs in a container, so its own record of a failure dies with the runner and a red e2e run used to come
     // back as "500" with nothing to read - diagnosing one meant reproducing it by hand. The job log is where a person
