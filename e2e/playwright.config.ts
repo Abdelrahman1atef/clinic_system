@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { baseUrl } from './env';
 
 /**
  * 026 (US6, R24, FR-036, FR-037): drives the real, built images (`deploy/compose.yaml` +
@@ -22,7 +23,8 @@ export default defineConfig({
   globalSetup: './global-setup.ts',
   globalTeardown: './global-teardown.ts',
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost',
+    // #40: the stack's host port is chosen per run (env.ts), so the base URL carries it rather than a fixed 80.
+    baseURL: baseUrl,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

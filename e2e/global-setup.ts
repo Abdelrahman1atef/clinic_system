@@ -13,14 +13,26 @@ import {
   factorStatePath,
   operatorStatePath,
   COMPOSE_ARGS,
+  adminUrl,
+  baseUrl,
   deployDir,
   envE2ePath,
   repoRoot,
+  reserveAnotherPort,
+  webPort,
   type BootstrapInfo,
 } from './env';
 import { E2E_MARKER, assertSafeToWrite } from './guard';
 
-const HEALTH_URL = process.env.E2E_BASE_URL ? `${process.env.E2E_BASE_URL}/health/ready` : 'http://localhost/health/ready';
+/**
+ * #40: read on every poll, because a retry can re-reserve the port, and no fallback to port 80 - a silent default to the
+ * fixed port this PR removes is the thing a future reader would copy. `env.ts` sets `E2E_BASE_URL` before this module loads.
+ */
+const healthUrl = () => {
+  const base = process.env.E2E_BASE_URL;
+  if (!base) throw new Error('E2E_BASE_URL is not set - e2e/env.ts owns the stack address and must be imported first');
+  return `${base}/health/ready`;
+};
 const READY_TIMEOUT_MS = 180_000;
 const READY_POLL_MS = 2_000;
 
@@ -33,10 +45,32 @@ const randomSecret = (bytes: number) => crypto.randomBytes(bytes).toString('base
 /** Spec §6 rule 7 (8+ chars, upper, lower, digit) and not a known weak password or the e-mail's local part. */
 const ownerPassword = () => `E2e-${randomSecret(9)}1Aa`;
 
+/**
+ * #40: all of the file or none of it.
+ *
+ * `deploy/.env` is read back by `docker compose` during config resolution (env.ts:12-18 explains why the file has to exist
+ * even when `--env-file` names another one) and by `portOfRunningStack()` on a reuse run, so a process that dies between the
+ * truncate and the last byte leaves a file that parses as something else - a half-written `E2E_WEB_PORT=` line falls back to
+ * port 80, which is the fixed port this change removes, and the run then fails on a connection refused with nothing pointing
+ * at the write. A temp file renamed over the target is atomic within one directory: a reader sees the old file or the new
+ * one, never a torn one.
+ */
 function writeEnvFile(vars: Record<string, string>) {
   const lines = [E2E_MARKER, ...Object.entries(vars).map(([key, value]) => `${key}=${value}`)];
   fs.mkdirSync(deployDir, { recursive: true });
-  fs.writeFileSync(envE2ePath, lines.join('\n') + '\n', 'utf8');
+  const temp = `${envE2ePath}.${process.pid}.tmp`;
+  const fd = fs.openSync(temp, 'w', 0o600);
+  try {
+    fs.writeFileSync(fd, lines.join('\n') + '\n', 'utf8');
+    // The bytes are on disk before the name points at them, so a crash cannot leave a renamed-but-empty file behind.
+    fs.fsyncSync(fd);
+  } catch (err) {
+    fs.closeSync(fd);
+    fs.rmSync(temp, { force: true });
+    throw err;
+  }
+  fs.closeSync(fd);
+  fs.renameSync(temp, envE2ePath);
 }
 
 function compose(args: string[], options: { allowFailure?: boolean } = {}) {
@@ -51,12 +85,33 @@ function compose(args: string[], options: { allowFailure?: boolean } = {}) {
   }
 }
 
+/**
+ * #40: `up` with its output captured, because a port collision has to be recognised from the daemon's own words
+ * (`address already in use`) rather than guessed at from a non-zero exit. The output is echoed either way.
+ */
+function composeUp(args: string[]): { ok: boolean; output: string } {
+  try {
+    const stdout = execFileSync('docker', ['compose', ...COMPOSE_ARGS, ...args], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    process.stdout.write(stdout);
+    return { ok: true, output: stdout };
+  } catch (err) {
+    const failure = err as { stdout?: string; stderr?: string; message?: string };
+    const output = `${failure.stdout ?? ''}${failure.stderr ?? ''}`;
+    process.stderr.write(output);
+    return { ok: false, output: output || String(failure.message ?? '') };
+  }
+}
+
 async function waitForReady() {
   const deadline = Date.now() + READY_TIMEOUT_MS;
   let lastError = '';
   while (Date.now() < deadline) {
     try {
-      const res = await fetch(HEALTH_URL);
+      const res = await fetch(healthUrl());
       if (res.status === 200) {
         const body = (await res.json()) as { data?: { status?: string } };
         if (body.data?.status === 'ready') return;
@@ -67,7 +122,7 @@ async function waitForReady() {
     }
     await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
   }
-  throw new Error(`stack never became ready at ${HEALTH_URL} (last: ${lastError})`);
+  throw new Error(`stack never became ready at ${healthUrl()} (last: ${lastError})`);
 }
 
 async function ensureBucket() {
@@ -158,7 +213,7 @@ export default async function globalSetup() {
   const bypassPassword = randomSecret(24);
   const database = (user: string, password: string) => `postgresql://${user}:${password}@postgres:5432/clinic_e2e?schema=public`;
 
-  writeEnvFile({
+  const stackEnv: Record<string, string> = {
     NODE_ENV: 'production',
     // Finish plan B1 review: the e2e stack runs as `staging` — it needs the log channels and plain-http origins, which production refuses.
     APP_ENV: 'staging',
@@ -220,14 +275,24 @@ export default async function globalSetup() {
     CAMPAIGN_RATE_PER_MINUTE: '600',
 
     LOG_LEVEL: 'info',
-    CLIENT_URL: 'http://localhost',
-    CORS_ORIGINS: 'http://localhost',
+    // #40: the port the run chose (env.ts). The verification e-mail's link is built from CLIENT_URL and read back by
+    // signup.spec.ts, so these have to carry it - which is why the port is reserved before the stack starts.
+    CLIENT_URL: baseUrl,
+    CORS_ORIGINS: baseUrl,
+    E2E_WEB_PORT: String(webPort),
     TRUST_PROXY: '1',
     COOKIE_SECURE: 'true',
 
     // 027: the operator console on plain HTTP at admin.localhost (Chromium resolves *.localhost to the loopback).
+    // #40: ADMIN_ADDRESS is Caddy's, not the browser's. `deploy/Caddyfile:163` pastes it into a site address
+    // (`{$EDGE_SCHEME}{$ADMIN_ADDRESS:admin.localhost}`), and a Caddy site address with an explicit port is a *listener*: the
+    // console then bound the host port inside the container, where nothing publishes it, and a request to admin.localhost on
+    // :80 matched no site block - an empty page, no sign-in form, and every e2e job red at helpers/console.ts:87. It stays
+    // exactly what master sets, portless. ADMIN_URL is the api's and the browser's and keeps the run's port: it is the passkey
+    // relying-party id and origin (platform-auth.passkey.ts:29-30), the invite link (platform-auth.service.ts:397), the tenant
+    // host list (tenant-hosts.ts:45) and the admin CORS origin (security.middleware.ts:99).
     ADMIN_ADDRESS: 'http://admin.localhost',
-    ADMIN_URL: 'http://admin.localhost',
+    ADMIN_URL: adminUrl,
     PLATFORM_JWT_SECRET: randomSecret(48),
     // Audit 2026-10-19 (AUD-08): a range wider than /2 is refused; the browser reaches the API through the web container
     // from the Docker network, so the private ranges (and loopback) are the whole of it.
@@ -246,7 +311,8 @@ export default async function globalSetup() {
 
     DEV_QUICK_LOGIN: 'false',
     CACHE_BYPASS: 'false',
-  });
+  };
+  writeEnvFile(stackEnv);
 
   // Debugging one project against the stack (and the data) a full run left behind: `E2E_KEEP_STACK=true` on that run, then
   // `E2E_REUSE_STACK=true E2E_KEEP_STACK=true npx playwright test --project=<name> --no-deps`. Never for a gate run.
@@ -261,7 +327,45 @@ export default async function globalSetup() {
   // --build` races two builders tagging the same name at once (buildx: "image … already exists"). Building
   // `api` once first avoids the race; `web`'s build is independent.
   compose(['build', 'api', 'web']);
-  compose(['up', '-d', 'postgres', 'redis', 'minio', 'mailpit', 'migrate', 'api', 'web']);
+  const upArgs = ['up', '-d', 'postgres', 'redis', 'minio', 'mailpit', 'migrate', 'api', 'web'];
+  let activePort = webPort;
+  const firstUp = composeUp(upArgs);
+  if (!firstUp.ok) {
+    if (!/address already in use/i.test(firstUp.output)) throw new Error(`docker compose ${upArgs.join(' ')} failed:\n${firstUp.output}`);
+    // #40: the reserved port was taken between its release and docker's bind, or another run was handed the same one. One
+    // retry with a fresh port self-corrects that window; a second collision is a real squatter and is left to fail.
+    const retry = await reserveAnotherPort();
+    const abandonedPort = activePort;
+    activePort = retry.webPort;
+    stackEnv.CLIENT_URL = retry.baseUrl;
+    stackEnv.CORS_ORIGINS = retry.baseUrl;
+    // #40: ADMIN_ADDRESS is deliberately not reassigned - it carries no port (see the note where it is first set), so the retry
+    // cannot change it. ADMIN_URL follows the port, because that is the value the api and the browser use.
+    stackEnv.ADMIN_URL = retry.adminUrl;
+    stackEnv.E2E_WEB_PORT = String(retry.webPort);
+    // The warning names the port this run gave up as well as the one it took: "re-reserved 41234" on its own cannot
+    // reconstruct what happened to the address every other line of the log is about. It is printed before the rewrite so the
+    // rewrite is the last thing that happens before the second `up` - no reader is handed a file that is on its way to
+    // another port, and if the process dies in between, the line explaining why is already in the log.
+    console.warn(
+      `the stack could not bind the host port this run reserved (${abandonedPort}): address already in use; re-reserved ` +
+        `${retry.webPort} and retrying once - the published address for this run is now ${retry.baseUrl}, was ` +
+        `http://localhost:${abandonedPort}`,
+    );
+    writeEnvFile(stackEnv);
+    compose(upArgs);
+  }
+
+  // #40: the reservation above is only worth anything if the mapping landed, so read it back from the daemon rather than
+  // trusting that compose substituted the variable. `docker compose port web 80` answers `127.0.0.1:<host port>`.
+  const published = execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'port', 'web', '80'], { encoding: 'utf8' }).trim();
+  const publishedPort = Number(published.split(':').pop());
+  if (publishedPort !== activePort) {
+    throw new Error(
+      `the stack published web's :80 on ${published || '(nothing)'}, but this run reserved ${activePort} - the containers ` +
+        `are not on the port the specs and the e-mail links are built for (compose.e2e.yaml's ports: !override)`,
+    );
+  }
 
   // The bucket must exist before the api's own readiness check (which probes storage) can ever pass.
   await ensureBucket();

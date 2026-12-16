@@ -14,6 +14,32 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
+/**
+ * #40: `!override` is Compose's own YAML tag, not YAML, and js-yaml refuses any tag it does not know - so
+ * `deploy/compose.e2e.yaml`'s `ports: !override` did not fail an assertion here: the suite failed to run at all ("unknown
+ * tag !<!override> at line 36"), and the shard reported every other suite green.
+ *
+ * Exactly one tag is removed, and only because of where it sits: `services.web.ports` in `compose.e2e.yaml`, a key this file
+ * never reads (it walks `services.*.build`, and no `build:` key is tagged in either file). `!reset` is deliberately NOT
+ * stripped - it can null a key, so a file carrying it has to be read by a person before a guard can claim what Compose would
+ * see - and any other tag fails loudly here rather than being quietly dropped.
+ */
+const stripComposeOverride = (text: string, file: string): string => {
+  const stripped = text.replace(/(^|\s)!override\b/gm, '$1');
+  const code = stripped
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .join('\n');
+  const leftover = /(^|\s)![A-Za-z][\w-]*/.exec(code);
+  if (leftover) {
+    throw new Error(
+      `${file} carries the YAML tag ${leftover[0].trim()}, which this guard does not model. A tag can change the keys the ` +
+        'guard reads (for example `!reset` nulls a key), so it must be handled here deliberately rather than stripped.',
+    );
+  }
+  return stripped;
+};
+
 const repoRoot = path.resolve(__dirname, '../../..');
 const COMPOSE_FILES = ['deploy/compose.yaml', 'deploy/compose.e2e.yaml'];
 
@@ -75,7 +101,7 @@ type Build = { service: string; composeFile: string; context: string; dockerfile
 const builds = (): Build[] => {
   const found: Build[] = [];
   for (const composeFile of COMPOSE_FILES) {
-    const doc = yaml.safeLoad(fs.readFileSync(path.join(repoRoot, composeFile), 'utf8')) as {
+    const doc = yaml.safeLoad(stripComposeOverride(fs.readFileSync(path.join(repoRoot, composeFile), 'utf8'), composeFile)) as {
       services?: Record<string, { build?: string | { context?: string; dockerfile?: string } }>;
     };
     for (const [service, definition] of Object.entries(doc.services ?? {})) {
