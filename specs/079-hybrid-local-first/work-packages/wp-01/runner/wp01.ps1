@@ -237,11 +237,16 @@ function Invoke-Run([string]$Dir, [string]$Repo, [switch]$AllowFirewallChanges) 
             $stoppedAt = $caseId
         }
     }
-    $summary = [ordered]@{ run_id = $ctx.RunId; sha = $ctx.Sha; stopped_at = $stoppedAt; cases = $results }
+    $partial = @($results | Where-Object { $_.status -eq 'partial' })
+    $summary = [ordered]@{ run_id = $ctx.RunId; sha = $ctx.Sha; stopped_at = $stoppedAt; partial_cases = @($partial | ForEach-Object { $_.case }); cases = $results }
     Write-Evidence (Join-Path $Dir 'cases\_summary.json') $summary
     if ($stoppedAt) {
         $script:ExitCode = 1
         Write-Host "stopped at $stoppedAt - the design requires a stop on the first failure"
+    } elseif ($partial.Count -gt 0) {
+        # Exit 2 is a distinct signal: every implemented case passed, but at least one case has a half that was not run.
+        $script:ExitCode = 2
+        Write-Host ("partial: " + (($partial | ForEach-Object { $_.case }) -join ', ') + " - automated half passed, the other half was not run")
     }
     return $summary
 }
@@ -291,6 +296,7 @@ function Invoke-Report([string]$Dir) {
         $md.Add("| $($c.case) | $($c.status) | $note |")
     }
     $md.Add('')
+    $md.Add('A case with status partial has an automated half that passed and a half that was not run; both parts are listed in its result.json. It is not a pass.')
     $md.Add('A case with status not_implemented has no implementation in this package and is not evidence of anything. A pass is evidence only for the SHA above, on the host above, under the environment line above.')
     $md -join "`n" | Set-Content -Path (Join-Path $Dir 'summary.md') -Encoding UTF8
 

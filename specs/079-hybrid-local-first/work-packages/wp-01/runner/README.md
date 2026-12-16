@@ -75,8 +75,9 @@ Automated means the runner decides pass or fail from the response it got, and th
 
 | Cases | How |
 |---|---|
-| POC-001 to POC-015, POC-019 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
-| POC-016, POC-017, POC-018 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
+| POC-001 to POC-015, POC-018 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
+| POC-017 | **Partial**: the functional rows run here with the stack moved onto an internal Docker network that has no gateway, so the application really is without a WAN; the boundary evidence (firewall, resolver, telemetry spool, NTP) is not run and needs your machine and elevation. The case reports `partial` and the run exits 2, never 0. |
+| POC-016 | **Not automated yet** - registered and failing as `not_implemented`. It is being built as its own entry point (`wp016.ps1`) because it needs two organisations and a fixture per role; see below. |
 
 Nothing in the current package asks you to judge a case by eye. The cases that would - the ones about what a doctor sees
 on screen - are exactly the ones not yet automated, so they cannot be silently marked passed either.
@@ -138,14 +139,12 @@ are kept, not cleaned up.
 
 ## What is still missing, named
 
-- **POC-016** (the 174-cell refusal matrix): needs a fixture per role and a per-cell expected contract. Its cell list is
-  in [refusals.md](../refusals.md), and a half-scored matrix is worse than none, so it is not started rather than partly
-  scored.
-- **POC-017** (WAN isolation): the case is about what the stack tries to reach when the outside world is gone. It needs a
-  firewall rule the runner installs and removes (elevation), and the judgement that nothing was attempted is a log
-  reading a person must confirm. Neither half is built.
-- **POC-018** (client termination): needs a client killed mid-write, with the half-written request observed from the
-  server side. The runner has no such client.
+- **POC-016** (the 174-cell refusal matrix): a different kind of run, with its own entry point and its own evidence
+  folder. It needs a second organisation, a member per system role with MFA enrolled, a fixture per action row, and a
+  contract table transcribed from [refusals.md](../refusals.md) and checked against `server/src/config/permissions.ts`
+  at the run's SHA. See `wp016.md`.
+- **POC-017's boundary half** (firewall behaviour, resolver behaviour, telemetry spooling, NTP): not run here. It needs
+  the Windows host, elevation and a person reading a log, which is exactly what your own run adds.
 - **TLS**: this package talks to the API over loopback HTTP. The proof's private-HTTPS requirement is carried by the T117
   ISO evidence and by the browser work; it is not evidenced by this runner, and the manifest says so.
 
