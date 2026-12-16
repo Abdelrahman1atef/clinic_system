@@ -85,7 +85,7 @@ No API allows editing or deleting entries, and even a direct database statement 
 - **FR-004**: Entries MUST be written asynchronously through a Redis-backed queue (Bull); if enqueueing fails the entry MUST be written directly and a warning logged.
 - **FR-005**: `audit_logs` MUST be immutable at the database level (trigger refusing UPDATE/DELETE) and the API MUST expose no write route for it.
 - **FR-006**: The API MUST expose `GET /audit-logs` (filters `entity_type`, `action`, `user_id`, `from`, `to`, pagination `skip/take` default 20/max 100), `GET /audit-logs/entity/:type/:id`, `GET /audit-logs/user/:id`, all behind `audit_logs:read` (Owner, Admin), org-scoped, newest first, each entry embedding the actor's `id`, `first_name`, `last_name`, `email`.
-- **FR-007**: The server MUST log through a structured logger (Winston) with a configurable level (`LOG_LEVEL`), JSON output in production, quiet under test; `console.*` calls in server code are replaced.
+- **FR-007**: The server MUST log through a structured logger (Winston) with a configurable level (`LOG_LEVEL`), JSON output in production, quiet under test **except error-level records** - a failing test must be able to read what broke (amended 2026-12-16, #19: the logger was silenced under test and an unexpected 500 arrived with no class, route or stack); `console.*` calls in server code are replaced.
 - **FR-008**: The client MUST offer *Audit log* under Administration for users holding `audit_logs:read`, with filters (entity type, action, user, date range), pagination, action badges and expandable field diffs; entity types, actions and descriptions are localised.
 - **FR-009**: All new strings exist in `en` and `ar`.
 

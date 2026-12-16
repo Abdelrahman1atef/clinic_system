@@ -209,12 +209,26 @@ describe('logging settings (029 T002)', () => {
     return loaded!.env;
   };
 
-  it('defaults outside development: service api, version dev, json, info', () => {
+  it('defaults under test to error level: quiet, but a failure can still say what broke (#19)', () => {
     const env = load();
     expect(env.SERVICE_NAME).toBe('api');
     expect(env.APP_VERSION).toBe('dev');
     expect(env.LOG_FORMAT).toBe('json');
-    expect(env.LOG_LEVEL).toBe('info');
+    expect(env.LOG_LEVEL).toBe('error');
+  });
+
+  it('defaults outside development and test to info', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.JWT_SECRET = saved.JWT_SECRET ?? 'test-secret-not-for-production';
+    // APP_ENV defaults to production only from NODE_ENV=production; staging keeps the production refusals out of the way.
+    const appEnv = process.env.APP_ENV;
+    process.env.APP_ENV = 'staging';
+    try {
+      expect(load().LOG_LEVEL).toBe('info');
+    } finally {
+      if (appEnv === undefined) delete process.env.APP_ENV;
+      else process.env.APP_ENV = appEnv;
+    }
   });
 
   it('defaults in development: pretty, debug, and the version from git when unset', () => {

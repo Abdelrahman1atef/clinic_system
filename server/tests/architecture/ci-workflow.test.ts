@@ -12,7 +12,7 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
+type Step = { uses?: string; run?: string; if?: string; with?: Record<string, unknown> };
 type Job = {
   needs?: string | string[];
   if?: string;
@@ -83,5 +83,19 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     const needs = workflow.jobs.publish.needs;
     const others = Object.keys(workflow.jobs).filter((name) => name !== 'publish');
     expect([...(Array.isArray(needs) ? needs : [needs])].sort()).toEqual(others.sort());
+  });
+
+  it('dumps the api and web container logs when the e2e run fails (#19)', () => {
+    // The API runs in a container, so its own record of a failure dies with the runner and a red e2e run used to come
+    // back as "500" with nothing to read - diagnosing one meant reproducing it by hand. The job log is where a person
+    // looks first, so the failure step has to put the containers' output there, not only in the Playwright artifact.
+    const steps = workflow.jobs.e2e.steps.filter((step) => step.if === 'failure()');
+    expect(steps).toHaveLength(1);
+    const run = steps[0].run ?? '';
+    expect(run).toMatch(/docker compose[^\n]*logs/);
+    expect(run).toMatch(/\bapi\b/);
+    expect(run).toMatch(/\bweb\b/);
+    // The same project name the suite itself uses (`e2e/env.ts`), or it would dump nothing and still look green.
+    expect(run).toContain('-p clinic-e2e');
   });
 });

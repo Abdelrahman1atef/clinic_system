@@ -1,5 +1,5 @@
 import winston from 'winston';
-import { env, isTest } from './env';
+import { env } from './env';
 import { redact } from '../shared/redact';
 import { currentContext } from '../shared/request-context';
 
@@ -81,12 +81,15 @@ const pretty = winston.format.printf(({ level, message, timestamp, stack, servic
 
 /**
  * Structured application logger (spec §2 "Winston"). One JSON object per line wherever `LOG_FORMAT=json` (staging,
- * production, tests), a readable layout in development; silent under test unless `LOG_LEVEL=debug`. Every line
- * carries `service`, `env` and `version` (029 R2).
+ * production, tests), a readable layout in development. Every line carries `service`, `env` and `version` (029 R2).
+ *
+ * Under test the logger is not silenced, it is set to `error` (env.ts): a silenced logger is why an unexpected 500 in a
+ * test arrived with no class, route or stack to read (#19), and the level is the honest way to keep the suite quiet -
+ * a test that breaks something prints the line that says what, and nothing else does. `LOG_LEVEL=debug` still turns on
+ * everything for one run.
  */
 export const logger = winston.createLogger({
   level: env.LOG_LEVEL,
-  silent: isTest && env.LOG_LEVEL !== 'debug',
   defaultMeta: { service: env.SERVICE_NAME, env: env.APP_ENV, version: env.APP_VERSION },
   format:
     env.LOG_FORMAT === 'json'

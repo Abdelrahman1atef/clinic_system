@@ -349,6 +349,12 @@ jobs:
         working-directory: e2e
       - run: npx playwright test
         working-directory: e2e
+      # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
+      # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
+      # so the container's output goes there on failure, beside the Playwright artifact rather than behind it.
+      - name: api and web container logs
+        if: failure()
+        run: docker compose -f deploy/compose.yaml -f deploy/compose.e2e.yaml --profile local-services --profile local-s3 -p clinic-e2e logs --no-color --tail=3000 api web
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
