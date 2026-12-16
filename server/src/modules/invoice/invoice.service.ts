@@ -1941,9 +1941,11 @@ const collectorsOf = (payments: Awaited<ReturnType<typeof repo.findInvoicePaymen
  * `GET /encounters/:encounterId/billing` (052, MVP v1.50 §12 rules 35, 38 — *Collected by*): the visit's services and the invoices
  * that bill them, read like the consultation row (Invoices Read; a doctor's summary scope reaches their own visits only, another's is
  * 404). Each completed service maps to the live invoice that bills it — a line of its own, or a plan invoice of its planned item —
- * or to none. Payments Read holders see the full collection details. The assigned provider sees collector identities
- * for the visit's own and check-in invoices. Also whether *Send insurance bill* applies (an insurance
- * coverage in force on the visit day) and whether the sent bill misses services (*Send again*).
+ * or to none. Two questions, two answers (#54, owner decision 2026-12-16, `specs/052-bill-handoff/spec.md` US4 and FR-014):
+ * *who may see the collectors at all* - Payments Read, or the visit's assigned provider, whose rows those are; and *what they
+ * see* - the amount, the method and the last payment time need Payments Read, and the provider gets the identity alone. Also
+ * whether *Send insurance bill* applies (an insurance coverage in force on the visit day) and whether the sent bill misses
+ * services (*Send again*).
  */
 export const visitBilling = async (encounterId: string, actor: Actor, scope: Scope) => {
   const consultation = await visitConsultation(encounterId, actor, scope);
@@ -1979,10 +1981,16 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
     if (!owner && !covered && toUnits(p.unit_price.toString()) * p.quantity > 0) unbilled += 1;
   }
 
-  const readsPayments = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');
-  const collectorInvoiceIds = [...refs.values()]
-    .filter((r) => readsPayments || (enc.provider_id === actor.id && (r.source === 'visit' || r.source === 'check_in')))
-    .map((r) => r.id);
+  // #54: the two halves of the rule, named, because the owner's decision turns on the difference between them and the ternary
+  // this used to be read as one thing. `seesCollectedAmounts` is the permission - Payments Read, and nothing else - and it alone
+  // unlocks the amount, the method and the last payment time. `seesCollectors` is who may see the collectors at all: the same
+  // permission, or the visit's own provider, whose rows they are. The provider's view is stripped to the identity where the
+  // payload is built below; that stripping is the decision, not an accident of which fields the query happened to return.
+  // Owner decision 2026-12-16: "لو معاه ال permission ماشى غير كدا لا" - with the permission the amount is fine, otherwise not.
+  const seesCollectedAmounts = (grants ?? []).some((g) => g.resource === 'payments' && g.action === 'read');
+  const seesCollectors = (r: BillingInvoiceRef) =>
+    seesCollectedAmounts || (enc.provider_id === actor.id && (r.source === 'visit' || r.source === 'check_in'));
+  const collectorInvoiceIds = [...refs.values()].filter(seesCollectors).map((r) => r.id);
   const collectorInvoices = new Set(collectorInvoiceIds);
   const collectors = collectorsOf(await repo.findInvoicePayments(collectorInvoiceIds));
   // The visit's first live invoice (oldest) carries the consultation; every later one is supplementary (rule 39).
@@ -2004,7 +2012,7 @@ export const visitBilling = async (encounterId: string, actor: Actor, scope: Sco
       patient_balance: moneyOf(r.patient_balance),
       insurer_balance: moneyOf(r.insurer_balance),
       collected_by: collectorInvoices.has(r.id)
-        ? (collectors.get(r.id) ?? []).map((c) => readsPayments ? c : {
+        ? (collectors.get(r.id) ?? []).map((c) => seesCollectedAmounts ? c : {
             id: c.id, name: c.name, name_ar: c.name_ar, employee_number: c.employee_number,
           })
         : null,

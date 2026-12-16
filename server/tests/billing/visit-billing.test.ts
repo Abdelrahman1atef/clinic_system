@@ -155,6 +155,31 @@ describe('billing: the visit\'s services and their collection (rule 35)', () => 
     expect((await request(app).get(`/api/v1/encounters/${data.visitId}/billing`)).status).toBe(401);
   });
 
+  it('the amount needs Payments Read and not the role: the same doctor sees it once the permission is granted (#54)', async () => {
+    // Owner decision 2026-12-16 (#54): "لو معاه ال permission ماشى غير كدا لا" - a doctor sees who collected on their own visit,
+    // and the amount only when the permission is held. The test above is the identity half; this is the amount half, and it
+    // changes nothing about the visit - only the grant on the role the doctor already holds.
+    const before = (await billingOf(ctx.doctor.token, data.visitId)).body.data as VisitBilling;
+    const stripped = before.invoices.find((i) => i.id === data.visitInvoiceId)?.collected_by ?? [];
+    expect(stripped.map((c) => c.id)).toEqual([ctx.receptionist.id, ctx.accountant.id]);
+    // The payload is exactly the four identity fields: no amount, no method, no count, no last payment time.
+    for (const collector of stripped) expect(Object.keys(collector).sort()).toEqual(['employee_number', 'id', 'name', 'name_ar']);
+
+    const permission = await prisma.permission.findFirstOrThrow({ where: { resource: 'payments', action: 'read' } });
+    await prisma.rolePermission.create({
+      data: { organization_id: ctx.organizationId, role_id: ctx.roles.doctor, permission_id: permission.id, scope: 'own' },
+    });
+    try {
+      const after = (await billingOf(ctx.doctor.token, data.visitId)).body.data as VisitBilling;
+      const holders = after.invoices.find((i) => i.id === data.visitInvoiceId)?.collected_by ?? [];
+      expect(holders.map((c) => c.id)).toEqual([ctx.receptionist.id, ctx.accountant.id]);
+      for (const collector of holders) expect(collector).toMatchObject({ amount: expect.any(String), method: expect.any(String), count: expect.any(Number) });
+      expect(holders.find((c) => c.id === ctx.receptionist.id)?.amount).toBe('50.00');
+    } finally {
+      await prisma.rolePermission.delete({ where: { role_id_permission_id: { role_id: ctx.roles.doctor, permission_id: permission.id } } });
+    }
+  });
+
   it('invoice detail payments carry who received them (*Received by*); a doctor\'s summary has none', async () => {
     const detail = await request(app).get(`/api/v1/invoices/${data.visitInvoiceId}`).set(bearer(ctx.accountant.token));
     const payments = detail.body.data.payments as { kind: string; received_by: string; received_by_user: { id: string; name: string; employee_number: string | null } }[];
