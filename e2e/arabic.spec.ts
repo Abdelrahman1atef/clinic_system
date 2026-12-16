@@ -27,6 +27,12 @@ async function assertRtlAndTranslated(page: import('@playwright/test').Page) {
 }
 
 test('the §22 critical path screens render right-to-left in Arabic with no untranslated text', async ({ page, bootstrapInfo }) => {
+  // #39: this spec walked the whole §22 path on Playwright's 60-second global default (`playwright.config.ts:20`), the only
+  // journey spec with no budget of its own - so on a loaded runner it timed out and read as a product failure (two runs of
+  // the same commit `33c7f635`: one where it never appeared, one where it failed with `Test timeout of 60000ms exceeded`).
+  // 420s is the budget `critical-path.spec.ts` carries for the same journey in English; this spec walks that path in Arabic
+  // and asserts RTL and translation on every screen along it, so it cannot need less. A number chosen here, not inherited.
+  test.setTimeout(420_000);
   const doctor = { email: 'doctor@e2e.clinic.test', password: 'Doctor-E2e-1Aa!' };
   const patientName = { first: 'سارة', last: 'العمري' };
   let patientId = '';
