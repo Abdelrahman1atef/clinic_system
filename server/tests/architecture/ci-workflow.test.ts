@@ -38,6 +38,21 @@ const jobs = Object.entries(workflow.jobs);
 const mainJobs = Object.entries(mainWorkflow.jobs);
 
 describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
+  it('pins every action in every workflow file, not only the two this test started with', () => {
+    // The rule held in ci.yml and ci-main.yml while a third workflow could have been added unpinned, which is exactly
+    // what happened: wp01-runner-parse.yml arrived with a movable `actions/checkout@v4`. Walking the directory means a
+    // new workflow is covered the moment it exists, and the count assertion means an empty glob cannot pass silently.
+    const dir = path.resolve(__dirname, '../../../.github/workflows');
+    const files = fs.readdirSync(dir).filter((name) => name.endsWith('.yml')).sort();
+    expect(files.length).toBeGreaterThanOrEqual(3);
+    const offenders: string[] = [];
+    for (const name of files) {
+      const lines = fs.readFileSync(path.join(dir, name), 'utf8').split(/\r?\n/).filter((line) => /^\s*-?\s*uses: /.test(line));
+      for (const line of lines) if (!/@[0-9a-f]{40} # v\d+/.test(line)) offenders.push(`${name}: ${line.trim()}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('pins every action to a full commit sha, with the tag it stands for in a comment', () => {
     const unpinned = [...jobs, ...mainJobs].flatMap(([name, job]) =>
       job.steps.filter((step) => step.uses && !/^[\w.-]+\/[\w.-]+@[0-9a-f]{40}$/.test(step.uses)).map((step) => `${name}: ${step.uses}`),
