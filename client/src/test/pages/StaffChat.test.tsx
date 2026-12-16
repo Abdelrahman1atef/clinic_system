@@ -84,6 +84,21 @@ describe('staff chat', () => {
     expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
   });
 
+  // #111: on `/staff-chat` every number printed on its own line and the name centred on the next, because the row button was as
+  // wide as the row (`w-full`) and could not share a line with the number `record-list-item::before` renders. jsdom cannot measure
+  // layout, so this pins the shape the layout depends on: the row is a flex line and the button fills what is left of it.
+  it('puts each colleague on the same line as its number (#111)', async () => {
+    vi.mocked(api.conversations).mockResolvedValue([]);
+    renderPage(<StaffChat />, { route: '/staff-chat', path: '/staff-chat' });
+    const button = await screen.findByRole('button', { name: 'Dina Doctor' });
+    const row = button.closest('li');
+    expect(row).toHaveClass('record-list-item');
+    expect(row?.className).toContain('flex');
+    expect(row?.className).toContain('gap-ds-1');
+    expect(button.className).toContain('flex-1');
+    expect(button.className).not.toContain('w-full');
+  });
+
   it('keeps unsent text in its own conversation when switching colleagues', async () => {
     const user = userEvent.setup();
     const other = { ...colleague, id: 'u3', first_name: 'Omar' };
