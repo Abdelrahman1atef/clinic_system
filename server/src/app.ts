@@ -9,6 +9,7 @@ import { rateLimit } from './middleware/rate-limit.middleware';
 import { securityHeaders, corsPolicy, allowedOrigins } from './middleware/security.middleware';
 import { clientIp } from './shared/request-meta';
 import { successResponse, errorResponse } from './utils/response';
+import { profileRouteGuard } from './shared/profile-routes';
 import { checkReadiness } from './shared/health';
 import { logEvent } from './shared/log/events';
 
@@ -121,6 +122,20 @@ app.use('/api', (req, res, next) => {
   if (!origin || allowedOrigins().includes(origin)) return next();
   return originLookupLimit(req, res, next);
 });
+// 079 (WP-02 T017-01): a local installation has no operator console, no public site and no provider webhooks. The three
+// prefixes are refused by capability, with the reason, rather than mounted and left to fail: a bare 404 sends a clinic
+// looking for a bug in its own installation. `shared/profile-routes.ts` holds the table and the outbound decisions.
+app.use(
+  '/api',
+  profileRouteGuard({
+    refuse: (res, refusal) =>
+      errorResponse(res, 404, 'errors.not_in_this_profile', {
+        route: refusal.prefix,
+        profile: env.DEPLOYMENT_PROFILE,
+        reason: refusal.why,
+      }),
+  }),
+);
 app.use('/api/public', publicRouter);
 // 026 (R12, FR-010): the CORS allowlist — ahead of everything else so even a rejected/erroring request downstream
 // never carries a wider Access-Control-Allow-Origin than this.

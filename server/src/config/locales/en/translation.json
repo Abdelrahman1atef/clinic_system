@@ -475,7 +475,8 @@
     "channel_webhook_not_found": "This number has no webhook address of its own (it is not connected by hand).",
     "record_missing_complaint": "Write the chief complaint before adding a service",
     "record_missing_signs_symptoms": "Record a sign or symptom before adding a service (or \"No signs or symptoms\" if there is none)",
-    "record_missing_diagnosis": "Record a diagnosis before adding a service"
+    "record_missing_diagnosis": "Record a diagnosis before adding a service",
+    "not_in_this_profile": "This part of the platform is not in this installation. A clinic installation runs without the operator console, the public site and provider callbacks."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
