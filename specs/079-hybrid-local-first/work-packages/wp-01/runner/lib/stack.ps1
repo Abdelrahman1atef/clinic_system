@@ -23,7 +23,12 @@ function Invoke-Compose($Ctx, [string[]]$ComposeCommand, [switch]$AllowFailure) 
     return [pscustomobject]@{ ExitCode = $code; Output = $text }
 }
 
+function Test-DockerPresent {
+    return [bool](Get-Command docker -ErrorAction SilentlyContinue)
+}
+
 function Test-ComposeOverrideSupport {
+    if (-not (Test-DockerPresent)) { return [pscustomobject]@{ Ok = $false; Version = 'not installed'; Missing = $true } }
     # The override uses `!override`, which replaces a base file's list instead of appending to it. That is what keeps the
     # base `env_file: .env` (deploy/.env, gitignored, and on an operator's machine the real deployment's secrets) out of
     # this run. Compose gained the tag in 2.24; older Compose fails to parse it, so the runner refuses early and says why.
@@ -32,7 +37,7 @@ function Test-ComposeOverrideSupport {
         $major = [int]$Matches[1]; $minor = [int]$Matches[2]
         if ($major -gt 2 -or ($major -eq 2 -and $minor -ge 24)) { return [pscustomobject]@{ Ok = $true; Version = $raw } }
     }
-    return [pscustomobject]@{ Ok = $false; Version = $raw }
+    return [pscustomobject]@{ Ok = $false; Version = $raw; Missing = $false }
 }
 
 function New-ComposeOverride($Ctx) {

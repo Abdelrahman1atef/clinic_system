@@ -136,6 +136,9 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
     }
 
     $composeSupport = Test-ComposeOverrideSupport
+    if ($composeSupport.Missing) {
+        throw "Docker is not installed or not on PATH. This package needs Docker Desktop with the WSL 2 backend; install it, start it, and run preflight again. Nothing was started."
+    }
     if (-not $composeSupport.Ok) {
         throw "Docker Compose $($composeSupport.Version) is too old: this runner needs Compose 2.24 or newer, because the generated override uses '!override' to keep the base compose files' env_file (deploy/.env) out of the run. Update Docker Desktop."
     }
@@ -146,8 +149,8 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
     try { $os = Get-CimInstance Win32_OperatingSystem } catch { }
     try { $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1 } catch { }
     try { $disk = Get-PSDrive -Name ($Repo.Substring(0,1)) -ErrorAction SilentlyContinue } catch { }
-    $dockerVersion = (& docker version --format '{{.Server.Version}}' 2>&1 | Out-String).Trim()
-    $wslVersion = (& wsl --version 2>&1 | Out-String).Trim()
+    $dockerVersion = $(if (Test-DockerPresent) { (& docker version --format '{{.Server.Version}}' 2>&1 | Out-String).Trim() } else { 'not installed' })
+    $wslVersion = $(if (Get-Command wsl -ErrorAction SilentlyContinue) { (& wsl --version 2>&1 | Out-String).Trim() } else { 'not installed' })
 
     $manifest = [ordered]@{
         run_id          = $runId
