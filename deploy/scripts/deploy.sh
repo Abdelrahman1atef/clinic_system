@@ -168,7 +168,14 @@ if [ "$ALLOW_LOCAL_IMAGES" = "true" ]; then
 fi
 
 backup_running() {
-  compose ps --status running --services 2>/dev/null | grep -qx backup
+  local services
+  # `compose ps --services | grep -qx backup` is a race under `set -o pipefail` (line 28): grep exits on the first match, the
+  # producer's next write gets EPIPE, and the pipeline then reports 141 although the service was found. Measured against a
+  # producer that writes its services one per line: 25 of 300 runs. Capturing first and matching after has no such window -
+  # and the producer's own exit status is kept, because a `compose ps` that failed must still abort the deploy: through the
+  # pipeline `pipefail` carried that failure out, and a capture without `|| return 1` would swallow it.
+  services="$(compose ps --status running --services 2>/dev/null)" || return 1
+  grep -qx backup <<<"$services"
 }
 compose up -d "${BUILD_FLAGS[@]}" backup || abort "the backup service failed to start"
 sleep 5
@@ -176,7 +183,12 @@ backup_running || abort "the backup service is not running (docker compose logs 
 
 # D3 live check: with the bundled Postgres and Redis (`local-services`) nothing else starts them before the backup below, so a fresh
 # host failed there with "could not translate host name postgres". A managed database has no such service in the project.
-if compose config --services 2>/dev/null | grep -qx postgres; then
+# The same pipe race as `backup_running` above: it read as "no postgres service" in about one run in twelve, which skipped the
+# bundled database and put the backup back on the hostname it cannot resolve. A failed `config --services` skips the start, as it
+# did through the pipeline - and an empty list rather than the partial output, because `|| true` would keep a list printed by a
+# command that then failed, and start the bundled database on output the old code refused to trust.
+SERVICES="$(compose config --services 2>/dev/null)" || SERVICES=""
+if grep -qx postgres <<<"$SERVICES"; then
   compose up -d --wait postgres redis || abort "the bundled Postgres / Redis did not become healthy"
 fi
 
