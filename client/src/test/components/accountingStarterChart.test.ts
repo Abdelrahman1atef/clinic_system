@@ -43,9 +43,13 @@ describe('the accounting starter chart the setup screen sends', () => {
   });
 
   it('names a source mapping the server knows, in the account class the server requires', () => {
-    const wrong = starterChart
-      .filter((account) => account.source_mapping && mappingTypes[account.source_mapping] !== account.type)
-      .map((account) => `${account.code} ${account.source_mapping} needs ${mappingTypes[account.source_mapping] ?? 'an unknown key'} but is ${account.type}`);
+    const wrong: string[] = [];
+    for (const account of starterChart) {
+      const mapping = account.source_mapping;
+      if (!mapping) continue;
+      const requiredClass = mappingTypes[mapping];
+      if (requiredClass !== account.type) wrong.push(`${account.code} ${mapping} needs ${requiredClass ?? 'an unknown key'} but is ${account.type}`);
+    }
     expect(wrong).toEqual([]);
   });
 
