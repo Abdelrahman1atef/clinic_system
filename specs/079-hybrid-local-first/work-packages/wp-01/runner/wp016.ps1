@@ -81,7 +81,9 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
         throw ("The package does not parse, so nothing was started. " + $parse.Problems.Count + " error(s):`n" + ($lines -join "`n"))
     }
 
-    $runId = New-RunId
+    # One run id, taken from the evidence directory's own name. Generating a second one here is how a run gets printed
+    # under one name and stored under another.
+    $runId = Split-Path -Leaf $Dir
     $repoState = Get-RepoState $Repo
     if (-not $repoState.clean) { throw "The working tree has uncommitted changes, so the run would not be evidence for one SHA: $($repoState.source_diff)" }
 
@@ -130,6 +132,13 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
         }
     }
     $manifest | ConvertTo-Json -Depth 8 | Set-Content -Path $p.Manifest -Encoding UTF8
+    # Prove the three names agree before printing a success.
+    $written = Get-Content -Path $p.Manifest -Raw | ConvertFrom-Json
+    $dirName = Split-Path -Leaf $Dir
+    if ($written.run_id -ne $dirName -or $runId -ne $dirName) {
+        throw "The run identity does not hold: manifest run_id is '$($written.run_id)', the directory is '$dirName', the run in hand is '$runId'. Evidence that cannot be matched to its run is not evidence."
+    }
+    Add-Content -Path (Join-Path $p.RunDir 'preflight\run-identity.txt') -Value ("run_id=$($written.run_id)`ndirectory=$dirName`nmanifest_sha=$($written.sha)`nmatch=true")
     Write-Host "preflight ok · run $runId · sha $($repoState.sha)"
     return $p.RunDir
 }
@@ -417,7 +426,7 @@ function Get-LatestRunDir {
 
 switch ($Action) {
     'preflight' {
-        $dir = if ($RunDir) { $RunDir } else { Join-Path (Join-Path $env:USERPROFILE 'wp016-runs') (New-RunId) }
+        $dir = if ($RunDir) { $RunDir } else { Join-Path (Get-RunRoot 'wp016-runs') (New-RunId) }
         Invoke-Preflight -Dir $dir -Repo $RepoRoot | Out-Null
     }
     'start' {
@@ -441,7 +450,7 @@ switch ($Action) {
         Invoke-Report -Dir $dir
     }
     'all' {
-        $dir = if ($RunDir) { $RunDir } else { Join-Path (Join-Path $env:USERPROFILE 'wp016-runs') (New-RunId) }
+        $dir = if ($RunDir) { $RunDir } else { Join-Path (Get-RunRoot 'wp016-runs') (New-RunId) }
         Invoke-Preflight -Dir $dir -Repo $RepoRoot | Out-Null
         try {
             Invoke-Start -Dir $dir -Repo $RepoRoot -SkipBuild:$SkipBuild
