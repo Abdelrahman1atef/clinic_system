@@ -127,7 +127,17 @@ No API contract changes. No migration. No route changes here: T017 mounts what t
 4. `DEV_QUICK_LOGIN`, `DEV_TIME_TRAVEL` and `MFA_ENFORCE_PRIVILEGED=false` are refused in both profiles.
 5. Every row of §2 is exercised by a named case, and every entry in `env-guard-baseline.json` is either exercised or recorded as known-unreachable. A row without a case is not implemented.
 
-## 7. Open questions
+## 7. Deviation: this task runs ahead of T015
+
+Recorded 2026-12-17 by the session implementing T016-01, on the owner's direction at 00:03 and 00:05 to keep the plan moving and come out with a prototype.
+
+`progress-register.md` gives T016 the direct prerequisite T015, the baseline the owner measures himself, and T015 consumes T014. **That evidence has not returned.** This task is implemented against the current master anyway.
+
+The cost, in one line: the local profile is built on a build the proof has not yet blessed, so if the proof fails something that reaches the configuration, part of this work moves.
+
+This is not precedent. A prerequisite in the register is not skippable because it was inconvenient once; the next task waits for its gate unless the owner says otherwise again.
+
+## 8. Open questions
 
 - **The local heartbeat's consumer.** `BACKUP_HEARTBEAT_FILE` is written by the backup and read by readiness. Whether the clinic sees it before T036-02 (deferred, issue #151) is a decision for the prototype's run script: the file is enough for the smoke check, and the screen is not in the slice.
 - **`ADMIN_URL` for a local profile.** With the console absent, is it unset or set to the clinic's own address? Recommend unset, so nothing in the configuration points at a service that is not there.
