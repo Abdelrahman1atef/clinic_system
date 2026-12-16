@@ -109,6 +109,7 @@ node dist/cli/demo-clinic.js [--size small|full] [--reset] [--showcase] [--json]
 node dist/cli/storage-copy.js [--dry-run]                    # local → S3 upload copy + verification (026)
 node dist/cli/verify-restore.js <manifest.json>              # row/migration/storage-key parity check after a restore (026)
 npm run db:roles                                              # 028: create/refresh the clinic_app and clinic_bypass roles (DB_APP_PASSWORD / DB_BYPASS_PASSWORD); the deploy migrate job runs it
+                                                              #   expands the ${...} references of DATABASE_MIGRATION_URL (or --url) before connecting, like the server does for its own URLs
 node dist/cli/rls-check.js                                    # 028: every clinic table has forced row-level security
 node dist/cli/trials-tick.js [--at <ISO>]                     # 028: the daily trial / support-session / lead-retention job, once (031: + expired sign-ups, old site events)
 node dist/cli/billing-tick.js [--at <ISO>]                    # 032: the hourly subscription billing run, once (renewals, retries, grace, bank transfer, reminders, e-invoice retries)
