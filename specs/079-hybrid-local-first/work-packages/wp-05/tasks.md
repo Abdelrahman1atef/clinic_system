@@ -4,7 +4,7 @@ One accountable lead per child, assigned before Ready. Estimates are engineering
 
 | Child | Parent | Needs | Outcome | Gap to requirements | Checks | Days | Required artifact |
 |---|---|---|---|---|---|---:|---|
-| WP-05-T036-01 | T036 | WP-02 T019, T118 | A recovery point that names every part of the installation, not just the database | G14, G22 FR-089/FR-090 | DR-01, DR-03 | 5 | Extended manifest: tables, documents with hashes, configuration, key material references, application version, migration history, pending external operations |
+| WP-05-T036-01 | T036 | WP-02 T019, T118 | A recovery point that names every part of the installation, not just the database | G14, G22 FR-089/FR-090 | DR-01, DR-03 | 5 | Extended manifest: tables, documents with hashes, configuration, key material references, application version, migration history, pending external operations. **It also fixes where the local dead-man switch lives**: `BACKUP_HEARTBEAT_FILE` is an absolute path, because the backup writes it and the API reads it, and a relative path resolves to two different places |
 | WP-05-T036-02 | T036 | T036-01 | Backup age and last success are visible, and the RPO is measurable | G14 FR-090 | DR-04 | 2 | Freshness record, RPO report at the one-hour target |
 | WP-05-T071-01 | T071 | T036-01, T038-01 | Mandatory local backup to clinic-controlled media, everything encrypted | G09, G23 FR-091 | DR-02, DR-03 | 6 | Local target profile, attachment encryption, no plaintext in the target |
 | WP-05-T071-02 | T071 | T071-01 | Defined behaviour when the target is absent, and retention that does not depend on an upload | G23 FR-091 | DR-02 | 3 | Absent-target behaviour, retention rule, clinic-visible reason |

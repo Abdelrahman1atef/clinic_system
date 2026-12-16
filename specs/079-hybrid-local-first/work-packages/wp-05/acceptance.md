@@ -21,7 +21,7 @@ Every check below can fail. A check that passes when the script is deleted, or t
 | SEC-06 storage coverage and key recovery by edition, including removed media | Per supported edition, what is encrypted at rest, proven by removing the disk and attempting to read it outside the installation. Home's gap is recorded as a gap, not as a pass |
 | SEC-07 rotate and retire trust, reject compromised signing material, restore older archives | A rotation completes; an archive taken before it restores after it; a revoked key is refused |
 
-## The five checks only an offline clinic needs
+## The checks only an offline clinic needs
 
 1. **Target absent.** With the backup media unplugged, the clinic sees a stated last-success time and a stated reason, the run fails loudly, and nothing claims a backup was taken.
 2. **Mount point present, media detached.** The target path exists but resolves to the same device as the clinic's data. The run must fail by name and must not report success, because the alternative is a backup that lands on the disk it exists to survive.
@@ -32,6 +32,7 @@ Every check below can fail. A check that passes when the script is deleted, or t
 3. **Unencrypted file in the target.** A single plaintext file placed in the target fails the check by name, and the run does not report success.
 4. **Retention without an upload.** A full local target does not silently stop retention; the rule that retention follows a successful write is exercised with no remote in play at all.
 5. **A backup nobody restored.** The rehearsal runs against a database being written to, restores into a cluster that has never seen the application roles, and reports the four §19.4 numbers: data loss at most one hour, recovery within four hours, zero missing referenced files, zero unreconciled financial totals.
+6. **A heartbeat two containers cannot share.** The backup writes `BACKUP_HEARTBEAT_FILE` and the API reads it, so a relative path resolves to two different places and the dead-man switch reports on a file nothing reads. A run configured with a relative path fails by name, and the path the package ships is absolute.
 
 ## Exit criteria
 

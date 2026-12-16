@@ -20,12 +20,13 @@ Feature 079 is the only work. Anything else that comes up is filed as an issue a
 
 The goal is one clinic, one machine, no internet, proving a full day: the installation starts locally, a staff member signs in, a patient is registered and found again, an appointment is booked, a visit is recorded and completed, an invoice is issued with the right number and amount, a payment is taken and the balance is right, the accounting events post exactly once, a backup runs encrypted to clinic-controlled media with the documents encrypted too, and that backup restores onto a clean machine with the same patient, visit, invoice and payment there.
 
-The order is fixed by `prototype-scope.md` §3. Seven tasks, 27 engineering days:
+The order is fixed by `prototype-scope.md` §3. Eight tasks, 30 engineering days:
 
 | Order | Task | Days |
 |---|---|---:|
 | 1 | WP-02 T016-01, the deployment profile and its guard set | 4 |
 | 2 | WP-02 T017-01, the cloud-only routes refused locally | 2 |
+| 3 | WP-06 T029-01, local trusted HTTPS on the clinic's own machine | 3 |
 | 3 | WP-05 T036-01, the recovery-point manifest | 5 |
 | 4 | WP-05 T071-01, local media target, encrypted dump, encrypted documents mirror, same-device guard | 6 |
 | 5 | WP-05 T038-01, one age key pair held off the host | 2 |
@@ -36,6 +37,7 @@ Two facts about the prototype that are easy to get wrong and cost a day each:
 
 - **The accounting book must be activated at setup** or the invoice and payment post nothing (#129). The run script does it as a setup step and the evidence shows the postings.
 - **The prototype runs `APP_ENV=production` with the local profile, never `APP_ENV=staging`.** Staging is the escape hatch that stops the guards checking, so a prototype on staging proves nothing about the profile a clinic will run.
+- **It cannot start without trusted HTTPS.** The guards refuse a non-`https` client address and require `COOKIE_SECURE=true`, and a loopback address is refused too, so the clinic machine serves a real name with a certificate from a local authority (WP-06 T029-01, row 3). A hand-configured edge is not part of what the prototype proves.
 
 The Linux harness in `specs/079-hybrid-local-first/work-packages/wp-01/linux-harness/` has **never been executed since it was committed**. Its README says so in its first line. Thirteen cases are implemented, POC-012, POC-013 and POC-016 are `not_implemented`, POC-017 to POC-023 come after. Never describe any case as run, passing or verified until the owner's evidence comes back.
 
