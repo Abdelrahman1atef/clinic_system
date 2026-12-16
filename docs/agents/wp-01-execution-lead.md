@@ -45,7 +45,7 @@ The execution lead is **Codex**, in a fresh session with no prior context, which
 ## Report
 
 - The recheck results and every recorded difference before provisioning.
-- The exact SHA you want approved, before provisioning.
+- The full SHA you ran against, in the report.
 - Per-child completion with evidence ids.
 - The T015 dossier at the end.
 

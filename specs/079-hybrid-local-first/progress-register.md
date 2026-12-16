@@ -39,6 +39,14 @@ The owner named the execution lead and the split of work in the owner chat on 20
 
 The specification was authorized on 2026-12-15 and the T124 governance evidence is accepted; neither authorizes a run. The lead decision closes the named-lead prerequisite, and the reviewer role is covered by the reviewing agent that approves each pull request at its exact head. Still open before a run, per the [operator checklist](work-packages/wp-01/quickstart.md): written M1 authority, the host provisioned as the proof target, the approved isolation design and candidate verification at execution day.
 
+## Run approval
+
+Owner decision, owner chat 2026-12-16, answering the proposal that he no longer approves a SHA in advance: the run records the full SHA it actually ran against in its report, and the owner approves the result rather than the version beforehand.
+
+- **What it replaces.** The requirement that the owner approve the exact candidate SHA before provisioning, which the [approval packet](work-packages/wp-01/approval.md) and the [isolation plan](work-packages/wp-01/plan.md#execution-day-recheck) carried until this decision. That pre-run approval is gone; nothing else in either document is relaxed.
+- **What still holds.** The run must record the full SHA it ran against. The evidence is valid only for that SHA. A later commit means the evidence does not cover it. Written M1 authority, the isolation requirements, the refusals and the stop conditions are unchanged.
+- **The trade, stated plainly.** The evidence is now bound to a recorded SHA rather than an approved one, so a reader has to trust the record instead of a prior approval. That is the cost of the decision and it is not recoverable by reading the dossier more carefully.
+
 ## Operating system decision
 
 Owner decisions, owner chat 2026-12-16: Windows is the baseline for customers and the first proof target; Linux is for internal use, to experiment on freely; and a customer may run a Mac rather than Windows, which makes macOS a customer platform.
