@@ -33,6 +33,7 @@ Append a scoped row when a lead is assigned or an authorized change is proposed.
 | Record ID and scope | WP and child | Accountable lead and reviewer | Authority, date and status | Base, branch, writer, paths | Dependencies and test isolation | Handoff or supersession |
 |---|---|---|---|---|---|---|
 | DOC-079 governance and proof planning | WP-23 and WP-01 documentation | Codex leads both and coordinates integration. /root/independent_review accepted WP-23 documentation only | Owner chat 2026-12-15, documents only | 9481fbb28a815068bb12d0cc2bac8c2218d59255 feat/079-governance-windows-spec, Codex sole writer under Feature 079 | T124 before T117, no infrastructure | [Reconciliation](work-packages/wp-23/reconciliation.md) |
+| COV-079 refusal coverage for visit documents, e-invoicing, cash counts and income | WP-01 T010, POC-016 | Execution lead and the four reviewers not yet named | Owner chat 2026-12-16, documentation only, review pending | 3ca50671089aeac44768cdd44b8205f4d98a2695, feat/079-refusal-coverage, one writer on `work-packages/wp-01/` and this register | T010 after T117; cells need the isolated proof fixtures, no infrastructure before it | Reviewed like #77. Adds no canonical case or child |
 
 | Contract or migration ID | Producer and version | Consumers | Predecessor and reservation | Compatibility and recovery | Review and test evidence |
 |---|---|---|---|---|---|
