@@ -7132,6 +7132,7 @@
     "add_doctor": "Add a doctor",
     "marked_provider": "You are now a provider — patients can be booked with you.",
     "items": {
+      "accounting_book": "Create the accounting book and activate it — invoices only count once it exists",
       "provider": "Who treats patients — at least one provider",
       "consultation_fees": "Each doctor's consultation fees (0 = free)",
       "billing": "Review the billing settings and press Save",

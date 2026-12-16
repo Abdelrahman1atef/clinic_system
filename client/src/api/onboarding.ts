@@ -8,7 +8,9 @@ import api from './client';
 export type OnboardingItemKey =
   | 'provider' | 'consultation_fees' | 'billing' | 'hours' | 'branch_providers'
   // 052 (MVP v1.50 §5): `free_follow_ups` — a clinic from before v1.50 chooses its free follow-ups (recommended).
-  | 'profile' | 'follow_up_policy' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
+  | 'profile' | 'follow_up_policy' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment'
+  // 079 (#132): a recommended step; the screen it links to says draft or active.
+  | 'accounting_book';
 
 /** 049: what a required step holds back until it is done. */
 export type OnboardingBlock = 'booking' | 'visits' | 'check_in' | 'walk_in' | 'visit_invoice' | 'issue_invoice';

@@ -32,7 +32,8 @@ interface Item {
 
 const REQUIRED = ['provider', 'consultation_fees', 'billing', 'hours', 'branch_providers'];
 // 054 (MVP v1.54 §5): `follow_up_policy` (replaces 052's `free_follow_ups`) — recommended, done once the owner saved the policy card.
-const RECOMMENDED = ['profile', 'follow_up_policy', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment'];
+// 079 (#132): `accounting_book` — recommended, done once the book is activated (a draft book still refuses every invoice).
+const RECOMMENDED = ['profile', 'follow_up_policy', 'rooms', 'services', 'staff', 'messaging', 'first_patient', 'first_appointment', 'accounting_book'];
 
 describe('onboarding checklist — the Finish setup list', () => {
   let ctx: SeededContext;
