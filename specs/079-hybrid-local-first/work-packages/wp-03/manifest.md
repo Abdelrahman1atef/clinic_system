@@ -2,7 +2,9 @@
 
 Draft deliverable for T128, 2026-12-16. Written against master `5e26f820`. Parent specification: [spec.md](spec.md). Master §7.2, §7.3, §23 and the package prompt govern it. Status: **Proposed**. This is an inventory and a list of obligations. It is not legal advice, and where a licence's effect on packaging is a judgement, it says so.
 
-**Method.** Every version below was read from this repository at `5e26f820`: the two lockfiles (`package-lock.json`, `server/package-lock.json`), the Dockerfiles, `deploy/compose.yaml`, and the `LICENSE` files inside the installed trees. Vendor licence pages were read on 2026-12-16 and are listed in §7. **The version behind each image digest was resolved through the registry** (index digest, then the amd64 manifest, then its config blob), because a digest pins bytes and not a version, and four of the five tags were hiding a version the repository records nowhere. Nothing here is recalled.
+**Method.** Every version below was read from this repository at `5e26f820`: the two lockfiles (`package-lock.json`, `server/package-lock.json`), the Dockerfiles, `deploy/compose.yaml`, and the `LICENSE` files inside the installed trees. Vendor licence pages were read on 2026-12-16 and are listed in §7. Nothing here is recalled.
+
+**How the version behind a digest was obtained, so it can be reproduced.** Not from the tag: `docker buildx imagetools inspect node:24-alpine` today reports a different digest than the repository pins, because the tags have moved since the pins were taken. The version comes from the pinned digest's own image configuration, through the registry API: fetch an anonymous pull token from `auth.docker.io`, request `registry-1.docker.io/v2/library/<repo>/manifests/<pinned digest>` to get the index, take the `linux/amd64` manifest from it, then fetch that manifest's config blob and read `config.Env` (`NODE_VERSION`, `PG_VERSION`, `REDIS_VERSION`) and `created`. The script that did it is 30 lines of Python against those three endpoints, and any reviewer can run the same three requests for any of the four pins. The result is the version actually inside the pinned bytes, which is the number a licence question turns on.
 
 ## 1. What actually ships
 
@@ -63,11 +65,11 @@ Read from `package-lock.json` (the monorepo, 583 entries) and `server/package-lo
 |---|---|---|
 | `admin`, `client`, `landing`, `packages/ui` (0.0.0) | monorepo | Workspace packages of this repository. The product's own licence is the owner's decision, not a third-party obligation |
 | `node_modules/@clinic/ui`, `node_modules/admin`, `node_modules/client`, `node_modules/landing` | monorepo | The workspace mirrors of the four above, in the same position |
-| `png-js` 2.0.0 | monorepo | No licence field and no licence file to fall back on. Name and resolve it before packaging, or establish that it is build-only and drop it |
+| `png-js` 2.0.0 | monorepo | **Resolved:** `node_modules/png-js/LICENSE` is the MIT text, "Copyright (c) 2017 Devon Govett". Its `package.json` has no licence field, which is why the lockfile is empty, the same as the two below |
 | `busboy` 1.6.0 | server | **Resolved:** its installed tree carries a `LICENSE` with the MIT permission text (Copyright Brian White) |
 | `streamsearch` 1.1.0 | server | **Resolved:** the same MIT text in its installed `LICENSE` |
 
-So the two unlabelled packages in the runtime tree resolve to MIT from the licence files they ship with, and the one genuinely unresolved entry is `png-js` in the build tree.
+All eleven unlabelled entries therefore resolve: eight are this repository's own workspace packages and mirrors, and the three third-party ones ship an MIT `LICENSE` file that the lockfile does not record. No unlabelled package remains in either tree, which is a better answer than the one this document gave an hour ago, when `png-js` was left standing as a gap without its file being opened.
 
 ## 4. The four items that carry a real obligation
 
@@ -85,7 +87,15 @@ What that means for a clinic installation, stated as a position rather than a ve
 - The pinned tag is `redis:7-alpine` and **a digest pins the image, not the licence**. Which 7.x the digest resolves to decides which terms apply, and Redis 7.4 moved away from the previous permissive licence.
 - If a copyleft-free position is wanted, Redis 8 and later offer AGPLv3 as one of the three options, which is open source but carries network-copyleft obligations of its own.
 
-OD-16 is the owner's decision and T064 produces the evidence. This document does not choose between RSALv2, AGPLv3, or a different queue store.
+OD-16 is the owner's decision and T064 produces the evidence. This document does not choose between RSALv2, AGPLv3, or a different queue store. The owner's position, recorded 2026-12-16, is that Redis stays: it runs locally, the clinic already installs a container stack, and the licence question is a disclosure to make rather than a reason to replace the queue.
+
+### 4.1a What a clinic must be told, once and plainly
+
+This is the distributor's notice, not an argument. It belongs in the support statement and the installation notes (WP-06 packaging, WP-22 T052 runbooks) and it is reproduced here so it is written once and reviewed:
+
+> This installation includes Redis 7.4.12, which is licensed by Redis Ltd. under the Redis Source Available License v2 (RSALv2) or the Server Side Public License v1 (SSPLv1), at your choice. Neither licence is an open-source licence. RSALv2 permits you to use, copy, distribute and make the software available, and to prepare derivative works, with two limits: you may not commercialise it or provide it to others as a managed service in a way that offers its functionality to third parties, and you may not remove its licensing or copyright notices. Running Redis inside your own clinic, for your own staff, on your own machine, is not a managed service to third parties, and is permitted. If you provide hosting to other organisations, that is a different use and you should take your own advice. The notices for Redis and for every other component in this installation are in the third-party notices file shipped with it.
+
+The three sentences that carry the weight are the ones a clinic can act on: it is permitted on their own machine, it is not permitted to resell as a service, and the notices must stay with the software. The version is named because the licence changed at 7.4, so a future version change re-opens the statement.
 
 ### 4.2 The Sentry CLI is in the runtime tree under FSL
 
@@ -120,7 +130,7 @@ Cairo ships as four weights in `client/public/fonts/cairo/`, with `OFL.txt` besi
 | Licence check in CI | None found for shipped artifacts | The check in §5.4 |
 | Digest-to-version record | Digests are pinned; versions behind them are now recorded for node (24.22.2), postgres (15.19), redis (7.4.12) and caddy (2.11.9); MinIO is a digest under a `latest` tag and its version is still unrecorded | Recorded per release, MinIO included |
 | Runtime-tree audit | No separation between what ships and what builds | The manifest in §5.2 |
-| Unlabelled packages | 11 entries across both trees; the 2 in the runtime tree resolve to MIT from their shipped `LICENSE` files, `png-js` does not | `png-js` named and resolved, or dropped |
+| Unlabelled packages | 11 entries across both trees, all resolved by reading the licence files they ship (workspace packages, `png-js`, `busboy`, `streamsearch`) | Nothing outstanding; the generated notices file replaces the lockfile as the record |
 
 ## 7. Sources
 

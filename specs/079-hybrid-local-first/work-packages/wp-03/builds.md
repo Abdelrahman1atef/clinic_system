@@ -28,7 +28,7 @@ Verified in this repository, not assumed.
 
 The last row is Microsoft's floor for the operating system, not ours. It is lower than what this application needs to build, which is why §6 separates the two.
 
-**A version gap worth recording now.** The shipped image pins `node:24-alpine@sha256:8a32c8cf...`, which resolves to **Node 24.22.2** (image built 2026-10-28, `NODE_VERSION=24.22.2`), while the only measured Windows host ran Node **24.12.0** (master §4.4). Both satisfy `>=24 <25`, so nothing is broken, but the proof evidences a different patch line than the image a clinic would run. T062 records the runtime version it qualifies, and the manifest in [manifest.md](manifest.md) records the version behind each digest so the two can be compared.
+**A version gap worth recording now.** The shipped image pins `node:24-alpine@sha256:8a32c8cf...`, which resolves to **Node 24.22.2** (image built 2026-10-28, `NODE_VERSION=24.22.2`), while the only measured Windows host ran Node **24.12.0** (master §4.4). Both satisfy `>=24 <25`, so nothing is broken, but the proof evidences a different patch line than the image a clinic would run. **T062's exit condition is that the runtime version it qualifies is the version the shipped image resolves to** (Node 24.22.2 today), or that the difference from the measured 24.12.0 is recorded as immaterial with the reason. Qualifying 24.12.0 again satisfies nothing, because the image a clinic runs is 24.22.2. The manifest in [manifest.md](manifest.md) records the version behind each digest so the two can be compared.
 
 ## 3. Supported Windows releases
 
@@ -39,17 +39,19 @@ From Microsoft's release information and supported-versions pages, read 2026-12-
 | **26H2** | 26300 | 2026-09-29 | 2028-10-10 | 2029-10-09 | **Supported.** The current annual release and the recommended target for a new installation |
 | **26H1** | 28000 | 2026-02-10 | 2028-03-14 | 2029-03-13 | **Supported where it exists, not a target.** Microsoft scopes 26H1 to new devices that came to market in early 2026 and does not offer it as an in-place update from 24H2 or 25H2 |
 | **25H2** | 26200 | 2025-09-30 | 2027-10-12 | 2028-10-10 | **Supported.** An existing clinic installation on 25H2 is not required to move |
-| **24H2** | 26100 | 2024-10-01 | End of updates | 2027-10-12 | **Not supported on Home, Pro, Pro Education or Pro for Workstations.** Supported only on Enterprise, Education and IoT Enterprise, and only until 2027-10-12 |
-| **23H2** | 22631 | 2023-10-31 | End of updates | End of updates | **Not supported** |
+| **24H2** | 26100 | 2024-10-01 | End of updates | 2027-10-12 | **Supported, all editions, by the owner's decision in §4.** Microsoft ended updates for Home, Pro, Pro Education and Pro for Workstations; Enterprise, Education and IoT Enterprise continue to 2027-10-12 |
+| **23H2** | 22631 | 2023-10-31 | End of updates | End of updates | **Supported, all editions, by the owner's decision in §4.** Microsoft updates have ended for every edition |
 | **LTSC 2024** | 26100 | 2024-10-01 | Mainstream 2029-10-09 | Extended 2034-10-10, IoT Enterprise only | **Supported for a clinic that buys LTSC**, with the caveat below |
-| **Windows 10 22H2** | 19045 | 2022-10-18 | End of updates 2025-10-14 | End of updates 2025-10-14 | **Not supported.** Windows 10 reached end of updates on 2025-10-14 |
+| **Windows 10 22H2** | 19045 | 2022-10-18 | End of updates 2025-10-14 | End of updates 2025-10-14 | **Supported by the product, all editions, by the owner's decision in §4.** Microsoft ended updates on 2025-10-14, so it receives no security updates; a clinic choosing it carries that |
 
 Two caveats that change how the table may be used:
 
 - **Windows 11 Enterprise LTSC 2024 has no extended support.** Its updates end 2029-10-09. Only Windows 11 IoT Enterprise LTSC 2024 runs to 2034-10-10. A clinic offered "LTSC" must be told which of the two it is getting.
 - **IoT Enterprise is not supported on 26H1**, so an IoT Enterprise LTSC installation stays on its own branch and does not follow the annual releases.
 
-**The rule this produces.** An installation is supported while the release it runs still receives updates *for the edition in use*, and the product must state a minimum supported build and an end-of-support policy rather than assume the customer updates (T134 owns that policy; this table is its input). A clinic sold 26H2 today is supported on Home or Pro until 2028-10-10, and that date is the one to put in the support statement.
+**The rule this produces is the owner's, and it is not the one this document first recommended.** On 2026-12-16 he decided that the product runs on Windows 10 and Windows 11 in any edition, Home included, and that the Pro-or-above requirement is withdrawn. The update dates in the table are therefore a **risk the clinic carries, not a support condition the product imposes**. Two consequences follow and both belong in the support statement rather than in a footnote: a clinic on Windows 10, or on any release whose Microsoft updates have ended, receives no security updates at all, and nothing in this product changes that; and a clinic on Home has no administrator-controlled encryption recovery, no domain or Entra join and no policy surface, so its encryption at rest depends on a Microsoft account holding the recovery key. Those are stated as accepted risks, in the clinic's own words, not argued back as requirements.
+
+**What this document cannot claim yet.** The application has been measured on exactly one machine: Windows 11 Home 26H2 build 26300.10251. "Runs on Windows 10" and "runs on any edition" are the product's commitment from his decision, and T062 has to evidence them rather than this document asserting them. That is the honest boundary between a decision and a measurement.
 
 ## 4. Editions: what the application needs and what a clinic needs
 
@@ -80,6 +82,10 @@ The consequence for the proof, and it is uncomfortable: **the only measured mach
 | ARM64 by emulation on an x64 host | Not a supported configuration | Emulation is a development convenience; it is not evidence for a clinic machine |
 
 T063 owns the ARM64 verdict. It must not be pre-empted by packaging: nothing in WP-06 may ship an ARM64 artifact before T063 records its evidence.
+
+**Redis is not a Windows problem, it is a container problem, and the clinic already runs containers.** The deployment the clinic installs is a compose stack: the API, the web image, PostgreSQL, Redis and optionally MinIO (`deploy/compose.yaml`). Redis has no official native Windows build, and that fact does not matter here, because nothing asks Windows to run it natively: it runs as a Linux container under the Docker Desktop and WSL2 that the installation already requires for PostgreSQL. It is one more service in the same file, with the same `appendonly` setting and the same password variable as the hosted deployment, and the same health check the API waits on.
+
+What a clinic does when the Redis container stops is a defined behaviour rather than a mystery, and it is worth stating because it is the only part of the stack whose failure looks like "the clinic is up but nothing happens". The API refuses to start without it (`server.ts:103` pings it before the port opens), the readiness endpoint reports it as its own dependency (`shared/health.ts:39`), scheduled work stops while it is down, and work that was queued is recovered when it comes back: accounting sweeps its durable source events on the next minute, messages that are still `queued` are re-enqueued at boot, and failed audit jobs are retried from the failed set. A clinic that cannot restart the container has a clinic whose background work has stopped and whose clinical work still commits, and the runbook for that is WP-06 T052's.
 
 ## 6. The build floor and the run floor are different numbers
 
