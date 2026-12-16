@@ -119,7 +119,14 @@ function decideWindow(window) {
   // A window with nothing in it is a failed listing, not a clean sweep: the process substitution that used to hide this
   // is why the shell version captured the list and asserted its length before using it.
   if (!Array.isArray(window.commits) || window.commits.length === 0) {
-    return { decisions: [], failures: [{ sha: '', action: 'fail', reason: 'the window is empty - the sweep inspected nothing' }] };
+    // Every field `main` reads is present here too. An early return that drops one does not fail loudly - `main` throws on
+    // the missing key after the right line has already printed, and a case that only asserts the printed line stays green
+    // over the crash. That is the shape this return had until the reviewer read it.
+    return {
+      decisions: [],
+      failures: [{ sha: '', action: 'fail', reason: 'the window is empty - the sweep inspected nothing' }],
+      staleKnown: [],
+    };
   }
   const options = {
     now: Date.parse(window.now),

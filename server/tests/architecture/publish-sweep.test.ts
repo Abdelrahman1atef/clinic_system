@@ -115,10 +115,13 @@ describe('the publish sweep', () => {
     expect(out).toContain('has no push run at all');
   });
 
-  it('fails an empty window instead of reporting a clean sweep over nothing', () => {
+  it('fails an empty window instead of reporting a clean sweep over nothing, and does not crash doing it', () => {
     const { status, out } = sweep({ commits: [] });
     expect(status).toBe(1);
     expect(out).toContain('the sweep inspected nothing');
+    // The exit is 1 either way, so the exit code cannot tell a decision from a crash: this case failed the window with the
+    // right line and then threw `staleKnown is not iterable` behind it. Assert the absence of the throw, not just the line.
+    expect(out).not.toMatch(/TypeError|is not iterable|Cannot read|undefined is not/);
   });
 
   it('reads a non-empty paths-ignore list from the real workflow it will run against', () => {
