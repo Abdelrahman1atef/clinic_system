@@ -119,11 +119,15 @@ export const withheldReason = async (userId: string, resource: string, action: s
   if (!module || ent.modules.includes(module)) return null;
   const source = ent.sources[module];
   if (!source) return 'plan';
+  // The order is the rule, because the sentence a clinic reads decides its next step:
+  //  - a live override beats the plan and the flag (`compute`: `if (override) return override.enabled && specialtyOk`), so an
+  //    override that is off is the whole answer, and an override that is on means the plan is not consulted at all - telling a
+  //    clinic its plan lacks a module its own override grants would be false, and the specialty is then the only blocker left;
+  //  - with no override, a plan that does not carry the module is the blocker, and a specialty it would still be refused for is
+  //    not the next step;
+  //  - only a module the plan carries (or an override grants) can be stopped by the specialty.
   if (source.override === 'off') return 'override';
-  // The plan first: while it does not carry the module, the specialty is not what is stopping the clinic - telling it to ask for a
-  // specialty it would still be refused for is the same misdirection this answers, one level down. Only a module the plan carries
-  // can be stopped by the specialty.
-  if (!source.plan) return 'plan';
+  if (!source.override && !source.plan) return 'plan';
   if (!source.specialty) return 'specialty';
   if (source.flag === false) return 'flag';
   return 'plan';

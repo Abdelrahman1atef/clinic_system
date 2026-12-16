@@ -167,6 +167,32 @@ describe('entitlements on the routes (P33)', () => {
     }
   });
 
+  // #115: a live override is granted for this clinic, so the plan is not what is stopping it (`compute`: an override beats the plan and
+  // the flag). With the module out of the plan *and* the specialty missing, the specialty is the only remaining blocker and the only
+  // fixable one - so that is the sentence, and the both-missing case above cannot catch this because it sets no override.
+  it('names the specialty when an override grants the module but the specialty is missing', async () => {
+    const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true, updated_at: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart'), updated_at: plan.updated_at } });
+    await prisma.tenantFeatureOverride.upsert({
+      where: { organization_id_key: { organization_id: a.organizationId, key: 'derm.chart' } },
+      create: { organization_id: a.organizationId, key: 'derm.chart', enabled: true, reason: 'test', ends_at: new Date(Date.now() + 86_400_000), set_by: '00000000-0000-4000-8000-000000000001' },
+      update: { enabled: true, ends_at: new Date(Date.now() + 86_400_000) },
+    });
+    await entitlementService.bust(a.organizationId);
+    try {
+      const refused = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'specialty' });
+      expect(JSON.stringify(refused.body)).toMatch(/specialty/i);
+      expect(JSON.stringify(refused.body)).not.toMatch(/not included in your clinic plan/i);
+    } finally {
+      await prisma.tenantFeatureOverride.deleteMany({ where: { organization_id: a.organizationId, key: 'derm.chart' } });
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys, updated_at: plan.updated_at } });
+      await entitlementService.bust(a.organizationId);
+    }
+  });
+
   // F1 (audit C2-17): the dermatology records module belongs to a specialty these clinics do not hold (038), so its writes are refused - and
   // the refusal is the module gate (403 module_not_entitled), not a missing permission (the owner holds derm_chart write). The clinic that
   // holds the specialty is tests/derm/lesions.test.ts; an override alone does not entitle a specialty module (P32: the specialty must be held).
