@@ -279,6 +279,130 @@ jobs:
       - run: node scripts/check-migration-safety.mjs --all
         working-directory: server
 
+  # 079 WP-01: the Linux half of the acceptance run. Thirteen of the twenty-three functional cases - the ones executed
+  # by hand on 2026-12-16 - run against a real API, a real Postgres and a real Redis, and each writes one result file in
+  # the PowerShell runner's shape (case, status, parts, assertions, facts), so a Windows run and a Linux run can be
+  # compared case by case. The other ten are not ported to Linux yet; POC-017's firewall, resolver, telemetry and NTP
+  # families and POC-024's physical-x64 baseline never run here at all.
+  #
+  # This job is switched on by hand and is not a gate. No dispatched run has produced evidence yet, and an unproven job
+  # in front of every pull request would block work for a reason nobody could read. Once a dispatched run has uploaded
+  # its evidence, change the `if:` to `github.event_name != 'schedule'` and decide from that evidence whether a partial
+  # case should fail the job.
+  poc-linux:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      # The API's own defaults: Postgres on 5433 and Redis on 6379. Published here so the harness talks to the same ports
+      # the operator documentation names.
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+          POSTGRES_DB: clinic_system
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5433/clinic_system?schema=public
+      # 028: migrations run as the owner, so `prisma migrate deploy` refuses to start without this second connection.
+      DATABASE_MIGRATION_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5433/clinic_system?schema=public
+      REDIS_URL: redis://127.0.0.1:6379
+      # `config/env.ts` requires exactly two secrets, DATABASE_URL and JWT_SECRET. This one is generated for the job and
+      # signs nothing outside it.
+      JWT_SECRET: ci-only-secret-for-the-wp-01-linux-run-0123456789
+      # Every result from this job is a source-entry-point result: `npm run build` does not complete on Linux (node
+      # aborts, exit 134, at 2 GB), so the API runs from TypeScript. A reader of any case file has to know that before
+      # trusting it.
+      TS_NODE_TRANSPILE_ONLY: 'true'
+      NODE_OPTIONS: --max-old-space-size=2048
+      TZ: UTC
+      # The demo clinic the harness signs in to. A test-only password, created by the seed step below.
+      DEMO_PASSWORD: 'WalkDemo2026!x'
+      RUN_DIR: ${{ github.workspace }}/poc-evidence
+      # POC-014 stops and starts the API. `setsid` puts it in its own process group so the stop command can take the
+      # whole group down, and the pid file is how the harness finds it.
+      API_STOP_CMD: 'kill -TERM -$(cat "$RUN_DIR/api.pid")'
+      API_START_CMD: 'setsid bash -c "cd server && exec npm run dev" >> "$RUN_DIR/api-startup.log" 2>&1 < /dev/null & echo $! > "$RUN_DIR/api.pid"'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npx prisma migrate deploy
+        working-directory: server
+      - name: seed the demo clinic
+        run: npx tsx src/cli/demo-clinic.ts --size small
+        working-directory: server
+      - name: start the API
+        run: |
+          mkdir -p "$RUN_DIR"
+          setsid bash -c 'cd server && exec npm run dev' > "$RUN_DIR/api-startup.log" 2>&1 < /dev/null &
+          echo $! > "$RUN_DIR/api.pid"
+          for i in $(seq 1 90); do
+            if curl -fsS -m 2 -o /dev/null http://127.0.0.1:5000/health/ready; then exit 0; fi
+            sleep 2
+          done
+          echo "the API never reported ready; the startup log follows" >&2
+          cat "$RUN_DIR/api-startup.log" >&2
+          exit 1
+      - name: run the Linux cases
+        run: node specs/079-hybrid-local-first/work-packages/wp-01/linux-harness/run-all.mjs
+      - name: upload the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: poc-linux-evidence
+          path: poc-evidence/
+          if-no-files-found: error
+      - name: read the case statuses
+        if: always()
+        run: |
+          # A case file says pass, partial, fail, inconclusive, not_implemented or skipped. Only pass is green. A partial
+          # is a warning, not a failure: it is a half that was not run, and POC-001 and POC-014 are partial on Linux by
+          # construction. A run with no passing case fails whatever else it says.
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = path.join(process.env.RUN_DIR, "cases");
+            if (!fs.existsSync(dir)) { console.error("no case evidence was written"); process.exit(1); }
+            const ids = fs.readdirSync(dir).filter((d) => /^POC-[0-9]{3}$/.test(d)).sort();
+            if (!ids.length) { console.error("no case evidence was written"); process.exit(1); }
+            const counts = {};
+            let bad = 0;
+            for (const id of ids) {
+              const result = JSON.parse(fs.readFileSync(path.join(dir, id, "result.json"), "utf8"));
+              counts[result.status] = (counts[result.status] ?? 0) + 1;
+              if (result.status === "pass") { console.log(id + " pass"); continue; }
+              if (result.status === "partial" || result.status === "skipped") {
+                console.log("::warning::" + id + " " + result.status + " - a part of this case was not run");
+                continue;
+              }
+              console.log("::error::" + id + " " + result.status);
+              bad += 1;
+            }
+            console.log("statuses: " + JSON.stringify(counts));
+            if (!counts.pass) { console.error("no case passed"); bad += 1; }
+            process.exit(bad ? 1 : 0);
+          '
+
   # 026 (US6, R23, FR-035, T065): both production builds, the client download-size budget (T062) and both
   # images (no push — `publish` below pushes on master once every other job is green).
 
