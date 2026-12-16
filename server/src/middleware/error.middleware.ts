@@ -51,6 +51,16 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
         return errorResponse(res, 404, 'errors.not_found');
       case 'P2003':
         return errorResponse(res, 400, 'errors.invalid_reference');
+      // #20: two concurrent transactions that deadlock, or one that outlives its budget. Both used to fall through to a
+      // bare 500 with no key, so a client could not tell a transient conflict from a real failure.
+      // A write conflict is retryable and the retry is the caller's: 409, and deliberately not a 5xx, because contention
+      // is not the API being broken and must not feed the 5xx ratio the error-rate alert watches.
+      case 'P2034':
+        return errorResponse(res, 409, 'errors.write_conflict');
+      // A transaction that ran past its budget is a server-side resource condition: nothing was saved, and it belongs in
+      // the 5xx ratio. Its own key, because the caller's move is to wait rather than to re-read and retry at once.
+      case 'P2028':
+        return errorResponse(res, 503, 'errors.transaction_timeout');
       default:
         break;
     }
