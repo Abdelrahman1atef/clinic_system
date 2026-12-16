@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Checkbox, Input, PageHeader, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from '../ui';
 import * as accounting from '../../api/accounting';
 
-const starterChart: accounting.ChartAccount[] = [
+/** The chart the form sends. Exported so a test can hold it to the API's rules instead of a screenshot. */
+export const starterChart: accounting.ChartAccount[] = [
   { code: '1000', name_en: 'Cash drawer', name_ar: 'درج النقدية', type: 'asset', statement_key: 'cash', source_mapping: 'cash_drawer', is_control: true },
   { code: '1010', name_en: 'Bank', name_ar: 'البنك', type: 'asset', statement_key: 'cash', source_mapping: 'bank', is_control: true },
   { code: '1020', name_en: 'Processor clearing', name_ar: 'حساب تسوية المدفوعات', type: 'asset', statement_key: 'cash', source_mapping: 'processor_clearing', is_control: true },
@@ -19,7 +20,7 @@ const starterChart: accounting.ChartAccount[] = [
   { code: '2020', name_en: 'Payroll payable', name_ar: 'رواتب مستحقة الدفع', type: 'liability', statement_key: 'payroll', source_mapping: 'payroll_payable', is_control: true },
   { code: '2100', name_en: 'Patient advances', name_ar: 'دفعات المرضى المقدمة', type: 'liability', statement_key: 'advances', source_mapping: 'patient_advance', is_control: true },
   { code: '2110', name_en: 'Deferred service revenue', name_ar: 'إيرادات خدمات مؤجلة', type: 'liability', statement_key: 'deferred_revenue', source_mapping: 'deferred_service', is_control: true },
-  { code: '1210', name_en: 'Unbilled services', name_ar: 'خدمات غير مفوترة', type: 'asset', statement_key: 'receivables', source_mapping: 'unbilled_service', is_control: true },
+  { code: '1220', name_en: 'Unbilled services', name_ar: 'خدمات غير مفوترة', type: 'asset', statement_key: 'receivables', source_mapping: 'unbilled_service', is_control: true },
   { code: '2200', name_en: 'Tax payable', name_ar: 'ضرائب مستحقة الدفع', type: 'liability', statement_key: 'taxes', source_mapping: 'tax_payable', is_control: true },
   { code: '2300', name_en: 'Patient credit payable', name_ar: 'أرصدة دائنة للمرضى', type: 'liability', statement_key: 'credits', source_mapping: 'credit_payable', is_control: true },
   { code: '3000', name_en: 'Owner equity', name_ar: 'حقوق الملكية', type: 'equity', statement_key: 'equity', source_mapping: 'owner_equity', is_control: false },
