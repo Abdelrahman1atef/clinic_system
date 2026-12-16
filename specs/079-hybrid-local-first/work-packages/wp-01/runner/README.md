@@ -55,8 +55,8 @@ Automated means the runner decides pass or fail from the response it got, and th
 
 | Cases | How |
 |---|---|
-| POC-001 to POC-012, POC-014, POC-019 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
-| POC-013, POC-015, POC-016, POC-017, POC-018 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
+| POC-001 to POC-015, POC-019 to POC-023 | Fully automated over the API, with separate cookie jars per synthetic identity. Each builds its own patient and, where it needs money, its own issued invoice and payment, so a case can be read on its own. POC-012 also sets up the accounting book, because the trial balance answers only against one. |
+| POC-016, POC-017, POC-018 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
 
 Nothing in the current package asks you to judge a case by eye. The cases that would - the ones about what a doctor sees
 on screen - are exactly the ones not yet automated, so they cannot be silently marked passed either.
@@ -111,11 +111,9 @@ are kept, not cleaned up.
 
 ## What is still missing, named
 
-- **POC-013** (document upload and retrieval with SHA-256 parity): needs a multipart upload helper, which the runner does
-  not have yet.
-- **POC-015** (concurrent staff activity) and **POC-016** (the 174-cell refusal matrix): both need a fixture per role and
-  a per-cell expected contract. POC-016's cell list is in [refusals.md](../refusals.md), and a half-scored matrix is worse
-  than none, so it is not started rather than partly scored.
+- **POC-016** (the 174-cell refusal matrix): needs a fixture per role and a per-cell expected contract. Its cell list is
+  in [refusals.md](../refusals.md), and a half-scored matrix is worse than none, so it is not started rather than partly
+  scored.
 - **POC-017** (WAN isolation): the case is about what the stack tries to reach when the outside world is gone. It needs a
   firewall rule the runner installs and removes (elevation), and the judgement that nothing was attempted is a log
   reading a person must confirm. Neither half is built.
