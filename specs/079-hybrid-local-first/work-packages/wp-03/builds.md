@@ -28,6 +28,8 @@ Verified in this repository, not assumed.
 
 The last row is Microsoft's floor for the operating system, not ours. It is lower than what this application needs to build, which is why §6 separates the two.
 
+**A version gap worth recording now.** The shipped image pins `node:24-alpine@sha256:8a32c8cf...`, which resolves to **Node 24.22.2** (image built 2026-10-28, `NODE_VERSION=24.22.2`), while the only measured Windows host ran Node **24.12.0** (master §4.4). Both satisfy `>=24 <25`, so nothing is broken, but the proof evidences a different patch line than the image a clinic would run. T062 records the runtime version it qualifies, and the manifest in [manifest.md](manifest.md) records the version behind each digest so the two can be compared.
+
 ## 3. Supported Windows releases
 
 From Microsoft's release information and supported-versions pages, read 2026-12-16.
@@ -86,8 +88,10 @@ A clinic machine that satisfies the runtime requirement may still be unable to *
 | Floor | What is known | Status |
 |---|---|---|
 | Runtime | Windows 11 minimum hardware (§2), 4 GB RAM, 64 GB storage, plus the database, Redis and storage the deployment adds | To be measured per profile by T062 |
-| Build, server | On a 2 GB Linux host the server does not build: `tsc` aborts with exit 134 and writes no `dist`, so the API image cannot be produced at all | Reported from the 2026-12-16 end-to-end run, not from this package |
-| Build, client | `tsc -b` aborts on a small heap and finishes in about 36 seconds with `NODE_OPTIONS=--max-old-space-size=6144` | Reported from the 2026-12-16 client build work |
+| Build, server | **Reported, not measured here.** On the 2 GB Linux box used for the 2026-12-16 end-to-end run, `tsc` aborted with exit 134 and wrote no `dist`, so the API image could not be produced. On a second box with a 6 GB heap, `tsc` and `prisma generate` were both killed with exit 137 | Two reports from two different machines, neither of them a recorded measurement. T062 measures this properly |
+| Build, client | `tsc -b` aborts on the default heap and finishes in about 35 seconds with `NODE_OPTIONS=--max-old-space-size=6144` | Reported, and reproducible on both boxes |
+
+Neither build row is evidence yet, and the two disagree in a way that matters: exit 134 on one machine and exit 137 on another at a larger heap are different failures, and only one of them is a heap limit. The honest position is that **the build floor is unmeasured**, that the numbers above are reports from two development boxes rather than a qualification, and that T062 owns the measurement. What can be said without measuring is the shape: the server build is the heavier of the two, and a clinic host is never asked to run it.
 
 The consequence for packaging: a clinic host is not expected to build the application. It receives a built artifact (WP-06 T027), and the build floor is a requirement on the build machine and on CI, not on the clinic. Stating that plainly prevents a support case where a clinic is asked to run `npm run build` on a 4 GB machine.
 
