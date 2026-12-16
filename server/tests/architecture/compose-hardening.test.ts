@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { workflowDeclaring } from './workflows';
 
 /** Finish plan D2 (audit C7-23, C7-24, C7-29): the compose file and the workflow carry the hardening that can be checked without a stack. */
 const repo = path.resolve(__dirname, '../../..');
@@ -61,7 +62,7 @@ describe('compose hardening', () => {
   });
 
   it('publish has no queue to be dropped from, and the scheduled sweep is the guard for the class', () => {
-    const ci = fs.readFileSync(path.join(repo, '.github/workflows/ci.yml'), 'utf8');
+    const ci = workflowDeclaring('publish').text;
     // #86: one shared `publish-<ref>` group with `cancel-in-progress: false` protected the *running* job and nothing else.
     // GitHub keeps one running job and one pending job per group, so a third publish cancelled the older *pending* one and
     // the middle of three merges published nothing - run 49759526321 at 5d4cdbe4 entered at 09:23:38 behind #75's publish
@@ -79,8 +80,9 @@ describe('compose hardening', () => {
     // status, so the list is captured first and its length asserted before anything is checked.
     expect(ci).toContain('shas=$(git log --first-parent -n 20 --format=%H origin/master || true)');
     expect(ci).toContain('if [ "$count" -ne 20 ]; then');
-    // And the workflow-level group must never be shared by master runs: `github.run_id` is what makes each one its own.
-    expect(ci).toMatch(/^concurrency:\n  group: ci-\$\{\{ github\.ref == 'refs\/heads\/master' && github\.run_id \|\| github\.ref \}\}/m);
-    expect(ci).toContain("  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}");
+    // And a master run is never cancelled by a newer one. Before the split this was one workflow-level group that keyed on
+    // the ref and used `run_id` only for master; the master workflow now runs on master alone, so every one of its runs is
+    // its own group and nothing cancels in progress - the same property, with the condition it no longer needs dropped.
+    expect(ci).toMatch(/^concurrency:\n  group: ci-main-\$\{\{ github\.run_id \}\}\n  cancel-in-progress: false/m);
   });
 });

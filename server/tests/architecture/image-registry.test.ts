@@ -1,6 +1,7 @@
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { workflowDeclaring } from './workflows';
 
 /** D3 P6: images from any registry, no `latest` default, the backup image named like the others, a build script for plain Docker. */
 const root = path.resolve(__dirname, '../../..');
@@ -25,7 +26,7 @@ describe('image names and tags (P6)', () => {
   // the repository owner's namespace - so a deploy that did not set the variable pulled nothing. The two ends are compared here
   // rather than each being asserted against a literal, because the coupling between them is the thing that broke.
   it('the deploy default is the namespace CI publishes to', () => {
-    const ci = read('.github/workflows/ci.yml');
+    const ci = workflowDeclaring('publish').text;
     // publish builds its tags from `${{ steps.owner.outputs.name }}`, and that step is the only thing that lowercases the owner -
     // an OCI repository name must be lowercase and the login here is not. Both halves are asserted, so a tag that went back to
     // `github.repository_owner` fails this test as well as ci-workflow.test.ts's.
@@ -69,7 +70,7 @@ describe('image names and tags (P6)', () => {
   });
 
   it('CI publishes the backup image beside the api and web images', () => {
-    const ci = read('.github/workflows/ci.yml');
+    const ci = workflowDeclaring('publish').text;
     for (const name of ['clinic-api', 'clinic-web', 'clinic-backup']) expect(ci).toContain(`/${name}:\${{ github.sha }}`);
   });
 
