@@ -101,6 +101,23 @@ export const grantedButNotEntitled = async (userId: string, resource: string, ac
   return !!loaded?.all.some((p) => p.resource === resource && p.action === action);
 };
 
+/**
+ * #47: the effective pairs *and* the ones the roles grant that the organisation's entitlements remove. The client needs the
+ * difference to say why a control is off - "not included in your plan" - instead of the control simply not being there, which
+ * reads as a broken screen. One load of the grants answers both, so a login does not pay for two.
+ */
+export const effectiveAndWithheld = async (
+  userId: string,
+): Promise<{ effective: EffectivePermission[]; withheld: EffectivePermission[] }> => {
+  const loaded = await loadGrants(userId);
+  if (!loaded) return { effective: [], withheld: [] };
+  const ent = await entitlementService.resolve(loaded.organizationId);
+  return {
+    effective: loaded.all.filter((p) => entitled(p, ent)),
+    withheld: loaded.all.filter((p) => !entitled(p, ent)),
+  };
+};
+
 export const permissionKeys = (permissions: EffectivePermission[]) =>
   permissions.map((p) => permissionKey(p.resource, p.action)).sort();
 

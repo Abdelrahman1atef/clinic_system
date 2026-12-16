@@ -157,6 +157,10 @@ describe('entitlements on the routes (P33)', () => {
     expect(user.permissions).not.toContain('segmentation:read');
     expect(user.permissions).toContain('perio_chart:read');
     expect(user.permissions).not.toContain('perio_chart:write');
+    // #47: the pairs the plan removed are named in the payload, so the screen can say why a control is off instead of
+    // leaving it out. The read pair of the same record module stays in `permissions` and is not withheld.
+    expect(user.withheld_permissions).toEqual(expect.arrayContaining(['perio_chart:write', 'segmentation:read']));
+    expect(user.withheld_permissions).not.toContain('perio_chart:read');
 
     const status = await as(tokenA).get('/auth/status');
     expect(status.body.data.read_only_modules).toContain('dental.perio');

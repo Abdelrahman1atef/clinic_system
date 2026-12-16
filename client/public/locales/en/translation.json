@@ -2207,6 +2207,7 @@
       "record_join": ", "
     },
     "bill": {
+      "not_in_plan": "Not included in your clinic plan",
       "send": "Send bill",
       "send_insurance": "Send insurance bill",
       "send_cash": "Send cash bill",

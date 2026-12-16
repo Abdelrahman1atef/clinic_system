@@ -147,7 +147,7 @@ export default function Encounter() {
   // Date-only columns arrive as UTC midnight ISO strings; format them in UTC so no timezone shifts the day.
   const dateFmt = (iso: string) => new Date(iso).toLocaleDateString(dateLocale(i18n.language), { timeZone: 'UTC' });
   const { user } = useAuth();
-  const { can, canFully, isProvider } = usePermissions();
+  const { can, canFully, isProvider, withheldByPlan } = usePermissions();
   // 038 (SC-004): the visit's Skin step only in a clinic holding the dermatology module.
   const { hasModule } = useEntitlements();
   const canSkin = can('derm_chart', 'read') && hasModule('derm.chart');
@@ -822,6 +822,8 @@ export default function Encounter() {
   // force) hands the open visit's bill to the desk — the visit stays open; then the sent bill's state, *Open invoice* and, when
   // services were added since, *Send again* (the route of the bill already sent; a paid bill gets a supplementary one).
   const canSendBill = isOpen && can('invoices', 'send');
+  // #47: the plan removed the grant, so the control is shown disabled with its reason instead of vanishing.
+  const billWithheldByPlan = isOpen && withheldByPlan('invoices', 'send');
   const sentInvoices = (billingInfo?.invoices ?? []).filter((i) => i.source === 'visit');
   const sentDraft = sentInvoices.find((i) => i.status === 'draft');
   const shownSent = sentDraft ?? sentInvoices[sentInvoices.length - 1];
@@ -845,7 +847,15 @@ export default function Encounter() {
       {t(labelKey)}
     </Button>
   );
-  const sendButtons = !canSendBill ? null : sentInvoices.length === 0 ? (
+  const sendButtons = !canSendBill ? (billWithheldByPlan ? (
+    <div className="flex flex-wrap items-center gap-ds-2" data-testid="bill-not-in-plan">
+      <Button size="sm" variant="secondary" disabled title={t('encounter.bill.not_in_plan')}>
+        <Send className="h-4 w-4" aria-hidden="true" />
+        {t('encounter.bill.send')}
+      </Button>
+      <span className="text-xs text-text-secondary">{t('encounter.bill.not_in_plan')}</span>
+    </div>
+  ) : null) : sentInvoices.length === 0 ? (
     billingInfo?.can_bill_insurance ? (
       <>
         {sendButton('coverage', 'encounter.bill.send_insurance')}

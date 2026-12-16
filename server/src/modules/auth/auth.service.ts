@@ -156,7 +156,7 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
   // Spec §6: role slugs travel in the token; the effective permissions let the client shape its UI
   // without a second request (the API re-resolves grants on every call — 003 research R1).
   const roles = await permissionService.rolesOfUser(user.id);
-  const effective = (await permissionService.effectivePermissions(user.id)) ?? [];
+  const { effective, withheld } = await permissionService.effectiveAndWithheld(user.id);
   const permissions = permissionService.permissionKeys(effective);
   const scopes = permissionService.permissionScopes(effective);
   const [pair, organizationBrief, default_room, tenantStatus, entitlements] = await Promise.all([
@@ -195,6 +195,8 @@ const buildSession = async (user: SessionUser, ctx: SessionContext, issue: Issue
     refreshToken: pair.refreshToken,
     user: {
       ...safeUser, avatar_url, default_room, organization, preferences: cleanPreferences(user.preferences), roles, permissions, scopes, mfa, ...entitlementPayload(entitlements),
+      // #47: pairs the roles grant that the plan removes - the client shows the control disabled with its reason, not missing.
+      withheld_permissions: permissionService.permissionKeys(withheld),
       // 047 (MVP v1.45 §6 rule 35): the branches the header's switcher offers (every active one with `branches:access_all`).
       branches: await memberBranchList(user),
     },
