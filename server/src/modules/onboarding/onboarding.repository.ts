@@ -72,6 +72,13 @@ export const hasPatient = (organization_id: string) => exists(prisma.patient.cou
 
 export const hasAppointment = (organization_id: string) => exists(prisma.appointment.count({ where: { organization_id }, take: 1 }));
 
+/**
+ * 079 (#132): the accounting step is done when the book is activated, not when it exists - a book in draft still refuses
+ * every invoice, payroll and report with accounting.book_not_activated.
+ */
+export const hasActivatedAccountingBook = (organization_id: string) =>
+  exists(prisma.accountingBook.count({ where: { organization_id, activated_at: { not: null } }, take: 1 }));
+
 export const setHidden = (organization_id: string, at: Date) => prisma.organization.update({ where: { id: organization_id }, data: { onboarding_hidden_at: at }, select: { onboarding_hidden_at: true } });
 
 /** G23: once — a later booking never moves it (`WHERE first_appointment_at IS NULL`). */

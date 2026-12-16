@@ -27,7 +27,10 @@ export interface RequestMeta {
 
 export type ItemKey =
   | 'provider' | 'consultation_fees' | 'billing' | 'hours' | 'branch_providers'
-  | 'profile' | 'follow_up_policy' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment';
+  | 'profile' | 'follow_up_policy' | 'rooms' | 'services' | 'staff' | 'messaging' | 'first_patient' | 'first_appointment'
+  // 079 (#132): a recommended step, not a required one - making it required would flip `ready` for every clinic that
+  // already issues invoices, which is the owner's call and not a change to slip in with a bug fix.
+  | 'accounting_book';
 
 /** 049 (§5 SR5): what a required step holds back until it is done (the card says it; the API refuses only the fee and billing ones). */
 export type BlockKey = 'booking' | 'visits' | 'check_in' | 'walk_in' | 'visit_invoice' | 'issue_invoice';
@@ -94,6 +97,8 @@ const ITEMS: ItemDefinition[] = [
   { key: 'messaging', required: false, path: '/admin/communication', blocks: [] },
   { key: 'first_patient', required: false, path: '/patients/new', blocks: [] },
   { key: 'first_appointment', required: false, path: '/appointments', blocks: [] },
+  // The screen that creates and activates the book; it says draft or active itself, so the checklist does not repeat it.
+  { key: 'accounting_book', required: false, path: '/billing/accounting', blocks: [] },
 ];
 
 // Keep the branch's original service seed authoritative when a dental catalogue
@@ -152,13 +157,14 @@ interface Facts {
 }
 
 const facts = async (organization_id: string, state: State): Promise<Facts> => {
-  const [members, branches, services, messaging, patient, appointment] = await Promise.all([
+  const [members, branches, services, messaging, patient, appointment, accountingBook] = await Promise.all([
     repo.findMembers(organization_id),
     repo.findBranches(organization_id),
     repo.activeServices(organization_id),
     repo.hasConnectedChannel(organization_id),
     repo.hasPatient(organization_id),
     state.first_appointment_at ? Promise.resolve(true) : repo.hasAppointment(organization_id),
+    repo.hasActivatedAccountingBook(organization_id),
   ]);
   const added = new Map<string, Date>([...members, ...branches].map((row) => [row.id, row.created_at]));
   const name = (m: MemberRow) => ({ id: m.id, first_name: m.first_name, last_name: m.last_name, first_name_ar: m.first_name_ar, last_name_ar: m.last_name_ar });
@@ -198,6 +204,7 @@ const facts = async (organization_id: string, state: State): Promise<Facts> => {
       messaging,
       first_patient: patient,
       first_appointment: appointment,
+      accounting_book: accountingBook,
     },
     missing: {
       consultation_fees: unpriced, hours: withoutHours, branch_providers: withoutProvider, rooms: withoutRooms, services: withoutServices, staff: pending,

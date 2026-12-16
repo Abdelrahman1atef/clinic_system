@@ -37,7 +37,15 @@ const translator = (res: Response): Translate | undefined => {
 const translate = (res: Response, key: string | undefined, params?: Record<string, string | number>): string | undefined => {
   if (!key) return undefined;
   const t = translator(res);
-  return t ? t(key, { defaultValue: key, ...(params ?? {}) }) : key;
+  if (!t) return key;
+  // A key the catalogue does not have must never reach a screen as an internal code. `defaultValue: key` did exactly that:
+  // `accounting.book_not_activated` was rendered to a dentist as the code itself. The code still goes to the log, so an
+  // operator keeps it, and the caller reads a sentence instead. The catalogue is held complete by
+  // tests/architecture/error-locale-coverage.test.ts, so this is the net under a key that slips in later.
+  const message = t(key, { ...(params ?? {}), defaultValue: '' });
+  if (message) return message;
+  logger.warn('translation key missing from the catalogue', { key });
+  return t('errors.unexpected', { defaultValue: 'Something went wrong. Please try again.' });
 };
 
 export const successResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {
