@@ -13,22 +13,62 @@ on:
     # 15.8 runner-hours) started on a head whose whole diff against master was documentation, 10 of them today.
     #
     # `paths-ignore` rather than a `paths` allow-list: an ignore list cannot leave out the file that decides
-    # whether the gate runs, which is the failure mode a positive filter has (it is why e2e-purchase in the
-    # other repository dropped its filter altogether). `docs/api/openapi.json` is deliberately NOT ignored -
-    # `lint-types` runs `npm run openapi:check`, which holds that contract to the routes - so the evidence tree
-    # is named rather than the whole of `docs/`. `**.md` covers every doc page, every spec file and the root
-    # AGENTS.md/CLAUDE.md/README.md/phases.md; `specs/**` also carries one evidence `.txt`.
+    # whether the gate runs, which is the failure mode a positive filter has. The first draft of this change
+    # ignored `**.md`, and that was wider than it looked: three tests read markdown under `docs/` -
+    # `alert-rules.test.ts` reads `docs/operations/logging.md` for its rule anchors, `audit-coverage.test.ts`
+    # reads that file and `docs/production_logging_playbook_extracted.md` for the section 7 checklist, and
+    # `compose-hardening.test.ts` reads `docs/operations/deployment.md` for the master-key `chown` - so a doc
+    # edit would have skipped the run and the next code pull request would have gone red for a file it never
+    # touched. What is named below is what no test reads, and `ci-workflow.test.ts` holds that as an invariant
+    # rather than as a fact about today: it walks the test trees and fails if any file a test reads is matched.
+    #
+    # `docs/operations/**`, `docs/api/**` and the loose pages at the top of `docs/` are deliberately left out of
+    # this list, for the same reason: the playbook and the runbook above are loose pages, and `lint-types` runs
+    # `npm run openapi:check`, which holds `docs/api/openapi.json` to the routes.
     paths-ignore:
-      - '**.md'
+      - '*.md'
+      - '.specify/memory/constitution.md'
+      - 'docs/agents/**'
+      - 'docs/archive/**'
       - 'docs/audits/**'
+      - 'docs/feedback/**'
+      - 'docs/finance/**'
+      - 'docs/saas-docs/**'
+      - 'docs/walks/**'
       - 'specs/**'
+      # The loose pages, named one at a time: `docs/*.md` would swallow `docs/production_logging_playbook_extracted.md`.
+      - 'docs/coworker-setup-guide.md'
+      - 'docs/engineering-rules.md'
+      - 'docs/feature079.md'
+      - 'docs/mvp-specification-v1.md'
+      - 'docs/owner-actions.md'
+      - 'docs/rules.md'
+      - 'docs/todo-later.md'
+      - 'docs/user-stories-and-workflows.ar.md'
+      - 'docs/user-stories-and-workflows.md'
   pull_request:
     # The same list, written out rather than aliased: an anchor is one more shape between this file and the
     # parser that decides whether the workflow runs at all, and this change exists to stop a run, not to add one.
     paths-ignore:
-      - '**.md'
+      - '*.md'
+      - '.specify/memory/constitution.md'
+      - 'docs/agents/**'
+      - 'docs/archive/**'
       - 'docs/audits/**'
+      - 'docs/feedback/**'
+      - 'docs/finance/**'
+      - 'docs/saas-docs/**'
+      - 'docs/walks/**'
       - 'specs/**'
+      - 'docs/coworker-setup-guide.md'
+      - 'docs/engineering-rules.md'
+      - 'docs/feature079.md'
+      - 'docs/mvp-specification-v1.md'
+      - 'docs/owner-actions.md'
+      - 'docs/rules.md'
+      - 'docs/todo-later.md'
+      - 'docs/user-stories-and-workflows.ar.md'
+      - 'docs/user-stories-and-workflows.md'
   # Without a dispatch trigger a branch pushed before its pull request exists would get no CI by any route; the
   # pull_request event covers the normal case, this covers the rest.
   workflow_dispatch:

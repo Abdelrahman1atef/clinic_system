@@ -85,31 +85,106 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
   // workflow now agrees with that rule instead of leaving the judgement to whoever is watching the checks. Measured
   // over 2026-12-14..16 before the change: 17 runs (946 runner-minutes, 15.8 runner-hours) started on a head whose
   // whole diff against master was documentation, 10 of them on 2026-12-16 alone.
+  const documentationOnly = [
+    '*.md',
+    '.specify/memory/constitution.md',
+    'docs/agents/**',
+    'docs/archive/**',
+    'docs/audits/**',
+    'docs/feedback/**',
+    'docs/finance/**',
+    'docs/saas-docs/**',
+    'docs/walks/**',
+    'specs/**',
+    'docs/coworker-setup-guide.md',
+    'docs/engineering-rules.md',
+    'docs/feature079.md',
+    'docs/mvp-specification-v1.md',
+    'docs/owner-actions.md',
+    'docs/rules.md',
+    'docs/todo-later.md',
+    'docs/user-stories-and-workflows.ar.md',
+    'docs/user-stories-and-workflows.md',
+  ];
+
+  // GitHub's own meaning, not `minimatch`'s: `*` does not cross a `/` and `**` does. A checker built on the wrong
+  // one passes on a list that covers nothing it claims to, which is the defect this whole file exists to catch.
+  const matches = (pattern: string, file: string) => {
+    let out = '';
+    for (let index = 0; index < pattern.length; ) {
+      if (pattern.startsWith('**/', index)) {
+        out += '(?:.*/)?';
+        index += 3;
+      } else if (pattern.startsWith('**', index)) {
+        out += '.*';
+        index += 2;
+      } else if (pattern[index] === '*') {
+        out += '[^/]*';
+        index += 1;
+      } else {
+        out += pattern[index].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        index += 1;
+      }
+    }
+    return new RegExp(`^${out}$`).test(file);
+  };
+
   it('starts nothing for a change that is only documentation (2026-12-16)', () => {
-    const documentation = ['**.md', 'docs/audits/**', 'specs/**'];
     const triggers = workflow.on as Record<string, Record<string, unknown>>;
-    expect(triggers.push['paths-ignore']).toEqual(documentation);
-    expect(triggers.pull_request['paths-ignore']).toEqual(documentation);
+    expect(triggers.push['paths-ignore']).toEqual(documentationOnly);
+    expect(triggers.pull_request['paths-ignore']).toEqual(documentationOnly);
     // `paths-ignore` and not a `paths` allow-list: an ignore list cannot leave out the file that decides whether the
     // gate runs, which is the failure mode a positive filter has. GitHub refuses both keys on one event, so the pair
     // is asserted rather than assumed.
     expect(triggers.push.paths).toBeUndefined();
     expect(triggers.pull_request.paths).toBeUndefined();
 
-    // `docs/api/openapi.json` has to keep starting a run: `lint-types` runs `npm run openapi:check`, which holds that
-    // contract to the routes. Asserted through the patterns themselves, because "add `docs/**`" is the obvious-looking
-    // edit that would swallow it, and a list read by eye cannot show that it did not.
-    const ignored = (file: string) =>
-      documentation.some((pattern) =>
-        pattern.endsWith('/**')
-          ? file.startsWith(pattern.slice(0, -2))
-          : new RegExp(`^${pattern.replace(/[.]/g, '\\.').replace(/\*\*/g, '.*')}$`).test(file),
-      );
-    expect(ignored('docs/api/openapi.json')).toBe(false);
-    expect(ignored('server/src/app.ts')).toBe(false);
-    expect(ignored('docs/operations/logging.md')).toBe(true);
-    expect(ignored('AGENTS.md')).toBe(true);
-    expect(ignored('specs/079-hybrid-local-first/spec.md')).toBe(true);
+    // What has to keep starting a run, through the patterns themselves rather than by eye: `**.md` was the first
+    // draft of this list and it covered the runbook, the playbook and the deployment guide that three tests read.
+    for (const file of [
+      'docs/api/openapi.json',
+      'docs/operations/logging.md',
+      'docs/operations/deployment.md',
+      'docs/production_logging_playbook_extracted.md',
+      'server/src/app.ts',
+    ]) {
+      expect(documentationOnly.some((pattern) => matches(pattern, file))).toBe(false);
+    }
+    for (const file of ['AGENTS.md', 'docs/engineering-rules.md', 'docs/audits/x/y.txt', 'specs/079-hybrid-local-first/spec.md']) {
+      expect(documentationOnly.some((pattern) => matches(pattern, file))).toBe(true);
+    }
+  });
+
+  // The invariant, not the one file. The first draft ignored `**.md`, which swallowed three files tests read; nothing
+  // would have failed until the next code pull request went red for a documentation edit it never touched, which is
+  // the delayed and misattributed red this test exists to prevent. So the list is checked against the tree: every
+  // literal in a test file that names a file that exists must not be matched by it. This file's own literals are
+  // fixtures and are skipped.
+  it('ignores no file a test reads (2026-12-16)', () => {
+    const repoRoot = path.resolve(__dirname, '../../../');
+    const patterns = (workflow.on as Record<string, Record<string, string[]>>).pull_request['paths-ignore'];
+    const self = path.resolve(__filename);
+    const reads = new Set<string>();
+    for (const tree of ['server/tests', 'client/src', 'admin/src', 'packages/ui/src', 'e2e']) {
+      const directory = path.join(repoRoot, tree);
+      if (!fs.existsSync(directory)) continue;
+      for (const entry of fs.readdirSync(directory, { recursive: true }) as string[]) {
+        const full = path.join(directory, entry);
+        if (!/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(entry) || path.resolve(full) === self) continue;
+        if (!fs.statSync(full).isFile()) continue;
+        const text = fs.readFileSync(full, 'utf8');
+        for (const match of text.matchAll(/['"`]([A-Za-z0-9_./-]+\.(?:md|mdx|txt|tsv|jsonl|json))['"`]/g)) {
+          const candidate = match[1];
+          if (fs.existsSync(path.join(repoRoot, candidate))) reads.add(candidate);
+        }
+      }
+    }
+    // A walk that found nothing passes. Three files are known to be read, so naming them is the assertion that the
+    // walk ran rather than that it found nothing to complain about.
+    expect(reads.size).toBeGreaterThan(2);
+    expect([...reads]).toEqual(expect.arrayContaining(['docs/operations/logging.md']));
+    const ignored = [...reads].filter((file) => patterns.some((pattern) => matches(pattern, file)));
+    expect(ignored).toEqual([]);
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {
