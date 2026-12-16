@@ -16,7 +16,7 @@ const split = (pair: string): [string, string] => {
 };
 
 /**
- * #103: the screen needs a grant the clinic's plan leaves out. `can` is false for such a pair, so the guard used to send the
+ * issue 103: the screen needs a grant the clinic's plan leaves out. `can` is false for such a pair, so the guard used to send the
  * person to the dashboard with nothing said - and where the withheld screen was the only way to do the thing (accounting
  * setup, on a plan entitled read-only), the work became impossible with no explanation. #84 fixed the same class one screen
  * over, for a control; this is the route-level version of it.
@@ -36,7 +36,7 @@ function NotInPlanScreen() {
 
 /**
  * Route guard: renders children when the user holds one of the given grants (at full scope with `fullScope`). When the plan
- * withheld every one of them, it says so on the screen instead of redirecting (#103); anything else that fails still redirects
+ * withheld every one of them, it says so on the screen instead of redirecting (issue 103); anything else that fails still redirects
  * to the dashboard, so a wrong address or a genuinely missing role grant does not look like a plan problem.
  */
 export const RequirePermission = ({ permission, fullScope = false, children }: RequirePermissionProps) => {
