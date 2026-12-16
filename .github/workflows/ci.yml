@@ -406,12 +406,19 @@ jobs:
       - name: Release version
         id: version
         run: echo "app_version=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+      # #73: an OCI repository name must be lowercase, and this account's login is not (`Abdelrahman1atef`), so every
+      # `ghcr.io/${{ github.repository_owner }}/...` tag was rejected with "repository name must be lowercase" before
+      # anything was pushed - on every master run, invisible to review because `publish` runs only on master. Actions has no
+      # `lower()`, so the owner is lowercased once, here, and the three tags read it back.
+      - name: Registry owner, lowercased
+        id: owner
+        run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: server
           file: server/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/clinic-api:${{ github.sha }}
+          tags: ghcr.io/${{ steps.owner.outputs.name }}/clinic-api:${{ github.sha }}
           sbom: true
           provenance: mode=max
           build-args: |
@@ -421,7 +428,7 @@ jobs:
           context: .
           file: deploy/web.Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/clinic-web:${{ github.sha }}
+          tags: ghcr.io/${{ steps.owner.outputs.name }}/clinic-web:${{ github.sha }}
           sbom: true
           provenance: mode=max
           build-args: |
@@ -432,7 +439,7 @@ jobs:
           context: .
           file: deploy/backup/Dockerfile
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/clinic-backup:${{ github.sha }}
+          tags: ghcr.io/${{ steps.owner.outputs.name }}/clinic-backup:${{ github.sha }}
           sbom: true
           provenance: mode=max
           build-args: |
