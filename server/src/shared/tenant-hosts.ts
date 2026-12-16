@@ -36,9 +36,25 @@ export const subdomainLabel = (hostname: string): string | null => {
   return /^[a-z0-9-]+$/.test(label) ? label : null;
 };
 
-/** The configured main hosts (`CLIENT_URL`, `CORS_ORIGINS`) — never a clinic's address. */
-export const mainHostnames = (): string[] =>
-  [env.CLIENT_URL, ...env.CORS_ORIGINS.split(',')].map((value) => hostnameOf(value.trim())).filter((h): h is string => !!h);
+/**
+ * The names of the loopback interface: `localhost` is the name, `127.0.0.1` and `[::1]` are the same server reached by
+ * address. `hostnameOf` keeps the brackets an IPv6 host is written with, so `[::1]` is the form that arrives here.
+ */
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+/**
+ * The configured main hosts (`CLIENT_URL`, `CORS_ORIGINS`) — never a clinic's address.
+ *
+ * #95: in development `CLIENT_URL` is `http://localhost:5173`, so the same dev server opened as `http://127.0.0.1:5173` -
+ * the address form, a tool that resolves `localhost` to IPv4, or a phone on the LAN - was answered `unknown_address` and
+ * rendered the full-page "Address not in use" notice, while the error's own `main_url` said which address was meant. A
+ * main host that is itself a loopback name makes every loopback name a main address. A deployment whose main address is a
+ * real hostname gains nothing from the aliases and is unchanged.
+ */
+export const mainHostnames = (): string[] => {
+  const hosts = [env.CLIENT_URL, ...env.CORS_ORIGINS.split(',')].map((value) => hostnameOf(value.trim())).filter((h): h is string => !!h);
+  return hosts.some((host) => LOOPBACK_HOSTS.includes(host)) ? [...new Set([...hosts, ...LOOPBACK_HOSTS])] : hosts;
+};
 
 /** The service's own hosts (the main address, the console, the public site): never a clinic's, whatever its slug. */
 const serviceHostnames = (): string[] =>
