@@ -14,7 +14,7 @@ import { provisionRoles, setUpBilling, ADMIN_PASSWORD } from '../setup/auth';
  */
 const PASSWORD = 'Dem0-Clinic-Strong!';
 
-describe('a --reset run repairs an old demo and leaves another clinic alone (#101)', () => {
+describe('the reset path repairs an old demo and leaves another clinic alone (#101)', () => {
   let demoOrgId: string;
   let otherOrgId: string;
   let otherUserId: string;
