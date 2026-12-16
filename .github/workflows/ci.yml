@@ -7,7 +7,28 @@ on:
   # cancel either one. The measurements behind this are in the pull request body.
   push:
     branches: [master]
+    # 2026-12-16 (owner): a change that touches no code does not need a run, and the pull request that carries
+    # one does not either - the owner ruled it, so the workflow stops starting one instead of leaving the
+    # judgement to whoever is watching the checks. Measured over 2026-12-14..16: 17 runs (946 runner-minutes,
+    # 15.8 runner-hours) started on a head whose whole diff against master was documentation, 10 of them today.
+    #
+    # `paths-ignore` rather than a `paths` allow-list: an ignore list cannot leave out the file that decides
+    # whether the gate runs, which is the failure mode a positive filter has (it is why e2e-purchase in the
+    # other repository dropped its filter altogether). `docs/api/openapi.json` is deliberately NOT ignored -
+    # `lint-types` runs `npm run openapi:check`, which holds that contract to the routes - so the evidence tree
+    # is named rather than the whole of `docs/`. `**.md` covers every doc page, every spec file and the root
+    # AGENTS.md/CLAUDE.md/README.md/phases.md; `specs/**` also carries one evidence `.txt`.
+    paths-ignore:
+      - '**.md'
+      - 'docs/audits/**'
+      - 'specs/**'
   pull_request:
+    # The same list, written out rather than aliased: an anchor is one more shape between this file and the
+    # parser that decides whether the workflow runs at all, and this change exists to stop a run, not to add one.
+    paths-ignore:
+      - '**.md'
+      - 'docs/audits/**'
+      - 'specs/**'
   # Without a dispatch trigger a branch pushed before its pull request exists would get no CI by any route; the
   # pull_request event covers the normal case, this covers the rest.
   workflow_dispatch:

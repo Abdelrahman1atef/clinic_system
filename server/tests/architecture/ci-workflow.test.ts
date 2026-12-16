@@ -25,6 +25,7 @@ const text = fs.readFileSync(workflowPath, 'utf8');
 const workflow = yaml.safeLoad(text) as {
   permissions?: Record<string, string>;
   concurrency?: { group?: string; 'cancel-in-progress'?: string | boolean };
+  on?: Record<string, Record<string, unknown>>;
   jobs: Record<string, Job>;
 };
 const jobs = Object.entries(workflow.jobs);
@@ -77,6 +78,38 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       'cancel-in-progress': "${{ github.ref != 'refs/heads/master' }}",
     });
     expect(workflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.ref }}', 'cancel-in-progress': false });
+  });
+
+  // 2026-12-16 (owner): he noticed CI running twice for one change — once on the pull request branch and once on
+  // master after the merge — and ruled that a pull request which changes no code does not need a run at all. The
+  // workflow now agrees with that rule instead of leaving the judgement to whoever is watching the checks. Measured
+  // over 2026-12-14..16 before the change: 17 runs (946 runner-minutes, 15.8 runner-hours) started on a head whose
+  // whole diff against master was documentation, 10 of them on 2026-12-16 alone.
+  it('starts nothing for a change that is only documentation (2026-12-16)', () => {
+    const documentation = ['**.md', 'docs/audits/**', 'specs/**'];
+    const triggers = workflow.on as Record<string, Record<string, unknown>>;
+    expect(triggers.push['paths-ignore']).toEqual(documentation);
+    expect(triggers.pull_request['paths-ignore']).toEqual(documentation);
+    // `paths-ignore` and not a `paths` allow-list: an ignore list cannot leave out the file that decides whether the
+    // gate runs, which is the failure mode a positive filter has. GitHub refuses both keys on one event, so the pair
+    // is asserted rather than assumed.
+    expect(triggers.push.paths).toBeUndefined();
+    expect(triggers.pull_request.paths).toBeUndefined();
+
+    // `docs/api/openapi.json` has to keep starting a run: `lint-types` runs `npm run openapi:check`, which holds that
+    // contract to the routes. Asserted through the patterns themselves, because "add `docs/**`" is the obvious-looking
+    // edit that would swallow it, and a list read by eye cannot show that it did not.
+    const ignored = (file: string) =>
+      documentation.some((pattern) =>
+        pattern.endsWith('/**')
+          ? file.startsWith(pattern.slice(0, -2))
+          : new RegExp(`^${pattern.replace(/[.]/g, '\\.').replace(/\*\*/g, '.*')}$`).test(file),
+      );
+    expect(ignored('docs/api/openapi.json')).toBe(false);
+    expect(ignored('server/src/app.ts')).toBe(false);
+    expect(ignored('docs/operations/logging.md')).toBe(true);
+    expect(ignored('AGENTS.md')).toBe(true);
+    expect(ignored('specs/079-hybrid-local-first/spec.md')).toBe(true);
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {
