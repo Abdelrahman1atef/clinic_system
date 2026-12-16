@@ -10,8 +10,7 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
 
 ## You are the WP-01 execution lead
 
-- The chain is sequential: T117 (isolation) → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015,
-  28 engineering days.
+- T117 first, then T006 to T015, 28 engineering days.
 - **The ISO preflight from T117 must pass before any other child starts.**
 - T006 and T007 both depend on T117 alone and may run as concurrent read-only preparation (`tasks.md`); overlapping the two
   two-day tasks saves at most two elapsed days, and only read-only preparation may overlap (`analysis.md`). Running them in
@@ -57,7 +56,9 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
 - Decide evidence retention.
 - Sign the M1 dossier.
 - **Hold anything but synthetic data.** "Only synthetic data belongs to this disposable host" (`spec.md`). The restore step
-  in T013 and POC-023 must never bring real records onto it.
+  in T013 and POC-023 must never bring real records onto it. And the synthetic data has to be reachable by the product:
+  fixtures are created through supported provisioning, never by writing rows directly, so a proof cannot pass on a state
+  the product itself cannot produce (`plan.md:9`, `plan.md:21`).
 - **Resolve OD-31 or OD-42.** Both stay open: do not change entitlement enforcement, and do not add machine authentication
   or control routes. Current entitlements and user authentication are preserved as they are (`spec.md`).
 - Run browser walkthroughs or browser rounds (`quickstart.md`, `acceptance.md`).
