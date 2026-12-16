@@ -119,20 +119,33 @@ function ConvertFrom-ApiBody($Response) {
 function New-CaseResult {
     param(
         [Parameter(Mandatory=$true)] [string]$Id,
-        [Parameter(Mandatory=$true)] [ValidateSet('pass','fail','inconclusive','not_implemented','skipped')] [string]$Status,
+        [Parameter(Mandatory=$true)] [ValidateSet('pass','partial','fail','inconclusive','not_implemented','skipped')] [string]$Status,
         [array]$Assertions = @(),
         [hashtable]$Facts = @{},
+        [array]$Parts = @(),
         [string]$Note = ''
     )
     $failed = @($Assertions | Where-Object { $_.ok -eq $false })
-    if ($Status -eq 'pass' -and $failed.Count -gt 0) { $Status = 'fail' }
+    # partial is the honest status for a case with an automated half and a half that was not run: it is neither a pass
+    # nor a failure, and it must never be silently promoted to either.
+    if (($Status -eq 'pass' -or $Status -eq 'partial') -and $failed.Count -gt 0) { $Status = 'fail' }
     if ($Status -eq 'pass' -and @($Assertions).Count -eq 0) {
         throw "Case $Id asked for a pass with no assertions. A pass has to rest on something it checked."
+    }
+    if ($Status -eq 'partial') {
+        # A partial is the claim "the automated half passed and the other half was not run". Both halves need evidence,
+        # or the status is a way of passing a case without checking anything.
+        $passedHere = @($Assertions | Where-Object { $_.ok -eq $true })
+        $notRun = @($Parts | Where-Object { $_.status -eq 'not_run' })
+        if ($passedHere.Count -eq 0 -or $notRun.Count -eq 0) {
+            throw "Case $Id asked for a partial without evidence: a partial needs at least one passing assertion and at least one part marked not_run. Got $($passedHere.Count) passing assertions and $($notRun.Count) not_run parts."
+        }
     }
     return [ordered]@{
         case       = $Id
         status     = $Status
         note       = $Note
+        parts      = $Parts
         assertions = $Assertions
         facts      = $Facts
         at         = (Get-Date).ToUniversalTime().ToString('o')
