@@ -58,7 +58,7 @@ Two caveats on this child, both load-bearing. `wp-03/builds.md`, which [plan.md]
 
 ## 4. Architecture and dependencies
 
-**Upstream.** WP-02 T019 and T118 (diagnostics and tenant classification) precede T036. WP-03 T061 (supported builds and editions) precedes T126. WP-04 T132 (rebinding) precedes T039.
+**Upstream.** WP-02 **T016-01** precedes T036: the manifest names the configuration, and the deployment profile is what defines where that configuration lives. The register's T019 and T118 are **not** prerequisites of T036-01 any more - both are deferred (#144, #145) and the manifest enumerates what exists without either, so the restatement is recorded in `tasks.md` and in `prototype-scope.md` §3 with the cost of being wrong. WP-03 T061 (supported builds and editions) precedes T126. WP-04 T132 (rebinding) precedes T039.
 
 **Downstream.** WP-06 consumes the restore path and the runbooks. WP-11 builds the cloud layer on T036's manifest and T038's keys. WP-21 T048 executes controlled failure and recovery, WP-22 T040 feeds the pilot's recovery gate.
 
@@ -92,7 +92,7 @@ Per child: implementation revision, edition and profile, the DR case and its res
 
 **Assumptions.** The clinic host is a single authoritative machine (§6.1). The backup target is media the clinic controls. The age recipient model stays; this package does not replace the cryptography, it completes the custody.
 
-**Blockers.** T036 needs WP-02's diagnostics. T126 needs T061's edition evidence. T039 needs T132.
+**Blockers.** T036 needs WP-02's deployment profile, not its diagnostics: the manifest enumerates tables, documents with hashes, configuration, key references, application version, migration history and pending external operations, none of which needs T019's diagnostic surface. T126 needs T061's edition evidence. T039 needs T132.
 
 **Decisions for the owner.** OD-13 (recovery-key custody) and OD-34 (minimum protection by edition, key custodians, incident authority), both with recommendations in [plan.md](plan.md) §5. Neither is applied.
 
@@ -104,5 +104,5 @@ Per child: implementation revision, edition and profile, the DR case and its res
 - §19.2's table maps to the acceptance cases: schedule, encryption, manifest, key material, media, retention, quota, restore verification, last-success.
 - §19.3's recovery point list is T036's manifest scope, including configuration, keys, version and pending external operation evidence.
 - §19.4's objectives appear in the acceptance file as numbers, not adjectives.
-- §29: no dependency invented; T036 keeps T019 and T118, T039 keeps T071 and T132, T126 keeps T019 and T061.
+- §29: no dependency invented. T036-01's prerequisite is restated from T019 and T118 to WP-02 T016-01, because both of those are deferred and the manifest does not use them; the restatement and the cost of being wrong are in `tasks.md` and `prototype-scope.md` §3. T039 keeps T071 and T132, T126 keeps T019 and T061.
 - Neighbouring packages: cloud backup, installer and licensing are explicitly out.
