@@ -63,11 +63,24 @@ reach `free_follow_ups`; `null` keeps today's answer for every fixture case; onl
 
 ### US4 — Who collected each service (P2)
 Each row of the visit's *Services* list shows its invoice (number and *Draft / To pay / Part paid / Paid* chip) and, for the
-desk, Owner, Admin and accounts, who recorded its payments ("Mona +1"). The doctor sees the chip only. The invoice page and
-the patient's Billing tab show *Received by* on every payment.
+desk, Owner, Admin and accounts, who recorded its payments ("Mona +1") with the amount. The visit's own doctor sees the chip
+and **who** collected on the visit's own and check-in invoices, without the amount, the method or the last payment time. The
+invoice page and the patient's Billing tab show *Received by* on every payment.
 
 **Acceptance**: `GET /encounters/:encounterId/billing` (Invoices Read; doctor (b) = own visits, else 404) maps every row to
-its invoice; `collected_by` is `null` without Payments Read; invoice detail payments carry `received_by_user`.
+its invoice. `collected_by` is the full record `{ id, name, name_ar, employee_number, amount, method, last_paid_at, count }`
+for a Payments Read holder, the identity alone `{ id, name, name_ar, employee_number }` for the visit's own provider on the
+visit's own and check-in invoices, and `null` for everyone else. `count` is how many payments the amount covers: the "+1" in "Mona +1". Invoice detail payments carry `received_by_user`.
+
+*Owner decision 2026-12-16* (#54): "لو معاه ال permission ماشى غير كدا لا" — with the permission the amount is fine, without
+it not. The rule is therefore about the permission, not the role: the same doctor sees the amount once Payments Read is
+granted. `server/tests/billing/visit-billing.test.ts` pins all of it - "names who collected, net of refunds, for the
+Accountant, the Owner and the Receptionist" (holders see `amount`/`method`/`count`), "shows the assigned doctor collector
+identities for the visit and check-in invoices only" (the doctor's payload is the four identity fields and nothing else), and
+"the amount needs Payments Read and not the role", which grants the same doctor the permission on the same visit and asserts
+the amount appears.
+Still open: whether the visit's receptionist should see the same as the doctor when her role carries no Payments Read - the
+decision above answers the doctor and the permission, not that.
 
 ### US5 — A billed visit is not cancelled by mistake (P2)
 Cancelling a visit whose invoice is issued answers 409 `encounter.has_issued_invoice` (number named) until that invoice is
@@ -132,7 +145,10 @@ cancelled (no money moved, rule 19) or fully credited (rule 20); a draft is stil
   rule 35): `{ can_bill_insurance, bill_out_of_date, unbilled_count, invoices: [{ id, invoice_number, status, bill_as,
   supplementary, patient_balance, insurer_balance, collected_by }], consultation (rule 35 answer), rows: { [procedure_id]:
   { invoice_id, via_plan } } }`. `collected_by` = per receiver of the invoice's patient payments `{ id, name, name_ar,
-  employee_number, amount (net of refunds), method, last_paid_at }`, `null` without Payments Read; insurer money not listed.
+  employee_number, amount (net of refunds), method, last_paid_at, count (payments behind the amount) }` for Payments Read
+  holders; the identity alone for the
+  visit's own provider on the visit's own and check-in invoices (US4, owner decision 2026-12-16); `null` otherwise; insurer
+  money not listed.
 - **FR-015** Invoice detail payments gain `received_by_user` (person ref + employee number; `invoice.repository.ts:24`,
   `invoice.service.ts:910-917`); *Received by* column on `Invoice.tsx:438-444` and `BillingTab.tsx:221-227` (already in
   the list answer, `payment.service.ts:126`).
