@@ -486,15 +486,27 @@ jobs:
       - name: The last 20 first-parent master commits each carry their three images
         env:
           # Commits whose images are missing for a reason that is already fixed. A new sha does not belong here: when this
-          # job goes red the question is why that commit published nothing, not which list to add it to.
+          # job goes red the question is why that commit published nothing, not which list to add it to. An entry is removed
+          # when the sweep reports it has left the 20-commit window - the job prints that notice itself.
           #   5d4cdbe4 - #76, dropped from publish's pending queue before the per-run group (#86).
           KNOWN_MISSING: "5d4cdbe481798050e638bfb732ad690e320bdbbd"
         run: |
           set -euo pipefail
           owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # The list is captured before it is used, and its length asserted. A `while ... done < <(git log ...)` loop cannot
+          # see git's exit status, so a failed listing would leave the loop empty, find nothing missing, and print a
+          # reassuring success - a guard green having inspected nothing (#86 review).
+          shas=$(git log --first-parent -n 20 --format=%H origin/master || true)
+          count=$(printf '%s\n' "$shas" | grep -c . || true)
+          if [ "$count" -ne 20 ]; then
+            echo "::error::expected 20 first-parent commits on origin/master and listed $count - the sweep cannot vouch for a history it could not read"
+            exit 1
+          fi
+          checked=0
           missing=()
-          while read -r sha; do
+          for sha in $shas; do
             for name in clinic-api clinic-web clinic-backup; do
+              checked=$((checked + 1))
               if docker manifest inspect "ghcr.io/$owner/$name:$sha" > /dev/null 2>&1; then
                 continue
               fi
@@ -505,9 +517,14 @@ jobs:
                 missing+=("$name:$sha")
               fi
             done
-          done < <(git log --first-parent -n 20 --format=%H origin/master)
+          done
+          for sha in $KNOWN_MISSING; do
+            if ! printf '%s\n' "$shas" | grep -qx "$sha"; then
+              echo "notice: $sha is no longer in the window - its KNOWN_MISSING entry can be deleted"
+            fi
+          done
           if [ "${#missing[@]}" -gt 0 ]; then
             printf '%s\n' "${missing[@]}"
             exit 1
           fi
-          echo "the last 20 master commits each carry their three images"
+          echo "checked $checked images across $count commits: every one is in the registry except the known-missing above"

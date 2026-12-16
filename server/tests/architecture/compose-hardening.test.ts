@@ -75,7 +75,10 @@ describe('compose hardening', () => {
     expect(ci).toMatch(/publish:\n[\s\S]*?concurrency:\n\s+group: publish-\$\{\{ github\.run_id \}\}\n\s+cancel-in-progress: false/);
     expect(ci).toMatch(/publish-sweep:\n[\s\S]*?if: github\.event_name == 'schedule'/);
     expect(ci).toContain('docker manifest inspect "ghcr.io/$owner/$name:$sha"');
-    expect(ci).toContain('git log --first-parent -n 20 --format=%H origin/master');
+    // #86 review: the sweep must not be able to pass on a listing it never got. A process substitution hides git's exit
+    // status, so the list is captured first and its length asserted before anything is checked.
+    expect(ci).toContain('shas=$(git log --first-parent -n 20 --format=%H origin/master || true)');
+    expect(ci).toContain('if [ "$count" -ne 20 ]; then');
     // And the workflow-level group must never be shared by master runs: `github.run_id` is what makes each one its own.
     expect(ci).toMatch(/^concurrency:\n  group: ci-\$\{\{ github\.ref == 'refs\/heads\/master' && github\.run_id \|\| github\.ref \}\}/m);
     expect(ci).toContain("  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}");

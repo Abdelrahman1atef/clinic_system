@@ -84,6 +84,15 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect(workflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
   });
 
+  it('the publish sweep suppresses only named commits, each a full sha (#86)', () => {
+    const job = workflow.jobs['publish-sweep'];
+    const step = job.steps.find((s: { name?: string }) => s.name?.startsWith('The last 20'));
+    const known = String(step.env.KNOWN_MISSING ?? '').trim().split(/\s+/).filter(Boolean);
+    // A suppression list that can grow quietly is how guards die: one entry, a full sha, and a reason in the comment above it.
+    expect(known.length).toBeLessThanOrEqual(1);
+    for (const sha of known) expect(sha).toMatch(/^[0-9a-f]{40}$/);
+  });
+
   it('publishes only after every other job passed — the backup drill included', () => {
     const needs = workflow.jobs.publish.needs;
     // `publish-sweep` is the #86 guard on the nightly schedule: it reads the registry, publishes nothing, and is not a gate
