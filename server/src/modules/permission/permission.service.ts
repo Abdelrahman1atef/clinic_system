@@ -44,7 +44,13 @@ export const listCatalogue = async () => {
  * Collapses the grants of all roles the user holds to one entry per pair with the most permissive
  * scope. Returns null when the user no longer exists or is not active (the middleware answers 401).
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const loadGrants = async (userId: string, tx?: Prisma.TransactionClient) => {
+  // #115: an id that is not a UUID reads as "no such user", not as a database error. This runs on every gated request with the id
+  // from the token claim, and Prisma refuses a non-UUID cast with a 500 - a clean 401 is the right answer for a malformed or
+  // legacy claim, and an authorisation path must not answer 500.
+  if (!UUID.test(userId)) return null;
   const found = await permissionRepository.findEffectiveGrants(userId, tx);
   if (!found) return null;
   const best = new Map<string, EffectivePermission>();

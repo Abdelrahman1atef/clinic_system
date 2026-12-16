@@ -33,6 +33,17 @@ describe('requireAnyPermission', () => {
     expect(req.permission?.action).toBe('record_findings');
   });
 
+  // #115: the reason lookup runs with the id from the token claim, so a malformed or legacy claim must be refused as "no such
+  // user" (401) rather than reach Prisma and answer 500 on an authorisation path.
+  it('answers 401 rather than throwing when the user id is not a UUID', async () => {
+    const req = { user: { id: 'u1' } } as PermissionRequest;
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() } as unknown as Response;
+    const next = jest.fn();
+    await requireAnyPermission(['encounters', 'update'])(req, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect((res.status as jest.Mock).mock.calls[0][0]).toBe(401);
+  });
+
   it('answers 403 errors.forbidden when no pair is held', async () => {
     const { res, next } = await run([{ resource: 'encounters', action: 'read', scope: 'all' }]);
     expect(next).not.toHaveBeenCalled();
