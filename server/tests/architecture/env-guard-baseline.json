@@ -1,20 +1,19 @@
 {
-  "captured_at": "62eceaba",
-  "captured_on": "2026-12-17",
-  "profile": "hosted",
-  "note": "server/src is identical at 62eceaba and fb6b2520 (checked with git diff). Measured by importing assertNoDeveloperSwitches and assertProductionSecretsAreSafe from server/src/config/env.ts and running 58 cases, one broken setting at a time, each case against a fresh valid hosted base environment.",
+  "captured_at": "d7158fee",
+  "measured_on": "feat/079-wp-02-t016-01, after the reviewer's request-changes on #180",
+  "note": "Every case is a complete environment passed to a fresh start of server/src/config/env.ts, so a refusal counts as reachable only when a real start-up produces it. The two hand-built-only entries need a plain object the parser cannot produce: optional() fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead.",
   "counts": {
     "refusal_sites": 36,
-    "measured_firing": 35,
-    "reachable_from_bootable_configuration": 27,
-    "only_when_the_process_cannot_start": 7,
-    "only_in_a_state_a_start_up_cannot_produce": 1,
+    "measured_firing": 33,
+    "reachable": 26,
+    "unbootable-only": 7,
+    "hand-built-only": 2,
     "never": 1
   },
   "classes": {
-    "reachable": "fires from a valid hosted configuration with only that setting broken",
-    "unbootable-only": "fires only when ALLOW_SANDBOX_EINVOICING=false, a configuration the process then refuses to start in (#177)",
-    "impossible-state": "fires only when the parsed vars and process.env disagree, which cannot happen at start-up (#178)",
+    "reachable": "a start-up with that environment refuses",
+    "unbootable-only": "refuses only when ALLOW_SANDBOX_EINVOICING=false, a configuration the process then refuses to start in (#177)",
+    "hand-built-only": "exists in the code but no start-up reaches it; actual_at_startup records what a start-up says instead (#178)",
     "never": "cannot fire in any configuration (#178)"
   },
   "refusals": [
@@ -60,6 +59,7 @@
     },
     {
       "settings": [
+        "NODE_ENV",
         "MFA_ENFORCE_PRIVILEGED"
       ],
       "line": ":480",
@@ -70,8 +70,7 @@
     },
     {
       "settings": [
-        "ALLOW_LOG_CHANNELS",
-        "ALLOW_LOCAL_ORIGINS"
+        "ALLOW_LOG_CHANNELS"
       ],
       "line": ":488",
       "reason": "ALLOW_LOG_CHANNELS / ALLOW_LOCAL_ORIGINS refused with APP_ENV=production",
@@ -91,16 +90,6 @@
     },
     {
       "settings": [
-        "CLIENT_URL"
-      ],
-      "line": ":496",
-      "reason": "CLIENT_URL required",
-      "class": "reachable",
-      "measured": true,
-      "message": "CLIENT_URL is required in production"
-    },
-    {
-      "settings": [
         "COOKIE_SECURE"
       ],
       "line": ":499",
@@ -111,6 +100,7 @@
     },
     {
       "settings": [
+        "REDIS_URL",
         "REDIS_PASSWORD"
       ],
       "line": ":502",
@@ -118,16 +108,6 @@
       "class": "reachable",
       "measured": true,
       "message": "REDIS_PASSWORD is required in production"
-    },
-    {
-      "settings": [
-        "CORS_ORIGINS"
-      ],
-      "line": ":505",
-      "reason": "CORS_ORIGINS or CLIENT_URL required",
-      "class": "never",
-      "measured": false,
-      "message": null
     },
     {
       "settings": [
@@ -154,7 +134,7 @@
         "ADMIN_URL"
       ],
       "line": ":509-512",
-      "reason": "ADMIN_URL must be a valid address (empty value)",
+      "reason": "ADMIN_URL must be a valid address",
       "class": "reachable",
       "measured": true,
       "message": "ADMIN_URL is not a valid address — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
@@ -168,16 +148,6 @@
       "class": "reachable",
       "measured": true,
       "message": "PLATFORM_JWT_SECRET is required in production (a strong secret, different from JWT_SECRET)"
-    },
-    {
-      "settings": [
-        "ADMIN_URL"
-      ],
-      "line": ":518",
-      "reason": "ADMIN_URL required (raw environment)",
-      "class": "impossible-state",
-      "measured": true,
-      "message": "ADMIN_URL is required in production"
     },
     {
       "settings": [
@@ -241,78 +211,7 @@
     },
     {
       "settings": [
-        "SELLER_NAME"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_NAME must not be a placeholder",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_NAME is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
-    },
-    {
-      "settings": [
-        "SELLER_NAME_AR"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_NAME_AR must not be a placeholder",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_NAME_AR is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
-    },
-    {
-      "settings": [
-        "SELLER_VAT_NUMBER"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_VAT_NUMBER must not be a placeholder",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_VAT_NUMBER is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
-    },
-    {
-      "settings": [
-        "SELLER_CR_NUMBER"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_CR_NUMBER must not be a placeholder",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_CR_NUMBER is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
-    },
-    {
-      "settings": [
-        "SELLER_ADDRESS"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_ADDRESS must not be a placeholder",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_ADDRESS is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
-    },
-    {
-      "settings": [
-        "SELLER_VAT_NUMBER"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number starting and ending with 3"
-    },
-    {
-      "settings": [
-        "SELLER_CR_NUMBER"
-      ],
-      "line": ":544-553",
-      "reason": "SELLER_CR_NUMBER must be a 10-digit commercial registration number",
-      "class": "unbootable-only",
-      "measured": true,
-      "message": "SELLER_CR_NUMBER must be a 10-digit commercial registration number"
-    },
-    {
-      "settings": [
-        "ALLOW_SANDBOX_EINVOICING",
-        "EINVOICE_PROVIDER"
+        "ALLOW_SANDBOX_EINVOICING"
       ],
       "line": ":556",
       "reason": "EINVOICE_PROVIDER=sandbox refused without the pilot flag",
@@ -322,8 +221,7 @@
     },
     {
       "settings": [
-        "PAYMENT_GATEWAY",
-        "ALLOW_SANDBOX_BILLING"
+        "PAYMENT_GATEWAY"
       ],
       "line": ":559",
       "reason": "PAYMENT_GATEWAY=sandbox refused without the pilot flag",
@@ -333,7 +231,9 @@
     },
     {
       "settings": [
-        "PAYMENT_WEBHOOK_SECRET"
+        "PAYMENT_WEBHOOK_SECRET",
+        "PAYMENT_GATEWAY",
+        "ALLOW_SANDBOX_BILLING"
       ],
       "line": ":562",
       "reason": "PAYMENT_WEBHOOK_SECRET required when a gateway is configured",
@@ -343,8 +243,7 @@
     },
     {
       "settings": [
-        "TLS_ASK_TOKEN",
-        "EDGE_MODE"
+        "TLS_ASK_TOKEN"
       ],
       "line": ":568",
       "reason": "TLS_ASK_TOKEN required when EDGE_MODE=caddy",
@@ -381,6 +280,116 @@
       "class": "reachable",
       "measured": true,
       "message": "EMAIL_PROVIDER=log is refused in production — messages would show as sent and never leave; choose a real provider or none (ALLOW_LOG_CHANNELS=true only on the e2e / staging stack, never with APP_ENV=production)"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_NAME"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_NAME must not be a placeholder",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_NAME is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_NAME_AR"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_NAME_AR must not be a placeholder",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_NAME_AR is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_VAT_NUMBER"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_VAT_NUMBER must not be a placeholder",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_VAT_NUMBER is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_CR_NUMBER"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_CR_NUMBER must not be a placeholder",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_CR_NUMBER is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_ADDRESS"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_ADDRESS must not be a placeholder",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_ADDRESS is a placeholder in production — set the operator's real details (decision D12) or ALLOW_SANDBOX_EINVOICING=true for a pilot"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_VAT_NUMBER"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_VAT_NUMBER must be a 15-digit Saudi VAT number starting and ending with 3"
+    },
+    {
+      "settings": [
+        "ALLOW_SANDBOX_EINVOICING",
+        "SELLER_CR_NUMBER"
+      ],
+      "line": ":544-553",
+      "reason": "SELLER_CR_NUMBER must be a 10-digit commercial registration number",
+      "class": "unbootable-only",
+      "measured": true,
+      "message": "SELLER_CR_NUMBER must be a 10-digit commercial registration number"
+    },
+    {
+      "settings": [
+        "CLIENT_URL"
+      ],
+      "line": ":496",
+      "reason": "CLIENT_URL required",
+      "class": "hand-built-only",
+      "measured": false,
+      "message": "CLIENT_URL is required in production",
+      "actual_at_startup": "CLIENT_URL must use https (got http) — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
+    },
+    {
+      "settings": [
+        "ADMIN_URL"
+      ],
+      "line": ":518",
+      "reason": "ADMIN_URL required (parsed configuration)",
+      "class": "hand-built-only",
+      "measured": false,
+      "message": "ADMIN_URL is required in production",
+      "actual_at_startup": "ADMIN_URL must use https (got http) — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)"
+    },
+    {
+      "settings": [
+        "CORS_ORIGINS"
+      ],
+      "line": ":505",
+      "reason": "CORS_ORIGINS or CLIENT_URL required",
+      "class": "never",
+      "measured": false,
+      "message": null,
+      "actual_at_startup": null
     }
   ]
 }
