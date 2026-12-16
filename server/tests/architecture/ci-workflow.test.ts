@@ -12,7 +12,7 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
-type Step = { uses?: string; run?: string; if?: string; with?: Record<string, unknown> };
+type Step = { name?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown> };
 type Job = {
   needs?: string | string[];
   if?: string;
@@ -86,8 +86,9 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
 
   it('the publish sweep suppresses only named commits, each a full sha (#86)', () => {
     const job = workflow.jobs['publish-sweep'];
-    const step = job.steps.find((s: { name?: string }) => s.name?.startsWith('The last 20'));
-    const known = String(step.env.KNOWN_MISSING ?? '').trim().split(/\s+/).filter(Boolean);
+    const step = job.steps.find((s) => s.name?.startsWith('The last 20'));
+    expect(step).toBeTruthy();
+    const known = String(step?.env?.KNOWN_MISSING ?? '').trim().split(/\s+/).filter(Boolean);
     // A suppression list that can grow quietly is how guards die: one entry, a full sha, and a reason in the comment above it.
     expect(known.length).toBeLessThanOrEqual(1);
     for (const sha of known) expect(sha).toMatch(/^[0-9a-f]{40}$/);
