@@ -17,7 +17,7 @@ export function LesionList({ lesions, selectedId, onSelect }: LesionListProps) {
     <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('derm.list.label')}>
       {lesions.map((l) => (
         <RecordListItem key={l.id} className="flex items-center gap-ds-1">
-          {/* #111: the same shape as the staff-chat rows - a row child as wide as the row cannot share a line with the number the
+          {/* issue 111: the same shape as the staff-chat rows - a row child as wide as the row cannot share a line with the number the
               row's `::before` draws, so it wrapped below it. `flex-1` fills what the number leaves; the width is gone, not overridden. */}
           <Button data-row-details
             variant="ghost"

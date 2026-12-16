@@ -305,7 +305,7 @@ function Chat({ userId }: { userId: string }) {
               const conversation = conversationsByPeer.get(contact.id);
               return (
                 <RecordListItem key={contact.id} className="flex items-center gap-ds-1">
-                  {/* #111: the row is a flex line, so the number `record-list-item::before` renders sits beside the button instead
+                  {/* issue 111: the row is a flex line, so the number `record-list-item::before` renders sits beside the button instead
                       of being pushed onto a line of its own by a button as wide as the row. `flex-1` lets the button fill what is
                       left, which is what `w-full` was reaching for; a fixed width cannot share a line with the marker. */}
                   <Button data-row-details variant={conversation?.id === selected ? 'secondary' : 'ghost'} disabled={opening}
