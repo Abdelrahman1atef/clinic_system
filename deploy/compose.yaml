@@ -218,7 +218,7 @@ services:
 
   # ---- local-services profile: a self-contained Postgres + Redis for a VM without managed services ------------
   postgres:
-    image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+    image: postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
     profiles: ['local-services']
     logging: *default-logging
     environment:
@@ -235,7 +235,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+    image: redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
     profiles: ['local-services']
     logging: *default-logging
     command: ['redis-server', '--appendonly', 'yes', '--requirepass', '${REDIS_PASSWORD}']
@@ -255,7 +255,7 @@ services:
   # minio` is pullable anonymously and verified to work as a drop-in (same MINIO_ROOT_USER/PASSWORD, S3 API on 9000,
   # console on 9001, no `command` override — its own entrypoint reads the env vars); data lives under /bitnami/minio/data.
   minio:
-    image: mirror.gcr.io/bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
+    image: bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
     profiles: ['local-s3']
     logging: *default-logging
     environment:

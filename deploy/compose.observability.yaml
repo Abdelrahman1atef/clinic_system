@@ -30,7 +30,7 @@ services:
       - logs-proxy
 
   loki:
-    image: mirror.gcr.io/grafana/loki:3.6.17@sha256:cd5471d6ae439eb0a7a9055b9b2fb3fd3c5485934dd576473a6289d3936b8b27
+    image: grafana/loki:3.6.17@sha256:cd5471d6ae439eb0a7a9055b9b2fb3fd3c5485934dd576473a6289d3936b8b27
     command: ['-config.file=/etc/loki/loki.yaml', '-config.expand-env=true']
     environment:
       LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-30}
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   alloy:
-    image: mirror.gcr.io/grafana/alloy:v1.20.1@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f
+    image: grafana/alloy:v1.20.1@sha256:2aa2099af76c0098d4af7a4d6e48f86cb66dc1a000222ad927a1c67c6542d13f
     command:
       - run
       - --server.http.listen-addr=127.0.0.1:12345
@@ -70,7 +70,7 @@ services:
   # container that mounts it (read-only), and it answers Alloy's GET requests for containers and networks and refuses everything else
   # (every write verb, exec, images, volumes, secrets ... are off by default).
   docker-proxy:
-    image: mirror.gcr.io/tecnativa/docker-socket-proxy:0.3.0@sha256:9e4b9e7517a6b660f2cc903a19b257b1852d5b3344794e3ea334ff00ae677ac2
+    image: tecnativa/docker-socket-proxy:0.3.0@sha256:9e4b9e7517a6b660f2cc903a19b257b1852d5b3344794e3ea334ff00ae677ac2
     environment:
       CONTAINERS: 1
       NETWORKS: 1
@@ -85,7 +85,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: mirror.gcr.io/grafana/grafana:12.4.12@sha256:83be3e511ede559bee80e2215bb1987cb1246075461cb961beb515b0341e7aea
+    image: grafana/grafana:12.4.12@sha256:83be3e511ede559bee80e2215bb1987cb1246075461cb961beb515b0341e7aea
     # Refuses a missing/short/default administrator password; provisions the contact point only when one is configured.
     entrypoint: ['/bin/sh', '/etc/clinic/grafana/entrypoint.sh']
     environment:

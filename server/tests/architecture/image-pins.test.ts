@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '../../..');
 const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const DOCKERFILES = ['server/Dockerfile', 'deploy/web.Dockerfile', 'deploy/backup/Dockerfile'];
-const COMPOSE = ['deploy/compose.yaml', 'deploy/compose.split.yaml', 'deploy/compose.observability.yaml', 'deploy/compose.e2e.yaml'];
+const COMPOSE = ['deploy/compose.yaml', 'deploy/compose.split.yaml', 'deploy/compose.observability.yaml', 'deploy/compose.e2e.yaml', 'deploy/compose.autoheal.yaml', 'docker-compose.yml'];
 
 describe('third-party images are pinned by digest (P10)', () => {
   it.each(DOCKERFILES)('%s: every FROM names tag and digest', (file) => {

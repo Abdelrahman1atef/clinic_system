@@ -138,6 +138,26 @@ index digest with `docker buildx imagetools inspect <name>:<tag>`, replace the d
 digest-pinned Trivy (a fixable CRITICAL finding fails the build) and keeps a CycloneDX SBOM per image as the `sbom` artifact; the
 published images carry SBOM and provenance attestations (`docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`).
 
+### Two of these names sit behind a pull-through cache, and that is on purpose (2026-12-16)
+
+On 2026-12-16 `ci-main` was red on master for two runs before a test ran: an anonymous Docker Hub pull from a shared runner IP
+answered `429 Too Many Requests` from `auth.docker.io/token` on one run and `authentication required - incorrect username or
+password` on another, which stopped `migrations`, `server-test`, `build` and `backup-restore` at container setup. The CI pulls -
+the workflows' `services:`, the Trivy runs, the images `deploy/backup/rehearse-local.sh` starts, and the e2e stack - now name
+`mirror.gcr.io` instead, at the same digest.
+
+`mirror.gcr.io` is a **cache**, not a registry you own: it keeps the images it is asked for often and "periodically removes images
+that are no longer requested", with no guarantee that a particular image stays. As a daemon mirror a miss falls back to Docker Hub;
+in a `FROM` line or a compose `image:` there is no fallback, and one registry is all you get. That is why the Dockerfiles and the
+production compose files were deliberately left on Docker Hub: production pulls node, Caddy, Postgres and the observability images
+days apart, which is exactly the profile a cache evicts, and a Hub `429` names itself while an evicted digest does not.
+
+**If a CI pull fails with `manifest unknown` or `not found` on a `mirror.gcr.io` reference, the mirror no longer has that digest -
+the reference is not wrong.** Check the tag still exists upstream (`docker buildx imagetools inspect name:tag`) and that the digest
+matches the one in the file; if it does, re-pin to the current index digest and run the gate. If the mirror is unreachable rather
+than missing the image, the pull fails the same way for every job, and the reference can be pointed back at Docker Hub for that run
+without changing the digest - the bytes are content-addressed either way.
+
 ## Release record (REL-01 — while CI is switched off; moved here from the archived status report on 2026-11-10)
 
 One row per production deploy: the commit, the images built on the server from it, the gate log kept for that commit.

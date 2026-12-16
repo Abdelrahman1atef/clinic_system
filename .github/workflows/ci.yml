@@ -297,7 +297,7 @@ jobs:
       # The API's own defaults: Postgres on 5433 and Redis on 6379. Published here so the harness talks to the same ports
       # the operator documentation names.
       postgres:
-        image: postgres:15-alpine
+        image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: clinic_ci_owner_password
@@ -309,7 +309,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       redis:
-        image: redis:7-alpine
+        image: mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping"
