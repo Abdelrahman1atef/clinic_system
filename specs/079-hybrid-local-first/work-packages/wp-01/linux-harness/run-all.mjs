@@ -6,13 +6,32 @@
  * created. Like the PowerShell runner, it stops at the first failing case: a failure is the thing a person has to read
  * first, and continuing past it would build the rest of the run on a state that is already wrong.
  *
- * Exit status, the same contract as `wp01.ps1 -Action run`: 0 when every case passed, 2 when a case is partial and none
- * failed, 1 when a case failed.
+ * Every id in the runner's own case order gets a result file. The ten this harness does not cover are written as
+ * `not_implemented`, which is the runner's convention for a case with no implementation (`wp01.ps1` writes exactly that
+ * when `cases/POC-0NN.ps1` does not exist), so a Windows run and a Linux run join row by row instead of needing a rule
+ * about missing files.
+ *
+ * Exit status, the same contract as `wp01.ps1 -Action run`: 0 when every covered case passed, 2 when a covered case is
+ * partial and none failed, 1 when one failed. A `not_implemented` case is not a failure here; the job's status reader
+ * decides what the run is worth.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { BASE, RUN_DIR, call, sleep, writeCase } from './lib.mjs';
+import { BASE, RUN_DIR, call, caseResult, sleep, waitForReady, writeCase } from './lib.mjs';
+
+/** The runner's case order, all twenty-three ids. */
+const CASE_ORDER = [
+  'POC-001', 'POC-002', 'POC-003', 'POC-004', 'POC-005', 'POC-006', 'POC-007', 'POC-008', 'POC-009', 'POC-010',
+  'POC-011', 'POC-012', 'POC-013', 'POC-014', 'POC-015', 'POC-016', 'POC-017', 'POC-018', 'POC-019', 'POC-020',
+  'POC-021', 'POC-022', 'POC-023',
+];
+
+/** The thirteen this harness runs. Everything else in CASE_ORDER is written as not_implemented. */
+const COVERED = new Set([
+  'POC-001', 'POC-002', 'POC-003', 'POC-004', 'POC-005', 'POC-006', 'POC-007', 'POC-008', 'POC-009', 'POC-010',
+  'POC-011', 'POC-014', 'POC-015',
+]);
 
 const ORDER = [
   ['./cases-a.mjs', 'POC-001 to POC-004'],
@@ -52,11 +71,13 @@ async function restartApi() {
   } catch (err) {
     return { ok: false, reason: `the start command failed: ${err.message}` };
   }
-  const ready = await import('./lib.mjs').then((lib) => lib.waitForReady(120000));
-  return ready.ok ? { ok: true, reason: 'the API was stopped and started again' } : { ok: false, reason: `the API never reported ready after the restart (last status ${ready.status})` };
+  const ready = await waitForReady(120000);
+  return ready.ok
+    ? { ok: true, reason: 'the API was stopped and started again' }
+    : { ok: false, reason: `the API never reported ready after the restart (last status ${ready.status})` };
 }
 
-function writeSummary(results, stopped) {
+function writeSummary(byId, stopped) {
   const lines = [
     '# WP-01 Linux harness',
     '',
@@ -65,11 +86,15 @@ function writeSummary(results, stopped) {
     '',
     '| Case | Status | Note |',
     '| --- | --- | --- |',
-    ...results.map((r) => `| ${r.case} | ${r.status} | ${(r.note ?? '').replace(/\|/g, '/')} |`),
+    ...CASE_ORDER.filter((id) => byId.has(id)).map((id) => {
+      const result = byId.get(id);
+      return `| ${result.case} | ${result.status} | ${(result.note ?? '').replace(/\|/g, '/')} |`;
+    }),
     '',
-    stopped ? `The run stopped at ${stopped.case}: a failure is read first.` : 'No case failed.',
+    stopped ? `The run stopped at ${stopped.case}: a failure is read first.` : 'No covered case failed.',
     '',
     'A `partial` case has a half that passed and a half that was not run; its `parts` say which is which. It is not a pass.',
+    'A `not_implemented` case has no Linux implementation; it exists in the PowerShell runner only.',
     '',
   ];
   fs.writeFileSync(path.join(RUN_DIR, 'summary.md'), lines.join('\n'));
@@ -80,6 +105,7 @@ async function main() {
     for (const [module, label] of ORDER) console.log(module, label);
     console.log('./audit.mjs POC-014');
     console.log('./cases-f.mjs POC-015');
+    console.log(`not implemented here: ${CASE_ORDER.filter((id) => !COVERED.has(id)).join(' ')}`);
     return 0;
   }
 
@@ -91,52 +117,67 @@ async function main() {
     return 1;
   }
 
-  const results = [];
+  const byId = new Map();
+  const record = (result) => {
+    const written = writeCase(result);
+    byId.set(written.case, written);
+    return written;
+  };
+
+  // The ten this harness does not cover, written first so the evidence folder always holds all twenty-three ids.
+  for (const id of CASE_ORDER) {
+    if (COVERED.has(id)) continue;
+    record(
+      caseResult({
+        id,
+        status: 'not_implemented',
+        note: `No Linux implementation yet: the case exists in the PowerShell runner (runner/cases/${id}.ps1) and has no Linux execution.`,
+      }),
+    );
+  }
+
   let stopped = null;
   for (const [module, label] of ORDER) {
+    if (stopped) break;
     console.log(`-- ${label}`);
     const run = (await import(module)).default;
     for (const result of await run()) {
-      const written = writeCase(result);
-      results.push(written);
-      if (written.status === 'fail') {
+      const written = record(result);
+      if (written.status === 'fail' || written.status === 'inconclusive') {
         stopped = written;
         break;
       }
     }
-    if (stopped) break;
   }
 
   if (!stopped) {
     console.log('-- POC-014');
     const audit = (await import('./audit.mjs')).default;
-    const written = writeCase(await audit({ restart: restartApi }));
-    results.push(written);
-    if (written.status === 'fail') stopped = written;
+    const written = record(await audit({ restart: restartApi }));
+    if (written.status === 'fail' || written.status === 'inconclusive') stopped = written;
   }
 
   if (!stopped) {
     console.log('-- POC-015');
     const last = (await import('./cases-f.mjs')).default;
     for (const result of await last()) {
-      const written = writeCase(result);
-      results.push(written);
-      if (written.status === 'fail') {
+      const written = record(result);
+      if (written.status === 'fail' || written.status === 'inconclusive') {
         stopped = written;
         break;
       }
     }
   }
 
-  writeSummary(results, stopped);
-  const failed = results.filter((r) => r.status === 'fail').length;
-  const partial = results.filter((r) => r.status === 'partial').length;
+  writeSummary(byId, stopped);
+  const covered = [...byId.values()].filter((r) => COVERED.has(r.case));
+  const count = (status) => covered.filter((r) => r.status === status).length;
   console.log(
-    `${results.length} case(s): ${results.filter((r) => r.status === 'pass').length} pass, ${partial} partial, ${failed} fail. ` +
-      `Evidence: ${RUN_DIR}`,
+    `${covered.length} covered case(s): ${count('pass')} pass, ${count('partial')} partial, ${count('fail')} fail. ` +
+      `${byId.size - covered.length} not implemented on Linux. Evidence: ${RUN_DIR}`,
   );
-  if (failed) return 1;
-  if (partial) return 2;
+  if (count('fail') > 0 || count('inconclusive') > 0) return 1;
+  if (count('partial') > 0) return 2;
   return 0;
 }
 

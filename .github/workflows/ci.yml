@@ -382,37 +382,46 @@ jobs:
       - name: read the case statuses
         if: always()
         run: |
-          # A case file says pass, partial, fail, inconclusive, not_implemented or skipped. Only pass is green. A partial
-          # is a warning, not a failure: it is a half that was not run, and POC-001 and POC-014 are partial on Linux by
-          # construction. A run with no passing case fails whatever else it says.
+          # Only pass is green. partial is a warning, not a failure: it is a half that was not run, and POC-001 and
+          # POC-014 are partial on Linux by construction. Everything else - fail, inconclusive, skipped, not_implemented
+          # on a covered case - fails the step, so no case can opt out of running and keep this job green. The ten cases
+          # the harness does not cover must say not_implemented, which is the runner's own word for a case with no
+          # implementation; if one of them starts reporting anything else, the two lists here are out of date.
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
-            // The cases this harness covers, declared once: the same idea as $CaseOrder in the runner. A run that wrote
-            // six results and stopped is not six passes, so a missing result file fails this step.
-            const EXPECTED = ["POC-001", "POC-002", "POC-003", "POC-004", "POC-005", "POC-006", "POC-007", "POC-008", "POC-009", "POC-010", "POC-011", "POC-014", "POC-015"];
+            const COVERED = ["POC-001", "POC-002", "POC-003", "POC-004", "POC-005", "POC-006", "POC-007", "POC-008", "POC-009", "POC-010", "POC-011", "POC-014", "POC-015"];
+            const NOT_COVERED = ["POC-012", "POC-013", "POC-016", "POC-017", "POC-018", "POC-019", "POC-020", "POC-021", "POC-022", "POC-023"];
             const dir = path.join(process.env.RUN_DIR, "cases");
-            const counts = {};
             let bad = 0;
-            const written = fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => /^POC-[0-9]{3}$/.test(d)) : [];
-            for (const id of EXPECTED) {
+            let passed = 0;
+            const read = (id) => {
               const file = path.join(dir, id, "result.json");
-              if (!fs.existsSync(file)) { console.log("::error::" + id + " wrote no result file"); bad += 1; continue; }
+              if (!fs.existsSync(file)) { console.log("::error::" + id + " wrote no result file"); bad += 1; return null; }
               const result = JSON.parse(fs.readFileSync(file, "utf8"));
-              counts[result.status] = (counts[result.status] ?? 0) + 1;
-              if (result.status === "pass") { console.log(id + " pass"); continue; }
-              if (result.status === "partial" || result.status === "skipped") {
-                console.log("::warning::" + id + " " + result.status + " - a part of this case was not run");
-                continue;
-              }
+              if (result.case !== id) { console.log("::error::" + id + " result.json declares case " + result.case); bad += 1; return null; }
+              return result;
+            };
+            for (const id of COVERED) {
+              const result = read(id);
+              if (!result) continue;
+              if (result.status === "pass") { passed += 1; console.log(id + " pass"); continue; }
+              if (result.status === "partial") { console.log("::warning::" + id + " partial - a part of this case was not run"); continue; }
               console.log("::error::" + id + " " + result.status);
               bad += 1;
             }
-            for (const id of written) {
-              if (!EXPECTED.includes(id)) { console.log("::error::" + id + " ran but is not in the declared case list"); bad += 1; }
+            for (const id of NOT_COVERED) {
+              const result = read(id);
+              if (!result) continue;
+              if (result.status === "not_implemented") { console.log(id + " not_implemented"); continue; }
+              console.log("::error::" + id + " is declared not covered but reports " + result.status + " - update the two case lists");
+              bad += 1;
             }
-            console.log("statuses: " + JSON.stringify(counts));
-            if (!counts.pass) { console.log("::error::no case passed"); bad += 1; }
+            const written = fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => /^POC-[0-9]{3}$/.test(d)) : [];
+            for (const id of written) {
+              if (!COVERED.includes(id) && !NOT_COVERED.includes(id)) { console.log("::error::" + id + " ran but is in neither case list"); bad += 1; }
+            }
+            if (!passed) { console.log("::error::no covered case passed"); bad += 1; }
             process.exit(bad ? 1 : 0);
           '
 

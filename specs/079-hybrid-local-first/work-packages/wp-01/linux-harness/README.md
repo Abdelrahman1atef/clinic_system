@@ -12,9 +12,14 @@ and its results are what this harness was written from. A case is not verified u
 | Cases | Here |
 | --- | --- |
 | POC-001 to POC-011, POC-014, POC-015 | Run by this harness. |
-| POC-012, POC-013, POC-016, POC-018 to POC-023 | Not ported. They exist in the PowerShell runner and have no Linux execution yet. |
-| POC-017 | Not here at all: the boundary half needs root instrumentation and the owner's machine. |
-| POC-024 | Not here at all: a physical-x64 baseline only. |
+| POC-012, POC-013, POC-016, POC-018 to POC-023 | Written as `not_implemented`. They exist in the PowerShell runner and have no Linux execution yet. |
+| POC-017 | `not_implemented`: the boundary half needs root instrumentation and the owner's machine. |
+| POC-024 | Not in the runner's case order at all: a physical-x64 baseline the owner measures himself. |
+
+Every id in the runner's case order gets a result file, including the ten this harness does not run, which are written as
+`not_implemented` - the runner's own word for a case with no implementation (`wp01.ps1` writes exactly that when
+`cases/POC-0NN.ps1` is missing). That is what makes the two evidence sets a plain join: twenty-three rows on each side,
+and no rule about reading a missing file as a missing result.
 
 POC-001 reports `partial`: this harness starts the API, not a queue consumer, so the worker half of the case is not run
 and says so in its `parts`. POC-014 reports `partial` unless the job supplies the two commands that stop and start the
@@ -56,11 +61,13 @@ Environment:
   `poc-linux` is not a passing `poc-linux`.** Once a dispatched run has uploaded its `poc-linux-evidence` artefact, change
   the `if:` to `github.event_name != 'schedule'` so it runs with the rest of the matrix, and decide from that evidence
   whether a `partial` case should fail the job.
-- **The status reader owns the verdict, not this harness.** `run-all.mjs` exits 0 when every case passed, 2 when a case
-  is partial and 1 when one failed; the workflow prints that number and does not act on it, because the last step reads
-  every `cases/POC-00N/result.json` and decides green from `status`. That step declares the thirteen ids this harness
-  covers and fails when one of them wrote no result file, so a run that wrote six results and stopped cannot read as six
-  passes.
+- **The status reader owns the verdict, not this harness.** `run-all.mjs` exits 0 when every covered case passed, 2 when
+  one is partial and 1 when one failed; the workflow prints that number and does not act on it, because the last step
+  reads every `cases/POC-00N/result.json` and decides green from `status`. That step declares both lists - the thirteen
+  covered ids and the ten that must say `not_implemented` - and fails when a file is missing, when a result declares a
+  different case than its directory, when a covered case reports anything but `pass` (green) or `partial` (a warning),
+  and when one of the ten reports anything but `not_implemented`. Only `pass` is green: nothing can opt out of running
+  and keep the job green.
 
 The job publishes Postgres on 5433 and Redis on 6379. Those are the ports `wp01.ps1` refuses when it finds something
 already listening, and here they are right: the job brings its own containers and nothing else is on them. It also means
