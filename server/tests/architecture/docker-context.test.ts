@@ -23,17 +23,44 @@ const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
  * never reads (it walks `services.*.build`, and no `build:` key is tagged in either file). `!reset` is deliberately NOT
  * stripped - it can null a key, so a file carrying it has to be read by a person before a guard can claim what Compose would
  * see - and any other tag fails loudly here rather than being quietly dropped.
+ *
+ * #72: a tag can only start a node, so the scan only looks where a node can start - after `key:`, after a sequence `-`, after
+ * a `---` marker, at the start of a line, or after a flow `[`, `{` or `,`. Scanning for `!name` anywhere found `# we do not
+ * use !reset here` and `command: "echo !reset"`, and blamed the file for a tag it does not carry. The failure direction is
+ * unchanged: a tag where a node starts still throws, and js-yaml would refuse an unknown one even if this scan missed it.
  */
-const stripComposeOverride = (text: string, file: string): string => {
-  const stripped = text.replace(/(^|\s)!override\b/gm, '$1');
+const stripTrailingComment = (line: string): string => {
+  let quoted: string | null = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === quoted) quoted = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quoted = ch;
+      continue;
+    }
+    if (ch === '#' && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i);
+  }
+  return line;
+};
+
+/** Where a YAML node can start. A `!name` anywhere else is text, not a tag. */
+const TAG_AT_NODE_START = /(?:^|:\s+|-\s+|^---\s+|[\[{,]\s*)!([A-Za-z][\w-]*)/;
+
+export const stripComposeOverride = (text: string, file: string): string => {
+  const stripped = text.replace(/(:|^---|^)\s*!override\b[ \t]*/gm, '$1');
+  // Scan the code, not the comments: a `#` line that mentions a tag is prose, and js-yaml never sees it.
   const code = stripped
     .split('\n')
+    .map(stripTrailingComment)
     .filter((line) => !/^\s*#/.test(line))
     .join('\n');
-  const leftover = /(^|\s)![A-Za-z][\w-]*/.exec(code);
+  const leftover = TAG_AT_NODE_START.exec(code);
   if (leftover) {
     throw new Error(
-      `${file} carries the YAML tag ${leftover[0].trim()}, which this guard does not model. A tag can change the keys the ` +
+      `${file} carries the YAML tag !${leftover[1]}, which this guard does not model. A tag can change the keys the ` +
         'guard reads (for example `!reset` nulls a key), so it must be handled here deliberately rather than stripped.',
     );
   }
@@ -213,6 +240,38 @@ describe('docker build contexts (043, audit BKP-01)', () => {
     expect(isIgnored(patterns, 'server/src/app.ts')).toBe(false);
     expect(isIgnored(patterns, 'server/src/a/b.test.ts')).toBe(true);
     expect(isIgnored(patterns, 'client/node_modules/x/index.js')).toBe(true);
+  });
+});
+
+describe('the compose tag scan reads tags, not text that looks like one (#72)', () => {
+  it('leaves a trailing comment that mentions a tag alone', () => {
+    const text = 'services:\n  web:\n    image: x  # we do not use !reset here\n';
+    expect(stripComposeOverride(text, 'compose.yaml')).toBe(text);
+  });
+
+  it('leaves a quoted scalar that contains a tag alone', () => {
+    const text = 'services:\n  web:\n    command: "echo !reset"\n';
+    expect(stripComposeOverride(text, 'compose.yaml')).toBe(text);
+  });
+
+  it('still strips Compose\'s own !override where a node starts', () => {
+    const text = 'services:\n  web:\n    ports: !override\n      - "80:80"\n';
+    expect(stripComposeOverride(text, 'compose.e2e.yaml')).toBe('services:\n  web:\n    ports:\n      - "80:80"\n');
+  });
+
+  it('still throws on a tag this guard does not model, and names it', () => {
+    const text = 'services:\n  web:\n    image: !reset x\n';
+    expect(() => stripComposeOverride(text, 'compose.yaml')).toThrow(/carries the YAML tag !reset/);
+  });
+
+  it('throws on a tag on a sequence item too', () => {
+    const text = 'services:\n  web:\n    ports:\n      - !reset\n';
+    expect(() => stripComposeOverride(text, 'compose.yaml')).toThrow(/carries the YAML tag !reset/);
+  });
+
+  it('throws on a tag in flow style', () => {
+    const text = 'services:\n  web:\n    environment: [!reset, A=1]\n';
+    expect(() => stripComposeOverride(text, 'compose.yaml')).toThrow(/carries the YAML tag !reset/);
   });
 });
 
