@@ -556,7 +556,12 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   }
   // Audit C7-27: the production template ships `http://localhost:5174`-style values; refuse them rather than break origins and passkeys quietly.
   if (!vars.ALLOW_LOCAL_ORIGINS) {
-    for (const name of ['CLIENT_URL', 'ADMIN_URL'] as const) {
+    // 079 (WP-02 T016-01): the client address is always checked; the console's address only when the console is mounted.
+    // `optional()` fills a loopback default, so an ungated loop would make a local installation declare an address for a
+    // service it does not run — the "describe something you don't have" defect this task exists to remove
+    // (profile-design.md §8: ADMIN_URL unset for a local profile).
+    const origins: readonly ('CLIENT_URL' | 'ADMIN_URL')[] = caps.console ? ['CLIENT_URL', 'ADMIN_URL'] : ['CLIENT_URL'];
+    for (const name of origins) {
       // An empty value is "required", not "invalid": `:496` and the console's own check say so, and reporting it here as
       // an unparseable address hid the ADMIN_URL refusal behind a message about its shape (#178).
       if (!vars[name] || !vars[name].trim()) continue;
@@ -597,6 +602,10 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
     }
   } else if (!vars.BACKUP_HEARTBEAT_FILE || !vars.BACKUP_HEARTBEAT_FILE.trim()) {
     throw new Error('BACKUP_HEARTBEAT_FILE is required in a local profile (the file the backup writes and readiness reads) — a backup that stops has to be noticed without a monitor to ping');
+  } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(vars.BACKUP_HEARTBEAT_FILE.trim())) {
+    // The local equivalent of the monitor is a file. An address here would be read as a path by everything that touches
+    // it, so it is refused at start-up rather than failing on the first backup.
+    throw new Error('BACKUP_HEARTBEAT_FILE must be a filesystem path, not a URL — the local dead-man switch is a file the backup writes and readiness reads (use BACKUP_HEARTBEAT_URL in the hosted profile)');
   }
   // 079: the bot check signs the public site's forms. No public site, no secret to sign with.
   if (caps.publicSite && (vars.PUBLIC_CHALLENGE_SECRET.length < 32 || isKnownExampleSecret(vars.PUBLIC_CHALLENGE_SECRET))) {
