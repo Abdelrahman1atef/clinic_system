@@ -107,11 +107,28 @@ That is the honest shape of the package's first execution task: the offline prof
 
 `deploy/backup/backup.sh:32` requires `BACKUP_REMOTE`, and `:102-109` uploads through `rclone`. `restore.sh` and `rehearse-local.sh` are beside it. For L3 the target has to be local media or a local service, the heartbeat has to be optional or local, and retention must keep working when no upload ever succeeds - today retention runs only after a successful upload, which on a disconnected host means never.
 
-### 4.4 What is already offline-safe, and must stay that way
+### 4.4 The outbound surface, and what is already offline-safe
 
-Verified in the tree at `536a1c46`, not assumed:
+Verified in the tree at `5e26f820`, not assumed.
 
-- **Only two modules make outbound HTTP calls.** `shared/einvoicing/zatca-gateway.ts:54` (ZATCA, and the sandbox gateway never touches the network) and `shared/channels/post-json.ts:23` (messaging providers). Everything else is local. That is why the matrix has two internet-dependent feature rows, not twenty.
+**There are nine outbound targets across ten files, not two.** `shared/log/outbound.ts:5` types them and every call goes through `timedCall`, which is why a search for `fetch(` and `axios` found almost nothing: the wrappers are what call out.
+
+| Target | File | Can a local profile set a local or absent option? |
+|---|---|---|
+| `s3` | `shared/storage.ts` (put, list, delete, readiness probe) | **Yes.** `STORAGE_DRIVER` selects `LocalFileStorage` on `UPLOAD_DIR` or `S3FileStorage` (`storage.ts:337-338`), so a clinic keeps documents on local disk with no S3 and no MinIO |
+| `smtp` | `shared/mailer.ts` | Yes, `EMAIL_PROVIDER=none` |
+| `sms_gateway` | `shared/channels/http-sms.ts` | Yes, `SMS_PROVIDER=none` |
+| `whatsapp` | `shared/channels/meta-whatsapp.ts` | Yes, `WHATSAPP_PROVIDER=none` |
+| `meta_graph` | `modules/channel/channel.graph.ts` | Only where the Meta channel is configured; absent otherwise |
+| `dns` | `modules/tenant-domain/tenant-domain.dns.ts` | Not in a local profile: domain verification has no meaning there |
+| `payment_gateway` | `shared/payments/index.ts` | Yes, `PAYMENT_GATEWAY=none` |
+| `einvoicing` | `shared/einvoicing/index.ts`, `zatca-gateway.ts:54` | Only by excluding e-invoicing from the profile. The sandbox gateway never touches the network |
+| `error_tracking` | `shared/error-tracking.ts` | Yes, unset |
+
+This is what T017 and T019 are sized against, and it is nine targets rather than two routes. The one a clinic cannot avoid in daily work is `s3`, and it already has a local driver. An earlier version of this document said only two modules make outbound calls; that came from a search for `fetch(` and `axios`, which misses every call behind `timedCall`. Corrected here, in `spec.md` §2 and in `spec.md` §3.3.
+
+**What is genuinely already offline-safe:**
+
 - **Entitlement resolves from the local database.** `modules/entitlement/entitlement.service.ts:127` reads through `entitlement.repository.ts:4`; there is no network call in the module. Last-trusted-rights behaviour is a policy question (OD-32), not a missing implementation.
 - **Readiness exists.** `GET /health/ready` (`server/src/app.ts:160`) runs the three dependency checks in `server/src/shared/health.ts`, and a worker answers `GET /health` through `server/src/shared/worker-health.ts`. T019 extends these to name the eight conditions; it does not invent them.
 - **The single-server topology exists.** `deploy/compose.yaml` with its `split`, `e2e`, `autoheal` and `observability` variants, and `deploy/modes/{caddy,proxy}.caddy` for the edge. L1 is a configuration of what is already there.

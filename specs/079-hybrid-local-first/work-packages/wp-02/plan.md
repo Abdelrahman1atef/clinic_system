@@ -12,17 +12,19 @@ No child may relax a production guard for the hosted profile. If a guard blocks 
 
 **T125-01** produces the matrix. It is a document and it changes nothing. Its review question is not "is it complete" but "is every cell's mechanism named with a file and a line, and does every claim of Commit have a case that could fail it".
 
-**T016-01** adds the profile setting and the guard set. The guard set is the interesting part: `assertProductionSecretsAreSafe()` currently requires a backup heartbeat address, the central console's secrets and address, a public-HTTPS client address and a non-sandbox e-invoice provider. For a local profile each of those either becomes optional with a recorded reason, or is satisfied locally. The change must leave the hosted profile's requirements identical, and the way to show that is a test that runs the guard function against a hosted configuration before and after the change and asserts the same refusals.
+**T016-01** adds the profile setting and the guard set. The guard set is the interesting part: `assertProductionSecretsAreSafe()` currently requires a backup heartbeat address, the central console's secrets and address, a public-HTTPS client address and a non-sandbox e-invoice provider. For a local profile each of those either becomes optional with a recorded reason, or is satisfied locally. The change must leave the hosted profile's requirements identical, and "before and after in the same tree" cannot show that: if a guard is deleted for both profiles it appears in neither set and the comparison passes. The check is therefore a **committed baseline**: a fixture recorded at `5e26f820` holding every refusal the hosted profile produced, compared with the current refusals as `(setting, reason)` pairs, so a deleted guard is a missing pair and a weakened one is a changed pair. The fixture is data in the repository, not a value produced by the code under test.
+
+Two properties the check must also cover, because either one silently disables the whole guard set at once. `assertProductionSecretsAreSafe` calls `assertNoDeveloperSwitches` first (`server/src/config/env.ts:473`, called at `:484`), so the fixture has to record those refusals too. And the guards are skipped entirely when `isProductionLike` returns false (`server/src/config/env.ts:491`), so a profile branch that makes a hosted configuration stop being production-like must fail the check rather than pass it with an empty refusal set.
 
 **T016-02** changes the queue namespace. This is the one change in the package that touches work already in flight, and it is sequenced as follows:
 
 1. Add the installation identity to configuration with a default that reproduces today's name, so the change is inert on its own.
 2. Set the identity explicitly per installation. Record it in the diagnostics payload so an operator can see which namespace a process is using.
-3. Drain: stop the workers, wait for `queueCounts` (`server/src/shared/queue.ts:29`) to report no waiting or active jobs, and only then switch the namespace.
+3. Drain, and drain on a check that can fail. `queueCounts` cannot be that check as it stands: it wraps the Redis read in a `catch` that returns zeros (`server/src/shared/queue.ts:36-38`), so an unreadable queue reads as empty and the switch proceeds on the one signal whose failure mode is stranding jobs; and it asks for `waiting`, `active`, `delayed` and `failed` only, while BullMQ's state set also includes `prioritized` and `waiting-children`, and a paused queue holds jobs in a state it never reads. The drain needs its own read that fails loudly, counts every state including paused, and blocks the switch on any error rather than treating it as empty.
 4. Remove the `NODE_ENV` suffix.
-5. Keep the old-namespace read path for one release so a job stranded under the old name is still picked up and reported, then delete it.
+5. Keep a retry path for the old namespace for one release, and make it cover **failed** jobs explicitly. `retryFailedJobs` and the console build the queue from `queueName(base)` (`server/src/shared/queue.ts:49-51`), so once the suffix is gone a job that failed under the old name cannot be retried at all: it is not stranded in a running state, it is unreachable. Either the failed jobs are drained or retried before the switch, or the old name stays constructible for one release for exactly that purpose.
 
-A rollout that skips step 3 strands jobs with no worker watching them, which is the failure this plan exists to prevent. The drain is a precondition, not a follow-up.
+A rollout that skips the drain strands jobs with no worker watching them, which is the failure this plan exists to prevent. The drain is a precondition, not a follow-up, and a drain that cannot report a failure is not a drain.
 
 ## T017-01 to T121-01: routes, ownership, isolation
 
@@ -62,7 +64,8 @@ A rollout that skips step 3 strands jobs with no worker watching them, which is 
 | Risk | Handling |
 |---|---|
 | A queue namespace change strands jobs | Drain before the switch, keep the old-namespace read path for one release, report stranded jobs |
-| A local profile quietly weakens a production guard | The guard function is tested against a hosted configuration before and after; a change that alters a hosted refusal fails the test |
+| A local profile quietly weakens a production guard | The hosted refusals are compared against a fixture committed at `5e26f820` as `(setting, reason)` pairs, with the developer-switch refusals included and a production-like check that fails if a branch makes hosted stop being production-like |
+| A drain that cannot fail lets the switch proceed on an unreadable queue | The drain reads every BullMQ state through a handle that throws instead of returning zeros, and blocks on any error |
 | Two installations share a scheduler | The startup assertion refuses to start a second owner for the same responsibility, and T121-01 proves it with two installations |
 | Diagnostics leak | Redaction is part of the acceptance evidence, not a review note |
 | The lifecycle worker is disabled wholesale and takes additional-cost expiry with it | Ownership is assigned per responsibility, and the assignment table is the artifact |

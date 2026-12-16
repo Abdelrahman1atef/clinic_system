@@ -42,7 +42,8 @@ Verified in this repository at `5e26f820`, not assumed. Each row is something th
 | Readiness checks the three dependencies | `GET /health/ready`, `server/src/app.ts:160`, `server/src/shared/health.ts` |
 | A worker answers a liveness port without an API | `startWorkerHealthServer`, `server/src/shared/worker-health.ts` |
 | Entitlement resolves from the local database with no network call | `modules/entitlement/entitlement.service.ts:127`, `entitlement.repository.ts:4` |
-| Only two modules make outbound HTTP calls: ZATCA and the messaging providers | `shared/einvoicing/zatca-gateway.ts:54`, `shared/channels/post-json.ts:23` |
+| Nine outbound targets exist and every call goes through `timedCall`: `whatsapp`, `meta_graph`, `sms_gateway`, `smtp`, `s3`, `error_tracking`, `payment_gateway`, `einvoicing`, `dns` | `shared/log/outbound.ts:5`; callers in `shared/storage.ts`, `shared/mailer.ts`, `shared/channels/http-sms.ts`, `shared/channels/meta-whatsapp.ts`, `modules/channel/channel.graph.ts`, `modules/tenant-domain/tenant-domain.dns.ts`, `shared/payments/index.ts`, `shared/einvoicing/index.ts`, `shared/error-tracking.ts` |
+| Document storage has a local driver as well as S3, so a clinic needs neither S3 nor MinIO | `STORAGE_DRIVER` and `LocalFileStorage`/`S3FileStorage`, `shared/storage.ts:337-338` |
 | Local backup, restore and a rehearsal script exist | `deploy/backup/backup.sh`, `restore.sh`, `rehearse-local.sh` |
 | Production refuses to start without a set of network-shaped settings | `assertProductionSecretsAreSafe()`, `server/src/config/env.ts:520-580` |
 
@@ -59,6 +60,8 @@ The matrix establishes each of these with file and line. They are listed in the 
 **3.2 The deployment profile and its settings (T016).** A profile setting states which of the four profiles the installation is, and the guards read it: a local installation must satisfy the same safety intent as production without a heartbeat endpoint, a public certificate, or the central console's address. The profile is configuration, never `NODE_ENV`. The hosted profile's guards stay exactly as they are.
 
 **3.3 Deployment-specific routes and capabilities (T017).** The central console (`/api/v1/platform`), the public acquisition surface (`/api/public`, signup, leads, site events), payment and provider webhooks, and domain verification are all network-shaped. In a local profile they must be absent or refused with a reason rather than mounted and failing: a route that exists but cannot work is a support cost and a misleading capability. This task decides per route, from the matrix, and implements the separation.
+
+The same separation applies to the nine outbound targets in §2, because a route is only half of a capability: `s3` must fall back to the local storage driver rather than fail, `smtp`, `sms_gateway`, `whatsapp`, `meta_graph`, `payment_gateway` and `error_tracking` must be settable to `none` or unset with a visible outcome rather than a silent success, `dns` has no meaning in a local profile, and `einvoicing` is excluded from it. T017 owns the per-target decision and T019 reports which target is failing when one does.
 
 **3.4 Worker and scheduler ownership (T018, T121).** §23 assigns each queue a local and a cloud responsibility, and notes that the lifecycle worker carries more than its name (additional-cost expiry among it), so disabling it locally would remove required business behaviour. This task turns §23's table into configuration: which responsibilities this installation owns, and a startup assertion that exactly one process owns each. The existing `PROCESS_ROLE` is the mechanism; what is missing is the per-responsibility assignment and the check.
 

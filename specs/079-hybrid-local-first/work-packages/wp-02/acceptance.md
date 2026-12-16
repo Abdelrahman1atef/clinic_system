@@ -21,6 +21,8 @@ A cell that cannot be shown stays Proposed. The matrix is not accepted with a ce
 | Check | What must be shown |
 |---|---|
 | Single scheduler | Exactly one process owns each registered responsibility; a second owner is refused at startup with a readable reason |
+| Drain before a namespace switch | The drain read throws on an unreachable queue instead of returning zeros, counts every BullMQ state including `prioritized`, `waiting-children` and paused, and blocks the switch on any error |
+| Failed jobs after a switch | A job that failed under the old namespace is still reachable and retryable, or was drained before the switch. It is never left silently unreachable |
 | Queue isolation | Two installations on one Redis: a job enqueued by each is executed only by its own worker, and the other worker never takes it |
 | Restart recovery | After a restart, the readiness payload reports the eight §6.2 conditions with timestamps and last known state, and background processing resumes without a duplicate posting |
 | Redaction | The readiness payload contains no secret, connection string, patient identifier or full filesystem path |
@@ -29,7 +31,9 @@ Evidence: `EV-T018-nn-OPS-06-Rnnn`, `EV-T121-nn-OPS-06-Rnnn`, `EV-T019-nn-OPS-06
 
 ## OPS-10 | Hosted unchanged
 
-The hosted profile is exercised end to end against the changed build: routes present, guards refusing exactly what they refused before, readiness contract unchanged, its own queue behaviour unchanged, financial and permission behaviour unchanged. The guard function itself is run against a hosted configuration before and after the change, and the refusals are compared as sets. A new refusal or a missing one fails the check.
+The hosted profile is exercised end to end against the changed build: routes present, guards refusing exactly what they refused before, readiness contract unchanged, its own queue behaviour unchanged, financial and permission behaviour unchanged.
+
+The guard comparison is against a **fixture committed at `5e26f820`**, not against the same tree before the change: a guard deleted for both profiles appears in neither set, so an in-tree before-and-after comparison passes while the hosted profile got weaker. The fixture holds every hosted refusal as a `(setting, reason)` pair, includes the developer-switch refusals from `assertNoDeveloperSwitches` (`server/src/config/env.ts:473`), and the check fails when a pair is missing, when a pair changed, and when a hosted configuration stops being production-like (`server/src/config/env.ts:491`), which would skip every guard at once.
 
 Evidence: `EV-T020-nn-OPS-10-Rnnn`.
 
