@@ -44,10 +44,22 @@ export const LOCAL_OUTBOUND: Record<OutboundTarget, { decision: TargetDecision; 
   smtp: { decision: 'none', setting: 'EMAIL_PROVIDER=none', why: 'no mail relay is reachable, and a logged success would be a lie' },
   sms_gateway: { decision: 'none', setting: 'SMS_PROVIDER=none', why: 'same as mail: the channel fails visibly instead of reporting a delivery' },
   whatsapp: { decision: 'none', setting: 'WHATSAPP_PROVIDER=none', why: 'the Meta Cloud API is an internet service' },
-  meta_graph: { decision: 'excluded', setting: 'no channel is configured', why: 'only the Meta channel calls it, and that channel is absent' },
-  dns: { decision: 'excluded', setting: 'domain verification is not mounted', why: 'verifying a clinic domain has no meaning on a machine with no internet' },
+  meta_graph: {
+    decision: 'excluded',
+    setting: 'WHATSAPP_PROVIDER=none',
+    why: 'the channel surface is mounted at /api/v1/communication/channels (app.ts:320), and the Meta driver exists only when WHATSAPP_PROVIDER is not `none` (channel.service.ts:22), so the connect route refuses before any Graph call',
+  },
+  dns: {
+    decision: 'excluded',
+    setting: 'no org.custom_domains entitlement',
+    why: 'the route is mounted at /api/v1/domains (app.ts:319) and every write is gated by the org.custom_domains entitlement (tenant-domain.service.ts:19-23), so a clinic without it is refused before any DNS call, and a disconnected installation has no domain to verify',
+  },
   payment_gateway: { decision: 'none', setting: 'PAYMENT_GATEWAY=none', why: 'card payments need a provider; the clinic takes payment in the clinic' },
-  einvoicing: { decision: 'excluded', setting: 'EINVOICE_PROVIDER is not exercised', why: 'ZATCA is an internet submission, and this build only has the sandbox provider' },
+  einvoicing: {
+    decision: 'excluded',
+    setting: 'EINVOICE_PROVIDER stays `sandbox` and no submission path runs',
+    why: 'ZATCA is an internet submission and this build only has the sandbox provider, so the local profile has no document to submit and asks for no seller details',
+  },
   error_tracking: { decision: 'none', setting: 'ERROR_TRACKING_DSN unset', why: 'nothing leaves the installation, which is the point of the profile' },
 };
 
