@@ -93,6 +93,12 @@ const main = async () => {
       git_sha: env.GIT_SHA ?? null,
       profile: env.DEPLOYMENT_PROFILE ?? 'hosted',
     },
+    // `database` is where the database half lives, and it is also spread at the top level. That is deliberate: the
+    // program that reads a manifest is `verify-restore`, it ships inside the backup image, and an image older than the
+    // archive it restores must still accept it. One object is spread twice, so the two views cannot disagree - and
+    // `backup-manifest.test.ts` runs the CLI's own `loadManifest` against this output so the writer cannot drift from
+    // its reader again.
+    ...database,
     database,
     documents: {
       root: uploadsDir,

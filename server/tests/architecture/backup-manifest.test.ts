@@ -127,6 +127,31 @@ describe('the recovery-point manifest', () => {
     expect(lines.some((line) => line.includes('-o "$WORK/db-manifest.json"'))).toBe(true);
   });
 
+  it('is accepted by the program that reads it, run for real', () => {
+    // The defect this closes: the writer moved `tables` and `migrations` inside `database`, and the reader in
+    // `server/src/cli/verify-restore.ts` refused the file - on master only, because the rehearsal is gated to master and
+    // the nightly. A backup whose restore check reports failure is worse than no check at all.
+    const paths = tree();
+    expect(run(paths).status).toBe(0);
+    const probe = path.join(paths.root, 'load-manifest.ts');
+    fs.writeFileSync(
+      probe,
+      [
+        `import { loadManifest } from ${JSON.stringify(path.resolve(__dirname, '../../src/cli/verify-restore'))};`,
+        'const manifest = loadManifest(process.argv[2]);',
+        'console.log(JSON.stringify({ tables: Object.keys(manifest.tables).length, migrations: manifest.migrations.length }));',
+      ].join('\n'),
+    );
+    const result = spawnSync('npx', ['tsx', probe, paths.out], {
+      cwd: path.resolve(__dirname, '../../..'),
+      env: { ...env(), DATABASE_URL: 'postgresql://clinic_app:pw@127.0.0.1:5432/clinic_test' },
+      encoding: 'utf8',
+    });
+    expect(result.stderr).not.toContain('is not a valid manifest');
+    expect(result.status).toBe(0);
+    expect(JSON.parse((result.stdout || '{}').trim().split('\n').pop() ?? '{}')).toEqual({ tables: 2, migrations: 2 });
+  });
+
   it('is copied into the backup image, because backup.sh runs it from /', () => {
     const dockerfile = fs.readFileSync(path.resolve(__dirname, '../../../deploy/backup/Dockerfile'), 'utf8');
     expect(dockerfile).toContain('COPY deploy/backup/manifest.mjs /manifest.mjs');
