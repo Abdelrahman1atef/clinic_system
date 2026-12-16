@@ -21,6 +21,14 @@ export const storeChallenge = async <T extends object>(namespace: string, token:
   await redis.set(keyOf(namespace, token), JSON.stringify(payload), 'EX', ttl);
 };
 
+/**
+ * Stores `payload` only when the key is empty: true when this caller created it, false when someone already had. `SET NX` is
+ * the point - a read followed by a write lets two callers that both saw an empty slot each write, and the second write strands
+ * the first (#98).
+ */
+export const storeChallengeIfAbsent = async <T extends object>(namespace: string, token: string, payload: T, ttl = CHALLENGE_TTL_SECONDS): Promise<boolean> =>
+  (await redis.set(keyOf(namespace, token), JSON.stringify(payload), 'EX', ttl, 'NX')) === 'OK';
+
 /** Creates a token and stores `payload` under it. */
 export const issueChallenge = async <T extends object>(namespace: string, payload: T, ttl = CHALLENGE_TTL_SECONDS): Promise<string> => {
   const token = newChallengeToken();

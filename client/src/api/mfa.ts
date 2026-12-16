@@ -28,12 +28,30 @@ export interface FactorStatus {
  */
 const once = { _retried: true } as unknown as NonNullable<Parameters<typeof api.post>[2]>;
 
+/**
+ * #98: one request per screen. The set-up screen's effect runs twice in a development build (React StrictMode mounts, cleans
+ * up and mounts again), and the first request is already in flight when the cleanup runs - cancelling only ignores its result.
+ * Two calls made at the same moment now share one POST, keyed by the credential the request carries, so the second mount
+ * cannot mint a second secret. The entry is dropped as soon as the request settles, so a retry after a failure still asks.
+ */
+const inFlightSetups = new Map<string, Promise<FactorSetup>>();
+
+const setupOnce = (key: string, request: () => Promise<FactorSetup>): Promise<FactorSetup> => {
+  const existing = inFlightSetups.get(key);
+  if (existing) return existing;
+  const pending = request().finally(() => {
+    if (inFlightSetups.get(key) === pending) inFlightSetups.delete(key);
+  });
+  inFlightSetups.set(key, pending);
+  return pending;
+};
+
 /** Set-up from a signed-in session (*My account → Security → Turn on*). */
-export const startSetup = async (): Promise<FactorSetup> => (await api.post<FactorSetup>('/auth/factor/setup', {}, once)).data;
+export const startSetup = (): Promise<FactorSetup> => setupOnce('session', async () => (await api.post<FactorSetup>('/auth/factor/setup', {}, once)).data);
 
 /** Set-up during a sign-in that asks for it (a challenge token is the credential). */
-export const startSetupFromChallenge = async (challengeToken: string): Promise<FactorSetup> =>
-  (await api.post<FactorSetup>('/auth/factor/setup', { challenge_token: challengeToken })).data;
+export const startSetupFromChallenge = (challengeToken: string): Promise<FactorSetup> =>
+  setupOnce(`challenge:${challengeToken}`, async () => (await api.post<FactorSetup>('/auth/factor/setup', { challenge_token: challengeToken })).data);
 
 /** The first code from a signed-in session: the ten recovery codes, shown once. */
 export const confirmSetup = async (code: string): Promise<string[]> =>

@@ -179,8 +179,8 @@ export const beginEnrolment = async (userId: string) => {
   const user = await requireUser(userId);
   if (isEnrolled(user)) throw new AppError(409, 'errors.mfa_already_enrolled');
   await assertNotLocked(user.identity_id);
-  const secret = (await repo.findPending(user.id)) ?? totp.generateSecret();
-  await repo.savePending(user.id, secret);
+  // #98: one secret per set-up, however many calls arrive together - the endpoint is where the duplicate was possible.
+  const secret = await repo.pendingSecretFor(user.id, totp.generateSecret);
   return { secret, otpauth_uri: totp.otpauthUri(user.email, secret, 'Clinic') };
 };
 
