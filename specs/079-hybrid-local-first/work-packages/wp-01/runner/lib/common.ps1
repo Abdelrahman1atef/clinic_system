@@ -165,3 +165,12 @@ function Test-PackageParses([string]$Root) {
     }
     return [pscustomobject]@{ Ok = ($problems.Count -eq 0); Files = $files.Count; Problems = $problems }
 }
+
+
+function Get-RunRoot([string]$Name) {
+    # USERPROFILE on Windows, HOME anywhere else: the runner's home for evidence folders, without assuming the platform.
+    $base = $env:USERPROFILE
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = $env:HOME }
+    if ([string]::IsNullOrWhiteSpace($base)) { throw 'Neither USERPROFILE nor HOME is set, so there is nowhere to write evidence.' }
+    return (Join-Path $base $Name)
+}

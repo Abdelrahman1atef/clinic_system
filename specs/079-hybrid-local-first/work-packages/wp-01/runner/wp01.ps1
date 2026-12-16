@@ -18,13 +18,20 @@ param(
     [string]$Action,
 
     [string]$RunDir,
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..\..')).Path,
+    [string]$RepoRoot,
     [hashtable]$Ports = @{ Postgres = 15432; Redis = 16379; Api = 18080; Web = 18000; Storage = 19000 },
     [switch]$AllowFirewallChanges,
     [switch]$SkipBuild
 )
 
 $ErrorActionPreference = 'Stop'
+# The repository root is five levels up from this script. Split-Path rather than a joined '..\..' literal, so the same
+# line works on Windows and on any POSIX shell the parse job runs in.
+if (-not $RepoRoot) {
+    $probe = $PSScriptRoot
+    for ($i = 0; $i -lt 5; $i++) { $probe = Split-Path -Parent $probe }
+    $RepoRoot = $probe
+}
 . (Join-Path $PSScriptRoot 'lib\common.ps1')
 . (Join-Path $PSScriptRoot 'lib\stack.ps1')
 . (Join-Path $PSScriptRoot 'lib\api.ps1')
@@ -133,9 +140,12 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
         throw "Docker Compose $($composeSupport.Version) is too old: this runner needs Compose 2.24 or newer, because the generated override uses '!override' to keep the base compose files' env_file (deploy/.env) out of the run. Update Docker Desktop."
     }
 
-    $os = Get-CimInstance Win32_OperatingSystem
-    $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-    $disk = Get-PSDrive -Name ($Repo.Substring(0,1)) -ErrorAction SilentlyContinue
+    # Host inventory, best effort: the proof target is Windows, but preflight has to be runnable anywhere so the parse and
+    # the port guards can be checked without one.
+    $os = $null; $cpu = $null; $disk = $null
+    try { $os = Get-CimInstance Win32_OperatingSystem } catch { }
+    try { $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1 } catch { }
+    try { $disk = Get-PSDrive -Name ($Repo.Substring(0,1)) -ErrorAction SilentlyContinue } catch { }
     $dockerVersion = (& docker version --format '{{.Server.Version}}' 2>&1 | Out-String).Trim()
     $wslVersion = (& wsl --version 2>&1 | Out-String).Trim()
 
@@ -153,13 +163,13 @@ function Invoke-Preflight([string]$Dir, [string]$Repo) {
         tls             = 'none - loopback HTTP only, and COOKIE_SECURE=false because of it. The proof does not evidence private HTTPS, secure-cookie transport or anything a TLS terminator would do'
         cases           = $script:CaseOrder
         host            = [ordered]@{
-            os_caption    = $os.Caption
-            os_version    = $os.Version
-            os_build      = $os.BuildNumber
-            cpu           = $cpu.Name
-            cores         = $cpu.NumberOfCores
-            logical       = $cpu.NumberOfLogicalProcessors
-            ram_gb        = [math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
+            os_caption    = $(if ($os) { $os.Caption } else { [System.Runtime.InteropServices.RuntimeInformation]::OSDescription })
+            os_version    = $(if ($os) { $os.Version } else { [System.Environment]::OSVersion.Version.ToString() })
+            os_build      = $(if ($os) { $os.BuildNumber } else { $null })
+            cpu           = $(if ($cpu) { $cpu.Name } else { $null })
+            cores         = $(if ($cpu) { $cpu.NumberOfCores } else { $null })
+            logical       = $(if ($cpu) { $cpu.NumberOfLogicalProcessors } else { $null })
+            ram_gb        = $(if ($os) { [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) } else { $null })
             disk_free_gb  = $(if ($disk) { [math]::Round($disk.Free / 1GB, 1) } else { $null })
             docker_server = $dockerVersion
             wsl           = $wslVersion
@@ -325,7 +335,7 @@ function Invoke-Report([string]$Dir) {
 
 # ---- dispatch ---------------------------------------------------------------------------------------------------
 function Get-LatestRunDir {
-    $runs = Join-Path $env:USERPROFILE 'wp01-runs'
+    $runs = Get-RunRoot 'wp01-runs'
     if (-not (Test-Path $runs)) { return $null }
     return (Get-ChildItem $runs -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName
 }
@@ -338,7 +348,7 @@ switch ($Action) {
             if (Test-Path $RunDir) { throw "Run directory $RunDir already exists. A run never reuses a directory; delete it or pass a new -RunDir." }
             Invoke-Preflight -Dir $RunDir -Repo $RepoRoot | Out-Null
         } else {
-            $dir = Join-Path (Join-Path $env:USERPROFILE 'wp01-runs') (New-RunId)
+            $dir = Join-Path (Get-RunRoot 'wp01-runs') (New-RunId)
             Invoke-Preflight -Dir $dir -Repo $RepoRoot | Out-Null
         }
     }
@@ -363,7 +373,7 @@ switch ($Action) {
         Invoke-Report -Dir $dir
     }
     'all' {
-        $dir = if ($RunDir) { $RunDir } else { Join-Path (Join-Path $env:USERPROFILE 'wp01-runs') (New-RunId) }
+        $dir = if ($RunDir) { $RunDir } else { Join-Path (Get-RunRoot 'wp01-runs') (New-RunId) }
         Invoke-Preflight -Dir $dir -Repo $RepoRoot | Out-Null
         try {
             Invoke-Start -Dir $dir -Repo $RepoRoot -SkipBuild:$SkipBuild
