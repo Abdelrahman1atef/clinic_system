@@ -45,7 +45,13 @@ const translate = (res: Response, key: string | undefined, params?: Record<strin
   const message = t(key, { ...(params ?? {}), defaultValue: '' });
   if (message) return message;
   logger.warn('translation key missing from the catalogue', { key });
-  return t('errors.unexpected', { defaultValue: 'Something went wrong. Please try again.' });
+  // The reference goes into the sentence, not only into the envelope: the client renders `reference` for a 5xx alone, and
+  // most of these refusals are 4xx (book_not_activated is a 409), so without it the person reading the screen has nothing
+  // to quote while the log line has the key, the reference, the organisation and the user.
+  const reference = currentContext()?.requestId;
+  return reference
+    ? t('errors.unexpected_with_reference', { reference, defaultValue: `An unexpected error occurred. Reference: ${reference}` })
+    : t('errors.unexpected', { defaultValue: 'An unexpected error occurred.' });
 };
 
 export const successResponse = <T>(res: Response, data: T, messageKey?: string, params?: Record<string, string | number>) => {

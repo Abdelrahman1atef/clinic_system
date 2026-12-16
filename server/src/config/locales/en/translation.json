@@ -92,6 +92,7 @@
     "not_found": "The patient does not exist."
   },
   "errors": {
+    "unexpected_with_reference": "An unexpected error occurred. Reference: {{reference}}",
     "care_episode_parent_required": "This record needs the visit it belongs to.",
     "idempotency_conflict": "This request was already sent with different content. Reload the screen and try again.",
     "unexpected": "Something went wrong. Please try again.",

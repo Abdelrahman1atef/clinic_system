@@ -93,6 +93,7 @@
     "not_found": "المريض غير موجود."
   },
   "errors": {
+    "unexpected_with_reference": "حدث خطأ غير متوقع. المرجع: {{reference}}",
     "care_episode_parent_required": "يحتاج هذا السجل إلى الزيارة التي يتبعها.",
     "idempotency_conflict": "أُرسل هذا الطلب سابقاً بمحتوى مختلف. أعد تحميل الشاشة وحاول مرة أخرى.",
     "unexpected": "حدث خطأ ما. حاول مرة أخرى.",

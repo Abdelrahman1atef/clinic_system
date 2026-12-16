@@ -26,14 +26,28 @@ const walk = (dir: string): void => {
 };
 walk(path.join(serverRoot, 'src'));
 
-/** `conflict('x')`, `notFound('x')`, `forbidden('x')`, `badRequest('x')`, `unauthorized('x')`, `new AppError(409, 'x')`. */
-const THROWN = /(?:conflict|notFound|forbidden|badRequest|unauthorized)\(\s*'([^']+)'|new AppError\(\s*\d+\s*,\s*'([^']+)'/g;
+/**
+ * Every way a code reaches `errorResponse` -> `translate`:
+ * `conflict('x')`, `notFound('x')`, `forbidden('x')`, `badRequest('x')`, `unauthorized('x')`, `refuse('x')`,
+ * `msg('x', 'field')` (the key is the first argument), `new AppError(409, 'x')`, and
+ * `fieldError('field', 'x')` (the key is the second argument - its own alternative, or it would read the field name).
+ */
+const THROWN = /(?:conflict|notFound|forbidden|badRequest|unauthorized|refuse|msg)\(\s*'([^']+)'|new AppError\(\s*\d+\s*,\s*'([^']+)'|\bfieldError\s*\(\s*'[^']*'\s*,\s*'([^']+)'/g;
+
+/**
+ * What a message key looks like: lowercase, dotted or underscored. The same helpers are also called with a finished English
+ * sentence in the CLI scripts (`refuse('Snapshot refused: APP_ENV=production')`), which is printed straight to the operator
+ * and never goes through `translate`, so those are not keys and are counted separately below rather than asserted.
+ */
+const CODE_SHAPE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 
 const codes = new Set<string>();
+const proseRefusals = new Set<string>();
 for (const file of sourceFiles) {
   for (const match of fs.readFileSync(file, 'utf8').matchAll(THROWN)) {
-    const code = match[1] || match[2];
-    if (code) codes.add(code);
+    const candidate = match[1] || match[2] || match[3];
+    if (!candidate) continue;
+    (CODE_SHAPE.test(candidate) ? codes : proseRefusals).add(candidate);
   }
 }
 
@@ -58,8 +72,11 @@ const hasMessage = (catalogue: Record<string, unknown>, code: string): boolean =
 describe('every error code the server throws has a message in both catalogues', () => {
   it('reads the codes out of the source rather than trusting an empty list', () => {
     // If the extractor ever stops matching (a helper renamed, quotes changed) every check below would pass by checking
-    // nothing. The floor is the count at the time this test was written, minus room for refusals that are removed.
-    expect(codes.size).toBeGreaterThan(500);
+    // nothing. The floor is the count at the time this test was written (635), minus room for refusals that are removed.
+    expect(codes.size).toBeGreaterThan(600);
+    // The helpers are also used with finished sentences in the CLI scripts; if that ever became the only thing matched,
+    // the line above would fail first. This keeps the split visible.
+    expect(proseRefusals.size).toBeGreaterThan(0);
   });
 
   it('the internal-only list names codes that are really thrown', () => {
