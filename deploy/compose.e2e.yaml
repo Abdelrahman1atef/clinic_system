@@ -27,10 +27,18 @@
 #   serves them over HTTP on 127.0.0.1:8025 - a spec reads the verification link from there, through the real e-mail path.
 services:
   web:
+    # #40: the host port is chosen per run by `e2e/env.ts` and handed to compose as `E2E_WEB_PORT` in `deploy/.env`, so a
+    # process already holding 80, 443 or 8443 on a shared runner can no longer stop the stack from starting. `!override`
+    # replaces the base file's three fixed mappings instead of adding to them: this stack speaks plain HTTP only, so 443
+    # and 8443 were never used here and are the two the failure in #40 was actually about.
+    ports: !override
+      - '127.0.0.1:${E2E_WEB_PORT:-80}:80'
     environment:
       SITE_ADDRESS: ':80'
+      # Caddy's own site address inside the container, where the app is on :80 whatever the host port is.
       PUBLIC_SITE_ADDRESS: 'http://site.localhost'
-      PUBLIC_APP_URL: 'http://localhost'
+      # The address a browser uses, so it carries the host port: signup.spec.ts clicks this link and expects to land on the app.
+      PUBLIC_APP_URL: 'http://localhost:${E2E_WEB_PORT:-80}'
 
   # F2: the API asks the bucket for server-side encryption (S3_SERVER_SIDE_ENCRYPTION=AES256, the e2e .env and the production example), and
   # MinIO answers "KMS is not configured" to that header until it holds a master key - every upload failed (critical-path step 16 only

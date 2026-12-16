@@ -42,6 +42,22 @@ Two consequences worth keeping in mind when writing a step:
 - A failure on attempt 1 and a different failure on attempt 2 is not necessarily two bugs. Check whether the
   second one is the first one's leftovers.
 
+## The stack's host port is chosen per run
+
+`global-setup.ts` publishes the `web` container on a host port the OS hands out, not on 80/443/8443 (#40): a shared
+runner that already holds one of those used to take the whole job down at `up`, with no test executed. `e2e/env.ts`
+reserves the port before the stack starts — the app's own addresses and the verification e-mail's link are built into
+the containers at `up` time — and `global-setup.ts` reads the mapping back with `docker compose port web 80`, failing
+loudly if the two disagree.
+
+Two consequences worth knowing:
+
+- **`E2E_WEB_PORT`** pins it (`E2E_WEB_PORT=80 npx playwright test` behaves as it did before this change). Without it,
+  the address is `http://localhost:<port>`, so a URL copied from a job log carries the port.
+- **`E2E_REUSE_STACK=true`** takes the port from the `deploy/.env` the running stack was created with, and falls back to
+  80 for a stack built before this change. A reused stack is only reachable on its own port; reserving a fresh one would
+  point the suite at nothing.
+
 ## Proving a retry fix
 
 A green run never takes the retry branch, so it cannot show that the re-entrant paths work. `critical-path.spec.ts`

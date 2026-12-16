@@ -10,9 +10,10 @@ import { test, expect } from './helpers/fixtures';
 import { freshCode, signIn, signOut } from './helpers/sign-in';
 import { psql } from './helpers/cli';
 import { serverT, t } from './helpers/i18n';
+import { baseUrl, siteUrl } from './env';
 import type { APIRequestContext, Page } from '@playwright/test';
 
-const SITE_URL = (process.env.E2E_SITE_URL ?? 'http://site.localhost').replace(/\/$/, '');
+const SITE_URL = (process.env.E2E_SITE_URL ?? siteUrl).replace(/\/$/, '');
 /** The mail sink's HTTP API (compose.e2e.yaml publishes it on the loopback). */
 const MAIL_URL = (process.env.E2E_MAIL_URL ?? 'http://127.0.0.1:8025').replace(/\/$/, '');
 const PASSWORD = 'Signup-E2e-9Zq!x';
@@ -72,7 +73,8 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     await expect(start).toBeVisible();
     // The link is the one the stack serves (compose.e2e.yaml sets PUBLIC_APP_URL): clicking it reaches the app's own form.
     await start.click();
-    await site.waitForURL(/^http:\/\/localhost\/signup\?/);
+    // #40: the app host carries the run's port, so match the origin rather than a fixed `http://localhost`.
+    await site.waitForURL((url) => url.pathname === '/signup' && url.origin === new URL(baseUrl).origin);
     await expect(site.locator('input[name="clinic_name"]')).toBeVisible();
     signupQuery = new URL(site.url()).search;
     expect(signupQuery).toMatch(/lang=en/);
@@ -106,7 +108,7 @@ test('self-service sign-up: public site, form, e-mailed link, trial clinic, set-
     const link = /(https?:\/\/[^\s"<>]+\/signup\/verify\?token=[A-Za-z0-9_-]{20,200})/.exec(mail.text);
     expect(link, `a verification link in the e-mail text: ${mail.text.slice(0, 200)}`).not.toBeNull();
     const url = new URL((link as RegExpExecArray)[1]);
-    expect(url.origin).toBe('http://localhost');
+    expect(url.origin).toBe(new URL(baseUrl).origin);
     verifyPath = `${url.pathname}${url.search}`;
     expect(psql(`select count(*) from pending_signups where email_normalized = '${owner.email}'`).trim()).toBe('1');
     expect(psql(`select count(*) from users where email = '${owner.email}'`).trim()).toBe('0');

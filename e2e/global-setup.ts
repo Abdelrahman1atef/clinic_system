@@ -13,9 +13,12 @@ import {
   factorStatePath,
   operatorStatePath,
   COMPOSE_ARGS,
+  adminUrl,
+  baseUrl,
   deployDir,
   envE2ePath,
   repoRoot,
+  webPort,
   type BootstrapInfo,
 } from './env';
 import { E2E_MARKER, assertSafeToWrite } from './guard';
@@ -220,14 +223,17 @@ export default async function globalSetup() {
     CAMPAIGN_RATE_PER_MINUTE: '600',
 
     LOG_LEVEL: 'info',
-    CLIENT_URL: 'http://localhost',
-    CORS_ORIGINS: 'http://localhost',
+    // #40: the port the run chose (env.ts). The verification e-mail's link is built from CLIENT_URL and read back by
+    // signup.spec.ts, so these have to carry it - which is why the port is reserved before the stack starts.
+    CLIENT_URL: baseUrl,
+    CORS_ORIGINS: baseUrl,
+    E2E_WEB_PORT: String(webPort),
     TRUST_PROXY: '1',
     COOKIE_SECURE: 'true',
 
     // 027: the operator console on plain HTTP at admin.localhost (Chromium resolves *.localhost to the loopback).
-    ADMIN_ADDRESS: 'http://admin.localhost',
-    ADMIN_URL: 'http://admin.localhost',
+    ADMIN_ADDRESS: adminUrl,
+    ADMIN_URL: adminUrl,
     PLATFORM_JWT_SECRET: randomSecret(48),
     // Audit 2026-10-19 (AUD-08): a range wider than /2 is refused; the browser reaches the API through the web container
     // from the Docker network, so the private ranges (and loopback) are the whole of it.
@@ -262,6 +268,17 @@ export default async function globalSetup() {
   // `api` once first avoids the race; `web`'s build is independent.
   compose(['build', 'api', 'web']);
   compose(['up', '-d', 'postgres', 'redis', 'minio', 'mailpit', 'migrate', 'api', 'web']);
+
+  // #40: the reservation above is only worth anything if the mapping landed, so read it back from the daemon rather than
+  // trusting that compose substituted the variable. `docker compose port web 80` answers `127.0.0.1:<host port>`.
+  const published = execFileSync('docker', ['compose', ...COMPOSE_ARGS, 'port', 'web', '80'], { encoding: 'utf8' }).trim();
+  const publishedPort = Number(published.split(':').pop());
+  if (publishedPort !== webPort) {
+    throw new Error(
+      `the stack published web's :80 on ${published || '(nothing)'}, but this run reserved ${webPort} - the containers ` +
+        `are not on the port the specs and the e-mail links are built for (compose.e2e.yaml's ports: !override)`,
+    );
+  }
 
   // The bucket must exist before the api's own readiness check (which probes storage) can ever pass.
   await ensureBucket();

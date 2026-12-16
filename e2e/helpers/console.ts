@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { expect, type Page } from '@playwright/test';
-import { COMPOSE_ARGS, operatorStatePath, repoRoot } from '../env';
+import { COMPOSE_ARGS, adminUrl, operatorStatePath, repoRoot } from '../env';
 
-export const CONSOLE_URL = process.env.E2E_ADMIN_URL ?? 'http://admin.localhost';
+// #40: the console is served on the run's chosen host port, like the clinic app.
+export const CONSOLE_URL = process.env.E2E_ADMIN_URL ?? adminUrl;
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const base32Decode = (input: string): Buffer => {
