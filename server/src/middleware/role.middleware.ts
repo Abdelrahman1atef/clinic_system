@@ -45,11 +45,26 @@ export const requireRoles = (allowedRoles: string[]) => {
   }, { roles: [...allowedRoles] });
 };
 
-/** 028: 403 `module_not_entitled` when the role grants a pair that the plan removed, else `forbidden`. */
+/**
+ * 028: 403 `module_not_entitled` when the role grants a pair that the plan removed, else `forbidden`.
+ *
+ * #115: the sentence names the condition that is actually missing. A clinic reading "not included in your clinic plan" about a
+ * module its plan does list has nowhere to go; a missing specialty is fixed by the operator assigning it, a missing plan by an
+ * upgrade. The `code` stays `module_not_entitled` for every case (callers switch on it) and `cause` carries the distinction.
+ */
+const REFUSAL: Record<NonNullable<permissionService.WithheldReason>, { message: string; cause: string }> = {
+  plan: { message: 'errors.module_not_in_plan', cause: 'plan' },
+  specialty: { message: 'errors.module_not_in_specialty', cause: 'specialty' },
+  override: { message: 'errors.module_switched_off', cause: 'override' },
+  flag: { message: 'errors.module_switched_off', cause: 'flag' },
+};
+
 const refusal = async (res: Response, userId: string, pairs: [string, string][]) => {
   for (const [resource, action] of pairs) {
-    if (await permissionService.grantedButNotEntitled(userId, resource, action)) {
-      return errorResponse(res, 403, 'errors.module_not_entitled', { code: 'module_not_entitled' });
+    const reason = await permissionService.withheldReason(userId, resource, action);
+    if (reason) {
+      const { message, cause } = REFUSAL[reason];
+      return errorResponse(res, 403, message, { code: 'module_not_entitled', cause });
     }
   }
   return errorResponse(res, 403, 'errors.forbidden');

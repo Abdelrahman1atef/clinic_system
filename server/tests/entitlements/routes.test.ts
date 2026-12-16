@@ -94,10 +94,29 @@ describe('entitlements on the routes (P33)', () => {
     it('answers 403 module_not_entitled; the other clinic is unaffected', async () => {
       const refused = method === 'GET' ? await as(tokenA).get(path) : await as(tokenA).post(path);
       expect(refused.status).toBe(403);
-      expect(refused.body.message).toMatch(/not included in your clinic plan/i);
+      // #115: an override switched the module off for this clinic; the sentence names that, not the plan.
+      expect(refused.body.message).toMatch(/switched off for your clinic/i);
       const open = method === 'GET' ? await as(tokenB).get(path) : await as(tokenB).post(path);
       expect(open.status).not.toBe(403);
     });
+  });
+
+  // #115: the other half of the distinction - a module the plan does not carry at all says the plan, and the same route answers
+  // the specialty sentence for a module the plan does carry. Both are `module_not_entitled`; `error.cause` is what differs.
+  it('a module the plan does not carry names the plan', async () => {
+    const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
+    const starter = await prisma.plan.findFirstOrThrow({ where: { code: 'starter' }, select: { id: true } });
+    await prisma.organization.update({ where: { id: a.organizationId }, data: { plan_id: starter.id } });
+    await entitlementService.bust(a.organizationId);
+    try {
+      const refused = await as(tokenA).get('/segments/options');
+      expect(refused.status).toBe(403);
+      expect(refused.body.message).toMatch(/not included in your clinic plan/i);
+      expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'plan' });
+    } finally {
+      await prisma.organization.update({ where: { id: a.organizationId }, data: { plan_id: before.plan_id } });
+      await entitlementService.bust(a.organizationId);
+    }
   });
 
   it('the single-patient clinical export stays open when clinical.exchange is off', async () => {
@@ -122,7 +141,7 @@ describe('entitlements on the routes (P33)', () => {
       expect(readMethod).toBe('GET');
       const write = writeMethod === 'POST' ? await as(tokenA).post(writePath.replace('$P', patientA)) : await as(tokenA).put(writePath);
       expect(write.status).toBe(403);
-      expect(JSON.stringify(write.body)).toMatch(/not included in your clinic plan/i);
+      expect(JSON.stringify(write.body)).toMatch(/switched off for your clinic/i);
       const other = writeMethod === 'POST' ? await as(tokenB).post(writePath.replace('$P', patientB)) : await as(tokenB).put(writePath);
       expect(other.status).not.toBe(403);
     });
@@ -137,10 +156,14 @@ describe('entitlements on the routes (P33)', () => {
       expect(read.status).not.toBe(403);
       const write = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
       expect(write.status).toBe(403);
-      expect(JSON.stringify(write.body)).toMatch(/not included in your clinic plan/i);
+      // #115: the plan lists derm.chart (038 gives it to every plan), so the sentence must name the specialty - otherwise a clinic
+      // reads "not in your plan", finds the module in its plan, and has no next step.
+      expect(JSON.stringify(write.body)).toMatch(/specialty/i);
+      expect(JSON.stringify(write.body)).not.toMatch(/not included in your clinic plan/i);
+      expect(write.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'specialty' });
       const other = await as(tokenA).post(`/derm-lesions/${UUID}/observations`, {});
       expect(other.status).toBe(403);
-      expect(JSON.stringify(other.body)).toMatch(/not included in your clinic plan/i);
+      expect(JSON.stringify(other.body)).toMatch(/specialty/i);
     });
   });
 

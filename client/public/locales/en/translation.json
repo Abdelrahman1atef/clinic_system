@@ -6904,12 +6904,12 @@
   },
   "plan": {
     "notInPlan": {
-      "title": "Included in a higher plan",
-      "body": "{{module}} is not part of your clinic plan. You can still open existing records, but changes are turned off.",
+      "title": "Included in a higher plan or another specialty",
+      "body": "{{module}} is not part of your clinic plan or your clinic's specialties. You can still open existing records, but changes are turned off.",
       "screenTitle": "Not included in your clinic plan",
-      "screenBody": "This screen needs a permission your clinic's plan does not include. Ask your clinic's owner about the plan; nothing here is broken.",
+      "screenBody": "This screen needs a module your clinic's plan or specialties do not include. Ask your clinic's owner about the plan; nothing here is broken.",
       "screenBack": "Go to the dashboard",
-      "refused": "This feature is not included in your clinic plan."
+      "refused": "This feature is not included in your clinic plan or specialties."
     }
   },
   "modules": {

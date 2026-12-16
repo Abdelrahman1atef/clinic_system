@@ -95,6 +95,10 @@ export const redirectResponse = (res: Response, url: string) => res.redirect(303
 const DENIED_REASONS: Record<string, string> = {
   forbidden: 'permission',
   module_not_entitled: 'module_not_entitled',
+  // #115: the same code, with the cause in the message - all three are an entitlement refusal in the audit log.
+  module_not_in_plan: 'module_not_entitled',
+  module_not_in_specialty: 'module_not_entitled',
+  module_switched_off: 'module_not_entitled',
   feature_not_entitled: 'feature_not_entitled',
   organization_read_only: 'tenant_status',
   organization_cancelled: 'tenant_status',

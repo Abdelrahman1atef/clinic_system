@@ -36,7 +36,8 @@ describe('org.multibranch', () => {
     await setModule(false);
     const res = await post({ name: 'Third', code: 'THI', country: 'SA' });
     expect(res.status).toBe(403);
-    expect(res.body.message).toMatch(/not included in your clinic plan/i);
+    // #115: the override switched it off for this clinic; the sentence names that rather than the plan.
+    expect(res.body.message).toMatch(/switched off for your clinic/i);
   });
 
   it('still allows an inactive branch, and refuses reactivating it while the module is off', async () => {

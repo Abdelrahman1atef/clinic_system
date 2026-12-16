@@ -102,6 +102,31 @@ export const grantedButNotEntitled = async (userId: string, resource: string, ac
 };
 
 /**
+ * Why the organisation's entitlements removed a pair the roles grant — `null` when they did not remove it (or the roles never
+ * granted it, which is `forbidden`, not an entitlement refusal).
+ *
+ * #115: the gate used to answer every one of these with the same sentence, "not included in your clinic plan", and a clinic whose
+ * plan does list the module had nowhere to go: the missing piece is its specialty, and only the operator can assign that. The
+ * resolution already keeps the reason per module (`Entitlements.sources`), so the gate can name the one that applies.
+ */
+export type WithheldReason = 'plan' | 'specialty' | 'override' | 'flag' | null;
+
+export const withheldReason = async (userId: string, resource: string, action: string): Promise<WithheldReason> => {
+  const loaded = await loadGrants(userId);
+  if (!loaded?.all.some((p) => p.resource === resource && p.action === action)) return null;
+  const ent = await entitlementService.resolve(loaded.organizationId);
+  const module = moduleOf(resource, action);
+  if (!module || ent.modules.includes(module)) return null;
+  const source = ent.sources[module];
+  if (!source) return 'plan';
+  if (source.override === 'off') return 'override';
+  if (!source.specialty) return 'specialty';
+  if (!source.plan) return 'plan';
+  if (source.flag === false) return 'flag';
+  return 'plan';
+};
+
+/**
  * #47: the effective pairs *and* the ones the roles grant that the organisation's entitlements remove. The client needs the
  * difference to say why a control is off - "not included in your plan" - instead of the control simply not being there, which
  * reads as a broken screen. One load of the grants answers both, so a login does not pay for two.
