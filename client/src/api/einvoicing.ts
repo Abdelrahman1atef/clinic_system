@@ -14,9 +14,13 @@ export type EInvoiceMode = 'none' | 'phase1' | 'phase2';
 export type EInvoiceFix = 'patient_national_id' | 'admit_unpaid' | 'renew_certificate' | 'emergency_switch';
 const FIXES: readonly string[] = ['patient_national_id', 'admit_unpaid', 'renew_certificate', 'emergency_switch'];
 
-/** 063: the ways forward of an issue the e-invoicing refused (409 `einvoicing.*` with `error.fix`); null for any other error. */
+/**
+ * 063: the ways forward of an issue the e-invoicing refused (`error.fix` on a 409, and on the 422 the onboarding steps answer);
+ * null for any other error. #57: an unreadable certificate is a 422 at the onboarding step and a 409 at issue, and both name
+ * `renew_certificate`, so the fix is read from either status.
+ */
 export const einvoiceRefusalFix = (err: unknown): EInvoiceFix[] | null => {
-  if (!(err instanceof ApiError) || err.status !== 409 || !err.details || typeof err.details !== 'object') return null;
+  if (!(err instanceof ApiError) || (err.status !== 409 && err.status !== 422) || !err.details || typeof err.details !== 'object') return null;
   const fix = (err.details as { fix?: unknown }).fix;
   if (!Array.isArray(fix)) return null;
   const known = fix.filter((f): f is EInvoiceFix => typeof f === 'string' && FIXES.includes(f));
