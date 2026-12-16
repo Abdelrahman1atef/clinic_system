@@ -1,0 +1,33 @@
+# WP-05 | Acceptance
+
+Every check below can fail. A check that passes when the script is deleted, or that measures a count rather than a property, is replaced.
+
+## The recovery-point cases
+
+| Case | What must be shown |
+|---|---|
+| DR-01 complete replacement-host recovery | A backup restored onto a machine that has never run the application, with the clinic's data, documents, configuration and keys, and the application serving reads afterwards |
+| DR-02 corrupt backup rejected | A truncated dump, a manifest with a wrong count and a manifest for a different snapshot are each refused, with the reason, and none is reported as a success |
+| DR-03 missing attachment detected | A document referenced by a record but absent from the manifest fails verification; a document present with the wrong hash fails too |
+| DR-04 cloud outage preserves local backups | With no route off the host, the local backup still runs, still rotates and still reports last success |
+| DR-05 lost-key recovery follows the approved custody process | The approved recovery path restores an archive; and with all recovery material destroyed, the tool fails truthfully instead of producing a partial restore |
+| DR-06 previous installation is fenced during replacement | The restored installation serves reads and refuses writes until rebinding is approved |
+| DR-07 restored pending operations are reconciled | Pending external operations in the restored copy are reconciled by operation identity, with no duplicate submission |
+
+## The storage cases
+
+| Case | What must be shown |
+|---|---|
+| SEC-06 storage coverage and key recovery by edition, including removed media | Per supported edition, what is encrypted at rest, proven by removing the disk and attempting to read it outside the installation. Home's gap is recorded as a gap, not as a pass |
+| SEC-07 rotate and retire trust, reject compromised signing material, restore older archives | A rotation completes; an archive taken before it restores after it; a revoked key is refused |
+
+## The four checks only an offline clinic needs
+
+1. **Target absent.** With the backup media unplugged, the clinic sees a stated last-success time and a stated reason, the run fails loudly, and nothing claims a backup was taken.
+2. **Unencrypted file in the target.** A single plaintext file placed in the target fails the check by name, and the run does not report success.
+3. **Retention without an upload.** A full local target does not silently stop retention; the rule that retention follows a successful write is exercised with no remote in play at all.
+4. **A backup nobody restored.** The rehearsal runs against a database being written to, restores into a cluster that has never seen the application roles, and reports the four §19.4 numbers: data loss at most one hour, recovery within four hours, zero missing referenced files, zero unreconciled financial totals.
+
+## Exit criteria
+
+The package closes when DR-01 to DR-07 and SEC-06/SEC-07 have evidence against a recorded revision and edition, the edition matrix states what each edition can and cannot protect, the clinic-facing last-success surface reports a real state, and the rehearsal record for the release is attached. Until then the status is Proposed or Specified.
