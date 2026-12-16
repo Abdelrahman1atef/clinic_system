@@ -4,12 +4,13 @@ The non-negotiable principles that govern every feature of the Clinic Management
 a bilingual (Arabic/English) clinic platform that starts as a single-branch dental clinic and
 is architected to scale to multi-specialty clinics, hospitals and healthcare networks.
 
-Three documents sit under this constitution and are referenced throughout:
+The following documents sit under this constitution and are referenced throughout:
 
 | Document | Role |
 |---|---|
 | `docs/mvp-specification-v1.md` | **Authoritative product specification** (modules §5–§17, workflows §18, data §19, permissions §20, edge cases §21, acceptance §22, roadmap §24; *1.3.0*: platform administration §25, public site and growth §26) |
 | `docs/rules.md` | Detailed coding standards and conventions |
+| `docs/engineering-rules.md` | Mandatory owner engineering workflow, evidence, PR and approval rules (1.5.0) |
 | `phases.md` | Roadmap checklist — the single record of what is done and what is next (*1.3.0*: Phases 0–6 the MVP, Phases 7–11 the SaaS platform) |
 | `docs/saas-docs/` | *1.3.0*: the SaaS roadmap, architecture and decision register — **below** the MVP spec: it guides what to specify next but authorises nothing until the MVP spec is amended |
 
@@ -283,10 +284,7 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
 4. `/speckit-tasks` — produces `tasks.md`.
 5. `/speckit-analyze` — cross-artifact consistency; MUST pass before implementation.
 6. `/speckit-implement` — executes tasks; tests run green before completion.
-7. Tick `phases.md`, commit with Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`,
-   `refactor:`, `test:`), push, merge `--no-ff` into `master` (*1.4.4*: no pull requests — owner decision 2026-09-21). *1.2.0*: the merge into `master` happens only
-   once the CI checks of the feature branch are green (MVP v1.21 §3 O10). *1.4.2*: while the owner keeps GitHub CI
-   disabled, the same checks run locally and their results are recorded in the feature's `quickstart.md` first.
+7. Record verified progress in `phases.md`, commit on an approved feature branch with Conventional Commits, and prepare a PR. Required CI must pass, applicable independent review must be complete, and the owner must approve the exact head SHA before SHA-conditional integration. Follow `docs/engineering-rules.md`; no automatic merge or direct master push. Missing CI coverage must be disclosed and cannot be bypassed. Merge and deployment authority remain separate.
 
 **Constitution Check gates** (copy into every plan):
 
@@ -313,8 +311,7 @@ Spec-Driven Development with GitHub Spec Kit (v1.x, Claude Code skills):
       mapped to a module and narrowed by entitlements; support-session restrictions respected; privileged clinic
       sign-in needs the second factor
 
-Branch naming: spec-driven features `NNN-short-name`; hotfixes `bugfix/<slug>`. Small, frequent
-commits. Backend and frontend changes for one behaviour ship in the same feature.
+Branch naming: `feat/<feature>-<slice>` or an owner-approved equivalent, from verified updated master. Keep existing specification directory names. Small, scoped commits. Backend and frontend changes for one behaviour ship in the same feature.
 
 ## Governance
 
@@ -331,7 +328,9 @@ commits. Backend and frontend changes for one behaviour ship in the same feature
 - The "Known drift" list is reviewed whenever an item is retired; the entry is removed and this
   file receives a PATCH bump.
 
-**Version**: 1.4.6 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-11-06
+**Version**: 1.5.0 | **Ratified**: 2026-09-20 | **Last Amended**: 2026-12-15
+
+*1.5.0 (2026-12-15, owner engineering rules)*: expanded engineering workflow and governance via `docs/engineering-rules.md`; feature branches, mandatory PR and CI review, exact-SHA approval, test evidence, privacy, recovery and separate deployment authority. All nine existing principles remain intact. Historical 1.4.x no-PR/disabled-CI allowances are superseded for current integration.
 
 *1.4.6 (2026-11-06)*: review of *Known drift*, as Governance requires when an item is retired: the `Branch.code` entry is removed, because 006 retired it (`@@unique([organization_id, code])`). No principle or rule changes.
 

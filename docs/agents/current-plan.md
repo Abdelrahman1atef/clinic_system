@@ -3,12 +3,12 @@
 Updated 2026-11-09 by the planner. This is the one plan to continue from. Read it first, then `git fetch` and take the
 first step that is not ticked. Tick a step with its merge commit when it is done.
 
-## How work runs (owner, 2026-11-09)
+## How work runs (owner, 2026-11-09; integration rules updated 2026-12-15)
+
+[Mandatory engineering rules](../engineering-rules.md) govern all work and supersede historical automatic integration instructions. Feature 079's frozen master and central progress register govern its own work packages.
 
 - **One working copy: the main project folder** `D:\Programing\Projects\clinic_system`. No new worktrees.
-- An item is a branch checked out in the main folder: work, test, merge into `master` with `git merge --no-ff`, push,
-  then check `master` out again. Only one session edits the main folder at a time. Before stopping, commit and push, so
-  anyone can carry on from the branch named below.
+- Work on an approved feature branch from updated master. Only one session edits the main folder at a time. Commit scoped work and publish only as authorized; prepare a PR, verify required CI and obtain exact-SHA owner approval before integration. Record handoff and preserve unmerged work.
 - **Only the session holding the main folder runs `git checkout`, `switch`, `reset`, `stash` or `symbolic-ref` there.** Everyone
   else reviews with `git show` / `git diff <ref>` / `git log <ref>`, which change nothing. Hand the folder over by message.
 - The worktrees left from before (`clinic_system_wt_batch`, `_wt_exp062`, `_wt_rxe2e`, `_wt_walk`) are removed as soon
@@ -20,7 +20,7 @@ first step that is not ticked. Tick a step with its merge commit when it is done
 - **Sessions are named by lane, not by tab name** (a resumed session gets a new name, and can even take another session's): the
   billing/clinical/export lane is session `8b00b543` ("69" below), the security/UI/tests lane is `d89bd842` ("6b"). Use ListAgents, or
   the pipe address in a message's `from`, when names clash.
-- Money and patient documents are checked by the planner before they merge. Everything else merges when its gate is green.
+- Money and patient documents require applicable independent domain review. Every integration additionally requires required CI, independent review and exact-SHA owner approval.
 
 ## Next steps, in order
 

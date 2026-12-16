@@ -1,0 +1,97 @@
+# Mandatory engineering rules — Clinic System
+
+Effective 2026-12-15. Owner-approved engineering direction: original 13 mandatory rules, strengthened with the additional 15 rules. Applies to every human or AI contributor, all features, fixes, documentation, and work packages, including Feature 079. Read this file before changing anything.
+
+This is the authoritative engineering workflow. The constitution, MVP specification and approved feature specifications remain authoritative for security, clinical, financial and product requirements. This policy supersedes historical automatic merge, direct-master-push and no-PR instructions; it does not waive any product invariant or approval gate. Follow the latest explicit owner authorization for scope, execution, push, merge and deployment. Do not interpret tool access or permission prompts as approval to perform unrelated actions. Record any unresolved conflict and obtain owner direction before the affected operation.
+
+## General engineering rules
+
+### 1. Updated master and feature branches
+Inspect status, current branch, HEAD, upstream and existing changes first. Fetch origin and verify remote master. With a clean, exclusively owned working copy, update local master with fast-forward-only operations and create a feature branch (`feat/<feature>-<slice>` or the approved equivalent). Never commit directly to master. Existing branches must be reconciled with current master before new work; do not automatically rebase, reset, force-push or overwrite another contributor's changes. Rebase an owned stale branch only with safe coordination and authorization where history would be rewritten. Revalidate changed heads. Preserve the single-working-copy policy; additional worktrees require owner approval.
+
+### 2. Test first
+For a behavioral change, write the failing regression or acceptance test first, run it, and retain the actual red result. Then implement the smallest fix and retain green evidence. For existing behavior, characterization tests may establish the baseline; compatibility proofs must first attempt existing code unchanged. Documentation-only work uses appropriate structural, link and consistency checks, not invented product-test failures. Explain red and green evidence or the applicable justified exception in the PR.
+
+### 3. Prove every gate is a gate
+For each new or changed assertion, guard or validation, demonstrate a meaningful negative case and, where safe, temporarily remove or mutate the protective condition in an isolated test copy. The relevant test must fail; restore the protection and prove the original test passes. Verify that mutations are absent from the final diff. Never remove security controls in production or use real data. Record which mutation failed, the assertion and evidence; a passing mutated test is a defect, not acceptance. Document any unsafe or inapplicable mutation with alternative negative evidence and review.
+
+### 4. Retry-safe tests and operations
+Tests must be idempotent. Repeated execution must verify the exact intended outcome and exactly-once effects, not assume the operation has never run. Avoid assertions based only on increasing counts or presence of a button changed by previous attempts. Exercise duplicate requests, stable operation identifiers and uncertain outcomes as appropriate.
+
+### 5. Each test owns its world
+Create required fixtures in setup and clean only owned fixtures in teardown. Use unique identifiers or appropriate uniqueness constraints. Use dedicated, verified test databases, Redis instances or namespaces, storage directories, credentials and resource manifests. Never use production or another session's resources. Verify target identity before destructive setup and cleanup. Preserve existing harness guards and the one-test-process policy unless expressly changed. No reliance on previous runs.
+
+### 6. Time and timezone
+Persist instants in UTC using existing conventions; compute business dates and day boundaries in the configured clinic/location timezone, not the server's UTC day. Test the last and first hours of adjoining days, year rollover, and applicable DST and leap-year boundaries. Use controlled clocks and never change a shared system clock for tests.
+
+### 7. PR evidence
+Use a pull request for every integration. The body must state the problem in two lines, actual red/green evidence (test output, run ID or relevant frames), what changed and why, and every remaining failure or unrun check by name and reason. Include sanitized UI images in the PR body itself when UI changes require evidence; a local test-results path is insufficient. Include exact base/head, scope, risks, rollback and verification counts. Never invent evidence.
+
+### 8. Review and merge
+Never merge before required CI is green, applicable independent review is complete and the owner approves the exact head SHA. A changed head invalidates approval; a changed base requires scope, compatibility and CI revalidation and renewed approval where affected. Use `gh pr merge --match-head-commit <approved-sha>` or an equivalent SHA-conditional PR merge. Do not bypass checks, auto-merge or directly push master. Delete the merged feature branch after successful integration only when no dependent work needs it. Merge authority is not deployment authority; identify automatic deployment effects before integration.
+
+### 9. Verification before claiming done
+Run applicable lint, TypeScript, tests, production builds, migration/contract checks and regressions locally in the approved isolated environment. Report exact passed, failed and skipped counts, commands, revision and environment. Explain not-applicable or unrun checks. Do not claim completion from expectations, local component tests alone or a different revision. CI and acceptance gates remain mandatory.
+
+### 10. No guessing
+Verify every reported number, file, line, command, process, commit and result against actual evidence. Distinguish observed, reported, proposed and unverified information. If uncertain, state what evidence is missing. Never fabricate tests, approvals, reviewer identities or progress.
+
+### 11. CI failure diagnosis
+Report the actual failing test, assertion, file and line, not merely the job name. For infrastructure failure, report the failing step and evidence. If required tests are not executed in CI, disclose that explicitly. Do not disable or weaken checks to obtain green status.
+
+### 12. Scope and shared contracts
+Change only files required for the approved scope. Before changing a shared projection, API, schema or contract, identify all consumers and impact, propose the change and obtain approval. Preserve unrelated work. Stop for conflicts rather than silently expanding scope.
+
+### 13. Secrets
+Never print, commit or include credentials, tokens, keys or passwords in logs, screenshots, artifacts or messages. Use approved secret storage and redaction. Request credentials from the owner through an approved secure mechanism, never extract or expose them from unrelated code or files.
+
+## Additional quality, safety and operational rules
+
+### 14. Production protection
+Never modify production databases, infrastructure, service configuration or customer data without explicit separate authorization. Verify environment and resource identity before any write; use synthetic, isolated environments by default. Do not bypass environment guards.
+
+### 15. Database migrations
+Preserve migration history; no destructive resets, schema push or silent changes to applied migrations. Coordinate migration order, verify fresh and upgrade paths, schema parity, data integrity, previous-release compatibility, backup and tested recovery. Obtain approval before destructive or irreversible changes.
+
+### 16. Tenant isolation
+Enforce organization, branch, role, specialty and entitlement scope on the server. Preserve forced RLS, audited bypass boundaries, platform/clinic authentication separation and least privilege. Add positive and negative authorization tests including cross-tenant attempts.
+
+### 17. Financial integrity
+Preserve exact monetary/quantity precision, transaction boundaries, audit attribution, ledger consistency and idempotency. Verify duplicate/retry/concurrent processing, reversals, balances and reconciliation. Never silently lose or duplicate confirmed financial effects; require applicable independent financial review.
+
+### 18. Backward compatibility
+Preserve existing API contracts, customer entitlements, historical records and cloud behavior. Version incompatible contracts with approved consumer migration and rollback. Never delete history on downgrade, expiry or feature disablement.
+
+### 19. Performance
+Measure representative baseline and changed behavior before accepting significant performance changes. Include actual doctor-facing input-to-visible-render and save-to-visible-confirmation latency where applicable, concurrency, resource contention and tail latency. Preserve Feature 079 OD-40 boundaries and approved targets; no unauthorized browser rounds or fabricated benchmarks.
+
+### 20. Minimum changes
+Reuse existing code, stack and business rules. Prefer configuration and packaging before changes to existing application code. Justify new dependencies and architectural changes with reproduced blockers, alternatives, minimal diff, tests and rollback. Preserve zero-source-change initial WP-01 proof and separate remediation authority.
+
+### 21. Multi-agent coordination
+One accountable owner per task and package; separate contributors and independent reviewers. Coordinate shared files, contracts, migration reservations and integration order. One writer in the main working copy; parallel read-only review is allowed. Additional worktrees or concurrent writers require explicit approval and isolation. Maintain handoffs and central evidence.
+
+### 22. Dependency security
+Review exact versions, vulnerabilities, licenses, redistribution rights, offline compatibility and support lifecycle before adding/upgrading dependencies. Preserve lockfiles and reproducible builds. Record material risks and mitigation; no unapproved licensing or runtime replacement.
+
+### 23. UI/UX consistency
+Use existing design system and shared components. Preserve Arabic/English parity, RTL, accessibility, responsive layouts, keyboard and permitted native compatibility. Validate relevant changes using synthetic data and authorized methods.
+
+### 24. Failure and recovery
+Test applicable interrupted operations, retries, concurrent edits, service restarts, network loss and restore. Preserve confirmed writes and prevent repeated external side effects. Fail safely and clearly distinguish unavailable, pending and confirmed states. Never silently roll back newly confirmed records.
+
+### 25. Evidence and progress
+Maintain a single authoritative execution/evidence register per approved program; link requirement, task, revision, environment, tests, findings and review. Separate specified, implemented, verified and accepted. Invalidate affected evidence after material changes; preserve superseded history. No implementation credit for planning.
+
+### 26. Deployment and rollback
+Release/deployment requires separate approval, verified prerequisites, backup, safe rollback/recovery, monitoring and post-deployment verification. Review migration and external side effects. Never automatically deploy merely because a feature passes tests or is merged; disclose automatic pipeline consequences and stop if authorization is missing.
+
+### 27. Continuous integration
+Make critical checks reproducible in CI where practical. Document local-only, platform-specific, skipped or unconfigured checks and their acceptance implications. A skipped or missing required check is not a pass. Changes to workflow or protection settings require their own approved scope; do not change them to bypass gates.
+
+### 28. Privacy and diagnostics
+Use synthetic or explicitly approved de-identified data in tests and evidence. Do not expose patient names, medical records, images, patient-level financial data or secrets in logs, PRs, telemetry or support artifacts. Restrict diagnostics and support by authorization, consent, scope and audit. Respect applicable retention, export and healthcare requirements.
+
+## Approval and evidence boundaries
+
+Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
