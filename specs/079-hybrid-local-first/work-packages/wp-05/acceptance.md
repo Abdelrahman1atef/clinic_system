@@ -25,6 +25,8 @@ Every check below can fail. A check that passes when the script is deleted, or t
 
 1. **Target absent.** With the backup media unplugged, the clinic sees a stated last-success time and a stated reason, the run fails loudly, and nothing claims a backup was taken.
 2. **Mount point present, media detached.** The target path exists but resolves to the same device as the data directory. The run must fail by name and must not report success, because the alternative is a backup that lands on the disk it exists to survive.
+
+   The comparison is coreutils, not rclone and not hardware: `stat -c %d "$BACKUP_REMOTE"` against `stat -c %d "$DATA_DIR"`. A mount point whose media is absent resolves to the parent filesystem, so the two devices are equal and the guard fires. A test proves it by pointing the target at a directory on the primary disk and asserting the failure, and by pointing it at a separate device and asserting success.
 3. **Unencrypted file in the target.** A single plaintext file placed in the target fails the check by name, and the run does not report success.
 4. **Retention without an upload.** A full local target does not silently stop retention; the rule that retention follows a successful write is exercised with no remote in play at all.
 5. **A backup nobody restored.** The rehearsal runs against a database being written to, restores into a cluster that has never seen the application roles, and reports the four §19.4 numbers: data loss at most one hour, recovery within four hours, zero missing referenced files, zero unreconciled financial totals.

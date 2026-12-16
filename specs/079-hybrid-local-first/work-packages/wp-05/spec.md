@@ -42,7 +42,7 @@ Verified in this repository at `a989dfe3`. This package extends a working backup
 
 Each item below is a gap this package exists to close, with the evidence for it in the tree at `a989dfe3`.
 
-**3.1 Documents are mirrored unencrypted, and §19.1 says that must close before distribution.** `backup.sh:112-114` copies `/uploads` to `$BACKUP_REMOTE/files/` with `rclone copy` and no encryption, while the dump and the manifest beside it are age-encrypted. On a clinic's own USB disk that is unencrypted patient documents next to an encrypted database, which is worse than either alone: it looks protected and is not. T071 closes it, and the check is that nothing lands in the target that is not age-encrypted.
+**3.1 Documents are mirrored unencrypted, and §19.1 says that must close before distribution.** `backup.sh:115` copies `/uploads` to `$BACKUP_REMOTE/files/` with `rclone copy` and no encryption, while the dump and the manifest beside it are age-encrypted. On a clinic's own USB disk that is unencrypted patient documents next to an encrypted database, which is worse than either alone: it looks protected and is not. T071 closes it, and the check is that nothing lands in the target that is not age-encrypted.
 
 **3.2 The only success signal leaves the building, and the production guard cannot tell a monitor from a dead address.** `backup.sh:124-125` pings `$BACKUP_HEARTBEAT_URL` only when it is set, so the script treats the heartbeat as optional; `server/src/config/env.ts:535` makes it mandatory in production but checks only that it looks like an `http(s)` address, so `http://127.0.0.1:1/` satisfies a production boot with no monitor in existence. A disconnected clinic has no monitor at all, and a clinic that never connects cannot learn from a remote dashboard that its backup stopped. There is **no clinic-facing surface**: nothing in `client/src` and no route in `server/src/app.ts` reports backup state. §19.2 requires a last-success timestamp; for an offline clinic it is the only signal that matters. T036/T071 add it, and the local equivalent of "a missing heartbeat is the alert" is the clinic's own screen plus a local file the health check can see.
 
@@ -72,7 +72,7 @@ See [tasks.md](tasks.md). Nine children, 38 engineering days.
 
 ## 6. Acceptance
 
-See [acceptance.md](acceptance.md). DR-01 to DR-07, SEC-06 and SEC-07, plus the five checks that only an offline clinic needs: an unplugged target, a mount point whose media is detached, an unencrypted file in the target, retention with no upload, and a lost-key drill that must fail truthfully.
+See [acceptance.md](acceptance.md). DR-01 to DR-07, SEC-06 and SEC-07, plus the six checks that only an offline clinic needs: an unplugged target, a mount point whose media is detached, an unencrypted file in the target, retention with no upload, the lost-key drill that must fail truthfully (DR-05), and the rehearsal that restores a backup nobody has restored.
 
 ## 7. Rollout and rollback
 
