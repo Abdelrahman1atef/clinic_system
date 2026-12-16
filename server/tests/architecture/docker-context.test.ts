@@ -303,15 +303,43 @@ describe('deploy.sh keeps backups part of the release (043, audit BKP-01)', () =
   // 2026-12-16: run 49847577180's e2e job stalled on `RUN npm ci` in the api image for 33 minutes with no output and was
   // killed by the job's budget. npm's default fetch retries wait far longer than a build should, so every `npm ci` in an
   // image says how long it is willing to wait; without this, a registry stall is silence rather than an error.
-  it.each(['server/Dockerfile', 'deploy/web.Dockerfile', 'deploy/backup/Dockerfile'])('%s: every npm ci carries explicit fetch retries and a timeout', (file) => {
-    const lines = fs
-      .readFileSync(path.join(repoRoot, file), 'utf8')
-      .split('\n')
-      .filter((line) => /^RUN npm ci\b/.test(line));
-    expect(lines.length).toBeGreaterThan(0);
-    for (const line of lines) {
-      expect(line).toContain('--fetch-retries=');
-      expect(line).toContain('--fetch-timeout=');
-    }
+  //
+  // The first version of this case was `it.each` over three named files, and the reviewer added a fourth Dockerfile with a
+  // bare `RUN npm ci` and it stayed green - a guard that repeats the bug it was written to prevent, and worse than none
+  // because it reads as coverage. It walks the repository now: no list to maintain, and an image added tomorrow is checked
+  // the day it appears.
+  it('every RUN npm ci in every Dockerfile carries explicit fetch retries and a timeout', () => {
+    const skip = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', '.next', 'playwright-report', 'test-results']);
+    const dockerfiles: string[] = [];
+    const seen = new Set<string>();
+    const walk = (directory: string) => {
+      // `statSync` rather than the dirent: a checkout can reach its own directories through a symlink, and a walk that
+      // silently skips those finds one Dockerfile out of four and passes.
+      const real = fs.realpathSync(directory);
+      if (seen.has(real)) return;
+      seen.add(real);
+      for (const entry of fs.readdirSync(directory)) {
+        if (skip.has(entry)) continue;
+        const full = path.join(directory, entry);
+        // A dangling symlink is not a Dockerfile and must not fail this case; anything that can be stat'd is walked.
+        const stat = fs.existsSync(full) ? fs.statSync(full) : null;
+        if (stat?.isDirectory()) walk(full);
+        else if (stat && !entry.includes('dockerignore') && (entry === 'Dockerfile' || entry.endsWith('.Dockerfile'))) {
+          dockerfiles.push(full);
+        }
+      }
+    };
+    walk(repoRoot);
+    // A walk that found nothing would pass silently, which is the failure mode this case exists for.
+    expect(dockerfiles.length).toBeGreaterThanOrEqual(3);
+    const offenders = dockerfiles.flatMap((file) =>
+      fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => /^RUN npm ci\b/.test(line))
+        .filter((line) => !line.includes('--fetch-retries=') || !line.includes('--fetch-timeout='))
+        .map((line) => `${path.relative(repoRoot, file)}: ${line}`),
+    );
+    expect(offenders).toEqual([]);
   });
 });

@@ -419,10 +419,11 @@ jobs:
       - run: npx playwright install --with-deps chromium
         timeout-minutes: 15
         working-directory: e2e
-      # A step timeout, not just the job's, and set one minute under the job's 35 so the ceiling does not move: a run that
-      # would have passed at 34 minutes still passes. What changes is the diagnosis. On 2026-12-16 this step stalled inside
-      # the docker build and the job was killed at its budget, which GitHub reports as `cancelled` - a failure that reads as
-      # a cancellation. Killed at its own timeout, the step is named, keeps its logs, and the log-dump step below runs.
+      # A step timeout of 33, with the job's remaining minute or two as margin. The effective ceiling does move, by about a
+      # minute: setup before this step takes roughly that long on the observed runs, so the step used to be able to run to
+      # ~34 minutes before the job budget killed it and now stops at 33. Nothing is near it - the maximum observed is 14:31 -
+      # and what this buys is the diagnosis. On 2026-12-16 the job was killed at its budget, which GitHub reports as
+      # `cancelled`; killed at its own timeout the step is named, keeps its logs, and the log-dump step below runs.
       - run: npx playwright test
         timeout-minutes: 33
         working-directory: e2e
