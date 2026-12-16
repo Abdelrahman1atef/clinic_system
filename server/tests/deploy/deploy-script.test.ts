@@ -50,7 +50,8 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 let runSeq = 0;
-const run = (extraEnv: Record<string, string> = {}, args = '') => {
+type Run = { status: number | null; stderr: string; calls: string[]; log: string; tag: string | undefined };
+const run = (extraEnv: Record<string, string> = {}, args = ''): Run => {
   const bin = posix(path.join(tmp, 'bin'));
   // #21: every run owns its log file. The fake docker appends to whatever `FAKE_LOG` names, so one shared file meant a
   // second `run()` in the same test read the first run's calls as its own - and two call sites truncated the file by hand
@@ -62,23 +63,28 @@ const run = (extraEnv: Record<string, string> = {}, args = '') => {
     encoding: 'utf8',
   });
   const calls = fs.readFileSync(runLog, 'utf8').split('\n').filter(Boolean);
-  return { status: result.status, stderr: result.stderr, calls, tag: /^IMAGE_TAG=(.*)$/m.exec(fs.readFileSync(envFile, 'utf8'))?.[1] };
+  return { status: result.status, stderr: result.stderr, calls, log: runLog, tag: /^IMAGE_TAG=(.*)$/m.exec(fs.readFileSync(envFile, 'utf8'))?.[1] };
 };
-/** #21: a failure about calls carries the calls and the script's stderr, so a red log explains itself instead of sending someone back to the script. */
-const show = (r: { stderr: string; calls: string[] }) =>
-  `\ncalls (${r.calls.length}):\n  ${r.calls.join('\n  ') || '(none)'}\nstderr:\n${r.stderr || '(empty)'}`;
+/**
+ * #21: a failure about calls carries the calls and the script's stderr, so a red log explains itself instead of sending
+ * someone back to the script - and it carries the run's own log file name. Today one list is one run's, but a printed list
+ * with no run on it reads exactly like a single plausible run even when a later edit adds a second `run()` to the test, which
+ * is the mutant that started this. The name is the run number `run()` handed the file, so two runs print two names.
+ */
+const show = (r: Run) =>
+  `\nrun ${path.basename(r.log)} (${r.calls.length} calls):\n  ${r.calls.join('\n  ') || '(none)'}\nstderr:\n${r.stderr || '(empty)'}`;
 
 // #21: Jest's `expect` takes no message argument (that is Vitest's API), so the context a red needs comes from these
 // three instead: each one names what was expected and then prints the calls the script actually made and its stderr.
-const check = (r: { stderr: string; calls: string[] }, what: string, ok: boolean) => {
+const check = (r: Run, what: string, ok: boolean) => {
   if (!ok) throw new Error(`expected ${what}${show(r)}`);
 };
-const expectCall = (r: { stderr: string; calls: string[] }, needle: string | RegExp) => {
+const expectCall = (r: Run, needle: string | RegExp) => {
   const at = index(r.calls, needle);
   if (at < 0) throw new Error(`expected the script to call ${String(needle)}; it did not${show(r)}`);
   return at;
 };
-const expectNoCall = (r: { stderr: string; calls: string[] }, needle: string | RegExp) => {
+const expectNoCall = (r: Run, needle: string | RegExp) => {
   const at = index(r.calls, needle);
   if (at >= 0) throw new Error(`expected the script not to call ${String(needle)}; it did, at #${at}${show(r)}`);
 };
@@ -92,8 +98,15 @@ describe('deploy.sh (REL-02)', () => {
     check(r, 'a pull of migrate, api, web and backup', r.calls.some((c) => / pull migrate api web backup$/.test(c)));
     expectNoCall(r, ' build backup'); // (`up -d --no-build backup` is not a build)
     const order = ['pull', 'up -d --no-build backup', 'exec -T backup /backup.sh', 'run --rm --no-deps migrate', '--wait'].map((n) => index(r.calls, n));
-    expect(order.every((i) => i >= 0)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // #21: the index of each step, named. `-1` in the list is the step that never ran; a smaller number after a larger one
+    // is a step out of order. Both are checked through `check` so a red prints the list it got.
+    check(r, `each of pull, backup up, backup, migrate and --wait to be called (index -1 means it never ran); got [${order.join(', ')}]`, order.every((i) => i >= 0));
+    const ascending = [...order].sort((a, b) => a - b);
+    check(
+      r,
+      `the deploy steps to run in this order (got [${order.join(', ')}], in call order [${ascending.join(', ')}])`,
+      ascending.every((value, i) => value === order[i]),
+    );
     check(r, 'up -d --no-build --wait --wait-timeout 120 api', r.calls.some((c) => /up -d --no-build --wait --wait-timeout 120 api$/.test(c)));
     expect(r.tag).toBe('v2');
     expect(fs.readFileSync(path.join(deployDir, '.release-previous'), 'utf8')).toBe('v1');
@@ -138,7 +151,12 @@ describe('deploy.sh (REL-02)', () => {
       'an image inspect of ghcr.io/clinic/clinic-api:v2 reading org.opencontainers.image.revision',
       r.calls.some((c) => c.startsWith('image inspect') && c.includes('org.opencontainers.image.revision') && c.includes('ghcr.io/clinic/clinic-api:v2')),
     );
-    expect(run({ IMAGE_REGISTRY: 'registry.example.com/team' }).calls.some((c) => c.startsWith('image inspect') && c.includes('registry.example.com/team/clinic-api:v2'))).toBe(true);
+    const registry = run({ IMAGE_REGISTRY: 'registry.example.com/team' });
+    check(
+      registry,
+      'an image inspect of registry.example.com/team/clinic-api:v2',
+      registry.calls.some((c) => c.startsWith('image inspect') && c.includes('registry.example.com/team/clinic-api:v2')),
+    );
   });
 
   it('a failed backup before the migration stops the deploy: no migration, the old tag back', () => {
@@ -163,9 +181,9 @@ describe('deploy.sh (REL-02)', () => {
   it('starts the bundled Postgres and Redis before the backup when the project has them, and not with a managed database', () => {
     const bundled = run({ FAKE_SERVICES: 'postgres redis api web backup migrate' });
     expect(bundled.status).toBe(0);
-    const up = index(bundled.calls, /up -d --wait postgres redis$/);
-    expect(up).toBeGreaterThan(-1);
-    expect(up).toBeLessThan(index(bundled.calls, 'exec -T backup /backup.sh'));
+    const up = expectCall(bundled, /up -d --wait postgres redis$/);
+    const backup = expectCall(bundled, 'exec -T backup /backup.sh');
+    check(bundled, `the bundled services to start before the backup (start at #${up}, backup at #${backup})`, up < backup);
     // #21: this is the assertion that failed intermittently, reading a log shared with the `bundled` run above. It now
     // reads this run's own log, and if it ever fails the message prints the calls this run made.
     const managed = run();
@@ -219,8 +237,10 @@ describe('deploy.sh (REL-02)', () => {
     });
 
     it('an unknown flag or a second tag prints the usage', () => {
-      expect(run({}, '--first-deploy --force').status).toBe(1);
-      expect(run({}, 'v3').status).toBe(1);
+      const unknownFlag = run({}, '--first-deploy --force');
+      check(unknownFlag, 'an unknown flag to be refused with a non-zero exit', unknownFlag.status !== 0);
+      const secondTag = run({}, 'v3');
+      check(secondTag, 'a second tag to be refused with a non-zero exit', secondTag.status !== 0);
     });
   });
 });
