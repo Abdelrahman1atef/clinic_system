@@ -221,7 +221,7 @@ export const actorForEmail = (email) => {
 
 export const assertion = (name, ok, expected = null, actual = null) => ({ name, ok: ok === true, expected, actual });
 
-export const part = (name, status, detail = null) => ({ name, status, detail });
+export const part = (name, status, note = null) => ({ name, status, note });
 
 export function caseResult({ id, status, note = '', parts = [], assertions = [], facts = {} }) {
   const failed = assertions.filter((a) => a.ok === false);

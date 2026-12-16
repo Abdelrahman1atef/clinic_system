@@ -46,6 +46,26 @@ Environment:
 | `WEB_ORIGIN` | `http://localhost:5173` | The browser origin the cookie and logout routes are called with. |
 | `API_STOP_CMD` / `API_START_CMD` | unset | The two shell commands POC-014 needs to restart the API. With either missing, the restart half is `not_run`. |
 
+## The CI job, and how to read it
+
+`.github/workflows/ci.yml` carries a `poc-linux` job that runs this harness. Two things decide how a reader should read it.
+
+- **It is switched on by hand, and it is not a gate.** Its `if:` is `github.event_name == 'workflow_dispatch'`, so it runs
+  only when someone dispatches it and no pull request waits on it. That is deliberate: the job has never produced a run of
+  evidence, and a required job nobody has seen pass would block work for a reason no reader could check. **A skipped
+  `poc-linux` is not a passing `poc-linux`.** Once a dispatched run has uploaded its `poc-linux-evidence` artefact, change
+  the `if:` to `github.event_name != 'schedule'` so it runs with the rest of the matrix, and decide from that evidence
+  whether a `partial` case should fail the job.
+- **The status reader owns the verdict, not this harness.** `run-all.mjs` exits 0 when every case passed, 2 when a case
+  is partial and 1 when one failed; the workflow prints that number and does not act on it, because the last step reads
+  every `cases/POC-00N/result.json` and decides green from `status`. That step declares the thirteen ids this harness
+  covers and fails when one of them wrote no result file, so a run that wrote six results and stopped cannot read as six
+  passes.
+
+The job publishes Postgres on 5433 and Redis on 6379. Those are the ports `wp01.ps1` refuses when it finds something
+already listening, and here they are right: the job brings its own containers and nothing else is on them. It also means
+this run does not reproduce the Windows run's port isolation, and nothing in its evidence says anything about it.
+
 ## What a run leaves behind
 
 ```

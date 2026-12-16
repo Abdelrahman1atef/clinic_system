@@ -364,7 +364,14 @@ jobs:
           cat "$RUN_DIR/api-startup.log" >&2
           exit 1
       - name: run the Linux cases
-        run: node specs/079-hybrid-local-first/work-packages/wp-01/linux-harness/run-all.mjs
+        run: |
+          # The harness exits 0 when every case passed, 2 when a case is partial and 1 when one failed. That number is
+          # printed, not acted on: the status reader below owns the verdict, so exactly one step decides whether this job
+          # is green. Acting on it here as well would fail the job before the reader could say which case it was.
+          set +e
+          node specs/079-hybrid-local-first/work-packages/wp-01/linux-harness/run-all.mjs
+          echo "the harness exited $? (0 all passed, 2 a case is partial, 1 a case failed)"
+          exit 0
       - name: upload the evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -381,14 +388,17 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const path = require("node:path");
+            // The cases this harness covers, declared once: the same idea as $CaseOrder in the runner. A run that wrote
+            // six results and stopped is not six passes, so a missing result file fails this step.
+            const EXPECTED = ["POC-001", "POC-002", "POC-003", "POC-004", "POC-005", "POC-006", "POC-007", "POC-008", "POC-009", "POC-010", "POC-011", "POC-014", "POC-015"];
             const dir = path.join(process.env.RUN_DIR, "cases");
-            if (!fs.existsSync(dir)) { console.error("no case evidence was written"); process.exit(1); }
-            const ids = fs.readdirSync(dir).filter((d) => /^POC-[0-9]{3}$/.test(d)).sort();
-            if (!ids.length) { console.error("no case evidence was written"); process.exit(1); }
             const counts = {};
             let bad = 0;
-            for (const id of ids) {
-              const result = JSON.parse(fs.readFileSync(path.join(dir, id, "result.json"), "utf8"));
+            const written = fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => /^POC-[0-9]{3}$/.test(d)) : [];
+            for (const id of EXPECTED) {
+              const file = path.join(dir, id, "result.json");
+              if (!fs.existsSync(file)) { console.log("::error::" + id + " wrote no result file"); bad += 1; continue; }
+              const result = JSON.parse(fs.readFileSync(file, "utf8"));
               counts[result.status] = (counts[result.status] ?? 0) + 1;
               if (result.status === "pass") { console.log(id + " pass"); continue; }
               if (result.status === "partial" || result.status === "skipped") {
@@ -398,8 +408,11 @@ jobs:
               console.log("::error::" + id + " " + result.status);
               bad += 1;
             }
+            for (const id of written) {
+              if (!EXPECTED.includes(id)) { console.log("::error::" + id + " ran but is not in the declared case list"); bad += 1; }
+            }
             console.log("statuses: " + JSON.stringify(counts));
-            if (!counts.pass) { console.error("no case passed"); bad += 1; }
+            if (!counts.pass) { console.log("::error::no case passed"); bad += 1; }
             process.exit(bad ? 1 : 0);
           '
 
