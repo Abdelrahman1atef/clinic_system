@@ -83,13 +83,36 @@ test('the front desk: paid before the waiting room, let in unpaid, called, shown
     // The screen. Its link exists only for the screen this mount created: the server stores a key hash, not the URL
     // (waiting-display.service.ts:65), so a screen a retry inherits can never produce a usable link. Detect-and-skip
     // therefore cannot work — on a retry the screen is there and the link is not, and adding again succeeds silently
-    // because the name is not unique, leaving two "Hall TV" rows for the later step to trip over. Remove any existing
-    // one and create a fresh screen: the only shape in which a retry gets a link it can use.
+    // because the name is not unique, leaving two "Hall TV" rows for the later step to trip over. Remove every
+    // existing screen and create a fresh one: the only shape in which a retry gets a link it can use.
     const removeHallTv = page.getByRole('button', { name: 'Remove Hall TV' });
-    for (let attempt = 0; attempt < 3 && (await removeHallTv.count()) > 0; attempt += 1) {
+    // Two screens on purpose. The loop has to clear however many exist, and a loop that has only ever been run against
+    // one is indistinguishable from one that clears exactly one: with two present, clicking one and then asserting none
+    // remain fails with a screen still there. That is exactly what the body used to do - `toHaveCount(0)` after the
+    // first click retried until it threw, so the loop could not reach a second iteration, and every run it did reach
+    // had one screen: a `for` around a single click.
+    const seedScreen = async () => {
+      const before = await removeHallTv.count();
+      await page.locator('input[name="hall_screen_name"]').fill('Hall TV');
+      await page.getByRole('button', { name: 'Add screen' }).click();
+      // Wait for the row, not for the click to return: `add()` clears the name field when the response lands
+      // (HallScreens.tsx), so filling again before that wipes the new name and leaves the button disabled and empty.
+      // Run 49707537927 failed on exactly that - the second click waited out its 30s against a disabled button.
+      await expect(removeHallTv).toHaveCount(before + 1, { timeout: 15_000 });
+    };
+    await seedScreen();
+    await seedScreen();
+    // At least two: a retry can arrive with screens of its own, and the point of the step is that more than one is
+    // handled. `nth(1)` is the second button, so this passes for two or more and fails for one.
+    await expect(removeHallTv.nth(1)).toBeVisible({ timeout: 15_000 });
+    for (let attempt = 0; attempt < 6 && (await removeHallTv.count()) > 0; attempt += 1) {
+      const before = await removeHallTv.count();
       await removeHallTv.first().click();
-      await expect(removeHallTv).toHaveCount(0, { timeout: 15_000 });
+      // One click removes one screen: wait for the list to shrink by exactly that, never for it to be empty.
+      await expect(removeHallTv).toHaveCount(before - 1, { timeout: 15_000 });
     }
+    // Empty whatever it was given, before the fresh screen below: its link is the only one this mount can produce.
+    await expect(removeHallTv).toHaveCount(0, { timeout: 15_000 });
     await page.locator('input[name="hall_screen_name"]').fill('Hall TV');
     await page.getByRole('button', { name: 'Add screen' }).click();
     const link = page.getByLabel('Link for Hall TV');
