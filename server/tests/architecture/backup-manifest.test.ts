@@ -1,0 +1,134 @@
+import { execFileSync, spawnSync } from 'child_process';
+import { createHash } from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+/**
+ * WP-05 T036-01: the recovery-point manifest.
+ *
+ * The script is run for real against a throwaway tree, because the things that can go wrong here are all about what the
+ * filesystem and the environment actually produce: a missing hash, a document count that says zero when the directory
+ * could not be read, or a secret that reaches a file which is then encrypted and shipped off the machine.
+ */
+
+const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/manifest.mjs');
+const BACKUP_SH = path.resolve(__dirname, '../../../deploy/backup/backup.sh');
+
+const tree = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'manifest-'));
+  const uploads = path.join(root, 'uploads');
+  fs.mkdirSync(path.join(uploads, 'patients', '2026'), { recursive: true });
+  fs.writeFileSync(path.join(uploads, 'one.txt'), 'a');
+  fs.writeFileSync(path.join(uploads, 'patients', '2026', 'two.bin'), 'bb');
+  const db = path.join(root, 'db.json');
+  fs.writeFileSync(
+    db,
+    JSON.stringify({
+      tables: { Patient: 2, Encounter: 1 },
+      migrations: ['001_init', '002_add'],
+      pending_external_operations: { messages_queued: 1, accounting_source_events_pending: 0 },
+    }),
+  );
+  return { root, uploads, db, out: path.join(root, 'manifest.json') };
+};
+
+const env = (overrides: Record<string, string> = {}) => ({
+  PATH: process.env.PATH ?? '',
+  DEPLOYMENT_PROFILE: 'local',
+  STORAGE_DRIVER: 'local',
+  APP_VERSION: '1.2.3',
+  GIT_SHA: 'abc123',
+  BACKUP_AGE_RECIPIENT: 'age1testrecipient',
+  BACKUP_HEARTBEAT_FILE: '/var/lib/clinic/backup/last-success',
+  PLATFORM_MASTER_KEY_FILE: '/etc/clinic/platform-master.key',
+  // A secret the manifest must never carry, even though the backup process holds it.
+  JWT_SECRET: 'this-must-not-be-in-the-manifest',
+  DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:this-must-not-either@db/clinic',
+  ...overrides,
+});
+
+const run = (paths: { db: string; uploads: string; out: string }, overrides: Record<string, string> = {}) =>
+  spawnSync('node', [SCRIPT, paths.db, paths.uploads, paths.out], { env: env(overrides), encoding: 'utf8' });
+
+describe('the recovery-point manifest', () => {
+  it('names every document with its size and hash, and totals them', () => {
+    const paths = tree();
+    const result = run(paths);
+    expect(result.status).toBe(0);
+    const manifest = JSON.parse(fs.readFileSync(paths.out, 'utf8'));
+
+    const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+    expect(manifest.documents.files).toEqual([
+      { path: 'one.txt', size: 1, sha256: sha('a') },
+      { path: 'patients/2026/two.bin', size: 2, sha256: sha('bb') },
+    ]);
+    expect(manifest.documents.count).toBe(2);
+    expect(manifest.documents.total_bytes).toBe(3);
+    expect(manifest.documents.error).toBeNull();
+  });
+
+  it('carries the database half through untouched, including what was still pending', () => {
+    const paths = tree();
+    expect(run(paths).status).toBe(0);
+    const manifest = JSON.parse(fs.readFileSync(paths.out, 'utf8'));
+    expect(manifest.database.tables).toEqual({ Patient: 2, Encounter: 1 });
+    expect(manifest.database.migrations).toEqual(['001_init', '002_add']);
+    expect(manifest.database.pending_external_operations).toEqual({
+      messages_queued: 1,
+      accounting_source_events_pending: 0,
+    });
+  });
+
+  it('names the application, the configuration and the key material by reference only', () => {
+    const paths = tree();
+    expect(run(paths).status).toBe(0);
+    const manifest = JSON.parse(fs.readFileSync(paths.out, 'utf8'));
+    expect(manifest.application).toEqual({ version: '1.2.3', git_sha: 'abc123', profile: 'local' });
+    expect(manifest.configuration).toMatchObject({ DEPLOYMENT_PROFILE: 'local', STORAGE_DRIVER: 'local' });
+    expect(manifest.keys).toEqual({
+      age_recipient: 'age1testrecipient',
+      platform_master_key_file: '/etc/clinic/platform-master.key',
+      heartbeat: 'file',
+    });
+    expect(manifest.secrets_recorded).toBe(false);
+  });
+
+  it('never carries a secret, even though the backup process holds several', () => {
+    const paths = tree();
+    expect(run(paths).status).toBe(0);
+    const text = fs.readFileSync(paths.out, 'utf8');
+    expect(text).not.toContain('this-must-not-be-in-the-manifest');
+    expect(text).not.toContain('this-must-not-either');
+    // The list of settings is a list, so a new variable cannot join the manifest by being set.
+    expect(Object.keys(JSON.parse(text).configuration)).not.toContain('JWT_SECRET');
+    expect(Object.keys(JSON.parse(text).configuration)).not.toContain('DATABASE_BYPASS_URL');
+  });
+
+  it('fails rather than reporting zero documents when the documents root cannot be read', () => {
+    const paths = tree();
+    const missing = path.join(paths.root, 'not-there');
+    const result = run({ ...paths, uploads: missing });
+    // Exit 3 is "the file half could not be read": the caller must not upload a database-only manifest as a success.
+    expect(result.status).toBe(3);
+    const manifest = JSON.parse(fs.readFileSync(paths.out, 'utf8'));
+    expect(manifest.documents.count).toBe(0);
+    expect(manifest.documents.error).toBe('ENOENT');
+  });
+
+  it('is built before the manifest is encrypted, and a failure stops the run', () => {
+    const lines = fs.readFileSync(BACKUP_SH, 'utf8').split('\n');
+    const build = lines.findIndex((line) => line.includes('node /manifest.mjs'));
+    const encrypt = lines.findIndex((line) => line.includes('encrypt-manifest'));
+    expect(build).toBeGreaterThan(-1);
+    expect(encrypt).toBeGreaterThan(build);
+    expect(lines[build]).toContain('|| fail "manifest-extended"');
+    // The database half is written to its own file, so the extended manifest is the only one that gets uploaded.
+    expect(lines.some((line) => line.includes('-o "$WORK/db-manifest.json"'))).toBe(true);
+  });
+
+  it('is copied into the backup image, because backup.sh runs it from /', () => {
+    const dockerfile = fs.readFileSync(path.resolve(__dirname, '../../../deploy/backup/Dockerfile'), 'utf8');
+    expect(dockerfile).toContain('COPY deploy/backup/manifest.mjs /manifest.mjs');
+  });
+});
