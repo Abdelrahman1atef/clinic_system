@@ -38,8 +38,14 @@ describe('db:roles resolves the owner connection the way the server does', () =>
   });
 
   it('leaves an unknown reference visible rather than emptying it', () => {
-    // A typo stays in the error instead of becoming an empty password nobody notices.
-    const url = ownerConnectionUrl([], { ...TEMPLATE, DB_PASSWORD: '${DB_PASSWORDD}' } as unknown as NodeJS.ProcessEnv);
+    // A typo stays in the error instead of becoming an empty password nobody notices. The typo sits in the template itself:
+    // an unknown name inside a value that is already substituted is never examined (one pass), so that shape would assert
+    // nothing about how an unknown name is handled.
+    const url = ownerConnectionUrl([], {
+      ...TEMPLATE,
+      DATABASE_MIGRATION_URL: 'postgresql://${DB_USER}:${DB_PASSWORDD}@${DB_HOST}:${DB_PORT}/${DB_NAME}',
+    } as unknown as NodeJS.ProcessEnv);
+    expect(url).toBe('postgresql://postgres:${DB_PASSWORDD}@localhost:5433/clinic_system');
     expect(url).toContain('${DB_PASSWORDD}');
   });
 });
