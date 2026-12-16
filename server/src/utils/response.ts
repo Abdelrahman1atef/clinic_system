@@ -34,6 +34,16 @@ const translator = (res: Response): Translate | undefined => {
   return req?.t;
 };
 
+/**
+ * The request reference as the client shows it: `'7F3KQ92M'` -> `'7F3K-Q92M'`, and anything that is not eight characters
+ * left alone. The client formats it in `utils/reference.ts` for its 5xx path; this keeps a 4xx message and a 5xx message
+ * reading the same, so support hears one shape of id from either.
+ */
+const formatReference = (reference: string | undefined): string | undefined => {
+  if (!reference) return undefined;
+  return reference.length === 8 ? `${reference.slice(0, 4)}-${reference.slice(4)}` : reference;
+};
+
 const translate = (res: Response, key: string | undefined, params?: Record<string, string | number>): string | undefined => {
   if (!key) return undefined;
   const t = translator(res);
@@ -48,7 +58,7 @@ const translate = (res: Response, key: string | undefined, params?: Record<strin
   // The reference goes into the sentence, not only into the envelope: the client renders `reference` for a 5xx alone, and
   // most of these refusals are 4xx (book_not_activated is a 409), so without it the person reading the screen has nothing
   // to quote while the log line has the key, the reference, the organisation and the user.
-  const reference = currentContext()?.requestId;
+  const reference = formatReference(currentContext()?.requestId);
   return reference
     ? t('errors.unexpected_with_reference', { reference, defaultValue: `An unexpected error occurred. Reference: ${reference}` })
     : t('errors.unexpected', { defaultValue: 'An unexpected error occurred.' });

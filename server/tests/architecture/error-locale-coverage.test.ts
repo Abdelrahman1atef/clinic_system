@@ -27,12 +27,17 @@ const walk = (dir: string): void => {
 walk(path.join(serverRoot, 'src'));
 
 /**
- * Every way a code reaches `errorResponse` -> `translate`:
- * `conflict('x')`, `notFound('x')`, `forbidden('x')`, `badRequest('x')`, `unauthorized('x')`, `refuse('x')`,
- * `msg('x', 'field')` (the key is the first argument), `new AppError(409, 'x')`, and
- * `fieldError('field', 'x')` (the key is the second argument - its own alternative, or it would read the field name).
+ * Every way a code reaches `errorResponse` -> `translate`, as one pattern per family. They are kept apart on purpose: a
+ * total count absorbs the loss of one family (removing `msg` from the union still left 601 codes, above a floor of 600),
+ * while an emptied family fails its own check by name.
  */
-const THROWN = /(?:conflict|notFound|forbidden|badRequest|unauthorized|refuse|msg)\(\s*'([^']+)'|new AppError\(\s*\d+\s*,\s*'([^']+)'|\bfieldError\s*\(\s*'[^']*'\s*,\s*'([^']+)'/g;
+const FAMILIES: { name: string; pattern: RegExp }[] = [
+  { name: 'the throw helpers (conflict/notFound/forbidden/badRequest/unauthorized/refuse)', pattern: /(?:conflict|notFound|forbidden|badRequest|unauthorized|refuse)\(\s*'([^']+)'/g },
+  { name: 'msg(key, field)', pattern: /\bmsg\(\s*'([^']+)'/g },
+  // The key is the second argument here; its own alternative, or it would read the field name.
+  { name: 'fieldError(field, key)', pattern: /\bfieldError\s*\(\s*'[^']*'\s*,\s*'([^']+)'/g },
+  { name: 'new AppError(status, key)', pattern: /new AppError\(\s*\d+\s*,\s*'([^']+)'/g },
+];
 
 /**
  * What a message key looks like: lowercase, dotted or underscored. The same helpers are also called with a finished English
@@ -43,11 +48,16 @@ const CODE_SHAPE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 
 const codes = new Set<string>();
 const proseRefusals = new Set<string>();
+const matchesPerFamily = new Map<string, number>(FAMILIES.map((family) => [family.name, 0]));
 for (const file of sourceFiles) {
-  for (const match of fs.readFileSync(file, 'utf8').matchAll(THROWN)) {
-    const candidate = match[1] || match[2] || match[3];
-    if (!candidate) continue;
-    (CODE_SHAPE.test(candidate) ? codes : proseRefusals).add(candidate);
+  const text = fs.readFileSync(file, 'utf8');
+  for (const family of FAMILIES) {
+    for (const match of text.matchAll(family.pattern)) {
+      const candidate = match[1];
+      if (!candidate) continue;
+      matchesPerFamily.set(family.name, (matchesPerFamily.get(family.name) ?? 0) + 1);
+      (CODE_SHAPE.test(candidate) ? codes : proseRefusals).add(candidate);
+    }
   }
 }
 
@@ -70,13 +80,20 @@ const hasMessage = (catalogue: Record<string, unknown>, code: string): boolean =
 };
 
 describe('every error code the server throws has a message in both catalogues', () => {
-  it('reads the codes out of the source rather than trusting an empty list', () => {
-    // If the extractor ever stops matching (a helper renamed, quotes changed) every check below would pass by checking
-    // nothing. The floor is the count at the time this test was written (635), minus room for refusals that are removed.
+  it('still reads every family of helper a code arrives through', () => {
+    // Each family is asserted by name: renaming `msg`, or moving field refusals behind a differently named helper, empties
+    // one family and fails here, where a single total would have absorbed the loss.
+    const empty = FAMILIES.filter((family) => (matchesPerFamily.get(family.name) ?? 0) === 0).map((family) => family.name);
+    expect(empty).toEqual([]);
+    // And a coarse floor on the total, for a change that removes many at once.
     expect(codes.size).toBeGreaterThan(600);
-    // The helpers are also used with finished sentences in the CLI scripts; if that ever became the only thing matched,
-    // the line above would fail first. This keeps the split visible.
-    expect(proseRefusals.size).toBeGreaterThan(0);
+  });
+
+  it('skips only finished sentences, never a key it failed to recognise', () => {
+    // The shape filter sends anything that is not lowercase-dotted to the skipped side. A camelCase key (`accounting.Book_...`)
+    // would land there and be checked by nothing, so the skipped side is held to what it claims to be: prose, which always
+    // has whitespace in it. This assertion fails on a code the filter could not classify.
+    expect([...proseRefusals].filter((entry) => !/\s/.test(entry))).toEqual([]);
   });
 
   it('the internal-only list names codes that are really thrown', () => {
