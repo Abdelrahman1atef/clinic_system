@@ -4,6 +4,7 @@ import { Route } from 'react-router-dom';
 import { renderPage } from '../render';
 import { adminUser } from '../mocks/api';
 import { useEntitlements } from '../../hooks/useEntitlements';
+import { usePermissions } from '../../hooks/usePermissions';
 import { NotInPlanNotice } from '../../components/plan/NotInPlanNotice';
 import RequirePermission from '../../components/RequirePermission';
 import Sidebar from '../../layout/Sidebar';
@@ -46,6 +47,30 @@ describe('useEntitlements', () => {
     expect(screen.getByText('segmentation:false')).toBeInTheDocument();
     expect(screen.getByText('perio-readonly:true')).toBeInTheDocument();
     expect(screen.getByText('3d:false')).toBeInTheDocument();
+  });
+});
+
+const WithheldProbe = () => {
+  const { can, withheldByPlan } = usePermissions();
+  return (
+    <ul>
+      <li>send:{String(can('invoices', 'send'))}</li>
+      <li>withheld:{String(withheldByPlan('invoices', 'send'))}</li>
+    </ul>
+  );
+};
+
+/** #47: a grant the plan removed is named in the session, so the screen can disable the control and say why. */
+describe('withheldByPlan', () => {
+  it('separates a pair the plan removed from a pair the user never held', () => {
+    const withheldUser = { ...adminUser, withheld_permissions: ['invoices:send'] } as typeof adminUser;
+    const first = renderPage(<WithheldProbe />, { user: withheldUser });
+    expect(screen.getByText('send:false')).toBeInTheDocument();
+    expect(screen.getByText('withheld:true')).toBeInTheDocument();
+    first.unmount();
+
+    renderPage(<WithheldProbe />);
+    expect(screen.getByText('withheld:false')).toBeInTheDocument();
   });
 });
 

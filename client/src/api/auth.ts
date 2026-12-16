@@ -53,6 +53,11 @@ export interface AuthUser {
   default_room?: { id: string; name: string } | null;
   /** 028 (§6 rule 23): the modules this clinic's plan entitles it to; absent on an older session = everything. */
   modules?: string[];
+  /**
+   * #47: pairs the user's roles grant that the plan removes from the payload. The control is shown disabled with its reason
+   * rather than left out, because a missing control is indistinguishable from a broken screen (absent on an older session).
+   */
+  withheld_permissions?: string[];
   /** 028: record modules the plan does not include — existing records stay readable, changes are refused. */
   read_only_modules?: string[];
   /** 028: entitled modules plus sub-features (e.g. `dental.perio.3d`). */

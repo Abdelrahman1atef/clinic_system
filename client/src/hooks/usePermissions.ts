@@ -32,6 +32,12 @@ export const usePermissions = () => {
   const roles = user?.roles ?? [];
 
   const can = useCallback((resource: string, action: string) => permissions.has(`${resource}:${action}`), [permissions]);
+  const withheld = useMemo(() => new Set(user?.withheld_permissions ?? []), [user?.withheld_permissions]);
+  /**
+   * #47: the role grants this pair and the clinic's plan removes it. `can` is false for it, so the screen shows the control
+   * disabled with the reason instead of leaving a hole where the control belongs.
+   */
+  const withheldByPlan = useCallback((resource: string, action: string) => withheld.has(`${resource}:${action}`), [withheld]);
   const canAny = useCallback((pairs: string[]) => pairs.some((p) => permissions.has(p)), [permissions]);
   const roleLabel = roles.map((slug) => roleDisplayName(slug, t)).join(', ');
   const isApprover = isApproverRoles(roles);
@@ -70,5 +76,5 @@ export const usePermissions = () => {
     [permissions, scopes],
   );
 
-  return { can, canAny, canFully, canFullyAny, scopeOf, roles, roleLabel, isApprover, isProvider };
+  return { can, canAny, canFully, canFullyAny, scopeOf, roles, roleLabel, isApprover, isProvider, withheldByPlan };
 };
