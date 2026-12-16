@@ -8,7 +8,7 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
 [`approval.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/approval.md), and the central
 [progress register](../../specs/079-hybrid-local-first/progress-register.md).
 
-The execution lead is **Codex**, in a fresh session with no prior context: the person who wrote the acceptance criteria does not produce the evidence against them. The assistant prepares the inputs and coordinates; Codex executes. The readiness decisions - lead, reviewers, evidence retention and host - are recorded in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`.
+The execution lead is **Codex**, in a fresh session with no prior context: the person who wrote the acceptance criteria does not produce the evidence against them. The assistant prepares the inputs and coordinates; Codex executes. The readiness record is in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`: the lead is decided, and the reviewers, the evidence retention period and the host are still proposals awaiting the owner. The stop list below is written against that state.
 
 ## You are the WP-01 execution lead
 
@@ -20,7 +20,7 @@ The execution lead is **Codex**, in a fresh session with no prior context: the p
 
 ## Work that happens alongside you, and does not block you
 
-- The assistant prepares the execution-day recheck inputs and the four reviewer briefs. The evidence retention decision is already made: 24 months, the owner as custodian (`RDY-079`).
+- The assistant prepares the execution-day recheck inputs, the four reviewer briefs and the evidence retention decision.
 - Product work continues in `dental-shop` and `clinic_system`, so `origin/master` moves while you work. Your candidate is
   the SHA you resolve and the owner approves; a moved head invalidates the approval, so recheck before provisioning and
   never silently advance a running candidate.
@@ -40,7 +40,7 @@ The execution lead is **Codex**, in a fresh session with no prior context: the p
   security. You are the one who briefs them.
 - Accepted T124.
 - The approved isolation design, which is recorded as part of the M1 decision.
-- The evidence retention decision, which is decided: 24 months, the owner as custodian (`RDY-079`), so this one is satisfied. Record the artifacts against that period; do not decide it again.
+- The evidence retention decision. Proposed at 24 months with the owner as custodian and awaiting his word (`RDY-079`): stop rather than assume it, and never decide it yourself.
 - A physical Windows x64 host, not a VM.
 
 ## Report
