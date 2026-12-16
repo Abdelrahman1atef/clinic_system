@@ -6,7 +6,7 @@ Read with [availability-matrix.md](availability-matrix.md) §4.2, which lists th
 
 ## 1. Why a profile and not a flag
 
-`assertProductionSecretsAreSafe()` and `assertNoDeveloperSwitches()` (`server/src/config/env.ts:473-580`) hold 36 refusal sites. Thirty-five of them were measured firing and twenty-seven of those fire from a configuration that can boot; the other nine are recorded in §2.1: seven fire only in a configuration the process then refuses to start in, one only in a state a start-up cannot produce, and one never. Every one is a shape check. None of them asks whether the thing it names is reachable, so a disconnected clinic can satisfy them all today by describing a monitor, a console and a certificate authority it does not have. That is the defect: the guards are satisfied by a lie.
+`assertProductionSecretsAreSafe()` and `assertNoDeveloperSwitches()` (`server/src/config/env.ts:473-580`) hold 36 refusal messages. Thirty-three fire from a real start-up: twenty-six from a configuration that can boot, seven only in a configuration the process then refuses to start in. Two more exist in the code and no start-up reaches them, and one can never fire (§2.1). Every one is a shape check. None of them asks whether the thing it names is reachable, so a disconnected clinic can satisfy them all today by describing a monitor, a console and a certificate authority it does not have. That is the defect: the guards are satisfied by a lie.
 
 The fix is not to relax them. It is to let an installation say what it *is*, and then hold it to the guards that belong to that shape. A hosted installation keeps every refusal it has today, unchanged. A local installation keeps the same safety intent with the local equivalents this document names.
 
@@ -40,7 +40,7 @@ Every refusal, what it is for, and what happens in each profile. "Keep" means th
 | 11 | `CORS_ORIGINS` or `CLIENT_URL` required | `:505` | **Cannot fire** (§2.1) | **Cannot fire**: `CLIENT_URL` at `:496` throws first |
 | 12 | `CLIENT_URL` / `ADMIN_URL` must be https on a non-loopback host | `:508-512` | Keep | Keep for `CLIENT_URL`; `ADMIN_URL` only when `console` |
 | 13 | `PLATFORM_JWT_SECRET` required | `:515` | Keep | **Only when `console`.** Absent console, absent secret |
-| 14 | `ADMIN_URL` required | `:518` | **Cannot fire in a real start-up** (§2.1): an empty value is caught at `:509-512` as "is not a valid address" | **Only when `console`**, and reachable only after `:495`/`:517` read `vars` |
+| 14 | `ADMIN_URL` required | `:518` | **No start-up reaches it** (§2.1): `optional()` fills `http://localhost:5174`, so the guard never sees an empty value | **Only when `console`**, and only after `:495`/`:517` read `vars` |
 | 15 | `PLATFORM_ALLOWED_IPS` required, and space-separated | `:521`, `:525` | Keep | **Only when `console`** |
 | 16 | `PLATFORM_MASTER_KEY_FILE` required | `:529` | Keep | Keep: stored secrets are sealed with it in both profiles |
 | 17 | `DATABASE_BYPASS_URL` required | `:532` | Keep | Keep: RLS bypass exists locally too |
@@ -73,10 +73,14 @@ Measured 2026-12-17 against `62eceaba` (identical to `fb6b2520` in `server/src`)
 
 | Reachability class | Count | What it means |
 |---|---:|---|
-| Reachable | 27 | Fires from a valid hosted configuration with only that setting broken. This is the set the test must reproduce exactly. |
+| Reachable | 26 | A start-up with that one setting changed refuses. This is the set the test reproduces exactly. |
 | Only when the process cannot start | 7 | The seven seller-identity messages: they need `ALLOW_SANDBOX_EINVOICING=false`, and that configuration is then refused at `:556` (#177). |
-| Only in a state a start-up cannot produce | 1 | `ADMIN_URL is required` at `:518`: an empty value is caught earlier as "is not a valid address", and the message appears only when the parsed `vars` and `process.env` disagree (#178). |
+| No start-up reaches them | 2 | `CLIENT_URL is required` (`:496`) and `ADMIN_URL is required` (`:518`): `optional()` fills a loopback default, so the guard never sees an empty value and the origin check reports the default's shape instead. A plain object can hold the empty string; a start-up cannot (#178). |
 | Never | 1 | `CORS_ORIGINS is required` at `:505`: with `CLIENT_URL` unset, `:496` throws first; with it set, the condition is false (#178). |
+
+The count is a count of **messages**, not of lines: the origin check alone produces four different messages for four different inputs.
+
+The fixture is measured by **starting the module**, one complete environment per case, rather than by handing the guard a hand-built object. That is the difference that produced this table: the first version of this fixture used objects, and two of the refusals it counted as reachable were states no start-up can be in.
 
 Two things follow, and both change the fixture rather than the design. First, a fixture written from the 25 rows would hold entries the code cannot produce, so the baseline records the reachability class beside each pair and the test compares classes as well as messages. Second, the seller block is the only refusal family that protects a printed tax document, and it cannot fire in any configuration that boots: `EINVOICE_PROVIDER` accepts exactly one value, `sandbox` (`:361`), so the pilot flag is mandatory and the pilot flag skips the block. That is #177, and it is not this task's to fix; this task must not build a local profile that inherits the same hole, so `local` with `einvoicing` on keeps the seller checks and does not rely on the pilot flag to pass them.
 
@@ -140,5 +144,5 @@ This is not precedent. A prerequisite in the register is not skippable because i
 ## 8. Open questions
 
 - **The local heartbeat's consumer.** `BACKUP_HEARTBEAT_FILE` is written by the backup and read by readiness. Whether the clinic sees it before T036-02 (deferred, issue #151) is a decision for the prototype's run script: the file is enough for the smoke check, and the screen is not in the slice.
-- **`ADMIN_URL` for a local profile.** With the console absent, is it unset or set to the clinic's own address? Recommend unset, so nothing in the configuration points at a service that is not there.
+- **`ADMIN_URL` for a local profile.** Settled in T016-01: unset, and the origin check follows the `console` capability, so a local installation is not made to declare an address for a service it does not run. Before that change, `optional()`'s loopback default made an unset `ADMIN_URL` a refusal.
 - **Whether `hosted` should be the default or the value must be explicit.** Recommend the default, so nothing about today's deployment changes until someone sets it.
