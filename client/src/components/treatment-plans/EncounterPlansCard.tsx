@@ -53,8 +53,12 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
         ) : (
           <ul className="space-y-ds-3">
             {active.map((plan) => (
-              <RecordListItem key={plan.id}>
-                <div className="flex items-center justify-between gap-ds-2">
+              <RecordListItem key={plan.id} className="flex flex-wrap items-start gap-ds-1">
+                {/* issue 111: a block-level child in a row with no layout class starts its own line, which left the row's number alone
+                    above it. The row is a flex line and the plan line fills what the number leaves. This row has a second child
+                    when the plan has open items, so it wraps: the open-items list takes a full line of its own below the plan
+                    line instead of being laid out beside it and squeezed. */}
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-ds-2">
                   <Link data-row-details to={`/treatment-plans/${plan.id}`} className="text-md text-primary hover:underline">
                     {plan.plan_number} &middot; {plan.title}
                   </Link>
@@ -64,7 +68,7 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
                   </div>
                 </div>
                 {canRecord && (openItems[plan.id]?.length ?? 0) > 0 && (
-                  <ul className="mt-ds-2 space-y-ds-1 border-s-2 border-border ps-ds-3">
+                  <ul className="mt-ds-2 basis-full space-y-ds-1 border-s-2 border-border ps-ds-3">
                     {openItems[plan.id].map((item) => (
                       <li key={item.id} className="flex items-center justify-between gap-ds-2 text-sm">
                         <span className="text-text">
