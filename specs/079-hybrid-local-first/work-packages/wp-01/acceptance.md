@@ -19,7 +19,7 @@ Each automated scenario starts with its own synthetic fixture or a freshly recon
 | POC-013 | Document upload and retrieval | Upload synthetic file, compare download SHA-256 and reject unauthorized download | File hash parity |
 | POC-014 | Audit persistence | Drain audit and verify actor, branch, entity and action after restart. Flag absent entries | Attributable audit record |
 | POC-015 | Concurrent staff activity | Interleave staff edits and observe conflict handling. Fail on silent loss of confirmed changes | Shared consistent committed state |
-| POC-016 | Unauthorized access | Run the [refusal matrix](refusals.md). Attempt forbidden role and cross-tenant access with isolated fixtures. Verify no data disclosure or mutation | Expected refusal |
+| POC-016 | Unauthorized access | Run the [refusal matrix](refusals.md): all 28 rows × 6 roles (168 cells), the composed-role case and the 34 branch-scoped repeats. Attempt forbidden role, own-scope, branch and cross-tenant access with isolated fixtures. Verify no data disclosure or mutation | Expected refusal for every cell |
 | POC-017 | WAN isolation | Block WAN for proof network only. Require every offline matrix row below and verify no external delivery | Essential workflows operational |
 | POC-018 | Client termination | Close both clients with queued work. Verify host processes job once independently | Host tasks continue |
 | POC-019 | API and worker restart | Restart API and worker separately. Reauthenticate as needed and reread committed state | Operational recovery |
