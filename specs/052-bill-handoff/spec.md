@@ -68,9 +68,9 @@ and **who** collected on the visit's own and check-in invoices, without the amou
 invoice page and the patient's Billing tab show *Received by* on every payment.
 
 **Acceptance**: `GET /encounters/:encounterId/billing` (Invoices Read; doctor (b) = own visits, else 404) maps every row to
-its invoice. `collected_by` is the full record `{ id, name, name_ar, employee_number, amount, method, last_paid_at }` for a
-Payments Read holder, the identity alone `{ id, name, name_ar, employee_number }` for the visit's own provider on the visit's
-own and check-in invoices, and `null` for everyone else. Invoice detail payments carry `received_by_user`.
+its invoice. `collected_by` is the full record `{ id, name, name_ar, employee_number, amount, method, last_paid_at, count }`
+for a Payments Read holder, the identity alone `{ id, name, name_ar, employee_number }` for the visit's own provider on the
+visit's own and check-in invoices, and `null` for everyone else. `count` is how many payments the amount covers: the "+1" in "Mona +1". Invoice detail payments carry `received_by_user`.
 
 *Owner decision 2026-12-16* (#54): "لو معاه ال permission ماشى غير كدا لا" — with the permission the amount is fine, without
 it not. The rule is therefore about the permission, not the role: the same doctor sees the amount once Payments Read is
@@ -145,7 +145,8 @@ cancelled (no money moved, rule 19) or fully credited (rule 20); a draft is stil
   rule 35): `{ can_bill_insurance, bill_out_of_date, unbilled_count, invoices: [{ id, invoice_number, status, bill_as,
   supplementary, patient_balance, insurer_balance, collected_by }], consultation (rule 35 answer), rows: { [procedure_id]:
   { invoice_id, via_plan } } }`. `collected_by` = per receiver of the invoice's patient payments `{ id, name, name_ar,
-  employee_number, amount (net of refunds), method, last_paid_at }` for Payments Read holders; the identity alone for the
+  employee_number, amount (net of refunds), method, last_paid_at, count (payments behind the amount) }` for Payments Read
+  holders; the identity alone for the
   visit's own provider on the visit's own and check-in invoices (US4, owner decision 2026-12-16); `null` otherwise; insurer
   money not listed.
 - **FR-015** Invoice detail payments gain `received_by_user` (person ref + employee number; `invoice.repository.ts:24`,
