@@ -32,6 +32,8 @@ The last row is Microsoft's floor for the operating system, not ours. It is lowe
 
 **The check that exit condition needs, since no code reads a version out of an image today.** T062 implements it as three steps, in CI rather than in a document: read the version from the built image's manifest or config (the same `config.Env` the manifest documents), run `node --version` inside the built image, and fail on any difference between the two or between either and the qualified version. Until that check exists, the exit condition is prose that cannot fail, which is why the task is not Ready without it.
 
+**And one way of implementing it is vacuous, so it gets its own named acceptance test.** A check that reads only `config.Env` compares the manifest to itself: it can never disagree with the image it was read from. The acceptance test is a built image whose `config.Env` says one version and whose `node --version` says another, and the check must fail. If a candidate implementation passes that test, it is not the check this package specifies.
+
 ## 3. Supported Windows releases
 
 From Microsoft's release information and supported-versions pages, read 2026-12-16.
@@ -70,7 +72,7 @@ Two caveats that change how the table may be used:
 | IoT Enterprise LTSC 2024 | Runs | Supported where a fixed-function host is wanted | Updates to 2034-10-10, at the cost of staying on one branch |
 | Windows Server | Not a customer platform | Not supported | The register treats Windows x64 client as the customer baseline; Server images exist only in cloud infrastructure and cannot evidence a client-edition claim |
 
-The consequence for the proof, and it is uncomfortable: **the only measured machine is Windows 11 Home**, so the baseline was observed on the edition this document does not recommend for a clinic. That does not invalidate the measurement, it bounds it. What the Home measurement proves is that the application runs on Home; it says nothing about the BitLocker, domain-join or policy surface a clinic is being asked to rely on, and nothing about T126's storage-at-rest requirement, which WP-05 consumes.
+The consequence for the proof, and it points the other way from where an earlier version of this document put it: **the only measured machine is Windows 11 Home**, which is now one of the editions the product supports. That makes the measurement the stronger position, not the weaker one. The edition a clinic is most likely to already own is the one the baseline was taken on, so the proof was taken on the configuration a buyer will actually have rather than on a licence they would have to upgrade to. What it does not cover is the management and encryption surface Pro and above add, and it says nothing yet about Windows 10 or about storage at rest, which is T062's and T126's work. Those are gaps in coverage, not contradictions of the decision.
 
 **This is the owner's decision, and it is recorded as he made it.** On 2026-12-16 he decided that the product runs on Windows 10 and Windows 11 in any edition, Home included, and withdrew the Pro-or-above requirement. So no edition is excluded and no edition is a condition of support. What the edition still decides is what protects the machine, and a clinic on Home has no administrator-controlled encryption recovery, no domain or Entra join and no policy surface, so its encryption at rest depends on a Microsoft account holding the recovery key. That is a risk the clinic accepts with its eyes open, disclosed in the support statement and in WP-05's per-edition protection matrix, not a requirement argued back at the buyer. Nothing here is a recommendation to prefer Home; it is the statement of what each edition gives, now that the choice is the clinic's.
 
@@ -113,7 +115,7 @@ The consequence for packaging: a clinic host is not expected to build the applic
 
 ## 8. What this does not decide
 
-- The clinic's edition requirement is the owner's decision, with the recommendation in §4.
+- Which edition a clinic runs is the clinic's own choice, within the supported set; the product imposes no edition requirement, and this document records what each edition gives rather than recommending one.
 - Redis on Windows is OD-16, resolved by T064, and it decides whether a clinic host runs Redis natively, in a container, or not at all.
 - ARM64 is T063's verdict.
 - The build floor per target architecture is measured by T062 and T063, not assumed here.
