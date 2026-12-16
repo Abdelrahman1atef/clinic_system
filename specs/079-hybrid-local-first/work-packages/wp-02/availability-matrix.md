@@ -10,10 +10,10 @@ Two cells per open question are marked **OD-32** or **OD-41**. Those are the own
 
 | Profile | What it is | What the clinic host holds |
 |---|---|---|
-| **L1 — Local, WAN up** | Clinic host on the clinic LAN, internet reachable. The deployment a clinic gets on day one. | Primary database, files, Redis, workers, the API and the web build |
-| **L2 — LAN, WAN down** | Same host, clinic LAN working, internet gone for minutes to days. | Unchanged; only outbound calls fail |
-| **L3 — Permanently disconnected** | No internet by contract, or none available. Commercial exchange happens by signed file, not by network. | Unchanged; every runtime dependency must work without phone-home |
-| **H — Hosted** | Today's Render/Vercel deployment. The reference column: no cell here may change. | Cloud database, cloud files |
+| **L1 - Local, WAN up** | Clinic host on the clinic LAN, internet reachable. The deployment a clinic gets on day one. | Primary database, files, Redis, workers, the API and the web build |
+| **L2 - LAN, WAN down** | Same host, clinic LAN working, internet gone for minutes to days. | Unchanged; only outbound calls fail |
+| **L3 - Permanently disconnected** | No internet by contract, or none available. Commercial exchange happens by signed file, not by network. | Unchanged; every runtime dependency must work without phone-home |
+| **H - Hosted** | Today's Render/Vercel deployment. The reference column: no cell here may change. | Cloud database, cloud files |
 
 Master §6.2 names eight conditions that must be diagnosed independently rather than collapsed into "offline": internet unavailable, clinic host unavailable, clinic database unavailable, Redis unavailable, background processing delayed, cloud backup unavailable, license refresh unavailable, external provider unavailable. The matrix is per feature; those eight are the diagnostic axes underneath it, and T019 owns them.
 
@@ -52,19 +52,19 @@ Evidence column: `POC-nn` is the §31 proof case, the others are §32 suites. A 
 | **Invoice, payment, cash count, billing settings** (`billing`, `billing-settings`, `invoice`, `payment`, `cash-count`) | Commit; gateway `none` or external | Commit; no card path | Commit; no card path | Unchanged | POC-010, POC-011, POC-020 |
 | **Insurance and insurer payment** (`insurance-company`, `insurer-payment`) | Commit | Commit | Commit | Unchanged | OPS-10 |
 | **Accounting** (`accounting`) | Commit | Commit; source events post from the local queue | Commit | Unchanged | POC-012, POC-020 |
-| **E-invoicing** (`clinic-einvoice`) | Commit; ZATCA over HTTPS | **Pending** — evidence preserved, approved deferrals only | **Absent** — refused with a reason, offer withheld | Unchanged | OPS-08, **OD-32** |
+| **E-invoicing** (`clinic-einvoice`) | Commit; ZATCA over HTTPS | **Pending** - evidence preserved, approved deferrals only | **Absent** - refused with a reason, offer withheld | Unchanged | OPS-08, **OD-32** |
 | **Reports and dashboards** (`report`) | Commit | Commit | Commit | Unchanged | SCALE-04 |
 | **Audit** (`audit`) | Commit | Commit; durable locally | Commit | Unchanged | POC-014, ADMIN-05 |
-| **Client error diagnostics** (`client-error`) | Degrade; upload with consent | **Pending** — held locally | **Refuse** — no upload path; redacted export instead | Unchanged | ADMIN-04, SEC-05 |
+| **Client error diagnostics** (`client-error`) | Degrade; upload with consent | **Pending** - held locally | **Refuse** - no upload path; redacted export instead | Unchanged | ADMIN-04, SEC-05 |
 | **Staff chat, announcements, notifications** (`staff-chat`, `announcement`, `notification`) | Commit; native delivery | Commit; LAN events, cloud backlog later | Commit; local events only | Unchanged | NOTIFY-07, OPS-01 |
-| **Messaging, channels, templates, campaigns, consent, segments, webhooks** (`communication`, `channel`, `message`, `message-template`, `campaign`, `consent`, `segment`, `webhook`) | Commit; provider confirms | **Pending** — queue only where permitted, expire or reconcile | **Refuse** — `*_PROVIDER=none`, online-only operations disabled | Unchanged | OPS-08 |
+| **Messaging, channels, templates, campaigns, consent, segments, webhooks** (`communication`, `channel`, `message`, `message-template`, `campaign`, `consent`, `segment`, `webhook`) | Commit; provider confirms | **Pending** - queue only where permitted, expire or reconcile | **Refuse** - `*_PROVIDER=none`, online-only operations disabled | Unchanged | OPS-08 |
 | **Tenant export, data request, lifecycle** (`tenant-export`, `data-request`, `lifecycle`) | Commit | Commit; export to local media | Commit | Unchanged | SEC-05, LIFE-06 |
 | **Tenant address, domain, host** (`tenant-address`, `tenant-domain`, `tenant-host`) | Commit | Commit; local hostname only | Commit; local hostname only, domain verification pending | Unchanged | OPS-05 |
-| **Subscription, trial, platform billing, billing webhooks** (`subscription`, `trial`, `platform-billing`, `billing-webhook`) | Degrade; last trusted rights | **Pending** — no commercial change accepted | **Refuse** — no new subscription or trial | Unchanged | COMM-08, LIFE-04 |
-| **Support access and sessions** (`support-access`, `support-session`, `platform-support`) | Commit with consent and expiry | **Pending** — last known state with a timestamp | **Refuse** — reviewed redacted export and signed response only | Unchanged | ADMIN-06 |
-| **Central administration console** (`platform-admin`, `platform-audit`, `platform-auth`, `platform-lifecycle`, `platform-settings`, `platform-tenant`) | Degrade; console reachable when the network is | **Pending** — administrative changes stay pending | **Absent** — not offered; no local console | Unchanged | ADMIN-01, ADMIN-03 |
+| **Subscription, trial, platform billing, billing webhooks** (`subscription`, `trial`, `platform-billing`, `billing-webhook`) | Degrade; last trusted rights | **Pending** - no commercial change accepted | **Refuse** - no new subscription or trial | Unchanged | COMM-08, LIFE-04 |
+| **Support access and sessions** (`support-access`, `support-session`, `platform-support`) | Commit with consent and expiry | **Pending** - last known state with a timestamp | **Refuse** - reviewed redacted export and signed response only | Unchanged | ADMIN-06 |
+| **Central administration console** (`platform-admin`, `platform-audit`, `platform-auth`, `platform-lifecycle`, `platform-settings`, `platform-tenant`) | Degrade; console reachable when the network is | **Pending** - administrative changes stay pending | **Absent** - not offered; no local console | Unchanged | ADMIN-01, ADMIN-03 |
 | **Acquisition site, leads, signup, site events** (`public`, `lead`, `signup`, `site-event`) | Degrade; hosted pages only | Absent | Absent | Unchanged | LIFE-01 |
-| **Development affordances** (`dev`) | Refused unless development | Refused | Refused | Refused | — |
+| **Development affordances** (`dev`) | Refused unless development | Refused | Refused | Refused | - |
 | **Readiness and diagnostics** (`platform-health`, `shared/health.ts`, `shared/worker-health.ts`) | Commit | Commit; reports which of the eight conditions holds | Commit | Unchanged | OPS-06 |
 | **Backup and recovery** (`deploy/backup`) | Commit; local snapshot plus optional offsite | Commit; local continues, offsite backlog bounded | Commit; local plus customer-controlled media | Unchanged | POC-023, DR-01, DR-04 |
 | **Background workers and schedulers** (`shared/queue.ts`, worker entry) | Commit | Commit | Commit | Unchanged | OPS-06, POC-019, POC-022 |
@@ -75,7 +75,7 @@ Three cells carry a decision that is the owner's, not this package's: entitlemen
 
 Each item below is a cell in the matrix that cannot hold yet. They are listed in the order they bite, with the file and line so the package plan can schedule them rather than describe them.
 
-### 4.1 The queue namespace is derived from `NODE_ENV` — the first named change
+### 4.1 The queue namespace is derived from `NODE_ENV` - the first named change
 
 `server/src/shared/queue.ts:16`
 
@@ -85,7 +85,7 @@ export const queueName = (base: string) => `${base}-${env.NODE_ENV}`;
 
 Master §23 names this as a known constraint: "The existing queue naming convention depends on `NODE_ENV`. Production-mode laboratory runs therefore require independent Redis infrastructure to prevent cross-environment queue collisions." §6.3 requires the opposite: deployment configuration must be independent of `NODE_ENV`.
 
-Why it is a defect rather than a style note. A clinic install and a hosted tenant that share a Redis instance and both run `NODE_ENV=production` produce the same queue names, so one installation's worker can take the other installation's job. The only way to avoid that today is a separate Redis per installation — which is fine for a clinic host that has its own Redis and useless for anything else, and it hides the real problem: the queue namespace says nothing about *which installation* the job belongs to. T016/T017 replace the `NODE_ENV` suffix with a deployment-installation identity from configuration, and T121 verifies that a job enqueued by one installation is not visible to another.
+Why it is a defect rather than a style note. A clinic install and a hosted tenant that share a Redis instance and both run `NODE_ENV=production` produce the same queue names, so one installation's worker can take the other installation's job. The only way to avoid that today is a separate Redis per installation - which is fine for a clinic host that has its own Redis and useless for anything else, and it hides the real problem: the queue namespace says nothing about *which installation* the job belongs to. T016/T017 replace the `NODE_ENV` suffix with a deployment-installation identity from configuration, and T121 verifies that a job enqueued by one installation is not visible to another.
 
 The rest of the deployment-mode surface is already correct and should not be rewritten: `APP_ENV` exists separately from `NODE_ENV` (`server/src/config/env.ts:80`, `:219`, `:466`) and every production guard keys on it. `queueName` is the one place still reading the wrong variable for a deployment decision.
 
@@ -105,7 +105,7 @@ That is the honest shape of the package's first execution task: the offline prof
 
 ### 4.3 Local backup already exists but assumes a remote
 
-`deploy/backup/backup.sh:32` requires `BACKUP_REMOTE`, and `:102-109` uploads through `rclone`. `restore.sh` and `rehearse-local.sh` are beside it. For L3 the target has to be local media or a local service, the heartbeat has to be optional or local, and retention must keep working when no upload ever succeeds — today retention runs only after a successful upload, which on a disconnected host means never.
+`deploy/backup/backup.sh:32` requires `BACKUP_REMOTE`, and `:102-109` uploads through `rclone`. `restore.sh` and `rehearse-local.sh` are beside it. For L3 the target has to be local media or a local service, the heartbeat has to be optional or local, and retention must keep working when no upload ever succeeds - today retention runs only after a successful upload, which on a disconnected host means never.
 
 ### 4.4 What is already offline-safe, and must stay that way
 
@@ -133,7 +133,7 @@ The one case §32 does not have is a **disconnected boot**: start the installati
 
 Recommendations below are mine and are marked as recommendations. None of them is applied.
 
-### OD-32 — permanent isolation and regulated availability
+### OD-32 - permanent isolation and regulated availability
 
 Four questions, and what I would recommend for each:
 
@@ -142,7 +142,7 @@ Four questions, and what I would recommend for each:
 3. **Clock exceptions.** Recommend: detect a clock that moves backwards and record it; never refuse a clinical write because the clock is uncertain; mark commercial and e-invoice evidence as clock-uncertain and require an audited correction before it is exchanged.
 4. **The exchange procedure.** Recommend: a signed, dated, replay-protected file carried by the clinic (USB or any file transfer the clinic already uses), imported manually with an audit record, one direction at a time, and never an automatic background exchange.
 
-### OD-41 — draft recovery and concurrent care
+### OD-41 - draft recovery and concurrent care
 
 Three questions, and what I would recommend for each:
 
@@ -159,7 +159,7 @@ Three questions, and what I would recommend for each:
 
 ## 8. Next reviewable pieces
 
-1. `spec.md` — the package specification around this matrix, §39 sections 1 to 8.
-2. `plan.md` — task order for T016, T017, T018, T019, T020, T118, T121, T125, T127 against the changes in §4.
-3. `tasks.md` — child IDs `WP-02-T016-01` upward with owners, tests and evidence slots.
-4. `acceptance.md` — OPS-01, OPS-06, OPS-10, SEC-05 and CARE-01 as they apply to this package.
+1. `spec.md` - the package specification around this matrix, §39 sections 1 to 8.
+2. `plan.md` - task order for T016, T017, T018, T019, T020, T118, T121, T125, T127 against the changes in §4.
+3. `tasks.md` - child IDs `WP-02-T016-01` upward with owners, tests and evidence slots.
+4. `acceptance.md` - OPS-01, OPS-06, OPS-10, SEC-05 and CARE-01 as they apply to this package.
