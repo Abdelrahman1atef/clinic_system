@@ -8,9 +8,11 @@ Run `bash deploy/backup/rehearse-local.sh` on the current tree and keep its outp
 
 ## T126-01: what the platform can protect
 
-Read the edition evidence from WP-03 `builds.md` and answer per edition: what protects the database files, WAL, Redis persistence, attachments, temporary exports, caches and logs, and what does not. The owner decided the product runs on Windows 10 and 11 in any edition, so this child has to state the Home case honestly: no administrator-controlled encryption recovery, encryption at rest dependent on a Microsoft account holding the recovery key, no policy surface. The output is a matrix of achievable protection per edition plus a test on removed media, and it feeds T038-01 directly.
+Read the edition evidence from WP-03 `builds.md` and answer per edition: what protects the database files, WAL, Redis persistence, attachments, temporary exports, caches and logs, and what does not. **That file is in PR #140 and is not on master at `a989dfe3`**, so T126-01 reads it when it merges and not before; until then the child has no merged input and does not start. The owner decided the product runs on Windows 10 and 11 in any edition, so this child has to state the Home case honestly: no administrator-controlled encryption recovery, encryption at rest dependent on a Microsoft account holding the recovery key, no policy surface. The output is a matrix of achievable protection per edition plus a test on removed media, and it feeds T038-01 directly.
 
 Do not solve Home by pretending it is Pro. The deliverable is the truth per edition plus what the clinic is told.
+
+**And do not close SEC-06 on Home without a decision.** Master `master-plan-r3.md:1819` allows two outcomes where full-volume encryption is unavailable: qualify an approved equivalent, or exclude the configuration. "Support Home and disclose the gap" is a third, and the frozen text does not contain it. So the child either records an approved equivalent under OD-34 or raises the amendment, and it does not report a Home configuration as qualified while neither exists.
 
 ## T036-01: the recovery point
 
@@ -28,7 +30,9 @@ Custody is the part with a product consequence: the private key must not live on
 
 Encrypt the documents mirror. The check is a scan of the target that fails when any file is not age-encrypted, because the failure this closes is a target that looks protected and is not.
 
-Then the two offline behaviours. An absent target: today it fails the run, so nothing is backed up and retention never runs. The clinic needs to be told, in the clinic's own screen, that the target is missing and that the last good copy is from a stated time. Retention: keep the existing rule that retention follows a successful write of the copy being retained, and separate it from "an upload to a remote succeeded", so a local target that is present but full does not silently stop retention.
+Then the guard that matters more than the path. `BACKUP_REMOTE` is already a plain path as far as rclone is concerned, so pointing it at a mounted USB disk needs no code. What needs code is the case where the media is detached and the mount point still exists: rclone writes to a directory on the primary disk, exits 0, and the run reports success while the only copy sits on the disk the backup exists to survive. The child adds a device comparison between the target and the data directory and fails the run loudly when they are the same device, which is the same-disk warning §19.2 asks for turned into a check rather than a sentence in a manual.
+
+Then the two offline behaviours. An absent target: today it fails the run, so nothing is backed up and retention never runs, and the reason goes to the backup container's log where no clinic will ever see it. The clinic needs the reason on a screen it opens, with the last good copy's time. Retention: keep the existing rule that retention follows a successful write of the copy being retained, and separate it from "an upload to a remote succeeded", so a target that is present but full does not silently stop retention. Note which disk fills: an absent target receives nothing, so what grows is `/uploads` and WAL on the primary disk.
 
 ## T039-01 and T040-01: restore and rehearsal
 
