@@ -15,4 +15,4 @@ Use existing bilingual production React assets, same-origin HTTPS and Express AP
 
 The [tasks](tasks.md) table traces every parent to requirements, gaps and tests. FR-003 and FR-004 receive compatibility observations only. FR-032 receives timing context only, FR-079 remains a research reservation and FR-097 covers observed concurrent behavior. No ARM certification, native installer, licensing policy, live synchronization, cloud transfer or infrastructure replacement. OD-31 and OD-42 stay open. Preserve current entitlements and user authentication.
 
-Success requires the [acceptance matrix](acceptance.md) and a reviewed T015 disposition. Track every candidate separately in the [register](../../progress-register.md).
+Success requires the [acceptance matrix](acceptance.md) and a T015 disposition reviewed with the dossier in the pull request that lands the evidence. Track every candidate separately in the [register](../../progress-register.md).
