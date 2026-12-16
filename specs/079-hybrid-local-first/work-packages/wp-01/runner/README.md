@@ -55,8 +55,8 @@ Automated means the runner decides pass or fail from the response it got, and th
 
 | Cases | How |
 |---|---|
-| POC-001 to POC-006, POC-014 | Fully automated over the API with separate cookie jars per synthetic identity. |
-| POC-007 to POC-013, POC-015, POC-016, POC-018 to POC-023 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
+| POC-001 to POC-011, POC-014 | Fully automated over the API with separate cookie jars per synthetic identity. Each builds its own patient, so a case can be read on its own. |
+| POC-012, POC-013, POC-015, POC-016, POC-018 to POC-023 | **Not automated yet** - they are registered and they fail as `not_implemented`, so a run cannot pass them by accident. See *What is still missing* below. |
 | POC-017 | Partly automated: the runner verifies internal reachability and drives the retry rows; the WAN block itself is a firewall rule it installs and removes, and the *zero outbound attempts* judgement is a log reading that a person must confirm. |
 
 Nothing in the current package asks you to judge a case by eye. The cases that would - the ones about what a doctor sees
@@ -112,10 +112,10 @@ are kept, not cleaned up.
 
 ## What is still missing, named
 
-- **POC-007 to POC-012**: the clinical and financial writes (encounter, dental chart, treatment, invoice, payment,
-  accounting recovery). Each needs a fixture sequence the runner does not build yet: provider on the branch, service with
-  a fee, open working hours, and the exact route contracts for the dental chart and the invoice issue. They are the next
-  increment and the largest one.
+- **POC-012** (accounting recovery): the trial balance answers only once an accounting book is activated with a cutover
+  day and an open period, and the recovery claim is about a durable retry after a transient posting failure. The runner
+  has no book-setup fixture yet, so the case cannot be scored honestly.
+- **POC-013** (document upload and retrieval with SHA-256 parity): needs a multipart upload helper.
 - **POC-015 and POC-016**: concurrency and the 174-cell refusal matrix. POC-016 has its full cell list in
   [refusals.md](../refusals.md); the runner needs a fixture per role and a per-cell expected contract before it can score
   them, and a partially scored matrix is worse than none.
