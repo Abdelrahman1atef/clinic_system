@@ -8,7 +8,7 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
 [`approval.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/approval.md), and the central
 [progress register](../../specs/079-hybrid-local-first/progress-register.md).
 
-The execution lead is **Codex**, in a fresh session with no prior context, which is the owner's requirement: read without being influenced by what came before. The assistant prepares the inputs and coordinates; Codex executes. Codex also wrote the acceptance criteria, so a fresh session is the substitute for a different author, not the same thing. Independence from those criteria comes from the four reviewers, one each for clinical, financial, privacy and security, none of whom is the lead or the specification author. The readiness record is in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`: the lead is decided, the reviewer shape is agreed, evidence retention is set at 12 months with the owner as custodian, and he has the physical Windows x64 host, which is not yet provisioned as the proof target.
+The execution lead is **Codex**, in a fresh session with no prior context, which is the owner's requirement: read without being influenced by what came before. The assistant prepares the inputs and coordinates; Codex executes. Codex also wrote the acceptance criteria, so a fresh session is the substitute for a different author, not the same thing. Independence from those criteria comes from the review every change gets before it merges: the reviewing agent reads each pull request at its exact head and approves on the SHA, which rule 8 of the [engineering rules](../../docs/engineering-rules.md) already requires. The owner withdrew the four named reviewers on 2026-12-16, so there is no separate panel to wait for. The readiness record is in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`: the lead is decided, the four-reviewer condition is withdrawn with review covered by the pull-request review, evidence retention is set at 12 months with the owner as custodian, and he has the physical Windows x64 host, which is not yet provisioned as the proof target.
 
 ## You are the WP-01 execution lead
 
@@ -20,7 +20,7 @@ The execution lead is **Codex**, in a fresh session with no prior context, which
 
 ## Work that happens alongside you, and does not block you
 
-- The assistant prepares the execution-day recheck inputs and the four reviewer briefs. Evidence retention is decided at 12 months with the owner as custodian (`RDY-079`); record artifacts against that period.
+- The assistant prepares the execution-day recheck inputs. Evidence retention is decided at 12 months with the owner as custodian (`RDY-079`); record artifacts against that period.
 - Product work continues in `dental-shop` and `clinic_system`, so `origin/master` moves while you work. Your candidate is
   the SHA you resolve and the owner approves; a moved head invalidates the approval, so recheck before provisioning and
   never silently advance a running candidate.
@@ -36,8 +36,8 @@ The execution lead is **Codex**, in a fresh session with no prior context, which
 
 - Written M1 authority.
 - An approved specification.
-- A named execution lead and four named independent reviewers, one per discipline: clinical, financial, privacy and
-  security. You are the one who briefs them.
+- A named execution lead: Codex, in a fresh session. The four named reviewers are not a prerequisite; the owner
+  withdrew that condition on 2026-12-16 and review is the pull-request review.
 - Accepted T124.
 - The approved isolation design, which is recorded as part of the M1 decision.
 - A physical Windows x64 host, not a VM, provisioned as the proof target. He has the machine; it is not set up for the run yet, so stop until it is.
