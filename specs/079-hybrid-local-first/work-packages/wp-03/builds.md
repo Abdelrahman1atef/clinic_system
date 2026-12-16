@@ -30,6 +30,8 @@ The last row is Microsoft's floor for the operating system, not ours. It is lowe
 
 **A version gap worth recording now.** The shipped image pins `node:24-alpine@sha256:8a32c8cf...`, which resolves to **Node 24.22.2** (image built 2026-10-28, `NODE_VERSION=24.22.2`), while the only measured Windows host ran Node **24.12.0** (master §4.4). Both satisfy `>=24 <25`, so nothing is broken, but the proof evidences a different patch line than the image a clinic would run. **T062's exit condition is that the runtime version it qualifies is the version the shipped image resolves to** (Node 24.22.2 today), or that the difference from the measured 24.12.0 is recorded as immaterial with the reason. Qualifying 24.12.0 again satisfies nothing, because the image a clinic runs is 24.22.2. The manifest in [manifest.md](manifest.md) records the version behind each digest so the two can be compared.
 
+**The check that exit condition needs, since no code reads a version out of an image today.** T062 implements it as three steps, in CI rather than in a document: read the version from the built image's manifest or config (the same `config.Env` the manifest documents), run `node --version` inside the built image, and fail on any difference between the two or between either and the qualified version. Until that check exists, the exit condition is prose that cannot fail, which is why the task is not Ready without it.
+
 ## 3. Supported Windows releases
 
 From Microsoft's release information and supported-versions pages, read 2026-12-16.
@@ -57,12 +59,12 @@ Two caveats that change how the table may be used:
 
 **The application needs no particular edition.** Nothing in the dependency list in §2 requires Pro, domain join, BitLocker or Group Policy. The application runs on Home as well as Pro, and the one machine measured so far is a Home edition.
 
-**A clinic deployment needs more than the application does**, and that is an operating requirement rather than a product one:
+**What a clinic gets beyond the application is real, and it is not a support condition.** The owner withdrew the Pro-or-above requirement on 2026-12-16. What follows is what each edition provides, stated so a clinic can weigh it, not as a condition on running the product:
 
 | Edition | Application | Clinic deployment | Why |
 |---|---|---|---|
-| Home | Runs | **Not recommended** | Encryption at rest is Device Encryption, which depends on a Microsoft account existing and holding the recovery key; a clinic on local accounts gets neither encryption at rest by default nor a policy surface to require it. No domain or Entra join, no Group Policy, no Remote Desktop |
-| Pro | Runs | **Recommended minimum** | BitLocker with administrator-controlled recovery material, domain or Entra join, Group Policy, Remote Desktop |
+| Home | Runs | **Supported** | Encryption at rest is Device Encryption, which needs a Microsoft account holding the recovery key; no domain or Entra join, no Group Policy, no Remote Desktop |
+| Pro | Runs | **Supported** | Adds BitLocker with administrator-controlled recovery material, domain or Entra join, Group Policy and Remote Desktop |
 | Pro Education, Pro for Workstations | Runs | Supported | Same management and encryption surface as Pro for this purpose |
 | Enterprise, Education | Runs | Supported | Longer update window: to 2029-10-09 on 26H2 |
 | IoT Enterprise LTSC 2024 | Runs | Supported where a fixed-function host is wanted | Updates to 2034-10-10, at the cost of staying on one branch |
@@ -70,7 +72,7 @@ Two caveats that change how the table may be used:
 
 The consequence for the proof, and it is uncomfortable: **the only measured machine is Windows 11 Home**, so the baseline was observed on the edition this document does not recommend for a clinic. That does not invalidate the measurement, it bounds it. What the Home measurement proves is that the application runs on Home; it says nothing about the BitLocker, domain-join or policy surface a clinic is being asked to rely on, and nothing about T126's storage-at-rest requirement, which WP-05 consumes.
 
-**This is an owner decision, not a package one.** Recommendation: support Home for the application, state Pro or above as the clinic requirement, and record the risk explicitly for any clinic that deploys on Home with local accounts. The owner's own machine is Home, and his proof target is that machine, so the distinction has to be written down rather than resolved silently in either direction.
+**This is the owner's decision, and it is recorded as he made it.** On 2026-12-16 he decided that the product runs on Windows 10 and Windows 11 in any edition, Home included, and withdrew the Pro-or-above requirement. So no edition is excluded and no edition is a condition of support. What the edition still decides is what protects the machine, and a clinic on Home has no administrator-controlled encryption recovery, no domain or Entra join and no policy surface, so its encryption at rest depends on a Microsoft account holding the recovery key. That is a risk the clinic accepts with its eyes open, disclosed in the support statement and in WP-05's per-edition protection matrix, not a requirement argued back at the buyer. Nothing here is a recommendation to prefer Home; it is the statement of what each edition gives, now that the choice is the clinic's.
 
 ## 5. Architectures
 
