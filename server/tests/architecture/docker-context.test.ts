@@ -14,6 +14,14 @@ import path from 'path';
  */
 const yaml = require('js-yaml') as { safeLoad: (text: string) => unknown };
 
+/**
+ * #40: Compose has YAML tags of its own - `!override`, `!reset` - and js-yaml refuses any tag it does not know, so
+ * `deploy/compose.e2e.yaml`'s `ports: !override` did not fail an assertion here: the suite failed to run at all ("unknown
+ * tag !<!override> at line 36"), and the shard reported every other suite green. Nothing this file reads can be changed by a
+ * tag - it only walks `services.*.build` - so the tags are removed before parsing rather than taught to the loader.
+ */
+const withoutComposeTags = (text: string) => text.replace(/(^|\s)!(override|reset)\b/gm, '$1');
+
 const repoRoot = path.resolve(__dirname, '../../..');
 const COMPOSE_FILES = ['deploy/compose.yaml', 'deploy/compose.e2e.yaml'];
 
@@ -75,7 +83,7 @@ type Build = { service: string; composeFile: string; context: string; dockerfile
 const builds = (): Build[] => {
   const found: Build[] = [];
   for (const composeFile of COMPOSE_FILES) {
-    const doc = yaml.safeLoad(fs.readFileSync(path.join(repoRoot, composeFile), 'utf8')) as {
+    const doc = yaml.safeLoad(withoutComposeTags(fs.readFileSync(path.join(repoRoot, composeFile), 'utf8'))) as {
       services?: Record<string, { build?: string | { context?: string; dockerfile?: string } }>;
     };
     for (const [service, definition] of Object.entries(doc.services ?? {})) {
