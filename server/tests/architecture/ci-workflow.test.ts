@@ -54,8 +54,10 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     for (const [name, job] of mainJobs) {
       if (name === 'publish') expect(job.permissions).toEqual({ contents: 'read', packages: 'write' });
       // #86: the sweep is the one other job that names permissions, because it reads the registry to prove each recent
-      // master commit has its images. Read-only, and the assertion keeps it that way.
-      else if (name === 'publish-sweep') expect(job.permissions).toEqual({ contents: 'read', packages: 'read' });
+      // master commit has its images. Read-only, and the assertion keeps it that way. `actions: read` is what tells a
+      // publish that has not finished from one that never happened; without it every merge younger than its own run reads
+      // as a dropped publish.
+      else if (name === 'publish-sweep') expect(job.permissions).toEqual({ contents: 'read', packages: 'read', actions: 'read' });
       else expect(job.permissions).toBeUndefined();
     }
   });
@@ -102,9 +104,15 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     const step = job.steps.find((s) => s.name?.startsWith('The last 20'));
     expect(step).toBeTruthy();
     const known = String(step?.env?.KNOWN_MISSING ?? '').trim().split(/\s+/).filter(Boolean);
-    // A suppression list that can grow quietly is how guards die: one entry, a full sha, and a reason in the comment above it.
-    expect(known.length).toBeLessThanOrEqual(1);
-    for (const sha of known) expect(sha).toMatch(/^[0-9a-f]{40}$/);
+    // A suppression list that can grow quietly is how guards die. Each entry is a full sha, and each one has to appear as a
+    // comment line in the job that suppresses it - so an entry cannot be added without a sentence saying why. The bound is
+    // the second half: two pre-#87 drops are recorded today, and a third has to come with an edit here, which is the
+    // conversation the list exists to force.
+    expect(known.length).toBeLessThanOrEqual(2);
+    for (const sha of known) {
+      expect(sha).toMatch(/^[0-9a-f]{40}$/);
+      expect(mainText).toContain(`#   ${sha.slice(0, 8)} -`);
+    }
   });
 
   // 2026-12-16 (owner): he noticed CI running twice for one change — once on the pull request branch and once on

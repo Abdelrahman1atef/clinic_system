@@ -1,0 +1,243 @@
+#!/usr/bin/env node
+/**
+ * The publish sweep: every recent first-parent master commit must carry its three images, or say why it never published.
+ *
+ * Two exemptions, and each one is written so that the thing the sweep exists to catch still fails:
+ *
+ *   1. A commit whose changed files are all matched by this workflow's own `paths-ignore` list never started a run, so
+ *      publish never ran and no image should exist. The list is read from `ci-main.yml` at run time rather than copied
+ *      here, because a copy is a second place to drift; the exemption follows the filter that actually decides.
+ *   2. A commit whose push run exists but has not concluded is skipped, because the sweep can run while that run's e2e
+ *      or publish is still going - `8944e5cb` on 2026-12-16 was reported missing at 13:27:48Z and its publish succeeded
+ *      at 13:43:45Z. The skip is bounded: a run that has not concluded after `STUCK_HOURS` is a failure, not a wait, so
+ *      a workflow that hangs cannot hide a missing image behind "still running" forever.
+ *
+ * What is never exempt: a commit that changed a file the filter does not ignore and published nothing. `f5a260dd` is
+ * that case - every job green and `publish` cancelled at 10:50:14Z by the shared group #86 removed - and it fails under
+ * both rules above because it changed code and its run concluded.
+ *
+ * Two modes:
+ *   --collect            ask git, gh and the registry for the window and decide it (what the workflow runs)
+ *   --decide <file>      decide a window described by a JSON file (what the tests drive; no network, no docker)
+ *
+ * The window JSON is `{ now, stuckHours, patterns, knownMissing, commits: [{ sha, files, run, imageExists }] }` where
+ * `run` is `{ id, status, conclusion, startedAt }` or null. Every decision is printed; the process exits 1 when any
+ * commit fails.
+ */
+import { execFileSync } from 'node:child_process';
+import fs, { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// `server/scripts/publish-sweep.mjs` -> the repository root, where the workflow this file checks lives.
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const WORKFLOW = process.env.SWEEP_WORKFLOW ?? path.join(ROOT, '.github', 'workflows', 'ci-main.yml');
+
+const IMAGES = ['clinic-api', 'clinic-web', 'clinic-backup'];
+const WINDOW = 20;
+const STUCK_HOURS = 6;
+
+/** GitHub's glob rules for `paths`/`paths-ignore`: `*` stops at `/`, `**` does not, `?` is one non-slash character. */
+export function globToRegExp(pattern) {
+  let out = '^';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const char = pattern[i];
+    if (char === '*') {
+      if (pattern[i + 1] === '*') {
+        out += '.*';
+        i += 1;
+        // `docs/**` also matches nothing after the slash, and `**/x` matches `x` at the root.
+        if (pattern[i + 1] === '/') i += 1;
+      } else {
+        out += '[^/]*';
+      }
+    } else if (char === '?') {
+      out += '[^/]';
+    } else {
+      out += char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  return new RegExp(`${out}$`);
+}
+
+export function matchesIgnore(file, patterns) {
+  return patterns.some((pattern) => globToRegExp(pattern).test(file));
+}
+
+/** Every changed file is one the trigger ignores, so no run started and none should have. */
+export function isIgnoredOnly(files, patterns) {
+  return files.length > 0 && files.every((file) => matchesIgnore(file, patterns));
+}
+
+/**
+ * The decision for one commit: `{ action, reason }` with action one of
+ *   ok      - all three images are in the registry
+ *   known   - missing, and on KNOWN_MISSING because the cause is already fixed
+ *   skip    - nothing to check: the trigger ignores every file it changed, or its run has not concluded yet
+ *   fail    - missing with no exemption; `reason` says which, in the words the next person needs
+ */
+export function decide(commit, options) {
+  const { sha } = commit;
+  const short = sha.slice(0, 8);
+  if (options.knownMissing.includes(sha)) return { action: 'known', reason: `${short} is on KNOWN_MISSING` };
+  if (commit.imageExists) return { action: 'ok', reason: `${short} carries all three images` };
+
+  if (isIgnoredOnly(commit.files ?? [], options.patterns)) {
+    return {
+      action: 'skip',
+      reason: `${short} changed only files the push trigger ignores, so it never ran and never published: ${commit.files.join(', ')}`,
+    };
+  }
+
+  const run = commit.run ?? null;
+  if (run && run.status !== 'completed') {
+    const startedAt = run.startedAt ? Date.parse(run.startedAt) : NaN;
+    const ageHours = Number.isFinite(startedAt) ? (options.now - startedAt) / 3_600_000 : Infinity;
+    if (ageHours < options.stuckHours) {
+      return { action: 'skip', reason: `${short} run ${run.id} is ${run.status}; it gets ${options.stuckHours}h to conclude` };
+    }
+    return {
+      action: 'fail',
+      reason: `${short} run ${run.id} has been ${run.status} since ${run.startedAt} - past the ${options.stuckHours}h bound, so a stuck run cannot hide a missing image`,
+    };
+  }
+
+  if (!run) {
+    return {
+      action: 'fail',
+      reason: `${short} changed files the filter does not ignore and has no push run at all: ${(commit.files ?? []).join(', ')}`,
+    };
+  }
+
+  return {
+    action: 'fail',
+    reason: `${short} published nothing: run ${run.id} concluded ${run.conclusion} without its images`,
+  };
+}
+
+function decideWindow(window) {
+  // A window with nothing in it is a failed listing, not a clean sweep: the process substitution that used to hide this
+  // is why the shell version captured the list and asserted its length before using it.
+  if (!Array.isArray(window.commits) || window.commits.length === 0) {
+    return { decisions: [], failures: [{ sha: '', action: 'fail', reason: 'the window is empty - the sweep inspected nothing' }] };
+  }
+  const options = {
+    now: Date.parse(window.now),
+    stuckHours: window.stuckHours ?? STUCK_HOURS,
+    patterns: window.patterns,
+    knownMissing: window.knownMissing ?? [],
+  };
+  const decisions = window.commits.map((commit) => ({ sha: commit.sha, ...decide(commit, options) }));
+  const failures = decisions.filter((decision) => decision.action === 'fail');
+  // A suppression entry whose commit has left the window is one nobody will remove unless the sweep says so.
+  const present = new Set(window.commits.map((commit) => commit.sha));
+  const staleKnown = options.knownMissing.filter((sha) => !present.has(sha));
+  return { decisions, failures, staleKnown };
+}
+
+/** `paths-ignore` for the `push` trigger of the workflow this file belongs to. */
+function readIgnoreList(workflowPath) {
+  const text = readFileSync(workflowPath, 'utf8');
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => /^ {2}push:/.test(line));
+  if (start === -1) throw new Error(`${workflowPath}: no top-level \`push:\` trigger`);
+  const patterns = [];
+  let inIgnore = false;
+  for (const line of lines.slice(start + 1)) {
+    if (/^ {2}\S/.test(line)) break;
+    if (/^ {4}paths-ignore:/.test(line)) {
+      inIgnore = true;
+      continue;
+    }
+    if (/^ {4}\S/.test(line)) {
+      inIgnore = false;
+      continue;
+    }
+    const item = /^ {6}- '(.+)'$/.exec(line) ?? /^ {6}- "(.+)"$/.exec(line);
+    if (inIgnore && item) patterns.push(item[1]);
+  }
+  if (patterns.length === 0) throw new Error(`${workflowPath}: \`push:\` has no paths-ignore list to read`);
+  return patterns;
+}
+
+function sh(command, args) {
+  return execFileSync(command, args, { encoding: 'utf8' }).trim();
+}
+
+function collect(workflowPath, owner) {
+  const shas = sh('git', ['log', '--first-parent', `-n`, String(WINDOW), '--format=%H', 'origin/master'])
+    .split('\n')
+    .filter(Boolean);
+  if (shas.length !== WINDOW) {
+    throw new Error(`expected ${WINDOW} first-parent commits on origin/master and listed ${shas.length}`);
+  }
+  const commits = shas.map((sha) => {
+    const files = sh('git', ['diff', '--name-only', `${sha}^`, sha]).split('\n').filter(Boolean);
+    const runs = JSON.parse(
+      sh('gh', ['api', `repos/${owner}/${repoName()}/actions/runs?head_sha=${sha}&per_page=20`]),
+    ).workflow_runs.filter((run) => run.event === 'push');
+    const run = runs[0] ? { id: runs[0].id, status: runs[0].status, conclusion: runs[0].conclusion, startedAt: runs[0].run_started_at } : null;
+    const imageExists = IMAGES.every((name) => {
+      try {
+        execFileSync('docker', ['manifest', 'inspect', `ghcr.io/${owner}/${name}:${sha}`], { stdio: 'ignore' });
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    return { sha, files, run, imageExists };
+  });
+  return {
+    now: new Date().toISOString(),
+    stuckHours: Number(process.env.STUCK_HOURS ?? STUCK_HOURS),
+    patterns: readIgnoreList(workflowPath),
+    knownMissing: (process.env.KNOWN_MISSING ?? '').split(/\s+/).filter(Boolean),
+    commits,
+  };
+}
+
+function repoName() {
+  return process.env.GITHUB_REPOSITORY.split('/')[1];
+}
+
+function main(argv) {
+  const decideIndex = argv.indexOf('--decide');
+  const window =
+    decideIndex === -1
+      ? collect(WORKFLOW, (process.env.GITHUB_REPOSITORY_OWNER ?? 'abdelrahman1atef').toLowerCase())
+      : JSON.parse(readFileSync(argv[decideIndex + 1], 'utf8'));
+  const { decisions, failures, staleKnown } = decideWindow(window);
+  if (decisions.length === 0) for (const failure of failures) console.log(`::error::${failure.reason}`);
+  for (const decision of decisions) {
+    const prefix = decision.action === 'fail' ? '::error::' : decision.action === 'skip' || decision.action === 'known' ? 'notice: ' : '';
+    console.log(`${prefix}${decision.action}: ${decision.reason}`);
+  }
+  for (const sha of staleKnown) console.log(`notice: ${sha} is no longer in the window - its KNOWN_MISSING entry can be deleted`);
+  if (failures.length > 0) {
+    console.log(`::error::${failures.length} of ${decisions.length} commits in the window published nothing and are not exempt`);
+    return 1;
+  }
+  console.log(`swept ${decisions.length} commits: every image present, ignored, still running, or on KNOWN_MISSING`);
+  return 0;
+}
+
+// `realpath` on both sides: a checkout reached through a symlink must still run itself, and a guard that silently does
+// nothing when it does not is the failure this file exists to prevent.
+const invokedDirectly = () => {
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+};
+
+if (invokedDirectly()) {
+  try {
+    process.exit(main(process.argv.slice(2)));
+  } catch (error) {
+    console.log(`::error::${error.message}`);
+    process.exit(1);
+  }
+}
+
+export { decideWindow, readIgnoreList, IMAGES, WINDOW, STUCK_HOURS };

@@ -1,0 +1,130 @@
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+/**
+ * #86: the sweep exists because a merge could publish nothing and nothing said so. Two exemptions keep it from crying
+ * wolf - a documentation-only commit never runs, and a run that has not concluded yet is not a missing image - and each
+ * of them is a place the guard could stop being a guard. These cases pin both edges: the exemptions apply where they
+ * should, and a commit that changed code and published nothing fails under every one of them.
+ */
+const root = path.resolve(__dirname, '../../..');
+const script = path.join(root, 'server/scripts/publish-sweep.mjs');
+const patterns = ['*.md', 'docs/agents/**', 'specs/**'];
+const NOW = '2026-12-16T13:47:00Z';
+
+type Window = {
+  now: string;
+  stuckHours: number;
+  patterns: string[];
+  knownMissing: string[];
+  commits: Record<string, unknown>[];
+};
+
+const commit = (over: Record<string, unknown> = {}) => ({
+  sha: 'a'.repeat(40),
+  files: ['server/src/x.ts'],
+  run: { id: 1, status: 'completed', conclusion: 'success', startedAt: '2026-12-16T12:00:00Z' },
+  imageExists: true,
+  ...over,
+});
+
+const sweep = (window: Partial<Window>) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sweep-'));
+  const file = path.join(dir, 'window.json');
+  fs.writeFileSync(file, JSON.stringify({ now: NOW, stuckHours: 6, patterns, knownMissing: [], commits: [], ...window }));
+  const result = spawnSync(process.execPath, [script, '--decide', file], { encoding: 'utf8' });
+  return { status: result.status, out: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+};
+
+describe('the publish sweep', () => {
+  it('passes a commit that carries its three images', () => {
+    const { status, out } = sweep({ commits: [commit()] });
+    expect(status).toBe(0);
+    expect(out).toContain('ok:');
+  });
+
+  it('exempts a commit that changed only ignored files, and says which files', () => {
+    const { status, out } = sweep({ commits: [commit({ files: ['specs/079/notes.md', 'docs/agents/lead.md'], imageExists: false, run: null })] });
+    expect(status).toBe(0);
+    expect(out).toContain('skip:');
+    expect(out).toContain('specs/079/notes.md');
+  });
+
+  it('does not exempt a commit that changed one ignored file and one that is not', () => {
+    const { status, out } = sweep({
+      commits: [commit({ files: ['specs/079/notes.md', 'server/src/x.ts'], imageExists: false, run: null })],
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('has no push run at all');
+  });
+
+  it('skips a run that is still going, inside the bound', () => {
+    const { status, out } = sweep({
+      commits: [commit({ imageExists: false, run: { id: 7, status: 'in_progress', conclusion: null, startedAt: '2026-12-16T13:20:00Z' } })],
+    });
+    expect(status).toBe(0);
+    expect(out).toContain('run 7 is in_progress; it gets 6h to conclude');
+  });
+
+  it('fails a run that never concluded, past the bound - the exemption cannot hide a drop forever', () => {
+    const { status, out } = sweep({
+      commits: [commit({ imageExists: false, run: { id: 8, status: 'queued', conclusion: null, startedAt: '2026-12-16T05:00:00Z' } })],
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('past the 6h bound');
+  });
+
+  it('treats a run with no start time as stuck rather than as fresh', () => {
+    const { status, out } = sweep({
+      commits: [commit({ imageExists: false, run: { id: 9, status: 'in_progress', conclusion: null, startedAt: null } })],
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('past the 6h bound');
+  });
+
+  it('fails a concluded run that published nothing - f5a260dd, cancelled after every other job passed', () => {
+    const { status, out } = sweep({
+      commits: [commit({ sha: 'f5a260dd'.padEnd(40, '0'), imageExists: false, run: { id: 10, status: 'completed', conclusion: 'cancelled', startedAt: '2026-12-16T10:26:06Z' } })],
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('concluded cancelled without its images');
+  });
+
+  it('accepts a known-missing commit and reports the rest of the window', () => {
+    const sha = 'b'.repeat(40);
+    const { status, out } = sweep({ knownMissing: [sha], commits: [commit({ sha, imageExists: false, run: null }), commit()] });
+    expect(status).toBe(0);
+    expect(out).toContain('known:');
+  });
+
+  it('fails the window when one commit fails, and names it', () => {
+    const { status, out } = sweep({
+      commits: [commit(), commit({ sha: 'c'.repeat(40), imageExists: false, run: null }), commit()],
+    });
+    expect(status).toBe(1);
+    expect(out).toContain('1 of 3 commits');
+    expect(out).toContain('cccccccc');
+  });
+
+  it('reads `*` as stopping at a slash and `**` as not', () => {
+    const { status, out } = sweep({ commits: [commit({ files: ['docs/x.md'], imageExists: false, run: null })] });
+    // `*.md` is the root only, so a file under docs/ is not ignored by it; `docs/agents/**` is a different pattern.
+    expect(status).toBe(1);
+    expect(out).toContain('has no push run at all');
+  });
+
+  it('fails an empty window instead of reporting a clean sweep over nothing', () => {
+    const { status, out } = sweep({ commits: [] });
+    expect(status).toBe(1);
+    expect(out).toContain('the sweep inspected nothing');
+  });
+
+  it('reads a non-empty paths-ignore list from the real workflow it will run against', () => {
+    const text = fs.readFileSync(path.join(root, '.github/workflows/ci-main.yml'), 'utf8');
+    const push = text.slice(text.indexOf('\n  push:'));
+    expect(push).toContain('paths-ignore:');
+    expect(push).toContain("- '*.md'");
+  });
+});
