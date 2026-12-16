@@ -81,6 +81,42 @@ export const compute = (
   };
 };
 
+/** Why an entitlement removed a module: the condition a clinic has to fix, in the order that decides its next step. */
+export type WithheldReason = 'plan' | 'specialty' | 'override' | 'flag';
+
+/** The message key and audit cause for each reason - one place, so the middleware and the services cannot drift apart. */
+export const WITHHELD_MESSAGES: Record<WithheldReason, { message: string; cause: WithheldReason }> = {
+  plan: { message: 'errors.module_not_in_plan', cause: 'plan' },
+  specialty: { message: 'errors.module_not_in_specialty', cause: 'specialty' },
+  override: { message: 'errors.module_switched_off', cause: 'override' },
+  flag: { message: 'errors.module_switched_off', cause: 'flag' },
+};
+
+/**
+ * #115: the reason a module is not entitled, or null when it is. The order is the rule, because the sentence a clinic reads
+ * decides its next step:
+ *  - a live override that is off is the whole answer, and a live override that is on means the plan and the flag are not
+ *    consulted at all (`compute`: `if (override) return override.enabled && specialtyOk`) - so the specialty is then the only
+ *    blocker left, and telling that clinic its plan lacks a module its own override grants would be false;
+ *  - with no override, a plan that does not carry the module is the blocker, because a specialty it would still be refused for
+ *    is not the next step;
+ *  - only a module the plan carries (or an override grants) can be stopped by the specialty.
+ */
+export const withheldReasonOf = (ent: Entitlements, key: string): WithheldReason | null => {
+  if (ent.modules.includes(key)) return null;
+  const source = ent.sources[key];
+  if (!source) return 'plan';
+  if (source.override === 'off') return 'override';
+  if (!source.override && !source.plan) return 'plan';
+  if (!source.specialty) return 'specialty';
+  if (source.flag === false) return 'flag';
+  return 'plan';
+};
+
+/** The reason for one module of one organisation - for the service-level checks that throw their own refusal. */
+export const withheldReason = async (organizationId: string, key: string): Promise<WithheldReason | null> =>
+  withheldReasonOf(await resolve(organizationId), key);
+
 /**
  * The organisation's entitlements. Every call reads the database stamp (one aggregate query, see `findStamp`) and, on a
  * miss, the inputs themselves (four queries) and then computes; a hit costs the stamp query plus one Redis round trip.

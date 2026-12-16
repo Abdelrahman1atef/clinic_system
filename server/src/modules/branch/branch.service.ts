@@ -6,6 +6,7 @@ import { nowInZone, parseDate } from '../../shared/time';
 import * as branchRepository from './branch.repository';
 import * as providerRepository from '../provider/provider.repository';
 import * as entitlementService from '../entitlement/entitlement.service';
+import { WITHHELD_MESSAGES } from '../entitlement/entitlement.service';
 import * as limitService from '../limit/limit.service';
 import { BRANCH_CREATE_FIELDS, BRANCH_UPDATABLE_FIELDS } from './branch.constants';
 import { copyPriceListToNewBranch } from '../service/service.service';
@@ -13,7 +14,9 @@ import { copyPriceListToNewBranch } from '../service/service.service';
 /** 028 (`org.multibranch`): without the module an organisation keeps one active branch. */
 const assertSecondBranchAllowed = async (organization_id: string) => {
   if ((await branchRepository.countActive(organization_id)) < 1) return;
-  if (!(await entitlementService.hasModule(organization_id, 'org.multibranch'))) throw new AppError(403, 'errors.module_not_entitled', { code: 'module_not_entitled' });
+  // #115: the refusal names the condition that is missing (plan, specialty, or a switch) rather than always the plan.
+  const reason = await entitlementService.withheldReason(organization_id, 'org.multibranch');
+  if (reason) throw new AppError(403, WITHHELD_MESSAGES[reason].message, { code: 'module_not_entitled', cause: reason });
 };
 
 /** Branches are created inside the caller's organisation; the first one becomes the main branch (spec §5 rules 1–2). */

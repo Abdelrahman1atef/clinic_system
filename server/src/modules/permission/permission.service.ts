@@ -44,7 +44,13 @@ export const listCatalogue = async () => {
  * Collapses the grants of all roles the user holds to one entry per pair with the most permissive
  * scope. Returns null when the user no longer exists or is not active (the middleware answers 401).
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const loadGrants = async (userId: string, tx?: Prisma.TransactionClient) => {
+  // #115: an id that is not a UUID reads as "no such user", not as a database error. This runs on every gated request with the id
+  // from the token claim, and Prisma refuses a non-UUID cast with a 500 - a clean 401 is the right answer for a malformed or
+  // legacy claim, and an authorisation path must not answer 500.
+  if (!UUID.test(userId)) return null;
   const found = await permissionRepository.findEffectiveGrants(userId, tx);
   if (!found) return null;
   const best = new Map<string, EffectivePermission>();
@@ -95,10 +101,22 @@ export const effectivePermissionsInTransaction = async (tx: Prisma.TransactionCl
   return loaded?.all.filter((grant) => entitled(grant, entitlements)) ?? [];
 };
 
-/** True when the role grants the pair but the organisation's entitlements remove it — the gate answers `module_not_entitled`. */
-export const grantedButNotEntitled = async (userId: string, resource: string, action: string): Promise<boolean> => {
+/**
+ * Why the organisation's entitlements removed a pair the roles grant — `null` when they did not remove it (or the roles never
+ * granted it, which is `forbidden`, not an entitlement refusal).
+ *
+ * #115: the gate used to answer every one of these with the same sentence, "not included in your clinic plan", and a clinic whose
+ * plan does list the module had nowhere to go: the missing piece is its specialty, and only the operator can assign that. The
+ * resolution already keeps the reason per module (`Entitlements.sources`), so the gate can name the one that applies.
+ */
+export type { WithheldReason } from '../entitlement/entitlement.service';
+
+export const withheldReason = async (userId: string, resource: string, action: string): Promise<entitlementService.WithheldReason | null> => {
   const loaded = await loadGrants(userId);
-  return !!loaded?.all.some((p) => p.resource === resource && p.action === action);
+  if (!loaded?.all.some((p) => p.resource === resource && p.action === action)) return null;
+  const module = moduleOf(resource, action);
+  if (!module) return null;
+  return entitlementService.withheldReason(loaded.organizationId, module);
 };
 
 /**

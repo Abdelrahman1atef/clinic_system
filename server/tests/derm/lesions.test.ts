@@ -138,7 +138,9 @@ describe('dermatology lesions', () => {
     it('refuses dermatology writes in a clinic without Dermatology and shows no lesions there', async () => {
       const write = await createLesion(app, dentalDoctor, dentalPatientId);
       expect(write.status).toBe(403);
-      expect(write.body.message).toMatch(/plan/i);
+      // #115: the plan carries derm.chart (038 gives it to every plan) and what this clinic lacks is the specialty, so that is
+      // the sentence - "not in your plan" would send it to a plan that lists the module.
+      expect(write.body.message).toMatch(/specialty/i);
       const read = await request(app).get(`/api/v1/patients/${dentalPatientId}/skin`).set(bearer(dentalDoctor));
       // A *records* module keeps reading (§25 P33): nothing was ever recorded, so the record is empty.
       expect(read.status).toBe(200);

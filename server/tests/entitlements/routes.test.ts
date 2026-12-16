@@ -94,10 +94,39 @@ describe('entitlements on the routes (P33)', () => {
     it('answers 403 module_not_entitled; the other clinic is unaffected', async () => {
       const refused = method === 'GET' ? await as(tokenA).get(path) : await as(tokenA).post(path);
       expect(refused.status).toBe(403);
-      expect(refused.body.message).toMatch(/not included in your clinic plan/i);
+      // #115: an override switched the module off for this clinic; the sentence names that, not the plan.
+      expect(refused.body.message).toMatch(/switched off for your clinic/i);
       const open = method === 'GET' ? await as(tokenB).get(path) : await as(tokenB).post(path);
       expect(open.status).not.toBe(403);
     });
+  });
+
+  /**
+   * #115: these two cases edit the plan row every organisation points at (`tests/setup/db.ts` seeds one plan, `enterprise`, for
+   * all of them), which is only safe because each CI shard runs `--maxWorkers=1` against its own database. If files ever run in
+   * parallel, they become cross-file races: another suite resolving entitlements while the module is out of the plan would see a
+   * clinic that is not real. The finally blocks restore the keys and call `bustAll`, which moves the global version key, so no
+   * cache written inside the window survives it - that part holds under any worker count, the row edit itself does not.
+   */
+  // #115: the other half of the distinction - a module the plan does not carry at all says the plan, and the same route answers
+  // the specialty sentence for a module the plan does carry. Both are `module_not_entitled`; `error.cause` is what differs.
+  it('a module the plan does not carry names the plan', async () => {
+    // The test database seeds one plan per clinic, so the module is taken out of this clinic's own plan for the length of the
+    // case rather than switching plans (there is no 'starter' row here). `updated_at` is deliberately left to move: the stamp
+    // then changes on both writes, so nothing cached while the module was missing can be served after the restore.
+    const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'core.segmentation') } });
+    await entitlementService.bustAll();
+    try {
+      const refused = await as(tokenA).get('/segments/options');
+      expect(refused.status).toBe(403);
+      expect(refused.body.message).toMatch(/not included in your clinic plan/i);
+      expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'plan' });
+    } finally {
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys } });
+      await entitlementService.bustAll();
+    }
   });
 
   it('the single-patient clinical export stays open when clinical.exchange is off', async () => {
@@ -122,10 +151,56 @@ describe('entitlements on the routes (P33)', () => {
       expect(readMethod).toBe('GET');
       const write = writeMethod === 'POST' ? await as(tokenA).post(writePath.replace('$P', patientA)) : await as(tokenA).put(writePath);
       expect(write.status).toBe(403);
-      expect(JSON.stringify(write.body)).toMatch(/not included in your clinic plan/i);
+      expect(JSON.stringify(write.body)).toMatch(/switched off for your clinic/i);
       const other = writeMethod === 'POST' ? await as(tokenB).post(writePath.replace('$P', patientB)) : await as(tokenB).put(writePath);
       expect(other.status).not.toBe(403);
     });
+  });
+
+  // #115: when the plan is missing the module *and* the clinic lacks the specialty, the plan is the blocker - a clinic sent to ask for
+  // a specialty it would still be refused for has been misdirected again. Built here because no seeded plan can be both-missing: 038
+  // gives derm.chart to every plan, so the module is taken out of the clinic's plan for the length of this case.
+  it('names the plan, not the specialty, when both are missing', async () => {
+    const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart') } });
+    await entitlementService.bustAll();
+    try {
+      const refused = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'plan' });
+      expect(JSON.stringify(refused.body)).toMatch(/not included in your clinic plan/i);
+      expect(JSON.stringify(refused.body)).not.toMatch(/specialty/i);
+    } finally {
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys } });
+      await entitlementService.bustAll();
+    }
+  });
+
+  // #115: a live override is granted for this clinic, so the plan is not what is stopping it (`compute`: an override beats the plan and
+  // the flag). With the module out of the plan *and* the specialty missing, the specialty is the only remaining blocker and the only
+  // fixable one - so that is the sentence, and the both-missing case above cannot catch this because it sets no override.
+  it('names the specialty when an override grants the module but the specialty is missing', async () => {
+    const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart') } });
+    await prisma.tenantFeatureOverride.upsert({
+      where: { organization_id_key: { organization_id: a.organizationId, key: 'derm.chart' } },
+      create: { organization_id: a.organizationId, key: 'derm.chart', enabled: true, reason: 'test', ends_at: new Date(Date.now() + 86_400_000), set_by: '00000000-0000-4000-8000-000000000001' },
+      update: { enabled: true, ends_at: new Date(Date.now() + 86_400_000) },
+    });
+    await entitlementService.bustAll();
+    try {
+      const refused = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'specialty' });
+      expect(JSON.stringify(refused.body)).toMatch(/specialty/i);
+      expect(JSON.stringify(refused.body)).not.toMatch(/not included in your clinic plan/i);
+    } finally {
+      await prisma.tenantFeatureOverride.deleteMany({ where: { organization_id: a.organizationId, key: 'derm.chart' } });
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys } });
+      await entitlementService.bustAll();
+    }
   });
 
   // F1 (audit C2-17): the dermatology records module belongs to a specialty these clinics do not hold (038), so its writes are refused - and
@@ -137,10 +212,14 @@ describe('entitlements on the routes (P33)', () => {
       expect(read.status).not.toBe(403);
       const write = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
       expect(write.status).toBe(403);
-      expect(JSON.stringify(write.body)).toMatch(/not included in your clinic plan/i);
+      // #115: the plan lists derm.chart (038 gives it to every plan), so the sentence must name the specialty - otherwise a clinic
+      // reads "not in your plan", finds the module in its plan, and has no next step.
+      expect(JSON.stringify(write.body)).toMatch(/specialty/i);
+      expect(JSON.stringify(write.body)).not.toMatch(/not included in your clinic plan/i);
+      expect(write.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'specialty' });
       const other = await as(tokenA).post(`/derm-lesions/${UUID}/observations`, {});
       expect(other.status).toBe(403);
-      expect(JSON.stringify(other.body)).toMatch(/not included in your clinic plan/i);
+      expect(JSON.stringify(other.body)).toMatch(/specialty/i);
     });
   });
 

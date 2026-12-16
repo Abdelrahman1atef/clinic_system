@@ -16,9 +16,11 @@ export function LesionList({ lesions, selectedId, onSelect }: LesionListProps) {
   return (
     <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('derm.list.label')}>
       {lesions.map((l) => (
-        <RecordListItem key={l.id} className="flex items-center gap-ds-1">
+        <RecordListItem key={l.id} numbered={false} className="flex items-center gap-ds-1">
           {/* issue 111: the same shape as the staff-chat rows - a row child as wide as the row cannot share a line with the number the
-              row's `::before` draws, so it wrapped below it. `flex-1` fills what the number leaves; the width is gone, not overridden. */}
+              row's `::before` draws, so it wrapped below it. `flex-1` fills what the number leaves; the width is gone, not overridden.
+              issue 113: the row prints the lesion's own number, which is the one tracked over time, so the list's position counter is
+              off for this list (`numbered={false}`) rather than drawn beside it as a second, different number. */}
           <Button data-row-details
             variant="ghost"
             onClick={() => onSelect(l.id)}

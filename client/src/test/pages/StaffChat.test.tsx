@@ -99,6 +99,17 @@ describe('staff chat', () => {
     expect(button.className).not.toContain('w-full');
   });
 
+  // issue 114: the row asked for `justify-between`, which never applied - `Button`'s base carries `justify-center` and the built
+  // stylesheet emits `.justify-center` after `.justify-between`, so the names sat centred in the row. Names read down a fixed
+  // edge, so the button asks for `justify-start`, which the stylesheet does emit after `.justify-center`.
+  it('starts each colleague name at the same edge instead of centring it (issue 114)', async () => {
+    vi.mocked(api.conversations).mockResolvedValue([]);
+    renderPage(<StaffChat />, { route: '/staff-chat', path: '/staff-chat' });
+    const button = await screen.findByRole('button', { name: 'Dina Doctor' });
+    expect(button.className).toContain('justify-start');
+    expect(button.className).not.toContain('justify-between');
+  });
+
   it('keeps unsent text in its own conversation when switching colleagues', async () => {
     const user = userEvent.setup();
     const other = { ...colleague, id: 'u3', first_name: 'Omar' };

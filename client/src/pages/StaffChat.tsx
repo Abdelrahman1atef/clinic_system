@@ -307,10 +307,14 @@ function Chat({ userId }: { userId: string }) {
                 <RecordListItem key={contact.id} className="flex items-center gap-ds-1">
                   {/* issue 111: the row is a flex line, so the number `record-list-item::before` renders sits beside the button instead
                       of being pushed onto a line of its own by a button as wide as the row. `flex-1` lets the button fill what is
-                      left, which is what `w-full` was reaching for; a fixed width cannot share a line with the marker. */}
+                      left, which is what `w-full` was reaching for; a fixed width cannot share a line with the marker.
+                      issue 114: `justify-start`, not `justify-between` - Button's base carries `justify-center` for every button and
+                      the stylesheet emits it after `justify-between`, so a name list asked for the wrong class and its names sat
+                      centred. A list of names reads down a fixed edge; the unread badge follows the name rather than sitting at the
+                      far end of the row. */}
                   <Button data-row-details variant={conversation?.id === selected ? 'secondary' : 'ghost'} disabled={opening}
                     aria-pressed={conversation?.id === selected}
-                    className="h-auto min-w-0 flex-1 justify-between whitespace-normal text-start" onClick={() => void selectContact(contact.id)}>
+                    className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start" onClick={() => void selectContact(contact.id)}>
                     <span dir="auto" className="break-words">{personNames(contact, i18n.language).primary}</span>
                     {!!conversation?.unread && <Badge variant="info">{t('staffChat.unread', { count: conversation.unread })}</Badge>}
                   </Button>
