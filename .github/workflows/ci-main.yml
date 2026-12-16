@@ -1,0 +1,463 @@
+name: CI main
+
+# 2026-12-16 (owner): what a pull request run cannot do, and nothing else. The full matrix lives in `ci.yml` on the pull
+# request, where the bytes are proved before they merge. This workflow runs after the merge and on the nightly schedule:
+# the build, the migrations and one server shard as a smoke set, the backup -> restore drill, and publish.
+#
+# Measured before the split (day to 2026-12-16T11:13Z): 42 master push runs cost 3,727 job-minutes, and 18 of them
+# re-tested a tree a pull request run had already tested - 1,724 job-minutes, 46%. What remains here is the part of a
+# master run that is not a repeat.
+#
+# What this gives up, plainly: master no longer re-runs the full matrix. The merged tree equals the pull request head
+# because merges here are squash merges, so the bytes are the ones `ci.yml` proved; this smoke set is the backstop for
+# the day that stops being true.
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '*.md'
+      - '.specify/memory/constitution.md'
+      - 'docs/agents/**'
+      - 'docs/archive/**'
+      - 'docs/audits/**'
+      - 'docs/feedback/**'
+      - 'docs/finance/**'
+      - 'docs/saas-docs/**'
+      - 'docs/walks/**'
+      - 'specs/**'
+      - 'docs/coworker-setup-guide.md'
+      - 'docs/engineering-rules.md'
+      - 'docs/feature079.md'
+      - 'docs/mvp-specification-v1.md'
+      - 'docs/owner-actions.md'
+      - 'docs/rules.md'
+      - 'docs/todo-later.md'
+      - 'docs/user-stories-and-workflows.ar.md'
+      - 'docs/user-stories-and-workflows.md'
+  workflow_dispatch:
+  # 026 (US6, R20, R23, FR-024-FR-028, T065): the nightly backup -> restore drill.
+  schedule:
+    - cron: '17 2 * * *'
+
+# A merge must never cancel the run before it: this is the verdict on the merged tree, so every run is its own group.
+concurrency:
+  group: ci-main-${{ github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+
+  server-test:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # One entry, not a matrix: the value exists only to keep the environment below identical to the pull request's.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1]
+    services:
+      # tests/setup/env.ts asserts loopback, port 5434 and a clinic_078_accounting_<name>_test database before it
+      # migrates or truncates anything, so the service is published on 5434 and each shard gets its own database.
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: clinic_ci_owner_password
+        ports: ['5434:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # server/.env.test pins REDIS_PORT=6381; the harness loads that file with override, so the service must answer there.
+      redis:
+        image: redis:7-alpine
+        ports: ['6381:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # 026 (R18, T043): the official `minio/minio` image can no longer be pulled anonymously from Docker Hub or
+      # quay.io (a 2024/2025 licensing change upstream) — `bitnamilegacy/minio` is pullable and a verified
+      # drop-in (same env vars, default command already runs the server, S3 API on 9000). Makes
+      # `tests/storage/s3-storage.test.ts` run instead of skip.
+      minio:
+        image: bitnamilegacy/minio:latest
+        env:
+          MINIO_ROOT_USER: minioadmin
+          MINIO_ROOT_PASSWORD: minioadmin123
+        ports: ['9000:9000']
+        options: >-
+          --health-cmd "curl -f http://localhost:9000/minio/health/live || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The harness reads these two from the invoking shell (server/.env.test deliberately carries no database URL) and
+      # creates the clinic_app / clinic_bypass roles with TEST_DB_ROLE_PASSWORD before `prisma migrate deploy`.
+      TEST_DATABASE_URL: postgresql://postgres:clinic_ci_owner_password@127.0.0.1:5434/clinic_078_accounting_shard${{ matrix.shard }}_test?schema=public
+      TEST_DB_ROLE_PASSWORD: clinic_ci_role_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6381
+      REDIS_DB: ${{ matrix.shard }}
+      # `--shard=1/1` is not a shard: it selects every server file, so this one job is the whole server suite on the
+      # merged tree - 713 test files (5,341 test cases), the same set the pull request runs in three shards. That is deliberate: the merged tree
+      # is the thing this workflow is here to prove, and one job running all of it is the cheapest way to keep the
+      # verdict without a matrix of its own.
+      NODE_OPTIONS: --max-old-space-size=4096
+      # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
+      # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
+      TZ: UTC
+      S3_TEST_ENDPOINT: http://localhost:9000
+      S3_ENDPOINT: http://localhost:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin123
+      S3_FORCE_PATH_STYLE: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) - two of them
+      # running in true parallel inside this one database raced on it (the e2e run surfaced this, T065). The pull request
+      # splits the same suite into three shards, each with its own database; this job runs it whole.
+      # --testTimeout=60000: several suites set a longer budget for their own slow cases; the 20 s config default was what
+      # the local gate tripped on. Jest still prints one FAIL line per failing suite and its own summary, not the passing ones.
+      - name: server tests (shard ${{ matrix.shard }}/1)
+        run: npx jest --shard=${{ matrix.shard }}/1 --maxWorkers=1 --workerIdleMemoryLimit=1200MB --forceExit --testTimeout=60000
+        working-directory: server
+
+  # 027 + C7-29: every web suite in one job. A clinic run wants eight jobs against a twenty-job account ceiling, so the
+  # shared kit, the four client shards, the operator console and the public site run in sequence in one runner instead of
+  # seven. They share the root lockfile and one `npm ci`, and each `pretest` writes only gitignored files - proven by
+  # running exactly this order in one tree before the change (see the pull request: every suite green, no tracked change
+  # left behind by any of them).
+
+  migrations:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: mysecretpassword
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
+      # prisma/schema.prisma sets `directUrl = env("DATABASE_MIGRATION_URL")` (028: migrations run as the owner), so both
+      # `prisma migrate deploy` and `migrate diff` refuse to start without it. Same owner connection in this job.
+      DATABASE_MIGRATION_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations?schema=public
+      SHADOW_DATABASE_URL: postgresql://postgres:mysecretpassword@localhost:5433/clinic_system_migrations_shadow?schema=public
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          # check-migration-safety.mjs (T061) diffs against origin/master; a shallow clone would not have it.
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npx prisma migrate deploy
+        working-directory: server
+      - run: PGPASSWORD=mysecretpassword psql -h localhost -p 5433 -U postgres -c "CREATE DATABASE clinic_system_migrations_shadow"
+      # The diff never reaches zero and will not while the migrations are raw SQL: they name foreign keys and
+      # indexes differently from Prisma, which is cosmetic but touches 47 tables. `--exit-code` therefore failed on
+      # a known, stable disagreement. This step runs the same diff and holds it to prisma/schema-drift-baseline.json:
+      # it fails if the drift grows, if a line the baseline accounts for disappears, or if a class of drift appears
+      # that the baseline has never seen. Read that file's _readme before changing it.
+      - run: node scripts/check-schema-drift.mjs
+        working-directory: server
+      - run: node scripts/check-migration-safety.mjs
+        working-directory: server
+      - run: node scripts/check-migration-safety.mjs --all
+        working-directory: server
+
+  # 026 (US6, R23, FR-035, T065): both production builds, the client download-size budget (T062) and both
+  # images (no push — `publish` below pushes on master once every other job is green).
+
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm run build
+        working-directory: server
+      - run: npm ci
+      - run: npm run build:check -w client
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: server
+          file: server/Dockerfile
+          push: false
+          load: true
+          tags: clinic-api:ci
+          cache-from: type=gha,scope=clinic-ci-api
+          cache-to: type=gha,scope=clinic-ci-api,mode=max
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/web.Dockerfile
+          push: false
+          load: true
+          tags: clinic-web:ci
+          cache-from: type=gha,scope=clinic-ci-web
+          cache-to: type=gha,scope=clinic-ci-web,mode=max
+      # 044 (audit BKP-01 / BKP-05): the backup image is part of every release — it was unbuildable for weeks unseen.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/backup/Dockerfile
+          push: false
+          load: true
+          tags: clinic-backup:ci
+          cache-from: type=gha,scope=clinic-ci-backup
+          cache-to: type=gha,scope=clinic-ci-backup,mode=max
+      # D3 P10 (audit SEC-10): every image of the release is scanned for known vulnerabilities (a fixable CRITICAL one stops the build) and gets a
+      # CycloneDX software bill of materials, kept as a build artifact. Trivy itself is pinned by digest (0.76.1).
+      - name: Scan the images and write their SBOMs
+        run: |
+          mkdir -p sbom
+          for image in api web backup; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --exit-code 1 --severity CRITICAL --ignore-unfixed "clinic-$image:ci"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/sbom:/out" aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image --no-progress --format cyclonedx --output "/out/clinic-$image.cdx.json" "clinic-$image:ci"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom
+          path: sbom
+
+  # 026 (US6, R24, FR-036, FR-037, T063–T064): the 23-step critical path (English) + the Arabic pass, in a real
+  # browser against the built images. `e2e/global-setup.ts` builds and brings up its own throwaway
+  # `deploy/compose.yaml` + `deploy/compose.e2e.yaml` stack (a fresh database/storage every run) — this job does
+  # not reuse the `build` job's image layers (a different runner), so `needs: build` is a gate (do not spend the
+  # time on this job if the quick build already broke), not a cache.
+
+  backup-restore:
+    if: github.ref == 'refs/heads/master' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Backup → restore rehearsal
+        run: bash deploy/backup/rehearse-local.sh
+
+  # 026 (US6, R21, FR-029, T065): publishes the images every other job just proved, tagged by commit sha — the
+  # only images `deploy/scripts/deploy.sh`/`rollback.sh` ever point at.
+
+  publish:
+    if: github.ref == 'refs/heads/master'
+    # D2 (audit C7-29) asked that a newer push to master not cancel the run publishing the previous one's images. The first
+    # answer to that - one shared group with `cancel-in-progress: false` - did not hold: GitHub keeps one *running* job and
+    # one *pending* job per group, and `cancel-in-progress: false` protects only the running one. When a third publish
+    # arrived, the older *pending* one was cancelled, so the middle of three merges published nothing (#86): run
+    # 49759526321 at 5d4cdbe4 entered at 09:23:38 behind #75's publish (09:21:40-09:25:48) and was cancelled at 09:25:32,
+    # 19 seconds before #77's publish started at 09:25:51. A group per run means nothing ever queues and nothing can be
+    # dropped. The cost is overlapping publishes - three images, about four minutes each - and there is no tag collision,
+    # because every tag is the commit sha.
+    concurrency:
+      group: publish-${{ github.run_id }}
+      cancel-in-progress: false
+    # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
+    needs: [server-test, migrations, build, e2e, backup-restore]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # 029 (FR-003, R2): both images carry the 12-character source revision as APP_VERSION (`version` on every log line).
+      - name: Release version
+        id: version
+        run: echo "app_version=$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+      # #73: an OCI repository name must be lowercase, and this account's login is not (`Abdelrahman1atef`), so every
+      # `ghcr.io/${{ github.repository_owner }}/...` tag was rejected with "repository name must be lowercase" before
+      # anything was pushed - on every master run, invisible to review because `publish` runs only on master. Actions has no
+      # `lower()`, so the owner is lowercased once, here, and the three tags read it back.
+      - name: Registry owner, lowercased
+        id: owner
+        run: echo "name=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: server
+          file: server/Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.owner.outputs.name }}/clinic-api:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/web.Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.owner.outputs.name }}/clinic-web:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}
+      # D3 P6: the backup image is a release image too - deploy.sh pulls it by the same tag.
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/backup/Dockerfile
+          push: true
+          tags: ghcr.io/${{ steps.owner.outputs.name }}/clinic-backup:${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.app_version }}
+      # #86: a publish that pushed one image and lost the next would have failed the job but left a half-published commit.
+      # Reading each tag back from the registry is the only check that proves what is actually there; it cannot catch a job
+      # that never ran at all, which is why the sweep below exists as well.
+      - name: Every tag this run pushed resolves in the registry
+        env:
+          OWNER: ${{ steps.owner.outputs.name }}
+        run: |
+          set -euo pipefail
+          for name in clinic-api clinic-web clinic-backup; do
+            docker manifest inspect "ghcr.io/$OWNER/$name:$GITHUB_SHA" > /dev/null
+            echo "ok ghcr.io/$OWNER/$name:$GITHUB_SHA"
+          done
+
+  # #86: the guard for the class the config cannot express - a merged commit whose images never reached the registry. The
+  # per-run group above removes the cause we found; this reads reality rather than the YAML, which is the only one of the
+  # three fixes that would have caught the original bug from outside. A shape assertion on the concurrency block was green
+  # while the guarantee was broken, so it is replaced by a job that looks at what is in ghcr.
+
+  publish-sweep:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 50
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: The last 20 first-parent master commits each carry their three images
+        env:
+          # Commits whose images are missing for a reason that is already fixed. A new sha does not belong here: when this
+          # job goes red the question is why that commit published nothing, not which list to add it to. An entry is removed
+          # when the sweep reports it has left the 20-commit window - the job prints that notice itself.
+          #   5d4cdbe4 - #76, dropped from publish's pending queue before the per-run group (#86).
+          KNOWN_MISSING: "5d4cdbe481798050e638bfb732ad690e320bdbbd"
+        run: |
+          set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          # The list is captured before it is used, and its length asserted. A `while ... done < <(git log ...)` loop cannot
+          # see git's exit status, so a failed listing would leave the loop empty, find nothing missing, and print a
+          # reassuring success - a guard green having inspected nothing (#86 review).
+          shas=$(git log --first-parent -n 20 --format=%H origin/master || true)
+          count=$(printf '%s\n' "$shas" | grep -c . || true)
+          if [ "$count" -ne 20 ]; then
+            echo "::error::expected 20 first-parent commits on origin/master and listed $count - the sweep cannot vouch for a history it could not read"
+            exit 1
+          fi
+          checked=0
+          missing=()
+          for sha in $shas; do
+            for name in clinic-api clinic-web clinic-backup; do
+              checked=$((checked + 1))
+              if docker manifest inspect "ghcr.io/$owner/$name:$sha" > /dev/null 2>&1; then
+                continue
+              fi
+              if [[ " $KNOWN_MISSING " == *" $sha "* ]]; then
+                echo "known missing (pre-#86): $name:$sha"
+              else
+                echo "::error::$name:$sha has no image and is not on the known-missing list"
+                missing+=("$name:$sha")
+              fi
+            done
+          done
+          for sha in $KNOWN_MISSING; do
+            if ! printf '%s\n' "$shas" | grep -qx "$sha"; then
+              echo "notice: $sha is no longer in the window - its KNOWN_MISSING entry can be deleted"
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf '%s\n' "${missing[@]}"
+            exit 1
+          fi
+          echo "checked $checked images across $count commits: every one is in the registry except the known-missing above"
+
+  e2e:
+    if: github.event_name != 'schedule'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npx playwright test
+        working-directory: e2e
+      # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
+      # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
+      # so the container's output goes there on failure, beside the Playwright artifact rather than behind it.
+      - name: api and web container logs
+        if: failure()
+        run: docker compose -f deploy/compose.yaml -f deploy/compose.e2e.yaml --profile local-services --profile local-s3 -p clinic-e2e logs --no-color --tail=3000 api web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  # 026 (US6, R20, R23, FR-024–FR-028) / 044 (audit BKP-02, BKP-04): the backup → restore → verify round trip, on
+  # `master` and nightly — `deploy/backup/rehearse-local.sh`: the real backup image, production-shaped database URLs,
+  # rows written while backup.sh runs, a restore into a brand-new PostgreSQL cluster as its owner (roles re-created,
+  # rls-check as clinic_app, verify-restore with the documents copied back) and every restore refusal. A throwaway
+  # `age` key — it proves the pipeline, not the secrecy of the encryption.

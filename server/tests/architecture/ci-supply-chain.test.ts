@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { workflowDeclaring } from './workflows';
 
 /** D3 P10 (audit SEC-10): image scan and SBOM in CI, attestations on the published images. */
 const ci = fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/ci.yml'), 'utf8');
@@ -16,7 +17,7 @@ describe('CI supply-chain steps (P10)', () => {
   });
 
   it('attaches an SBOM and provenance attestation to every published image', () => {
-    const publish = ci.slice(ci.indexOf('\n  publish:'));
+    const publish = workflowDeclaring('publish').text;
     expect(publish.match(/sbom: true\n\s+provenance: mode=max/g)).toHaveLength(3);
   });
 
