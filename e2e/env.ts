@@ -71,13 +71,38 @@ const inheritedWebPort = process.env.E2E_WEB_PORT ?? (reusePort === null ? undef
 export const webPort = inheritedWebPort ? Number(inheritedWebPort) : await reserveHostPort();
 if (!inheritedWebPort) process.env.E2E_WEB_PORT = String(webPort);
 
+/** Every address the stack is reached on, for a given host port. */
+export const addressesFor = (port: number) => ({
+  baseUrl: `http://localhost:${port}`,
+  /** 027: the operator console, same Caddy, another host name (`*.localhost` resolves to the loopback in Chromium). */
+  adminUrl: `http://admin.localhost:${port}`,
+  /** 031: the public site, on the same port. */
+  siteUrl: `http://site.localhost:${port}`,
+});
+
+const initialAddresses = addressesFor(webPort);
 /** The clinic app's address. `:80` stays valid, so a run that pins `E2E_WEB_PORT=80` reads as it always did. */
-export const baseUrl = (process.env.E2E_BASE_URL ?? `http://localhost:${webPort}`).replace(/\/$/, '');
+export const baseUrl = (process.env.E2E_BASE_URL ?? initialAddresses.baseUrl).replace(/\/$/, '');
 process.env.E2E_BASE_URL ??= baseUrl;
-/** 027: the operator console, same Caddy, another host name (`*.localhost` resolves to the loopback in Chromium). */
-export const adminUrl = (process.env.E2E_ADMIN_URL ?? `http://admin.localhost:${webPort}`).replace(/\/$/, '');
-/** 031: the public site, on the same port. */
-export const siteUrl = (process.env.E2E_SITE_URL ?? `http://site.localhost:${webPort}`).replace(/\/$/, '');
+export const adminUrl = (process.env.E2E_ADMIN_URL ?? initialAddresses.adminUrl).replace(/\/$/, '');
+export const siteUrl = (process.env.E2E_SITE_URL ?? initialAddresses.siteUrl).replace(/\/$/, '');
+
+/**
+ * #40: a second reservation for the same run.
+ *
+ * What the port selection guarantees, precisely: a *fixed* port can no longer collide, because nothing is fixed any more.
+ * What it does not: the socket is released before docker binds it, so another process on the runner can take the port in
+ * that window, and two concurrent runs can be handed the same just-released port. `global-setup.ts` catches a collision at
+ * `up` and calls this **once** - so that window self-corrects - and a second collision fails the run loudly, because at
+ * that point something is squatting on purpose and retrying would hide it.
+ */
+export async function reserveAnotherPort() {
+  const port = await reserveHostPort();
+  const addresses = addressesFor(port);
+  process.env.E2E_WEB_PORT = String(port);
+  process.env.E2E_BASE_URL = addresses.baseUrl;
+  return { webPort: port, ...addresses };
+}
 
 export const COMPOSE_ARGS = [
   '-f', path.join('deploy', 'compose.yaml'),

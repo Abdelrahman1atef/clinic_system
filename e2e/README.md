@@ -50,10 +50,16 @@ reserves the port before the stack starts — the app's own addresses and the ve
 the containers at `up` time — and `global-setup.ts` reads the mapping back with `docker compose port web 80`, failing
 loudly if the two disagree.
 
+A fixed port cannot collide any more, because nothing is fixed. The port is ephemeral, and the socket is released before
+docker binds it, so another process can take it in that window or two concurrent runs can be handed the same one: a
+collision at `up` re-reserves and retries **once**, and a second one fails the run rather than being retried away.
+
 Two consequences worth knowing:
 
-- **`E2E_WEB_PORT`** pins it (`E2E_WEB_PORT=80 npx playwright test` behaves as it did before this change). Without it,
-  the address is `http://localhost:<port>`, so a URL copied from a job log carries the port.
+- **`E2E_WEB_PORT`** pins it (`E2E_WEB_PORT=80 npx playwright test` gives the suite the addresses it had before this
+  change). What it does not restore is the ports a person can reach by hand: the overlay publishes web's `:80` and nothing
+  else, so 443 and 8443 stay closed even when the host port is 80. Without the variable the address is
+  `http://localhost:<port>`, so a URL copied from a job log carries the port.
 - **`E2E_REUSE_STACK=true`** takes the port from the `deploy/.env` the running stack was created with, and falls back to
   80 for a stack built before this change. A reused stack is only reachable on its own port; reserving a fresh one would
   point the suite at nothing.
