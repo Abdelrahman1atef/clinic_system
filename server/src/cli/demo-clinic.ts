@@ -398,7 +398,28 @@ interface Populated {
 /** 028: the demo organisation is looked up by its fixed name before any organisation is known — the audited bypass client (a CLI). */
 const findDemoOrganization = () => withBypass('demo-clinic', (client) => client.organization.findFirst({ where: { name: ORG_NAME } }));
 
-const ensureOrganizationAndStaff = async (password: string): Promise<{ organizationId: string; branchId: string; staff: BuiltStaff }> => {
+/**
+ * 065 requires the clinic and each member to opt in to private staff messages, and both columns default to false. Access to the
+ * module is not a role grant at all: `staff_chat:read` and `staff_chat:send` enter a session from those two flags
+ * (`permission.service.ts`), while `syncOwnerGrants` deliberately leaves them out of the role, so the seeded owner held
+ * `staff_chat:manage` (the settings screen) and answered 403 to all six chat routes (#101). The demo exists to show the product
+ * working, so it opts the clinic and its staff in - on the reset path too, so a demo built before this fix is repaired.
+ */
+const enableStaffChat = async (organizationId: string): Promise<void> => {
+  await withBypass('demo-clinic', async (client) => {
+    await client.organization.update({ where: { id: organizationId }, data: { staff_chat_enabled: true } });
+    await client.user.updateMany({
+      where: { organization_id: organizationId, email: { endsWith: `@${DEMO_DOMAIN}` } },
+      data: { staff_chat_enabled: true },
+    });
+  });
+};
+
+/**
+ * Exported for the tests that pin the `--reset` path: the command calls this for an organisation that already exists, and #108
+ * (the immutability guard refuses the reset on a demo the seed built) keeps a test from reaching it through the command itself.
+ */
+export const ensureOrganizationAndStaff = async (password: string): Promise<{ organizationId: string; branchId: string; staff: BuiltStaff }> => {
   const existing = await findDemoOrganization();
   if (existing) {
     const { branch, users } = await runAsOrganization(existing.id, async () => ({
@@ -411,12 +432,14 @@ const ensureOrganizationAndStaff = async (password: string): Promise<{ organizat
       if (!user) throw new Error(`staff "${s.slug}" is missing from the existing "${ORG_NAME}" — this should never happen`);
       staff[s.slug] = { id: user.id };
     }
+    await enableStaffChat(existing.id);
     return { organizationId: existing.id, branchId: branch.id, staff };
   }
   const organization = await organizationService.createOrganization({ name: ORG_NAME, name_ar: ORG_NAME_AR, timezone: 'Asia/Riyadh', currency: 'SAR' });
   return runAsOrganization(organization.id, async () => {
     const branch = await branchService.createBranch({ name: 'Main Branch', name_ar: 'الفرع الرئيسي', code: 'MAIN', country: 'SA' }, organization.id);
     const staff = await createStaff(organization.id, branch.id, password);
+    await enableStaffChat(organization.id);
     return { organizationId: organization.id, branchId: branch.id, staff };
   });
 };
