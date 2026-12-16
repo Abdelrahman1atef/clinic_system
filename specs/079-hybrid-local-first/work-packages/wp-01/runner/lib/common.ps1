@@ -25,8 +25,13 @@ function Assert-RefusedPort([int]$Port, [string]$What) {
 }
 
 function Test-PortFree([int]$Port) {
-    $listening = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue
-    return ($null -eq $listening)
+    # Get-NetTCPConnection is Windows-only; the listener table is available everywhere.
+    if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
+        $listening = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue
+        return ($null -eq $listening)
+    }
+    $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    return (-not (@($listeners | Where-Object { $_.Port -eq $Port }).Count -gt 0))
 }
 
 function Get-FreePort([int[]]$Candidates, [string]$What) {
