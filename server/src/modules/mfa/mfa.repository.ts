@@ -84,12 +84,26 @@ export const findPending = async (userId: string): Promise<string | null> =>
  * twice (React StrictMode), which is how the walk met it, but the endpoint has to be safe under any second caller - a retry, a
  * second tab, two clicks. `storeChallengeIfAbsent` decides in one Redis step, and the loser reads back the winner's secret.
  */
-export const pendingSecretFor = async (userId: string, mint: () => string): Promise<string> => {
-  const held = await findPending(userId);
+/** Where the pending secret is held: the Redis slot in production, a controlled map in the test that pins the claim. */
+export type PendingSecretStore = {
+  find: (userId: string) => Promise<string | null>;
+  /** Stores the secret only when the slot is empty; false when another caller already holds one. */
+  claim: (userId: string, secret: string) => Promise<boolean>;
+};
+
+const redisPendingStore: PendingSecretStore = {
+  find: findPending,
+  claim: (userId, secret) => storeChallengeIfAbsent(PENDING_NAMESPACE, userId, { pending_secret: secret }, PENDING_TTL_SECONDS),
+};
+
+export const pendingSecretFor = async (userId: string, mint: () => string, store: PendingSecretStore = redisPendingStore): Promise<string> => {
+  const held = await store.find(userId);
   if (held) return held;
   const candidate = mint();
-  if (await storeChallengeIfAbsent(PENDING_NAMESPACE, userId, { pending_secret: candidate }, PENDING_TTL_SECONDS)) return candidate;
-  const claimed = await findPending(userId);
+  if (await store.claim(userId, candidate)) return candidate;
+  // The claim failed, so someone else holds the secret: theirs is the one the screen must show. A slot that is empty now was
+  // emptied between the claim and this read (its ten minutes ran out), and minting a second one would be the duplicate again.
+  const claimed = await store.find(userId);
   if (!claimed) throw new AppError(503, 'errors.unexpected');
   return claimed;
 };
