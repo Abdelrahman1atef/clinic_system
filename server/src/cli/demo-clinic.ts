@@ -409,7 +409,7 @@ const enableStaffChat = async (organizationId: string): Promise<void> => {
   await withBypass('demo-clinic', async (client) => {
     await client.organization.update({ where: { id: organizationId }, data: { staff_chat_enabled: true } });
     await client.user.updateMany({
-      where: { organization_id: organizationId, email: { endsWith: `@${DEMO_DOMAIN}` } },
+      where: { organization_id: organizationId }, // MUTATION: the address filter removed, to prove #109 catches it
       data: { staff_chat_enabled: true },
     });
   });
