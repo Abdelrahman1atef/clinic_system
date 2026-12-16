@@ -68,7 +68,9 @@ echo "backup: starting $TS"
 export DUMP_URL WORK
 # The manifest `verify-restore` checks a restore against: one row count per base table (via a per-table dynamic
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
-psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/manifest.json" <<'SQL' || fail "manifest"
+# T036-01: this half is the database's; `manifest.mjs` adds the documents, the configuration, the version and the key
+# references, and writes the one manifest the restore verifies against.
+psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
@@ -87,6 +89,12 @@ SELECT json_build_object(
     SELECT coalesce(json_agg(migration_name ORDER BY migration_name), '[]'::json)
     FROM _prisma_migrations
     WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL
+  ),
+  -- T036-01: the work that was still owed to the outside world at the moment of the snapshot. A restore that loses this
+  -- cannot tell what it still has to send, and a restore that duplicates it sends twice.
+  'pending_external_operations', json_build_object(
+    'messages_queued', (SELECT count(*) FROM "Message" WHERE status = 'queued'),
+    'accounting_source_events_pending', (SELECT count(*) FROM accounting_source_events WHERE status = 'pending')
   )
 ) AS manifest;
 COMMIT;
@@ -95,6 +103,10 @@ SQL
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
 pg_restore --list "$WORK/backup.dump" >/dev/null || fail "dump-integrity"
+
+# T036-01: documents with hashes, configuration and key references beside the database counts. A manifest that cannot be
+# built is not a recovery point, so the run fails here rather than uploading a database half that looks complete.
+GIT_SHA="${GIT_SHA:-}" APP_VERSION="${APP_VERSION:-}" node /manifest.mjs "$WORK/db-manifest.json" "$LOCAL_UPLOAD_DIR" "$WORK/manifest.json" || fail "manifest-extended"
 
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/backup.dump.age" "$WORK/backup.dump" || fail "encrypt-dump"
 age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json" || fail "encrypt-manifest"

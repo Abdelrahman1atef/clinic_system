@@ -81,7 +81,7 @@ If the ancestor check fails, rebase onto the current master and re-run all three
 
 **Verify by running and mutating.** A test must fail on the property it claims. Name the mutation that would catch the bug and check the test catches it. Guards all throw, so one run yields one refusal: a fixture test must iterate one broken setting per case, collect the pairs into a set, and compare in both directions.
 
-**Every line citation must point at the line that enforces the claim.** Grep it before writing it. Three citations in this feature's documents were wrong on first write (`:112-114` for `:115`, `:539` for `:536`, and a "cannot boot" claim that was not true of the code as written).
+**Every line citation must point at the line that enforces the claim, and it is verified on the merged tree, not on the branch.** A document that ships inside a pull request must cite the numbers a reader will find *after* the merge: inserting fifteen lines above a mount moves it, and a citation checked on the branch is then wrong on master. Check it with `git show <merge sha>:<path>`. Three citations in this feature's documents were wrong on first write (`:112-114` for `:115`, `:539` for `:536`, and a "cannot boot" claim that was not true of the code as written), and a fourth was right on the branch and wrong on master. Three citations in this feature's documents were wrong on first write (`:112-114` for `:115`, `:539` for `:536`, and a "cannot boot" claim that was not true of the code as written).
 
 **Report per package, at merge time.** Not per file, not "ready for review". A package report says what merged, the merge sha and first parent, what the reviewer approved, and what is still open.
 
