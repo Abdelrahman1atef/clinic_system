@@ -8,6 +8,9 @@ production readiness audit (no build) and prescriptions phase 2 is on hold (MVP 
 
 > **Mandatory owner engineering policy (2026-12-15):** Read [docs/engineering-rules.md](docs/engineering-rules.md) before all work. All 28 rules apply. The PR and exact-SHA approval workflow supersedes historical automatic-merge/no-PR instructions. Feature 079 follows its separately approved planning and execution gates.
 
+> **Feature 079 · continuing the work (2026-12-17):** read [docs/agents/079-continuation.md](docs/agents/079-continuation.md) **first**. It carries the current state (master sha, what is merged, what is open), the 27-day prototype order, the 33 deferrals with their issue numbers, the decisions that must not be reopened, the merge and verification rules this feature is held to, and the one open gate. Where it conflicts with older workflow notes in this file, it wins for 079 work.
+
+
 ## Read first, in this order
 
 - **`docs/engineering-rules.md`** — authoritative engineering workflow and approval rules.
