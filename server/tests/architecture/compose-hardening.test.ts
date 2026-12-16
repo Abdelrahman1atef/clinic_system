@@ -60,17 +60,25 @@ describe('compose hardening', () => {
     expect(guide).toContain('chown 1000:1000 deploy/secrets/platform-master-key.json');
   });
 
-  it('a push to master never cancels the run that publishes the previous one', () => {
+  it('publish has no queue to be dropped from, and the scheduled sweep is the guard for the class', () => {
     const ci = fs.readFileSync(path.join(repo, '.github/workflows/ci.yml'), 'utf8');
-    // 2026-12-15: the guarantee moved from the workflow-level group to `publish`. At workflow level it also serialized
-    // every master run behind the previous one, so one slow run held every later commit's verdict (run 49639861605
-    // waited 45 minutes with no job enumerated behind 49633211731). The requirement is unchanged - the run that
-    // publishes the previous commit's images is never cancelled - so the assertion follows the block to where it lives.
-    // The forward search from `publish:` is safe here for a reason worth keeping: `publish` is the last job in the file,
-    // so a block moved to any other job cannot be found by searching forward from it and this goes red.
-    expect(ci).toMatch(
-      /publish:\n[\s\S]*?concurrency:\n\s+group: publish-\$\{\{ github\.ref \}\}\n\s+cancel-in-progress: false/,
-    );
+    // #86: one shared `publish-<ref>` group with `cancel-in-progress: false` protected the *running* job and nothing else.
+    // GitHub keeps one running job and one pending job per group, so a third publish cancelled the older *pending* one and
+    // the middle of three merges published nothing - run 49759526321 at 5d4cdbe4 entered at 09:23:38 behind #75's publish
+    // (09:21:40-09:25:48) and was cancelled at 09:25:32, 19 seconds before #77's publish started at 09:25:51. A group per
+    // run leaves no pending slot, so there is nothing to drop.
+    //
+    // What this case cannot do, and why the sweep exists: a unit test cannot read a workflow run, so it cannot see a job
+    // that never ran. The guard for the class is the scheduled `publish-sweep` job, which asks the registry whether each
+    // recent master commit has its three images. This case pins the config property that removes the queue and pins the
+    // sweep itself, so deleting the real guard goes red here too.
+    expect(ci).toMatch(/publish:\n[\s\S]*?concurrency:\n\s+group: publish-\$\{\{ github\.run_id \}\}\n\s+cancel-in-progress: false/);
+    expect(ci).toMatch(/publish-sweep:\n[\s\S]*?if: github\.event_name == 'schedule'/);
+    expect(ci).toContain('docker manifest inspect "ghcr.io/$owner/$name:$sha"');
+    // #86 review: the sweep must not be able to pass on a listing it never got. A process substitution hides git's exit
+    // status, so the list is captured first and its length asserted before anything is checked.
+    expect(ci).toContain('shas=$(git log --first-parent -n 20 --format=%H origin/master || true)');
+    expect(ci).toContain('if [ "$count" -ne 20 ]; then');
     // And the workflow-level group must never be shared by master runs: `github.run_id` is what makes each one its own.
     expect(ci).toMatch(/^concurrency:\n  group: ci-\$\{\{ github\.ref == 'refs\/heads\/master' && github\.run_id \|\| github\.ref \}\}/m);
     expect(ci).toContain("  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}");
