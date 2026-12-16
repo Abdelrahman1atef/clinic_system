@@ -16,12 +16,14 @@ export function LesionList({ lesions, selectedId, onSelect }: LesionListProps) {
   return (
     <ul className="divide-y divide-border rounded-md border border-border" aria-label={t('derm.list.label')}>
       {lesions.map((l) => (
-        <RecordListItem key={l.id}>
+        <RecordListItem key={l.id} className="flex items-center gap-ds-1">
+          {/* #111: the same shape as the staff-chat rows - a row child as wide as the row cannot share a line with the number the
+              row's `::before` draws, so it wrapped below it. `flex-1` fills what the number leaves; the width is gone, not overridden. */}
           <Button data-row-details
             variant="ghost"
             onClick={() => onSelect(l.id)}
             aria-current={l.id === selectedId ? 'true' : undefined}
-            className={cn('h-auto w-full flex-wrap justify-start gap-ds-2 rounded-none p-ds-3 text-start font-normal', l.id === selectedId && 'bg-primary-soft')}
+            className={cn('h-auto min-w-0 flex-1 flex-wrap justify-start gap-ds-2 rounded-none p-ds-3 text-start font-normal', l.id === selectedId && 'bg-primary-soft')}
           >
             <span className="font-semibold text-text">#{l.number}</span>
             <span className="text-text">

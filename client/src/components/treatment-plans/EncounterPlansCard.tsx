@@ -53,8 +53,10 @@ export function EncounterPlansCard({ plans, patientId, canRecord = false, onReco
         ) : (
           <ul className="space-y-ds-3">
             {active.map((plan) => (
-              <RecordListItem key={plan.id}>
-                <div className="flex items-center justify-between gap-ds-2">
+              <RecordListItem key={plan.id} className="flex items-start gap-ds-1">
+                {/* #111: a block-level child in a row with no layout class starts its own line, which left the row's number alone
+                    above it. The row is a flex line and the child fills what the number leaves. */}
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-ds-2">
                   <Link data-row-details to={`/treatment-plans/${plan.id}`} className="text-md text-primary hover:underline">
                     {plan.plan_number} &middot; {plan.title}
                   </Link>
