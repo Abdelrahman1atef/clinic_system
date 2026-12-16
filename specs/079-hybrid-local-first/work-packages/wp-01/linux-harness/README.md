@@ -12,14 +12,21 @@ and its results are what this harness was written from. A case is not verified u
 | Cases | Here |
 | --- | --- |
 | POC-001 to POC-011, POC-014, POC-015 | Run by this harness. |
-| POC-012, POC-013, POC-016, POC-018 to POC-023 | Written as `not_implemented`. They exist in the PowerShell runner and have no Linux execution yet. |
-| POC-017 | `not_implemented`: the boundary half needs root instrumentation and the owner's machine. |
+| POC-012, POC-013, POC-018 to POC-023 | Written as `not_implemented`. `runner/cases/POC-0NN.ps1` runs them on Windows; there is no Linux execution yet. |
+| POC-016 | Written as `not_implemented`, and this is the one id where the two sides already agree: the Windows side is its own entry point, `runner/wp016.ps1`, and the functional runner reports it `not_implemented` too. |
+| POC-017 | `not_implemented`: the Windows side runs the offline rows in `runner/cases/POC-017.ps1` and reports `partial`, because the boundary half needs root instrumentation and the owner's machine. |
 | POC-024 | Not in the runner's case order at all: a physical-x64 baseline the owner measures himself. |
 
 Every id in the runner's case order gets a result file, including the ten this harness does not run, which are written as
 `not_implemented` - the runner's own word for a case with no implementation (`wp01.ps1` writes exactly that when
 `cases/POC-0NN.ps1` is missing). That is what makes the two evidence sets a plain join: twenty-three rows on each side,
 and no rule about reading a missing file as a missing result.
+
+The declarations are held to the runner's own list rather than to each other, because two lists can agree with each other
+while both disagree with Windows. `run-all.mjs` reads `$script:CaseOrder` out of `runner/wp01.ps1` at start-up and refuses
+to run if its own order differs, and `server/tests/architecture/wp01-harness-parity.test.ts` checks the driver, the runner
+and the workflow's two reader lists against that order, and that every case written as `not_implemented` names an
+artefact that exists.
 
 POC-001 reports `partial`: this harness starts the API, not a queue consumer, so the worker half of the case is not run
 and says so in its `parts`. POC-014 reports `partial` unless the job supplies the two commands that stop and start the

@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { BASE, RUN_DIR, call, caseResult, sleep, waitForReady, writeCase } from './lib.mjs';
 
 /** The runner's case order, all twenty-three ids. */
@@ -32,6 +33,54 @@ const COVERED = new Set([
   'POC-001', 'POC-002', 'POC-003', 'POC-004', 'POC-005', 'POC-006', 'POC-007', 'POC-008', 'POC-009', 'POC-010',
   'POC-011', 'POC-014', 'POC-015',
 ]);
+
+/**
+ * Where the PowerShell side has each case this harness does not run. POC-016 has no `cases/POC-016.ps1`: it is its own
+ * entry point, `wp016.ps1`, and the functional runner reports it not_implemented. Every path here is checked by the
+ * parity test in `server/tests/architecture/wp01-harness-parity.test.ts`, so a note cannot point at a file that is not
+ * there.
+ */
+const UNPORTED = {
+  'POC-012': 'runner/cases/POC-012.ps1',
+  'POC-013': 'runner/cases/POC-013.ps1',
+  'POC-016': 'runner/wp016.ps1',
+  'POC-017': 'runner/cases/POC-017.ps1',
+  'POC-018': 'runner/cases/POC-018.ps1',
+  'POC-019': 'runner/cases/POC-019.ps1',
+  'POC-020': 'runner/cases/POC-020.ps1',
+  'POC-021': 'runner/cases/POC-021.ps1',
+  'POC-022': 'runner/cases/POC-022.ps1',
+  'POC-023': 'runner/cases/POC-023.ps1',
+};
+
+/** What the Windows side says about the two ids where the two runs do not disagree by accident. */
+const UNPORTED_NOTE = {
+  'POC-016': 'the Windows side is that entry point and reports not_implemented too, so both runs agree on this id',
+  'POC-017': 'the Windows side runs the offline rows there and reports partial, because the boundary half needs the owner machine',
+};
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The runner's own case order, read from `wp01.ps1` at start-up. Two edited lists can agree with each other while both
+ * disagree with the Windows run, which is the shape mismatch this harness exists to remove, so the run refuses to start
+ * rather than write evidence that cannot be joined.
+ */
+function runnerCaseOrder() {
+  const runnerFile = path.join(HERE, '..', 'runner', 'wp01.ps1');
+  let source;
+  try {
+    source = fs.readFileSync(runnerFile, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${runnerFile}, so the Linux case order cannot be checked against the runner: ${err.message}`);
+  }
+  const start = source.indexOf('$script:CaseOrder = @(');
+  if (start < 0) {
+    throw new Error('runner/wp01.ps1 no longer declares $script:CaseOrder, so the Linux case order cannot be checked against it');
+  }
+  const block = source.slice(start, source.indexOf(')', start));
+  return block.match(/POC-\d{3}/g) ?? [];
+}
 
 const ORDER = [
   ['./cases-a.mjs', 'POC-001 to POC-004'],
@@ -105,8 +154,18 @@ async function main() {
     for (const [module, label] of ORDER) console.log(module, label);
     console.log('./audit.mjs POC-014');
     console.log('./cases-f.mjs POC-015');
-    console.log(`not implemented here: ${CASE_ORDER.filter((id) => !COVERED.has(id)).join(' ')}`);
+    console.log(`not implemented here: ${CASE_ORDER.filter((id) => !COVERED.has(id)).map((id) => `${id} (${UNPORTED[id]})`).join(', ')}`);
     return 0;
+  }
+
+  const runner = runnerCaseOrder();
+  if (runner.join(' ') !== CASE_ORDER.join(' ')) {
+    const missing = runner.filter((id) => !CASE_ORDER.includes(id));
+    const extra = CASE_ORDER.filter((id) => !runner.includes(id));
+    console.error(
+      `the driver's case order does not match runner/wp01.ps1 (missing here: ${missing.join(' ') || 'none'}; not in the runner: ${extra.join(' ') || 'none'}); nothing was run`,
+    );
+    return 1;
   }
 
   fs.mkdirSync(RUN_DIR, { recursive: true });
@@ -127,11 +186,12 @@ async function main() {
   // The ten this harness does not cover, written first so the evidence folder always holds all twenty-three ids.
   for (const id of CASE_ORDER) {
     if (COVERED.has(id)) continue;
+    const extra = UNPORTED_NOTE[id] ? `; ${UNPORTED_NOTE[id]}` : '';
     record(
       caseResult({
         id,
         status: 'not_implemented',
-        note: `No Linux implementation yet: the case exists in the PowerShell runner (runner/cases/${id}.ps1) and has no Linux execution.`,
+        note: `No Linux implementation yet: ${UNPORTED[id]} has it on Windows${extra}.`,
       }),
     );
   }
