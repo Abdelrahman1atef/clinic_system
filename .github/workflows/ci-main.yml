@@ -105,7 +105,7 @@ jobs:
       REDIS_PORT: 6381
       REDIS_DB: ${{ matrix.shard }}
       # `--shard=1/1` is not a shard: it selects every server file, so this one job is the whole server suite on the
-      # merged tree - 713 tests, the same set the pull request runs in three shards. That is deliberate: the merged tree
+      # merged tree - 713 test files (5,341 test cases), the same set the pull request runs in three shards. That is deliberate: the merged tree
       # is the thing this workflow is here to prove, and one job running all of it is the cheapest way to keep the
       # verdict without a matrix of its own.
       NODE_OPTIONS: --max-old-space-size=4096
