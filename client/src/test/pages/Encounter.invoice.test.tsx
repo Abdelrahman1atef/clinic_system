@@ -44,7 +44,7 @@ vi.mock('../../api/services', async (importOriginal) => {
 });
 vi.mock('../../api/encounters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/encounters')>();
-  return { ...actual, get: vi.fn(), update: vi.fn(), updateFollowUp: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(), findingSuggestions: vi.fn(async () => []) };
+  return { ...actual, get: vi.fn(), update: vi.fn(), updateFollowUp: vi.fn(), complete: vi.fn(), cancel: vi.fn(), reopen: vi.fn(), updateProcedure: vi.fn(), findingSuggestions: vi.fn(async () => []) };
 });
 vi.mock('../../api/appointments', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/appointments')>();
@@ -458,6 +458,46 @@ describe('<Encounter> — 052: send the bill while the visit is open', () => {
     vi.mocked(invoicesApi.sendBill).mockReset().mockResolvedValue(sent());
   });
   afterEach(() => sessionStorage.clear());
+
+  /**
+   * #48: the pin for #46's one-line fix. `onExecutionChanged` bumps `billingVersion`, and the reason it had to is the
+   * `procedureKey` in the `visitBilling` effect: a row's execution change alters neither its id, its status nor its
+   * total_price, so the key does not move and the bill header would keep answering from the payload it read before the
+   * change - `bill_out_of_date: false`, no *Send again*. Adding a service is *not* the pin: that changes `procedureKey`
+   * and would re-read with or without the bump, which is a green that proves nothing.
+   */
+  it('changing a service\'s execution re-reads the bill and the header then offers Send again (#46)', async () => {
+    const user = userEvent.setup();
+    const procedure = {
+      id: 'pr1', encounter_id: 'e1', patient_id: 'p1', service_id: 's1',
+      provider: { id: 'u2', first_name: 'Dina', last_name: 'Doctor' },
+      name: 'Scaling', description: null, tooth_number: null, tooth_surface: null,
+      quantity: 1, unit_price: '100.00', discount: '0.00', total_price: '100.00',
+      status: 'completed', execution_progress: 'completed', treatment_plan_id: null, planned_procedure_id: null,
+      updated_at: '2026-10-04T09:10:00.000Z',
+    } as encountersApi.Procedure;
+    vi.mocked(encountersApi.get).mockResolvedValue(detail({ procedures: [procedure] }));
+    const sentPayload = () => billing({ invoices: [sentDraft()], rows: { pr1: { invoice_id: 'inv5', via_plan: false } } });
+    // The answer follows the interaction, not a call ordinal: the effect can run more than once while the page settles, so
+    // counting calls would pin the test to React's render timing instead of to the change under test.
+    vi.mocked(invoicesApi.visitBilling).mockImplementation(async () =>
+      vi.mocked(encountersApi.updateProcedure).mock.calls.length > 0 ? { ...sentPayload(), bill_out_of_date: true, unbilled_count: 1 } : sentPayload());
+    vi.mocked(encountersApi.updateProcedure).mockResolvedValue({ ...procedure, execution_progress: 'partial' });
+
+    renderServices(sender);
+    await screen.findByText('Visit ENC-00001');
+    await waitFor(() => expect(invoicesApi.visitBilling).toHaveBeenCalled());
+    expect(services().queryByRole('button', { name: 'Send again' })).not.toBeInTheDocument();
+    const readsBefore = vi.mocked(invoicesApi.visitBilling).mock.calls.length;
+
+    await user.selectOptions(services().getByRole('combobox', { name: 'Procedure status for Scaling' }), 'partial');
+
+    await waitFor(() => expect(encountersApi.updateProcedure).toHaveBeenCalledWith('pr1', { execution_progress: 'partial', expected_updated_at: procedure.updated_at }));
+    // The row shows the saved value, so the callback ran; then the bill must be read again - which is the fix under test.
+    await waitFor(() => expect(services().getByRole('combobox', { name: 'Procedure status for Scaling' })).toHaveValue('partial'));
+    await waitFor(() => expect(vi.mocked(invoicesApi.visitBilling).mock.calls.length).toBeGreaterThan(readsBefore));
+    expect(await services().findByRole('button', { name: 'Send again' })).toBeInTheDocument();
+  });
 
   it('an insured patient: Send insurance bill and Send cash bill; one click sends the cash bill and the bill is read again', async () => {
     const user = userEvent.setup();
