@@ -95,6 +95,10 @@ describe('platform permission matrix', () => {
       const res = route.body ? await call.send(route.body) : await call;
       const allowed = route.key === null || CONTRACT[route.key].includes(role);
       if (allowed) {
+        // "Anything but a 401/403" cannot tell "allowed and answered" from "allowed and crashed", and #60 was exactly
+        // that: a bodyless POST to /auth/passkey/options threw in the controller and the matrix read the 500 as a pass.
+        // The ceiling, not a success code, because a route that needs a body legitimately answers 400 to an empty POST.
+        expect(res.status).toBeLessThan(500);
         if (route.reached) expect(route.reached).toContain(res.status);
         else expect([401, 403]).not.toContain(res.status);
       } else {
@@ -102,6 +106,17 @@ describe('platform permission matrix', () => {
         expect(res.body.message).toMatch(/role does not allow/i);
       }
     });
+  });
+
+  it('answers a bodyless passkey step without a 5xx (#60)', async () => {
+    // A signed-in platform session and no body at all. `req.body` is then undefined, and `validatePasskeyOptions` accepts
+    // a request that sends no token, so nothing but the controller stood between the empty POST and a 500.
+    const session = sessions[ALL[0]];
+    for (const path of ['/auth/passkey/options', '/auth/passkey/verify']) {
+      const res = await request(app).post(`${PLATFORM_API}${path}`).set(platformBearer(session.token));
+      if (res.status >= 500) throw new Error(`${path} answered ${res.status} to a bodyless POST`);
+      expect(res.status).toBeLessThan(500);
+    }
   });
 
   it('refuses a missing step-up before reaching the controller, for every role that has the permission', async () => {

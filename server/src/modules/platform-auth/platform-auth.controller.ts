@@ -119,7 +119,9 @@ export const passkeyRemove = async (req: Request, res: Response) => {
 
 /** One route pair serves the sign-in second step (a challenge token in the body) and step-up (the signed-in session). */
 export const passkeyOptions = async (req: Request, res: Response) => {
-  const token = req.body.challenge_token as string | undefined;
+  // `req.body` is undefined when the request carries no body at all, and this route's validator only checks the token
+  // when one is sent (`validatePasskeyOptions`), so a bodyless POST reaches here (#60).
+  const token = req.body?.challenge_token as string | undefined;
   if (token) return successResponse(res, await passkey.signInOptions(token));
   const admin = currentAdmin(req);
   return successResponse(res, await passkey.stepUpOptions(admin.id, admin.sid));
