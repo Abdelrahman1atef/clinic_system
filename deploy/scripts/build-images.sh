@@ -4,7 +4,8 @@
 #
 #   deploy/scripts/build-images.sh <tag> [--push]
 #
-# Names: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-api|clinic-web|clinic-backup:<tag>. The tag is the immutable release (the 12-character
+# Names: ${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}/clinic-api|clinic-web|clinic-backup:<tag> - the same default as compose
+# and deploy.sh, and the namespace CI's `publish` job pushes to (`.github/workflows/ci.yml`). The tag is the immutable release (the 12-character
 # source revision is a good one); an empty tag and `latest` are refused, like deploy.sh does.
 # APP_VERSION (default: the 12-character revision of this checkout) is baked in as `version` on every log line and as the image label
 # org.opencontainers.image.revision. The public site's build settings (PUBLIC_SITE_URL, PUBLIC_APP_URL, PUBLIC_API_URL,
@@ -30,7 +31,7 @@ if [ "$TAG" = "latest" ]; then
 fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-REGISTRY="${IMAGE_REGISTRY:-ghcr.io/clinic}"
+REGISTRY="${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}"
 REGISTRY="${REGISTRY%/}"
 APP_VERSION="${APP_VERSION:-$(git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || echo dev)}"
 

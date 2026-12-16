@@ -27,7 +27,10 @@ x-api-image: &api-image
     # 029 (FR-003, R2): deploy.sh exports APP_VERSION=$(git rev-parse --short=12 HEAD) before any local build.
     args:
       APP_VERSION: ${APP_VERSION:-dev}
-  image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-api:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
+  # #73: the default must be the namespace `publish` pushes to (`.github/workflows/ci.yml`, the `Registry owner, lowercased`
+  # step): ghcr.io/abdelrahman1atef. It was `ghcr.io/clinic`, which nothing writes to, so a deploy that did not set
+  # IMAGE_REGISTRY pulled from an empty namespace.
+  image: ${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}/clinic-api:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
   logging: *default-logging
 
 services:
@@ -49,7 +52,7 @@ services:
         PUBLIC_SUPPORT_EMAIL: ${PUBLIC_SUPPORT_EMAIL:-}
         PUBLIC_BRAND_NAME: ${PUBLIC_BRAND_NAME:-Clinic System}
         PUBLIC_BRAND_NAME_AR: ${PUBLIC_BRAND_NAME_AR:-نظام العيادة}
-    image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-web:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
+    image: ${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}/clinic-web:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging: *default-logging
     environment:
       # 027: the clinic app host (APP_ADDRESS, falling back to the pre-027 SITE_ADDRESS) and the console host.
@@ -185,7 +188,7 @@ services:
       args:
         APP_VERSION: ${APP_VERSION:-dev}
     # D3 P6: named and tagged like the api and web images - pulled by deploy.sh, built by deploy/scripts/build-images.sh.
-    image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-backup:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
+    image: ${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}/clinic-backup:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging: *default-logging
     # C7-23: limits and no privilege gain; crond runs as the unprivileged `node` user and needs no capability. (A read-only root file system is not set:
     # the dump and its encryption are staged under /tmp and the size is the database's.)

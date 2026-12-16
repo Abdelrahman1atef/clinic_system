@@ -148,8 +148,8 @@ describe('deploy.sh (REL-02)', () => {
     const r = run();
     check(
       r,
-      'an image inspect of ghcr.io/clinic/clinic-api:v2 reading org.opencontainers.image.revision',
-      r.calls.some((c) => c.startsWith('image inspect') && c.includes('org.opencontainers.image.revision') && c.includes('ghcr.io/clinic/clinic-api:v2')),
+      'an image inspect of ghcr.io/abdelrahman1atef/clinic-api:v2 reading org.opencontainers.image.revision',
+      r.calls.some((c) => c.startsWith('image inspect') && c.includes('org.opencontainers.image.revision') && c.includes('ghcr.io/abdelrahman1atef/clinic-api:v2')),
     );
     const registry = run({ IMAGE_REGISTRY: 'registry.example.com/team' });
     check(

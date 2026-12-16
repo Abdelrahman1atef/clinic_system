@@ -100,7 +100,9 @@ if [ "$ALLOW_LOCAL_IMAGES" = "true" ]; then
   export APP_VERSION="${APP_VERSION:-$(git -C "$DEPLOY_DIR/.." rev-parse --short=12 HEAD 2>/dev/null || echo dev)}"
 fi
 IMAGE_REGISTRY="${IMAGE_REGISTRY:-$(env_value IMAGE_REGISTRY)}"
-IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/clinic}"
+# #73: the default is the namespace `publish` pushes to (`.github/workflows/ci.yml`, `Registry owner, lowercased`) - it was
+# `ghcr.io/clinic`, a namespace nothing writes to, so a deploy that did not set IMAGE_REGISTRY pulled nothing.
+IMAGE_REGISTRY="${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-120}"
 
 compose() {
