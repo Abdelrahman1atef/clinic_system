@@ -52,7 +52,8 @@ describe('the demo clinic can use the staff chat it ships (#101)', () => {
     // A conversation can be opened with a colleague and a message sent into it: the write half of the module.
     const opened = await request(app).post('/api/v1/staff-chat/conversations').set(bearer(ownerToken)).send({ member_id: memberId });
     expect(opened.status).toBe(201);
-    const conversationId = opened.body.data.conversation.id as string;
+    // `service.open` answers the conversation itself, so the id is on `data`, not under a `conversation` key.
+    const conversationId = opened.body.data.id as string;
     const sent = await request(app)
       .post(`/api/v1/staff-chat/conversations/${conversationId}/messages`)
       .set(bearer(ownerToken))
