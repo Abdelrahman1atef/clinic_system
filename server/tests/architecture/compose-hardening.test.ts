@@ -75,11 +75,17 @@ describe('compose hardening', () => {
     // sweep itself, so deleting the real guard goes red here too.
     expect(ci).toMatch(/publish:\n[\s\S]*?concurrency:\n\s+group: publish-\$\{\{ github\.run_id \}\}\n\s+cancel-in-progress: false/);
     expect(ci).toMatch(/publish-sweep:\n[\s\S]*?if: github\.event_name == 'schedule'/);
-    expect(ci).toContain('docker manifest inspect "ghcr.io/$owner/$name:$sha"');
-    // #86 review: the sweep must not be able to pass on a listing it never got. A process substitution hides git's exit
-    // status, so the list is captured first and its length asserted before anything is checked.
-    expect(ci).toContain('shas=$(git log --first-parent -n 20 --format=%H origin/master || true)');
-    expect(ci).toContain('if [ "$count" -ne 20 ]; then');
+    // 2026-12-16: the sweep's decisions moved out of inline shell and into `server/scripts/publish-sweep.mjs`, which
+    // `server/tests/architecture/publish-sweep.test.ts` drives case by case - a documentation-only commit is exempt, a run
+    // that is still going is skipped, a run past the bound fails, and a commit that changed code and published nothing
+    // fails under both exemptions. What stays here is the wiring the behaviour depends on: the job runs the script, and it
+    // hands it the suppression list and the bound rather than letting either be hardcoded in the script.
+    expect(ci).toContain('run: node server/scripts/publish-sweep.mjs');
+    expect(ci).toMatch(/KNOWN_MISSING: "[0-9a-f]{40}/);
+    expect(ci).toMatch(/STUCK_HOURS: '\d+'/);
+    // #86 review: the sweep must not be able to pass on a listing it never got. The script fails an empty window rather
+    // than reporting a clean sweep over nothing, and that case is one of its tests.
+    expect(fs.existsSync(path.join(repo, 'server/scripts/publish-sweep.mjs'))).toBe(true);
     // And a master run is never cancelled by a newer one. Before the split this was one workflow-level group that keyed on
     // the ref and used `run_id` only for master; the master workflow now runs on master alone, so every one of its runs is
     // its own group and nothing cancels in progress - the same property, with the condition it no longer needs dropped.
