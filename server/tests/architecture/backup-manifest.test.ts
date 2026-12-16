@@ -163,16 +163,46 @@ describe('the recovery-point manifest', () => {
  * the table the migration creates. Nothing caught it: the manifest unit tests exercise `manifest.mjs`, and the query
  * itself only runs inside a real backup. The rehearsal on master found it the expensive way (`ERROR: relation "Message"
  * does not exist`, `backup_failed reason:"manifest"`, no dump, and every later step failing behind it).
+ *
+ * The first version of this guard read the one heredoc in `backup.sh` and stopped there, while the same two scripts hand
+ * psql five more queries through `-c`: the RLS bypass check, `current_user`, the relation count, and two in
+ * `restore.sh`. A query added outside the heredoc passed it. It now reads every SQL string in both scripts, and asserts
+ * that it found them, so a broken extraction cannot pass as a clean one.
  */
-describe('the manifest query reads tables that exist', () => {
-  /** The SQL heredoc `backup.sh` hands to psql. */
-  const sql = (): string => {
-    const sh = fs.readFileSync(BACKUP_SH, 'utf8');
-    const start = sh.indexOf("<<'SQL'");
-    const end = sh.indexOf('\nSQL', start);
-    expect(start).toBeGreaterThan(-1);
-    expect(end).toBeGreaterThan(start);
-    return sh.slice(start, end);
+describe('the queries in the backup path read tables that exist', () => {
+  const RESTORE_SH = path.resolve(__dirname, '../../../deploy/backup/restore.sh');
+  const SCRIPTS = [BACKUP_SH, RESTORE_SH];
+
+  /**
+   * Every SQL string a script hands to psql: heredoc bodies, and `-c`/`--command` arguments read to their closing quote.
+   * The argument is scanned rather than matched by a regex because a shell string carries escaped quotes of its own
+   * (`-c "SELECT ... FROM \"Message\" ..."`), and a lazy `.*?` stops at the first one and loses the table name.
+   */
+  const queries = (file: string): string[] => {
+    const text = fs.readFileSync(file, 'utf8');
+    const found: string[] = [];
+    for (const match of text.matchAll(/<<-?'?([A-Za-z_]+)'?[^\n]*\n([\s\S]*?)\n\1[ \t]*(?:\n|$)/g)) found.push(match[2]);
+    const start = /(?:-c|--command)\s+(['"])/g;
+    let opener: RegExpExecArray | null;
+    while ((opener = start.exec(text))) {
+      const quote = opener[1];
+      let i = start.lastIndex;
+      let value = '';
+      while (i < text.length) {
+        const ch = text[i];
+        if (ch === '\\' && text[i + 1] === quote) {
+          value += quote;
+          i += 2;
+          continue;
+        }
+        if (ch === quote) break;
+        value += ch;
+        i += 1;
+      }
+      found.push(value);
+      start.lastIndex = i + 1;
+    }
+    return found;
   };
 
   /** Every table the migrations create, spelled as the database spells it. */
@@ -190,12 +220,28 @@ describe('the manifest query reads tables that exist', () => {
     return names;
   };
 
+  it('finds the queries it is meant to read, so an extraction that stopped working cannot pass', () => {
+    const backup = queries(BACKUP_SH).join('\n');
+    const restore = queries(RESTORE_SH).join('\n');
+    // The RLS bypass check and the manifest in backup.sh; `current_user` and the relation count in restore.sh.
+    expect(backup).toContain('pg_roles');
+    expect(backup).toContain('messages_queued');
+    expect(restore).toContain('current_user');
+    expect(restore).toContain('pg_class');
+  });
+
   it('names only tables the migrations create, so a model name cannot stand in for a table name', () => {
     const known = created();
-    // `_prisma_migrations` is Prisma's own bookkeeping and the catalogs are not ours to create.
-    const ignored = (name: string) => name === '_prisma_migrations' || name.startsWith('information_schema');
-    const referenced = [...sql().matchAll(/\b(?:FROM|JOIN|UPDATE|INTO)\s+"?([A-Za-z_][\w.]*)"?/g)].map((match) => match[1]);
-    const missing = [...new Set(referenced)].filter((name) => !ignored(name) && !known.has(name));
+    // Prisma's own bookkeeping, the catalogs, and the `pg_*` functions' tables are not ours to create.
+    const ignored = (name: string) =>
+      name === '_prisma_migrations' || name.startsWith('information_schema') || name.startsWith('pg_');
+    const referenced = new Set<string>();
+    for (const file of SCRIPTS) {
+      for (const query of queries(file)) {
+        for (const match of query.matchAll(/\b(?:FROM|JOIN|UPDATE|INTO)\s+"?([A-Za-z_][\w.]*)"?/g)) referenced.add(match[1]);
+      }
+    }
+    const missing = [...referenced].filter((name) => !ignored(name) && !known.has(name));
     expect(missing).toEqual([]);
   });
 });
