@@ -1,4 +1,6 @@
-import { CLOUD_ONLY_PREFIXES, LOCAL_OUTBOUND, OUTBOUND_TARGETS, refusalFor } from '../../src/shared/profile-routes';
+import express from 'express';
+import request from 'supertest';
+import { CLOUD_ONLY_PREFIXES, LOCAL_OUTBOUND, OUTBOUND_TARGETS, profileRouteGuard, refusalFor } from '../../src/shared/profile-routes';
 
 /**
  * WP-02 T017-01: the outbound decisions and the cloud-only routes.
@@ -75,6 +77,39 @@ describe('a route that exists for a hosted installation is refused by capability
     // The console absent, the public site present: the console is refused and signup is not.
     expect(refusalFor('/api/v1/platform/tenants', { console: false, publicSite: true })).not.toBeNull();
     expect(refusalFor('/api/public/signup', { console: false, publicSite: true })).toBeNull();
+  });
+});
+
+describe('the guard that app.ts mounts', () => {
+  const mounted = (caps: { console: boolean; publicSite: boolean }) => {
+    const app = express();
+    app.use('/api', profileRouteGuard({ caps }));
+    // Everything the guard lets through answers this, so a refusal is distinguishable from a pass.
+    app.use('/api', (_req, res) => res.json({ reached: true }));
+    return app;
+  };
+
+  it('answers 404 with the profile and the reason for a hosted-only route', async () => {
+    const response = await request(mounted({ console: false, publicSite: false })).get('/api/v1/platform/tenants');
+    expect(response.status).toBe(404);
+    const body = response.body as { message: string; error?: { route?: string; profile?: string; reason?: string } };
+    expect(body.message).toBe('errors.not_in_this_profile');
+    expect(body.error?.route).toBe('/api/v1/platform');
+    expect(body.error?.profile).toBeDefined();
+    expect((body.error?.reason ?? '').length).toBeGreaterThan(10);
+  });
+
+  it('lets every other route through, and lets the hosted-only ones through when the capability is present', async () => {
+    const local = mounted({ console: false, publicSite: false });
+    const hosted = mounted({ console: true, publicSite: true });
+    expect((await request(local).get('/api/v1/patients')).body).toEqual({ reached: true });
+    expect((await request(hosted).get('/api/v1/platform/tenants')).body).toEqual({ reached: true });
+    expect((await request(hosted).get('/api/public/leads')).body).toEqual({ reached: true });
+  });
+
+  it('refuses with the query string ignored, so a crafted path cannot slip past', async () => {
+    const response = await request(mounted({ console: false, publicSite: false })).get('/api/v1/platform?x=/api/v1/patients');
+    expect(response.status).toBe(404);
   });
 });
 

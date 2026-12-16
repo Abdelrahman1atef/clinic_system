@@ -1,4 +1,5 @@
-import { capabilities, type DeploymentCapabilities } from '../config/env';
+import type { NextFunction, Request, Response } from 'express';
+import { capabilities, env, type DeploymentCapabilities } from '../config/env';
 import type { OutboundTarget } from './log/outbound';
 
 /**
@@ -87,3 +88,27 @@ export const refusalFor = (
   CLOUD_ONLY_PREFIXES.find(
     (entry) => !caps[entry.capability] && (path === entry.prefix || path.startsWith(`${entry.prefix}/`)),
   ) ?? null;
+
+/** Writes the refusal. `app.ts` passes one that goes through the shared envelope, so the message is translated. */
+export type RefusalWriter = (res: Response, refusal: CloudOnlyPrefix) => void;
+
+const plainRefusal: RefusalWriter = (res, refusal) => {
+  res.status(404).json({
+    status: 'error',
+    message: 'errors.not_in_this_profile',
+    error: { route: refusal.prefix, profile: env.DEPLOYMENT_PROFILE, reason: refusal.why },
+  });
+};
+
+/**
+ * The middleware `app.ts` mounts ahead of the hosted-only routers. A factory with an injectable writer so the refusal can
+ * be exercised without a database, a Redis or a running server: importing `utils/response` opens a Redis client, which
+ * would leave a handle open in every test that only wants to check the routing.
+ */
+export const profileRouteGuard =
+  (options: { caps?: Pick<DeploymentCapabilities, RouteCapability>; refuse?: RefusalWriter } = {}) =>
+  (req: Request, res: Response, next: NextFunction): void => {
+    const refused = refusalFor(req.originalUrl.split('?')[0], options.caps ?? capabilities);
+    if (!refused) return next();
+    (options.refuse ?? plainRefusal)(res, refused);
+  };
