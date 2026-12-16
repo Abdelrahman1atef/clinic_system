@@ -58,8 +58,11 @@ function Invoke-Wp01Case {
         foreach ($n in @($apiName, $workerName)) {
             $log.Add("connect $n : " + (& docker network connect $offline $n 2>&1 | Out-String).Trim())
         }
-        # The sidecar stands on both networks: the host's published port ends at it, and it reaches the API over the
-        # internal network. The host keeps a path to the application; the application keeps no path out.
+        # The sidecar stands on both networks and is the only container in the topology with a gateway: the host's
+        # published port ends at it, and it forwards to one fixed target - the API on the internal network. It is a
+        # forwarder, not a proxy, so a container on the internal network can only arrive back at the API through it, and
+        # the probes below assert on two literal addresses and DNS from both containers, which is what would catch a
+        # general path out if one existed.
         $runSidecar = & docker run -d --name $sidecar --network $defaultNet -p "127.0.0.1:$($proxyPort):8080" alpine/socat "tcp-listen:8080,fork,reuseaddr" "tcp:$($apiName):5000" 2>&1 | Out-String
         $log.Add("sidecar: $($runSidecar.Trim())")
         $log.Add("connect sidecar : " + (& docker network connect $offline $sidecar 2>&1 | Out-String).Trim())
@@ -92,42 +95,53 @@ function Invoke-Wp01Case {
         $direct = Invoke-Api -Session (New-ApiSession $Ctx.BaseUrl) -Method 'GET' -Path '/health/ready' -TimeoutSec 5
         Save-Artifact $Ctx 'POC-017' 'direct-port.json' @{ url = $Ctx.BaseUrl; status = $direct.Status; error = $direct.Error }
 
-        # And the functional rows, run over the sidecar while the WAN is gone.
+        # And the functional rows, run over the sidecar while the WAN is gone. The session has to point at the sidecar:
+        # $owner.Session talks to the published port the case just proved dead, so reusing it would make every row fail to
+        # connect and still record the sidecar URL as where it went. Same cookie jar, different base URL.
         $offlineUrl = "http://127.0.0.1:$proxyPort"
         $off = New-ApiSession $offlineUrl
+        $off.WebSession = $owner.Session.WebSession
+        $off.Name = 'offline-owner'
         $ready = Invoke-Api -Session $off -Method 'GET' -Path '/health/ready' -TimeoutSec 20
-        $branches = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/branches'
+        $branches = Invoke-Api -Session $off -Method 'GET' -Path '/api/v1/branches'
         $branch = @((ConvertFrom-ApiBody $branches).data) | Select-Object -First 1
         if (-not $branch) { $branch = @((ConvertFrom-ApiBody $branches).branches) | Select-Object -First 1 }
         $suffix = (Get-Random -Minimum 1000 -Maximum 9999)
         $surname = "Offline$suffix"
-        $pCreated = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/patients' -Body @{ branch_id = $branch.id; first_name = 'Synthetic'; last_name = $surname; date_of_birth = '1983-03-03'; gender = 'male' }
+        $pCreated = Invoke-Api -Session $off -Method 'POST' -Path '/api/v1/patients' -Body @{ branch_id = $branch.id; first_name = 'Synthetic'; last_name = $surname; date_of_birth = '1983-03-03'; gender = 'male' }
         $pBody = ConvertFrom-ApiBody $pCreated
         $patientId = if ($pBody.data) { $pBody.data.id } else { $pBody.id }
-        $search = Invoke-Api -Session $owner.Session -Method 'GET' -Path ("/api/v1/patients/search?q=" + [uri]::EscapeDataString($surname))
-        $providers = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/providers'
+        $search = Invoke-Api -Session $off -Method 'GET' -Path ("/api/v1/patients/search?q=" + [uri]::EscapeDataString($surname))
+        $providers = Invoke-Api -Session $off -Method 'GET' -Path '/api/v1/providers'
         $providerBody = ConvertFrom-ApiBody $providers
         $provider = if ($providerBody.data) { @($providerBody.data) | Select-Object -First 1 } else { @($providerBody.providers) | Select-Object -First 1 }
         $slot = Get-NextSlotToday 45
         if (-not $slot) { $slot = '22:00' }
-        $appt = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/appointments' -Body @{ branch_id = $branch.id; patient_id = $patientId; provider_id = $provider.id; date = (Get-Date).ToString('yyyy-MM-dd'); start_time = $slot; duration = 30 }
-        $invoice = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/invoices' -Body @{ patient_id = $patientId; items = @(@{ description = 'Consultation'; quantity = 1; unit_price = 300 }) }
+        $appt = Invoke-Api -Session $off -Method 'POST' -Path '/api/v1/appointments' -Body @{ branch_id = $branch.id; patient_id = $patientId; provider_id = $provider.id; date = (Get-Date).ToString('yyyy-MM-dd'); start_time = $slot; duration = 30 }
+        $invoice = Invoke-Api -Session $off -Method 'POST' -Path '/api/v1/invoices' -Body @{ patient_id = $patientId; items = @(@{ description = 'Consultation'; quantity = 1; unit_price = 300 }) }
         $invBody = ConvertFrom-ApiBody $invoice
         $invoiceId = if ($invBody.data) { $invBody.data.id } else { $invBody.id }
-        $issued = Invoke-Api -Session $owner.Session -Method 'POST' -Path "/api/v1/invoices/$invoiceId/issue" -Body @{ }
-        $payment = Invoke-Api -Session $owner.Session -Method 'POST' -Path "/api/v1/invoices/$invoiceId/payments" -Body @{ amount = 300; payment_method = 'cash' } -Headers @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
-        $audit = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/audit-logs?limit=50'
-        $rows = [ordered]@{
-            'POC-001 readiness'  = $ready.Status
-            'POC-004 register'   = $pCreated.Status
-            'POC-004 search'     = $search.Status
-            'POC-005 book'       = $appt.Status
-            'POC-010 invoice'    = $invoice.Status
-            'POC-010 issue'      = $issued.Status
-            'POC-011 payment'    = $payment.Status
-            'POC-014 audit read' = $audit.Status
+        $issued = Invoke-Api -Session $off -Method 'POST' -Path "/api/v1/invoices/$invoiceId/issue" -Body @{ }
+        $payment = Invoke-Api -Session $off -Method 'POST' -Path "/api/v1/invoices/$invoiceId/payments" -Body @{ amount = 300; payment_method = 'cash' } -Headers @{ 'Idempotency-Key' = [guid]::NewGuid().ToString() }
+        $audit = Invoke-Api -Session $off -Method 'GET' -Path '/api/v1/audit-logs?limit=50'
+        # Each row records the URL it actually used, not the one it was supposed to use.
+        $rowCalls = @(
+            @{ name = 'POC-001 readiness'; status = $ready.Status },
+            @{ name = 'POC-004 register'; status = $pCreated.Status },
+            @{ name = 'POC-004 search'; status = $search.Status },
+            @{ name = 'POC-005 book'; status = $appt.Status },
+            @{ name = 'POC-010 invoice'; status = $invoice.Status },
+            @{ name = 'POC-010 issue'; status = $issued.Status },
+            @{ name = 'POC-011 payment'; status = $payment.Status },
+            @{ name = 'POC-014 audit read'; status = $audit.Status }
+        )
+        $rows = [ordered]@{}
+        $rowDetail = @()
+        foreach ($r in $rowCalls) {
+            $rows[$r.name] = $r.status
+            $rowDetail += [ordered]@{ row = $r.name; status = $r.status; url = $offlineUrl }
         }
-        Save-Artifact $Ctx 'POC-017' 'offline-rows.json' @{ rows = $rows; surname = $surname; patient_id = $patientId; via = $offlineUrl }
+        Save-Artifact $Ctx 'POC-017' 'offline-rows.json' @{ rows = $rowDetail; surname = $surname; patient_id = $patientId; session_base_url = $off.BaseUrl }
         $bad = @($rows.Keys | Where-Object { [int]$rows[$_] -lt 200 -or [int]$rows[$_] -ge 300 })
         $rowSummary = (($rows.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; ')
 
