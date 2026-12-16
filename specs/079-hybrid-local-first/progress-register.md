@@ -43,7 +43,7 @@ The specification was authorized on 2026-12-15 and the T124 governance evidence 
 
 Owner decision, owner chat 2026-12-16, answering the proposal that he no longer approves a SHA in advance: the run records the full SHA it actually ran against in its report, and the owner approves the result rather than the version beforehand.
 
-- **What it replaces.** The requirement that the owner approve the exact candidate SHA before provisioning, which the [approval packet](work-packages/wp-01/approval.md) and the [isolation plan](work-packages/wp-01/plan.md#execution-day-recheck) carried until this decision. That pre-run approval is gone; nothing else in either document is relaxed.
+- **What it replaces.** The requirement that the owner approve the exact candidate SHA before provisioning, which the [approval packet](work-packages/wp-01/approval.md), the [isolation plan](work-packages/wp-01/plan.md#execution-day-recheck) and the [execution-lead brief](../../docs/agents/wp-01-execution-lead.md) carried until this decision. That pre-run approval is gone, including its moved-head rule; nothing else in those documents is relaxed.
 - **What still holds.** The run must record the full SHA it ran against. The evidence is valid only for that SHA. A later commit means the evidence does not cover it. Written M1 authority, the isolation requirements, the refusals and the stop conditions are unchanged.
 - **The trade, stated plainly.** The evidence is now bound to a recorded SHA rather than an approved one, so a reader has to trust the record instead of a prior approval. That is the cost of the decision and it is not recoverable by reading the dossier more carefully.
 

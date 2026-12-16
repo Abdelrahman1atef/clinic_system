@@ -21,9 +21,9 @@ The execution lead is **Codex**, in a fresh session with no prior context, which
 ## Work that happens alongside you, and does not block you
 
 - The assistant prepares the execution-day recheck inputs. Evidence retention is decided at 12 months with the owner as custodian (`RDY-079`); record artifacts against that period.
-- Product work continues in `dental-shop` and `clinic_system`, so `origin/master` moves while you work. Your candidate is
-  the SHA you resolve and the owner approves; a moved head invalidates the approval, so recheck before provisioning and
-  never silently advance a running candidate.
+- Product work continues in `dental-shop` and `clinic_system`, so `origin/master` moves while you work. The candidate is
+  the SHA you resolve and record; the owner approves the result rather than the version beforehand, so the evidence covers
+  that SHA only. Never silently advance a running candidate.
 
 ## Use current files
 
