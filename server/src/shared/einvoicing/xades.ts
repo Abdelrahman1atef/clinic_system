@@ -80,12 +80,35 @@ const issuerName = (x509: X509): string =>
 
 const signingTimeText = (date: Date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
+/**
+ * A certificate OpenSSL cannot read at all - not a signature that fails to verify, but a certificate whose own DER is
+ * malformed, so there is no public key to check anything with. Named so the caller can say what to do about it instead
+ * of surfacing a bare `asn1 encoding routines` error (#57).
+ */
+export class UnreadableCertificate extends Error {
+  constructor(readonly reason: string) {
+    super(`The certificate could not be read: ${reason}`);
+    this.name = 'UnreadableCertificate';
+  }
+}
+
+/** The certificate's public key; throws `UnreadableCertificate` when OpenSSL refuses the certificate itself. */
+export const certificatePublicKey = (pem: string): crypto.KeyObject => {
+  try {
+    return crypto.createPublicKey(pem);
+  } catch (err) {
+    throw new UnreadableCertificate((err as Error).message);
+  }
+};
+
 const DS = 'http://www.w3.org/2000/09/xmldsig#';
 const XADES = 'http://uri.etsi.org/01903/v1.3.2#';
 
 /** Signs a document hash: one ECDSA signature, the XAdES block around it and the values the QR needs. */
 export const signHash = (hash: string, identity: SigningIdentity, signingTime: Date): SignedBlock => {
   const signature = crypto.sign('sha256', Buffer.from(hash, 'base64'), crypto.createPrivateKey(identity.privateKeyPem)).toString('base64');
+  // The certificate is read first, so a certificate that cannot be read is named as such before anything else looks at it.
+  const publicKey = certificatePublicKey(identity.certificatePem);
   const der = certificateDer(identity.certificatePem);
   const x509 = new X509();
   x509.readCertPEM(identity.certificatePem);
@@ -128,7 +151,7 @@ export const signHash = (hash: string, identity: SigningIdentity, signingTime: D
     hash,
     signature,
     extensions,
-    publicKeyDer: crypto.createPublicKey(identity.certificatePem).export({ type: 'spki', format: 'der' }) as Buffer,
+    publicKeyDer: publicKey.export({ type: 'spki', format: 'der' }) as Buffer,
     certificateSignature: Buffer.from(x509.getSignatureValueHex(), 'hex'),
   };
 };

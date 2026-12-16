@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { KJUR } from 'jsrsasign';
 import { readOwnCsr } from './csr';
+import { certificatePublicKey } from './xades';
 import {
   GatewayRejection,
   type ComplianceResult,
@@ -56,13 +57,32 @@ export const setSandboxCertificateLifetimeDays = (days: number) => {
 
 const asn1Time = (date: Date) => date.toISOString().replace(/[-:T]/g, '').slice(2, 14) + 'Z';
 
+/**
+ * A serial as a positive DER INTEGER. jsrsasign writes the hex it is given byte for byte, with no sign padding, so a
+ * first byte with the high bit set makes the number negative and a first byte of `0x00` above a low second byte leaves a
+ * redundant sign pad - and OpenSSL refuses the second with `asn1 encoding routines::illegal padding`, which makes the
+ * whole certificate unreadable (#57). 1 in 256 random 8-byte serials used to land on one of the two.
+ */
+export const positiveSerial = (bytes: Buffer): string => {
+  const trimmed = bytes.toString('hex').replace(/^0+(?=.)/, '');
+  const even = trimmed.length % 2 === 0 ? trimmed : `0${trimmed}`;
+  const nonzero = /^0+$/.test(even) ? '01' : even;
+  return parseInt(nonzero.slice(0, 2), 16) >= 0x80 ? `00${nonzero}` : nonzero;
+};
+
+let fixedSerial: string | null = null;
+/** Tests and walks: the serial the next certificates are issued with, so a value that used to break the DER is exercised. */
+export const setSandboxSerial = (hex: string | null) => {
+  fixedSerial = hex;
+};
+
 const issueCertificate = (csrPem: string, days: number): { certificatePem: string; expiresAt: Date } => {
   const { subject, publicKeyPem } = readOwnCsr(csrPem);
   const notBefore = new Date();
   const expiresAt = new Date(notBefore.getTime() + days * 86_400_000);
   const certificate = new KJUR.asn1.x509.Certificate({
     version: 3,
-    serial: { hex: crypto.randomBytes(8).toString('hex') },
+    serial: { hex: positiveSerial(Buffer.from(fixedSerial ?? crypto.randomBytes(8).toString('hex'), 'hex')) },
     issuer: { str: '/CN=Sandbox ZATCA CA' },
     notbefore: asn1Time(notBefore),
     notafter: asn1Time(expiresAt),
@@ -71,7 +91,15 @@ const issueCertificate = (csrPem: string, days: number): { certificatePem: strin
     sigalg: 'SHA256withECDSA',
     cakey: authorityKey(),
   } as never);
-  return { certificatePem: certificate.getPEM(), expiresAt };
+  const certificatePem = certificate.getPEM();
+  // Read before it is handed out: a certificate OpenSSL cannot parse would be stored on the unit and fail every later
+  // signature, so it is refused here, loudly, rather than becoming the unit's state (#57).
+  try {
+    certificatePublicKey(certificatePem);
+  } catch (err) {
+    throw new GatewayRejection('certificate_unreadable', (err as Error).message);
+  }
+  return { certificatePem, expiresAt };
 };
 
 interface SandboxRequest {

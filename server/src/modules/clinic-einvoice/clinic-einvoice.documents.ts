@@ -4,7 +4,7 @@ import { AppError } from '../../shared/errors';
 import { open } from '../../shared/secret-box';
 import type { EInvoiceHooks, EInvoiceIssueContext, EInvoiceMode, EInvoicePhase1, EInvoicePrint, EInvoiceSeller } from '../../shared/einvoice-hooks';
 import { buildUbl, type UblDocumentInput, type UblParty } from '../../shared/einvoicing/ubl';
-import { hashOf, qrOf, signHash } from '../../shared/einvoicing/xades';
+import { hashOf, qrOf, signHash, UnreadableCertificate } from '../../shared/einvoicing/xades';
 import * as repo from './clinic-einvoice.repository';
 import { decide } from './clinic-einvoice.gate';
 import { planDocuments, money, type BuyerFacts, type DocumentPlan, type InvoiceFacts } from './clinic-einvoice.strategy';
@@ -228,7 +228,7 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
       reason: ctx.kind === 'credit_note' ? reason : null,
     };
     const hash = hashOf(buildUbl(input));
-    const signed = signHash(hash, { privateKeyPem, certificatePem: material.production_certificate }, ctx.issued_at);
+    const signed = signOrExplain({ privateKeyPem, certificatePem: material.production_certificate }, hash, ctx.issued_at);
     const qr = qrOf({ sellerName: seller.name, vatNumber: seller.vatNumber ?? '', issuedAt: ctx.issued_at, total: plan.totals.taxInclusive, vatTotal: plan.totals.taxTotal, signed });
     const xml = buildUbl(input, { extensions: signed.extensions, qr });
     await repo.createDocumentTx(ctx.tx, {
@@ -258,6 +258,20 @@ const onIssued: EInvoiceHooks['onIssued'] = async (ctx) => {
   }
   await repo.advanceChain(ctx.tx, material.id, icv, pih);
   return { mode: 'phase2' };
+};
+
+/**
+ * Signing the document with the unit's production certificate. A certificate OpenSSL cannot read is not a transient
+ * failure: the invoice cannot be signed until a new certificate is issued, and the operator is told that instead of
+ * seeing a bare ASN.1 error (#57).
+ */
+const signOrExplain = (identity: { privateKeyPem: string; certificatePem: string }, hash: string, issuedAt: Date) => {
+  try {
+    return signHash(hash, identity, issuedAt);
+  } catch (err) {
+    if (err instanceof UnreadableCertificate) throw new AppError(409, 'einvoicing.certificate_unreadable', { action: 'reissue', reason: err.reason });
+    throw err;
+  }
 };
 
 /** The clinic's own number for the record (the invoice's INV-… or the credit note's CN-…), read in the transaction. */
