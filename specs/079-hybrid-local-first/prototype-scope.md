@@ -34,19 +34,21 @@ Steps 9 and 10 are what WP-05 adds. **The prototype is therefore a local profile
 
 ## 3. The prototype path
 
-In order. Days are engineering days. Three rows are reduced from their register estimate and say so in the row: T017-01 is 4 in the register and 2 here, T038-01 is 6 and 2, T040-01 is 4 and 3. Four are the register's numbers. The eighth is a carve-out: T029 is one task for signed installation, trusted HTTPS and pairing, and only its HTTPS half is in the slice, because the guards refuse to start without it.
+In order. Days are engineering days. Three rows are reduced from their register estimate and say so in the row: T017-01 is 4 in the register and 2 here, T038-01 is 6 and 2, T040-01 is 4 and 3. Four are the register's numbers. The eighth is a carve-out: T029 is one task for signed installation, trusted HTTPS and pairing, and only its HTTPS half is in the slice, because the guards refuse to start without it. It is carved out of **T029's scope**, not its estimate: WP-06 has no package documents yet, so there is no task-level estimate to take three days from.
 
 | Order | Task | What it delivers | Days |
 |---|---|---|---:|
 | 1 | WP-02 T016-01 | The deployment profile and the guard set, so a local installation satisfies the same safety intent as production without a network | 4 |
 | 2 | WP-02 T017-01, reduced from 4 | The cloud-only routes refused in a local profile: the admin console, signup, payment and provider webhooks, domain verification. Nine outbound targets become six plus three that are absent | 2 |
-| 3 | WP-06 T029-01, carved out of T029 | Local trusted HTTPS: a certificate authority on the clinic's own machine, a certificate for a real name, the edge serving it, and the machine trusting it. Without it nothing starts, because the guards refuse a non-`https` client address and `COOKIE_SECURE=false` | 3 |
+| 3 | WP-06 T029-01, carved out of T029's scope | Local trusted HTTPS: a certificate authority on the clinic's own machine, a certificate for a real name, the edge serving it, and the machine trusting it. Without it nothing starts, because the guards refuse a non-`https` client address and `COOKIE_SECURE=false` | 3 |
 | 4 | WP-05 T036-01 | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
 | 5 | WP-05 T071-01 | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
 | 6 | WP-05 T038-01, reduced from 6 | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
 | 7 | WP-05 T039-01 | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
 | 8 | WP-05 T040-01, reduced from 4 | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
 | | **Total** | | **30** |
+
+**One prerequisite is restated, and the restatement is the decision.** T036-01's register row needs WP-02 T019 and T118, and both are deferred (#144, #145). The manifest it delivers enumerates what exists — tables, documents with hashes, configuration, key references, application version, migration history, pending external operations — and needs neither T019's diagnostics surface nor T118's export classification. Its prerequisite is therefore WP-02 T016-01 (which fixes where configuration lives) and the backup script's file set. The alternative was to bring T019-01 (4 days) and T118-01 (3) into the slice to satisfy a prerequisite a manifest does not use, which is seven days for nothing. If that judgement is wrong, the cost of being wrong is those seven days, and it surfaces when the manifest cannot name something it needs.
 
 Two things that cost no engineering days and must not be forgotten in the script:
 
@@ -57,7 +59,7 @@ What is reused rather than rebuilt: the compose topology, `GET /health/ready`, t
 
 ## 4. What is deferred, by package
 
-Thirty-three issues, filed 2026-12-17.
+Thirty-five issues: thirty-three filed 2026-12-17 in the first pass, and two more the same night when the path was closed against the keep-list (T016-02 and T125-02, neither in the path and neither in a deferral).
 
 | WP | Deferred | Why, in one line | Issue |
 |---|---|---|---|
@@ -66,6 +68,8 @@ Thirty-three issues, filed 2026-12-17.
 | WP-02 | T019 | The clinic needs to work offline, not to explain why it does not | #144 |
 | WP-02 | T118 | No new model and no data leaving the installation | #145 |
 | WP-02 | T127 | One clinician at one workstation; concurrent-edit recovery comes back first | #146 |
+| WP-02 | T016-02 | One installation and one Redis, so no second namespace to collide with and no old queue to drain | #182 |
+| WP-02 | T125-02 | The sign-off needs T018-01, T019-01 and T020-01, none of which is in the slice | #183 |
 | WP-03 | T062, T063, T064, T128 | Qualification and packaging rights, not a working clinic | #147 |
 | WP-04 | T031, T132 | Existing local credentials are enough until the product is sold | #148 |
 | WP-05 | T038-02 | Rotation, dual authorization and custody drills are discipline for a sold installation | #149 |
@@ -95,7 +99,7 @@ Thirty-three issues, filed 2026-12-17.
 | WP-27 | T021, T022, T025 | A browser is enough; the shell decision follows a working product | #173 |
 | WP-28 | T044, T056-T060 | Future work, and §6.3 forbids a second authoritative clinical database | #174 |
 
-Kept and not deferred: WP-02 T016, T017 and a hosted smoke check; WP-03 T061 (already delivered); WP-05 T036-01, T038-01 reduced, T039-01, T040-01 reduced and T071-01; WP-23's register minimum; WP-21's tenant-isolation substance through the existing CI suite.
+Kept and not deferred, task by task and not by package: WP-02 **T016-01** and **T017-01** (T016-02 is #182 and T125-02 is #183), plus a hosted smoke check; WP-02 T125-01, already delivered as `availability-matrix.md` in #139; WP-03 T061 (already delivered); WP-06 T029-01, the HTTPS half of T029; WP-05 T036-01, T038-01 reduced, T039-01, T040-01 reduced and T071-01; WP-23's register minimum; WP-21's tenant-isolation substance through the existing CI suite.
 
 ## 5. What cannot be cut, even though it is expensive
 

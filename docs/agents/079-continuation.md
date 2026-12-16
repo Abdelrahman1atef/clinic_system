@@ -27,13 +27,13 @@ The order is fixed by `prototype-scope.md` §3. Eight tasks, 30 engineering days
 | 1 | WP-02 T016-01, the deployment profile and its guard set | 4 |
 | 2 | WP-02 T017-01, the cloud-only routes refused locally | 2 |
 | 3 | WP-06 T029-01, local trusted HTTPS on the clinic's own machine | 3 |
-| 3 | WP-05 T036-01, the recovery-point manifest | 5 |
-| 4 | WP-05 T071-01, local media target, encrypted dump, encrypted documents mirror, same-device guard | 6 |
-| 5 | WP-05 T038-01, one age key pair held off the host | 2 |
-| 6 | WP-05 T039-01, clean-host restore | 5 |
-| 7 | WP-05 T040-01, one recorded rehearsal | 3 |
+| 4 | WP-05 T036-01, the recovery-point manifest | 5 |
+| 5 | WP-05 T071-01, local media target, encrypted dump, encrypted documents mirror, same-device guard | 6 |
+| 6 | WP-05 T038-01, one age key pair held off the host | 2 |
+| 7 | WP-05 T039-01, clean-host restore | 5 |
+| 8 | WP-05 T040-01, one recorded rehearsal | 3 |
 
-Two facts about the prototype that are easy to get wrong and cost a day each:
+Three facts about the prototype that are easy to get wrong and cost a day each:
 
 - **The accounting book must be activated at setup** or the invoice and payment post nothing (#129). The run script does it as a setup step and the evidence shows the postings.
 - **The prototype runs `APP_ENV=production` with the local profile, never `APP_ENV=staging`.** Staging is the escape hatch that stops the guards checking, so a prototype on staging proves nothing about the profile a clinic will run.
@@ -43,7 +43,7 @@ The Linux harness in `specs/079-hybrid-local-first/work-packages/wp-01/linux-har
 
 ## 4. What is deferred, and the rule about it
 
-Thirty-three deferrals are filed as issues **#142 to #174**, one per package, with the reason for each cut in one line. The mapping from work package to deferred task to issue is `prototype-scope.md` §4. Read that table before proposing work: if a task is in it, it is deferred and it is not yours to start.
+Thirty-five deferrals are filed as issues **#142 to #174, #182 and #183**, with the reason for each cut in one line. #182 and #183 exist because the path was closed task by task against the keep-list: a package named in the keep-list whose tasks are not all scheduled is the one thing that cannot stand. The mapping from work package to deferred task to issue is `prototype-scope.md` §4. Read that table before proposing work: if a task is in it, it is deferred and it is not yours to start.
 
 The rule, in the owner's words: **nothing deferred blocks the prototype, and nothing is dropped.** The issue is the record, and every one of them has the same re-entry condition, that the prototype has proven an offline clinic day with backup and restore. Two of them are named as first back because a real clinic meets them before anything else on the list: **#146** (T127, a second receptionist editing the same record) and **#169** (T052's runbooks, something goes wrong and there is nobody to call).
 
