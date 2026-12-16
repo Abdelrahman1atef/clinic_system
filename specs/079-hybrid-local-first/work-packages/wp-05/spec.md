@@ -72,7 +72,7 @@ See [tasks.md](tasks.md). Nine children, 38 engineering days.
 
 ## 6. Acceptance
 
-See [acceptance.md](acceptance.md). DR-01 to DR-07, SEC-06 and SEC-07, plus the five checks that only an offline clinic needs, in the same order as that file: an unplugged target, a mount point whose media is detached, an unencrypted file in the target, retention with no upload, and the rehearsal that restores a backup nobody has restored. The lost-key drill is DR-05 and is counted there, not among the five.
+See [acceptance.md](acceptance.md). DR-01 to DR-07, SEC-06 and SEC-07, plus the checks that only an offline clinic needs, in the same order as that file: an unplugged target, a mount point whose media is detached, an unencrypted file in the target, retention with no upload, the rehearsal that restores a backup nobody has restored, and a heartbeat path the two containers cannot disagree about. The lost-key drill is DR-05 and is counted there, not among those checks.
 
 ## 7. Rollout and rollback
 

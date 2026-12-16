@@ -17,7 +17,7 @@ The first kind is deferred. The second kind is the prototype, and §5 says why e
 
 One clinic, one machine, no internet:
 
-1. The installation starts locally, with its own database, queue and storage, and refuses to start only for reasons that are true offline.
+1. The installation starts locally, with its own database, queue and storage, over trusted HTTPS on the clinic's own machine, and refuses to start only for reasons that are true offline.
 2. A staff member signs in.
 3. A patient is registered and found again.
 4. An appointment is booked.
@@ -34,18 +34,21 @@ Steps 9 and 10 are what WP-05 adds. **The prototype is therefore a local profile
 
 ## 3. The prototype path
 
-In order. Days are engineering days. Three rows are reduced from their register estimate and say so in the row: T017-01 is 4 in the register and 2 here, T038-01 is 6 and 2, T040-01 is 4 and 3. The other four are the register's numbers.
+In order. Days are engineering days. Three rows are reduced from their register estimate and say so in the row: T017-01 is 4 in the register and 2 here, T038-01 is 6 and 2, T040-01 is 4 and 3. Four are the register's numbers. The eighth is a carve-out: T029 is one task for signed installation, trusted HTTPS and pairing, and only its HTTPS half is in the slice, because the guards refuse to start without it. It is carved out of **T029's scope**, not its estimate: WP-06 has no package documents yet, so there is no task-level estimate to take three days from.
 
 | Order | Task | What it delivers | Days |
 |---|---|---|---:|
 | 1 | WP-02 T016-01 | The deployment profile and the guard set, so a local installation satisfies the same safety intent as production without a network | 4 |
 | 2 | WP-02 T017-01, reduced from 4 | The cloud-only routes refused in a local profile: the admin console, signup, payment and provider webhooks, domain verification. Nine outbound targets become six plus three that are absent | 2 |
-| 3 | WP-05 T036-01 | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
-| 4 | WP-05 T071-01 | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
-| 5 | WP-05 T038-01, reduced from 6 | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
-| 6 | WP-05 T039-01 | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
-| 7 | WP-05 T040-01, reduced from 4 | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
-| | **Total** | | **27** |
+| 3 | WP-06 T029-01, carved out of T029's scope | Local trusted HTTPS: a certificate authority on the clinic's own machine, a certificate for a real name, the edge serving it, and the machine trusting it. Without it nothing starts, because the guards refuse a non-`https` client address and `COOKIE_SECURE=false` | 3 |
+| 4 | WP-05 T036-01 | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
+| 5 | WP-05 T071-01 | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
+| 6 | WP-05 T038-01, reduced from 6 | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
+| 7 | WP-05 T039-01 | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
+| 8 | WP-05 T040-01, reduced from 4 | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
+| | **Total** | | **30** |
+
+**One prerequisite is restated, and the restatement is the decision.** T036-01's register row needs WP-02 T019 and T118, and both are deferred (#144, #145). The manifest it delivers enumerates what exists — tables, documents with hashes, configuration, key references, application version, migration history, pending external operations — and needs neither T019's diagnostics surface nor T118's export classification. Its prerequisite is therefore WP-02 T016-01 (which fixes where configuration lives) and the backup script's file set. The alternative was to bring T019-01 (4 days) and T118-01 (3) into the slice to satisfy a prerequisite a manifest does not use, which is seven days for nothing. If that judgement is wrong, the cost of being wrong is those seven days, and it surfaces when the manifest cannot name something it needs.
 
 Two things that cost no engineering days and must not be forgotten in the script:
 
@@ -56,7 +59,7 @@ What is reused rather than rebuilt: the compose topology, `GET /health/ready`, t
 
 ## 4. What is deferred, by package
 
-Thirty-three issues, filed 2026-12-17.
+Thirty-five issues: thirty-three filed 2026-12-17 in the first pass, and two more the same night when the path was closed against the keep-list (T016-02 and T125-02, neither in the path and neither in a deferral).
 
 | WP | Deferred | Why, in one line | Issue |
 |---|---|---|---|
@@ -65,13 +68,15 @@ Thirty-three issues, filed 2026-12-17.
 | WP-02 | T019 | The clinic needs to work offline, not to explain why it does not | #144 |
 | WP-02 | T118 | No new model and no data leaving the installation | #145 |
 | WP-02 | T127 | One clinician at one workstation; concurrent-edit recovery comes back first | #146 |
+| WP-02 | T016-02 | One installation and one Redis, so no second namespace to collide with and no old queue to drain | #182 |
+| WP-02 | T125-02 | The sign-off needs T018-01, T019-01 and T020-01, none of which is in the slice | #183 |
 | WP-03 | T062, T063, T064, T128 | Qualification and packaging rights, not a working clinic | #147 |
 | WP-04 | T031, T132 | Existing local credentials are enough until the product is sold | #148 |
 | WP-05 | T038-02 | Rotation, dual authorization and custody drills are discipline for a sold installation | #149 |
 | WP-05 | T126 | Cannot close before the edition question, and the backup is encrypted regardless | #150 |
 | WP-05 | T036-02 | Freshness reporting is the layer above a timestamped manifest | #151 |
 | WP-05 | T071-02 | The guard stays; the screen that explains it and the retention rework do not | #152 |
-| WP-06 | T023, T024, T026-T030, T074-T076, T133, T134 | An installer buys distribution, not a working clinic | #153 |
+| WP-06 | T023, T024, T026-T028, T030, T074-T076, T133, T134 (T029-01 is carved out into the prototype path) | An installer buys distribution, not a working clinic | #153 |
 | WP-07 | T065-T070, T129, T130 | One clinic with everything on needs no catalogue or grants | #154 |
 | WP-08 | T033-T035, T086, T120, T131 | A prototype that never leaves its machine needs no licence | #155 |
 | WP-09 | T032, T083-T085, T090, T091 | A control plane for many customers is the opposite of one offline clinic | #156 |
@@ -94,7 +99,7 @@ Thirty-three issues, filed 2026-12-17.
 | WP-27 | T021, T022, T025 | A browser is enough; the shell decision follows a working product | #173 |
 | WP-28 | T044, T056-T060 | Future work, and §6.3 forbids a second authoritative clinical database | #174 |
 
-Kept and not deferred: WP-02 T016, T017 and a hosted smoke check; WP-03 T061 (already delivered); WP-05 T036-01, T038-01 reduced, T039-01, T040-01 reduced and T071-01; WP-23's register minimum; WP-21's tenant-isolation substance through the existing CI suite.
+Kept and not deferred, task by task and not by package: WP-02 **T016-01** and **T017-01** (T016-02 is #182 and T125-02 is #183), plus a hosted smoke check; WP-02 T125-01, already delivered as `availability-matrix.md` in #139; WP-03 T061 (already delivered); WP-06 T029-01, the HTTPS half of T029; WP-05 T036-01, T038-01 reduced, T039-01, T040-01 reduced and T071-01; WP-23's register minimum; WP-21's tenant-isolation substance through the existing CI suite.
 
 ## 5. What cannot be cut, even though it is expensive
 
@@ -105,6 +110,7 @@ Stated plainly, because it is easier to argue now than after a date is promised.
 3. **The deployment profile and its guard set (WP-02 T016-01).** Today `assertProductionSecretsAreSafe()` refuses to start without a backup heartbeat address, the central console's secrets and address, a public-HTTPS client address and a non-sandbox e-invoice provider. Without this task the "prototype" is a hand-edited `APP_ENV=staging` stack, which is a different system from the one a clinic would run, and the evidence would not transfer.
 4. **A restore that has actually been performed (WP-05 T039-01 and T040-01).** A backup nobody restored is a hope. The rehearsal is three days and it is the only thing that turns the other three into evidence.
 5. **The tenant isolation checks that already exist.** They cost nothing because they run in CI today, and a clinic's patient data crossing an organization boundary is the one failure that ends the product.
+6. **Trusted HTTPS on the clinic's own machine (WP-06 T029-01).** `assertProductionSecretsAreSafe` refuses a non-`https` `CLIENT_URL` and requires `COOKIE_SECURE=true`, so an installation cannot start without a certificate. The first draft of this path left it out and the slice could not run; the task is now row 3 above. It is three days, not the whole of T029: no signed installer, no pairing, no firewall work.
 
 Two more that are not cut but are named as the first things back, because a real clinic will meet them before it meets anything else on the deferred list: **T127**, the moment a second receptionist edits the same record, and **T052's runbooks**, the moment something goes wrong and there is nobody to call.
 
