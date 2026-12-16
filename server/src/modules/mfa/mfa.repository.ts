@@ -1,8 +1,9 @@
 import { Prisma } from '@prisma/client';
 import prisma from '../../config/db';
 import redis from '../../config/redis';
-import { storeChallenge, findChallenge, deleteChallenge } from '../../shared/challenge';
+import { storeChallengeIfAbsent, findChallenge, deleteChallenge } from '../../shared/challenge';
 import * as identityRepository from '../identity/identity.repository';
+import { AppError } from '../../shared/errors';
 
 /**
  * 028 (research R5, MVP v1.23 §6 rule 22): the clinic staff second factor — the sealed authenticator secret, the hashed
@@ -72,10 +73,26 @@ export const otherLiveMemberships = (identityId: string, exceptUserId: string) =
 const PENDING_NAMESPACE = 'clinic-factor';
 const PENDING_TTL_SECONDS = 10 * 60;
 
-export const savePending = (userId: string, secret: string) => storeChallenge(PENDING_NAMESPACE, userId, { pending_secret: secret }, PENDING_TTL_SECONDS);
-
 export const findPending = async (userId: string): Promise<string | null> =>
   (await findChallenge<{ pending_secret: string }>(PENDING_NAMESPACE, userId))?.pending_secret ?? null;
+
+/**
+ * The secret held for this user between set up and confirm, minted only when there is none (#98).
+ *
+ * The read-then-write this replaces let two calls that both saw an empty slot each mint a secret and each write it: the second
+ * write stranded the first, so a secret nobody ever saw sat in the slot. A development build runs the set-up screen's effect
+ * twice (React StrictMode), which is how the walk met it, but the endpoint has to be safe under any second caller - a retry, a
+ * second tab, two clicks. `storeChallengeIfAbsent` decides in one Redis step, and the loser reads back the winner's secret.
+ */
+export const pendingSecretFor = async (userId: string, mint: () => string): Promise<string> => {
+  const held = await findPending(userId);
+  if (held) return held;
+  const candidate = mint();
+  if (await storeChallengeIfAbsent(PENDING_NAMESPACE, userId, { pending_secret: candidate }, PENDING_TTL_SECONDS)) return candidate;
+  const claimed = await findPending(userId);
+  if (!claimed) throw new AppError(503, 'errors.unexpected');
+  return claimed;
+};
 
 export const deletePending = (userId: string) => deleteChallenge(PENDING_NAMESPACE, userId);
 

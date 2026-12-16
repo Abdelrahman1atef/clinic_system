@@ -43,6 +43,22 @@ afterAll(async () => {
 });
 
 describe('own factor', () => {
+  // #98: the set-up screen called `POST /auth/factor/setup` twice per screen in a development build (React StrictMode runs the
+  // effect, cleans up, then runs it again), and the two calls arrived together. Each read an empty slot, each minted a secret,
+  // and the second write stranded the first - so the count of outstanding enrolment secrets was not one per screen.
+  it('mints one secret per set-up, even when two calls arrive together', async () => {
+    const me = await createUserWithRoles(app, ctx, ['doctor']);
+    const [first, second] = await Promise.all([
+      request(app).post('/api/v1/auth/factor/setup').set(bearer(me.token)).send({}),
+      request(app).post('/api/v1/auth/factor/setup').set(bearer(me.token)).send({}),
+    ]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(first.body.data.secret).toBe(second.body.data.secret);
+    // A third call a moment later is the same secret too: the slot holds one, not a queue.
+    const third = await request(app).post('/api/v1/auth/factor/setup').set(bearer(me.token)).send({});
+    expect(third.body.data.secret).toBe(first.body.data.secret);
+  });
+
   it('reports the state, turns on from a session, refuses a second set-up, replaces recovery codes and turns off with a code', async () => {
     const me = await createUserWithRoles(app, ctx, ['doctor']);
     expect((await factor(me.token)).body.data).toEqual({ enrolled: false, required: false, recovery_codes_left: 0 });
