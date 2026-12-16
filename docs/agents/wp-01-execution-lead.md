@@ -8,7 +8,7 @@ The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid
 [`approval.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/approval.md), and the central
 [progress register](../../specs/079-hybrid-local-first/progress-register.md).
 
-The execution lead is **Codex**, in a fresh session with no prior context: the person who wrote the acceptance criteria does not produce the evidence against them. The assistant prepares the inputs and coordinates; Codex executes. The readiness record is in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`: the lead is decided, and the reviewers, the evidence retention period and the host are still proposals awaiting the owner. The stop list below is written against that state.
+The execution lead is **Codex**, in a fresh session with no prior context: the person who wrote the acceptance criteria does not produce the evidence against them. The assistant prepares the inputs and coordinates; Codex executes. The readiness record is in the central [progress register](../../specs/079-hybrid-local-first/progress-register.md) under `RDY-079`: the lead is decided and the reviewer shape is agreed; the evidence retention period and the host are still proposals awaiting the owner. The stop list below is written against that state.
 
 ## You are the WP-01 execution lead
 
