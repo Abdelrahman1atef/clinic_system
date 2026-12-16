@@ -83,7 +83,7 @@ file; the ones you must not leave blank in production:
 |---|---|
 | `SITE_ADDRESS` | the public domain (Caddy gets a certificate for it automatically; use `localhost` only for a local smoke test, never in production) |
 | `IMAGE_TAG` | the `<sha>` from step 2 |
-| `IMAGE_REGISTRY` | where the three images are pulled from (`ghcr.io/<your-org-or-user>` or any registry, step 2). **Do not leave it blank**: `compose.yaml`, `compose.split.yaml`, `build-images.sh` and `deploy.sh` all fall back to `ghcr.io/clinic`, a registry namespace that is not yours (the old `GHCR_OWNER` name no longer exists) |
+| `IMAGE_REGISTRY` | where the three images are pulled from (`ghcr.io/<your-org-or-user>` or any registry, step 2). **Do not leave it blank**: `compose.yaml`, `compose.split.yaml`, `build-images.sh` and `deploy.sh` fall back to `ghcr.io/abdelrahman1atef`, which is where the CI `publish` job puts them (`.github/workflows/ci.yml`); set it only when the images live somewhere else |
 | `DATABASE_URL` | the Postgres connection string (`migrate` and `api` read this directly) |
 | `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` | Redis connection — `REDIS_PASSWORD` is **required**; the server refuses to start in production without it |
 | `JWT_SECRET` | 32+ random characters, never `secret`/`change-me`/`password`/any other value `server/src/config/env.ts`'s `KNOWN_EXAMPLE_SECRETS` list refuses |

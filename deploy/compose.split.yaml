@@ -17,7 +17,7 @@ services:
       dockerfile: Dockerfile
       args:
         APP_VERSION: ${APP_VERSION:-dev}
-    image: ${IMAGE_REGISTRY:-ghcr.io/clinic}/clinic-api:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
+    image: ${IMAGE_REGISTRY:-ghcr.io/abdelrahman1atef}/clinic-api:${IMAGE_TAG:?IMAGE_TAG is required (a release tag such as the 12-character revision - there is no latest)}
     logging:
       driver: json-file
       options:

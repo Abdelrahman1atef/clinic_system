@@ -222,7 +222,8 @@ export default async function globalSetup() {
     PORT: '5000',
     SITE_ADDRESS: ':80',
     IMAGE_TAG: 'e2e',
-    IMAGE_REGISTRY: 'ghcr.io/clinic',
+    // #73: the same default the deploy files carry, so the e2e stack's image names match what a deploy would pull.
+    IMAGE_REGISTRY: 'ghcr.io/abdelrahman1atef',
 
     POSTGRES_DB: 'clinic_e2e',
     POSTGRES_USER: 'clinic',
