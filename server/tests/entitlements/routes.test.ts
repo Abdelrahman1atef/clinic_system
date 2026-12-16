@@ -104,18 +104,21 @@ describe('entitlements on the routes (P33)', () => {
   // #115: the other half of the distinction - a module the plan does not carry at all says the plan, and the same route answers
   // the specialty sentence for a module the plan does carry. Both are `module_not_entitled`; `error.cause` is what differs.
   it('a module the plan does not carry names the plan', async () => {
+    // The test database seeds one plan per clinic, so the module is taken out of this clinic's own plan for the length of the
+    // case rather than switching plans (there is no 'starter' row here). `updated_at` is deliberately left to move: the stamp
+    // then changes on both writes, so nothing cached while the module was missing can be served after the restore.
     const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
-    const starter = await prisma.plan.findFirstOrThrow({ where: { code: 'starter' }, select: { id: true } });
-    await prisma.organization.update({ where: { id: a.organizationId }, data: { plan_id: starter.id } });
-    await entitlementService.bust(a.organizationId);
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'core.segmentation') } });
+    await entitlementService.bustAll();
     try {
       const refused = await as(tokenA).get('/segments/options');
       expect(refused.status).toBe(403);
       expect(refused.body.message).toMatch(/not included in your clinic plan/i);
       expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'plan' });
     } finally {
-      await prisma.organization.update({ where: { id: a.organizationId }, data: { plan_id: before.plan_id } });
-      await entitlementService.bust(a.organizationId);
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys } });
+      await entitlementService.bustAll();
     }
   });
 
@@ -152,9 +155,9 @@ describe('entitlements on the routes (P33)', () => {
   // gives derm.chart to every plan, so the module is taken out of the clinic's plan for the length of this case.
   it('names the plan, not the specialty, when both are missing', async () => {
     const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
-    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true, updated_at: true } });
-    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart'), updated_at: plan.updated_at } });
-    await entitlementService.bust(a.organizationId);
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart') } });
+    await entitlementService.bustAll();
     try {
       const refused = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
       expect(refused.status).toBe(403);
@@ -162,8 +165,8 @@ describe('entitlements on the routes (P33)', () => {
       expect(JSON.stringify(refused.body)).toMatch(/not included in your clinic plan/i);
       expect(JSON.stringify(refused.body)).not.toMatch(/specialty/i);
     } finally {
-      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys, updated_at: plan.updated_at } });
-      await entitlementService.bust(a.organizationId);
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys } });
+      await entitlementService.bustAll();
     }
   });
 
@@ -172,14 +175,14 @@ describe('entitlements on the routes (P33)', () => {
   // fixable one - so that is the sentence, and the both-missing case above cannot catch this because it sets no override.
   it('names the specialty when an override grants the module but the specialty is missing', async () => {
     const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
-    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true, updated_at: true } });
-    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart'), updated_at: plan.updated_at } });
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart') } });
     await prisma.tenantFeatureOverride.upsert({
       where: { organization_id_key: { organization_id: a.organizationId, key: 'derm.chart' } },
       create: { organization_id: a.organizationId, key: 'derm.chart', enabled: true, reason: 'test', ends_at: new Date(Date.now() + 86_400_000), set_by: '00000000-0000-4000-8000-000000000001' },
       update: { enabled: true, ends_at: new Date(Date.now() + 86_400_000) },
     });
-    await entitlementService.bust(a.organizationId);
+    await entitlementService.bustAll();
     try {
       const refused = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
       expect(refused.status).toBe(403);
@@ -188,8 +191,8 @@ describe('entitlements on the routes (P33)', () => {
       expect(JSON.stringify(refused.body)).not.toMatch(/not included in your clinic plan/i);
     } finally {
       await prisma.tenantFeatureOverride.deleteMany({ where: { organization_id: a.organizationId, key: 'derm.chart' } });
-      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys, updated_at: plan.updated_at } });
-      await entitlementService.bust(a.organizationId);
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys } });
+      await entitlementService.bustAll();
     }
   });
 

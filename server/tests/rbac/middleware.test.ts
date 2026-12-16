@@ -134,6 +134,9 @@ describe('requirePermissions (multi-grant gate, 012-documents)', () => {
     jest
       .spyOn(permissionService, 'effectivePermissions')
       .mockResolvedValue([{ resource: 'documents', action: 'read', scope: 'all' }] as never);
+    // #115: the refusal asks why the entitlement removed the pair - a plain permission refusal is null, and the fake user id
+    // below must not reach the database.
+    jest.spyOn(permissionService, 'withheldReason').mockResolvedValue(null);
     const req = { user: { id: 'u1' } } as unknown as PermissionRequest;
     const res = mockRes();
     const next = jest.fn();
