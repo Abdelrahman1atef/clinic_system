@@ -310,7 +310,8 @@ function Chat({ userId }: { userId: string }) {
                       left, which is what `w-full` was reaching for; a fixed width cannot share a line with the marker.
                       issue 114: `justify-start`, not `justify-between` - Button's base carries `justify-center` for every button and
                       the stylesheet emits it after `justify-between`, so a name list asked for the wrong class and its names sat
-                      centred. A list of names reads down a fixed edge; the unread badge keeps its place at the end of the line. */}
+                      centred. A list of names reads down a fixed edge; the unread badge follows the name rather than sitting at the
+                      far end of the row. */}
                   <Button data-row-details variant={conversation?.id === selected ? 'secondary' : 'ghost'} disabled={opening}
                     aria-pressed={conversation?.id === selected}
                     className="h-auto min-w-0 flex-1 justify-start whitespace-normal text-start" onClick={() => void selectContact(contact.id)}>

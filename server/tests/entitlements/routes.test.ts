@@ -147,6 +147,26 @@ describe('entitlements on the routes (P33)', () => {
     });
   });
 
+  // #115: when the plan is missing the module *and* the clinic lacks the specialty, the plan is the blocker - a clinic sent to ask for
+  // a specialty it would still be refused for has been misdirected again. Built here because no seeded plan can be both-missing: 038
+  // gives derm.chart to every plan, so the module is taken out of the clinic's plan for the length of this case.
+  it('names the plan, not the specialty, when both are missing', async () => {
+    const before = await prisma.organization.findUniqueOrThrow({ where: { id: a.organizationId }, select: { plan_id: true } });
+    const plan = await prisma.plan.findUniqueOrThrow({ where: { id: before.plan_id }, select: { module_keys: true, updated_at: true } });
+    await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys.filter((k) => k !== 'derm.chart'), updated_at: plan.updated_at } });
+    await entitlementService.bust(a.organizationId);
+    try {
+      const refused = await as(tokenA).post(`/patients/${patientA}/lesions`, { body_site: 'face', kind: 'macule' });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error).toMatchObject({ code: 'module_not_entitled', cause: 'plan' });
+      expect(JSON.stringify(refused.body)).toMatch(/not included in your clinic plan/i);
+      expect(JSON.stringify(refused.body)).not.toMatch(/specialty/i);
+    } finally {
+      await prisma.plan.update({ where: { id: before.plan_id }, data: { module_keys: plan.module_keys, updated_at: plan.updated_at } });
+      await entitlementService.bust(a.organizationId);
+    }
+  });
+
   // F1 (audit C2-17): the dermatology records module belongs to a specialty these clinics do not hold (038), so its writes are refused - and
   // the refusal is the module gate (403 module_not_entitled), not a missing permission (the owner holds derm_chart write). The clinic that
   // holds the specialty is tests/derm/lesions.test.ts; an override alone does not entitle a specialty module (P32: the specialty must be held).

@@ -120,8 +120,11 @@ export const withheldReason = async (userId: string, resource: string, action: s
   const source = ent.sources[module];
   if (!source) return 'plan';
   if (source.override === 'off') return 'override';
-  if (!source.specialty) return 'specialty';
+  // The plan first: while it does not carry the module, the specialty is not what is stopping the clinic - telling it to ask for a
+  // specialty it would still be refused for is the same misdirection this answers, one level down. Only a module the plan carries
+  // can be stopped by the specialty.
   if (!source.plan) return 'plan';
+  if (!source.specialty) return 'specialty';
   if (source.flag === false) return 'flag';
   return 'plan';
 };
