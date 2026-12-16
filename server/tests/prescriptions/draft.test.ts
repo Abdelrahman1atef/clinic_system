@@ -167,7 +167,8 @@ describe('prescription drafts', () => {
         expect((await request(app).get(`${API}/encounters/${visit.id}/prescriptions`).set(bearer(ctx.doctorToken))).status).toBe(200);
         const refused = await createDraft(app, ctx.doctorToken, visit.id);
         expect(refused.status).toBe(403);
-        expect(refused.body.message).toBe(msg('errors.module_not_entitled'));
+        // #115: the global flag is what is off here, so the sentence says switched off rather than naming the plan.
+        expect(refused.body.message).toBe(msg('errors.module_switched_off'));
       } finally {
         await prisma.featureFlag.update({ where: { key: 'core.prescriptions' }, data: { default_enabled: true } });
         await entitlementService.bustAll();

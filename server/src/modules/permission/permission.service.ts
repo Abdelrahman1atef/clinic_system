@@ -109,28 +109,14 @@ export const grantedButNotEntitled = async (userId: string, resource: string, ac
  * plan does list the module had nowhere to go: the missing piece is its specialty, and only the operator can assign that. The
  * resolution already keeps the reason per module (`Entitlements.sources`), so the gate can name the one that applies.
  */
-export type WithheldReason = 'plan' | 'specialty' | 'override' | 'flag' | null;
+export type { WithheldReason } from '../entitlement/entitlement.service';
 
-export const withheldReason = async (userId: string, resource: string, action: string): Promise<WithheldReason> => {
+export const withheldReason = async (userId: string, resource: string, action: string): Promise<entitlementService.WithheldReason | null> => {
   const loaded = await loadGrants(userId);
   if (!loaded?.all.some((p) => p.resource === resource && p.action === action)) return null;
-  const ent = await entitlementService.resolve(loaded.organizationId);
   const module = moduleOf(resource, action);
-  if (!module || ent.modules.includes(module)) return null;
-  const source = ent.sources[module];
-  if (!source) return 'plan';
-  // The order is the rule, because the sentence a clinic reads decides its next step:
-  //  - a live override beats the plan and the flag (`compute`: `if (override) return override.enabled && specialtyOk`), so an
-  //    override that is off is the whole answer, and an override that is on means the plan is not consulted at all - telling a
-  //    clinic its plan lacks a module its own override grants would be false, and the specialty is then the only blocker left;
-  //  - with no override, a plan that does not carry the module is the blocker, and a specialty it would still be refused for is
-  //    not the next step;
-  //  - only a module the plan carries (or an override grants) can be stopped by the specialty.
-  if (source.override === 'off') return 'override';
-  if (!source.override && !source.plan) return 'plan';
-  if (!source.specialty) return 'specialty';
-  if (source.flag === false) return 'flag';
-  return 'plan';
+  if (!module) return null;
+  return entitlementService.withheldReason(loaded.organizationId, module);
 };
 
 /**

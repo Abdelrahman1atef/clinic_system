@@ -8,6 +8,7 @@ import { invalidateHosts } from '../../shared/cache';
 import { hostnameOf, mainHostnames } from '../../shared/tenant-hosts';
 import * as auditService from '../audit/audit.service';
 import * as entitlementService from '../entitlement/entitlement.service';
+import { WITHHELD_MESSAGES } from '../entitlement/entitlement.service';
 import { notifyClinic } from '../lifecycle/lifecycle.notices';
 import { registerLifecycleStep } from '../lifecycle/lifecycle.service';
 import * as directory from '../platform-lifecycle/platform-lifecycle.hosts.repository';
@@ -81,9 +82,7 @@ export const list = (actor: Actor) => runAsOrganization(actor.organization_id, a
 
 export const add = (actor: Actor, rawHost: string, meta: Meta) =>
   runAsOrganization(actor.organization_id, async () => {
-    if (!(await entitlementService.hasModule(actor.organization_id, CUSTOM_DOMAINS_MODULE))) {
-      throw new AppError(403, 'errors.module_not_entitled', { code: 'module_not_entitled', module: CUSTOM_DOMAINS_MODULE });
-    }
+    await refuseWhenNotEntitled(actor.organization_id);
     const host = normaliseHost(rawHost);
     const owner = await directory.domainOwner(host);
     if (owner && owner !== actor.organization_id) throw new AppError(409, 'errors.domain_taken', { code: 'domain_taken' });
@@ -97,14 +96,16 @@ export const add = (actor: Actor, rawHost: string, meta: Meta) =>
     return present(row);
   });
 
-const entitled = (organization_id: string) => entitlementService.hasModule(organization_id, CUSTOM_DOMAINS_MODULE);
+/** #115: the refusal names the condition that is missing (plan, specialty, or a switch) rather than always the plan. */
+const refuseWhenNotEntitled = async (organization_id: string) => {
+  const reason = await entitlementService.withheldReason(organization_id, CUSTOM_DOMAINS_MODULE);
+  if (reason) throw new AppError(403, WITHHELD_MESSAGES[reason].message, { code: 'module_not_entitled', cause: reason, module: CUSTOM_DOMAINS_MODULE });
+};
 
 export const verify = (actor: Actor, id: string, meta: Meta, now = new Date()) =>
   runAsOrganization(actor.organization_id, async () => {
     // §25 L17: adding and verifying both need the module (a plan that dropped it activates nothing).
-    if (!(await entitled(actor.organization_id))) {
-      throw new AppError(403, 'errors.module_not_entitled', { code: 'module_not_entitled', module: CUSTOM_DOMAINS_MODULE });
-    }
+    await refuseWhenNotEntitled(actor.organization_id);
     const row = await repo.find(actor.organization_id, id);
     if (!row || row.status === 'disabled') throw notFound('errors.domain_not_found');
     if (!(await hasToken(row.host, row.verification_token))) {
@@ -155,7 +156,7 @@ const checkOne = (organization_id: string, id: string, now: Date) =>
     // An audit entry needs a person: the job's changes are recorded on behalf of the Owner who added the host.
     const system = { ip_address: null, user_agent: null };
     if (row.status === 'pending') {
-      if (!found || !(await entitled(organization_id))) {
+      if (!found || !(await entitlementService.hasModule(organization_id, CUSTOM_DOMAINS_MODULE))) {
         await repo.update(row.id, { last_checked_at: now });
         return 'waiting';
       }
