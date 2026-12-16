@@ -182,7 +182,10 @@ const signingWith = (identity: { privateKeyPem: string; certificatePem: string }
   try {
     return signHash(hash, identity, issuedAt);
   } catch (err) {
-    if (err instanceof UnreadableCertificate) throw new AppError(422, 'einvoicing.certificate_unreadable', { action: 'reissue', reason: err.reason });
+    if (err instanceof UnreadableCertificate) {
+      // #57: same payload as the issue path, so the screen offers re-issue whoever holds the permission, at either step.
+      throw new AppError(422, 'einvoicing.certificate_unreadable', { action: 'reissue', reason: err.reason, fix: ['renew_certificate'] });
+    }
     throw err;
   }
 };

@@ -25,7 +25,9 @@ export function RefusalActions({ fix, patientId, onLeave }: RefusalActionsProps)
     navigate(path);
   };
   const toPatient = fix.includes('patient_national_id') && patientId && can('patients', 'update');
-  const toCertificate = fix.includes('renew_certificate') && can('einvoicing', 'read');
+  // #57: the certificate control goes to whoever may re-issue, not to whoever may look. The page's controls are all
+  // `einvoicing:manage`, so offering it on read put a button in front of people whose next click could not work.
+  const toCertificate = fix.includes('renew_certificate') && can('einvoicing', 'manage');
   if (!toPatient && !toCertificate) return null;
   return (
     <div className="flex flex-wrap gap-ds-2" data-testid="einvoice-refusal-actions">

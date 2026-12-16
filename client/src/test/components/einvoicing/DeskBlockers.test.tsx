@@ -19,7 +19,7 @@ const withGrants = (base: typeof adminUser, extra: string[]) => {
   return { ...base, permissions, scopes: Object.fromEntries(permissions.map((p) => [p, 'all'])) };
 };
 
-const show = (fix: Parameters<typeof RefusalActions>[0]['fix'], user: typeof adminUser = withGrants(adminUser, ['einvoicing:read']), onLeave?: () => void) =>
+const show = (fix: Parameters<typeof RefusalActions>[0]['fix'], user: typeof adminUser = withGrants(adminUser, ['einvoicing:manage']), onLeave?: () => void) =>
   renderPage(<RefusalActions fix={fix} patientId="p7" onLeave={onLeave} />, {
     route: '/billing/invoices/i1',
     path: '/billing/invoices/:id',
@@ -42,7 +42,9 @@ describe('desk blockers: the refused issue', () => {
     const refused = new ApiError(409, 'The patient national ID is missing', {}, { fix: ['patient_national_id', 'admit_unpaid', 'something_new'] });
     expect(einvoiceRefusalFix(refused)).toEqual(['patient_national_id', 'admit_unpaid']);
     expect(einvoiceRefusalFix(new ApiError(409, 'Stale', {}, { code: 'stale_write' }))).toBeNull();
-    expect(einvoiceRefusalFix(new ApiError(422, 'No', {}, { fix: ['patient_national_id'] }))).toBeNull();
+    // #57: the onboarding step answers 422 for an unreadable certificate, so a fix on a 422 is read too.
+    expect(einvoiceRefusalFix(new ApiError(422, 'Unreadable', {}, { fix: ['renew_certificate'] }))).toEqual(['renew_certificate']);
+    expect(einvoiceRefusalFix(new ApiError(422, 'No fix', {}, { code: 'stale_write' }))).toBeNull();
     expect(einvoiceRefusalFix(new ApiError(409, 'Empty', {}, { fix: ['unknown'] }))).toBeNull();
     expect(einvoiceRefusalFix(new Error('plain'))).toBeNull();
   });
@@ -56,10 +58,16 @@ describe('desk blockers: the refused issue', () => {
     expect(await screen.findByText('target /patients/p7/edit')).toBeInTheDocument();
   });
 
-  it('an invalid certificate leads to the e-invoicing page for someone who may read it', async () => {
+  it('an invalid certificate leads to the e-invoicing page for someone who may re-issue it', async () => {
     show(['renew_certificate', 'emergency_switch']);
     await userEvent.click(screen.getByRole('button', { name: 'Open e-invoicing' }));
     expect(await screen.findByText('target /admin/einvoicing')).toBeInTheDocument();
+  });
+
+  it('offers no certificate button to someone who may read e-invoicing but not re-issue it (#57)', () => {
+    // The page's controls are all `einvoicing:manage`, so a reader would get a button whose next click cannot work.
+    show(['renew_certificate'], withGrants(adminUser, ['einvoicing:read']));
+    expect(screen.queryByRole('button', { name: 'Open e-invoicing' })).not.toBeInTheDocument();
   });
 
   it('offers nothing to someone who may not open the place to fix it', () => {

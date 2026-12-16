@@ -118,6 +118,24 @@ describe('clinic e-invoicing onboarding (063)', () => {
     expect((await call('post', owner, 'onboarding/compliance-csid', { otp: '123456' })).status).toBe(200);
   });
 
+  it('an unreadable certificate is a 422 that names the way out, not a 500 (#57)', async () => {
+    await call('put', owner, 'settings', TAX);
+    await call('post', owner, 'onboarding/start');
+    await call('post', owner, 'onboarding/compliance-csid', { otp: '123456' });
+    const unit = await prisma.eInvoiceUnit.findFirstOrThrow({ where: { organization_id: ctx.organizationId } });
+    await prisma.eInvoiceUnit.update({
+      where: { id: unit.id },
+      data: { compliance_certificate: '-----BEGIN CERTIFICATE-----\nnot a certificate\n-----END CERTIFICATE-----' },
+    });
+
+    const res = await call('post', owner, 'onboarding/compliance-checks');
+    expect(res.status).toBe(422);
+    // the client offers the way forward from `error.fix`, and the action says what the way forward is
+    expect(res.body.error).toMatchObject({ action: 'reissue', fix: ['renew_certificate'] });
+    // the unit keeps its state, so the repair is revoke then start, not a retry of this step
+    expect((await prisma.eInvoiceUnit.findUniqueOrThrow({ where: { id: unit.id } })).status).toBe('compliance');
+  });
+
   it('the switch needs an onboarded, unexpired unit; the unit and the audit trail carry no secret', async () => {
     await call('put', owner, 'settings', TAX);
     expect((await call('put', owner, 'switch', { enabled: true })).status).toBe(409);

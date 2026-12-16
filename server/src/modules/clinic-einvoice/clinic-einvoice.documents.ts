@@ -269,7 +269,10 @@ const signOrExplain = (identity: { privateKeyPem: string; certificatePem: string
   try {
     return signHash(hash, identity, issuedAt);
   } catch (err) {
-    if (err instanceof UnreadableCertificate) throw new AppError(409, 'einvoicing.certificate_unreadable', { action: 'reissue', reason: err.reason });
+    if (err instanceof UnreadableCertificate) {
+      // #57: the client reads `error.fix` to offer the way forward (spec FR-032), so the refusal names it as well as the action.
+      throw new AppError(409, 'einvoicing.certificate_unreadable', { action: 'reissue', reason: err.reason, fix: ['renew_certificate'] });
+    }
     throw err;
   }
 };
