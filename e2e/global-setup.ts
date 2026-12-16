@@ -284,7 +284,14 @@ export default async function globalSetup() {
     COOKIE_SECURE: 'true',
 
     // 027: the operator console on plain HTTP at admin.localhost (Chromium resolves *.localhost to the loopback).
-    ADMIN_ADDRESS: adminUrl,
+    // #40: ADMIN_ADDRESS is Caddy's, not the browser's. `deploy/Caddyfile:163` pastes it into a site address
+    // (`{$EDGE_SCHEME}{$ADMIN_ADDRESS:admin.localhost}`), and a Caddy site address with an explicit port is a *listener*: the
+    // console then bound the host port inside the container, where nothing publishes it, and a request to admin.localhost on
+    // :80 matched no site block - an empty page, no sign-in form, and every e2e job red at helpers/console.ts:87. It stays
+    // exactly what master sets, portless. ADMIN_URL is the api's and the browser's and keeps the run's port: it is the passkey
+    // relying-party id and origin (platform-auth.passkey.ts:29-30), the invite link (platform-auth.service.ts:397), the tenant
+    // host list (tenant-hosts.ts:45) and the admin CORS origin (security.middleware.ts:99).
+    ADMIN_ADDRESS: 'http://admin.localhost',
     ADMIN_URL: adminUrl,
     PLATFORM_JWT_SECRET: randomSecret(48),
     // Audit 2026-10-19 (AUD-08): a range wider than /2 is refused; the browser reaches the API through the web container
@@ -332,7 +339,8 @@ export default async function globalSetup() {
     activePort = retry.webPort;
     stackEnv.CLIENT_URL = retry.baseUrl;
     stackEnv.CORS_ORIGINS = retry.baseUrl;
-    stackEnv.ADMIN_ADDRESS = retry.adminUrl;
+    // #40: ADMIN_ADDRESS is deliberately not reassigned - it carries no port (see the note where it is first set), so the retry
+    // cannot change it. ADMIN_URL follows the port, because that is the value the api and the browser use.
     stackEnv.ADMIN_URL = retry.adminUrl;
     stackEnv.E2E_WEB_PORT = String(retry.webPort);
     // The warning names the port this run gave up as well as the one it took: "re-reserved 41234" on its own cannot
