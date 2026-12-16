@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import { capabilities, env, type DeploymentCapabilities } from '../config/env';
+import { capabilities, type DeploymentCapabilities } from '../config/env';
 import type { OutboundTarget } from './log/outbound';
 
 /**
@@ -58,7 +58,7 @@ export const LOCAL_OUTBOUND: Record<OutboundTarget, { decision: TargetDecision; 
   einvoicing: {
     decision: 'excluded',
     setting: 'EINVOICE_PROVIDER=sandbox, whose gateway never leaves the machine',
-    why: 'the reporting scheduler does run locally (`einvoice:tick` every five minutes, clinic-einvoice.queue.ts:8-12) and sends through gatewayFor() (clinic-einvoice.onboarding.ts:38), which returns the sandbox gateway for a sandbox environment (shared/einvoicing/sandbox.ts:142); that gateway makes no network call, so nothing reaches ZATCA, and only the production gateway calls out (zatca-gateway.ts:53-54)',
+    why: 'the reporting scheduler does run locally (`einvoice:tick` every five minutes, clinic-einvoice.queue.ts:8-12) and sends through gatewayFor() (clinic-einvoice.onboarding.ts:38), which returns the sandbox gateway for a sandbox environment (shared/einvoicing/sandbox.ts:142); that gateway makes no network call, so nothing reaches ZATCA, and only the production gateway under `shared/einvoicing/` calls out (lines 53-54 of it)',
   },
   error_tracking: { decision: 'none', setting: 'ERROR_TRACKING_DSN unset', why: 'nothing leaves the installation, which is the point of the profile' },
 };
@@ -104,23 +104,17 @@ export const refusalFor = (
 /** Writes the refusal. `app.ts` passes one that goes through the shared envelope, so the message is translated. */
 export type RefusalWriter = (res: Response, refusal: CloudOnlyPrefix) => void;
 
-const plainRefusal: RefusalWriter = (res, refusal) => {
-  res.status(404).json({
-    status: 'error',
-    message: 'errors.not_in_this_profile',
-    error: { route: refusal.prefix, profile: env.DEPLOYMENT_PROFILE, reason: refusal.why },
-  });
-};
-
 /**
- * The middleware `app.ts` mounts ahead of the hosted-only routers. A factory with an injectable writer so the refusal can
- * be exercised without a database, a Redis or a running server: importing `utils/response` opens a Redis client, which
- * would leave a handle open in every test that only wants to check the routing.
+ * The middleware `app.ts` mounts ahead of the hosted-only routers. The writer is **required**: every answer in this
+ * service goes through `utils/response` (`tests/architecture/envelope.test.ts`), and importing that module here would
+ * open a Redis client in every test that only wants to check routing. A default writer in this file would either write
+ * a raw response, which the envelope guard refuses, or quietly answer an untranslated 404 - so the mounting site names
+ * the writer and a forgotten one is a compile error rather than a refusal nobody can read.
  */
 export const profileRouteGuard =
-  (options: { caps?: Pick<DeploymentCapabilities, RouteCapability>; refuse?: RefusalWriter } = {}) =>
+  (options: { caps?: Pick<DeploymentCapabilities, RouteCapability>; refuse: RefusalWriter }) =>
   (req: Request, res: Response, next: NextFunction): void => {
     const refused = refusalFor(req.originalUrl.split('?')[0], options.caps ?? capabilities);
     if (!refused) return next();
-    (options.refuse ?? plainRefusal)(res, refused);
+    options.refuse(res, refused);
   };

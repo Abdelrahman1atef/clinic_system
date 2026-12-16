@@ -1,6 +1,8 @@
 import express from 'express';
 import request from 'supertest';
 import { CLOUD_ONLY_PREFIXES, LOCAL_OUTBOUND, OUTBOUND_TARGETS, profileRouteGuard, refusalFor } from '../../src/shared/profile-routes';
+import { env } from '../../src/config/env';
+import { errorResponse } from '../../src/utils/response';
 
 /**
  * WP-02 T017-01: the outbound decisions and the cloud-only routes.
@@ -83,7 +85,18 @@ describe('a route that exists for a hosted installation is refused by capability
 describe('the guard that app.ts mounts', () => {
   const mounted = (caps: { console: boolean; publicSite: boolean }) => {
     const app = express();
-    app.use('/api', profileRouteGuard({ caps }));
+    app.use(
+      '/api',
+      profileRouteGuard({
+        caps,
+        refuse: (res, refusal) =>
+          errorResponse(res, 404, 'errors.not_in_this_profile', {
+            route: refusal.prefix,
+            profile: env.DEPLOYMENT_PROFILE,
+            reason: refusal.why,
+          }),
+      }),
+    );
     // Everything the guard lets through answers this, so a refusal is distinguishable from a pass.
     app.use('/api', (_req, res) => res.json({ reached: true }));
     return app;
