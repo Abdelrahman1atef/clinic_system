@@ -43,12 +43,25 @@ services:
   # F2: the API asks the bucket for server-side encryption (S3_SERVER_SIDE_ENCRYPTION=AES256, the e2e .env and the production example), and
   # MinIO answers "KMS is not configured" to that header until it holds a master key - every upload failed (critical-path step 16 only
   # looked for a result row, so it never noticed). A fixed throwaway key for this disposable stack: `<name>:<base64 of 32 bytes>`.
+  # 2026-12-16: the database, cache and object store below are pulled through Docker Hub's mirror in this stack,
+  # while `deploy/compose.yaml` keeps the same three on Docker Hub. **The digests are identical** - only the registry
+  # differs - so this changes where the bytes come from, not which bytes they are. Two pins for one image is
+  # deliberate, and the reason is in the two files' different pull profiles: the pilot topology is pulled by hand
+  # days apart, and `mirror.gcr.io` is a cache that "periodically removes images that are no longer requested", so a
+  # miss there would surface as `manifest unknown` on a deploy; this stack is pulled on every CI run, and an
+  # anonymous Docker Hub pull from a shared runner IP is what answered `429 Too Many Requests` and `authentication
+  # required` on 2026-12-16, stopping `migrations`, `server-test`, `build` and `backup-restore` before a test ran.
+  postgres:
+    image: mirror.gcr.io/library/postgres:15-alpine@sha256:54e0dd8e8cddcdbb9156c2486eed5a43eccb7214d7c6828097d41ce049fb3984
+  redis:
+    image: mirror.gcr.io/library/redis:7-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
   minio:
+    image: mirror.gcr.io/bitnamilegacy/minio:latest@sha256:451fe6858cb770cc9d0e77ba811ce287420f781c7c1b806a386f6896471a349c
     environment:
       MINIO_KMS_SECRET_KEY: 'e2e-throwaway-key:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
 
   mailpit:
-    image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    image: mirror.gcr.io/axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
     environment:
       MP_MAX_MESSAGES: '500'
       MP_SMTP_AUTH_ACCEPT_ANY: '1'
