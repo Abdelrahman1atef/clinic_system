@@ -214,9 +214,44 @@ describe('clinical-exchange import (FR-091, FR-092)', () => {
         .set(bearer(ownerToken))
         .send({ item_ids: [accepted.id] });
 
-      expect(result.status).toBeGreaterThanOrEqual(500);
+      // #62: the 500 is the contract for a corrupt *stored* item, not a path a file can take. `mapConditionResource` puts
+      // `toothNumber` on an item only when it marks that item mappable, and the number comes from the tooth catalogue, so an
+      // uploaded bundle cannot produce this row - writing it straight to the database is the only route, which is what this
+      // test does. Pinned to exactly 500 rather than "any 5xx", so a 502 or a 503 cannot stand in for the refusal; the
+      // rollback assertions below are what prove the refusal happened rather than that the process crashed.
+      expect(result.status).toBe(500);
       expect(await prisma.clinicalImport.findUniqueOrThrow({ where: { id: rollbackImportId } })).toMatchObject({ status: 'previewed' });
       expect(await prisma.toothCondition.count({ where: { clinical_import_id: rollbackImportId } })).toBe(0);
+    });
+
+    it('lists a condition with an unrecognised tooth coding as unmappable, so no tooth number reaches the write (#62)', async () => {
+      const bundle = {
+        resourceType: 'Bundle',
+        type: 'collection',
+        entry: [
+          { resource: { resourceType: 'Patient', name: [{ family: 'Patient', given: ['Target'] }] } },
+          {
+            resource: {
+              resourceType: 'Condition',
+              id: 'imp-cond-bad-tooth',
+              code: { coding: [{ system: 'http://hl7.org/fhir/sid/icd-10-cm', code: 'K02.9' }] },
+              bodySite: { coding: [{ system: 'urn:iso:std:iso:3950', code: '99' }] },
+            },
+          },
+        ],
+      };
+      const preview = await uploadFile(ownerToken, patientId, bundle, 'bad-tooth.json');
+      expect(preview.status).toBe(201);
+      const item = preview.body.data.items.find((i: any) => i.id === 'imp-cond-bad-tooth');
+      expect(item).toMatchObject({ mappable: false, reason: 'Unrecognised tooth coding' });
+      expect(item.toothNumber).toBeUndefined();
+
+      const apply = await request(app)
+        .post(`/api/v1/clinical-imports/${preview.body.data.id}/apply`)
+        .set(bearer(ownerToken))
+        .send({ item_ids: [item.id] });
+      expect(apply.status).toBe(200);
+      expect(await prisma.toothCondition.count({ where: { clinical_import_id: preview.body.data.id } })).toBe(0);
     });
 
     it('audits the apply', async () => {
