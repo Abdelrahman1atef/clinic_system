@@ -26,7 +26,7 @@ function Invoke-Wp01Case {
         (New-Assertion 'readiness returns within 180 seconds' ($ready.Ok -and $ready.Seconds -le 180) '200 within 180s' "$($ready.Ok) at $($ready.Seconds)s"),
         (New-Assertion 'the owner signs in after the restart' $again.Ok 'a session' 'session established'),
         (New-Assertion 'the invoice still reads' ($after.Status -eq 200) 200 $after.Status),
-        (New-Assertion 'the paid invoice still shows nothing due' ($after.Invoice -and [double]$after.Invoice.balance_due -eq 0) 0 $(if ($after.Invoice) { $after.Invoice.balance_due } else { $null }))
+        (New-Assertion 'the paid invoice still shows nothing due' ($null -ne $after.Invoice -and $null -ne $after.Invoice.balance_due -and [double]$after.Invoice.balance_due -eq 0) '0 (present)' $(if ($after.Invoice) { $after.Invoice.balance_due } else { 'no invoice body' }))
     )
     return New-CaseResult -Id 'POC-019' -Status 'pass' -Assertions $assertions -Facts @{ invoice_id = $fixture.InvoiceId; ready_seconds = $ready.Seconds }
 }

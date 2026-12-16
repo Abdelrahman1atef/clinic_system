@@ -37,7 +37,7 @@ function Invoke-Wp01Case {
     $verify = $null
     if ($secondChallenge) {
         $secret = (Get-Content -Path (Join-Path $Ctx.DataDir 'secrets\owner-totp') -Raw).Trim()
-        $verify = Invoke-Api -Session $second -Method 'POST' -Path '/api/v1/auth/factor/verify' -Body @{ challenge_token = $secondChallenge; code = (Get-TotpCode $secret 0) }
+        $verify = Invoke-Api -Session $second -Method 'POST' -Path '/api/v1/auth/factor/verify' -Body @{ challenge_token = $secondChallenge; code = (Get-FreshTotpCode $secret) }
         $afterVerify = Invoke-Api -Session $second -Method 'GET' -Path '/api/v1/auth/status'
         Save-Artifact $Ctx 'POC-002' 'second-verify.json' @{ verify_status = $verify.Status; verify_body = $verify.Body; status_after_code = $afterVerify.Status }
     }

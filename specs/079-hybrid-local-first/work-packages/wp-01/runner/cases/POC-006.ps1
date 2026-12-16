@@ -15,8 +15,12 @@ function Invoke-Wp01Case {
     $pBody = ConvertFrom-ApiBody $pCreated
     $patientId = if ($pBody.data) { $pBody.data.id } else { $pBody.id }
     $today = (Get-Date).ToString('yyyy-MM-dd')
+    # A slot already in the past is a clock failure, not a clinic failure: take the next quarter-hour that is still ahead.
+    $slot = Get-NextSlotToday 30
+    if (-not $slot) { $slot = '23:45' }
+    Save-Artifact $Ctx 'POC-006' 'slot.json' @{ booked_for = $slot; date = $today }
     $created = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/appointments' -Body @{
-        branch_id = $branch.id; patient_id = $patientId; provider_id = $provider.id; date = $today; start_time = '09:30'; duration = 30
+        branch_id = $branch.id; patient_id = $patientId; provider_id = $provider.id; date = $today; start_time = $slot; duration = 30
     }
     $createdBody = ConvertFrom-ApiBody $created
     $appointmentId = if ($createdBody.data) { $createdBody.data.id } else { $createdBody.id }
@@ -35,5 +39,5 @@ function Invoke-Wp01Case {
         (New-Assertion 'check-in is accepted' ($checkIn.Status -eq 200 -or $checkIn.Status -eq 201) '200 or 201' $checkIn.Status),
         (New-Assertion 'the appointment now reads as checked in or waiting' ($statusText -match 'check|wait|arriv') 'a checked-in or waiting status' $statusText)
     )
-    return New-CaseResult -Id 'POC-006' -Status 'pass' -Assertions $assertions -Facts @{ appointment_id = $appointmentId; status = $statusText }
+    return New-CaseResult -Id 'POC-006' -Status 'pass' -Assertions $assertions -Facts @{ appointment_id = $appointmentId; status = $statusText; slot = $slot }
 }

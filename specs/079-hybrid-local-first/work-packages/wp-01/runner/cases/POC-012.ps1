@@ -62,6 +62,13 @@ function Invoke-Wp01Case {
     Save-Artifact $Ctx 'POC-012' 'trial-balance-again.json' @{ status = $again.Status; body = $again.Body }
     $pending = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/accounting/events?status=pending'
     Save-Artifact $Ctx 'POC-012' 'events-pending.json' @{ status = $pending.Status; body = $pending.Body }
+    $pendingBody = ConvertFrom-ApiBody $pending
+    $pendingRows = @()
+    if ($pendingBody) {
+        if ($pendingBody.data) { $pendingRows = @($pendingBody.data) }
+        elseif ($pendingBody.events) { $pendingRows = @($pendingBody.events) }
+        elseif ($pendingBody -is [array]) { $pendingRows = @($pendingBody) }
+    }
 
     $assertions = @(
         (New-Assertion 'the accounting book is set up' ($book.Status -eq 200 -or $book.Status -eq 201) '200 or 201' $book.Status),
@@ -69,7 +76,7 @@ function Invoke-Wp01Case {
         (New-Assertion 'the receipt reaches the trial balance' ($null -ne $lagSeconds) 'within 120 seconds' $(if ($null -ne $lagSeconds) { "$lagSeconds seconds" } else { 'not seen in 120 seconds' })),
         (New-Assertion 'recovery lag is inside the two-minute budget' ($null -ne $lagSeconds -and $lagSeconds -le 120) 'at most 120 seconds' $lagSeconds),
         (New-Assertion 'the second read shows the same books (no duplicate posting)' ($again.Status -eq 200 -and $again.Body -eq $report.Body) 'identical body' ($again.Body -eq $report.Body)),
-        (New-Assertion 'no accounting event is left pending' ($pending.Status -eq 200 -and $pending.Body -notmatch 'source_kind') 'none pending' $pending.Status)
+        (New-Assertion 'no accounting event is left pending' ($pending.Status -eq 200 -and $pendingRows.Count -eq 0) 'an empty collection' "$($pending.Status) with $($pendingRows.Count) rows")
     )
     return New-CaseResult -Id 'POC-012' -Status 'pass' -Assertions $assertions -Facts @{ invoice_id = $invoiceId; amount = $due; lag_seconds = $lagSeconds; cutover_day = $cutover }
 }

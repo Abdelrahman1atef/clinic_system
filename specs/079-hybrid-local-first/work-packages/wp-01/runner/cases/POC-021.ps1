@@ -18,7 +18,7 @@ function Invoke-Wp01Case {
     $assertions = @(
         (New-Assertion 'the database restart command succeeds' ($restart.ExitCode -eq 0) 0 $restart.ExitCode),
         (New-Assertion 'readiness returns within 180 seconds' ($ready.Ok -and $ready.Seconds -le 180) '200 within 180s' "$($ready.Ok) at $($ready.Seconds)s"),
-        (New-Assertion 'the paid invoice is still there with nothing due' ($after.Status -eq 200 -and [double]$after.Invoice.balance_due -eq 0) '200 and 0' "$($after.Status) and $(if ($after.Invoice) { $after.Invoice.balance_due } else { $null })"),
+        (New-Assertion 'the paid invoice is still there with nothing due' ($after.Status -eq 200 -and $null -ne $after.Invoice -and $null -ne $after.Invoice.balance_due -and [double]$after.Invoice.balance_due -eq 0) '200 and a present 0' "$($after.Status) and $(if ($after.Invoice) { $after.Invoice.balance_due } else { 'no invoice body' })"),
         (New-Assertion 'the patient is still searchable' ($search.Body -match $fixture.Surname) $true ($search.Body -match $fixture.Surname))
     )
     return New-CaseResult -Id 'POC-021' -Status 'pass' -Assertions $assertions -Facts @{ invoice_id = $fixture.InvoiceId; ready_seconds = $ready.Seconds }

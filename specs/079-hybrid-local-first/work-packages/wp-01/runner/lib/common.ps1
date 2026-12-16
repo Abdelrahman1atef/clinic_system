@@ -126,6 +126,9 @@ function New-CaseResult {
     )
     $failed = @($Assertions | Where-Object { $_.ok -eq $false })
     if ($Status -eq 'pass' -and $failed.Count -gt 0) { $Status = 'fail' }
+    if ($Status -eq 'pass' -and @($Assertions).Count -eq 0) {
+        throw "Case $Id asked for a pass with no assertions. A pass has to rest on something it checked."
+    }
     return [ordered]@{
         case       = $Id
         status     = $Status

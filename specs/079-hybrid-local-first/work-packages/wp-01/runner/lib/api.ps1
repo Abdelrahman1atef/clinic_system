@@ -22,6 +22,30 @@ function Get-TotpCode([string]$Secret, [int]$Offset = 0) {
     return (($bin % 1000000).ToString('000000'))
 }
 
+$script:LastTotpStep = -1
+
+function Get-FreshTotpCode([string]$Secret) {
+    # The API refuses a code reused inside the same 30-second window (a real behaviour, not a harness quirk). So a code
+    # is never handed out twice from the same step: the helper waits for the next window when one was just used.
+    $step = [int64]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 30)
+    if ($step -le $script:LastTotpStep) {
+        $wait = 31 - ([int]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() % 30))
+        Start-Sleep -Seconds $wait
+        $step = [int64]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() / 30)
+    }
+    $script:LastTotpStep = $step
+    return (Get-TotpCode $Secret 0)
+}
+
+function Get-NextSlotToday([int]$MinutesAhead = 45) {
+    # A booking made for a slot that has already passed fails for a clock reason, not for a clinic reason.
+    $now = Get-Date
+    $slot = $now.AddMinutes($MinutesAhead)
+    $rounded = $slot.AddMinutes(15 - ($slot.Minute % 15)).AddSeconds(-$slot.Second)
+    if ($rounded.Date -ne $now.Date -or $rounded.Hour -ge 22) { return $null }
+    return $rounded.ToString('HH:mm')
+}
+
 function Get-CookieNames($Session) {
     $uri = [Uri]$Session.BaseUrl
     return @($Session.WebSession.Cookies.GetCookies($uri) | ForEach-Object { $_.Name })
@@ -49,13 +73,13 @@ function Connect-User($Ctx, [string]$Email, [string]$Password, [string]$SecretPa
             $setupBody = ConvertFrom-ApiBody $setup
             if ($setup.Status -ne 200 -or -not $setupBody.secret) { return [pscustomobject]@{ Session = $session; Ok = $false; Trace = $trace; Login = $login } }
             $setupBody.secret | Set-Content -Path $SecretPath -Encoding ASCII -NoNewline
-            $confirm = Invoke-Api -Session $session -Method 'POST' -Path '/api/v1/auth/factor/confirm' -Body @{ challenge_token = $challenge; code = (Get-TotpCode $setupBody.secret 0) }
+            $confirm = Invoke-Api -Session $session -Method 'POST' -Path '/api/v1/auth/factor/confirm' -Body @{ challenge_token = $challenge; code = (Get-FreshTotpCode $setupBody.secret) }
             $trace.steps += [ordered]@{ step = 'factor_confirm'; status = $confirm.Status; body = $confirm.Body }
             if ($confirm.Status -ne 200) { return [pscustomobject]@{ Session = $session; Ok = $false; Trace = $trace; Login = $login } }
         } else {
             if (-not (Test-Path $SecretPath)) { return [pscustomobject]@{ Session = $session; Ok = $false; Trace = $trace; Login = $login } }
             $secret = (Get-Content -Path $SecretPath -Raw).Trim()
-            $verify = Invoke-Api -Session $session -Method 'POST' -Path '/api/v1/auth/factor/verify' -Body @{ challenge_token = $challenge; code = (Get-TotpCode $secret 0) }
+            $verify = Invoke-Api -Session $session -Method 'POST' -Path '/api/v1/auth/factor/verify' -Body @{ challenge_token = $challenge; code = (Get-FreshTotpCode $secret) }
             $trace.steps += [ordered]@{ step = 'factor_verify'; status = $verify.Status; body = $verify.Body }
             if ($verify.Status -ne 200) { return [pscustomobject]@{ Session = $session; Ok = $false; Trace = $trace; Login = $login } }
         }

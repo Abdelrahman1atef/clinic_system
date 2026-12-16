@@ -6,17 +6,12 @@ function Invoke-Wp01Case {
     $branches = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/branches'
     $branch = @((ConvertFrom-ApiBody $branches).data) | Select-Object -First 1
     if (-not $branch) { $branch = @((ConvertFrom-ApiBody $branches).branches) | Select-Object -First 1 }
-    $providers = Invoke-Api -Session $owner.Session -Method 'GET' -Path '/api/v1/providers'
-    $providerBody = ConvertFrom-ApiBody $providers
-    $provider = if ($providerBody.data) { @($providerBody.data) | Select-Object -First 1 } else { @($providerBody.providers) | Select-Object -First 1 }
     $suffix = (Get-Random -Minimum 1000 -Maximum 9999)
     $pCreated = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/patients' -Body @{ branch_id = $branch.id; first_name = 'Synthetic'; last_name = "Treatment$suffix"; date_of_birth = '1979-11-11'; gender = 'male' }
     $pBody = ConvertFrom-ApiBody $pCreated
     $patientId = if ($pBody.data) { $pBody.data.id } else { $pBody.id }
-    $appt = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/appointments' -Body @{ branch_id = $branch.id; patient_id = $patientId; provider_id = $provider.id; date = (Get-Date).ToString('yyyy-MM-dd'); start_time = '12:00'; duration = 30 }
-    $apptBody = ConvertFrom-ApiBody $appt
-    $appointmentId = if ($apptBody.data) { $apptBody.data.id } else { $apptBody.id }
-    $enc = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/encounters' -Body @{ appointment_id = $appointmentId }
+    # Walk-in, as in POC-007: no booked slot, so no clock dependency.
+    $enc = Invoke-Api -Session $owner.Session -Method 'POST' -Path '/api/v1/encounters' -Body @{ patient_id = $patientId; appointment_type = 'new' }
     $encBody = ConvertFrom-ApiBody $enc
     $encounterId = if ($encBody.data) { $encBody.data.id } else { $encBody.id }
 

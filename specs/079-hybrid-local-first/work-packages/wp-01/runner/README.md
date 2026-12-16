@@ -13,7 +13,8 @@ Prerequisites, once:
 
 1. Windows 11 with **Docker Desktop** installed and running, using the **WSL 2 backend** (Settings → General → *Use the
    WSL 2 based engine*). Docker Desktop's first run asks to install WSL 2 and may ask for a reboot - do that once, before
-   anything else.
+   anything else. Docker **Compose 2.24 or newer** is required, because the generated override uses `!override` to keep the
+   base compose files' `env_file: deploy/.env` out of the run; `preflight` checks the version and refuses if it is older.
 2. **Git for Windows** (for `git rev-parse`), and the repository cloned somewhere you are happy to have a few GB.
 3. Nothing else. PowerShell 5.1 ships with Windows; you do not need PowerShell 7, WSL Linux packages, or admin rights for
    the functional cases.
@@ -40,6 +41,25 @@ Then, from the repository root:
 
 `-Action all` does 1-5 in sequence and stops on the first failure. That is the one action, if you want one.
 
+**How the run is configured, and what that costs the proof.** The services read exactly one env file: the run's own.
+The generated override replaces the base `env_file: deploy/.env` with `!override`, so a `deploy/.env` already on the
+machine - which may hold a real deployment's database and secrets - is never read. Every secret-shaped key is regenerated
+for the run, and `stack/env-provenance.json` records which file each service actually reads.
+
+The stack runs as `APP_ENV=staging` with `NODE_ENV=production`, `ALLOW_LOCAL_ORIGINS=true` and `COOKIE_SECURE=false`.
+That is the same arrangement the end-to-end stack uses, and it is forced: a loopback host cannot carry the https origin
+that production validation demands, and `ALLOW_LOCAL_ORIGINS` is refused when `APP_ENV=production`. The consequence is
+stated in `manifest.json` under `tls`: **this run does not evidence private HTTPS, secure-cookie transport, or anything a
+TLS terminator does.** Those belong to the T117 ISO evidence.
+
+**What the run does not start.** Only `api`, `worker`, `web`, `postgres`, `redis` and `minio` are started, named
+explicitly as the e2e stack does. The base file's `backup` sidecar is left out: it mounts a shared named volume and runs
+on a schedule, and POC-023 takes its own dump instead.
+
+**One behaviour that looks like a bug and is not.** The API refuses an authenticator code reused inside the same
+30-second window. The runner waits for a fresh window before it asks for another code, so a run can pause for up to half
+a minute between sign-ins. If you see that pause, it is the harness being correct, not the clinic hanging.
+
 **Where elevation or a reboot may appear, and nowhere else:**
 
 | Step | Needs | Why |
@@ -65,18 +85,20 @@ on screen - are exactly the ones not yet automated, so they cannot be silently m
 
 ```
 wp01-runs\wp01-20261217T061500Z-a1b2\
-  manifest.json                     run id, full SHA, source diff (must be empty), host inventory, ports, ownership
+  manifest.json                     run id, full SHA, source diff (must be empty), host inventory, ports, env model, TLS caveat
   preflight\iso-preflight.json      port refusals, free-port checks, path checks, refused-port challenges
   preflight\refusals.log            every refused reservation with its reason
   env\run.env                       ephemeral secrets for this run - never committed, never printed
-  stack\compose.override.yaml       the generated per-run compose file (unique project name, loopback-only ports)
+  stack\compose.override.yaml       the generated per-run compose file (unique project name, loopback-only ports, env_file)
+  stack\env-provenance.json         which env file each service reads, and the staging switches the run sets
   stack\logs\                       api, worker, web, postgres, redis, storage logs
   cases\POC-001\result.json         the assertions, their expected and actual values, the timings
   cases\POC-001\artifacts\          response bodies, headers, hashes for this case
   ...
   teardown\residue.json             containers, volumes, networks, firewall rules after cleanup (all must be empty)
   summary.md                        one page: every case, its status, the first failure if any
-  wp01-<runid>-evidence.zip         produced by `-Action report`
+  EXCLUDED-FROM-ZIP.txt             what the zip leaves out, by path
+  wp01-<runid>-evidence.zip         produced by `-Action report` - secrets and data roots are excluded and listed
 ```
 
 **A passing case** looks like this - `cases\POC-004\result.json`:
@@ -108,6 +130,11 @@ are kept, not cleaned up.
 - No published port except on `127.0.0.1`, and the generated override is kept as evidence.
 - Stops at the first failed case and does not continue into the next one.
 - Refuses to reuse a run directory, so two runs cannot write into one evidence set.
+- Re-checks the SHA and the clean tree before it builds and again before the first case runs.
+- Stops if the refused-port guard fails its own challenge, instead of logging it and carrying on.
+- Exits non-zero when a case failed, when teardown found residue, or when the SHA moved - the exit status is the signal a
+  machine reads, and a green exit over a failed run would be the worst thing this package could do.
+- Leaves the run's secrets out of the evidence zip, and says which paths it left out.
 
 ## What is still missing, named
 
@@ -130,6 +157,11 @@ are kept, not cleaned up.
 - No published port except on `127.0.0.1`, and the generated override is kept as evidence.
 - Stops at the first failed case and does not continue into the next one.
 - Refuses to reuse a run directory, so two runs cannot write into one evidence set.
+- Re-checks the SHA and the clean tree before it builds and again before the first case runs.
+- Stops if the refused-port guard fails its own challenge, instead of logging it and carrying on.
+- Exits non-zero when a case failed, when teardown found residue, or when the SHA moved - the exit status is the signal a
+  machine reads, and a green exit over a failed run would be the worst thing this package could do.
+- Leaves the run's secrets out of the evidence zip, and says which paths it left out.
 
 ## What is still missing, named
 

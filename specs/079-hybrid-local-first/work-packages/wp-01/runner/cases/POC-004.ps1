@@ -46,7 +46,7 @@ function Invoke-Wp01Case {
 
     $assertions = @(
         (New-Assertion 'registration returns 201' ($created.Status -eq 201) 201 $created.Status),
-        (New-Assertion 'search by surname returns exactly the new patient' ($hits.Count -eq 1) 1 $hits.Count),
+        (New-Assertion 'search by surname returns exactly the new patient' ($hits.Count -eq 1 -and $hits[0].last_name -eq $patient.last_name) "one record with last_name $($patient.last_name)" $(if ($hits.Count -gt 0) { "$($hits.Count) record(s), first last_name $(if ($hits[0].last_name) { $hits[0].last_name } else { 'absent' })" } else { 'no records' })),
         (New-Assertion 'the record reads back with its Arabic name intact' ($readPatient -and $readPatient.first_name_ar -eq 'سلمى') 'سلمى' $(if ($readPatient) { $readPatient.first_name_ar } else { $null }))
     )
     return New-CaseResult -Id 'POC-004' -Status 'pass' -Assertions $assertions -Facts @{ patient_id = $patientId; branch_id = $branch.id }
