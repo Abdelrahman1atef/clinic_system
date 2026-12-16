@@ -44,6 +44,9 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' });
     for (const [name, job] of jobs) {
       if (name === 'publish') expect(job.permissions).toEqual({ contents: 'read', packages: 'write' });
+      // #86: the sweep is the one other job that names permissions, because it reads the registry to prove each recent
+      // master commit has its images. Read-only, and the assertion keeps it that way.
+      else if (name === 'publish-sweep') expect(job.permissions).toEqual({ contents: 'read', packages: 'read' });
       else expect(job.permissions).toBeUndefined();
     }
   });
@@ -76,12 +79,16 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       group: "ci-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}",
       'cancel-in-progress': "${{ github.ref != 'refs/heads/master' }}",
     });
-    expect(workflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.ref }}', 'cancel-in-progress': false });
+    // #86: the shared `publish-${{ github.ref }}` group held one running and one *pending* job, and a third publish
+    // cancelled the pending one - so the middle of three merges published nothing. A group per run leaves no pending slot.
+    expect(workflow.jobs.publish.concurrency).toEqual({ group: 'publish-${{ github.run_id }}', 'cancel-in-progress': false });
   });
 
   it('publishes only after every other job passed — the backup drill included', () => {
     const needs = workflow.jobs.publish.needs;
-    const others = Object.keys(workflow.jobs).filter((name) => name !== 'publish');
+    // `publish-sweep` is the #86 guard on the nightly schedule: it reads the registry, publishes nothing, and is not a gate
+    // for a release, so it is excluded the way `publish` itself is.
+    const others = Object.keys(workflow.jobs).filter((name) => name !== 'publish' && name !== 'publish-sweep');
     expect([...(Array.isArray(needs) ? needs : [needs])].sort()).toEqual(others.sort());
   });
 
