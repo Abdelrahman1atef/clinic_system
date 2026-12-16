@@ -1,0 +1,51 @@
+# WP-01 execution lead brief
+
+Written 2026-12-16 for the session that executes WP-01, the isolated Windows x64 proof. Read it before any WP-01 work.
+The work package's own files remain the plan: [`spec.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/spec.md),
+[`tasks.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/tasks.md),
+[`acceptance.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/acceptance.md),
+[`refusals.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/refusals.md),
+[`approval.md`](../../specs/079-hybrid-local-first/work-packages/wp-01/approval.md), and the central
+[progress register](../../specs/079-hybrid-local-first/progress-register.md).
+
+## You are the WP-01 execution lead
+
+- The chain is sequential: T117 (isolation) → T006 → T007 → T008 → T009 → T010 → T011 → T012 → T013 → T014 → T015,
+  28 engineering days.
+- **The ISO preflight from T117 must pass before any other child starts.**
+
+## Work that happens alongside you, and does not block you
+
+- The assistant prepares the execution-day recheck inputs, the four reviewer briefs and the evidence retention decision.
+- Product work continues in `dental-shop` and `clinic_system`, so `origin/master` moves while you work. Your candidate is
+  the SHA you resolve and the owner approves; a moved head invalidates the approval, so recheck before provisioning and
+  never silently advance a running candidate.
+
+## Use current files
+
+- The refusal matrix is 29 rows and 174 cells with 34 branch-scoped repeats as of 2026-12-16. Any figure of 13 rows or
+  78 cells is stale.
+
+## Stop without these
+
+- Written M1 authority.
+- A named execution lead and four named independent reviewers.
+- The evidence retention decision.
+- A physical Windows x64 host, not a VM.
+
+## Report
+
+- The recheck results and every recorded difference before provisioning.
+- The exact SHA you want approved, before provisioning.
+- Per-child completion with evidence ids.
+- The T015 dossier at the end.
+
+## Never
+
+- Change product source.
+- Merge to master.
+- Decide the custom-role scope.
+- Decide evidence retention.
+- Sign the M1 dossier.
+
+Zero source diff is the expected result and must be shown, not assumed.

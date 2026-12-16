@@ -11,6 +11,8 @@ production readiness audit (no build) and prescriptions phase 2 is on hold (MVP 
 
 > **Mandatory owner engineering policy (2026-12-15):** Read [docs/engineering-rules.md](docs/engineering-rules.md) before all work. All 28 rules apply. The PR and exact-SHA approval workflow supersedes historical automatic-merge/no-PR instructions. Feature 079 follows its separately approved planning and execution gates.
 
+> **Feature 079 · WP-01 execution (2026-12-16):** the session that executes WP-01 reads [docs/agents/wp-01-execution-lead.md](docs/agents/wp-01-execution-lead.md) before any WP-01 work: the sequential chain and its ISO preflight gate, the work that moves alongside it, the stop conditions, what it reports and what it never does.
+
 ## Read first, in this order
 
 - **`docs/engineering-rules.md`** — authoritative engineering workflow and approval rules.
