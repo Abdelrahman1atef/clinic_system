@@ -138,7 +138,8 @@ const ofClass = (name: string) => fixture.refusals.filter((r) => r.class === nam
 const refusal = (apply: (v: Vars) => void, base: Vars = hostedBase()): string | null => {
   try {
     apply(base);
-    assertProductionSecretsAreSafe(base);
+    // The guard takes the parsed configuration; a case is a plain object with the same shape.
+    assertProductionSecretsAreSafe(base as any);
     return null;
   } catch (error: any) {
     return error?.message ?? String(error);
