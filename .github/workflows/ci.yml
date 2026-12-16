@@ -57,7 +57,6 @@ permissions:
   contents: read
 
 jobs:
-
   lint-types:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -350,42 +349,3 @@ jobs:
   # `deploy/compose.yaml` + `deploy/compose.e2e.yaml` stack (a fresh database/storage every run) — this job does
   # not reuse the `build` job's image layers (a different runner), so `needs: build` is a gate (do not spend the
   # time on this job if the quick build already broke), not a cache.
-
-  e2e:
-    if: github.event_name != 'schedule'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
-      - run: npm ci
-        working-directory: e2e
-      - run: npx playwright install --with-deps chromium
-        working-directory: e2e
-      - run: npx playwright test
-        working-directory: e2e
-      # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
-      # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
-      # so the container's output goes there on failure, beside the Playwright artifact rather than behind it.
-      - name: api and web container logs
-        if: failure()
-        run: docker compose -f deploy/compose.yaml -f deploy/compose.e2e.yaml --profile local-services --profile local-s3 -p clinic-e2e logs --no-color --tail=3000 api web
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with:
-          name: playwright-report
-          path: |
-            e2e/playwright-report
-            e2e/test-results
-          retention-days: 14
-
-  # 026 (US6, R20, R23, FR-024–FR-028) / 044 (audit BKP-02, BKP-04): the backup → restore → verify round trip, on
-  # `master` and nightly — `deploy/backup/rehearse-local.sh`: the real backup image, production-shaped database URLs,
-  # rows written while backup.sh runs, a restore into a brand-new PostgreSQL cluster as its owner (roles re-created,
-  # rls-check as clinic_app, verify-restore with the documents copied back) and every restore refusal. A throwaway
-  # `age` key — it proves the pipeline, not the secrecy of the encryption.

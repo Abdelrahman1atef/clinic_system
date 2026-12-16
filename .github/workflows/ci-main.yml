@@ -53,6 +53,7 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # One entry, not a matrix: the value exists only to keep the environment below identical to the pull request's.
     strategy:
       fail-fast: false
       matrix:
@@ -103,7 +104,10 @@ jobs:
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6381
       REDIS_DB: ${{ matrix.shard }}
-      # One shard is ~236 suites in a single worker; the local gate needs 3-4 GB of heap for that.
+      # `--shard=1/1` is not a shard: it selects every server file, so this one job is the whole server suite on the
+      # merged tree - 713 tests, the same set the pull request runs in three shards. That is deliberate: the merged tree
+      # is the thing this workflow is here to prove, and one job running all of it is the cheapest way to keep the
+      # verdict without a matrix of its own.
       NODE_OPTIONS: --max-old-space-size=4096
       # Pinned, not inherited: the runner's zone is UTC, and a suite must not decide its own outcome by reading the host
       # zone. A case that needs another zone starts a child process with TZ in its environment (tests/dev/dev-clock).
@@ -123,9 +127,9 @@ jobs:
           cache-dependency-path: server/package-lock.json
       - run: npm ci
         working-directory: server
-      # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) —
-      # two of them running in true parallel inside the same shard's one database raced on it (the e2e run
-      # surfaced this, T065). Each of the 3 shards still runs as its own job against its own database.
+      # maxWorkers=1: several test files share one hardcoded seed email (tests/setup/auth.ts ADMIN_EMAIL) - two of them
+      # running in true parallel inside this one database raced on it (the e2e run surfaced this, T065). The pull request
+      # splits the same suite into three shards, each with its own database; this job runs it whole.
       # --testTimeout=60000: several suites set a longer budget for their own slow cases; the 20 s config default was what
       # the local gate tripped on. Jest still prints one FAIL line per failing suite and its own summary, not the passing ones.
       - name: server tests (shard ${{ matrix.shard }}/1)
@@ -283,7 +287,7 @@ jobs:
       group: publish-${{ github.run_id }}
       cancel-in-progress: false
     # 044 (audit REL-01): every other job, the backup drill included — no image is published that was not proven.
-    needs: [server-test, migrations, build, backup-restore]
+    needs: [server-test, migrations, build, e2e, backup-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -418,3 +422,42 @@ jobs:
             exit 1
           fi
           echo "checked $checked images across $count commits: every one is in the registry except the known-missing above"
+
+  e2e:
+    if: github.event_name != 'schedule'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npx playwright test
+        working-directory: e2e
+      # #19: the API runs in a container, so its own record of a failure - the request, the error class, the stack - dies
+      # with the runner and a red run came back as "500" with nothing to read. The job log is where a person looks first,
+      # so the container's output goes there on failure, beside the Playwright artifact rather than behind it.
+      - name: api and web container logs
+        if: failure()
+        run: docker compose -f deploy/compose.yaml -f deploy/compose.e2e.yaml --profile local-services --profile local-s3 -p clinic-e2e logs --no-color --tail=3000 api web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
+
+  # 026 (US6, R20, R23, FR-024–FR-028) / 044 (audit BKP-02, BKP-04): the backup → restore → verify round trip, on
+  # `master` and nightly — `deploy/backup/rehearse-local.sh`: the real backup image, production-shaped database URLs,
+  # rows written while backup.sh runs, a restore into a brand-new PostgreSQL cluster as its owner (roles re-created,
+  # rls-check as clinic_app, verify-restore with the documents copied back) and every restore refusal. A throwaway
+  # `age` key — it proves the pipeline, not the secrecy of the encryption.

@@ -61,8 +61,12 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
   });
 
   it('builds the backup image with the api and web images', () => {
-    const files = workflow.jobs.build.steps.map((step) => step.with?.file).filter(Boolean);
-    expect(files).toEqual(expect.arrayContaining(['server/Dockerfile', 'deploy/web.Dockerfile', 'deploy/backup/Dockerfile']));
+    // Per file, not pooled: pooling lets a missing image in one workflow hide behind the other, and the backup image is
+    // the one that went unbuildable for weeks unseen (044, audit BKP-05).
+    for (const built of [workflow.jobs.build, mainWorkflow.jobs.build]) {
+      const files = built.steps.map((step) => step.with?.file).filter(Boolean);
+      expect(files).toEqual(expect.arrayContaining(['server/Dockerfile', 'deploy/web.Dockerfile', 'deploy/backup/Dockerfile']));
+    }
   });
 
   it('runs the backup drill as the local rehearsal (new cluster, writes during the backup, every restore refusal)', () => {
@@ -242,7 +246,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
       value
         .replace(/\$\{\{\s*(github\.repository_owner|github\.actor|github\.repository)\s*\}\}/g, MIXED_CASE)
         .replace(/\$\{\{[^}]*\}\}/g, LOWER);
-    const tags = jobs.flatMap(([name, job]) =>
+    const tags = [...jobs, ...mainJobs].flatMap(([name, job]) =>
       job.steps
         .filter((step) => typeof step.with?.tags === 'string')
         .map((step) => ({ job: name, tag: substitute(String(step.with?.tags)) })),
@@ -256,7 +260,7 @@ describe('CI workflow hardening (044, audit REL-01 / SEC-10)', () => {
     // The API runs in a container, so its own record of a failure dies with the runner and a red e2e run used to come
     // back as "500" with nothing to read - diagnosing one meant reproducing it by hand. The job log is where a person
     // looks first, so the failure step has to put the containers' output there, not only in the Playwright artifact.
-    const steps = workflow.jobs.e2e.steps.filter((step) => step.if === 'failure()');
+    const steps = mainWorkflow.jobs.e2e.steps.filter((step) => step.if === 'failure()');
     expect(steps).toHaveLength(1);
     const run = steps[0].run ?? '';
     expect(run).toMatch(/docker compose[^\n]*logs/);
