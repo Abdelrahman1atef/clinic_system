@@ -115,4 +115,4 @@ docs/Clinic Platform — Business Model.md
 
 # 068: whole development database snapshots can contain personal data and credentials.
 server/.snapshots/
-migrate-render.bat
+
