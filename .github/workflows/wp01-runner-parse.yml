@@ -1,0 +1,44 @@
+name: WP-01 runner parse
+
+# The owner ran the runner and it did not parse: a variable followed by a colon inside a double-quoted string
+# ("$keyFile:/run/secrets/...") is read as a drive-qualified variable and rejects the whole file before a single line
+# executes. `specs/**` is in ci.yml's paths-ignore, so nothing was checking these files at all. This job parses every
+# PowerShell file in the package. It costs seconds and it is the difference between "reviewed" and "runnable".
+on:
+  pull_request:
+    paths:
+      - 'specs/079-hybrid-local-first/work-packages/wp-01/runner/**'
+      - '.github/workflows/wp01-runner-parse.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'specs/079-hybrid-local-first/work-packages/wp-01/runner/**'
+
+permissions:
+  contents: read
+
+jobs:
+  parse:
+    name: Parse every PowerShell file in the WP-01 runner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse
+        shell: pwsh
+        run: |
+          $root = Join-Path $PWD 'specs/079-hybrid-local-first/work-packages/wp-01/runner'
+          if (-not (Test-Path $root)) { Write-Host 'No runner directory in this change.'; exit 0 }
+          $files = @(Get-ChildItem -Path $root -Recurse -Filter *.ps1 -File)
+          $errors = 0
+          foreach ($f in $files) {
+            $tokens = $null
+            $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$tokens, [ref]$parseErrors)
+            foreach ($e in @($parseErrors)) {
+              $rel = $f.FullName.Substring($PWD.Path.Length).TrimStart('/')
+              Write-Host "::error file=$rel,line=$($e.Extent.StartLineNumber),col=$($e.Extent.StartColumnNumber)::$($e.Message)"
+              $errors++
+            }
+          }
+          Write-Host ("Parsed {0} file(s): {1} error(s)." -f $files.Count, $errors)
+          if ($errors -gt 0) { exit 1 }
