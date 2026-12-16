@@ -55,6 +55,8 @@ T061 therefore has to state, per edition, what the application needs and what th
 - `work-packages/wp-03/manifest.md` — the T128 component inventory (direct and transitive: Node runtime, Prisma engines, PostgreSQL, Redis, TLS, fonts, certificates, offline prerequisites), with digests, licences and redistribution status.
 - Register rows: child records for T061–T064 and T128, and evidence slots `EV-T061-…` upward.
 
+**A build floor as well as a runtime floor.** Reported from the end-to-end Linux run on 2026-12-16, not from this package: on a 2 GB host the server does not build at all — `tsc` aborts with exit 134 and writes no `dist`, so the API image cannot be produced there whatever the runtime requirements say. `builds.md` must therefore state a memory floor for the **build** step per target, separately from the runtime floor, with the evidence that establishes it. A clinic machine that satisfies the runtime requirement but not the build floor cannot be provisioned from source, and that is a supported-configuration answer, not an operational footnote.
+
 **Existing modifications.** None. This package must produce an empty source diff; a non-empty one means the package has drifted into WP-02/WP-06 territory.
 
 **Source-change justification.** None requested. Any correction discovered during qualification follows master §29: raise it, propose the minimal diff with tests and rollback, and obtain written approval for that correction before editing source.
