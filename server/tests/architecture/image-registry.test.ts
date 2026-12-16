@@ -33,9 +33,22 @@ describe('image names and tags (P6)', () => {
     for (const name of ['clinic-api', 'clinic-web', 'clinic-backup']) {
       expect(ci).toContain(`tags: ghcr.io/\${{ steps.owner.outputs.name }}/${name}:\${{ github.sha }}`);
     }
+    // What a failure here means, in the words the next person needs. This guard compares the deploy default with the repository
+    // owner as the `origin` remote reports it, because `publish` derives its namespace from GITHUB_REPOSITORY_OWNER at run time
+    // and that value cannot be pinned statically. The cost of that choice is stated rather than left to be discovered: a fork's
+    // clone has a different `origin`, so this fails on a fork pull request that changed nothing, and a clone with no `origin` -
+    // or a non-GitHub remote - has no owner to read at all. For a single-owner repository the trade is deliberate: a rename or a
+    // transfer of the repository surfaces here, in one failing test, instead of in a deploy that pulls from an empty namespace.
     const remote = spawnSync('git', ['config', '--get', 'remote.origin.url'], { cwd: root, encoding: 'utf8' });
     const owner = /github\.com[:/]([^/]+)\//.exec(remote.stdout ?? '')?.[1];
-    expect(owner).toBeTruthy();
+    if (!owner) {
+      // A thrown error rather than a matcher message: Jest's `expect` here takes one argument, and this failure has to say what it
+      // means rather than "expected undefined to be truthy".
+      throw new Error(
+        `no GitHub owner in \`origin\` (${remote.stdout?.trim() || 'git config returned nothing'}): this guard reads the owner from the ` +
+          '`origin` remote, so it fails on a fork\'s clone or on a clone whose remote is named otherwise - see the comment above',
+      );
+    }
     const expected = `ghcr.io/${owner!.toLowerCase()}`;
     for (const file of ['deploy/compose.yaml', 'deploy/compose.split.yaml', 'deploy/scripts/deploy.sh', 'deploy/scripts/build-images.sh']) {
       expect(read(file)).toContain(`IMAGE_REGISTRY:-${expected}`);
