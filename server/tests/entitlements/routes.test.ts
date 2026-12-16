@@ -101,6 +101,13 @@ describe('entitlements on the routes (P33)', () => {
     });
   });
 
+  /**
+   * #115: these two cases edit the plan row every organisation points at (`tests/setup/db.ts` seeds one plan, `enterprise`, for
+   * all of them), which is only safe because each CI shard runs `--maxWorkers=1` against its own database. If files ever run in
+   * parallel, they become cross-file races: another suite resolving entitlements while the module is out of the plan would see a
+   * clinic that is not real. The finally blocks restore the keys and call `bustAll`, which moves the global version key, so no
+   * cache written inside the window survives it - that part holds under any worker count, the row edit itself does not.
+   */
   // #115: the other half of the distinction - a module the plan does not carry at all says the plan, and the same route answers
   // the specialty sentence for a module the plan does carry. Both are `module_not_entitled`; `error.cause` is what differs.
   it('a module the plan does not carry names the plan', async () => {

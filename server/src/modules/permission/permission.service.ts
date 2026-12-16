@@ -101,12 +101,6 @@ export const effectivePermissionsInTransaction = async (tx: Prisma.TransactionCl
   return loaded?.all.filter((grant) => entitled(grant, entitlements)) ?? [];
 };
 
-/** True when the role grants the pair but the organisation's entitlements remove it — the gate answers `module_not_entitled`. */
-export const grantedButNotEntitled = async (userId: string, resource: string, action: string): Promise<boolean> => {
-  const loaded = await loadGrants(userId);
-  return !!loaded?.all.some((p) => p.resource === resource && p.action === action);
-};
-
 /**
  * Why the organisation's entitlements removed a pair the roles grant — `null` when they did not remove it (or the roles never
  * granted it, which is `forbidden`, not an entitlement refusal).
