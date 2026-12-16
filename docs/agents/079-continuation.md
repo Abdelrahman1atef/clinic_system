@@ -10,10 +10,10 @@ Feature 079 is the only work. Anything else that comes up is filed as an issue a
 
 ## 2. State, and how to recheck it
 
-- **master is `62eceaba`** as of 2026-12-17 00:11 EET.
+- **master is `1b0f2613`** as of 2026-12-17 01:15 EET. It is **red**: the `build` and `backup-restore` jobs of run 49925547189 failed at `814664b3` because `deploy/backup/Dockerfile` copies `deploy/backup/manifest.mjs` and the allow-list in `deploy/backup/Dockerfile.dockerignore` did not carry it.
 - Recheck with: `git fetch origin master && git rev-parse --short origin/master` and `git log --merges --oneline -20 origin/master`.
-- Open PRs at that time: **#176** `docs/079-wp-02-profile-design` at `9ee5ad6d` (T016-01 design, measured guard baseline), **#141** `docs/079-wp-05-backup-spec` at `c750f78f` (WP-05 backup and recovery spec), and **#137** `ci/mirror-image-pulls`, a CI branch that is not part of this feature. Recheck with the pulls API, never with a memory of this file.
-- Merged under 079, newest first: `62eceaba` (#175 prototype scope), `fb6b2520` (#140 WP-03 Windows builds), `a989dfe3` (#139 WP-02 availability matrix), `5e26f820` (#135 localized errors and the accounting onboarding step), `536a1c46` (#134), `ab33e553` (#131 WP-01 Linux harness), `7e14cee0` (#128), `3b9ca8fc` (#127), `66eff5c3` (#125), `0894ad4f` (#124), `03101926` (#123), `ae97f5ab` (#122), `22e06372` (#121).
+- Open PRs at that time: **#187** `fix/079-backup-dockerignore-manifest` at `30998a3b`, the one-line allow-list fix plus these instruction edits. It is the only open PR, and merging it is what makes master green again. Recheck with the pulls API, never with a memory of this file.
+- Merged under 079, newest first: `1b0f2613` (#137, CI image pins, not part of this feature), `814664b3` (#186 T036-01 recovery-point manifest), `64da2e7b` (#184 T017-01 profile routes), `fa76e091` (#185 wp-05 spec prerequisite), `edb01f97` (#181 T029-01 in the path, 27 to 30 days), `c1c03cc5` (#180 T016-01 deployment profile), `d7158fee` (#141 WP-05 backup and recovery spec), `63f057f1` (#179 this file), `3c43901b` (#176 profile design and guard baseline), `62eceaba` (#175 prototype scope), `fb6b2520` (#140 WP-03 Windows builds), `a989dfe3` (#139 WP-02 availability matrix), `5e26f820` (#135 localized errors and the accounting onboarding step), `536a1c46` (#134), `ab33e553` (#131 WP-01 Linux harness), `7e14cee0` (#128), `3b9ca8fc` (#127), `66eff5c3` (#125), `0894ad4f` (#124), `03101926` (#123), `ae97f5ab` (#122), `22e06372` (#121).
 - The reviewer is a sibling agent, not a person. Verdicts arrive as **PR issue comments** and must name the exact head sha. A verdict that names a different sha is a verdict about a different tree: rebase, re-comment, wait again.
 
 ## 3. The goal and the order
