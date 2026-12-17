@@ -6,6 +6,9 @@
  * copy, when it was last checked). The product cannot verify a drawer, and a screen that showed an attested fact as a checked one would be the
  * defect this split exists to prevent.
  */
+/** How far ahead of now a recorded drill may be before it is refused as a wrong clock rather than a recovery. */
+export const DRILL_SKEW_MS = 5 * 60 * 1000;
+
 export type CustodyKind = 'established' | 'change' | 'drill' | 'lost';
 
 export interface CustodyRow {
@@ -48,7 +51,8 @@ export type CustodyRefusal =
   | 'drill-time-required'
   | 'reason-required'
   | 'recipient-required'
-  | 'recorded-by-required';
+  | 'recorded-by-required'
+  | 'drill-in-future';
 
 /**
  * A change of custody is the thing the owner asked to be authorized by two named people. This refuses anything else before the database does:
@@ -65,6 +69,9 @@ export const check = (input: CustodyInput): CustodyRefusal | null => {
     if (!input.previous_recipient?.trim()) return 'previous-recipient-required';
   }
   if (input.kind === 'drill' && !input.proven_drill_at) return 'drill-time-required';
+  // A drill in the future is a clock that is wrong, not a recovery. The skew allowance is small on purpose: an installation whose clock is minutes
+  // off is worth knowing about, and a drill dated 2030 would otherwise sit on the screen as proof that the backups open.
+  if (input.proven_drill_at && input.proven_drill_at.getTime() > Date.now() + DRILL_SKEW_MS) return 'drill-in-future';
   if (input.kind === 'lost' && !input.reason?.trim()) return 'reason-required';
   return null;
 };
@@ -79,7 +86,7 @@ export interface CustodyView {
     recipient_matches_backup_env: boolean | null;
     recovery_performed_at: string | null;
   };
-  /** What the clinic is telling it. `attested: false` on any field means the clinic has not said, not that the answer is no. */
+  /** What the clinic is telling it. A `null` on any field means the clinic has not said; `false` is a real answer the clinic gave. */
   attested: {
     second_copy: boolean | null;
     second_copy_place: string | null;
@@ -102,7 +109,14 @@ const iso = (d: Date | null | undefined): string | null => (d ? new Date(d).toIS
 export const view = (history: readonly (CustodyRow & { recorded_at?: Date })[]): CustodyView => {
   const newest = history[0] ?? null;
   const lastChange = history.find((row) => row.kind === 'change' || row.kind === 'established') ?? null;
-  const drill = history.find((row) => row.kind === 'drill') ?? null;
+  /**
+   * A drill counts for the recipient it was recorded against, and only that one. Two rules follow, and both were defects before they were written
+   * down: a `--drill-at` on the `established` row the installer records is a drill (the run sheet tells them to record it that way, so the view has
+   * to read it there), and a drill for a key that has since been replaced proves nothing about the new one - `held` must not outlive the key it was
+   * proved for.
+   */
+  const currentRecipient = newest?.recipient ?? null;
+  const drill = history.find((row) => row.proven_drill_at && row.recipient === currentRecipient) ?? null;
   const lost = newest?.kind === 'lost' ? newest : null;
   const state: CustodyState = lost ? 'lost' : drill && drill.proven_drill_at ? 'held' : 'unverified';
   return {

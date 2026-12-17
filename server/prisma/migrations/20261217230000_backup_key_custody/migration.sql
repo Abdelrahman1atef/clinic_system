@@ -12,6 +12,9 @@
 -- installation - so this table joins the reviewed RLS exempt list, and `db-roles.ts` leaves `clinic_app` able to read it and not write it.
 CREATE TABLE "backup_key_custody" (
     "id" UUID NOT NULL,
+    -- Insertion order, strictly monotonic. `recorded_at` is a wall clock and two rows recorded in the same millisecond ordered arbitrarily by a
+    -- random UUID; the newest row is the current state, so "newest" has to be a fact rather than a tie-break.
+    "recorded_seq" BIGSERIAL NOT NULL,
     "recorded_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "recorded_by" VARCHAR(120) NOT NULL,
     "kind" VARCHAR(20) NOT NULL,
@@ -40,7 +43,8 @@ CREATE TABLE "backup_key_custody" (
         "kind" <> 'change' OR (
             "previous_recipient" IS NOT NULL
             AND "approver_one" IS NOT NULL AND "approver_two" IS NOT NULL
-            AND "approver_one" <> "approver_two"
+            -- Compared the way `backup-key.rules.ts` compares them: case and surrounding spaces do not make two people out of one.
+            AND lower(btrim("approver_one")) <> lower(btrim("approver_two"))
         )
     ),
     -- A drill row is a claim that a recovery was performed, so it carries when.

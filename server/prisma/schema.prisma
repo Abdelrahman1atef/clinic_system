@@ -5695,6 +5695,8 @@ model BackupRun {
 /// what the clinic says. The two are never merged into one status: the product cannot verify a drawer.
 model BackupKeyCustody {
   id                          String    @id @default(uuid()) @db.Uuid
+  /// Insertion order: the newest row is the current state, and a wall clock cannot order two rows in the same millisecond.
+  recorded_seq                BigInt    @default(autoincrement())
   recorded_at                 DateTime  @default(now())
   recorded_by                 String    @db.VarChar(120)
   kind                        String    @db.VarChar(20)

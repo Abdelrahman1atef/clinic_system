@@ -260,6 +260,7 @@ export default function ClinicData() {
           </Card>
 
           <Card title={t('clinic_data.custody_title')}>
+            <p className="text-md text-text-secondary">{t('clinic_data.custody_help')}</p>
             {custodyError ? (
               <Alert variant="warning">{t('clinic_data.custody_unreadable')}</Alert>
             ) : custody === null ? (

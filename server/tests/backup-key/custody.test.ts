@@ -1,4 +1,4 @@
-import { check, view, type CustodyRow } from '../../src/modules/backup-key/backup-key.rules';
+import { check, view, DRILL_SKEW_MS, type CustodyRow } from '../../src/modules/backup-key/backup-key.rules';
 
 /**
  * T038-02 (079 WP-05): the custody rules, argued directly - no database, no Prisma.
@@ -88,5 +88,37 @@ describe('what the installation proved stays apart from what the clinic says', (
   it('reports an unchecked recipient as null, not as a no', () => {
     const current = view([row({ proven_recipient_matches_env: null })]);
     expect(current.proven.recipient_matches_backup_env).toBeNull();
+  });
+
+  it('counts a drill recorded on the established row, which is how the run sheet tells the installer to record it', () => {
+    // The defect this pins: `first-day-setup.md` §9 tells the installer `--kind established ... --drill-at <when>`, and the view only looked at rows
+    // of kind `drill` - so the installer performed the recovery, recorded it, and the screen still said nobody had proved the backups open.
+    const current = view([row({ kind: 'established', proven_drill_at: new Date('2026-12-17T10:00:00Z') })]);
+    expect(current.state).toBe('held');
+    expect(current.proven.recovery_performed_at).toBe('2026-12-17T10:00:00.000Z');
+  });
+
+  it('stops counting a drill when the key it was proved for is replaced', () => {
+    // established(A) -> drill(A) -> change(B): the new key has never been opened, so `held` would be a claim about a key nobody has proved.
+    const current = view([
+      row({ kind: 'change', recipient: 'age1B', previous_recipient: 'age1A', approver_one: 'Dr A', approver_two: 'Dr B' }),
+      row({ kind: 'drill', recipient: 'age1A', proven_drill_at: new Date('2026-12-17T10:00:00Z') }),
+      row({ recipient: 'age1A', proven_drill_at: new Date('2026-12-17T09:00:00Z') }),
+    ]);
+    expect(current.state).toBe('unverified');
+    expect(current.proven.recipient).toBe('age1B');
+    expect(current.proven.recovery_performed_at).toBeNull();
+  });
+});
+
+describe('a drill cannot be in the future', () => {
+  it('refuses a drill dated past the skew allowance, because that is a wrong clock rather than a recovery', () => {
+    const future = new Date(Date.now() + DRILL_SKEW_MS + 60_000);
+    expect(check({ ...base, kind: 'drill', proven_drill_at: future })).toBe('drill-in-future');
+  });
+
+  it('accepts a drill a few minutes ahead, so a small clock difference is not a refusal', () => {
+    const soon = new Date(Date.now() + 60_000);
+    expect(check({ ...base, kind: 'drill', proven_drill_at: soon })).toBeNull();
   });
 });
