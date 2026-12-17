@@ -21,14 +21,18 @@
  * training dataset.
  *
  * Refuses: a production deployment (`assertNotProduction`); a missing or weak `DEMO_PASSWORD`; any message
- * channel provider other than `log` (never risk a real WhatsApp/SMS/e-mail reaching a fictional recipient).
+ * channel provider other than `log` (never risk a real WhatsApp/SMS/e-mail reaching a fictional recipient); and
+ * `--reset` on anything but a local test database (`assertTestDatabaseOnly`, owner decision 2026-12-17, #108) — a
+ * reset is an automated delete path, so building the demo on staging is fine and resetting it there is refused.
+ * A demo that carries responsibility or financial-approval history is still refused, whatever the database: that
+ * evidence is append-only and only the audited tenant erasure may retire it.
  */
 import winston from 'winston';
 import { env } from '../config/env';
 import prisma from '../config/db';
 import redis from '../config/redis';
 import { logger } from '../config/logger';
-import { assertNotProduction } from '../shared/deployment';
+import { assertNotProduction, assertTestDatabaseOnly } from '../shared/deployment';
 import { isWeakPassword } from '../shared/weak-passwords';
 import { addDays, parseDate } from '../shared/time';
 import { storyDays } from '../shared/demo-days';
@@ -112,12 +116,23 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
  * not a new organisation id; `ensureOrganizationAndStaff` reuses what `--reset` leaves standing.
  */
 const resetDemoContent = async (organizationId: string, branchId: string): Promise<void> => {
-  // Financial requests are immutable audit records that pin their visit. Refuse a destructive reset
-  // before touching anything if a trainee has created one for this demo clinic.
+  // #108: the seed used to write the initial-assignment evidence for every appointment it booked, and that evidence is append-only - a BEFORE
+  // DELETE trigger refuses anything but the audited tenant erasure (migration 20261208130000). So the reset could never run on a demo the seed
+  // itself built. The fix is upstream, not here: the seed's bookings are marked synthetic, so they write no initial-assignment row and the
+  // trigger has nothing to block. These two refusals stay, because the guarantee they express is the schema's, and a demo that does carry
+  // history - one built before this fix, or one where a person transferred a visit - is not something a demo command may erase.
+  //
+  // The cost, so nobody has to work it out from the data: every demo episode sits at revision 1 with an empty assignment timeline, which
+  // production cannot produce, and after a trainee's first transfer the timeline starts at revision 2. Both transfer paths derive the next
+  // revision from `care_episodes.revision`, so nothing breaks.
   const financialRequests = await prisma.careFinancialRequest.count({ where: { organization_id: organizationId } });
-  if (financialRequests > 0) throw new Error('Demo clinic contains immutable financial approval history; refusing to reset it.');
+  if (financialRequests > 0) {
+    throw new Error('Demo clinic contains immutable financial approval history; refusing to reset it. Rebuild it as a new demo organisation, or retire the demo through the audited tenant erasure (docs/operations).');
+  }
   const assignmentHistory = await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: organizationId } });
-  if (assignmentHistory > 0) throw new Error('Demo clinic contains immutable visit responsibility history; refusing to reset it.');
+  if (assignmentHistory > 0) {
+    throw new Error('Demo clinic contains immutable visit responsibility history, written before the seed stopped recording it; refusing to reset it. Rebuild it as a new demo organisation, or retire the demo through the audited tenant erasure (docs/operations).');
+  }
   await prisma.$transaction(
     async (tx: Tx) => {
     const org = { organization_id: organizationId };
@@ -290,7 +305,9 @@ const runPatientStory = async (ctx: BuildCtx, index: number, patientId: string) 
 
   const appointment = await appointmentService.createAppointment(
     { branch_id: ctx.branchId, patient_id: patientId, provider_id, room_id: ctx.roomId, date: bookingDate, start_time, duration: 30, type: 'new' },
-    ctx.ownerActor
+    ctx.ownerActor,
+    undefined,
+    { synthetic: true }
   );
   await appointmentService.transition(appointment.id, 'checked_in', ctx.ownerActor, 'all', { keepDay: true });
   const encounter = await encounterService.createEncounter({ appointment_id: appointment.id, chief_complaint: 'Tooth pain, upper right' }, doctorActor);
@@ -368,7 +385,9 @@ const runFutureAppointment = async (ctx: BuildCtx, index: number, patientId: str
   const date = addDays(ctx.today, daysAhead);
   await appointmentService.createAppointment(
     { branch_id: ctx.branchId, patient_id: patientId, provider_id, room_id: ctx.roomId, date, start_time: TIME_SLOTS[index % TIME_SLOTS.length], duration: 30, type: 'follow_up' },
-    ctx.ownerActor
+    ctx.ownerActor,
+    undefined,
+    { synthetic: true }
   );
 };
 
@@ -416,8 +435,9 @@ const enableStaffChat = async (organizationId: string): Promise<void> => {
 };
 
 /**
- * Exported for the tests that pin the `--reset` path: the command calls this for an organisation that already exists, and #108
- * (the immutability guard refuses the reset on a demo the seed built) keeps a test from reaching it through the command itself.
+ * Exported for the tests that pin the `--reset` path: the command calls this for an organisation that already exists, and a test that targets
+ * the repair inside this function calls it directly rather than rebuilding the whole demo to reach it (#108, the reset's own history refusal,
+ * is fixed - the reset clears that history and refuses outside the test database).
  */
 export const ensureOrganizationAndStaff = async (password: string): Promise<{ organizationId: string; branchId: string; staff: BuiltStaff }> => {
   const existing = await findDemoOrganization();
@@ -575,6 +595,10 @@ export interface RunOptions {
 
 /** The core of the command — no process I/O, directly testable. */
 export const runDemoClinic = async (opts: RunOptions = {}): Promise<DemoClinicResult> => {
+  // Owner decision, 2026-12-17 (#108): the reset is an automated delete path, and those run against the test database only. First statement in
+  // the command, before it reads or writes anything, so a refusal leaves the clinic exactly as it was - and it fires on the request to reset,
+  // not only when there is something to reset.
+  if (opts.reset) assertTestDatabaseOnly('demo:clinic --reset');
   const size = opts.size ?? 'full';
   const password = assertStrongDemoPassword(opts.password ?? process.env.DEMO_PASSWORD);
   assertLogOnlyChannels({ whatsapp: env.WHATSAPP_PROVIDER, sms: env.SMS_PROVIDER, email: env.EMAIL_PROVIDER });

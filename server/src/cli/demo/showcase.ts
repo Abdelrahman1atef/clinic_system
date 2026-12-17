@@ -184,7 +184,8 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
   const today = await invoiceService.organizationToday(ctx.organizationId);
   const bookingDay = addDays(today, 1);
   const book = (body: Record<string, unknown>) =>
-    appointmentService.createAppointment({ branch_id: ctx.branchId, room_id: ctx.roomId, date: bookingDay, duration: 30, source: 'phone', ...body }, reception);
+    // #108: part of the demo seed, so no initial-assignment evidence - the same reason the generic seed passes it.
+    appointmentService.createAppointment({ branch_id: ctx.branchId, room_id: ctx.roomId, date: bookingDay, duration: 30, source: 'phone', ...body }, reception, undefined, { synthetic: true });
 
   // ---- the patient and her coverage --------------------------------------------------------------------------------
   const patient = await patientService.createPatient(
