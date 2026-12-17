@@ -24,6 +24,9 @@ beforeEach(() => {
   // psql: the role check answers $FAKE_BYPASS_OK; every other call (the snapshot session) is only recorded and produces no dump marker.
   fake('psql', `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\n' "$FAKE_BYPASS_OK" ;; esac\nexit 0`);
   for (const tool of ['pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) fake(tool, `echo "${tool} $*" >> "$FAKE_LOG"\nexit 0`);
+  // T071-01: backup.sh asks the target guard first. Its own suite (tests/architecture/backup-target-guard.test.ts) proves what it decides;
+  // here it is a stub that passes, so this suite still tests the bypass check and nothing else.
+  fs.writeFileSync(path.join(tmp, 'target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -39,6 +42,7 @@ const run = (bypassOk: string) => {
       BACKUP_AGE_RECIPIENT: 'age1fake',
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
       BACKUP_HEARTBEAT_URL: 'https://heartbeat.example/ping',
+      TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
     },
     encoding: 'utf8',
   });
