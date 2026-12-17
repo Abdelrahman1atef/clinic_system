@@ -1,0 +1,18 @@
+# T021 (079 WP-27): the minimal Tauri shell. Tauri over Electron because WebView2 ships with Windows 10 and 11, so the artifact is megabytes
+# rather than ~150 MB and depends on no store and no particular edition (#200, decision 1).
+[package]
+name = "clinic-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "The desktop shell for a clinic's installation: one window, one address, compiled in per customer."
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[features]
+# The custom protocol Tauri uses to serve the embedded placeholder page; kept off the default feature set on purpose, because the shell loads the
+# clinic's own https address rather than local assets.
+default = []
