@@ -3,6 +3,7 @@ import { Archive, Download, Inbox, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
 import * as backupApi from '../api/backups';
+import * as custodyApi from '../api/backup-key';
 import { navigateExternal } from '../utils/navigateExternal';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
@@ -56,6 +57,9 @@ export default function ClinicData() {
   // T071-02: the last backup and the last failure, from the run record the backup container writes.
   const [backup, setBackup] = useState<backupApi.BackupStatus | null>(null);
   const [backupError, setBackupError] = useState(false);
+  // T038-02: custody of the key that opens those backups. Its own request for the same reason as the status: it must never hold up the page.
+  const [custody, setCustody] = useState<custodyApi.CustodyView | null>(null);
+  const [custodyError, setCustodyError] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -87,6 +91,23 @@ export default function ClinicData() {
       },
       () => {
         if (live) setBackupError(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    custodyApi.getCustody().then(
+      (view) => {
+        if (!live) return;
+        setCustody(view);
+        setCustodyError(false);
+      },
+      () => {
+        if (live) setCustodyError(true);
       },
     );
     return () => {
@@ -233,6 +254,71 @@ export default function ClinicData() {
                       </dd>
                     </div>
                   )}
+                </dl>
+              </>
+            )}
+          </Card>
+
+          <Card title={t('clinic_data.custody_title')}>
+            {custodyError ? (
+              <Alert variant="warning">{t('clinic_data.custody_unreadable')}</Alert>
+            ) : custody === null ? (
+              <Skeleton className="h-6 w-40" />
+            ) : (
+              <>
+                {/* T038-02: these two headings are the whole design. If any line ever makes them read as one status, the distinction is gone. */}
+                <Alert variant={custody.state === 'lost' ? 'error' : custody.state === 'unverified' ? 'warning' : 'success'}>
+                  {t(`clinic_data.custody_state.${custody.state}`)}
+                </Alert>
+                <h3 className="mt-ds-4 text-md font-semibold">{t('clinic_data.custody_proven_title')}</h3>
+                <dl className="mt-ds-2 grid gap-ds-2 text-md">
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_proven_recipient')}</dt>
+                    <dd className="break-all">{custody.proven.recipient ?? t('clinic_data.custody_not_said')}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_proven_matches')}</dt>
+                    <dd>
+                      {custody.proven.recipient_matches_backup_env === null
+                        ? t('clinic_data.custody_not_checked')
+                        : custody.proven.recipient_matches_backup_env
+                          ? t('clinic_data.custody_yes')
+                          : t('clinic_data.custody_no')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_proven_recovery')}</dt>
+                    <dd>{custody.proven.recovery_performed_at ? when(custody.proven.recovery_performed_at) : t('clinic_data.custody_never')}</dd>
+                  </div>
+                </dl>
+                <h3 className="mt-ds-4 text-md font-semibold">{t('clinic_data.custody_attested_title')}</h3>
+                <dl className="mt-ds-2 grid gap-ds-2 text-md">
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_attested_second_copy')}</dt>
+                    <dd>
+                      {custody.attested.second_copy === null
+                        ? t('clinic_data.custody_not_said')
+                        : custody.attested.second_copy
+                          ? t('clinic_data.custody_yes')
+                          : t('clinic_data.custody_no')}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_attested_place')}</dt>
+                    <dd>{custody.attested.second_copy_place ?? t('clinic_data.custody_not_said')}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_attested_holder_primary')}</dt>
+                    <dd>{custody.attested.holder_primary ?? t('clinic_data.custody_not_said')}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_attested_holder_second')}</dt>
+                    <dd>{custody.attested.holder_second ?? t('clinic_data.custody_not_said')}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.custody_attested_checked')}</dt>
+                    <dd>{custody.attested.checked_at ? when(custody.attested.checked_at) : t('clinic_data.custody_not_said')}</dd>
+                  </div>
                 </dl>
               </>
             )}

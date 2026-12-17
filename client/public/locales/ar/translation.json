@@ -7551,7 +7551,30 @@
     "backup_age_minutes_two": "قبل دقيقتين",
     "backup_age_minutes_few": "قبل {{count}} دقائق",
     "backup_age_minutes_many": "قبل {{count}} دقيقة",
-    "backup_age_minutes_other": "قبل {{count}} دقيقة"
+    "backup_age_minutes_other": "قبل {{count}} دقيقة",
+    "custody_title": "عهدة مفتاح النسخ الاحتياطي",
+    "custody_help": "المفتاح الذي يفتح نسخ هذه العيادة. يستطيع هذا التنصيب التحقق من جزء من الحكاية، والباقي تعرفه عيادتك وحدها، ولذلك يُعرضان منفصلين.",
+    "custody_unreadable": "تعذّرت قراءة سجل العهدة الآن. هذا لا يعني شيئًا عن وجود المفتاح في مكانه.",
+    "custody_proven_title": "ما يستطيع هذا التنصيب إثباته",
+    "custody_proven_recipient": "المفتاح الذي تُشفَّر به هذه النسخ",
+    "custody_proven_matches": "مطابق لإعداد هذا التنصيب",
+    "custody_proven_recovery": "تم تنفيذ استعادة",
+    "custody_attested_title": "ما تخبرك به عيادتك",
+    "custody_attested_second_copy": "توجد نسخة ثانية",
+    "custody_attested_place": "محفوظة في",
+    "custody_attested_holder_primary": "النسخة الأولى لدى",
+    "custody_attested_holder_second": "النسخة الثانية لدى",
+    "custody_attested_checked": "آخر تحقق",
+    "custody_yes": "نعم",
+    "custody_no": "لا",
+    "custody_not_checked": "لم يُتحقق",
+    "custody_not_said": "لم يُذكر",
+    "custody_never": "أبدًا",
+    "custody_state": {
+      "held": "تم تنفيذ استعادة بهذا المفتاح، فالنسخ معروفة الفتح.",
+      "unverified": "لم تُنفَّذ أي استعادة بهذا المفتاح بعد. النسخ مشفّرة، لكن لم يُثبت أحد أنها تُفتح.",
+      "lost": "كل نسخ هذا المفتاح مسجّلة كمفقودة. لا يمكن فتح نسخ هذا التنصيب، ولا شيء هنا يغيّر ذلك. آخر تصدير لديك هو أحدث بيانات يمكنك قراءتها."
+    }
   },
   "tenant_host": {
     "unknown_title": "العنوان غير مستخدم",
