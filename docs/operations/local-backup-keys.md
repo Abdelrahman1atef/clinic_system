@@ -98,7 +98,8 @@ A failure names which of these it is, and the difference matters:
    instead of generating one, so the new installation writes backups the existing key opens. Older archives stay on the same key.
 2. Prove the key against the target: `check-key.sh`, above. Stop here if it does not say `OK`.
 3. Restore: decrypt the documents with `restore-documents.sh`, then `restore.sh <dump> --key /keys/<key> --target <owner URL> --files
-   /restored-uploads` — `docs/operations/backup-restore.md`, "Restoring on a new server".
+   /restored-uploads --operator "<your name>" --reason "<why>"` — `docs/operations/backup-restore.md`, "Restoring on a new server". The
+   installation comes up **read-only** until it is activated: `docs/operations/recovery.md`.
 4. The restored installation is read-only until it is reauthorized (T039-01). It is a recovered copy, not the clinic's live
    system.
 
