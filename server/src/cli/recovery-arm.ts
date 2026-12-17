@@ -11,7 +11,8 @@
  *
  *   node dist/cli/recovery-arm.js --operator "<name>" --reason "<why this restore was made>"
  */
-import { arm } from '../shared/installation-state/installation-state.repository';
+import { arm, currentRole } from '../shared/installation-state/installation-state.repository';
+import { ownerOnlyRefusal } from '../shared/installation-state/installation-state.rules';
 import { logger } from '../config/logger';
 import prisma from '../config/db';
 import redis from '../config/redis';
@@ -35,6 +36,12 @@ const main = async () => {
   }
   if (operator.length > 120 || reason.length > 400) {
     process.stderr.write('recovery-arm: --operator is at most 120 characters and --reason at most 400\n');
+    process.exit(1);
+  }
+
+  const roleRefusal = ownerOnlyRefusal(await currentRole(), 'recovery-arm');
+  if (roleRefusal) {
+    process.stderr.write(roleRefusal);
     process.exit(1);
   }
 

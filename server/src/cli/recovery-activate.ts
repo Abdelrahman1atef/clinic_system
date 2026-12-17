@@ -11,7 +11,8 @@
  *
  *   node dist/cli/recovery-activate.js --operator "<name>" --reason "<why this installation may take writes again>"
  */
-import { activate } from '../shared/installation-state/installation-state.repository';
+import { activate, currentRole } from '../shared/installation-state/installation-state.repository';
+import { ownerOnlyRefusal } from '../shared/installation-state/installation-state.rules';
 import { logEvent } from '../shared/log/events';
 import { logger } from '../config/logger';
 import prisma from '../config/db';
@@ -36,6 +37,12 @@ const main = async () => {
   }
   if (operator.length > 120 || reason.length > 400) {
     process.stderr.write('recovery-activate: --operator is at most 120 characters and --reason at most 400\n');
+    process.exit(1);
+  }
+
+  const roleRefusal = ownerOnlyRefusal(await currentRole(), 'recovery-activate');
+  if (roleRefusal) {
+    process.stderr.write(roleRefusal);
     process.exit(1);
   }
 

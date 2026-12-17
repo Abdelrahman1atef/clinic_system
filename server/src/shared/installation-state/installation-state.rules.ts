@@ -75,3 +75,19 @@ export const ALLOWED_WHILE_RECOVERED: readonly { method: string; path: string }[
 /** True when this request is one of the few a recovered installation still answers with a write. */
 export const allowedWhileRecovered = (method: string, requestPath: string): boolean =>
   ALLOWED_WHILE_RECOVERED.some((a) => a.method === method.toUpperCase() && requestPath === a.path);
+
+/**
+ * The roles that may not write the installation state, and the refusal for a CLI that finds itself on one.
+ *
+ * `db-roles.ts` takes INSERT, UPDATE and DELETE on `installation_states` away from both application roles, because an application that can lift
+ * its own freeze has no freeze. The two CLIs that do write it - `recovery-arm` and `recovery-activate` - therefore have to connect as the
+ * owner. Without this check they would fail at the write with a database permission error, during the one procedure an operator runs after
+ * losing a machine; with it they say which connection to use instead.
+ */
+export const APPLICATION_ROLES: readonly string[] = ['clinic_app', 'clinic_bypass'];
+
+export const ownerOnlyRefusal = (role: string, command: string): string | null =>
+  APPLICATION_ROLES.includes(role)
+    ? `${command}: this connection is the application role "${role}", which cannot write the installation state.\n` +
+      `${command}: run it as the database owner - DATABASE_URL="$DATABASE_MIGRATION_URL" (docs/operations/recovery.md, "Activating the replacement").\n`
+    : null;
