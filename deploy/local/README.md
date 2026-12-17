@@ -13,8 +13,15 @@ sudo deploy/local/start.sh clinic.local # the name defaults to CLIENT_URL's host
 ```
 
 **On Linux the script needs root**, because step 4 installs the root into the system trust store (`update-ca-certificates`). Run it with
-`sudo`; without it the trust step stops with the message that says so, after the stack has already started. On Windows the trust step is
-the two `certutil` commands below, run in an Administrator prompt.
+`sudo`; without it the trust step stops with the message that says so, after the stack has already started.
+
+**On Windows** run it from Git Bash (it ships with Git for Windows): steps 1-3 run, step 4 prints the two `certutil` commands and stops
+with "not trusted yet", because installing into the Windows Root store is a manual step this script will not pretend to do for you. Run
+those two commands in an Administrator prompt, then step 5 - the verification - on its own:
+
+```sh
+deploy/local/start.sh clinic.local   # Git Bash: name, mode, stack, then the certutil commands
+```
 
 Five steps, each failing loudly rather than continuing into a half-working installation:
 
