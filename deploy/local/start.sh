@@ -146,7 +146,14 @@ case "$(uname -s)" in
       || die "the backup target was refused (see the line above): it is on the disk the backup exists to survive, or it cannot be identified"
     ;;
   *)
-    sh deploy/backup/target-guard.sh "$TARGET_DIR" "${DOCKER_DATA_ROOT:-/var/lib/docker}" \
+    # The data's device is the daemon's data root, because the clinic's data is the daemon's named volumes. Asked, not assumed:
+    # /var/lib/docker is right only for a rootful Docker with an untouched daemon.json, and on a host where it does not exist - Docker not
+    # installed yet, rootless Docker, a data-root moved to another disk - a guess would fail the check and blame the backup disk for a target
+    # it never examined.
+    DATA_ROOT="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+    [ -n "$DATA_ROOT" ] || die "could not ask Docker where its data lives (docker info failed): start Docker Desktop (or the daemon) and run this again. The backup target was not examined, so nothing is known about it yet"
+    [ -d "$DATA_ROOT" ] || die "Docker reports its data root as $DATA_ROOT, which does not exist: the daemon and this shell disagree about the filesystem. Nothing has been checked about the backup target"
+    sh deploy/backup/target-guard.sh "$TARGET_DIR" "$DATA_ROOT" \
       || die "the backup target was refused (see the line above): attach the backup disk, or point BACKUP_TARGET_DIR at it"
     ;;
 esac

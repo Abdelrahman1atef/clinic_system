@@ -54,9 +54,13 @@ const fakeTree = (options: { init?: boolean } = {}) => {
   fs.writeFileSync(hosts, '127.0.0.1 clinic.local\n');
   const log = path.join(root, 'docker.log');
   const docker = (body: string) => fs.writeFileSync(path.join(bin, 'docker'), body, { mode: 0o755 });
-  // The one docker call whose output the script reads: `compose run ... age-keygen` at --init, which must answer with a recipient.
+  // The two docker calls whose output the script reads: `compose run ... age-keygen` at --init, which must answer with a recipient, and
+  // `docker info --format {{.DockerRootDir}}`, which must answer with a directory that exists - the script asks rather than assuming
+  // /var/lib/docker, so a host with rootless Docker or a moved data root is not told its backup disk was refused.
+  const dataRoot = path.join(root, 'docker-data');
+  fs.mkdirSync(dataRoot, { recursive: true });
   docker(
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in *age-keygen*) printf '%s\\n' 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p' ;; esac\nexit 0\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in *"info --format"*) printf '%s\\n' '${dataRoot}' ;; *age-keygen*) printf '%s\\n' 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p' ;; esac\nexit 0\n`,
   );
   const run = (script: string, args: string[] = [], extraEnv: Record<string, string> = {}) => {
     const result = spawnSync('sh', [script, ...args], {
@@ -320,6 +324,25 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('the backup target was refused');
     expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
+  });
+
+  it('says Docker could not be asked, not that the backup disk was refused, when docker info fails', () => {
+    // A false failure that names the wrong culprit is as expensive as a false success: on a host with rootless Docker or a data root on
+    // another disk, guessing /var/lib/docker made the script blame the backup target for a check it never ran.
+    const tree = fakeTree();
+    tree.docker(`#!/bin/sh\nprintf '%s\\n' "$*" >> '${tree.log}'\nexit 1\n`);
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('could not ask Docker where its data lives');
+    expect(run.stderr).not.toContain('the backup target was refused');
+    expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
+  });
+
+  it('asks Docker for its data root instead of assuming /var/lib/docker', () => {
+    const tree = fakeTree();
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.status).toBe(0);
+    expect(run.dockerCalls.some((call) => call.includes('info --format'))).toBe(true);
   });
 
   it('and does bring the stack up when the target is a different disk', () => {
