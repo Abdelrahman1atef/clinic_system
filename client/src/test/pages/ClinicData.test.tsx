@@ -59,6 +59,10 @@ describe('<ClinicData>', () => {
       runs_recorded: 12,
       expected_interval_hours: 1,
       stale_after_hours: 2,
+      rpo_seconds: 600,
+      rpo_target_seconds: 3600,
+      rpo_within_target: true,
+      clock_skew: false,
     });
   });
 
@@ -138,6 +142,10 @@ describe('<ClinicData>', () => {
   it('says that no backup has ever run, and that this is not a failure', async () => {
     vi.mocked(backupApi.getStatus).mockResolvedValue({
       health: 'unknown', last_success: null, last_failure: null, runs_recorded: 0, expected_interval_hours: 1, stale_after_hours: 2,
+      rpo_seconds: null,
+      rpo_target_seconds: 3600,
+      rpo_within_target: null,
+      clock_skew: false,
     });
     render();
     expect(await screen.findByText('No backup recorded')).toBeInTheDocument();
@@ -153,6 +161,10 @@ describe('<ClinicData>', () => {
       runs_recorded: 12,
       expected_interval_hours: 1,
       stale_after_hours: 2,
+      rpo_seconds: 600,
+      rpo_target_seconds: 3600,
+      rpo_within_target: true,
+      clock_skew: false,
     });
     render();
     expect(await screen.findByText('Last attempt failed')).toBeInTheDocument();
@@ -170,6 +182,10 @@ describe('<ClinicData>', () => {
       runs_recorded: 12,
       expected_interval_hours: 1,
       stale_after_hours: 2,
+      rpo_seconds: 600,
+      rpo_target_seconds: 3600,
+      rpo_within_target: true,
+      clock_skew: false,
     });
     render();
     expect(await screen.findByText(/the backup holds files that are not encrypted/i)).toBeInTheDocument();
@@ -183,6 +199,10 @@ describe('<ClinicData>', () => {
       runs_recorded: 3,
       expected_interval_hours: 1,
       stale_after_hours: 2,
+      rpo_seconds: 600,
+      rpo_target_seconds: 3600,
+      rpo_within_target: true,
+      clock_skew: false,
     });
     render();
     expect(await screen.findByText('4 minutes ago')).toBeInTheDocument();
@@ -210,6 +230,10 @@ describe('<ClinicData>', () => {
       runs_recorded: 1,
       expected_interval_hours: 1,
       stale_after_hours: 2,
+      rpo_seconds: 600,
+      rpo_target_seconds: 3600,
+      rpo_within_target: true,
+      clock_skew: false,
     });
     render();
     expect(await screen.findByText('1 minute ago')).toBeInTheDocument();
@@ -263,5 +287,41 @@ describe('<ClinicData>', () => {
     render();
     expect(await screen.findByRole('button', { name: /Export everything/ })).toBeInTheDocument();
     expect(screen.queryByText('What this installation can prove')).not.toBeInTheDocument();
+  });
+
+  /** T036-02: the recovery point as a sentence, and the clock-skew case that must not read as a perfect backup. */
+  it('says how much a restore would lose, and when the age cannot be trusted', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'ok',
+      last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 5400, target_kind: 'remote' },
+      last_failure: null,
+      runs_recorded: 5,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+      rpo_seconds: 5400,
+      rpo_target_seconds: 3600,
+      rpo_within_target: false,
+      clock_skew: false,
+    });
+    render();
+    expect(await screen.findByText(/A restore right now would lose up to 1\.5 hours/)).toBeInTheDocument();
+    expect(screen.getByText(/past the one-hour target/)).toBeInTheDocument();
+
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'ok',
+      last_success: { finished_at: '2030-01-01T00:00:00.000Z', age_seconds: 0, target_kind: 'remote' },
+      last_failure: null,
+      runs_recorded: 5,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+      rpo_seconds: null,
+      rpo_target_seconds: 3600,
+      rpo_within_target: null,
+      clock_skew: true,
+    });
+    render();
+    expect(await screen.findByText(/dated in the future, so how old it is cannot be trusted/)).toBeInTheDocument();
+    // And the age line does not contradict it by printing a clamped "1 minute ago" above.
+    expect(screen.queryByText(/minutes ago/)).not.toBeInTheDocument();
   });
 });

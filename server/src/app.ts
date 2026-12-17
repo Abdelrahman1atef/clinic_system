@@ -12,6 +12,7 @@ import { clientIp } from './shared/request-meta';
 import { successResponse, errorResponse } from './utils/response';
 import { profileRouteGuard } from './shared/profile-routes';
 import { checkReadiness } from './shared/health';
+import { backupFreshness } from './shared/backup-heartbeat';
 import { logEvent } from './shared/log/events';
 
 import authRoutes from './modules/auth/auth.routes';
@@ -184,10 +185,14 @@ app.get('/health', (_req, res) => {
 // only acts on registered resources) never records it. Public: the hosting monitor polls it unauthenticated.
 app.get('/health/ready', async (_req, res) => {
   const failing = await checkReadiness();
-  if (failing.length === 0) return successResponse(res, { status: 'ready' });
+  // T036-02 (079 WP-05): the backup's freshness is reported beside the dependencies and never as one of them. Readiness answers "can the
+  // application serve", and a backup that is behind does not change that answer - it is a fact for a person, not a reason to take the clinic's
+  // app away from a dentist mid-patient. `backup.state === 'stale'` is the word to alert on; `failing` is the word that means unready.
+  const backup = backupFreshness();
+  if (failing.length === 0) return successResponse(res, { status: 'ready', backup });
   // 043 (audit 2026-10-25 OPS-01): the readiness check is not in the access log — this line feeds obs-not-ready.
   logEvent('health.not_ready', { failing });
-  return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing });
+  return errorResponse(res, 503, 'errors.not_ready', { status: 'not_ready', failing, backup });
 });
 
 // 034 (§25 L18): the reverse proxy's certificate question — private network only, the public sites block /internal/*.

@@ -13,6 +13,11 @@ export interface BackupStatus {
   runs_recorded: number;
   expected_interval_hours: number;
   stale_after_hours: number;
+  /** T036-02: how much data a restore right now would lose, the target it is measured against, and whether it is inside it. */
+  rpo_seconds: number | null;
+  rpo_target_seconds: number;
+  rpo_within_target: boolean | null;
+  clock_skew: boolean;
 }
 
 /**

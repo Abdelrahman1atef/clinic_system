@@ -44,8 +44,18 @@ const formatSize = (bytes: number | null, language: string): string => {
  * background, downloaded through a single-use link) and, when the platform has scheduled the deletion of a cancelled
  * clinic, confirm it by typing the address name with a copy of the records in hand, or withdraw the confirmation.
  */
+/** One age formatter for the card and for the recovery-point line: minutes under the hour, hours above it. */
+const useAgeText = (): ((seconds: number) => string) => {
+  const { t } = useTranslation();
+  return (seconds: number): string =>
+    seconds < 3600
+      ? t('clinic_data.backup_age_minutes', { count: Math.max(1, Math.round(seconds / 60)) })
+      : t('clinic_data.backup_age_value', { hours: (seconds / 3600).toFixed(1) });
+};
+
 export default function ClinicData() {
   const { t, i18n } = useTranslation();
+  const ageText = useAgeText();
   const toast = useToast();
   const { can } = usePermissions();
   const [exports, setExports] = useState<lifecycleApi.TenantExport[] | null>(null);
@@ -239,9 +249,9 @@ export default function ClinicData() {
                       <dt className="text-text-secondary">{t('clinic_data.backup_age')}</dt>
                       {/* Minutes under the hour: a run that just finished read "0.0 hours ago", which looks like nothing happened. */}
                       <dd>
-                        {backup.last_success.age_seconds < 3600
-                          ? t('clinic_data.backup_age_minutes', { count: Math.max(1, Math.round(backup.last_success.age_seconds / 60)) })
-                          : t('clinic_data.backup_age_value', { hours: (backup.last_success.age_seconds / 3600).toFixed(1) })}
+                        {/* T036-02: with a clock-skewed run the age is not an age - printing "1 minute ago" above a sentence saying the age cannot
+                            be trusted is the contradiction the sentence exists to avoid. */}
+                        {backup.clock_skew ? t('clinic_data.custody_not_checked') : ageText(backup.last_success.age_seconds)}
                       </dd>
                     </div>
                   )}
@@ -255,6 +265,14 @@ export default function ClinicData() {
                     </div>
                   )}
                 </dl>
+                {/* T036-02: the recovery point as a sentence, because "how much would we lose" is the question an owner actually asks. */}
+                <p className="mt-ds-4 text-md">
+                  {backup.clock_skew
+                    ? t('clinic_data.backup_rpo_skew')
+                    : backup.rpo_seconds === null
+                      ? t('clinic_data.backup_rpo_none')
+                      : t(backup.rpo_within_target ? 'clinic_data.backup_rpo_within' : 'clinic_data.backup_rpo_over', { age: ageText(backup.rpo_seconds) })}
+                </p>
               </>
             )}
           </Card>

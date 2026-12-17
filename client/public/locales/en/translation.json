@@ -7398,7 +7398,11 @@
       "held": "A recovery has been performed with this key, so the backups are known to open.",
       "unverified": "No recovery has been performed with this key yet. The backups are encrypted, but nobody has proved they open.",
       "lost": "Every copy of this key is recorded as lost. The backups on this installation cannot be opened, and nothing here can change that. Your last export is the newest data you can still read."
-    }
+    },
+    "backup_rpo_within": "A restore right now would lose up to {{age}}. That is within the one-hour target.",
+    "backup_rpo_over": "A restore right now would lose up to {{age}}. That is past the one-hour target.",
+    "backup_rpo_skew": "The last backup is dated in the future, so how old it is cannot be trusted. Check the clock on the machine that runs the backups.",
+    "backup_rpo_none": "No backup has succeeded yet, so there is nothing to measure."
   },
   "tenant_host": {
     "unknown_title": "Address not in use",
