@@ -43,7 +43,7 @@ restore.sh <dump> --key /keys/<private key> --target "<owner database URL>" \
 
 `--operator` and `--reason` are required. After the data load and before the verification, the script arms the installation:
 
-- `installation_state` is set to `recovered`, with `armed_at`, the operator and the reason;
+- `installation_states` is set to `recovered`, with `armed_at`, the operator and the reason;
 - the **session epoch** moves to now, so every token issued before that instant is refused (15-minute access tokens included);
 - every session in Redis is deleted — the refresh sessions and their idle markers. Redis is not part of a backup, so a clean host has none;
   this is for the case where a restore lands on a machine whose Redis survived.
@@ -71,7 +71,7 @@ that comes back up is a second writable clinic.
 
 ## Where the activation record lives
 
-**Decision (2026-12-17):** the record of who activated a recovered installation, when and why, lives in `installation_state`
+**Decision (2026-12-17):** the record of who activated a recovered installation, when and why, lives in `installation_states`
 (`activated_at`, `activated_by`, `activation_reason`) and in the `installation_activated` log line — **not** in the clinic `audit_logs`
 table.
 
@@ -81,7 +81,7 @@ Why, so nobody goes looking for it in the wrong place:
   event. A row there would mean a new enum value, a new registry entity and a migration of its own.
 - A recovered installation has **no tenant and no request context before it is activated** — that is the state it is in. An audit row keyed
   to an organization would have to invent one.
-- The property that matters for a recovered copy is that the record travels with the data it describes. `installation_state` is a row in the
+- The property that matters for a recovered copy is that the record travels with the data it describes. `installation_states` is a row in the
   restored database, so it does, and it is the row the guard itself reads.
 
 This is a decision, not a gap: if a later task needs installation events in the clinic audit trail, it should add them as a class (an action

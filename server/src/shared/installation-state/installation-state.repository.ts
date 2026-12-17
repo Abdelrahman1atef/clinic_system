@@ -13,7 +13,7 @@ import { LIVE, type InstallationState } from './installation-state.rules';
  *  - a token issued **before the session epoch** is refused, so a restore cannot leave a session minted on the old host working against
  *    the new one (step 9).
  *
- * The state lives in `installation_state`, one row, and not in `platform_settings`: the application role holds no privilege there on purpose
+ * The state lives in `installation_states`, one row, and not in `platform_settings`: the application role holds no privilege there on purpose
  * (`db-roles.ts`, PLATFORM_ONLY_TABLES), and the state has to travel in the dump. Raw SQL rather than the generated client so this module
  * compiles and is reviewed without regenerating the client.
  */
@@ -36,7 +36,7 @@ export const readState = async (): Promise<InstallationState> => {
     const rows = await prisma.$queryRaw<InstallationState[]>`
       SELECT "mode", "armed_at", "session_epoch", "operator", "reason",
              "activated_at", "activated_by", "activation_reason"
-      FROM "installation_state" WHERE "id" = 'installation'
+      FROM "installation_states" WHERE "id" = 'installation'
     `;
     const state = rows[0] ?? LIVE;
     cached = { at: Date.now(), state };
@@ -49,7 +49,7 @@ export const readState = async (): Promise<InstallationState> => {
     // than one per request. The mode is `unknown`, not `live`: a guard that cannot read the state does not get to say that writing is fine.
     // Reads are still served - a clinic that can read is worth more than one that cannot, and a write cannot succeed without the database.
     cached = { at: Date.now(), state: { ...LIVE, mode: 'unknown' } };
-    logger.warn('Could not read installation_state; treating the installation as live', { error: (err as Error).message });
+    logger.warn('Could not read installation_states; treating the installation as live', { error: (err as Error).message });
     return { ...LIVE, mode: 'unknown' };
   }
 };
@@ -85,7 +85,7 @@ export const purgeSessions = async (): Promise<number> => {
 export const arm = async (input: { operator: string; reason: string }): Promise<InstallationState> => {
   const now = new Date();
   await prisma.$executeRaw`
-    INSERT INTO "installation_state" ("id", "mode", "armed_at", "session_epoch", "operator", "reason", "updated_at")
+    INSERT INTO "installation_states" ("id", "mode", "armed_at", "session_epoch", "operator", "reason", "updated_at")
     VALUES ('installation', 'recovered', ${now}, ${now}, ${input.operator}, ${input.reason}, ${now})
     ON CONFLICT ("id") DO UPDATE
       SET "mode" = 'recovered', "armed_at" = ${now}, "session_epoch" = ${now},
@@ -120,7 +120,7 @@ export const activate = async (input: { operator: string; reason: string }): Pro
   }
   const now = new Date();
   await prisma.$executeRaw`
-    UPDATE "installation_state"
+    UPDATE "installation_states"
        SET "mode" = 'live', "session_epoch" = ${now}, "activated_at" = ${now},
            "activated_by" = ${input.operator}, "activation_reason" = ${input.reason}, "updated_at" = ${now}
      WHERE "id" = 'installation'

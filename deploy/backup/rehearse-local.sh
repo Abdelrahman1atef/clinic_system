@@ -222,18 +222,18 @@ REHEARSAL_LOG="$(mktemp)"
 step "7. the restored installation is a read-only recovered copy until it is activated (T039-01)"
 # The state is written into the restored database by restore.sh, so this asks the copy itself rather than the script's output.
 MODE=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
-  "SELECT mode FROM installation_state WHERE id = 'installation'" | tr -d '[:space:]')
-[ "$MODE" = "recovered" ] && pass "installation_state says recovered: writes are refused until activation" \
-  || failed "installation_state after a restore: '$MODE' (expected recovered)"
+  "SELECT mode FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
+[ "$MODE" = "recovered" ] && pass "installation_states says recovered: writes are refused until activation" \
+  || failed "installation_states after a restore: '$MODE' (expected recovered)"
 
 # Activation is the owner's local procedure: the same CLI a clinic runs, against the restored database.
 # The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
 if in_image -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
   node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
   ACTIVATED=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
-    "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_state WHERE id = 'installation'" | tr -d '[:space:]')
+    "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
   [ "$ACTIVATED" = "live|rehearsal" ] && pass "recovery-activate turned it live and recorded who did it" \
-    || failed "installation_state after activation: '$ACTIVATED' (expected live|rehearsal)"
+    || failed "installation_states after activation: '$ACTIVATED' (expected live|rehearsal)"
 else
   failed "recovery-activate did not run: $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
 fi

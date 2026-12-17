@@ -6,7 +6,7 @@
  * every session minted before the restore is refused. Activation is a separate, deliberate step (the step-12 decision, not built yet), so a
  * restore can never quietly produce a writable clinic on replacement hardware while the old host may still be alive.
  *
- * It writes `installation_state` (one row, in the dump) and deletes every session key in Redis, because Redis is not part of a backup and a
+ * It writes `installation_states` (one row, in the dump) and deletes every session key in Redis, because Redis is not part of a backup and a
  * restore into a machine whose Redis survived would otherwise leave the old host's sessions working.
  *
  *   node dist/cli/recovery-arm.js --operator "<name>" --reason "<why this restore was made>"
@@ -26,7 +26,7 @@ const main = async () => {
   const operator = value('operator')?.trim();
   const reason = value('reason')?.trim();
   if (!operator) {
-    process.stderr.write('recovery-arm: --operator is required (the name recorded in installation_state)\n');
+    process.stderr.write('recovery-arm: --operator is required (the name recorded in installation_states)\n');
     process.exit(1);
   }
   if (!reason) {

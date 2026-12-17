@@ -22,7 +22,7 @@
 #              [--manifest <path-or-remote>] [--files <documents-dir>] [--force]
 #
 # T039-01 (079 WP-05, spec §19.5 steps 9 and 11): a restore produces a READ-ONLY recovered installation. After the data load this script
-# arms it (`recovery-arm.js`): `installation_state` is set to `recovered` with a session epoch of now, so every session minted before the
+# arms it (`recovery-arm.js`): `installation_states` is set to `recovered` with a session epoch of now, so every session minted before the
 # restore is refused and every write is refused until an authorised activation. Fencing the previous host is not available without the
 # control plane, so the honest position is a read-only recovered copy rather than an installation that quietly takes writes on replacement
 # hardware. `--operator` and `--reason` are required because the recovered installation has to be able to say who made it and why.

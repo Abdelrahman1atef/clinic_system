@@ -4820,7 +4820,7 @@ model InstallationState {
   activation_reason  String?   @db.VarChar(400)
   updated_at    DateTime  @default(now()) @updatedAt
 
-  @@map("installation_state")
+  @@map("installation_states")
 }
 
 model PlatformSetting {
