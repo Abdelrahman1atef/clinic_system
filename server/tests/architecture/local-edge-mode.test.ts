@@ -243,7 +243,18 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
       generated[line.slice(0, at)] = line.slice(at + 1);
     }
     expect(Object.keys(generated).length).toBeGreaterThan(40);
-    expect(startUp(generated)).toBeNull();
+    // Replace the environment for the duration rather than layering the generated values on the runner's: the point is that *this file*
+    // starts the API, whatever the runner happens to export. CI environments drift, and a key that leaked in from one would hide a key
+    // the file is missing.
+    const saved = { ...process.env };
+    try {
+      for (const key of Object.keys(process.env)) delete process.env[key];
+      Object.assign(process.env, generated);
+      jest.resetModules();
+      expect(() => require('../../src/config/env')).not.toThrow();
+    } finally {
+      process.env = saved;
+    }
   });
 
   it('writes the master key at the one name the stack mounts, readable by the API user', () => {

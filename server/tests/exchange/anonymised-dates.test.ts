@@ -17,22 +17,30 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
   const exportOf = (query: string) => request(app).get(`/api/v1/patients/${patientId}/clinical-export?${query}`).set(bearer(ownerToken));
   const rowsOf = (body: unknown) => (Array.isArray(body) ? body : (body as { data: unknown[] }).data) as { diagnosed_at: string; tooth_fdi: number }[];
 
+  /** The day each tooth carries, read from an identified export: the pairing is the file's, not the array order's. */
+  let seededOfTooth: Record<number, number> = {};
+
   /**
-   * The one shift a file applied, read off its own dates: the two exported days minus the two seeded days, paired in order, must be the
-   * same number and it must not be zero. This is the property - "every date of a file moves by one random number of days, never by none" -
-   * asserted exactly, instead of searching the serialised payload for the seed strings. A substring search cannot tell an original date
-   * from a date that happens to read the same: the seeds are ten days apart and a -10 day shift reproduces one of them, which made this
-   * file fail about one run in ninety (#198).
+   * The one shift a file applied, **tooth by tooth**: each row's exported day minus the day that same tooth carries in an identified
+   * export must be the same number, and it must not be zero. This is the property - "every date of a file moves by one random number of
+   * days, never by none" - asserted exactly, instead of searching the serialised payload for the seed strings. A substring search cannot
+   * tell an original date from a date that happens to read the same: the seeds are ten days apart and a -10 day shift reproduces one of
+   * them, which made this file fail about one run in ninety (#198). Pairing by tooth rather than by sorted position also means a bug that
+   * attached one condition's shifted day to the other tooth fails here - two sorted arrays are identical either way.
    */
-  const shiftOf = (dates: number[]): number => {
-    const seeded = [Date.parse(FIRST), Date.parse(SECOND)].sort((a, b) => a - b);
-    const out = [...dates].sort((a, b) => a - b);
-    expect(out).toHaveLength(2);
-    const shift = out[0] - seeded[0];
-    expect(out[1] - seeded[1]).toBe(shift);
+  const shiftOf = (rows: { tooth_fdi: number; diagnosed_at: string }[]): number => {
+    expect(rows).toHaveLength(2);
+    const shifts = rows.map((row) => {
+      expect(seededOfTooth[row.tooth_fdi]).toBeDefined();
+      return Date.parse(row.diagnosed_at) - seededOfTooth[row.tooth_fdi];
+    });
+    expect(shifts[1]).toBe(shifts[0]);
+    const shift = shifts[0];
     expect(shift).not.toBe(0);
     // The shift a file may apply is 1-180 days either way (anonymise.ts:49); the interval a clinician reads survives it.
     expect(Math.abs(shift)).toBeLessThanOrEqual(180 * 86_400_000);
+    const seeded = rows.map((row) => seededOfTooth[row.tooth_fdi]).sort((a, b) => a - b);
+    const out = rows.map((row) => Date.parse(row.diagnosed_at)).sort((a, b) => a - b);
     expect(out[1] - out[0]).toBe(seeded[1] - seeded[0]);
     return shift;
   };
@@ -52,6 +60,11 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
       if (made.status !== 201) throw new Error(`condition on tooth ${tooth}: ${made.status} ${JSON.stringify(made.body)}`);
       await prisma.toothCondition.update({ where: { id: made.body.data.id }, data: { diagnosed_at: new Date(at) } });
     }
+    // The identified export is the pairing the anonymised files must preserve: tooth -> the day it carries.
+    const identified = await exportOf('format=json&parts=chart&anonymise=false');
+    expect(identified.status).toBe(200);
+    seededOfTooth = Object.fromEntries(rowsOf(identified.body).map((r) => [r.tooth_fdi, Date.parse(r.diagnosed_at)]));
+    expect(Object.keys(seededOfTooth)).toHaveLength(2);
   });
   afterAll(disconnectDb);
 
@@ -65,7 +78,7 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
   it('an anonymised JSON file moves both dates by the same non-zero shift, and the ten days between them survive', async () => {
     const res = await exportOf('format=json&parts=chart&anonymise=true');
     expect(res.status).toBe(200);
-    shiftOf(rowsOf(res.body).map((r) => Date.parse(r.diagnosed_at)));
+    shiftOf(rowsOf(res.body));
   });
 
   it('an anonymised CSV file moves both dates by the same non-zero shift', async () => {
@@ -73,14 +86,19 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     expect(res.status).toBe(200);
     const text = res.text ?? Buffer.from(res.body as Buffer).toString('utf8');
     expect(text).toMatch(/\d{4}-\d{2}-\d{2}T/); // dates are there, moved
-    // Same property as the JSON file, read out of the CSV's own last column: one shift, the same for both rows, never zero.
-    const csvDates = text
-      .replace(/^\ufeff/, '')
-      .trim()
-      .split('\n')
-      .slice(1)
-      .map((line) => Date.parse(line.split(',').pop() as string));
-    shiftOf(csvDates);
+    // Same property as the JSON file, read out of the CSV's own columns (located by header, so a column order change cannot pass).
+    const lines = text.replace(/^\ufeff/, '').trim().split('\n');
+    const header = lines[0].split(',');
+    const fdiAt = header.indexOf('tooth_fdi');
+    const dateAt = header.indexOf('diagnosed_at');
+    expect(fdiAt).toBeGreaterThanOrEqual(0);
+    expect(dateAt).toBeGreaterThanOrEqual(0);
+    shiftOf(
+      lines.slice(1).map((line) => {
+        const cells = line.split(',');
+        return { tooth_fdi: Number(cells[fdiAt]), diagnosed_at: cells[dateAt] };
+      }),
+    );
     // the download name carries no patient id either (C4-20 review); an identified file keeps naming its patient
     expect(res.headers['content-disposition']).not.toContain(patientId);
     const identified = await exportOf('format=csv&parts=chart&anonymise=false');
