@@ -8,14 +8,21 @@ machine is told to trust that root.
 ## Run it
 
 ```sh
-deploy/local/start.sh clinic.local      # the name defaults to CLIENT_URL's host in .env
+cp deploy/env.production.example .env   # then set CLIENT_URL=https://<name>
+sudo deploy/local/start.sh clinic.local # the name defaults to CLIENT_URL's host in .env
 ```
+
+**On Linux the script needs root**, because step 4 installs the root into the system trust store (`update-ca-certificates`). Run it with
+`sudo`; without it the trust step stops with the message that says so, after the stack has already started. On Windows the trust step is
+the two `certutil` commands below, run in an Administrator prompt.
 
 Five steps, each failing loudly rather than continuing into a half-working installation:
 
 1. **The clinic's name resolves on this machine.** The API refuses a loopback address, so the hosts file is part of the installation,
    not a workaround. The script prints the exact line to add and where, on both platforms.
-2. **`EDGE_MODE=local`** in `.env`, which selects `deploy/modes/local.caddy`.
+2. **`EDGE_MODE=local`** in `.env`, which selects `deploy/modes/local.caddy`. The script writes that line into `.env` when it is absent
+   and refuses a different value, because a mode exported for one run would leave the next plain `docker compose up` serving the
+   public-CA mode without anyone being told.
 3. **The stack comes up** (`docker compose up -d`).
 4. **The local root is trusted** (`deploy/local/trust-root.sh`, idempotent by fingerprint).
 5. **HTTPS answers on the clinic's name** with a certificate this host trusts (`curl https://<name>/health`).

@@ -142,6 +142,14 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(() => execFileSync('sh', ['-n', script])).not.toThrow();
   });
 
+  it('records the mode in .env rather than exporting it for one run', () => {
+    // A mode exported for one run leaves the next plain `docker compose up` serving the public-CA mode, and nothing says so.
+    const text = fs.readFileSync(script, 'utf8');
+    expect(text).toContain('EDGE_MODE=local written to .env');
+    expect(text).toMatch(/no \.env in \$ROOT/);
+    expect(text).toContain("grep -q '^EDGE_MODE=local' .env || die");
+  });
+
   it('refuses a loopback name outright', () => {
     let message = '';
     let status: number | null = null;

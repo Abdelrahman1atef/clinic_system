@@ -652,7 +652,7 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   // (custom domains ask too, and without a token anyone on the network could make the clinic request certificates).
   // D3 P4: only with EDGE_MODE=caddy - behind a balancer (proxy) no certificate is ever asked for, so there is nothing to protect.
   if (vars.EDGE_MODE === 'caddy' && (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN))) {
-    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy needs none)');
+    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy and EDGE_MODE=local need none: neither ever asks for a certificate)');
   }
   // Audit MSG-04 / C7-26: a `log` channel provider reports messages as sent and delivers nothing.
   if (!vars.ALLOW_LOG_CHANNELS) {

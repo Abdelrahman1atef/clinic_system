@@ -6,7 +6,9 @@
 #   1. the clinic's name resolves on this machine - the API refuses a loopback CLIENT_URL, so the hosts entry is not optional
 #   2. EDGE_MODE=local, so Caddy certifies every site from its own local CA (deploy/modes/local.caddy)
 #   3. the stack comes up
-#   4. the local root is trusted on this host (deploy/local/trust-root.sh - idempotent, and on Windows the two certutil commands)
+#   4. the local root is trusted on this host (deploy/local/trust-root.sh - idempotent, and on Windows the two certutil commands).
+#      On Linux this step needs root, so run the whole script with sudo there: the trust step then succeeds rather than telling you
+#      it needs root after everything else has already started.
 #   5. HTTPS answers on the clinic's name, and it answers with a certificate this host trusts
 #
 # Usage: deploy/local/start.sh [clinic-name]
@@ -23,7 +25,7 @@ cd "$ROOT"
 # --- 1. the name ---------------------------------------------------------------------------------------------------------------
 NAME="${1:-}"
 if [ -z "$NAME" ]; then
-  [ -f .env ] || die "no .env in $ROOT and no clinic name given: pass one (deploy/local/start.sh clinic.local) or set CLIENT_URL"
+  [ -f .env ] || die "no .env in $ROOT and no clinic name given: pass one (deploy/local/start.sh clinic.local) or configure CLIENT_URL first"
   NAME="$(sed -n 's/^CLIENT_URL=//p' .env | head -1 | sed -e 's#^https\?://##' -e 's#[:/].*$##')"
 fi
 [ -n "$NAME" ] || die "could not read the clinic name from CLIENT_URL in .env: pass it as the first argument"
@@ -46,13 +48,13 @@ fi
 say "1/5  ${NAME} resolves on this machine"
 
 # --- 2. the edge mode ----------------------------------------------------------------------------------------------------------
-if [ -f .env ] && ! grep -q '^EDGE_MODE=' .env; then
-  printf '\n# T029-01: the clinic\x27s own machine - Caddy serves HTTPS from its local CA.\nEDGE_MODE=local\n' >>.env
-  say "2/5  EDGE_MODE=local added to .env"
-elif [ -f .env ] && ! grep -q '^EDGE_MODE=local' .env; then
-  die ".env sets a different EDGE_MODE; this script starts the clinic's own machine (EDGE_MODE=local). Change it, or use the hosted start"
+[ -f .env ] || die "no .env in $ROOT: the edge mode has to be recorded in the installation's own configuration, not exported for one run - a later 'docker compose up' would silently serve the public-CA mode. Start from deploy/env.production.example, set CLIENT_URL, and run this again"
+if grep -q '^EDGE_MODE=' .env; then
+  grep -q '^EDGE_MODE=local' .env || die ".env sets a different EDGE_MODE; this script starts the clinic's own machine (EDGE_MODE=local). Change it, or use the hosted start"
+  say "2/5  EDGE_MODE=local (from .env)"
 else
-  say "2/5  EDGE_MODE=local"
+  printf '\n# T029-01: the clinic\x27s own machine - Caddy serves HTTPS from its local CA.\nEDGE_MODE=local\n' >>.env
+  say "2/5  EDGE_MODE=local written to .env, so a later 'docker compose up' keeps it"
 fi
 EDGE_MODE=local
 export EDGE_MODE
