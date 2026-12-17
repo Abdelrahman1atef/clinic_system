@@ -1,0 +1,115 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFileSync } from 'child_process';
+
+/**
+ * T071-01 (079 WP-05): the same-device guard.
+ *
+ * The failure this file exists for is a false success: the clinic's backup disk is detached, its mount point still exists on the primary
+ * disk, rclone writes the dump into it and exits 0, and the run reports a backup while the only copy sits on the disk the backup exists to
+ * survive. A false success is worse than a failure because nobody goes looking, so the guard runs before anything is dumped.
+ */
+
+const repoRoot = path.resolve(__dirname, '../../..');
+const guard = path.join(repoRoot, 'deploy/backup/target-guard.sh');
+const backup = path.join(repoRoot, 'deploy/backup/backup.sh');
+
+const run = (args: string[]): { status: number; stdout: string; stderr: string } => {
+  try {
+    const stdout = execFileSync('sh', args, { encoding: 'utf8', stdio: 'pipe' });
+    return { status: 0, stdout, stderr: '' };
+  } catch (error: any) {
+    return { status: error.status ?? -1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+  }
+};
+
+const deviceOf = (dir: string): string => execFileSync('sh', ['-c', `stat -c %d '${dir}'`], { encoding: 'utf8' }).trim();
+
+describe('the backup target guard refuses a target that is not a backup', () => {
+  it('is valid shell and executable', () => {
+    expect(fs.statSync(guard).mode & 0o111).toBeGreaterThan(0);
+    expect(() => execFileSync('sh', ['-n', guard])).not.toThrow();
+  });
+
+  it('fails when the target directory does not exist, and says why', () => {
+    const missing = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-')), 'no-such-disk');
+    const result = run([guard, missing, os.tmpdir()]);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('backup_target_missing');
+  });
+
+  it('fails when the target is on the same device as the data, which is the detached-disk case', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-'));
+    const data = path.join(root, 'uploads');
+    const target = path.join(root, 'backup');
+    fs.mkdirSync(data);
+    fs.mkdirSync(target);
+    expect(deviceOf(target)).toBe(deviceOf(data));
+    const result = run([guard, target, data]);
+    expect(result.status).toBe(3);
+    expect(result.stderr).toContain('backup_target_same_device');
+    expect(result.stderr).toContain('mount the backup disk');
+  });
+
+  it('passes a target on a different device', () => {
+    // /dev/shm is a tmpfs on the machines this suite runs on; if it is not a separate device here, the case proves nothing and is skipped.
+    const shm = '/dev/shm';
+    if (!fs.existsSync(shm) || deviceOf(shm) === deviceOf(os.tmpdir())) return;
+    const target = fs.mkdtempSync(path.join(shm, 'guard-'));
+    const result = run([guard, target, os.tmpdir()]);
+    expect(result.status).toBe(0);
+  });
+
+  it('passes an rclone remote, which has no local device to compare', () => {
+    for (const remote of ['r2:clinic-backups', ':s3:bucket/path']) {
+      const result = run([guard, remote, os.tmpdir()]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('rclone remote');
+    }
+  });
+});
+
+describe('backup.sh consults the guard before it touches the database', () => {
+  it('fails with the target reason and runs nothing else', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-run-'));
+    const data = path.join(root, 'uploads');
+    const target = path.join(root, 'backup');
+    fs.mkdirSync(data);
+    fs.mkdirSync(target);
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(bin);
+    const log = path.join(root, 'called.log');
+    // Every tool the script would use after the guard is stubbed: if any of them runs, the guard did not stop the run.
+    for (const tool of ['psql', 'pg_dump', 'pg_restore', 'age', 'rclone', 'curl', 'node']) {
+      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\nprintf '%s\\n' "${tool}" >> '${log}'\nexit 0\n`, { mode: 0o755 });
+    }
+    const withStubs = (() => {
+      try {
+        return {
+          status: 0,
+          stderr: '',
+          stdout: execFileSync('sh', [backup], {
+            encoding: 'utf8',
+            stdio: 'pipe',
+            env: {
+              ...process.env,
+              PATH: `${bin}:${process.env.PATH ?? ''}`,
+              DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:x@postgres:5432/clinic_system',
+              BACKUP_AGE_RECIPIENT: 'age1example',
+              BACKUP_REMOTE: target,
+              CLINIC_UPLOAD_DIR: data,
+              TARGET_GUARD: guard,
+            },
+          }),
+        };
+      } catch (error: any) {
+        return { status: error.status ?? -1, stdout: String(error.stdout ?? ''), stderr: String(error.stderr ?? '') };
+      }
+    })();
+    expect(withStubs.status).toBe(1);
+    expect(withStubs.stderr).toContain('"reason":"backup-target"');
+    expect(withStubs.stderr).toContain('backup_target_same_device');
+    expect(fs.existsSync(log)).toBe(false);
+  });
+});
