@@ -1,14 +1,29 @@
 # Feature 079 — Product Transformation Master Plan
 
-## Revision 3.0 — Consolidated for Owner Review
+## Revision 3.0 — Approved direction; implementation under way
 
 **Product:** KelanCare Clinic Management System  
 **Authoritative technical baseline:** Feature 079 Revision 2  
 **Repository:** [Abdelrahman1atef/clinic_system](https://github.com/Abdelrahman1atef/clinic_system)  
-**Reviewed commit:** `1071e0b001b977208a3c4469fe39bfccdd0184e2`  
-**Review date:** December 14, 2026  
-**Status:** Proposed master plan awaiting final owner approval  
-**Implementation authorization:** Paused by the latest owner instruction
+**Implementation baseline:** master `594fd73a`, 17 December 2026 (this document was written against `1071e0b0`, 14 December 2026)  
+**Status:** Approved direction. Implementation is under way through the prototype path in
+[`specs/079-hybrid-local-first/prototype-scope.md`](../specs/079-hybrid-local-first/prototype-scope.md)  
+**Implementation authorization:** Authorized by the owner on 16 December 2026 ("start the plan"). WP-02 T016-01 and T017-01, WP-05
+T036-01 and WP-06 T029-01 merged by 17 December 2026
+
+---
+
+## Document ownership
+
+Two documents describe Feature 079, and they must not contradict each other. Each one owns a different question:
+
+| Document | Owns | Does not own |
+|---|---|---|
+| `docs/feature079.md` (this file) | what the product is and may claim: deployment options, the feature and container model, Windows qualification, licensing, data and accounting boundaries | the build order, the dates, and what the current slice does not claim |
+| [`specs/079-hybrid-local-first/prototype-scope.md`](../specs/079-hybrid-local-first/prototype-scope.md) | what is being built now, in what order, at what cost, and what the prototype does not claim | product scope, qualification targets, licensing |
+
+Where they appear to disagree: this document wins on **what the product is**, and the prototype scope wins on **what is being built and
+when**. Neither may add a decision the other has not seen.
 
 ---
 
@@ -355,6 +370,53 @@ Actual external procurement requests must execute asynchronously through a contr
 | Software updates | Signed offline or online release | Signed managed release | Central deployment |
 | Native Windows notifications | Supported | Supported | Supported through qualified client |
 | Live synchronization | Deferred | Deferred | Existing hosted operation |
+
+### 6.1.1 The feature is the unit; web and desktop are containers
+
+The owner's product model, recorded on 17 December 2026:
+
+- **The feature is the unit.** A capability is sold, entitled and refused as a feature, not as a platform.
+- **Web and desktop are containers for the same feature set.** One codebase, two deployment shapes: the containers differ in how the
+  product reaches the clinic, not in what it can do.
+- **A clinic gets the set it ordered**, and mostly that will be desktop, because a desktop installation is how the product controls what
+  the customer has.
+- **On the web, an administrator controls which features each clinic manager holds.**
+
+The seam is `DEPLOYMENT_PROFILE` (`server/src/config/env.ts:264`; the only values are `hosted` and `local`). The three rows of §6.1 map
+onto it as: "Local only" and "Local with cloud backup" are both `local` and differ in the backup target - which is deferred with WP-11
+(#158) - and "Cloud hosted" is `hosted`. There is no third profile value, and a following agent must not add one.
+
+#### Enforcement is server-side, and it already exists
+
+A feature that was not sold is refused by the API, never merely hidden in the interface: a hidden button is an open endpoint to anyone who
+reads the network tab. The mechanism is in place, and this model extends it rather than adding a second one beside it:
+
+- `server/src/config/modules.ts` is the single source of truth: every permission resource belongs to exactly one module, and a module is
+  `essential` (always on), `records` (existing records stay readable and every other action is refused) or `tool` (refused entirely).
+- `server/src/modules/entitlement/entitlement.service.ts` resolves an organisation's entitlements from its plan, live overrides, specialty
+  and global flags (`compute`), caches them for 60 seconds (`resolve`), and answers `hasModule` / `hasFeature` for service-level checks
+  and `withheldReason` for the sentence a clinic reads.
+- `server/src/modules/permission/permission.service.ts:75-79` narrows the effective permission set before any route sees it: the
+  permissions of a non-entitled `tool` module are removed, and those of a `records` module keep only read actions.
+- A service that needs its own refusal calls `hasModule(organization_id, key)`. The existing example is `org.custom_domains`
+  (`server/src/modules/tenant-domain/tenant-domain.service.ts:159`), which refuses a domain write before any DNS call.
+
+#### Desktop licensing has to work offline
+
+A clinic machine cannot phone home, so the feature set must arrive as a **signed licence file that the local server verifies itself**.
+Anything that asks a server means the desktop stops working the moment the internet does, which is the failure the desktop container
+exists to survive.
+
+Nothing in the tree does this today: entitlement is database rows (`Plan`, `FeatureFlag` and per-organisation overrides), and no code
+verifies a signed licence. This is new work for the desktop container, not a configuration of what exists.
+
+#### Open question: one build, or one build per customer
+
+- **One build for every customer, with the licence opening the features it bought.** Recommended: a build per customer means every fix
+  lands once per customer, and the first customer's version is not the one being patched.
+- **A build per customer.** Recorded as the alternative and not recommended, for the same reason.
+
+The owner has not decided this. It is written down so that neither option is implemented by accident.
 
 ### 6.2 Architecture boundaries
 
