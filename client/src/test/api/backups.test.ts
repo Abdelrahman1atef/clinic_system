@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { AxiosRequestConfig } from 'axios';
 import api from '../../api/client';
 import { getStatus, STATUS_TIMEOUT_MS } from '../../api/backups';
 import { routeCacheFor } from '../../api/cache/routes';
@@ -19,10 +20,11 @@ describe('backupApi.getStatus', () => {
 
   it('gives up after its deadline instead of waiting forever', async () => {
     // A server that accepts the request and never answers: the promise settles only because the deadline aborts it.
-    vi.mocked(api.get).mockImplementation((_url: string, config?: { signal?: AbortSignal }) =>
-      new Promise((_resolve, reject) => {
-        config?.signal?.addEventListener('abort', () => reject(new Error('canceled')));
-      }),
+    vi.mocked(api.get).mockImplementation(
+      (_url: string, config?: AxiosRequestConfig<unknown, unknown>) =>
+        new Promise((_resolve, reject) => {
+          config?.signal?.addEventListener('abort', () => reject(new Error('canceled')));
+        }),
     );
     const pending = getStatus();
     const settled = vi.fn();
