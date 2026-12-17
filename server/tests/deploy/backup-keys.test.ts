@@ -125,18 +125,59 @@ describe('start.sh --init keeps the private key off the machine', () => {
     expect(fs.existsSync(path.join(root, 'deploy/secrets/platform-master-key.json'))).toBe(false);
   });
 
-  it('refuses a key path on the installation\'s own device, and says why', () => {
+  /** lsblk, answering what the test needs: PKNAME -> a disk name, RM -> 1 (removable), 0 (internal) or nothing (cannot tell). */
+  const fakeLsblk = (rm: '1' | '0' | 'unknown') =>
+    fake(
+      'lsblk',
+      rm === 'unknown'
+        ? 'exit 0'
+        : `case "$*" in
+  *PKNAME*) printf 'sdb\\n' ;;
+  *RM*) printf '${rm}\\n' ;;
+esac
+exit 0`,
+    );
+
+  it('refuses a key path on a filesystem the installation shares, even on removable media', () => {
     const root = makeRoot();
-    // deploy/secrets exists and is on the same filesystem as the checkout: the case the guard exists for.
+    fakeLsblk('1');
     const r = run(START, ['--init', 'clinic.local'], {
       CLINIC_ROOT: root,
       AGE_KEY_OUT: path.join(root, 'deploy/secrets/clinic-age.key'),
     });
     expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain("same device as");
-    expect(r.stderr).toContain('removable media');
+    expect(r.stderr).toContain('same filesystem as the installation');
     expect(fs.existsSync(path.join(root, 'deploy/.env'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'deploy/secrets/clinic-age.key'))).toBe(false);
+  });
+
+  it('refuses a key path on an internal disk, which is the case a filesystem comparison let through', () => {
+    // The finding this closes: /home on its own partition of the same SSD is a different filesystem, so `df` said "somewhere else" while the
+    // key sat on the machine's only disk. lsblk's RM=0 is the property that matters.
+    const root = makeRoot();
+    fs.mkdirSync(path.join(tmp, 'home', 'clinic'), { recursive: true });
+    fakeLsblk('0');
+    const r = run(START, ['--init', 'clinic.local'], {
+      CLINIC_ROOT: root,
+      AGE_KEY_OUT: path.join(tmp, 'home/clinic/clinic-age.key'),
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('not removable');
+    expect(r.stderr).toContain('use a USB stick');
+    expect(fs.existsSync(path.join(root, 'deploy/.env'))).toBe(false);
+  });
+
+  it('refuses when it cannot identify the disk, rather than guessing it is fine', () => {
+    const root = makeRoot();
+    fs.mkdirSync(path.join(tmp, 'home', 'clinic'), { recursive: true });
+    fakeLsblk('unknown');
+    const r = run(START, ['--init', 'clinic.local'], {
+      CLINIC_ROOT: root,
+      AGE_KEY_OUT: path.join(tmp, 'home/clinic/clinic-age.key'),
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('could not identify the disk behind it');
+    expect(fs.existsSync(path.join(root, 'deploy/.env'))).toBe(false);
   });
 
   it('refuses to continue when this machine already holds a private key', () => {
@@ -200,6 +241,17 @@ describe('check-key.sh proves a key before a restore', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('files-unencrypted');
     expect(r.stderr).toContain('1 file(s)');
+  });
+
+  it('refuses a target whose dump has no manifest, instead of claiming one', () => {
+    // The OK line names the manifest, so it must have opened one. backup.sh writes a manifest beside every dump; its absence is a defect in
+    // the target, and an operator will quote that line back on the worst day.
+    const target = makeTarget();
+    fs.rmSync(path.join(target, 'hourly/2026-12-17T02.00.00.manifest.json.age'));
+    const r = run(CHECK_KEY, [makeKey('k1'), target]);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('manifest-missing');
+    expect(r.stdout).not.toContain('OK');
   });
 
   it('refuses a manifest that is not JSON', () => {

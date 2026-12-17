@@ -30,8 +30,12 @@ AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init
 
 - Plug the clinic's key media in first. `start.sh` generates the pair inside the backup image, writes the private key straight to
   that path, sets it to `600`, and records the public recipient in `deploy/.env`. Nothing under `deploy/secrets/` keeps a copy.
-- The device check is the same test the backup target gets: a key on the machine's own disk is one disk failure away from taking
-  the key with the database it is supposed to recover.
+- **The media must be removable, and the script asks the disk rather than comparing paths.** `df` compares *filesystems*, so `/home` on
+  its own partition or logical volume of the machine's single SSD compared unequal and the key landed on the disk the backups exist to
+  survive. `--init` now asks `lsblk` for the disk behind the destination and requires `RM=1` (removable), and keeps the same-filesystem
+  refusal as a second check. Where it cannot identify the disk it refuses rather than guessing — a guard that cannot examine its subject
+  says so. Windows (Git Bash) has no `lsblk`: there the script says it cannot prove removability, refuses the system drive, and the
+  checklist line C2 carries the rest.
 - **An installation that already keeps a private key on this machine is refused, not warned about.** If `deploy/secrets/` holds an
   `AGE-SECRET-KEY-…` file — the pre-T038-01 layout — `--init` stops and names it. Move it to the key media, delete it here, run
   `--init` again. It is refused rather than tolerated because the day the machine dies is the only day a backup is for, and that is
@@ -40,6 +44,10 @@ AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init
 - **The script says what it cannot prove.** After writing the key it prints that the media now holds the *only* copy and that a
   second stick in another place is the operator's job — no program can check a drawer. That confirmation is a checklist line:
   `docs/operations/go-live-checklist.md` C2, two copies and two places, with the date `check-key.sh` last returned `OK`.
+- **A stick's permissions are not a protection.** `--init` sets the key to `600`, and on exFAT — the usual Windows stick — that call does
+  nothing, so the file stays readable to anyone who plugs the stick in. The script says so in its output instead of failing silently. The
+  protection there is physical custody: the stick in a locked drawer, the second copy in another building, and the backup disk somewhere
+  else again. Do not read the `600` as a guarantee; on exFAT there is none.
 
 ## Custody: two copies, two places
 
@@ -78,6 +86,7 @@ A failure names which of these it is, and the difference matters:
 | `target-unreadable` | a file could not be fetched | check the media is mounted and readable; rclone's own message is carried through |
 | `key-wrong` | the key does not match the recipient the backups were written to | **the backup is intact, the key is wrong.** Find the copy from `--init`; if no copy opens it, the backups are unreadable and that is stated below |
 | `not-a-dump` | the file decrypted but is not a `pg_dump` archive | the file is damaged; try the previous hour |
+| `manifest-missing` | the dump has no manifest beside it | the target is incomplete — `backup.sh` writes one with every dump. The dump may still restore, but nothing can verify it; find the run that lost it before trusting this target |
 | `manifest-unreadable` | the manifest decrypted but is not JSON | restore from an earlier dump; `verify-restore` cannot compare this one |
 | `files-unencrypted` | something under `<target>/files/` is not `.age` | the target is not encrypted, so no key check means anything — fix the run before trusting it |
 

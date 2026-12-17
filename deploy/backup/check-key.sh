@@ -18,6 +18,7 @@
 #   target-unreadable  the target exists but a file could not be fetched
 #   key-wrong          the key does not match the recipient the backups were written to (age: no identity matched)
 #   not-a-dump         the dump decrypted but is not a pg_dump custom-format archive
+#   manifest-missing   the dump has no manifest beside it (backup.sh writes one with every dump)
 #   manifest-unreadable the manifest decrypted but is not JSON
 #   files-unencrypted  <target>/files/ holds something that is not a .age file
 set -eu
@@ -64,15 +65,17 @@ if [ "$MAGIC" != "PGDMP" ]; then
   refuse "not-a-dump: $NEWEST decrypted but does not start with the pg_dump magic $(head -1 "$WORK/age.err" 2>/dev/null)"
 fi
 
+# The manifest is not optional. `backup.sh` writes one beside every dump, so its absence is a defect in the target, and an OK line that
+# claims a manifest it never opened is the sentence an operator quotes back on the worst day. Refused, not skipped.
 MANIFEST="${NEWEST%.dump.age}.manifest.json.age"
-if rclone lsf --files-only "$TARGET/hourly/" 2>/dev/null | grep -qxF "$MANIFEST"; then
-  rclone copyto "$TARGET/hourly/$MANIFEST" "$WORK/manifest.json.age" 2>"$WORK/rclone.err" ||
-    refuse "target-unreadable: could not fetch $TARGET/hourly/$MANIFEST ($(head -1 "$WORK/rclone.err" 2>/dev/null))"
-  decrypt "$WORK/manifest.json.age" "$WORK/manifest.json" ||
-    refuse "key-wrong: $KEY does not open $MANIFEST ($(head -1 "$WORK/age.err" 2>/dev/null))"
-  node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$WORK/manifest.json" 2>/dev/null ||
-    refuse "manifest-unreadable: $MANIFEST decrypted but is not JSON — this backup cannot be verified, restore from an earlier one"
-fi
+rclone lsf --files-only "$TARGET/hourly/" 2>/dev/null | grep -qxF "$MANIFEST" ||
+  refuse "manifest-missing: there is no $MANIFEST beside $NEWEST — backup.sh writes one with every dump, so this target is incomplete. The dump may still restore, but nothing can verify it"
+rclone copyto "$TARGET/hourly/$MANIFEST" "$WORK/manifest.json.age" 2>"$WORK/rclone.err" ||
+  refuse "target-unreadable: could not fetch $TARGET/hourly/$MANIFEST ($(head -1 "$WORK/rclone.err" 2>/dev/null))"
+decrypt "$WORK/manifest.json.age" "$WORK/manifest.json" ||
+  refuse "key-wrong: $KEY does not open $MANIFEST ($(head -1 "$WORK/age.err" 2>/dev/null))"
+node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$WORK/manifest.json" 2>/dev/null ||
+  refuse "manifest-unreadable: $MANIFEST decrypted but is not JSON — this backup cannot be verified, restore from an earlier one"
 
 DOCUMENTS="$(rclone lsf -R --files-only "$TARGET/files/" 2>/dev/null || true)"
 PLAINTEXT="$(printf '%s\n' "$DOCUMENTS" | grep -v '\.age$' | grep -v '^$' || true)"

@@ -58,8 +58,26 @@ if [ "$INIT" = "1" ]; then
   fi
   KEY_DIR="$(dirname "$AGE_KEY_OUT")"
   [ -d "$KEY_DIR" ] || die "AGE_KEY_OUT names $KEY_DIR, which does not exist — plug the clinic's key media in first, or create that folder on it"
-  if [ "$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
-    die "AGE_KEY_OUT is on this machine's own disk ($KEY_DIR is the same device as $ROOT). The private key has to live somewhere else — removable media kept in another place — because a disk failure must not take the key with the backups"
+  # T038-01 review: "a different filesystem on this machine" is not "off this machine". `df` compares filesystems, so `/home` on its own
+  # partition or LV of the same SSD compared unequal and the key landed on the machine's only disk — the exact thing this step prevents. The
+  # property that matters is removable media, and lsblk states it (RM=1) instead of approximating it.
+  KEY_FS="$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')"
+  if command -v lsblk >/dev/null 2>&1; then
+    KEY_DISK="$(lsblk -no PKNAME "$KEY_FS" 2>/dev/null | head -1 | tr -d ' ' || true)"
+    KEY_RM=""
+    [ -n "$KEY_DISK" ] && KEY_RM="$(lsblk -no RM "/dev/$KEY_DISK" 2>/dev/null | head -1 | tr -d ' ' || true)"
+    if [ -z "$KEY_DISK" ] || [ -z "$KEY_RM" ]; then
+      die "AGE_KEY_OUT is on $KEY_FS and this script could not identify the disk behind it (lsblk answered nothing). It will not write the only copy of the backup key somewhere it cannot name — use a USB stick, and if $KEY_DIR already is one, this is the line to report"
+    fi
+    [ "$KEY_RM" = "1" ] || die "AGE_KEY_OUT is on $KEY_FS, which is disk $KEY_DISK and not removable (RM=$KEY_RM). The backup private key has to live on removable media kept away from this machine, because a disk failure must not take the key with the backups — use a USB stick"
+  else
+    # Windows (Git Bash) and macOS have no lsblk. Removability cannot be established here, and pretending otherwise is what this guard exists
+    # to stop, so it says what it cannot see and the coarse check below still refuses the same drive.
+    say "warning: no lsblk on this machine, so this script cannot prove $KEY_DIR is removable media. The run sheet's checklist line (C2) is the confirmation, and a key on the system disk is still refused below."
+  fi
+  # The coarse check stays as a second refusal: same filesystem as the installation is never acceptable, removable or not.
+  if [ "$KEY_FS" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
+    die "AGE_KEY_OUT is on the same filesystem as the installation ($KEY_FS, the one behind $ROOT). The private key has to live on removable media kept away from this machine"
   fi
   umask 077
   mkdir -p deploy/secrets
@@ -100,7 +118,13 @@ if [ "$INIT" = "1" ]; then
       age1*) ;;
       *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
     esac
-    chmod 600 "$AGE_KEY_OUT" 2>/dev/null || true
+    # 600 where the filesystem has permissions. On exFAT (the usual Windows stick) chmod does nothing, so the key stays readable to anyone who
+    # plugs the stick in — said here rather than swallowed, because a stick can be lost and the `|| true` used to leave no trace of that.
+    if chmod 600 "$AGE_KEY_OUT" 2>/dev/null; then
+      :
+    else
+      say "warning: could not set 600 on $AGE_KEY_OUT — this filesystem (exFAT, usually) keeps no permissions, so anyone holding the stick can read the key. Physical custody of the stick is the protection; say so on checklist line C2."
+    fi
     say "0/6  backup key pair written to $AGE_KEY_OUT (off this machine), recipient recorded in $ENV_FILE"
     # Said plainly, and said as a limit: the script can prove the key is off this machine, and cannot prove a second copy exists. The run
     # sheet's checklist line is that confirmation, because a machine cannot check a drawer.
