@@ -39,8 +39,8 @@ random_hex() { LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 48; }
 if [ "$INIT" = "1" ]; then
   [ -f "$ENV_FILE" ] && die "$ENV_FILE already exists; --init never overwrites an installation's secrets. Delete it yourself if that is what you mean"
   [ -f deploy/env.local.example ] || die "deploy/env.local.example is missing from this checkout"
-  mkdir -p deploy/secrets
   umask 077
+  mkdir -p deploy/secrets
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD.
   DB_APP="$(random_hex)"; DB_BYPASS="$(random_hex)"; POSTGRES="$(random_hex)"
   JWT="$(random_hex)"; CHALLENGE="$(random_hex)"; REDIS="$(random_hex)"
@@ -54,13 +54,19 @@ if [ "$INIT" = "1" ]; then
       -e "s|^JWT_SECRET=.*|JWT_SECRET=${JWT}|" \
       -e "s|^PUBLIC_CHALLENGE_SECRET=.*|PUBLIC_CHALLENGE_SECRET=${CHALLENGE}|" \
       deploy/env.local.example >"$ENV_FILE"
-  if grep -q 'GENERATE_ME' "$ENV_FILE"; then
+  # Assignments only: this file's own header comment names the placeholder, so a plain grep found GENERATE_ME in the file it had just
+  # written, deleted a good installation and refused to continue.
+  if grep -qE '^[A-Z0-9_]+=.*GENERATE_ME' "$ENV_FILE"; then
     rm -f "$ENV_FILE"
-    die "a GENERATE_ME placeholder has no replacement rule in this script; refusing to write an installation with a placeholder secret"
+    die "an assignment in $ENV_FILE still holds a GENERATE_ME placeholder and this script has no rule for it; refusing to write an installation with a placeholder secret"
   fi
-  printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >deploy/secrets/platform_master_key.json
-  chmod 600 "$ENV_FILE" deploy/secrets/platform_master_key.json
-  say "0/5  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to deploy/secrets/"
+  MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
+  printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
+  chmod 600 "$ENV_FILE"
+  # 644, not 600: the API runs as uid 1000 inside its container and a bind mount keeps the host file's owner, so 600 here is a file the API
+  # cannot read. The directory is 700 (the umask above), so no other local user reaches it through the path.
+  chmod 644 "$MASTER_KEY_FILE"
+  say "0/5  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to $MASTER_KEY_FILE"
 fi
 
 # --- 1. the name ------------------------------------------------------------------------------------------------
@@ -76,7 +82,10 @@ case "$NAME" in
   localhost | 127.* | ::1 | "[::1]") die "$NAME is a loopback address and the API refuses it: use the clinic's own name (for example clinic.local)" ;;
 esac
 
-if ! grep -qiE "^[^#]*[[:space:]]${NAME}([[:space:]]|$)" /etc/hosts 2>/dev/null; then
+# The hosts file is /etc/hosts on Linux and C:\Windows\System32\drivers\etc\hosts on Windows; the override is so a test can supply its
+# own file instead of depending on the machine it runs on.
+HOSTS_FILE="${CLINIC_HOSTS_FILE:-/etc/hosts}"
+if ! grep -qiE "^[^#]*[[:space:]]${NAME}([[:space:]]|$)" "$HOSTS_FILE" 2>/dev/null; then
   say "The clinic's name does not resolve on this machine. Add this line to the hosts file and run this again:"
   say ""
   say "    127.0.0.1 ${NAME}"

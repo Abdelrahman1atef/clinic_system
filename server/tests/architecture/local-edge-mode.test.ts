@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
+import os from 'os';
 import { BASE_ENV, LOCAL_ENV } from './env-guard-cases';
 
 /**
@@ -20,6 +21,38 @@ import { BASE_ENV, LOCAL_ENV } from './env-guard-cases';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const modes = path.join(repoRoot, 'deploy/modes');
+
+/**
+ * A throwaway copy of the deploy tree with a `docker` on PATH that records the arguments it was called with, and a hosts file naming
+ * clinic.local. The scripts are run against it, so an assertion can be about the file they leave behind and the stack they name - a test
+ * that greps for the sentence printed next to a write passes whether or not the write happens, which is how a green suite sat on a script
+ * that started the wrong stack.
+ */
+const fakeTree = (options: { init?: boolean } = {}) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'clinic-local-'));
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.mkdirSync(path.join(root, 'deploy/local'), { recursive: true });
+  fs.copyFileSync(path.join(repoRoot, 'deploy/local/start.sh'), path.join(root, 'deploy/local/start.sh'));
+  fs.copyFileSync(path.join(repoRoot, 'deploy/env.local.example'), path.join(root, 'deploy/env.local.example'));
+  fs.writeFileSync(path.join(root, 'deploy/compose.yaml'), '');
+  fs.writeFileSync(path.join(root, 'deploy/local/trust-root.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  if (!options.init) fs.writeFileSync(path.join(root, 'deploy/.env'), 'CLIENT_URL=https://clinic.local\n');
+  const hosts = path.join(root, 'hosts');
+  fs.writeFileSync(hosts, '127.0.0.1 clinic.local\n');
+  const log = path.join(root, 'docker.log');
+  const docker = (body: string) => fs.writeFileSync(path.join(bin, 'docker'), body, { mode: 0o755 });
+  docker(`#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`);
+  const run = (script: string, args: string[] = []) => {
+    const result = spawnSync('sh', [script, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, CLINIC_ROOT: root, CLINIC_HOSTS_FILE: hosts },
+    });
+    const dockerCalls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+    return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', dockerCalls };
+  };
+  return { root, bin, log, hosts, docker, run };
+};
 
 /** The Caddyfile as Caddy reads it: comments removed, so prose about `on_demand` is never mistaken for the directive. */
 const code = (file: string): string =>
@@ -142,18 +175,90 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(() => execFileSync('sh', ['-n', script])).not.toThrow();
   });
 
-  it('strips CRLF from the name it reads out of .env', () => {
-    // A .env saved by a Windows editor has CRLF, and the name would carry a trailing ^M into the hosts check.
+  it('derives a clean name from a CRLF .env, by running the pipeline the script runs', () => {
+    // A .env saved by a Windows editor has CRLF; a name with a trailing ^M is refused as "already in the file". The pipeline is
+    // taken out of the script itself, so this fails if the script loses the tr and passes only if the effect is right.
     const text = fs.readFileSync(script, 'utf8');
-    expect(text).toMatch(/tr -d '\\r'/);
+    const line = text.split('\n').find((l) => l.includes('sed -n') && l.includes('CLIENT_URL='));
+    expect(line).toBeDefined();
+    // The pipeline reads the file by name in the script; here it reads stdin, and the trailing command substitution is dropped.
+    const pipeline = (line as string)
+      .slice((line as string).indexOf('sed -n'), (line as string).indexOf(')"'))
+      .replace('"$ENV_FILE"', '');
+    const out = execFileSync('sh', ['-c', `printf 'CLIENT_URL=https://clinic.local\\r\\n' | ${pipeline}`], { encoding: 'utf8' });
+    expect(out.replace(/\n$/, '')).toBe('clinic.local');
   });
 
-  it('records the mode in .env rather than exporting it for one run', () => {
-    // A mode exported for one run leaves the next plain `docker compose up` serving the public-CA mode, and nothing says so.
-    const text = fs.readFileSync(script, 'utf8');
-    expect(text).toContain('EDGE_MODE=local written to .env');
-    expect(text).toMatch(/no \.env in \$ROOT/);
-    expect(text).toContain("grep -q '^EDGE_MODE=local' .env || die");
+  it('records EDGE_MODE=local in deploy/.env, by running the script and reading the file it leaves', () => {
+    // A mode exported for one run leaves the next plain `docker compose up` serving the public-CA mode and nothing says so. What is asserted
+    // is the file after the run, not the sentence the script prints beside the write.
+    const tree = fakeTree();
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    expect(fs.readFileSync(path.join(tree.root, 'deploy/.env'), 'utf8')).toMatch(/^EDGE_MODE=local$/m);
+  });
+
+  it('and starts the pilot stack by file, because a bare `docker compose up` from the root starts the development one', () => {
+    const tree = fakeTree();
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.status).toBe(0);
+    expect(run.dockerCalls).toContain('compose -f deploy/compose.yaml --env-file deploy/.env up -d');
+    expect(run.dockerCalls.filter((call) => /(^|\s)compose up\b/.test(call))).toEqual([]);
+  });
+
+  it('--init leaves an installation with real, distinct secrets and keeps the file it wrote', () => {
+    // The header of env.local.example names GENERATE_ME, so a plain grep for the placeholder found it in the file --init had just written,
+    // deleted that file and exited 1: the first command in the run sheet could not complete.
+    const tree = fakeTree({ init: true });
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+    const file = path.join(tree.root, 'deploy/.env');
+    expect(fs.existsSync(file)).toBe(true);
+    const env = fs.readFileSync(file, 'utf8');
+    const assignments = env.split('\n').filter((line) => /^[A-Z0-9_]+=/.test(line));
+    expect(assignments.length).toBeGreaterThan(20);
+    for (const line of assignments) expect(line).not.toContain('GENERATE_ME');
+    const value = (key: string) => (env.match(new RegExp(`^${key}=(.*)$`, 'm')) ?? [])[1];
+    const appPassword = value('DB_APP_PASSWORD');
+    // One value per role, and the same value in the role and in the connection string that logs in as it.
+    expect(appPassword).toMatch(/^[a-f0-9]{48}$/);
+    expect(value('DATABASE_URL')).toContain(`clinic_app:${appPassword}@`);
+    expect(value('DATABASE_BYPASS_URL')).toContain(`clinic_bypass:${value('DB_BYPASS_PASSWORD')}@`);
+    expect(value('DATABASE_MIGRATION_URL')).toContain(`postgres:${value('POSTGRES_PASSWORD')}@`);
+    expect(new Set([appPassword, value('DB_BYPASS_PASSWORD'), value('JWT_SECRET'), value('REDIS_PASSWORD')]).size).toBe(4);
+  });
+
+  it('writes the master key at the one name the stack mounts, readable by the API user', () => {
+    const tree = fakeTree({ init: true });
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
+    expect(run.status).toBe(0);
+    const keyFile = path.join(tree.root, 'deploy/secrets/platform-master-key.json');
+    expect(fs.existsSync(keyFile)).toBe(true);
+    // The bind source, the bind target and the API's own PLATFORM_MASTER_KEY_FILE are one name in three places; two of them disagreed.
+    const compose = fs.readFileSync(path.join(repoRoot, 'deploy/compose.yaml'), 'utf8');
+    const source = (compose.match(/source:\s*\.\/secrets\/([\w.-]+)/) ?? [])[1];
+    const target = (compose.match(/target:\s*(\/run\/secrets\/[\w.-]+)/) ?? [])[1];
+    expect(source).toBe('platform-master-key.json');
+    const example = fs.readFileSync(path.join(repoRoot, 'deploy/env.local.example'), 'utf8');
+    expect(example).toContain(`PLATFORM_MASTER_KEY_FILE=${target}`);
+    // 600 would be unreadable to uid 1000 inside the container: a bind mount keeps the host file's owner.
+    expect(fs.statSync(keyFile).mode & 0o044).not.toBe(0);
+    expect(JSON.parse(fs.readFileSync(keyFile, 'utf8')).keys.k1).toHaveLength(44);
+  });
+
+  it('reads the pilot stack in the trust script too, not the development one', () => {
+    const tree = fakeTree();
+    // Answers `ps` with the running web service and does nothing for `cp`, so the script reaches its own refusal on a file that is not a
+    // certificate - the exit code proves it read the stack, and the recorded call proves which stack.
+    tree.docker(`#!/bin/sh\nprintf '%s\\n' "$*" >> '${tree.log}'\ncase "$*" in *" ps "*) echo web ;; esac\nexit 0\n`);
+    const run = tree.run(path.join(repoRoot, 'deploy/local/trust-root.sh'));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('not a certificate');
+    expect(run.dockerCalls[0]).toBe(
+      `compose -f ${tree.root}/deploy/compose.yaml --env-file ${tree.root}/deploy/.env ps --status running --services`,
+    );
   });
 
   it('refuses a loopback name outright', () => {
