@@ -23,7 +23,9 @@ describe('backupApi.getStatus', () => {
     vi.mocked(api.get).mockImplementation(
       (_url: string, config?: AxiosRequestConfig<unknown, unknown>) =>
         new Promise((_resolve, reject) => {
-          config?.signal?.addEventListener('abort', () => reject(new Error('canceled')));
+          // The optional call on `addEventListener` is deliberate: this project's `AbortSignal` types the method as possibly absent, and TS2722
+          // is the compiler asking for exactly that.
+          config?.signal?.addEventListener?.('abort', () => reject(new Error('canceled')));
         }),
     );
     const pending = getStatus();
