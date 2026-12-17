@@ -12,6 +12,7 @@
 //    own API route, because a second path would mean a second set of guards.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::webview::NewWindowResponse;
 use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 
 /// The address this build opens, compiled in by `build.rs` and already normalized by `scripts/address.mjs`.
@@ -26,6 +27,17 @@ fn same_origin(address: &Url, candidate: &Url) -> bool {
     address.scheme() == candidate.scheme()
         && address.host_str() == candidate.host_str()
         && address.port_or_known_default() == candidate.port_or_known_default()
+}
+
+/// The one rule, applied to both ways a page can leave this window: navigation inside it, and a request for a new one.
+///
+/// Returns `true` when the shell may keep the URL in its own window. Anything else is handed to the operating system's browser when it is http or
+/// https, and dropped otherwise - `open_url` performs no scope check of its own, so `file://` and `smb://` would reach the OS otherwise.
+fn hand_to_browser(url: &Url) -> bool {
+    if matches!(url.scheme(), "http" | "https") {
+        let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+    }
+    false
 }
 
 fn main() {
@@ -47,11 +59,17 @@ fn main() {
                     if same_origin(&allowed, url) {
                         return true;
                     }
-                    // Only http and https leave the shell: `open_url` performs no scope check, so anything else would be handed to the OS.
-                    if matches!(url.scheme(), "http" | "https") {
-                        let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
-                    }
-                    false
+                    hand_to_browser(url)
+                })
+                // `on_navigation` covers this window, redirects and scripted `location` changes. `window.open` and `target="_blank"` do not go
+                // through it - they ask for a new window, and on WebView2 the platform default is a second webview at the page's chosen origin,
+                // outside the rule above and with no address bar. `target="_blank"` is how a web app opens a lab's portal, so this is the common
+                // path rather than the edge one: every new window is denied, and http/https goes to the system browser like any other link.
+                .on_new_window(move |url, _features| {
+                    // Every new window is denied, including one for the clinic's own origin: the shell is one window, and a second webview is a
+                    // second thing to guard. A `target="_blank"` link opens in the system browser, which is where a lab's portal belongs anyway.
+                    hand_to_browser(&url);
+                    NewWindowResponse::Deny
                 })
                 .build()?;
             Ok(())
