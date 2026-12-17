@@ -238,8 +238,108 @@ else
   failed "recovery-activate did not run: $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
 fi
 
+step "8. the §19.4 record (T040-01): what this rehearsal measured, written down"
+# Every objective the plan names, with the number this run produced. An objective this rehearsal cannot measure is passed empty and the record
+# says NOT MEASURED - a rehearsal that did not measure something has not shown it.
+RESTORE_SECONDS=$(( $(date +%s) - START_RESTORE ))
+DUMP_STAMP=$(basename "$DUMP" | sed -e 's/\.dump\.age$//')
+RPO_MINUTES=""
+DUMP_ISO=$(printf '%s' "$DUMP_STAMP" | sed -E 's/^(....)(..)(..)T(..)(..)(..)Z$/\1-\2-\3T\4:\5:\6Z/')
+if DUMP_EPOCH=$(date -u -d "$DUMP_ISO" +%s 2>/dev/null); then
+  RPO_MINUTES=$(( (START_RESTORE - DUMP_EPOCH) / 60 ))
+fi
+RPO_VERDICT=""; [ -n "$RPO_MINUTES" ] && { [ "$RPO_MINUTES" -le 60 ] && RPO_VERDICT=PASS || RPO_VERDICT=FAIL; }
+RTO_VERDICT=""; [ "$RESTORE_SECONDS" -le 14400 ] && RTO_VERDICT=PASS || RTO_VERDICT=FAIL
+
+# Zero missing referenced files, measured rather than assumed: every file in the source uploads tree is compared byte for byte with what came
+# back out of the encrypted mirror.
+MISSING=0
+FILES_LISTED=0
+# A listing that failed, or came back empty, is not "zero missing files": it means no comparison ran, and the row says so rather than
+# inheriting PASS from a number nobody measured.
+if SOURCE_FILES=$(docker run --rm -v "$NAME-uploads:/src:ro" "$IMAGE" sh -c 'cd /src && find . -type f | sed "s|^\./||"'); then
+  FILES_LISTED=$(printf '%s\n' "$SOURCE_FILES" | grep -c . || true)
+else
+  SOURCE_FILES=""
+fi
+while IFS= read -r REL; do
+  [ -n "$REL" ] || continue
+  docker run --rm -v "$NAME-uploads:/src:ro" -v "$NAME-restored:/dst:ro" "$IMAGE" sh -c "cmp -s \"/src/$REL\" \"/dst/$REL\"" ||
+    MISSING=$((MISSING + 1))
+done <<EOF
+$SOURCE_FILES
+EOF
+if [ "$FILES_LISTED" -gt 0 ] && [ "$MISSING" = "0" ]; then
+  FILES_VERDICT=PASS
+  FILES_EVIDENCE="every file in the source uploads tree compared byte for byte with the restored tree ($FILES_LISTED file(s))"
+else
+  FILES_VERDICT=FAIL
+  if [ "$FILES_LISTED" -gt 0 ]; then
+    FILES_EVIDENCE="every file in the source uploads tree compared byte for byte with the restored tree ($FILES_LISTED file(s), $MISSING did not match)"
+  else
+    FILES_EVIDENCE="the source uploads tree could not be listed (or held no files), so no comparison ran and zero missing files is not known"
+    failed "the source uploads tree could not be listed (or held no files): zero missing files is not known"
+  fi
+fi
+
+# The financial totals are reconciled only if verify-restore said so in this run. A missing line is a FAIL with a sentence that says what was
+# not seen, never a PASS inherited from the measurement column.
+if printf '%s' "${OUT:-}" | grep -q 'verify-restore: OK'; then
+  UNRECONCILED=0; UNRECONCILED_VERDICT=PASS
+  UNRECONCILED_EVIDENCE="verify-restore compared the restored totals with the manifest and printed OK"
+else
+  UNRECONCILED=""; UNRECONCILED_VERDICT=FAIL
+  UNRECONCILED_EVIDENCE="verify-restore did not print OK in this run, so the restored totals are not known to reconcile; its output is above"
+fi
+# Duplicates are measured from the build's own configuration rather than asserted: with no live e-invoice provider there is no submission path,
+# so nothing was submitted and nothing could be submitted twice. A live provider makes this objective unmeasured by a local rehearsal, and the row
+# says that instead of claiming zero.
+EINVOICE_ENVS=$(docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
+  "SELECT coalesce(string_agg(DISTINCT environment, ','), 'none') FROM e_invoice_units" 2>/dev/null | tr -d '[:space:]') || EINVOICE_ENVS="query failed"
+case "$EINVOICE_ENVS" in
+  none|sandbox)
+    # The row states the fact that was established - there is no live submission path - and not a count of duplicates, which is a different
+    # fact this rehearsal never observes. A reader must be able to tell "we looked and found none" from "there was nothing to find".
+    DUPES_MEASURED="no live submission path"; DUPES_VERDICT=PASS
+    DUPES_EVIDENCE="e_invoice_units in this build is '$EINVOICE_ENVS', so no provider is submitted to and no duplicate could arise; this row records the absence of a submission path, not a count of duplicates observed"
+    ;;
+  *)
+    DUPES_MEASURED=""; DUPES_VERDICT=FAIL
+    DUPES_EVIDENCE="e_invoice_units is '$EINVOICE_ENVS', so submissions can happen and this rehearsal does not count duplicates"
+    ;;
+esac
+# Derived, not asserted: this row can only be as good as the verdicts above it, so it reads all of them rather than the rehearsal's exit flag
+# alone - a FAIL recorded by one row is an incorrect success only if another row still said PASS.
+if [ "$FAILED" = "0" ] && [ "$RPO_VERDICT" = "PASS" ] && [ "$RTO_VERDICT" = "PASS" ] && [ "$FILES_VERDICT" = "PASS" ] \
+  && [ "$UNRECONCILED_VERDICT" = "PASS" ] && [ "$DUPES_VERDICT" = "PASS" ]; then
+  SUCCESS_VERDICT=PASS
+else
+  SUCCESS_VERDICT=FAIL
+fi
+
+RECORD_STATUS=0
+RECORD_DIR="${REHEARSAL_RECORD_DIR:-$(pwd)/docs/operations/rehearsals}"
+mkdir -p "$RECORD_DIR"
+RECORD="$RECORD_DIR/$(date -u +%Y-%m-%d)-local.md"
+{
+  printf 'Local healthy RPO|<= 1 hour|%s|%s|newest dump %s, restore started %s minutes later\n' \
+    "${RPO_MINUTES:+$RPO_MINUTES minutes}" "$RPO_VERDICT" "$DUMP_STAMP" "${RPO_MINUTES:-?}"
+  printf 'Reference recovery time|<= 4 hours|%ss|%s|START_RESTORE to restore.sh exit (roles, rls-check, verify-restore included)\n' \
+    "$RESTORE_SECONDS" "$RTO_VERDICT"
+  printf 'Missing referenced files|Zero|%s|%s|%s\n' \
+    "$MISSING" "$FILES_VERDICT" "$FILES_EVIDENCE"
+  printf 'Unreconciled financial totals|Zero|%s|%s|%s\n' \
+    "$UNRECONCILED" "$UNRECONCILED_VERDICT" "$UNRECONCILED_EVIDENCE"
+  printf 'Duplicate external submissions|Zero|%s|%s|%s\n' \
+    "$DUPES_MEASURED" "$DUPES_VERDICT" "$DUPES_EVIDENCE"
+  printf 'Confirmed incorrect recovery success|Zero|%s|%s|derived from every verdict above, not from the exit flag alone: no row said PASS while another row or the run itself recorded a failure\n' \
+    "$([ "$SUCCESS_VERDICT" = "PASS" ] && echo 0 || echo 'see the FAIL lines above')" "$SUCCESS_VERDICT"
+} | sh "$(dirname "$0")/rehearsal-record.sh" >"$RECORD" || RECORD_STATUS=$?
+echo "  record written to $RECORD"
+sed 's/^/    /' "$RECORD"
+
 echo
-if [ "$FAILED" = "0" ]; then
+if [ "$FAILED" = "0" ] && [ "$RECORD_STATUS" = "0" ]; then
   echo "REHEARSAL PASSED"
 else
   echo "REHEARSAL FAILED"
