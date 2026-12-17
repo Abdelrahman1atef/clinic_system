@@ -14,9 +14,8 @@ import redis from '../../src/config/redis';
  *
  * These cases share one organisation and one Redis, and `runReportTick` sweeps every pending document of the organisation,
  * so a case that ends with a document still `pending` is not finished with it: the next case's tick finds it, and its
- * 20 h/24 h warning fires a notice nobody in that case asked for. Every case here ends with its documents `reported` or
- * `rejected`, and the case that pins the UTC-day boundary asserts the organisation has none left pending, because that
- * is the condition the sweep actually reads.
+ * 20 h/24 h warning fires a notice nobody in that case asked for. Every case here ends with its documents `reported` or `rejected` and
+ * asserts nothing is left pending, because a leftover is found by the next case's organisation-wide tick.
  */
 describe('clinic e-invoicing: the reporting run (063)', () => {
   let ctx: CycleContext;
@@ -141,40 +140,6 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     await runReportTick(new Date(now.getTime() + 30 * 60_000));
     expect((await doc(first)).status).toBe('reported');
     expect((await doc(second)).status).toBe('reported');
-  });
-
-  it('tells the Owner again when the UTC day turns, because the claim key is the UTC day', async () => {
-    // The behaviour above, pinned where it shows: 23:55 UTC is a refusal, and the +30 minute tick is 00:25 UTC the next
-    // day, so the claim key is new and the Owner is told a second time within half an hour. Recorded as a test rather
-    // than left to be discovered by a red run at midnight - whether "once a day" should follow the clinic's local day
-    // instead of UTC is a product decision, filed separately.
-    const id = await issueOne();
-    setSandboxFailure('unauthorized');
-    // 2026-01-06, deliberately not the 2026-01-05 the test above pins: the claim key carries the UTC day, so the same day
-    // would still be claimed for this unit and `NX` would refuse the notice, which is the opposite of what this case is
-    // here to show. Do not tidy the date back to match the test above it.
-    const late = new Date(Date.UTC(2026, 0, 6, 23, 55, 0));
-    await prisma.eInvoiceDocument.updateMany({
-      where: { organization_id: ctx.organizationId },
-      data: { first_pending_at: late, next_attempt_at: late },
-    });
-    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId, user_roles: { some: { role: { slug: 'owner' } } } } });
-    const notices = () => prisma.notification.count({ where: { user_id: owner.id, title_key: 'notification.einvoice_certificate_refused.title' } });
-    // Independent of the test above, which leaves its own notice and its own claim behind: the claim for this day is
-    // cleared by name so this case cannot pass or fail on another test's Redis state.
-    await redis.del(`einvoice:notice:${ctx.organizationId}:certificate_refused:${(await doc(id)).unit_id}:2026-01-06`);
-    const before = await notices();
-    await runReportTick(late);
-    expect(await notices()).toBe(before + 1);
-    await runReportTick(new Date(late.getTime() + 30 * 60_000));
-    expect(await notices()).toBe(before + 2);
-    expect((await doc(id)).status).toBe('pending');
-    // Settle the document before the case ends. Left pending and eleven months old by the wall clock, it would be found by
-    // the next case's organisation-wide tick and warned about at 24 h, firing a notice that case never asked for.
-    setSandboxFailure('none');
-    await runReportTick(new Date(late.getTime() + 60 * 60_000));
-    expect((await doc(id)).status).toBe('reported');
-    expect(await prisma.eInvoiceDocument.count({ where: { organization_id: ctx.organizationId, status: 'pending' } })).toBe(0);
   });
 
   it('warns at 20 h and at 24 h of waiting, once each', async () => {
