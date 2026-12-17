@@ -197,7 +197,9 @@ expect_refusal "a non-empty target without --force" "is not empty" \
   -- "$DUMP" --key /keys/key.txt --target "$SRC_OWNER"
 
 step "6. restore into the brand-new cluster (BKP-02): documents copied back from files/, then restore.sh"
-in_image -v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-restored:/restored" "$IMAGE" rclone copy /backups/files/ /restored/ >/dev/null
+# T071-01: the documents are encrypted in the target, so the rehearsal decrypts them the way a restore does.
+in_image -v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-keys:/keys:ro" -v "$NAME-restored:/restored" "$IMAGE" \
+  sh /restore-documents.sh /backups/files /keys/key.txt /restored
 START_RESTORE=$(date +%s)
 if OUT=$(run_script /restore.sh "${REHEARSAL_RESTORE_SH:-}" "${RESTORE_OPTS[@]}" -e "DATABASE_MIGRATION_URL=$SRC_OWNER" \
   -- "$DUMP" --key /keys/key.txt --target "$DST_OWNER" --files /restored 2>&1); then

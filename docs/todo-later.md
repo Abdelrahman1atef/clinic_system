@@ -118,6 +118,9 @@ When every pilot row is signed and K1/K2 are recorded, the audit decision moves 
 - [ ] **Documents in backups (AUD-10)**: they are mirrored to the backup remote unencrypted, while the runbook promises
   the server cannot read backups. Choose: encrypt each file with `age` (recommended — keeps that promise) or require an
   rclone `crypt` remote (a symmetric key then lives on the server).
+  **Implemented as per-file `age` in T071-01** (`deploy/backup/backup.sh` encrypts every document to `<path>.age` and fails
+  the run if the target holds anything else; `restore-documents.sh` decrypts them back). Left open until the owner confirms
+  this is the decision he wants — if he prefers an rclone `crypt` remote, the script's per-file loop goes and the remote changes.
 - [x] **Work added to a reopened visit after its invoice was issued (A8-2)**: today it is never billed nor flagged.
   Choose: show such visits as *unbilled work* in *Visits to invoice* (recommended first step) and/or create a
   supplementary draft (needs a spec rule and an index change). — *Answered 2026-10-28 (decision D3b): a supplementary

@@ -1,0 +1,188 @@
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+/**
+ * T071-01 (079 WP-05): the documents half of the backup is encrypted, and the target is scanned rather than trusted.
+ *
+ * `backup.sh` used to `rclone copy` the uploads directory to the target in the clear, beside an encrypted dump. On a clinic's own USB disk
+ * that is patient scans and photos readable by anyone who picks it up, and it looks protected - worse than either alone. The script now
+ * encrypts each file and then lists the target, failing when anything there is not `.age`.
+ *
+ * Run against stubs for every tool the script uses, so the assertions are about what it asked the tools to do, and the scan is exercised
+ * with a plaintext file present.
+ */
+const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/backup.sh');
+const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
+
+let tmp: string;
+let log: string;
+
+const fake = (name: string, body: string) => fs.writeFileSync(path.join(tmp, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-docs-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  fs.mkdirSync(path.join(tmp, 'uploads/images/rehearsal'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'uploads/images/rehearsal/photo.png'), 'rehearsal');
+  fs.writeFileSync(path.join(tmp, 'uploads/report.pdf'), 'pdf');
+  log = path.join(tmp, 'calls.log');
+  fs.writeFileSync(log, '');
+  // psql: the bypass check answers t; the manifest session creates the dump marker the script insists on.
+  fake(
+    'psql',
+    `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf 't\\n' ;; *) touch "$WORK/dump.ok" ;; esac\nexit 0`,
+  );
+  fake('pg_dump', 'exit 0');
+  fake('pg_restore', 'exit 0');
+  fake('node', 'exit 0');
+  // age: `-r RECIPIENT -o OUT IN` writes a marker; `-d -i KEY -o OUT IN` copies.
+  // age's `-o` and `-i` take values, so the stub reads the flag it cares about instead of a fixed position.
+  fake(
+    'age',
+    `echo "age $*" >> "$FAKE_LOG"\nout=""; last=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; case "$a" in -*) ;; *) last="$a" ;; esac; prev="$a"; done\ncase " $* " in *" -d "*) cp "$last" "$out" ;; *) printf 'age-encryption.org/v1\n-> X25519 fake\n' > "$out" ;; esac\nexit 0`,
+  );
+  // rclone: copyto is recorded; `lsf -R --files-only` answers the target's contents from $FAKE_TARGET_FILES.
+  fake(
+    'rclone',
+    `echo "rclone $*" >> "$FAKE_LOG"\ncase "$*" in *"lsf -R"*) printf '%s' "$FAKE_TARGET_FILES" ;; esac\nexit 0`,
+  );
+  fs.writeFileSync(path.join(tmp, 'target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const run = (targetFiles: string) => {
+  const bin = posix(path.join(tmp, 'bin'));
+  const result = spawnSync('sh', [posix(SCRIPT)], {
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      FAKE_LOG: posix(log),
+      FAKE_TARGET_FILES: targetFiles,
+      DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
+      BACKUP_AGE_RECIPIENT: 'age1fake',
+      BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
+      STORAGE_DRIVER: 'local',
+      CLINIC_UPLOAD_DIR: posix(path.join(tmp, 'uploads')),
+      TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
+    },
+    encoding: 'utf8',
+  });
+  return { status: result.status, stderr: result.stderr, stdout: result.stdout, calls: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+};
+
+describe('the documents mirror is encrypted, and the target is scanned', () => {
+  it('encrypts every document before uploading it, keeping its path', () => {
+    const r = run('images/rehearsal/photo.png.age\nreport.pdf.age\n');
+    expect(r.status).toBe(0);
+    // The dump and the manifest are uploaded too; what matters here is the documents half.
+    const uploads = r.calls
+      .filter((c) => c.startsWith('rclone copyto'))
+      .map((c) => c.split(' ').pop() as string)
+      .filter((target) => target.includes('/files/'));
+    expect(uploads).toHaveLength(2);
+    for (const target of uploads) expect(target.endsWith('.age')).toBe(true);
+    expect(uploads.some((t) => t.endsWith('files/images/rehearsal/photo.png.age'))).toBe(true);
+    expect(uploads.some((t) => t.endsWith('files/report.pdf.age'))).toBe(true);
+    // Every document went through age first: two uploads, two encryptions.
+    expect(r.calls.filter((c) => c.startsWith('age -r')).length).toBeGreaterThanOrEqual(2);
+    expect(r.stdout).toContain('2 documents encrypted');
+  });
+
+  it('fails the run when the target holds anything that is not encrypted, and names the file', () => {
+    // What an older run of the old script would have left there: the plaintext mirror. An operator can only fix a target they can name the
+    // file in, so the alert carries the paths - this is the upgrade path for every installation that already backed documents up.
+    const r = run('images/rehearsal/photo.png.age\nimages/rehearsal/photo.png\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-unencrypted"');
+    expect(r.stderr).toContain('"count":1');
+    expect(r.stderr).toContain('"files":["images/rehearsal/photo.png"]');
+  });
+
+  it('counts past the ten it names, so a target full of leftovers is still one readable alert', () => {
+    const leftovers = Array.from({ length: 13 }, (_v, i) => `leftover-${i}.pdf`).join('\n');
+    const r = run(`images/rehearsal/photo.png.age\n${leftovers}\n`);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"count":13');
+    expect(r.stderr).toContain('"more":3');
+    expect(r.stderr.match(/leftover-\d+\.pdf/g)).toHaveLength(10);
+  });
+
+  it('refuses a scratch file that is not age output, before it is uploaded', () => {
+    // A source document already named `something.age` was mirrored by the old code as `files/something.age`, which the scan reads as
+    // ciphertext. The bytes are checked where they are made instead, so nothing reaches the target looking encrypted and not being it.
+    fake('age', `echo "age $*" >> "$FAKE_LOG"\nout=""; last=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; case "$a" in -*) ;; *) last="$a" ;; esac; prev="$a"; done\ncase " $* " in *" -d "*) cp "$last" "$out" ;; *) printf 'not ciphertext at all\n' > "$out" ;; esac\nexit 0`);
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"encrypt-document-not-age"');
+    expect(r.stderr).toContain('images/rehearsal/photo.png');
+    expect(r.calls.some((c) => c.startsWith('rclone copyto') && c.includes('/files/'))).toBe(false);
+  });
+
+  it('refuses a symlinked document instead of following it or skipping it', () => {
+    // A symlink under the uploads folder points at bytes that are not part of the document set. Following it puts a file from elsewhere in
+    // the backup under a document's name; skipping it leaves a document out of a run that reports success. Neither is silent.
+    fs.symlinkSync('/etc/hostname', path.join(tmp, 'uploads/linked.pdf'));
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-symlink"');
+    expect(r.stderr).toContain('uploads/linked.pdf');
+    expect(r.calls.some((c) => c.startsWith('rclone copyto') && c.includes('/files/'))).toBe(false);
+  });
+
+  it('and passes when the target holds only ciphertext', () => {
+    const r = run('images/rehearsal/photo.png.age\nreport.pdf.age\n');
+    expect(r.stderr).not.toContain('files-unencrypted');
+  });
+});
+
+/**
+ * The other half: a restore has to decrypt the documents tree, and it must refuse a target that holds plaintext - the same defect seen from
+ * the restore side, where accepting one would put an unencrypted file back into a clinic's uploads and look like a successful restore.
+ */
+describe('restore-documents.sh decrypts the mirror and refuses plaintext', () => {
+  const restore = path.resolve(__dirname, '../../../deploy/backup/restore-documents.sh');
+
+  const setup = (files: Record<string, string>) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'restore-docs-'));
+    fs.mkdirSync(path.join(root, 'bin'));
+    for (const [name, body] of Object.entries(files)) {
+      const full = path.join(root, 'remote/files', name);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, body);
+    }
+    fs.writeFileSync(path.join(root, 'key.txt'), 'AGE-SECRET-KEY-fake\n');
+    // rclone copy <src> <dst>; age -d -i KEY -o OUT IN copies the ciphertext through.
+    fs.writeFileSync(path.join(root, 'bin/rclone'), '#!/bin/sh\nmkdir -p "$3" && cp -R "$2"/. "$3"/\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(
+      path.join(root, 'bin/age'),
+      '#!/bin/sh\nout=""; last=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; case "$a" in -*) ;; *) last="$a" ;; esac; prev="$a"; done\ncp "$last" "$out"\nexit 0\n',
+      { mode: 0o755 },
+    );
+    return root;
+  };
+
+  const runRestore = (root: string) =>
+    spawnSync('sh', [posix(restore), posix(path.join(root, 'remote/files')), posix(path.join(root, 'key.txt')), posix(path.join(root, 'uploads'))], {
+      env: { ...process.env, PATH: `${posix(path.join(root, 'bin'))}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+
+  it('writes each document back at its original path', () => {
+    const root = setup({ 'images/rehearsal/photo.png.age': 'cipher', 'report.pdf.age': 'cipher' });
+    const r = runRestore(root);
+    expect(r.status).toBe(0);
+    expect(fs.readFileSync(path.join(root, 'uploads/images/rehearsal/photo.png'), 'utf8')).toBe('cipher');
+    expect(fs.readFileSync(path.join(root, 'uploads/report.pdf'), 'utf8')).toBe('cipher');
+    expect(r.stdout).toContain('2 documents restored');
+  });
+
+  it('refuses a target that holds an unencrypted document', () => {
+    const root = setup({ 'report.pdf.age': 'cipher', 'plain.txt': 'in the clear' });
+    const r = runRestore(root);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('is not age-encrypted');
+    expect(fs.existsSync(path.join(root, 'uploads/plain.txt'))).toBe(false);
+  });
+});

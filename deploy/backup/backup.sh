@@ -45,6 +45,20 @@ fail() {
   exit 1
 }
 
+# T071-01 review: a failure that names what it found. "files-unencrypted" alone leaves an operator with a target full of files and no way to
+# know which one stopped the run, and the remedy for a mirror written by an older version is "delete these paths" — so the paths are in the
+# alert. Ten of them, plus a count, so a target with thousands of leftovers is still one readable log line.
+fail_files() {
+  REASON="$1"
+  LIST="$2"
+  COUNT="$(printf '%s\n' "$LIST" | awk 'NF' | wc -l | tr -d ' ')"
+  NAMES="$(printf '%s\n' "$LIST" | awk 'NF' | head -10 | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | awk '{printf "%s\"%s\"", (NR > 1 ? "," : ""), $0}')"
+  MORE=""
+  [ "$COUNT" -gt 10 ] && MORE=",\"more\":$((COUNT - 10))"
+  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$REASON\",\"count\":$COUNT,\"files\":[$NAMES]$MORE}" >&2
+  exit 1
+}
+
 # T071-01: before anything is dumped, the target has to be somewhere other than the data it protects. A detached disk leaves a mount
 # point on the primary disk, rclone writes into it and exits 0, and the run would report success with the only copy on the disk the backup
 # exists to survive. Refused here, before the database is touched, so the run fails instead of lying.
@@ -134,9 +148,39 @@ if [ "$DAILY" = "true" ] || ! rclone lsf "$BACKUP_REMOTE/daily/" 2>/dev/null | g
   rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/daily/$TS.manifest.json.age" || fail "upload-manifest-daily"
 fi
 
-# FR-025: documents on local disk are mirrored too (copy only — the source stays, nothing here deletes a local file).
+# FR-025 + T071-01: documents on local disk are mirrored too (copy only — the source stays, nothing here deletes a local file), and every
+# one of them is encrypted before it leaves this container. `rclone copy` of the uploads directory used to put patient scans and photos on
+# the clinic's own disk in the clear, beside an encrypted dump: that is worse than either alone, because it looks protected.
+#
+# One file at a time, through a single scratch file: the plaintext is never staged as a tree next to the ciphertext, and the target never
+# holds an unencrypted copy even for a moment. The scan below is the assertion - a target with anything but `.age` files fails the run.
 if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
-  rclone copy "$LOCAL_UPLOAD_DIR" "$BACKUP_REMOTE/files/" || fail "upload-files"
+  # T071-01 review: a document that is a symlink is a document whose bytes live somewhere else. Following it would put a file from outside
+  # UPLOAD_DIR into the backup under a name that claims it came from a document; skipping it would leave a document out of a run that then
+  # reports success, and T040-01 measures "zero missing files". Neither is silent: the run refuses and names them.
+  SYMLINKS="$(find "$LOCAL_UPLOAD_DIR" -type l 2>/dev/null || true)"
+  [ -z "$SYMLINKS" ] || fail_files "files-symlink" "$SYMLINKS"
+
+  find "$LOCAL_UPLOAD_DIR" -type f > "$WORK/documents.list"
+  DOCUMENTS=0
+  while IFS= read -r SRC; do
+    REL="${SRC#"$LOCAL_UPLOAD_DIR"/}"
+    age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/document.age" "$SRC" || fail "encrypt-document"
+    # T071-01 review: the file is about to be called `.age` on a target where nothing else looks inside it, so its contents are checked here.
+    # A source document already named `something.age` was mirrored by the pre-T071-01 code as `files/something.age`, which reads as
+    # ciphertext to the scan below and fails only on the day of a restore — the worst possible day to find out.
+    head -c 19 "$WORK/document.age" | grep -q '^age-encryption\.org' || fail_files "encrypt-document-not-age" "$REL"
+    rclone copyto "$WORK/document.age" "$BACKUP_REMOTE/files/$REL.age" || fail "upload-document"
+    DOCUMENTS=$((DOCUMENTS + 1))
+  done < "$WORK/documents.list"
+  rm -f "$WORK/document.age"
+  echo "backup: $DOCUMENTS documents encrypted to $BACKUP_REMOTE/files/"
+
+  # T071-01, the check rather than the intent: nothing in the documents target may be unencrypted. A future edit that copies a directory
+  # again, or a file left there by an older run, fails here instead of being discovered on the day a clinic needs the disk. The scan can only
+  # read names — which is why the scratch file's own bytes are checked above, before it is uploaded.
+  PLAINTEXT="$(rclone lsf -R --files-only "$BACKUP_REMOTE/files/" 2>/dev/null | grep -v '\.age$' || true)"
+  [ -z "$PLAINTEXT" ] || fail_files "files-unencrypted" "$PLAINTEXT"
 fi
 
 # FR-024: retention runs only after this run's own upload succeeded, and only deletes backups past the window.
