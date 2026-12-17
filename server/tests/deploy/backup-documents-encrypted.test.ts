@@ -117,6 +117,30 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(insert[0]).toContain('photo.png');
   });
 
+  it('records the reason a symlink stopped the run, not `unexpected-exit`', () => {
+    // A document that is a link is refused, and the row the clinic reads must say so: `fail_files` carries its own reason, and before T071-02's
+    // review it did not hand it to the record.
+    fs.symlinkSync(path.join(tmp, 'uploads/report.pdf'), path.join(tmp, 'uploads/link.pdf'));
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-symlink"');
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("NULLIF('files-symlink','')");
+    expect(insert[0]).toContain('link.pdf');
+  });
+
+  it('records the reason a document that is not ciphertext stopped the run', () => {
+    // `age` here writes something that is not an age file: the run refuses rather than calling a plaintext file `.age` on the target.
+    fake('age', `echo "age $*" >> "$FAKE_LOG"\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf 'not ciphertext' > "$out"\nexit 0`);
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"encrypt-document-not-age"');
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("NULLIF('encrypt-document-not-age','')");
+  });
+
   it('fails when the target cannot be listed, instead of passing a scan that saw nothing', () => {
     // The scan is the assertion that the documents target is encrypted. A listing that fails must not read as a clean target (#206).
     const r = run('images/rehearsal/photo.png.age\n', { FAKE_LSF_FAIL: '1' });

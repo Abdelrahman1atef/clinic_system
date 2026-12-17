@@ -4,10 +4,14 @@
 -- written by the backup container (clinic_bypass) and read by the application, which is why `db-roles.ts` takes INSERT/UPDATE/DELETE away from
 -- clinic_app and leaves SELECT - the same shape `installation_states` uses.
 --
+-- `id` carries no database default on purpose: the model's `@default(uuid())` generates it in the client, and a database default the schema does
+-- not declare is drift (`check-schema-drift.mjs` reports it as an altered column). The backup container's INSERT asks for `gen_random_uuid()`
+-- itself.
+--
 -- `outcome` is a string with a CHECK rather than an enum: this table is written by a shell script through psql, and a mistyped value should be
 -- refused by the database rather than silently stored.
 CREATE TABLE "backup_runs" (
-    "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+    "id" UUID NOT NULL,
     "started_at" TIMESTAMP(3) NOT NULL,
     "finished_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "outcome" VARCHAR(16) NOT NULL,
