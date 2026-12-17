@@ -348,6 +348,14 @@ export const importSnapshot = async (options: ImportOptions): Promise<{
     const countsBefore = await rowCounts(db);
     const nonempty = allTables.filter((t) => countsBefore[t] > 0 && !catalogues.has(t));
     if (nonempty.length && !options.reset) refuse(`Snapshot target is not empty (${nonempty.join(', ')}); use a fresh migrated database or --reset`);
+    // T039-01: a recovered installation is read-only until `recovery-activate` records who unfroze it and why. An import must not be a way to
+    // un-freeze it - it records nothing - and it must not carry another installation's recovery state in over the top. Refused here, before
+    // the first mutation.
+    const targetState = await db.$queryRaw<{ mode: string }[]>`
+      SELECT "mode"::text AS mode FROM public."installation_state" WHERE "id" = 'installation'`;
+    if (targetState[0]?.mode === 'recovered') {
+      refuse('Snapshot target is a recovered installation (read-only until activated); run recovery-activate on it, then import');
+    }
     if (options.reset) {
       const guards = await db.$queryRaw<{ name: string }[]>`
         SELECT tgname::text AS name FROM pg_trigger WHERE tgrelid = 'public.audit_logs'::regclass
@@ -490,6 +498,19 @@ export const importSnapshot = async (options: ImportOptions): Promise<{
     const rlsProblems = await checkRls(db, 'clinic_app', output);
     output(`RLS check: ${rlsProblems.length ? 'FAILED' : 'OK'}`);
     for (const account of factors) output(`Set up second factor again: ${account}`);
+    // T039-01: this table decides whether the installation accepts writes, and the import has just replaced it with the snapshot's row.
+    // Said out loud, the way a cleared sealed field is: a silent change of recovery state is the one transition this feature exists to make
+    // deliberate.
+    const importedState = await db.$queryRaw<{ mode: string; armed_at: Date | null; activated_by: string | null }[]>`
+      SELECT "mode"::text AS mode, "armed_at", "activated_by" FROM public."installation_state" WHERE "id" = 'installation'`;
+    const state = importedState[0];
+    if (state) {
+      output(
+        `Recovery state now comes from the snapshot: mode=${state.mode}` +
+          (state.armed_at ? `, armed_at=${state.armed_at.toISOString()}` : '') +
+          (state.activated_by ? `, activated_by=${state.activated_by}` : ''),
+      );
+    }
     output('restart the API to clear caches');
     if (rlsProblems.length) refuse('Import completed but RLS check failed; correct roles/policies before starting the API');
     return { counts, rlsProblems, resetFactors: [...factors] };

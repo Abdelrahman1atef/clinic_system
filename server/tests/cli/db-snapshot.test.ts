@@ -73,6 +73,26 @@ it('refuses production before opening a database or file', async () => {
   }
 });
 
+it('refuses to import into a recovered installation, because un-freezing it is recovery-activate\'s job', async () => {
+  // T039-01: a recovered installation is read-only until `recovery-activate` records who did it and why. An import records nothing, so it must
+  // not be a way to un-freeze one - and it must not carry another installation's recovery state in over the top. The target here is freshly
+  // migrated and otherwise empty, so the only thing that can refuse the import is the recovery state itself.
+  await freshTarget();
+  await target.$executeRawUnsafe(
+    `UPDATE installation_state SET mode = 'recovered', armed_at = now(), session_epoch = now(), operator = 'rehearsal', reason = 'test' WHERE id = 'installation'`,
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-recovered-'));
+  const archive = path.join(dir, 'recovered.tar.gz');
+  await exportSnapshot({ ownerUrl: TEST_DATABASE_URL, out: archive });
+  await expect(importSnapshot({ ownerUrl: targetUrl.toString(), file: archive })).rejects.toThrow(/recovered installation/i);
+  // And the refusal left the target as it was: still recovered, still empty of clinic data.
+  const state = await target.$queryRaw<{ mode: string }[]>`SELECT mode::text AS mode FROM installation_state WHERE id = 'installation'`;
+  expect(state[0]?.mode).toBe('recovered');
+  expect(await target.organization.count()).toBe(0);
+  // Leave the target exactly as the next case expects it: freshly migrated and live.
+  await freshTarget();
+});
+
 it('exports all tables and imports into a fresh migrated database with exact values, active triggers, cycles and files', async () => {
   const ctx = await seedOrgBranchAdmin();
   await prisma.organization.create({ data: { name: 'Second clinic', slug: 'snapshot-second' } });
