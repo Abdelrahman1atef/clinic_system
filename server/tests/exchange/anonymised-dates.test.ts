@@ -87,8 +87,10 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     const text = res.text ?? Buffer.from(res.body as Buffer).toString('utf8');
     expect(text).toMatch(/\d{4}-\d{2}-\d{2}T/); // dates are there, moved
     // Same property as the JSON file, read out of the CSV's own columns (located by header, so a column order change cannot pass).
-    const lines = text.replace(/^\ufeff/, '').trim().split('\n');
-    const header = lines[0].split(',');
+    // `toCsv` (shared/csv.ts) joins its lines with CRLF and starts the file with a BOM, so a split on '\n' leaves a '\r' on the last
+    // header cell and `indexOf('diagnosed_at')` answers -1 on a perfectly good export.
+    const lines = text.replace(/^\ufeff/, '').trim().split(/\r?\n/);
+    const header = lines[0].split(',').map((cell) => cell.trim());
     const fdiAt = header.indexOf('tooth_fdi');
     const dateAt = header.indexOf('diagnosed_at');
     expect(fdiAt).toBeGreaterThanOrEqual(0);
@@ -96,7 +98,7 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     shiftOf(
       lines.slice(1).map((line) => {
         const cells = line.split(',');
-        return { tooth_fdi: Number(cells[fdiAt]), diagnosed_at: cells[dateAt] };
+        return { tooth_fdi: Number(cells[fdiAt].trim()), diagnosed_at: cells[dateAt].trim() };
       }),
     );
     // the download name carries no patient id either (C4-20 review); an identified file keeps naming its patient
