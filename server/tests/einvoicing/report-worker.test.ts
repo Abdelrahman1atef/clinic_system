@@ -11,6 +11,11 @@ import redis from '../../src/config/redis';
 /**
  * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): pending documents reach ZATCA in chain order; an outage keeps them pending with growing pauses and
  * never fails the desk; a refusal is `rejected` with ZATCA's words and tells the Owner; notices at 20 h and 24 h once per episode.
+ *
+ * These cases share one organisation and one Redis, and `runReportTick` sweeps every pending document of the organisation,
+ * so a case that ends with a document still `pending` is not finished with it: the next case's tick finds it, and its
+ * 20 h/24 h warning fires a notice nobody in that case asked for. Every case here ends with its documents `reported` or `rejected` and
+ * asserts nothing is left pending, because a leftover is found by the next case's organisation-wide tick.
  */
 describe('clinic e-invoicing: the reporting run (063)', () => {
   let ctx: CycleContext;
@@ -105,7 +110,16 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     const first = await issueOne();
     const second = await issueOne();
     setSandboxFailure('unauthorized');
-    const now = new Date();
+    // Pinned, not the wall clock: the claim key for this notice is the UTC day of the tick
+    // (`clinic-einvoice.report.ts:68`), so with `new Date()` a +10 minute tick that crosses UTC midnight is a new day and
+    // the second notice is the code being right. Only `next_attempt_at` moves: `first_pending_at` is one of the columns
+    // `einvoice_documents_immutable()` refuses to change (migration 20261104100000), so making the documents due at the
+    // pinned instant is the only lever a test has. `+10` and `+30` below then mean what their comments say at any hour.
+    const now = new Date(Date.UTC(2026, 0, 5, 9, 0, 0));
+    await prisma.eInvoiceDocument.updateMany({
+      where: { organization_id: ctx.organizationId, status: 'pending' },
+      data: { next_attempt_at: now },
+    });
     const result = await runReportTick(now);
     expect(result.rejected).toBe(0);
     expect(result.postponed).toBeGreaterThanOrEqual(1);
