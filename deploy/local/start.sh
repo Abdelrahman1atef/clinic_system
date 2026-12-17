@@ -12,7 +12,8 @@
 #
 # Usage:
 #   deploy/local/start.sh --init [clinic-name]   first run: create deploy/.env from deploy/env.local.example, generate its secrets,
-#                                                write the master key file, then run the five steps
+#                                                generate the backup key pair onto the media named by AGE_KEY_OUT, write the master key
+#                                                file, then run the five steps (T038-01: the private key is never left on this machine)
 #   deploy/local/start.sh [clinic-name]          every run after that
 set -eu
 
@@ -42,6 +43,16 @@ random_hex() { LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 48; }
 if [ "$INIT" = "1" ]; then
   [ -f "$ENV_FILE" ] && die "$ENV_FILE already exists; --init never overwrites an installation's secrets. Delete it yourself if that is what you mean"
   [ -f deploy/env.local.example ] || die "deploy/env.local.example is missing from this checkout"
+  # T038-01: the backup private key must not live on the clinic's own machine. `AGE_KEY_OUT` names where it goes - media the clinic keeps
+  # apart from the host - and both checks run before a single secret is written, so a refused --init leaves no half-installation behind.
+  # The device comparison is the same test the backup target uses (deploy/backup/target-guard.sh): a path on this machine's own disk is
+  # one disk failure away from taking the key with the database it is supposed to recover.
+  [ -n "${AGE_KEY_OUT:-}" ] || die "AGE_KEY_OUT is required: the backup private key must not stay on this machine. Plug in the clinic's key media and name a file on it, e.g. AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init"
+  KEY_DIR="$(dirname "$AGE_KEY_OUT")"
+  [ -d "$KEY_DIR" ] || die "AGE_KEY_OUT names $KEY_DIR, which does not exist — plug the clinic's key media in first, or create that folder on it"
+  if [ "$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
+    die "AGE_KEY_OUT is on this machine's own disk ($KEY_DIR is the same device as $ROOT). The private key has to live somewhere else — removable media kept in another place — because a disk failure must not take the key with the backups"
+  fi
   umask 077
   mkdir -p deploy/secrets
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD.
@@ -63,25 +74,36 @@ if [ "$INIT" = "1" ]; then
     rm -f "$ENV_FILE"
     die "an assignment in $ENV_FILE still holds a GENERATE_ME placeholder and this script has no rule for it; refusing to write an installation with a placeholder secret"
   fi
-  # T071-01: the age key pair the dump is encrypted to. Generated inside the backup image because the host has no `age` (and a Windows
-  # Git Bash has neither `age` nor `openssl`), then the public half is written into .env. The private key stays on this machine, in
-  # deploy/secrets/, and is what a restore needs - losing it means the backups cannot be opened, which is stated in deploy/local/README.md.
-  AGE_KEY_FILE="deploy/secrets/clinic-age.key"
-  if [ ! -f "$AGE_KEY_FILE" ]; then
-    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$(pwd)/deploy/secrets:/keys" \
-      --entrypoint sh backup -c 'age-keygen -o /keys/clinic-age.key 2>/dev/null && age-keygen -y /keys/clinic-age.key' | tail -1)" \
+  # T038-01: the age key pair the dump is encrypted to. Generated inside the backup image (the host has no `age`, and a Windows Git Bash
+  # has neither `age` nor `openssl`), then the PRIVATE half is moved to AGE_KEY_OUT and the public half is written into .env. Nothing
+  # under deploy/secrets/ keeps a copy: the machine that holds the database does not hold the key that opens its backups.
+  if [ -f "$AGE_KEY_OUT" ]; then
+    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
+      --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+      || die "could not read the recipient of the existing key at $AGE_KEY_OUT — is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+    say "0/6  using the key already at $AGE_KEY_OUT"
+  else
+    # Generated into the mounted folder, then moved: `mv` across devices copies and unlinks, so no half-written key is left on the media
+    # if the stick is pulled out mid-write.
+    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
+      --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
       || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
     case "$RECIPIENT" in
       age1*) ;;
-      *) die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
+      *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
     esac
-    chmod 600 "$AGE_KEY_FILE" 2>/dev/null || true
-    sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    chmod 600 "$AGE_KEY_OUT" 2>/dev/null || true
+    say "0/6  backup key pair written to $AGE_KEY_OUT (off this machine), recipient recorded in $ENV_FILE"
+  fi
+  sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+  # The host may hold no copy of the private key. A key left here by an earlier run of this script (before T038-01) is named, not deleted:
+  # it is the only thing that can open that clinic's older backups until the owner has moved it.
+  if [ -f deploy/secrets/clinic-age.key ]; then
+    say "warning: deploy/secrets/clinic-age.key is a private backup key on this machine — move it to the clinic's key media and delete it here; a copy here is a copy on the disk the backups exist to survive"
   fi
   # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
     sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
-    say "0/6  backup key pair written to $AGE_KEY_FILE, recipient recorded in $ENV_FILE"
   fi
   MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"

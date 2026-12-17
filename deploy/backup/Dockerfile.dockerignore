@@ -17,6 +17,7 @@
 !deploy/backup/manifest.mjs
 !deploy/backup/target-guard.sh
 !deploy/backup/restore-documents.sh
+!deploy/backup/check-key.sh
 # Never a secret, even inside an allowed folder (last matching line wins).
 **/.env
 **/.env.*

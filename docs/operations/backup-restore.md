@@ -62,6 +62,7 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   missing from every backup already, and now it stops every run, database included, until it is gone. Replace the symlink with the
   file it points to — copy the file in, delete the link — or remove it. Do that before the next backup window; working around the
   check leaves the document out of the backup again.
+
 - Retention (the `rclone delete --min-age` calls) only runs **after** that run's own upload succeeded, and only
   removes backups past the window — a failed upload never triggers a deletion. `daily/` not existing yet (true
   every hour except just after the first 02:00 UTC run) is logged as a warning, not a failure.
@@ -77,6 +78,12 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   clinic designates), never on the server, never in the repository, never in `deploy/.env`. Record who holds it
   and where in `docs/operations/go-live-checklist.md` section C — if that person is unreachable, nobody can
   restore a backup.
+- **On a local installation** (the clinic's own machine) the pair is created by `deploy/local/start.sh --init`, which refuses to
+  run without `AGE_KEY_OUT` naming media that is not the machine's own disk, and leaves no copy on the host. The custody and
+  recovery procedure is `docs/operations/local-backup-keys.md`.
+- **Before any restore, prove the key**: `sh /check-key.sh <private key> <target>` decrypts the newest dump's first block, its
+  manifest and one document, and fails with `key-wrong` / `target-empty` / `files-unencrypted` rather than a generic error. A key
+  that does not match is not a damaged backup, and `restore.sh` now says so too instead of exiting on `age`'s message.
 - `BACKUP_REMOTE` is an `rclone` remote path in a storage account **separate** from the one running the clinic
   system. A separate account alone does **not** stop a compromised server from deleting its backups: the server
   holds the remote's credentials and retention runs `rclone delete` with them (audit 2026-10-25 OPS-02). Use a bucket

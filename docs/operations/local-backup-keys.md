@@ -1,0 +1,109 @@
+# The backup key, on a clinic's own machine
+
+T038-01 (079 WP-05). This is the custody and recovery procedure for the `age` key pair that protects a **local** installation's
+backups. The hosted procedure is in `docs/operations/backup-restore.md` ("Keys — who holds what"); this page is the one a clinic
+follows, because on its own machine the temptation is to keep the key next to the database.
+
+Scope, stated plainly: one key pair, held off the host, with this recovery step. No key hierarchy and no rotation — see the last
+section for what that means in practice.
+
+## What the key does
+
+Every backup is encrypted to one `age` **recipient** (a public key):
+
+| What | Where it goes | Encrypted |
+| --- | --- | --- |
+| The database dump | `<target>/hourly/<ts>.dump.age`, `daily/` | yes, `age` |
+| The recovery-point manifest | `<target>/hourly/<ts>.manifest.json.age` | yes, `age` |
+| Every document in `uploads/` | `<target>/files/<path>.age` | yes, `age`, one file at a time |
+
+The **private** key is the only thing that opens any of them. It is not on the clinic's machine, not in the repository, and not in
+`deploy/.env` — `.env` holds the public recipient only, so the machine can write backups and cannot read them.
+
+## Creating the pair: `AGE_KEY_OUT` is required
+
+`deploy/local/start.sh --init` refuses to run without `AGE_KEY_OUT`, and refuses a path on the same device as the installation:
+
+```sh
+AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init
+```
+
+- Plug the clinic's key media in first. `start.sh` generates the pair inside the backup image, writes the private key straight to
+  that path, sets it to `600`, and records the public recipient in `deploy/.env`. Nothing under `deploy/secrets/` keeps a copy.
+- The device check is the same test the backup target gets: a key on the machine's own disk is one disk failure away from taking
+  the key with the database it is supposed to recover.
+- If an older installation already has `deploy/secrets/clinic-age.key`, `start.sh` names it in a warning on every run. Move that
+  file to the key media and delete it from the machine; until you do, that copy is the only thing that opens the clinic's older
+  backups.
+
+## Custody: two copies, two places
+
+1. The key media from `--init` (a USB stick kept in the clinic's safe or with the owner).
+2. A second copy in a **different physical place** — a second stick, or a sealed envelope off site. Make it by copying the file,
+   never by generating a second pair: two pairs means two recipients, and only one of them is in `.env`.
+
+Write down who holds each copy in `docs/operations/go-live-checklist.md` section C. If that person is unreachable, nobody can
+restore a backup — that is the consequence of customer-held keys, and it is the reason the copies are two and the places are two.
+
+The key alone opens nothing: it needs the backup target, which is a different piece of media in a different place. Keep them apart.
+
+## The recovery step: prove the key before you need it
+
+Run this after installation, after any media change, and every quarter with the restore drill:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm --no-deps -v /media/clinic-key:/keys:ro -v /media/clinic-backup:/backups \
+  --entrypoint sh backup -c 'sh /check-key.sh /keys/clinic-age.key /backups'
+```
+
+It decrypts the first block of the newest dump (age checks the key before any payload, so this costs a second, not a download),
+checks the dump starts with the `pg_dump` magic, decrypts and parses that dump's manifest, and decrypts one document from the
+mirror. It writes nothing outside a temp directory and touches no database. On success:
+
+```
+check-key: OK — /keys/clinic-age.key opens 2026-12-17T02.00.00.dump.age, its manifest and 412 document(s) in /backups
+```
+
+A failure names which of these it is, and the difference matters:
+
+| Reason | What it means | What to do |
+| --- | --- | --- |
+| `key-missing` | no key file at the path given | plug the key media in, or you are holding the wrong stick |
+| `target-empty` | no `*.dump.age` under `<target>/hourly/` | the target is not the one backups are written to (wrong disk, or an unmounted mount point) |
+| `target-unreadable` | a file could not be fetched | check the media is mounted and readable; rclone's own message is carried through |
+| `key-wrong` | the key does not match the recipient the backups were written to | **the backup is intact, the key is wrong.** Find the copy from `--init`; if no copy opens it, the backups are unreadable and that is stated below |
+| `not-a-dump` | the file decrypted but is not a `pg_dump` archive | the file is damaged; try the previous hour |
+| `manifest-unreadable` | the manifest decrypted but is not JSON | restore from an earlier dump; `verify-restore` cannot compare this one |
+| `files-unencrypted` | something under `<target>/files/` is not `.age` | the target is not encrypted, so no key check means anything — fix the run before trusting it |
+
+## When the machine dies
+
+1. Install on the new machine (`deploy/local/start.sh --init`) with the key media plugged in — a **new** installation, and note
+   that `--init` will want to create a new key pair; pass the existing key path as `AGE_KEY_OUT` and `start.sh` reads its recipient
+   instead of generating one, so the new installation writes backups the existing key opens. Older archives stay on the same key.
+2. Prove the key against the target: `check-key.sh`, above. Stop here if it does not say `OK`.
+3. Restore: decrypt the documents with `restore-documents.sh`, then `restore.sh <dump> --key /keys/<key> --target <owner URL> --files
+   /restored-uploads` — `docs/operations/backup-restore.md`, "Restoring on a new server".
+4. The restored installation is read-only until it is reauthorized (T039-01). It is a recovered copy, not the clinic's live
+   system.
+
+## If the key is lost
+
+Nothing opens the archives. Not the vendor, not support, not the database — `age` has no back door, and a key that could be
+recovered by someone else is a key that someone else can be made to hand over. The run keeps succeeding and keeps writing
+archives nobody can read, which is exactly why `check-key.sh` is a step in the checklist rather than a paragraph here.
+
+What is left in that case: the clinic's paper records, and whatever data survives on the machine itself.
+
+## No rotation in this scope
+
+The prototype ships one key pair for the life of an installation. Rotating would mean re-wrapping the data keys of existing
+archives (WP-05 T038-01's full scope, and T038-02's custody rules), which is deferred — see the deferral issue linked from
+`specs/079-hybrid-local-first/progress-register.md`. The practical consequence today: **keep every key you have ever used.** If a
+key is replaced, archives written under the old one are only openable with the old one.
+
+## What is not verified here
+
+No Docker in the development environment, so the image build, a real `age` binary and a real USB stick are unexercised by the
+tests that accompany this change; the tests run `age`/`rclone`/`docker` stubs and assert the scripts' arguments and effects. The
+Windows path (`E:/clinic-key/...` through Git Bash) is unverified for the same reason and is covered by #204.

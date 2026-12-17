@@ -108,8 +108,20 @@ echo "restore: fetching $DUMP_REF"
 fetch "$DUMP_REF" "$WORK/backup.dump.age"
 fetch "$MANIFEST_REF" "$WORK/manifest.json.age"
 
-age -d -i "$KEY_FILE" -o "$WORK/backup.dump" "$WORK/backup.dump.age"
-age -d -i "$KEY_FILE" -o "$WORK/manifest.json" "$WORK/manifest.json.age"
+# T038-01: a key that does not match says so. age's own message ("no identity matched any of the recipients") is what an operator can
+# act on; the bare `set -e` exit this replaced read like a damaged backup, which sends a clinic looking in the wrong place.
+decrypt_or_refuse() {
+  # $1 = ciphertext, $2 = plaintext, $3 = what it is, for the message
+  if age -d -i "$KEY_FILE" -o "$2" "$1" 2>"$WORK/age.err"; then
+    return 0
+  fi
+  if grep -qi 'no identity matched' "$WORK/age.err" 2>/dev/null; then
+    refuse "$3 was not encrypted to this key: $KEY_FILE does not open it (age: no identity matched). The backup is intact and this is the wrong key — prove the key with check-key.sh before restoring"
+  fi
+  refuse "could not decrypt $3 with $KEY_FILE: $(head -1 "$WORK/age.err" 2>/dev/null)"
+}
+decrypt_or_refuse "$WORK/backup.dump.age" "$WORK/backup.dump" "$DUMP_REF"
+decrypt_or_refuse "$WORK/manifest.json.age" "$WORK/manifest.json" "$MANIFEST_REF"
 
 # D3 P1: a dump holds no roles, and its policies are `TO clinic_rls_bypass` - the group role (and the other application roles) must exist in the
 # target before pg_restore, as well as after it (below) for the grants on the restored tables. The data loads before the policies are created.
