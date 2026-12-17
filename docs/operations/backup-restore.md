@@ -186,7 +186,10 @@ key when it matters):
 4. Run `/restore.sh <that dump> --key /keys/<private key> --target "$DATABASE_MIGRATION_URL" --files /restored-uploads`.
 5. Confirm `Application role: clinic_app (superuser: false, bypassrls: false)` with no `PROBLEM` line, and
    `verify-restore: OK`; note the elapsed time (RTO target ≤ 4 h).
-6. Start the API against the restored database (with `/restored-uploads` as its uploads volume), sign in as a
+6. **Arm and activate it** (T039-01): `restore.sh` requires `--operator` and `--reason` and leaves the installation **read-only**, with
+   every session minted before the restore refused. Activating it is a local procedure on the recovered machine —
+   `docs/operations/recovery.md`, which also says what that procedure does not protect against.
+7. Start the API against the restored database (with `/restored-uploads` as its uploads volume), sign in as a
    synthetic test user and open a patient with documents.
 7. Record in the log below: the elapsed time from step 2 to step 6 (RTO) and the age of the newest row at the
    moment of the drill (RPO target ≤ 1 h) — also in the console's restore-drill list (*Health*).

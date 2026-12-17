@@ -18,7 +18,14 @@
 #     documents back from `$BACKUP_REMOTE/files/` first (docs/operations/backup-restore.md).
 #
 #   restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url>
+#              --operator <name> --reason <why this restore was made>
 #              [--manifest <path-or-remote>] [--files <documents-dir>] [--force]
+#
+# T039-01 (079 WP-05, spec §19.5 steps 9 and 11): a restore produces a READ-ONLY recovered installation. After the data load this script
+# arms it (`recovery-arm.js`): `installation_state` is set to `recovered` with a session epoch of now, so every session minted before the
+# restore is refused and every write is refused until an authorised activation. Fencing the previous host is not available without the
+# control plane, so the honest position is a read-only recovered copy rather than an installation that quietly takes writes on replacement
+# hardware. `--operator` and `--reason` are required because the recovered installation has to be able to say who made it and why.
 set -eu
 
 DUMP_REF=""
@@ -27,6 +34,8 @@ TARGET_URL=""
 MANIFEST_REF=""
 FILES_DIR="/uploads"
 FORCE=0
+OPERATOR=""
+REASON=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -35,6 +44,8 @@ while [ $# -gt 0 ]; do
     --manifest) MANIFEST_REF="$2"; shift 2 ;;
     --files) FILES_DIR="$2"; shift 2 ;;
     --force) FORCE=1; shift ;;
+    --operator) OPERATOR="$2"; shift 2 ;;
+    --reason) REASON="$2"; shift 2 ;;
     *) DUMP_REF="$1"; shift ;;
   esac
 done
@@ -48,6 +59,8 @@ if [ -z "$DUMP_REF" ] || [ -z "$KEY_FILE" ] || [ -z "$TARGET_URL" ]; then
   echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> [--manifest <path-or-remote>] [--files <documents-dir>] [--force]" >&2
   exit 1
 fi
+[ -n "$OPERATOR" ] || refuse "--operator is required: the recovered installation records who made it"
+[ -n "$REASON" ] || refuse "--reason is required: the recovered installation records why it was made"
 [ -f "$KEY_FILE" ] || refuse "key file not found: $KEY_FILE"
 [ -n "${DB_APP_PASSWORD:-}" ] || refuse "DB_APP_PASSWORD is required (the restored clinic_app role gets it)"
 [ -n "${DB_BYPASS_PASSWORD:-}" ] || refuse "DB_BYPASS_PASSWORD is required (the restored clinic_bypass role gets it)"
@@ -101,10 +114,17 @@ fetch() {
   # its subject).
   if [ -f "$1" ]; then
     cp "$1" "$2" || refuse "could not read $1"
-  else
-    rclone copyto "$1" "$2" 2>"$WORK/rclone.err" ||
-      refuse "could not fetch $1 ($(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | grep -i 'error\|denied\|failed\|not found' | head -1 || head -1 "$WORK/rclone.err" 2>/dev/null || echo 'rclone gave no message'))"
+    return 0
   fi
+  if rclone copyto "$1" "$2" 2>"$WORK/rclone.err"; then
+    return 0
+  fi
+  # Three real fallbacks, in order: an error-looking line (not rclone's configuration NOTICE), then its first line, then a sentence. The
+  # earlier version chained them inside one command substitution, where the first `head` always succeeds and the rest were dead code.
+  MESSAGE="$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | grep -i 'error\|denied\|failed\|not found' | head -1)"
+  [ -n "$MESSAGE" ] || MESSAGE="$(head -1 "$WORK/rclone.err" 2>/dev/null)"
+  [ -n "$MESSAGE" ] || MESSAGE="rclone gave no message"
+  refuse "could not fetch $1 ($MESSAGE)"
 }
 
 echo "restore: fetching $DUMP_REF"
@@ -136,6 +156,12 @@ pg_restore --clean --if-exists --no-owner --no-privileges --dbname "$TARGET_URL"
 
 echo "restore: application roles and grants (db-roles)"
 node /app/dist/cli/db-roles.js --url "$TARGET_URL"
+
+# T039-01: the recovered installation comes up read-only, with every session minted before now refused. The state is written into the
+# RESTORED database (DATABASE_URL names the target for this one process), because it has to travel with the copy it describes.
+echo "restore: arming the recovered installation (read-only until activated)"
+DATABASE_URL="$TARGET_URL" node /app/dist/cli/recovery-arm.js --operator "$OPERATOR" --reason "$REASON" \
+  || refuse "the data is restored into $SAFE_TARGET but the installation was NOT armed as recovered — do not start it until it is (the recovered copy is writable)"
 
 APP_URL="$(role_url clinic_app DB_APP_PASSWORD)"
 BYPASS_URL="$(role_url clinic_bypass DB_BYPASS_PASSWORD)"

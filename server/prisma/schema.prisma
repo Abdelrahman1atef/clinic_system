@@ -4801,6 +4801,28 @@ model PlatformPasskey {
 }
 
 /// Global key / value (passkey_required).
+/// T039-01 (079 WP-05): the state a recovered installation is in. One row, no tenant column - a fact about the installation, not about an
+/// organization, so it has no RLS policy and it is not in `platform_settings` (the application role holds no privilege there). Travels in the
+/// dump, so a restored copy carries the state it was taken in.
+model InstallationState {
+  id            String    @id @default("installation") @db.VarChar(20)
+  /// `live` or `recovered`: a recovered installation serves reads and refuses every write until it is activated.
+  mode          String    @default("live") @db.VarChar(20)
+  armed_at      DateTime?
+  /// Every token issued before this instant is refused, so a restore cannot leave a session from the old host working.
+  session_epoch DateTime?
+  operator      String?   @db.VarChar(120)
+  reason        String?   @db.VarChar(400)
+  /// T039-01 step 12: who turned writes back on, when, and why. Kept in this row rather than a clinic audit row because the recovered
+  /// installation has no request context or tenant before it is activated - and because this record travels with the copy it describes.
+  activated_at       DateTime?
+  activated_by       String?   @db.VarChar(120)
+  activation_reason  String?   @db.VarChar(400)
+  updated_at    DateTime  @default(now()) @updatedAt
+
+  @@map("installation_state")
+}
+
 model PlatformSetting {
   key        String   @id @db.VarChar(60)
   value      Json
