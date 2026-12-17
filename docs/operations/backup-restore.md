@@ -39,6 +39,24 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   if anything under `files/` is not a `.age` file. That scan is the point: an unencrypted document beside an encrypted
   dump is worse than either alone, because it looks protected. (AUD-10 is closed by this; the open item's other
   options — an rclone `crypt` remote or S3-side encryption — are no longer needed for the local driver.)
+
+  **Upgrading an installation that already backed documents up.** Before this change the mirror was a plain `rclone copy`, so a
+  target written by an older run holds `files/<path>` in the clear beside the new `files/<path>.age`. The scan refuses that target
+  — correctly — and the mirror only ever adds files, so every run fails with `reason: files-unencrypted` until the old copies are
+  gone. The alert names up to ten paths and counts the rest. One line clears them, from the `deploy/` folder:
+
+  ```sh
+  docker compose run --rm --no-deps backup sh -c 'rclone delete --exclude "*.age" "$BACKUP_REMOTE/files/"'
+  ```
+
+  If a document's own name ends in `.age`, the old code mirrored it as `files/<name>.age`, which the scan cannot tell from
+  ciphertext — only a decryption can. If you have such a document, or would rather not reason about it, empty the tree once
+  (`rclone delete "$BACKUP_REMOTE/files/"`) and let the next run refill it encrypted: the documents are still on the clinic's
+  disk. `backup.sh` never deletes a document, so either deletion is yours to make.
+
+  Two refusals in the same block, both deliberate: a **symlink** under `UPLOAD_DIR` fails the run (`files-symlink`, with the paths)
+  instead of being followed into the backup under a document's name or skipped in silence; and a scratch file whose first bytes are
+  not an `age` header fails before upload (`encrypt-document-not-age`) rather than reaching the target with an `.age` name.
 - Retention (the `rclone delete --min-age` calls) only runs **after** that run's own upload succeeded, and only
   removes backups past the window — a failed upload never triggers a deletion. `daily/` not existing yet (true
   every hour except just after the first 02:00 UTC run) is logged as a warning, not a failure.

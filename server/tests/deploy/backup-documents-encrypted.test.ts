@@ -41,7 +41,7 @@ beforeEach(() => {
   // age's `-o` and `-i` take values, so the stub reads the flag it cares about instead of a fixed position.
   fake(
     'age',
-    `echo "age $*" >> "$FAKE_LOG"\nout=""; last=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; case "$a" in -*) ;; *) last="$a" ;; esac; prev="$a"; done\ncase " $* " in *" -d "*) cp "$last" "$out" ;; *) : > "$out" ;; esac\nexit 0`,
+    `echo "age $*" >> "$FAKE_LOG"\nout=""; last=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; case "$a" in -*) ;; *) last="$a" ;; esac; prev="$a"; done\ncase " $* " in *" -d "*) cp "$last" "$out" ;; *) printf 'age-encryption.org/v1\n-> X25519 fake\n' > "$out" ;; esac\nexit 0`,
   );
   // rclone: copyto is recorded; `lsf -R --files-only` answers the target's contents from $FAKE_TARGET_FILES.
   fake(
@@ -90,11 +90,45 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(r.stdout).toContain('2 documents encrypted');
   });
 
-  it('fails the run when the target holds anything that is not encrypted', () => {
-    // What an older run of the old script would have left there: the plaintext mirror.
+  it('fails the run when the target holds anything that is not encrypted, and names the file', () => {
+    // What an older run of the old script would have left there: the plaintext mirror. An operator can only fix a target they can name the
+    // file in, so the alert carries the paths - this is the upgrade path for every installation that already backed documents up.
     const r = run('images/rehearsal/photo.png.age\nimages/rehearsal/photo.png\n');
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('"reason":"files-unencrypted"');
+    expect(r.stderr).toContain('"count":1');
+    expect(r.stderr).toContain('"files":["images/rehearsal/photo.png"]');
+  });
+
+  it('counts past the ten it names, so a target full of leftovers is still one readable alert', () => {
+    const leftovers = Array.from({ length: 13 }, (_v, i) => `leftover-${i}.pdf`).join('\n');
+    const r = run(`images/rehearsal/photo.png.age\n${leftovers}\n`);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"count":13');
+    expect(r.stderr).toContain('"more":3');
+    expect(r.stderr.match(/leftover-\d+\.pdf/g)).toHaveLength(10);
+  });
+
+  it('refuses a scratch file that is not age output, before it is uploaded', () => {
+    // A source document already named `something.age` was mirrored by the old code as `files/something.age`, which the scan reads as
+    // ciphertext. The bytes are checked where they are made instead, so nothing reaches the target looking encrypted and not being it.
+    fake('age', `echo "age $*" >> "$FAKE_LOG"\nout=""; last=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; case "$a" in -*) ;; *) last="$a" ;; esac; prev="$a"; done\ncase " $* " in *" -d "*) cp "$last" "$out" ;; *) printf 'not ciphertext at all\n' > "$out" ;; esac\nexit 0`);
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"encrypt-document-not-age"');
+    expect(r.stderr).toContain('images/rehearsal/photo.png');
+    expect(r.calls.some((c) => c.startsWith('rclone copyto') && c.includes('/files/'))).toBe(false);
+  });
+
+  it('refuses a symlinked document instead of following it or skipping it', () => {
+    // A symlink under the uploads folder points at bytes that are not part of the document set. Following it puts a file from elsewhere in
+    // the backup under a document's name; skipping it leaves a document out of a run that reports success. Neither is silent.
+    fs.symlinkSync('/etc/hostname', path.join(tmp, 'uploads/linked.pdf'));
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-symlink"');
+    expect(r.stderr).toContain('uploads/linked.pdf');
+    expect(r.calls.some((c) => c.startsWith('rclone copyto') && c.includes('/files/'))).toBe(false);
   });
 
   it('and passes when the target holds only ciphertext', () => {
