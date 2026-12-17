@@ -11,6 +11,12 @@ import redis from '../../src/config/redis';
 /**
  * 063 US3 (MVP v1.63 §12 rule 43; spec FR-017..FR-020): pending documents reach ZATCA in chain order; an outage keeps them pending with growing pauses and
  * never fails the desk; a refusal is `rejected` with ZATCA's words and tells the Owner; notices at 20 h and 24 h once per episode.
+ *
+ * These cases share one organisation and one Redis, and `runReportTick` sweeps every pending document of the organisation,
+ * so a case that ends with a document still `pending` is not finished with it: the next case's tick finds it, and its
+ * 20 h/24 h warning fires a notice nobody in that case asked for. Every case here ends with its documents `reported` or
+ * `rejected`, and the case that pins the UTC-day boundary asserts the organisation has none left pending, because that
+ * is the condition the sweep actually reads.
  */
 describe('clinic e-invoicing: the reporting run (063)', () => {
   let ctx: CycleContext;
@@ -163,6 +169,12 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     await runReportTick(new Date(late.getTime() + 30 * 60_000));
     expect(await notices()).toBe(before + 2);
     expect((await doc(id)).status).toBe('pending');
+    // Settle the document before the case ends. Left pending and eleven months old by the wall clock, it would be found by
+    // the next case's organisation-wide tick and warned about at 24 h, firing a notice that case never asked for.
+    setSandboxFailure('none');
+    await runReportTick(new Date(late.getTime() + 60 * 60_000));
+    expect((await doc(id)).status).toBe('reported');
+    expect(await prisma.eInvoiceDocument.count({ where: { organization_id: ctx.organizationId, status: 'pending' } })).toBe(0);
   });
 
   it('warns at 20 h and at 24 h of waiting, once each', async () => {
