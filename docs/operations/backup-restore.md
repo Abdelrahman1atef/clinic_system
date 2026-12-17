@@ -93,8 +93,13 @@ people act on them:
 | **a stale backup** | the application serves, and the last backup is older than twice the hourly interval | a person, soon |
 
 A backup that is behind is never a reason to take the clinic's app away from a dentist mid-patient. `backup.state` is `not-configured` on a hosted
-installation (which pings a URL instead of writing a file), `unreadable` when the configured file cannot be read, and `fresh` or `stale` from the
-file `backup.sh` writes.
+installation (which pings a URL instead of writing a file), `unreadable` when the configured file cannot be read **or is dated more than a minute
+ahead of now**, and `fresh` or `stale` from the file `backup.sh` writes.
+
+`unreadable` covers both causes on purpose, and `clock_skew: true` says which one it is: a file that reads and parses perfectly is `unreadable`
+when its timestamp is in the future, because its age cannot be trusted. If a monitor pages you with `unreadable`, check the machine's clock before
+you go looking at permissions and mounts - the file may be fine and the time wrong. A fifth state was considered and rejected: one cause does not
+justify a word every reader would have to hold, and the flag carries the distinction for anyone who needs it.
 
 ## What each run records — and where the clinic sees it
 

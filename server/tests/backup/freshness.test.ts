@@ -82,4 +82,15 @@ describe('the local backup heartbeat', () => {
     setBackupFreshnessCacheMs(0);
     expect(backupFreshness(now, path).state).toBe('stale');
   });
+
+  it('keeps two files apart inside the cache window', () => {
+    // A cache keyed only by time answers a call about one file with another file's answer, which is the kind of bug that makes a test stop testing.
+    const fresh = write(JSON.stringify({ outcome: 'success', finished_at: new Date(now.getTime() - 600_000).toISOString() }));
+    const stalePath = path.join(dir, 'other');
+    fs.writeFileSync(stalePath, JSON.stringify({ outcome: 'success', finished_at: new Date(now.getTime() - 10 * 3600 * 1000).toISOString() }));
+    setBackupFreshnessCacheMs(3000);
+    expect(backupFreshness(now, fresh).state).toBe('fresh');
+    expect(backupFreshness(now, stalePath).state).toBe('stale');
+    setBackupFreshnessCacheMs(0);
+  });
 });

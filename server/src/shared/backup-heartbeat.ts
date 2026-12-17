@@ -45,7 +45,8 @@ export interface BackupFreshness {
  * changes when a backup runs. Off under test, where a test writes the file and asks again.
  */
 let cacheMs = process.env.NODE_ENV === 'test' ? 0 : 3000;
-let cached: { at: number; value: BackupFreshness } | null = null;
+// Keyed by path as well as time: a cache that ignored its argument would answer a call about one file with another file's answer.
+let cached: { at: number; path: string | undefined; value: BackupFreshness } | null = null;
 export const setBackupFreshnessCacheMs = (ms: number): void => {
   cacheMs = ms;
   cached = null;
@@ -90,8 +91,8 @@ const read = (now: Date, path: string | undefined): BackupFreshness => {
 
 export const backupFreshness = (now = new Date(), path = process.env.BACKUP_HEARTBEAT_FILE): BackupFreshness => {
   const at = now.getTime();
-  if (cacheMs > 0 && cached && at - cached.at < cacheMs) return cached.value;
+  if (cacheMs > 0 && cached && cached.path === path && at - cached.at < cacheMs) return cached.value;
   const value = read(now, path);
-  if (cacheMs > 0) cached = { at, value };
+  if (cacheMs > 0) cached = { at, path, value };
   return value;
 };
