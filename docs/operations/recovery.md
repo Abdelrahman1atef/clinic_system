@@ -58,9 +58,15 @@ The owner's decision of 2026-12-17 (recorded as OD-31 in `docs/feature079.md`, a
 recovered machine. No vendor code, no control-plane dependency, no remote approval:
 
 ```sh
-docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --no-deps --entrypoint sh api \
-  -c 'node dist/cli/recovery-activate.js --operator "Dr. Sami" --reason "old machine retired, verified off the network"'
+docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --no-deps --entrypoint sh migrate \
+  -c 'DATABASE_URL="$DATABASE_MIGRATION_URL" node dist/cli/recovery-activate.js --operator "Dr. Sami" --reason "old machine retired, verified off the network"'
 ```
+
+**Run it in `migrate`, on the owner connection, not in `api`.** The `api` service connects as `clinic_app`, and the grants take INSERT, UPDATE and
+DELETE on the installation state away from that role - deliberately, because an application that can lift its own freeze has no freeze. The
+`migrate` service is the one that holds `DATABASE_MIGRATION_URL`, the owner connection; `api` has it emptied on purpose (audit SEC-08). Both
+recovery CLIs check the role they are connected as and refuse with a message naming the connection to use, so a recipe that gets this wrong
+stops before it writes anything rather than failing with a permission error.
 
 It records `activated_at`, `activated_by` and `activation_reason` on the installation, moves the session epoch again — so every session
 opened while the installation was read-only is refused too — and writes `installation.activated` to the log. Then, and only then, does it

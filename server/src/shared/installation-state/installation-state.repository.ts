@@ -42,16 +42,26 @@ export const readState = async (): Promise<InstallationState> => {
     cached = { at: Date.now(), state };
     return state;
   } catch (err) {
-    // The table is missing on an installation that has not migrated yet, and the database can be briefly unreachable. Failing the read
-    // open is the deliberate choice: the primary invalidation is deleting the session keys (below), the epoch is the second line, and a
-    // read-only clinic is worse than a writable one for a mistake in this query. The warning makes the state visible rather than silent.
-    // Cached too, so an installation with no database (or a test process without one) pays for one failed attempt per 30 seconds rather
-    // than one per request. The mode is `unknown`, not `live`: a guard that cannot read the state does not get to say that writing is fine.
-    // Reads are still served - a clinic that can read is worth more than one that cannot, and a write cannot succeed without the database.
+    // The table is missing on an installation that has not migrated yet, and the database can be briefly unreachable. The mode is `unknown`,
+    // and `recoveryRefusal` refuses every write for it (#206: a guard that cannot see its subject must not report that writing is fine).
+    // Reads are still served - a clinic that can read is worth more than one that cannot, and a write cannot succeed without the database
+    // anyway, so refusing costs nothing that was not already lost. Cached too, so an installation with no database (or a test process
+    // without one) pays for one failed attempt per 30 seconds rather than one per request.
     cached = { at: Date.now(), state: { ...LIVE, mode: 'unknown' } };
-    logger.warn('Could not read installation_states; treating the installation as live', { error: (err as Error).message });
+    logger.warn('Could not read installation_states; writes are refused until it can be read again', { error: (err as Error).message });
     return { ...LIVE, mode: 'unknown' };
   }
+};
+
+/**
+ * The role this process is connected as. The two CLIs that write the installation state must connect as the owner: the grants in `db-roles.ts`
+ * take INSERT, UPDATE and DELETE away from both application roles, so a CLI run with the application's `DATABASE_URL` fails at the write - and
+ * a database error, on the one procedure an operator runs in the worst week the clinic has had, is the wrong way to find out. The refusal says
+ * which connection to use. `docs/operations/recovery.md` shows the invocation that works.
+ */
+export const currentRole = async (): Promise<string> => {
+  const rows = await prisma.$queryRaw<{ role: string }[]>`SELECT current_user::text AS role`;
+  return rows[0]?.role ?? 'unknown';
 };
 
 export const forgetCache = (): void => {

@@ -121,6 +121,12 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     ...NO_DELETE_TABLES.map((table) => `DO $$ BEGIN IF to_regclass('public.${table}') IS NOT NULL THEN REVOKE DELETE ON TABLE public.${table} FROM clinic_app; END IF; END $$`),
     // The permission catalogue is global: the application role reads it, and only the boot sync (bypass role) writes it.
     `DO $$ BEGIN IF to_regclass('public.permissions') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.permissions FROM clinic_app; END IF; END $$`,
+    // T039-01 (079 WP-05): the row that says whether the installation is frozen. Both application roles read it and neither may write it -
+    // an application that can lift its own freeze has no freeze. `clinic_bypass` matters as much as `clinic_app`: line 113 grants both, and
+    // 115-116 makes that the default for tables a later migration adds, so without this the connection `backup.sh` runs on could un-freeze a
+    // copy too. Read stays: the middleware's guard is a read. The two CLIs that do write it run as the owner. Guarded with to_regclass because
+    // this CLI runs before the first migration on a fresh database.
+    `DO $$ BEGIN IF to_regclass('public.installation_states') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_states FROM clinic_app, clinic_bypass; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
     // The audit trail is append-only for the application role (spec §17 rule 1).

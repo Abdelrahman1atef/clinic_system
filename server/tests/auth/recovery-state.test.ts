@@ -1,4 +1,4 @@
-import { allowedWhileRecovered, epochRefuses, isWrite, recoveryRefusal, LIVE, type InstallationState } from '../../src/shared/installation-state/installation-state.rules';
+import { allowedWhileRecovered, epochRefuses, isWrite, ownerOnlyRefusal, recoveryRefusal, LIVE, type InstallationState } from '../../src/shared/installation-state/installation-state.rules';
 
 /**
  * T039-01 (079 WP-05, spec §19.5 steps 9, 11 and 12): a recovered installation serves reads and refuses writes, and a restore invalidates the
@@ -105,5 +105,20 @@ describe('the module the middleware imports from really exports what it uses', (
     for (const name of ['allowedWhileRecovered', 'ALLOWED_WHILE_RECOVERED', 'recoveryRefusal', 'epochRefuses', 'readState'] as const) {
       expect(typeof (repo as Record<string, unknown>)[name]).not.toBe('undefined');
     }
+  });
+});
+
+describe('ownerOnlyRefusal: the recovery CLIs refuse an application connection', () => {
+  it('refuses both application roles and names the connection to use', () => {
+    for (const role of ['clinic_app', 'clinic_bypass']) {
+      const refusal = ownerOnlyRefusal(role, 'recovery-activate');
+      expect(refusal).toContain('recovery-activate');
+      expect(refusal).toContain(role);
+      expect(refusal).toContain('DATABASE_MIGRATION_URL');
+    }
+  });
+
+  it('lets the owner through, and anything that is not an application role', () => {
+    for (const role of ['clinic', 'postgres', 'owner']) expect(ownerOnlyRefusal(role, 'recovery-arm')).toBeNull();
   });
 });
