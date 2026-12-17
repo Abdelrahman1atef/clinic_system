@@ -36,11 +36,15 @@ STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
 LOCAL_UPLOAD_DIR="${CLINIC_UPLOAD_DIR:-/uploads}"
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
+# T071-02: the run's start, so the screen can show how long a run took and the record does not depend on when the trap happens to fire.
+START_EPOCH="$(date -u +%s)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 fail() {
   # FR-026: a structured alert line, never a heartbeat, never touching retention — and the next run is unaffected.
+  # T071-02: the reason also reaches the clinic's screen through the EXIT trap's row, so the screen and the alert cannot disagree.
+  FAIL_REASON="$1"
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\"}" >&2
   exit 1
 }
@@ -53,9 +57,40 @@ fail() {
 fail_with_detail() {
   DETAIL="$(printf '%s' "${2:-}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | head -1)"
   [ -n "$DETAIL" ] || DETAIL="the tool gave no message"
+  # T071-02: the same reason and detail go to the clinic's screen through the EXIT trap.
+  FAIL_REASON="$1"
+  FAIL_DETAIL="$DETAIL"
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$DETAIL\"}" >&2
   exit 1
 }
+
+# T071-02 (079 WP-05): what this run did, written where the clinic can read it. Two places, because they fail differently: a row in
+# `backup_runs`, which the clinic's screen reads, and a JSON status file, which the health check reads when the database is what is broken.
+# Recorded from an EXIT trap rather than from `fail()` alone: a `set -e` abort that never reaches `fail()` still ends the run, and a run that
+# ended without a row would look on the screen exactly like a run that never started.
+RUN_RECORDED=false
+FAIL_REASON=""
+record_run() {
+  RC=$?
+  if [ "$RUN_RECORDED" = "true" ]; then return 0; fi
+  RUN_RECORDED=true
+  if [ "$RC" = "0" ]; then OUTCOME=success; REASON=""; else OUTCOME=failed; REASON="${FAIL_REASON:-unexpected-exit}"; fi
+  NOW_EPOCH="$(date -u +%s)"
+  DETAIL="$(printf '%s' "${FAIL_DETAIL:-}" | tr -d "'" | cut -c1-500)"
+  # Never let the record itself fail the run: a clinic whose screen is wrong still has its backup, and this trap must not change the exit code.
+  if [ -n "${DUMP_URL:-}" ] && command -v psql >/dev/null 2>&1; then
+    RECORD_SQL="INSERT INTO backup_runs (started_at, outcome, reason, detail, target_kind, documents) VALUES (to_timestamp(${START_EPOCH:-$NOW_EPOCH}), '${OUTCOME}', NULLIF('${REASON}',''), NULLIF('${DETAIL}',''), CASE WHEN '${BACKUP_REMOTE:-}' LIKE '%:%' THEN 'remote' ELSE 'local' END, ${DOCUMENTS:-0})"
+    psql "$DUMP_URL" -X -q -v ON_ERROR_STOP=1 -c "$RECORD_SQL" >/dev/null \
+      || echo "{\"event\":\"backup_record_failed\",\"ts\":\"$TS\"}" >&2
+  fi
+  if [ -n "${BACKUP_STATUS_FILE:-}" ]; then
+    printf '{"outcome":"%s","finished_at":"%s","reason":"%s","documents":%s}\n' "$OUTCOME" \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$REASON" "${DOCUMENTS:-0}" > "$BACKUP_STATUS_FILE" 2>/dev/null \
+      || echo "{\"event\":\"backup_status_file_failed\",\"ts\":\"$TS\"}" >&2
+  fi
+  return 0
+}
+trap record_run EXIT
 
 fail_files() {
   REASON="$1"
@@ -149,6 +184,15 @@ age -r "$BACKUP_AGE_RECIPIENT" -o "$WORK/manifest.json.age" "$WORK/manifest.json
 rclone copyto "$WORK/backup.dump.age" "$BACKUP_REMOTE/hourly/$TS.dump.age" || fail "upload-dump-hourly"
 rclone copyto "$WORK/manifest.json.age" "$BACKUP_REMOTE/hourly/$TS.manifest.json.age" || fail "upload-manifest-hourly"
 
+# T071-02: retention now follows the write it is about — this run's own hourly copy, made above — instead of the last upload of the run. It
+# used to sit at the end of the script, behind the documents mirror and the daily copy, so a full target or one unencryptable document stopped
+# the pruning too and the disk that was already full stayed full. It runs here, after `hourly/$TS` exists, and still deletes only what is past
+# the window. `daily/` does not exist until the first 02:00 UTC run — rclone's "directory not found" there is not a backup failure; a real
+# retention problem is logged, never silenced.
+rclone delete --min-age 48h "$BACKUP_REMOTE/hourly/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"hourly\"}" >&2
+rclone delete --min-age 35d "$BACKUP_REMOTE/daily/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"daily\"}" >&2
+
+
 # D2 (audit C7-31): the daily copy is made by `--daily` (the 02:00 entry) - and when no copy of the UTC day exists yet, by the next run that
 # works, so one failure no longer leaves a day without a daily backup. D3 P7: no test of the clock hour any more.
 TODAY="$(date -u +%Y%m%d)"
@@ -167,7 +211,7 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
   # T071-01 review: a document that is a symlink is a document whose bytes live somewhere else. Following it would put a file from outside
   # UPLOAD_DIR into the backup under a name that claims it came from a document; skipping it would leave a document out of a run that then
   # reports success, and T040-01 measures "zero missing files". Neither is silent: the run refuses and names them.
-  SYMLINKS="$(find "$LOCAL_UPLOAD_DIR" -type l 2>/dev/null || true)"
+  SYMLINKS="$(find "$LOCAL_UPLOAD_DIR" -type l 2>/dev/null | LC_ALL=C sort || true)"
   [ -z "$SYMLINKS" ] || fail_files "files-symlink" "$SYMLINKS"
 
   # Sorted, so the same target produces the same alert in the same order: an unsorted `find` is readdir order, and which file an alert names
@@ -203,12 +247,6 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
   fi
   [ -z "$PLAINTEXT" ] || fail_files "files-unencrypted" "$PLAINTEXT"
 fi
-
-# FR-024: retention runs only after this run's own upload succeeded, and only deletes backups past the window.
-# `daily/` does not exist until the first 02:00 UTC run — rclone's "directory not found" there is not a backup
-# failure (today's dump is already safely uploaded); a real retention problem is logged, never silenced.
-rclone delete --min-age 48h "$BACKUP_REMOTE/hourly/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"hourly\"}" >&2
-rclone delete --min-age 35d "$BACKUP_REMOTE/daily/" || echo "{\"event\":\"backup_retention_warning\",\"ts\":\"$TS\",\"target\":\"daily\"}" >&2
 
 if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
   curl -fsS -o /dev/null "$BACKUP_HEARTBEAT_URL" || echo "{\"event\":\"backup_heartbeat_failed\",\"ts\":\"$TS\"}" >&2

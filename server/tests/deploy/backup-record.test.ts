@@ -1,0 +1,100 @@
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+/**
+ * T071-02 (079 WP-05): a backup run writes down what it did, where the clinic can read it. Three properties, all of them about the script
+ * rather than about a database:
+ *
+ *  1. every run records an outcome, including a run that aborts before it reaches `fail()` (the record is written from an EXIT trap);
+ *  2. a failed run records the reason the alert carried, so the screen and the alert cannot disagree;
+ *  3. retention follows the write it is about — this run's own hourly copy — not the last upload of the run.
+ */
+const SCRIPT = path.resolve(__dirname, '../../../deploy/backup/backup.sh');
+const posix = (p: string): string => (process.platform === 'win32' ? p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `/${d.toLowerCase()}`) : p);
+
+let tmp: string;
+let log: string;
+
+const fake = (name: string, body: string) => fs.writeFileSync(path.join(tmp, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-record-'));
+  fs.mkdirSync(path.join(tmp, 'bin'));
+  log = path.join(tmp, 'calls.log');
+  fs.writeFileSync(log, '');
+  fake('psql', `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;; esac\nexit 0`);
+  for (const tool of ['pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) fake(tool, `echo "${tool} $*" >> "$FAKE_LOG"\nexit 0`);
+  fs.writeFileSync(path.join(tmp, 'target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const run = () => {
+  const bin = posix(path.join(tmp, 'bin'));
+  const result = spawnSync('sh', [posix(SCRIPT)], {
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      FAKE_LOG: posix(log),
+      FAKE_BYPASS_OK: 'f',
+      DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
+      BACKUP_AGE_RECIPIENT: 'age1fake',
+      BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
+      BACKUP_STATUS_FILE: posix(path.join(tmp, 'status.json')),
+      TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
+    },
+    encoding: 'utf8',
+  });
+  return { status: result.status, stderr: result.stderr, calls: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+};
+
+describe('backup.sh records what the run did (T071-02)', () => {
+  it('records the failed run with the reason the alert carried', () => {
+    const r = run();
+    expect(r.status).toBe(1);
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("'failed'");
+    expect(insert[0]).toContain("NULLIF('rls-bypass-missing','')");
+    // The row is not written when the run cannot reach the database at all: the status file is what the clinic's health check reads then.
+    expect(fs.readFileSync(path.join(tmp, 'status.json'), 'utf8')).toContain('"outcome":"failed"');
+    expect(fs.readFileSync(path.join(tmp, 'status.json'), 'utf8')).toContain('"reason":"rls-bypass-missing"');
+  });
+
+  it('records every exit path, not only the ones that call fail()', () => {
+    const script = fs.readFileSync(SCRIPT, 'utf8');
+    // The record is a trap on EXIT, and it decides the outcome from the exit code.
+    expect(script).toMatch(/trap record_run EXIT/);
+    expect(script).toMatch(/if \[ "\$RC" = "0" \]; then OUTCOME=success/);
+    // Both failure helpers hand the trap their reason, so the row and the alert line agree.
+    expect(script.match(/FAIL_REASON="\$1"/g)).toHaveLength(2);
+    // One INSERT, shared by both outcomes - not a success-only path that a failure could skip.
+    expect(script.match(/INSERT INTO backup_runs/g)).toHaveLength(1);
+  });
+
+  it('leaves the record readable by the application and writable only by the backup container', () => {
+    const roles = fs.readFileSync(path.resolve(__dirname, '../../src/cli/db-roles.ts'), 'utf8');
+    // The screen reads it: no REVOKE SELECT. The application cannot author it: INSERT, UPDATE and DELETE go.
+    expect(roles).toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app');
+    // The bypass role appends: it keeps INSERT, loses the rest.
+    expect(roles).toContain('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
+    expect(roles).not.toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
+  });
+
+  it('runs retention after this run\'s hourly copy exists, and no longer behind the rest of the run', () => {
+    const script = fs.readFileSync(SCRIPT, 'utf8');
+    const at = (needle: string) => {
+      const i = script.indexOf(needle);
+      expect(i).toBeGreaterThan(-1);
+      return i;
+    };
+    const hourly = at('upload-manifest-hourly');
+    const retention = at('rclone delete --min-age 48h "$BACKUP_REMOTE/hourly/"');
+    const daily = at('upload-dump-daily');
+    const documents = at('upload-document');
+    expect(retention).toBeGreaterThan(hourly);
+    expect(retention).toBeLessThan(daily);
+    expect(retention).toBeLessThan(documents);
+  });
+});
