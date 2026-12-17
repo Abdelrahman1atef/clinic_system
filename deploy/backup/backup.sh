@@ -93,7 +93,7 @@ SELECT json_build_object(
   -- T036-01: the work that was still owed to the outside world at the moment of the snapshot. A restore that loses this
   -- cannot tell what it still has to send, and a restore that duplicates it sends twice.
   'pending_external_operations', json_build_object(
-    'messages_queued', (SELECT count(*) FROM "Message" WHERE status = 'queued'),
+    'messages_queued', (SELECT count(*) FROM messages WHERE status = 'queued'),
     'accounting_source_events_pending', (SELECT count(*) FROM accounting_source_events WHERE status = 'pending')
   )
 ) AS manifest;
