@@ -26,3 +26,21 @@ export const checkAddress = (raw) => {
   if (url.username || url.password) return { ok: false, problem: 'has-credentials' };
   return { ok: true, address: `${url.protocol}//${url.host}` };
 };
+
+/**
+ * CLI mode, which is the point: `build.rs` runs this file and uses its output, so the rules that are tested here are the rules a shipped binary
+ * obeys. Printing the normalized address is deliberate - the compiled value is what this program decided, not the raw string a person typed.
+ *
+ *   node scripts/address.mjs https://clinic.local   -> prints https://clinic.local, exit 0
+ *   node scripts/address.mjs http://clinic.local    -> prints not-https on stderr, exit 1
+ */
+const invokedDirectly = process.argv[1] && process.argv[1].endsWith('address.mjs');
+if (invokedDirectly) {
+  const result = checkAddress(process.argv[2]);
+  if (result.ok) {
+    process.stdout.write(result.address);
+  } else {
+    process.stderr.write(`${result.problem}\n`);
+    process.exitCode = 1;
+  }
+}

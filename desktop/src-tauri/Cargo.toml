@@ -11,6 +11,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# Hands a link that is not the clinic's address to the system browser. Only http/https reach it: the crate does no scope check of its own.
+tauri-plugin-opener = "2"
 # Hands a link that is not the clinic's address to the system browser, so a clinic clicking a lab's portal gets a browser tab rather than nothing.
 tauri-plugin-opener = "2"
 

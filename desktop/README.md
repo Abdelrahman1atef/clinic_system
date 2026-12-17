@@ -11,11 +11,14 @@ One window, one address, compiled in per customer. This is a container for the p
 | `src-tauri/src/main.rs` | The window; navigation away from that address goes to the system browser instead of the shell |
 | `src-tauri/tauri.conf.json` | Bundle config: Windows `nsis` and `msi`, no address in it |
 | `scripts/address.mjs` | The address rules, checked before a build is configured, with `tests/address.test.mjs` |
-| `ui/index.html` | A placeholder shown while the address opens. The product is never shipped inside this binary |
+| `ui/index.html` | Never rendered: Tauri's bundler requires a frontend dist to exist, and the window opens the clinic's address instead |
 
 ## Building one for a customer
 
 Per-customer builds are the product model: the address is baked in, so a different clinic is a different build and a different signature.
+
+The build calls `scripts/address.mjs` to check the address, so the rules are the tested ones - and the value compiled in is the normalized one it
+printed, not the string that was typed.
 
 ```sh
 # on a Windows machine with Rust, the WebView2 runtime and a code-signing certificate
@@ -29,7 +32,7 @@ deliberate: a wrong address in a shipped binary is a clinic whose product does n
 
 ## What this sandbox could not do
 
-- **Compile it.** There is no Rust toolchain here, so `main.rs` and `build.rs` have never been built. They are written against Tauri 2's API and
-  reviewed by reading, not by compiling - the first real evidence is a Windows build.
+- **Compile it locally.** There is no Rust toolchain here. The CI `desktop-check` job (ubuntu, WebKitGTK, `cargo check`) is what proves the crate
+  compiles, and a Windows build is what proves the shell opens.
 - **Sign it, or produce the installer.** No Windows machine and no certificate.
 - **Install the local CA.** That is step 2 (T029-01's trusted local certificate) and is deliberately not started.

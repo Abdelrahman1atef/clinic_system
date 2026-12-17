@@ -26,3 +26,19 @@ test('refuses nothing at all, with its own problem rather than a generic one', (
   assert.equal(checkAddress('   ').problem, 'missing');
   assert.equal(checkAddress('clinic.local').problem, 'not-a-url');
 });
+
+// The CLI mode is what the Rust build calls, so it is tested the same way the build uses it: by running the file.
+test('the build calls this file and gets the normalized address, or a named refusal', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const script = new URL('../scripts/address.mjs', import.meta.url).pathname;
+  const run = (arg) => {
+    try {
+      return { code: 0, out: execFileSync(process.execPath, [script, arg], { encoding: 'utf8' }).trim() };
+    } catch (error) {
+      return { code: error.status, out: String(error.stderr ?? '').trim() };
+    }
+  };
+  assert.deepEqual(run('HTTPS://Clinic.Local'), { code: 0, out: 'https://clinic.local' });
+  assert.deepEqual(run('http://clinic.local'), { code: 1, out: 'not-https' });
+  assert.deepEqual(run('https://clinic.local?x=1'), { code: 1, out: 'has-path' });
+});
