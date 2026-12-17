@@ -105,7 +105,15 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     const first = await issueOne();
     const second = await issueOne();
     setSandboxFailure('unauthorized');
-    const now = new Date();
+    // Pinned, not the wall clock: the claim key for this notice is the UTC day of the tick
+    // (`clinic-einvoice.report.ts:68`), so with `new Date()` a +10 minute tick that crosses UTC midnight is a new day and
+    // the second notice is the code being right. The rows `issueOne()` wrote carry the real time, so they move onto the
+    // pinned instant here and `+10`/`+30` below mean what the comments say at any hour the suite runs.
+    const now = new Date(Date.UTC(2026, 0, 5, 9, 0, 0));
+    await prisma.eInvoiceDocument.updateMany({
+      where: { organization_id: ctx.organizationId },
+      data: { first_pending_at: now, next_attempt_at: now },
+    });
     const result = await runReportTick(now);
     expect(result.rejected).toBe(0);
     expect(result.postponed).toBeGreaterThanOrEqual(1);
@@ -127,6 +135,28 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     await runReportTick(new Date(now.getTime() + 30 * 60_000));
     expect((await doc(first)).status).toBe('reported');
     expect((await doc(second)).status).toBe('reported');
+  });
+
+  it('tells the Owner again when the UTC day turns, because the claim key is the UTC day', async () => {
+    // The behaviour above, pinned where it shows: 23:55 UTC is a refusal, and the +30 minute tick is 00:25 UTC the next
+    // day, so the claim key is new and the Owner is told a second time within half an hour. Recorded as a test rather
+    // than left to be discovered by a red run at midnight - whether "once a day" should follow the clinic's local day
+    // instead of UTC is a product decision, filed separately.
+    const id = await issueOne();
+    setSandboxFailure('unauthorized');
+    const late = new Date(Date.UTC(2026, 0, 5, 23, 55, 0));
+    await prisma.eInvoiceDocument.updateMany({
+      where: { organization_id: ctx.organizationId },
+      data: { first_pending_at: late, next_attempt_at: late },
+    });
+    const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId, user_roles: { some: { role: { slug: 'owner' } } } } });
+    const notices = () => prisma.notification.count({ where: { user_id: owner.id, title_key: 'notification.einvoice_certificate_refused.title' } });
+    const before = await notices();
+    await runReportTick(late);
+    expect(await notices()).toBe(before + 1);
+    await runReportTick(new Date(late.getTime() + 30 * 60_000));
+    expect(await notices()).toBe(before + 2);
+    expect((await doc(id)).status).toBe('pending');
   });
 
   it('warns at 20 h and at 24 h of waiting, once each', async () => {
