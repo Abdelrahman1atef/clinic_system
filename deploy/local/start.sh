@@ -48,6 +48,14 @@ if [ "$INIT" = "1" ]; then
   # The device comparison is the same test the backup target uses (deploy/backup/target-guard.sh): a path on this machine's own disk is
   # one disk failure away from taking the key with the database it is supposed to recover.
   [ -n "${AGE_KEY_OUT:-}" ] || die "AGE_KEY_OUT is required: the backup private key must not stay on this machine. Plug in the clinic's key media and name a file on it, e.g. AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init"
+  # T038-01: an installation that already keeps a private key on its own disk does not get a second one from here. That is the upgrade from
+  # the pre-T038-01 layout, and --init refusing is the one moment anybody is looking at the file: a key on this disk is one disk failure away
+  # from taking the backups with it, and the day it matters is the only day a backup is for. Checked before the destination, because it is a
+  # fact about this machine rather than about the media.
+  HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
+  if [ -n "$HOST_KEY" ]; then
+    die "$HOST_KEY is a backup private key on this machine. Move it to the clinic's key media, delete it here, and run --init again — the key that opens the backups must not live on the disk the backups exist to survive"
+  fi
   KEY_DIR="$(dirname "$AGE_KEY_OUT")"
   [ -d "$KEY_DIR" ] || die "AGE_KEY_OUT names $KEY_DIR, which does not exist — plug the clinic's key media in first, or create that folder on it"
   if [ "$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
@@ -94,13 +102,16 @@ if [ "$INIT" = "1" ]; then
     esac
     chmod 600 "$AGE_KEY_OUT" 2>/dev/null || true
     say "0/6  backup key pair written to $AGE_KEY_OUT (off this machine), recipient recorded in $ENV_FILE"
+    # Said plainly, and said as a limit: the script can prove the key is off this machine, and cannot prove a second copy exists. The run
+    # sheet's checklist line is that confirmation, because a machine cannot check a drawer.
+    say "      $AGE_KEY_OUT is now the ONLY copy of the key that opens these backups. Copy it to a second stick kept somewhere else, and"
+    say "      keep the two apart: this script cannot prove you did, so the run sheet has a line for it (docs/operations/local-backup-keys.md)."
   fi
   sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
-  # The host may hold no copy of the private key. A key left here by an earlier run of this script (before T038-01) is named, not deleted:
-  # it is the only thing that can open that clinic's older backups until the owner has moved it.
-  if [ -f deploy/secrets/clinic-age.key ]; then
-    say "warning: deploy/secrets/clinic-age.key is a private backup key on this machine — move it to the clinic's key media and delete it here; a copy here is a copy on the disk the backups exist to survive"
-  fi
+  # T038-01: and it stays off the machine. A key generated above landed on the media; anything that appeared under deploy/secrets during this
+  # run is a copy on the host, which is the thing this whole step exists to prevent.
+  HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
+  [ -z "$HOST_KEY" ] || die "$HOST_KEY holds a copy of the backup private key. Delete it and keep the key on the clinic's media only — this machine may not be able to read its own backups"
   # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
     sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"

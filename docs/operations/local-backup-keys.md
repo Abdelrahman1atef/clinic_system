@@ -32,9 +32,14 @@ AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init
   that path, sets it to `600`, and records the public recipient in `deploy/.env`. Nothing under `deploy/secrets/` keeps a copy.
 - The device check is the same test the backup target gets: a key on the machine's own disk is one disk failure away from taking
   the key with the database it is supposed to recover.
-- If an older installation already has `deploy/secrets/clinic-age.key`, `start.sh` names it in a warning on every run. Move that
-  file to the key media and delete it from the machine; until you do, that copy is the only thing that opens the clinic's older
-  backups.
+- **An installation that already keeps a private key on this machine is refused, not warned about.** If `deploy/secrets/` holds an
+  `AGE-SECRET-KEY-…` file — the pre-T038-01 layout — `--init` stops and names it. Move it to the key media, delete it here, run
+  `--init` again. It is refused rather than tolerated because the day the machine dies is the only day a backup is for, and that is
+  the day the surviving backups turn out to be unreadable on the replacement hardware. The same check runs again at the end of
+  `--init`: if a copy appeared on the host during the run, the run fails.
+- **The script says what it cannot prove.** After writing the key it prints that the media now holds the *only* copy and that a
+  second stick in another place is the operator's job — no program can check a drawer. That confirmation is a checklist line:
+  `docs/operations/go-live-checklist.md` C2, two copies and two places, with the date `check-key.sh` last returned `OK`.
 
 ## Custody: two copies, two places
 

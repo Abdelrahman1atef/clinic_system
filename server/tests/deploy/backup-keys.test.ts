@@ -139,6 +139,20 @@ describe('start.sh --init keeps the private key off the machine', () => {
     expect(fs.existsSync(path.join(root, 'deploy/secrets/clinic-age.key'))).toBe(false);
   });
 
+  it('refuses to continue when this machine already holds a private key', () => {
+    // The upgrade from the pre-T038-01 layout, and the day it matters: the surviving backups would be unreadable on replacement hardware
+    // because the only key was on the disk that died. --init is the one moment somebody is looking at that file.
+    const root = makeRoot();
+    const leftover = path.join(root, 'deploy/secrets/clinic-age.key');
+    fs.writeFileSync(leftover, 'AGE-SECRET-KEY-1LEFTOVER\n', { mode: 0o600 });
+    fs.mkdirSync(path.join(tmp, 'media'), { recursive: true });
+    const r = run(START, ['--init', 'clinic.local'], { CLINIC_ROOT: root, AGE_KEY_OUT: path.join(tmp, 'media/clinic-age.key') });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('clinic-age.key is a backup private key on this machine');
+    expect(r.stderr).toContain("must not live on the disk the backups exist to survive");
+    expect(fs.existsSync(path.join(root, 'deploy/.env'))).toBe(false);
+  });
+
   it('refuses a destination folder that does not exist, naming it', () => {
     const root = makeRoot();
     const missing = path.join(tmp, 'not-plugged-in/clinic-age.key');
