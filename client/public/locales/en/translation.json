@@ -1884,7 +1884,14 @@
     "accept_transfer": "Accept",
     "reject_transfer": "Decline",
     "withdraw_transfer": "Withdraw offer",
-    "status": { "pending": "Pending", "accepted": "Accepted", "rejected": "Declined", "withdrawn": "Withdrawn", "expired": "Expired", "invalidated": "No longer valid" }
+    "status": {
+      "pending": "Pending",
+      "accepted": "Accepted",
+      "rejected": "Declined",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired",
+      "invalidated": "No longer valid"
+    }
   },
   "encounter": {
     "show_visit_details": "Show visit details",
@@ -5456,7 +5463,14 @@
     "reject": "Reject",
     "withdraw": "Withdraw",
     "empty": "No requests to show.",
-    "status": { "pending": "Pending", "executed": "Executed", "rejected": "Rejected", "withdrawn": "Withdrawn", "expired": "Expired", "invalidated": "Invalidated" },
+    "status": {
+      "pending": "Pending",
+      "executed": "Executed",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "expired": "Expired",
+      "invalidated": "Invalidated"
+    },
     "requestAllocation": "Request allocation",
     "requestReversal": "Request reversal",
     "allocateTitle": "Request insurer receipt allocation",
@@ -7316,7 +7330,27 @@
     "confirmed": "Deletion confirmed.",
     "deletion_confirmed_at": "Confirmed {{when}}. You can withdraw the confirmation until the deletion runs.",
     "withdraw": "Withdraw confirmation",
-    "withdrawn": "Confirmation withdrawn."
+    "withdrawn": "Confirmation withdrawn.",
+    "backup_title": "Backups",
+    "backup_help": "This clinic's database is copied, encrypted and kept on the backup target every hour.",
+    "backup_unreadable": "The backup record could not be read just now. That says nothing about whether the backups themselves are running.",
+    "backup_health": {
+      "ok": "Backing up",
+      "late": "Overdue",
+      "failing": "Last attempt failed",
+      "unknown": "No backup recorded"
+    },
+    "backup_notes": {
+      "ok": "The last backup succeeded within the hour.",
+      "late": "The last backup succeeded, but longer ago than the hourly schedule allows. The next run should have happened by now.",
+      "failing": "The last attempt failed. The copy from before it is the newest one you have, so a restore today would lose everything since then.",
+      "unknown": "No backup has ever run for this clinic. This is not a failed backup: nothing has been attempted yet, so there is nothing to restore from."
+    },
+    "backup_last_success": "Last successful backup",
+    "backup_never": "No backup has ever been recorded for this clinic",
+    "backup_age": "That was",
+    "backup_age_value": "{{hours}} hours ago",
+    "backup_last_failure": "Last failed attempt"
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

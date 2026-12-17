@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const run = () => {
+const run = (over: { statusFile?: string } = {}) => {
   const bin = posix(path.join(tmp, 'bin'));
   const result = spawnSync('sh', [posix(SCRIPT)], {
     env: {
@@ -41,7 +41,7 @@ const run = () => {
       DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
       BACKUP_AGE_RECIPIENT: 'age1fake',
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
-      BACKUP_STATUS_FILE: posix(path.join(tmp, 'status.json')),
+      BACKUP_STATUS_FILE: over.statusFile ?? posix(path.join(tmp, 'status.json')),
       TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
     },
     encoding: 'utf8',
@@ -60,6 +60,23 @@ describe('backup.sh records what the run did (T071-02)', () => {
     // The row is not written when the run cannot reach the database at all: the status file is what the clinic's health check reads then.
     expect(fs.readFileSync(path.join(tmp, 'status.json'), 'utf8')).toContain('"outcome":"failed"');
     expect(fs.readFileSync(path.join(tmp, 'status.json'), 'utf8')).toContain('"reason":"rls-bypass-missing"');
+  });
+
+  it('cannot change the exit code, even when the record itself cannot be written', () => {
+    // The insert fails here; the status file is unwritable too. The run must still end exactly as it would have: exit 1, with the alert line it
+    // always wrote. A backup that failed must not look like a success because the bookkeeping was the last thing that ran.
+    fs.writeFileSync(path.join(tmp, 'bin', 'psql'), `#!/bin/sh\necho "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;; *INSERT*) exit 1 ;; esac\nexit 0\n`, { mode: 0o755 });
+    const r = run({ statusFile: path.join(tmp, 'no-such-dir', 'status.json') });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"event":"backup_failed"');
+    expect(r.stderr).toContain('"event":"backup_record_failed"');
+    // And the trap's last word is a success status: it must not return the insert's failure to the shell.
+    const script = fs.readFileSync(SCRIPT, 'utf8');
+    const trap = script.slice(script.indexOf('record_run() {'), script.indexOf('trap record_run EXIT'));
+    expect(trap.trimEnd().endsWith('return 0\n}')).toBe(true);
+    // Both writes are guarded, so neither can abort the trap before the other runs.
+    expect(trap).toContain('>/dev/null \\\n      || echo');
+    expect(trap).toContain('2>/dev/null \\\n      || echo');
   });
 
   it('records every exit path, not only the ones that call fail()', () => {

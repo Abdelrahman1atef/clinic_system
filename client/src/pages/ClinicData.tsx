@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Archive, Download, Inbox, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import * as lifecycleApi from '../api/lifecycle';
+import * as backupApi from '../api/backups';
 import { navigateExternal } from '../utils/navigateExternal';
 import { isApiError } from '../api/client';
 import { usePermissions } from '../hooks/usePermissions';
@@ -18,6 +19,8 @@ const STATUS_BADGE: Record<lifecycleApi.ExportStatus, BadgeVariant> = {
   failed: 'danger',
   expired: 'neutral',
 };
+/** T071-02: the backup verdict, shown as a badge. `unknown` is neutral on purpose - a fresh installation has no backup yet, which is not a fault. */
+const BACKUP_BADGE: Record<backupApi.BackupHealth, BadgeVariant> = { ok: 'success', late: 'warning', failing: 'danger', unknown: 'neutral' };
 const COLUMNS = 5;
 const POLL_MS = 5000;
 /** The download is counted when the server opens the archive: read the deletion facts again shortly after. */
@@ -50,6 +53,9 @@ export default function ClinicData() {
   const [busy, setBusy] = useState<string | null>(null);
   const [typedSlug, setTypedSlug] = useState('');
   const [keptElsewhere, setKeptElsewhere] = useState(false);
+  // T071-02: the last backup and the last failure, from the run record the backup container writes.
+  const [backup, setBackup] = useState<backupApi.BackupStatus | null>(null);
+  const [backupError, setBackupError] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -58,6 +64,8 @@ export default function ClinicData() {
         can('tenant_data', 'delete_confirm') ? lifecycleApi.getDeletion() : Promise.resolve(null),
       ]);
       setExports(list);
+      // A failure to read the backup record must not hide the export list, so it is its own request with its own error.
+      await backupApi.getStatus().then(setBackup, () => setBackupError(true));
       setDeletion(del);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -164,6 +172,47 @@ export default function ClinicData() {
                 {t('clinic_data.export_everything')}
               </Button>
             </div>
+          </Card>
+
+          <Card title={t('clinic_data.backup_title')}>
+            {backupError ? (
+              <Alert variant="warning">{t('clinic_data.backup_unreadable')}</Alert>
+            ) : backup === null ? (
+              <Skeleton className="h-6 w-40" />
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-ds-2">
+                  <Badge variant={BACKUP_BADGE[backup.health]}>{t(`clinic_data.backup_health.${backup.health}`)}</Badge>
+                  <p className="text-md text-text-secondary">{t('clinic_data.backup_help')}</p>
+                </div>
+                {/* T071-02: "no backup has ever run" and "the last one failed" are different situations, and the owner should not have to infer
+                    which one they are in from a badge. Each verdict says, in a sentence, what it means for a restore. */}
+                <Alert variant={backup.health === 'failing' ? 'error' : backup.health === 'late' ? 'warning' : 'info'} className="mt-ds-3">
+                  {t(`clinic_data.backup_notes.${backup.health}`)}
+                </Alert>
+                <dl className="mt-ds-4 grid gap-ds-2 text-md">
+                  <div>
+                    <dt className="text-text-secondary">{t('clinic_data.backup_last_success')}</dt>
+                    <dd>{backup.last_success ? when(backup.last_success.finished_at) : t('clinic_data.backup_never')}</dd>
+                  </div>
+                  {backup.last_success && (
+                    <div>
+                      <dt className="text-text-secondary">{t('clinic_data.backup_age')}</dt>
+                      <dd>{t('clinic_data.backup_age_value', { hours: (backup.last_success.age_seconds / 3600).toFixed(1) })}</dd>
+                    </div>
+                  )}
+                  {backup.last_failure && (
+                    <div>
+                      <dt className="text-text-secondary">{t('clinic_data.backup_last_failure')}</dt>
+                      <dd>
+                        {when(backup.last_failure.finished_at)}. {t(`clinic_data.backup_reasons.${backup.last_failure.reason}`, { defaultValue: backup.last_failure.reason })}
+                        {backup.last_failure.detail ? ` (${backup.last_failure.detail})` : ''}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </>
+            )}
           </Card>
 
           <TableCard title={t('clinic_data.history')}>
