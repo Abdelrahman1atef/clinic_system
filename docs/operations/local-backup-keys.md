@@ -49,6 +49,20 @@ AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init
   protection there is physical custody: the stick in a locked drawer, the second copy in another building, and the backup disk somewhere
   else again. Do not read the `600` as a guarantee; on exFAT there is none.
 
+## How this was decided
+
+Recorded because the decision moved twice, and an operator reading this procedure should see that rather than only the outcome.
+
+1. **17 Dec** - the custody question was put to the owner and set aside at his instruction. The product then took the decision itself, with the
+   owner informed: the clinic holds the key, two copies in two places, a recovery performed once at installation, and two named people for any
+   change of custody.
+2. **17 Dec** - the owner said the encryption was not worth it for now, and the work was paused on that instruction.
+3. **17 Dec** - he reversed that as well: as long as it is built, finish it. The custody record, the two-approver rule and the lost-key drill are
+   being completed at his instruction.
+
+The encryption itself was never in question in any of the three steps: per-file encryption of documents, the key on removable media, and `--init`
+refusing to run without `AGE_KEY_OUT` all stay as they are.
+
 ## Recording custody: what the installation proves, and what you tell it
 
 T038-02 (079 WP-05). The product cannot see a drawer, a safe, or a second building, so the record keeps the two kinds of fact apart and so does the
