@@ -170,6 +170,32 @@ describe('<ClinicData>', () => {
     render();
     expect(await screen.findByText('4 minutes ago')).toBeInTheDocument();
     expect(screen.queryByText('0.0 hours ago')).not.toBeInTheDocument();
+    // One minute is the most common case, and "1 minutes ago" is what it used to say.
+    expect(screen.queryByText('1 minutes ago')).not.toBeInTheDocument();
+  });
+
+  it('renders the page when the backup status never answers', async () => {
+    // T071-02 review: a readout must not be able to hold up the page. The request never settles here, and everything an owner came for still
+    // renders: the export action, the history table and the deletion card. The card itself stays on its loading state, which is honest.
+    vi.mocked(backupApi.getStatus).mockReturnValue(new Promise(() => {}));
+    render();
+    expect(await screen.findByRole('button', { name: /Export everything/ })).toBeInTheDocument();
+    expect(screen.getByText('Exports')).toBeInTheDocument();
+    expect(screen.queryByText('No backup recorded')).not.toBeInTheDocument();
+    expect(screen.queryByText(/The backup record could not be read just now/)).not.toBeInTheDocument();
+  });
+
+  it('says one minute, not 1 minutes', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'ok',
+      last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 60, target_kind: 'remote' },
+      last_failure: null,
+      runs_recorded: 1,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText('1 minute ago')).toBeInTheDocument();
   });
 
   it('keeps the export list when the backup record cannot be read', async () => {
