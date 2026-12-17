@@ -377,7 +377,8 @@ The owner's product model, recorded on 17 December 2026:
 
 - **The feature is the unit.** A capability is sold, entitled and refused as a feature, not as a platform.
 - **Web and desktop are containers for the same feature set.** One codebase, two deployment shapes: the containers differ in how the
-  product reaches the clinic, not in what it can do.
+  product reaches the clinic, not in what it can do. A desktop build carries only the features that clinic ordered (§6.1.2); the web
+  carries all of them, and an administrator decides who holds what.
 - **A clinic gets the set it ordered**, and mostly that will be desktop, because a desktop installation is how the product controls what
   the customer has.
 - **On the web, an administrator controls which features each clinic manager holds.**
@@ -403,20 +404,41 @@ reads the network tab. The mechanism is in place, and this model extends it rath
 
 #### Desktop licensing has to work offline
 
-A clinic machine cannot phone home, so the feature set must arrive as a **signed licence file that the local server verifies itself**.
-Anything that asks a server means the desktop stops working the moment the internet does, which is the failure the desktop container
-exists to survive.
+A clinic machine cannot phone home, so anything the product must verify without a server has to be **verified locally**. The owner decided
+on 17 December that the feature set itself arrives in the build (§6.1.2), so a licence file is no longer what opens features. What still
+needs one is everything that has to change **without a rebuild**: an expiry, a seat count, a support entitlement. For those, the file is
+signed and the local server verifies it with a key it already holds.
 
 Nothing in the tree does this today: entitlement is database rows (`Plan`, `FeatureFlag` and per-organisation overrides), and no code
 verifies a signed licence. This is new work for the desktop container, not a configuration of what exists.
 
-#### Open question: one build, or one build per customer
+### 6.1.2 Decided: one build per customer
 
-- **One build for every customer, with the licence opening the features it bought.** Recommended: a build per customer means every fix
-  lands once per customer, and the first customer's version is not the one being patched.
-- **A build per customer.** Recorded as the alternative and not recommended, for the same reason.
+**Decided by the owner on 17 December 2026:** a build per customer, containing only the features that customer ordered. If a customer needs
+higher capabilities later, they get a new version and either connect to the internet or bring their data across from their local database.
 
-The owner has not decided this. It is written down so that neither option is implemented by accident.
+The problem this creates is not building a variant. It is **patching** one: at ten customers every fix lands ten times, and the customer
+with the problem is running a version that is not the one being fixed. Four consequences follow, and they are the difference between this
+working at five clinics and failing at fifty:
+
+1. **The variant is generated, never hand-made.** A small per-customer manifest - the clinic's name, the features it ordered, the source
+   revision - and CI builds every variant from the **same commit** with one command. One fix is one commit plus ten automatic builds.
+2. **The feature set is fixed at build time**, not gated by a hidden button. That is consistent with the server-side enforcement described
+   above: the manifest is the input to the build, and the entitlement resolution still refuses what is absent from it, so an endpoint that
+   was not built is not reachable by editing a request.
+3. **The upgrade path the owner described is the restore path.** A higher version is a new build plus the data moving from the local
+   database - the same work as T071-01 and T039-01. That is the business reason the restore comes before the desktop shell: without a
+   restore, a customer cannot move to a bigger build without losing their records.
+4. **The version becomes the control, not the licence.** There must be a record of which build each clinic runs and what is in it - one
+   small table - or the first bad day has no answer to "which fix does clinic X need". That record is part of this decision, not an
+   operational afterthought.
+
+**Open input, not a blocker:** how many clinics are expected in the first year. At a handful, generating variants by hand would work; at
+fifty it does not. The manifest-and-CI shape above is required either way, because it is the same shape at five customers and at fifty, and
+because the alternative - hand-made variants - is the one that fails silently.
+
+**Nothing here is built before the prototype runs.** No manifest, no variant pipeline, no licence file, and no version table until a clinic
+has run a day offline and its data has been restored.
 
 ### 6.2 Architecture boundaries
 
