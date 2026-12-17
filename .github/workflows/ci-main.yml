@@ -38,6 +38,14 @@ on:
   # 026 (US6, R20, R23, FR-024-FR-028, T065): the nightly backup -> restore drill.
   schedule:
     - cron: '17 2 * * *'
+  # 2026-12-17: the rehearsal is the only thing in the repository that executes the SQL in `deploy/backup/*.sh`, so a
+  # query naming a table that does not exist is invisible to every unit test - `SELECT ... FROM "Message"` merged and was
+  # found after the merge, by a master run, with the image and the rehearsal already red. On a pull request that touches
+  # `deploy/backup/**` it now runs before the merge. Every other job here is skipped for that event, so the cost is one
+  # job on the pull requests that can break it.
+  pull_request:
+    paths:
+      - 'deploy/backup/**'
 
 # A merge must never cancel the run before it: this is the verdict on the merged tree, so every run is its own group.
 concurrency:
@@ -50,7 +58,7 @@ permissions:
 jobs:
 
   server-test:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # One entry, not a matrix: the value exists only to keep the environment below identical to the pull request's.
@@ -143,7 +151,7 @@ jobs:
   # left behind by any of them).
 
   migrations:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -194,7 +202,7 @@ jobs:
   # images (no push — `publish` below pushes on master once every other job is green).
 
   build:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -262,7 +270,7 @@ jobs:
   # time on this job if the quick build already broke), not a cache.
 
   backup-restore:
-    if: github.ref == 'refs/heads/master' || github.event_name == 'schedule'
+    if: github.ref == 'refs/heads/master' || github.event_name == 'schedule' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -402,7 +410,7 @@ jobs:
         run: node server/scripts/publish-sweep.mjs
 
   e2e:
-    if: github.event_name != 'schedule'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 35
