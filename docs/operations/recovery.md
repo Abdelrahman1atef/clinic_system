@@ -103,6 +103,14 @@ The owner chose this over holding activation until WP-09 exists. Holding would h
 until the vendor is reachable — for an offline-first product, most of the time. The trade is recorded so that the next person knows it was
 chosen, not overlooked.
 
+## The rehearsal, and its record
+
+The objectives in §19.4 are rehearsed by `deploy/backup/rehearse-local.sh` against disposable containers: the real backup image, the real
+`backup.sh` and `restore.sh`, a database written to while the backup runs, and a restore into a brand-new cluster. It then proves the recovered
+copy is read-only until it is activated, and writes a record with one row per objective - the target, the number, the verdict and where the
+number came from - into `docs/operations/rehearsals/`. An objective the rehearsal could not measure is recorded as `NOT MEASURED` and fails
+the record; a failed rehearsal is kept, because the failures are the evidence. `docs/operations/rehearsals/README.md` has the format.
+
 ## The recovered installation, step by step
 
 | §19.5 step | Who | How |
