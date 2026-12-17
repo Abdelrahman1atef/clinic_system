@@ -142,6 +142,12 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(() => execFileSync('sh', ['-n', script])).not.toThrow();
   });
 
+  it('strips CRLF from the name it reads out of .env', () => {
+    // A .env saved by a Windows editor has CRLF, and the name would carry a trailing ^M into the hosts check.
+    const text = fs.readFileSync(script, 'utf8');
+    expect(text).toMatch(/tr -d '\\r'/);
+  });
+
   it('records the mode in .env rather than exporting it for one run', () => {
     // A mode exported for one run leaves the next plain `docker compose up` serving the public-CA mode, and nothing says so.
     const text = fs.readFileSync(script, 'utf8');

@@ -26,7 +26,8 @@ cd "$ROOT"
 NAME="${1:-}"
 if [ -z "$NAME" ]; then
   [ -f .env ] || die "no .env in $ROOT and no clinic name given: pass one (deploy/local/start.sh clinic.local) or configure CLIENT_URL first"
-  NAME="$(sed -n 's/^CLIENT_URL=//p' .env | head -1 | sed -e 's#^https\?://##' -e 's#[:/].*$##')"
+  # tr -d '\r': a .env saved by a Windows editor carries CRLF, and a name with a trailing ^M is refused as "already in the file".
+  NAME="$(sed -n 's/^CLIENT_URL=//p' .env | head -1 | tr -d '\r' | sed -e 's#^https\?://##' -e 's#[:/].*$##')"
 fi
 [ -n "$NAME" ] || die "could not read the clinic name from CLIENT_URL in .env: pass it as the first argument"
 case "$NAME" in
