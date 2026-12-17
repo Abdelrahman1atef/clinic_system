@@ -27,6 +27,17 @@ describe('the application roles read the installation state and never write it',
       .rejects.toThrow(/permission denied/i);
   });
 
+  it('revokes the writes from both application roles in the catalogue, not just the one this suite can connect as', async () => {
+    // The statement revokes from clinic_app and clinic_bypass. Dropping either role from it leaves every other case in this file passing, so the
+    // catalogue is read directly: SELECT stays for both, and INSERT, UPDATE and DELETE are gone for both.
+    const rows = await prisma.$queryRaw<{ role: string; privilege: string; can: boolean }[]>`
+      SELECT r AS role, p AS privilege, has_table_privilege(r, 'public.installation_states', p) AS can
+      FROM unnest(ARRAY['clinic_app', 'clinic_bypass']) AS r,
+           unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS p`;
+    expect(rows).toHaveLength(8);
+    for (const row of rows) expect([row.role, row.privilege, row.can]).toEqual([row.role, row.privilege, row.privilege === 'SELECT']);
+  });
+
   it('is written by the owner, which is the connection the two CLIs must use', async () => {
     expect(await currentRole()).not.toMatch(/^clinic_(app|bypass)$/);
     // Upsert rather than update: the test reset empties every table, so the migration's seed row may not be there.
