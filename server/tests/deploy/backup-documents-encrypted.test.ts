@@ -46,13 +46,21 @@ beforeEach(() => {
   // rclone: copyto is recorded; `lsf -R --files-only` answers the target's contents from $FAKE_TARGET_FILES.
   fake(
     'rclone',
-    `echo "rclone $*" >> "$FAKE_LOG"\ncase "$*" in *"lsf -R"*) printf '%s' "$FAKE_TARGET_FILES" ;; esac\nexit 0`,
+    `echo "rclone $*" >> "$FAKE_LOG"\ncase "$*" in
+  *"lsf -R"*)
+    if [ "\${FAKE_LSF_FAIL:-0}" = "1" ]; then
+      echo "2026/12/17 15:00:00 ERROR : files: error listing: permission denied" >&2
+      exit 6
+    fi
+    printf '%s' "$FAKE_TARGET_FILES" ;;
+esac
+exit 0`,
   );
   fs.writeFileSync(path.join(tmp, 'target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const run = (targetFiles: string) => {
+const run = (targetFiles: string, extra: Record<string, string> = {}) => {
   const bin = posix(path.join(tmp, 'bin'));
   const result = spawnSync('sh', [posix(SCRIPT)], {
     env: {
@@ -60,6 +68,7 @@ const run = (targetFiles: string) => {
       PATH: `${bin}:${process.env.PATH}`,
       FAKE_LOG: posix(log),
       FAKE_TARGET_FILES: targetFiles,
+      ...(extra ?? {}),
       DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
       BACKUP_AGE_RECIPIENT: 'age1fake',
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
@@ -98,6 +107,15 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(r.stderr).toContain('"reason":"files-unencrypted"');
     expect(r.stderr).toContain('"count":1');
     expect(r.stderr).toContain('"files":["images/rehearsal/photo.png"]');
+  });
+
+  it('fails when the target cannot be listed, instead of passing a scan that saw nothing', () => {
+    // The scan is the assertion that the documents target is encrypted. A listing that fails must not read as a clean target (#206).
+    const r = run('images/rehearsal/photo.png.age\n', { FAKE_LSF_FAIL: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-unlistable"');
+    expect(r.stderr).toContain('permission denied');
+    expect(r.stderr).not.toContain('documents encrypted to');
   });
 
   it('counts past the ten it names, so a target full of leftovers is still one readable alert', () => {

@@ -12,7 +12,8 @@
 #
 # Usage:
 #   deploy/local/start.sh --init [clinic-name]   first run: create deploy/.env from deploy/env.local.example, generate its secrets,
-#                                                write the master key file, then run the five steps
+#                                                generate the backup key pair onto the media named by AGE_KEY_OUT, write the master key
+#                                                file, then run the five steps (T038-01: the private key is never left on this machine)
 #   deploy/local/start.sh [clinic-name]          every run after that
 set -eu
 
@@ -42,6 +43,45 @@ random_hex() { LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 48; }
 if [ "$INIT" = "1" ]; then
   [ -f "$ENV_FILE" ] && die "$ENV_FILE already exists; --init never overwrites an installation's secrets. Delete it yourself if that is what you mean"
   [ -f deploy/env.local.example ] || die "deploy/env.local.example is missing from this checkout"
+  # T038-01: the backup private key must not live on the clinic's own machine. `AGE_KEY_OUT` names where it goes - media the clinic keeps
+  # apart from the host - and both checks run before a single secret is written, so a refused --init leaves no half-installation behind.
+  # The device comparison is the same test the backup target uses (deploy/backup/target-guard.sh): a path on this machine's own disk is
+  # one disk failure away from taking the key with the database it is supposed to recover.
+  [ -n "${AGE_KEY_OUT:-}" ] || die "AGE_KEY_OUT is required: the backup private key must not stay on this machine. Plug in the clinic's key media and name a file on it, e.g. AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init"
+  # T038-01: an installation that already keeps a private key on its own disk does not get a second one from here. That is the upgrade from
+  # the pre-T038-01 layout, and --init refusing is the one moment anybody is looking at the file: a key on this disk is one disk failure away
+  # from taking the backups with it, and the day it matters is the only day a backup is for. Checked before the destination, because it is a
+  # fact about this machine rather than about the media.
+  HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
+  if [ -n "$HOST_KEY" ]; then
+    die "$HOST_KEY is a backup private key on this machine. Move it to the clinic's key media, delete it here, and run --init again — the key that opens the backups must not live on the disk the backups exist to survive"
+  fi
+  KEY_DIR="$(dirname "$AGE_KEY_OUT")"
+  [ -d "$KEY_DIR" ] || die "AGE_KEY_OUT names $KEY_DIR, which does not exist — plug the clinic's key media in first, or create that folder on it"
+  # T038-01 review: "a different filesystem on this machine" is not "off this machine". `df` compares filesystems, so `/home` on its own
+  # partition or LV of the same SSD compared unequal and the key landed on the machine's only disk — the exact thing this step prevents. The
+  # property that matters is removable media, and lsblk states it (RM=1) instead of approximating it.
+  KEY_FS="$(df -P "$KEY_DIR" 2>/dev/null | awk 'NR==2 {print $1}')"
+  if command -v lsblk >/dev/null 2>&1; then
+    KEY_DISK="$(lsblk -no PKNAME "$KEY_FS" 2>/dev/null | head -1 | tr -d ' ' || true)"
+    KEY_RM=""
+    [ -n "$KEY_DISK" ] && KEY_RM="$(lsblk -no RM "/dev/$KEY_DISK" 2>/dev/null | head -1 | tr -d ' ' || true)"
+    if [ -z "$KEY_DISK" ] || [ -z "$KEY_RM" ]; then
+      die "AGE_KEY_OUT is on $KEY_FS and this script could not identify the disk behind it (lsblk answered nothing). It will not write the only copy of the backup key somewhere it cannot name — use a USB stick, and if $KEY_DIR already is one, this is the line to report"
+    fi
+    [ "$KEY_RM" = "1" ] || die "AGE_KEY_OUT is on $KEY_FS, which is disk $KEY_DISK and not removable (RM=$KEY_RM). The backup private key has to live on removable media kept away from this machine, because a disk failure must not take the key with the backups — use a USB stick"
+  else
+    # Windows (Git Bash) and macOS have no lsblk. Removability cannot be established here, and pretending otherwise is what this guard exists
+    # to stop, so it says what it cannot see and the coarse check below still refuses the same drive.
+    say "warning: no lsblk on this machine, so this script cannot prove $KEY_DIR is removable media. The run sheet's checklist line (C2) is the confirmation, and a key on the system disk is still refused below."
+  fi
+  # The coarse check stays as a second refusal: same filesystem as the installation is never acceptable, removable or not. And it refuses when
+  # `df` names nothing, because an empty value made the comparison false and let the run through — the same defect one line down from the
+  # warning that promises it will not.
+  [ -n "$KEY_FS" ] || die "AGE_KEY_OUT is on a path this script cannot resolve to a filesystem (df answered nothing for $KEY_DIR), so it cannot tell whether the key would land on this machine's own disk. That is a refusal, not a pass"
+  if [ "$KEY_FS" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
+    die "AGE_KEY_OUT is on the same filesystem as the installation ($KEY_FS, the one behind $ROOT). The private key has to live on removable media kept away from this machine"
+  fi
   umask 077
   mkdir -p deploy/secrets
   # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD.
@@ -63,25 +103,45 @@ if [ "$INIT" = "1" ]; then
     rm -f "$ENV_FILE"
     die "an assignment in $ENV_FILE still holds a GENERATE_ME placeholder and this script has no rule for it; refusing to write an installation with a placeholder secret"
   fi
-  # T071-01: the age key pair the dump is encrypted to. Generated inside the backup image because the host has no `age` (and a Windows
-  # Git Bash has neither `age` nor `openssl`), then the public half is written into .env. The private key stays on this machine, in
-  # deploy/secrets/, and is what a restore needs - losing it means the backups cannot be opened, which is stated in deploy/local/README.md.
-  AGE_KEY_FILE="deploy/secrets/clinic-age.key"
-  if [ ! -f "$AGE_KEY_FILE" ]; then
-    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$(pwd)/deploy/secrets:/keys" \
-      --entrypoint sh backup -c 'age-keygen -o /keys/clinic-age.key 2>/dev/null && age-keygen -y /keys/clinic-age.key' | tail -1)" \
+  # T038-01: the age key pair the dump is encrypted to. Generated inside the backup image (the host has no `age`, and a Windows Git Bash
+  # has neither `age` nor `openssl`), then the PRIVATE half is moved to AGE_KEY_OUT and the public half is written into .env. Nothing
+  # under deploy/secrets/ keeps a copy: the machine that holds the database does not hold the key that opens its backups.
+  if [ -f "$AGE_KEY_OUT" ]; then
+    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir:ro" \
+      --entrypoint sh backup -c "age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
+      || die "could not read the recipient of the existing key at $AGE_KEY_OUT — is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+    say "0/6  using the key already at $AGE_KEY_OUT"
+  else
+    # Generated into the mounted folder, then moved: `mv` across devices copies and unlinks, so no half-written key is left on the media
+    # if the stick is pulled out mid-write.
+    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$KEY_DIR:/keydir" \
+      --entrypoint sh backup -c "age-keygen -o /keydir/$(basename "$AGE_KEY_OUT") 2>/dev/null && age-keygen -y /keydir/$(basename "$AGE_KEY_OUT")" | tail -1)" \
       || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
     case "$RECIPIENT" in
       age1*) ;;
-      *) die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
+      *) rm -f "$AGE_KEY_OUT"; die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
     esac
-    chmod 600 "$AGE_KEY_FILE" 2>/dev/null || true
-    sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    # 600 where the filesystem has permissions. On exFAT (the usual Windows stick) chmod does nothing, so the key stays readable to anyone who
+    # plugs the stick in — said here rather than swallowed, because a stick can be lost and the `|| true` used to leave no trace of that.
+    if chmod 600 "$AGE_KEY_OUT" 2>/dev/null; then
+      :
+    else
+      say "warning: could not set 600 on $AGE_KEY_OUT — this filesystem (exFAT, usually) keeps no permissions, so anyone holding the stick can read the key. Physical custody of the stick is the protection; say so on checklist line C2."
+    fi
+    say "0/6  backup key pair written to $AGE_KEY_OUT (off this machine), recipient recorded in $ENV_FILE"
+    # Said plainly, and said as a limit: the script can prove the key is off this machine, and cannot prove a second copy exists. The run
+    # sheet's checklist line is that confirmation, because a machine cannot check a drawer.
+    say "      $AGE_KEY_OUT is now the ONLY copy of the key that opens these backups. Copy it to a second stick kept somewhere else, and"
+    say "      keep the two apart: this script cannot prove you did, so the run sheet has a line for it (docs/operations/local-backup-keys.md)."
   fi
+  sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+  # T038-01: and it stays off the machine. A key generated above landed on the media; anything that appeared under deploy/secrets during this
+  # run is a copy on the host, which is the thing this whole step exists to prevent.
+  HOST_KEY="$(grep -rl '^AGE-SECRET-KEY-' deploy/secrets 2>/dev/null | head -1 || true)"
+  [ -z "$HOST_KEY" ] || die "$HOST_KEY holds a copy of the backup private key. Delete it and keep the key on the clinic's media only — this machine may not be able to read its own backups"
   # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
     sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
-    say "0/6  backup key pair written to $AGE_KEY_FILE, recipient recorded in $ENV_FILE"
   fi
   MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"

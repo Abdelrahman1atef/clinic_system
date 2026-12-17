@@ -38,6 +38,8 @@ COPY deploy/backup/restore.sh /restore.sh
 COPY deploy/backup/target-guard.sh /target-guard.sh
 # T071-01: the documents half of a restore, decrypting the encrypted mirror.
 COPY deploy/backup/restore-documents.sh /restore-documents.sh
+# T038-01: the recovery step, run before a restore - proves a key opens the newest backup in a target.
+COPY deploy/backup/check-key.sh /check-key.sh
 # T036-01: the recovery-point manifest's non-database half, run by backup.sh from `/` beside the scripts.
 COPY deploy/backup/manifest.mjs /manifest.mjs
 # D3 P7: runs as the image's non-root `node` user (uid 1000, the same as the API, so it reads the documents volume the API wrote).

@@ -48,6 +48,15 @@ fail() {
 # T071-01 review: a failure that names what it found. "files-unencrypted" alone leaves an operator with a target full of files and no way to
 # know which one stopped the run, and the remedy for a mirror written by an older version is "delete these paths" — so the paths are in the
 # alert. Ten of them, plus a count, so a target with thousands of leftovers is still one readable log line.
+# A failure that carries the tool's own message, for the cases where the reason code is not enough to act on (an unreadable directory is a
+# different job from an unencrypted one). One line, quotes escaped, so it stays a single JSON record in the log.
+fail_with_detail() {
+  DETAIL="$(printf '%s' "${2:-}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | head -1)"
+  [ -n "$DETAIL" ] || DETAIL="the tool gave no message"
+  echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\",\"detail\":\"$DETAIL\"}" >&2
+  exit 1
+}
+
 fail_files() {
   REASON="$1"
   LIST="$2"
@@ -179,7 +188,13 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
   # T071-01, the check rather than the intent: nothing in the documents target may be unencrypted. A future edit that copies a directory
   # again, or a file left there by an older run, fails here instead of being discovered on the day a clinic needs the disk. The scan can only
   # read names — which is why the scratch file's own bytes are checked above, before it is uploaded.
-  PLAINTEXT="$(rclone lsf -R --files-only "$BACKUP_REMOTE/files/" 2>/dev/null | grep -v '\.age$' || true)"
+  # The listing is checked before it is believed: a scan that cannot read the target must not pass as a clean one (#206 — the same shape
+  # check-key.sh had to lose four times). An unreadable documents target fails the run.
+  if FILES_LISTING="$(rclone lsf -R --files-only "$BACKUP_REMOTE/files/" 2>"$WORK/rclone.err")"; then
+    PLAINTEXT="$(printf '%s\n' "$FILES_LISTING" | grep -v '\.age$' | grep -v '^$' || true)"
+  else
+    fail_with_detail "files-unlistable" "$(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | grep -i 'error\|denied\|failed\|not found' | head -1 || true)"
+  fi
   [ -z "$PLAINTEXT" ] || fail_files "files-unencrypted" "$PLAINTEXT"
 fi
 

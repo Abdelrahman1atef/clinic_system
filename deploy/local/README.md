@@ -8,9 +8,14 @@ machine is told to trust that root.
 ## Run it
 
 ```sh
-sudo deploy/local/start.sh --init clinic.local   # first run: writes deploy/.env with generated secrets, then starts
-sudo deploy/local/start.sh clinic.local          # every run after that
+sudo AGE_KEY_OUT=/media/clinic-key/clinic-age.key deploy/local/start.sh --init clinic.local   # first run: secrets, backup key, then starts
+sudo deploy/local/start.sh clinic.local                                                      # every run after that
 ```
+
+**`AGE_KEY_OUT` is required by `--init`** (T038-01): it names the file on the clinic's key media where the backup private key is
+written, and the script refuses a path on this machine's own disk. The machine keeps only the public recipient, in `deploy/.env`, so
+it can write backups and cannot read them. Keep two copies in two places, and prove the key with `check-key.sh` before you need it —
+`docs/operations/local-backup-keys.md`.
 
 `--init` copies `deploy/env.local.example` to `deploy/.env` and replaces every `GENERATE_ME` with a value from the kernel, then writes
 `deploy/secrets/platform_master_key.json`. It never overwrites an existing `deploy/.env`. **`deploy/.env` is where the pilot stack reads
