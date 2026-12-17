@@ -29,7 +29,7 @@ const EXEMPT = new Set([
   'backup_runs',
   // 079 T038-02: custody of the backup key. A key belongs to the installation, not to a tenant, so there is no organisation column for a policy
   // to scope; the application role reads it and cannot write it (db-roles.ts), and the owner's authorized action writes it through the service.
-  'backup_key_custody',
+  'backup_key_custody_records',
 ]);
 
 /** Exempt tables that may nevertheless carry an `organization_id` column (a conversion link, a nullable platform key). */

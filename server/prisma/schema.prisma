@@ -5714,7 +5714,7 @@ model BackupKeyCustody {
   attested_checked_at         DateTime?
 
   @@index([recorded_at(sort: Desc)])
-  @@map("backup_key_custody")
+  @@map("backup_key_custody_records")
 }
 
 // ---- 038 (MVP v1.34 Â§27): dermatology module â€” the second specialty, in beta ----------------------------------------

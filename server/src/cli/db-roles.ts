@@ -139,7 +139,7 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // connection. Both application roles lose the writes - `clinic_bypass` as well as `clinic_app`, for the reason `installation_states` gives three
     // lines up: the application holds a bypass client, so revoking from one connection would leave the guarantee true of one connection only. Read
     // stays, because the screen is a read.
-    `DO $$ BEGIN IF to_regclass('public.backup_key_custody') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_key_custody FROM clinic_app, clinic_bypass; END IF; END $$`,
+    `DO $$ BEGIN IF to_regclass('public.backup_key_custody_records') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_key_custody_records FROM clinic_app, clinic_bypass; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
     // The audit trail is append-only for the application role (spec §17 rule 1).

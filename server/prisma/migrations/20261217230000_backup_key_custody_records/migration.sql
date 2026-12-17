@@ -1,5 +1,9 @@
 -- T038-02 (079 WP-05): custody of the backup key, on the record.
 --
+-- NAMING, at the top because this is the line that keeps being missed: a table name must match /^[a-z][a-z0-9_]*s$/ (snake_case plural,
+-- `tests/architecture/naming.test.ts`), and a name the domain cannot pluralise goes in that test's exception list with a reason. This table was
+-- first created as `backup_key_custody`, which ends in `y` and failed the rule - so it is `backup_key_custody_records`.
+--
 -- The decision this encodes (OD-13/OD-34, 17 Dec, recorded as the product's with the owner informed): the clinic holds the age private key in a
 -- form the product never stores, keeps a second copy in a separate physical place, has performed the recovery once at installation, and any
 -- change of custody needs two named people from the clinic.
@@ -10,7 +14,7 @@
 --
 -- Append-only: the newest row is the current state, and an earlier row is never edited. No organisation column - a backup key belongs to the
 -- installation - so this table joins the reviewed RLS exempt list, and `db-roles.ts` leaves `clinic_app` able to read it and not write it.
-CREATE TABLE "backup_key_custody" (
+CREATE TABLE "backup_key_custody_records" (
     "id" UUID NOT NULL,
     -- Insertion order, strictly monotonic. `recorded_at` is a wall clock and two rows recorded in the same millisecond ordered arbitrarily by a
     -- random UUID; the newest row is the current state, so "newest" has to be a fact rather than a tie-break.
@@ -35,11 +39,11 @@ CREATE TABLE "backup_key_custody" (
     "attested_holder_second" VARCHAR(120),
     "attested_checked_at" TIMESTAMP(3),
 
-    CONSTRAINT "backup_key_custody_pkey" PRIMARY KEY ("id"),
-    CONSTRAINT "backup_key_custody_kind_check" CHECK ("kind" IN ('established', 'change', 'drill', 'lost')),
+    CONSTRAINT "backup_key_custody_records_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "backup_key_custody_records_kind_check" CHECK ("kind" IN ('established', 'change', 'drill', 'lost')),
     -- A change of custody is the thing the owner asked to be authorized by two people. The database refuses it otherwise: a single approver, the
     -- same person twice, or a change that does not say what it replaced is not a record of dual authorization.
-    CONSTRAINT "backup_key_custody_change_check" CHECK (
+    CONSTRAINT "backup_key_custody_records_change_check" CHECK (
         "kind" <> 'change' OR (
             "previous_recipient" IS NOT NULL
             AND "approver_one" IS NOT NULL AND "approver_two" IS NOT NULL
@@ -48,9 +52,9 @@ CREATE TABLE "backup_key_custody" (
         )
     ),
     -- A drill row is a claim that a recovery was performed, so it carries when.
-    CONSTRAINT "backup_key_custody_drill_check" CHECK ("kind" <> 'drill' OR "proven_drill_at" IS NOT NULL),
+    CONSTRAINT "backup_key_custody_records_drill_check" CHECK ("kind" <> 'drill' OR "proven_drill_at" IS NOT NULL),
     -- Losing every copy is a state the clinic must be able to record and the screen must be able to say. It carries why.
-    CONSTRAINT "backup_key_custody_lost_check" CHECK ("kind" <> 'lost' OR "reason" IS NOT NULL)
+    CONSTRAINT "backup_key_custody_records_lost_check" CHECK ("kind" <> 'lost' OR "reason" IS NOT NULL)
 );
 
-CREATE INDEX "backup_key_custody_recorded_at_idx" ON "backup_key_custody" ("recorded_at" DESC);
+CREATE INDEX "backup_key_custody_records_recorded_at_idx" ON "backup_key_custody_records" ("recorded_at" DESC);

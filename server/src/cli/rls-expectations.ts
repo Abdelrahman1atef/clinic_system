@@ -24,7 +24,7 @@ export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = [
   // application roles. Listed here so `rls-check` notices the day a revoke is dropped instead of the day something writes the row.
   'installation_states',
   'backup_runs',
-  'backup_key_custody',
+  'backup_key_custody_records',
 ];
 /** Tables the application role may read and append to but never change or delete from (db-roles: REVOKE UPDATE, DELETE - spec §17 rule 1). */
 export const APP_ROLE_APPEND_ONLY_TABLES: readonly string[] = [...APPEND_ONLY_TABLES];
