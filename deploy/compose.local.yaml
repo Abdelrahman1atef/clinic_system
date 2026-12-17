@@ -1,0 +1,18 @@
+# T071-01 (079 WP-05): the clinic's own backup media, for the local installation only.
+#
+# `deploy/compose.yaml` is the pilot stack and is also what the backup-restore rehearsal runs in CI, where there is no clinic disk to bind.
+# So the target lives here, in an override that only `deploy/local/start.sh` adds, and the base file stays unchanged for everyone else.
+#
+#   docker compose -f deploy/compose.yaml -f deploy/compose.local.yaml --env-file deploy/.env up -d
+#
+# `create_host_path: false` is the first line of the same-disk protection: when the backup disk is detached there is nothing to bind, so
+# `up` refuses instead of creating an empty directory on the primary disk and calling it a backup target. `BACKUP_TARGET_DIR` is a host
+# path in `deploy/.env` (forward slashes, so `D:/clinic-backup` rather than `D:\clinic-backup`).
+services:
+  backup:
+    volumes:
+      - type: bind
+        source: ${BACKUP_TARGET_DIR:?BACKUP_TARGET_DIR is required: the clinic's backup disk, for example D:/clinic-backup}
+        target: /backups
+        bind:
+          create_host_path: false

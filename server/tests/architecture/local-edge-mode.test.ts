@@ -36,13 +36,18 @@ const fakeTree = (options: { init?: boolean } = {}) => {
   fs.copyFileSync(path.join(repoRoot, 'deploy/local/start.sh'), path.join(root, 'deploy/local/start.sh'));
   fs.copyFileSync(path.join(repoRoot, 'deploy/env.local.example'), path.join(root, 'deploy/env.local.example'));
   fs.writeFileSync(path.join(root, 'deploy/compose.yaml'), '');
+  // T071-01: the local installation adds the backup-media override, so the script names two files and the copy needs both.
+  fs.copyFileSync(path.join(repoRoot, 'deploy/compose.local.yaml'), path.join(root, 'deploy/compose.local.yaml'));
   fs.writeFileSync(path.join(root, 'deploy/local/trust-root.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   if (!options.init) fs.writeFileSync(path.join(root, 'deploy/.env'), 'CLIENT_URL=https://clinic.local\n');
   const hosts = path.join(root, 'hosts');
   fs.writeFileSync(hosts, '127.0.0.1 clinic.local\n');
   const log = path.join(root, 'docker.log');
   const docker = (body: string) => fs.writeFileSync(path.join(bin, 'docker'), body, { mode: 0o755 });
-  docker(`#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`);
+  // The one docker call whose output the script reads: `compose run ... age-keygen` at --init, which must answer with a recipient.
+  docker(
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in *age-keygen*) printf '%s\\n' 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p' ;; esac\nexit 0\n`,
+  );
   const run = (script: string, args: string[] = []) => {
     const result = spawnSync('sh', [script, ...args], {
       encoding: 'utf8',
@@ -203,7 +208,9 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     const tree = fakeTree();
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
     expect(run.status).toBe(0);
-    expect(run.dockerCalls).toContain('compose -f deploy/compose.yaml --env-file deploy/.env up -d');
+    expect(run.dockerCalls).toContain(
+      'compose -f deploy/compose.yaml -f deploy/compose.local.yaml --env-file deploy/.env up -d',
+    );
     expect(run.dockerCalls.filter((call) => /(^|\s)compose up\b/.test(call))).toEqual([]);
   });
 
@@ -228,6 +235,9 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(value('DATABASE_BYPASS_URL')).toContain(`clinic_bypass:${value('DB_BYPASS_PASSWORD')}@`);
     expect(value('DATABASE_MIGRATION_URL')).toContain(`postgres:${value('POSTGRES_PASSWORD')}@`);
     expect(new Set([appPassword, value('DB_BYPASS_PASSWORD'), value('JWT_SECRET'), value('REDIS_PASSWORD')]).size).toBe(4);
+    // T071-01: the dump encrypts to a recipient generated at --init. Whether the private key file lands in deploy/secrets is the image's
+    // job (`age-keygen -o` through the /keys mount), and this environment has no Docker, so only the script's own effect is asserted here.
+    expect(value('BACKUP_AGE_RECIPIENT')).toMatch(/^age1/);
   });
 
   it('and the environment --init generates is one the API starts on', () => {

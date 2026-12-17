@@ -24,7 +24,10 @@ cd "$ROOT"
 
 ENV_FILE="deploy/.env"
 COMPOSE_FILE="deploy/compose.yaml"
-compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
+# T071-01: the clinic's backup media is bound only for a local installation, so it lives in an override that this script adds and nothing
+# else does. The base file is also what the backup-restore rehearsal runs in CI, where there is no clinic disk to bind.
+COMPOSE_LOCAL="deploy/compose.local.yaml"
+compose() { docker compose -f "$COMPOSE_FILE" -f "$COMPOSE_LOCAL" --env-file "$ENV_FILE" "$@"; }
 
 INIT=0
 if [ "${1:-}" = "--init" ]; then
@@ -59,6 +62,22 @@ if [ "$INIT" = "1" ]; then
   if grep -qE '^[A-Z0-9_]+=.*GENERATE_ME' "$ENV_FILE"; then
     rm -f "$ENV_FILE"
     die "an assignment in $ENV_FILE still holds a GENERATE_ME placeholder and this script has no rule for it; refusing to write an installation with a placeholder secret"
+  fi
+  # T071-01: the age key pair the dump is encrypted to. Generated inside the backup image because the host has no `age` (and a Windows
+  # Git Bash has neither `age` nor `openssl`), then the public half is written into .env. The private key stays on this machine, in
+  # deploy/secrets/, and is what a restore needs - losing it means the backups cannot be opened, which is stated in deploy/local/README.md.
+  AGE_KEY_FILE="deploy/secrets/clinic-age.key"
+  if [ ! -f "$AGE_KEY_FILE" ]; then
+    RECIPIENT="$(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" run --rm --no-deps -v "$(pwd)/deploy/secrets:/keys" \
+      --entrypoint sh backup -c 'age-keygen -o /keys/clinic-age.key 2>/dev/null && age-keygen -y /keys/clinic-age.key' | tail -1)" \
+      || die "could not generate the backup key pair - is the backup image buildable? (docker compose -f $COMPOSE_FILE build backup)"
+    case "$RECIPIENT" in
+      age1*) ;;
+      *) die "the backup image did not return an age recipient (got: $RECIPIENT)" ;;
+    esac
+    chmod 600 "$AGE_KEY_FILE" 2>/dev/null || true
+    sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    say "0/5  backup key pair written to $AGE_KEY_FILE, recipient recorded in $ENV_FILE"
   fi
   MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
