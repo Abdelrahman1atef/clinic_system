@@ -39,7 +39,17 @@ const fakeTree = (options: { init?: boolean } = {}) => {
   // T071-01: the local installation adds the backup-media override, so the script names two files and the copy needs both.
   fs.copyFileSync(path.join(repoRoot, 'deploy/compose.local.yaml'), path.join(root, 'deploy/compose.local.yaml'));
   fs.writeFileSync(path.join(root, 'deploy/local/trust-root.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  if (!options.init) fs.writeFileSync(path.join(root, 'deploy/.env'), 'CLIENT_URL=https://clinic.local\n');
+  // T071-01: start.sh runs the backup-target guard as step 3. The guard has its own suite (backup-target-guard.test.ts); here it is a stub
+  // so this suite asserts the script's behaviour on a refusal and on a pass, on a machine whose devices have nothing to do with the case.
+  fs.mkdirSync(path.join(root, 'deploy/backup'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'deploy/backup/target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(root, 'backup-disk'), { recursive: true });
+  if (!options.init) {
+    fs.writeFileSync(
+      path.join(root, 'deploy/.env'),
+      `CLIENT_URL=https://clinic.local\nBACKUP_TARGET_DIR=${path.join(root, 'backup-disk')}\n`,
+    );
+  }
   const hosts = path.join(root, 'hosts');
   fs.writeFileSync(hosts, '127.0.0.1 clinic.local\n');
   const log = path.join(root, 'docker.log');
@@ -48,10 +58,10 @@ const fakeTree = (options: { init?: boolean } = {}) => {
   docker(
     `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\ncase "$*" in *age-keygen*) printf '%s\\n' 'age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p' ;; esac\nexit 0\n`,
   );
-  const run = (script: string, args: string[] = []) => {
+  const run = (script: string, args: string[] = [], extraEnv: Record<string, string> = {}) => {
     const result = spawnSync('sh', [script, ...args], {
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, CLINIC_ROOT: root, CLINIC_HOSTS_FILE: hosts },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, CLINIC_ROOT: root, CLINIC_HOSTS_FILE: hosts, ...extraEnv },
     });
     const dockerCalls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
     return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '', dockerCalls };
@@ -218,7 +228,9 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     // The header of env.local.example names GENERATE_ME, so a plain grep for the placeholder found it in the file --init had just written,
     // deleted that file and exited 1: the first command in the run sheet could not complete.
     const tree = fakeTree({ init: true });
-    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
+      BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
+    });
     expect(run.stderr).toBe('');
     expect(run.status).toBe(0);
     const file = path.join(tree.root, 'deploy/.env');
@@ -244,7 +256,9 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     // The reviewer booted a generated deploy/.env through config/env.ts by hand and it started. This is that check in the suite, so a later
     // edit to the example or to a replacement rule cannot leave an environment nobody ever starts until it is on the clinic's machine.
     const tree = fakeTree({ init: true });
-    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
+      BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
+    });
     expect(run.status).toBe(0);
     const generated: Record<string, string> = {};
     for (const line of fs.readFileSync(path.join(tree.root, 'deploy/.env'), 'utf8').split('\n')) {
@@ -269,7 +283,9 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
 
   it('writes the master key at the one name the stack mounts, readable by the API user', () => {
     const tree = fakeTree({ init: true });
-    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
+      BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
+    });
     expect(run.status).toBe(0);
     const keyFile = path.join(tree.root, 'deploy/secrets/platform-master-key.json');
     expect(fs.existsSync(keyFile)).toBe(true);
@@ -283,6 +299,35 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     // 600 would be unreadable to uid 1000 inside the container: a bind mount keeps the host file's owner.
     expect(fs.statSync(keyFile).mode & 0o044).not.toBe(0);
     expect(JSON.parse(fs.readFileSync(keyFile, 'utf8')).keys.k1).toHaveLength(44);
+  });
+
+  it('refuses to bring the stack up when the backup target is empty, and says what to set', () => {
+    // `deploy/compose.local.yaml` binds BACKUP_TARGET_DIR with `:?`, so an empty value makes `up` fail with a compose interpolation error.
+    // The script has to say what to do instead, before the stack step.
+    const tree = fakeTree();
+    fs.writeFileSync(path.join(tree.root, 'deploy/.env'), 'CLIENT_URL=https://clinic.local\n');
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('BACKUP_TARGET_DIR is empty');
+    expect(run.stderr).toContain('BACKUP_TARGET_DIR=D:/clinic-backup');
+    expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
+  });
+
+  it('refuses to bring the stack up when the backup target check fails', () => {
+    const tree = fakeTree();
+    fs.writeFileSync(path.join(tree.root, 'deploy/backup/target-guard.sh'), '#!/bin/sh\nexit 3\n', { mode: 0o755 });
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('the backup target was refused');
+    expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toEqual([]);
+  });
+
+  it('and does bring the stack up when the target is a different disk', () => {
+    const tree = fakeTree();
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'));
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('3/6  the backup target');
+    expect(run.dockerCalls.filter((call) => call.includes('up -d'))).toHaveLength(1);
   });
 
   it('reads the pilot stack in the trust script too, not the development one', () => {

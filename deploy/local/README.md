@@ -75,8 +75,10 @@ Desktop reports synthetic device numbers and the container cannot tell two host 
 touches the database. There it is fatal. On Docker Desktop it prints `backup_target_same_device_unenforceable` and continues, naming the
 PowerShell check as the one that counts.
 
-Both are in the run sheet's acceptance (`start.sh` step 6 there), including the two cases that must be refused, because a check nobody has
-watched refuse is not a check.
+`start.sh` runs one of them as **step 3 of 6**, before the stack comes up: the PowerShell check on Windows, `target-guard.sh` against the
+Docker data root on Linux. A refusal stops the installation with the reason, and an empty or missing `BACKUP_TARGET_DIR` is refused there
+too - otherwise `create_host_path: false` would refuse later with a compose interpolation error instead of an instruction. Both cases are in
+the run sheet's acceptance, because a check nobody has watched refuse is not a check.
 
 ## Trusting the root
 

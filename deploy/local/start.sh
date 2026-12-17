@@ -77,7 +77,11 @@ if [ "$INIT" = "1" ]; then
     esac
     chmod 600 "$AGE_KEY_FILE" 2>/dev/null || true
     sed -e "s|^BACKUP_AGE_RECIPIENT=.*|BACKUP_AGE_RECIPIENT=${RECIPIENT}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
-    say "0/5  backup key pair written to $AGE_KEY_FILE, recipient recorded in $ENV_FILE"
+  fi
+  # T071-01: the clinic's backup disk. Passed as `BACKUP_TARGET_DIR=D:/clinic-backup start.sh --init`, and checked before the stack comes up.
+  if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
+    sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    say "0/6  backup key pair written to $AGE_KEY_FILE, recipient recorded in $ENV_FILE"
   fi
   MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
@@ -85,7 +89,7 @@ if [ "$INIT" = "1" ]; then
   # 644, not 600: the API runs as uid 1000 inside its container and a bind mount keeps the host file's owner, so 600 here is a file the API
   # cannot read. The directory is 700 (the umask above), so no other local user reaches it through the path.
   chmod 644 "$MASTER_KEY_FILE"
-  say "0/5  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to $MASTER_KEY_FILE"
+  say "0/6  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to $MASTER_KEY_FILE"
 fi
 
 # --- 1. the name ------------------------------------------------------------------------------------------------
@@ -116,24 +120,44 @@ if ! grep -qiE "^[^#]*[[:space:]]${NAME}([[:space:]]|$)" "$HOSTS_FILE" 2>/dev/nu
   say "localhost would silently give the clinic a different origin every time the port changes."
   exit 1
 fi
-say "1/5  ${NAME} resolves on this machine"
+say "1/6  ${NAME} resolves on this machine"
 
 # --- 2. the edge mode, recorded in the installation's own file --------------------------------------------------
 [ -f "$ENV_FILE" ] || die "no $ENV_FILE: run 'deploy/local/start.sh --init' first, or copy deploy/env.local.example and fill it in"
 if grep -q '^EDGE_MODE=' "$ENV_FILE"; then
   grep -q '^EDGE_MODE=local' "$ENV_FILE" || die "$ENV_FILE sets a different EDGE_MODE; this script starts the clinic's own machine (EDGE_MODE=local). Change it, or use the hosted start"
-  say "2/5  EDGE_MODE=local (from $ENV_FILE)"
+  say "2/6  EDGE_MODE=local (from $ENV_FILE)"
 else
   printf '\n# T029-01: the clinic\x27s own machine - Caddy serves HTTPS from its local CA.\nEDGE_MODE=local\n' >>"$ENV_FILE"
-  say "2/5  EDGE_MODE=local written to $ENV_FILE, so a later 'docker compose' keeps it"
+  say "2/6  EDGE_MODE=local written to $ENV_FILE, so a later 'docker compose' keeps it"
 fi
 
-# --- 3. the pilot stack, named explicitly -----------------------------------------------------------------------
+# --- 3. the backup target, checked on the host before the stack comes up ------------------------------------------
+# T071-01: the backup exists so that losing this machine does not lose the clinic, and a target on the disk the data lives on fails that
+# silently. Checked here, before `up`, because `deploy/compose.local.yaml` binds it and `create_host_path: false` would otherwise refuse
+# with a compose interpolation error instead of an instruction.
+TARGET_DIR="$(sed -n 's/^BACKUP_TARGET_DIR=//p' "$ENV_FILE" | head -1 | tr -d '\r')"
+[ -n "$TARGET_DIR" ] || die "BACKUP_TARGET_DIR is empty in $ENV_FILE: set it to the clinic's backup disk and run again, for example: BACKUP_TARGET_DIR=D:/clinic-backup deploy/local/start.sh --init ${NAME} (forward slashes; a folder on the system disk is refused below)"
+[ -d "$TARGET_DIR" ] || die "$TARGET_DIR does not exist on this machine: attach the backup disk, or point BACKUP_TARGET_DIR at it. A detached disk leaves nothing to write to, and writing to the primary disk instead is the failure this check exists for"
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    # Windows: Docker Desktop reports synthetic device numbers, so the comparison is made on the host, by disk number.
+    powershell -NoProfile -ExecutionPolicy Bypass -File deploy/local/backup-target-check.ps1 -Target "$TARGET_DIR" \
+      || die "the backup target was refused (see the line above): it is on the disk the backup exists to survive, or it cannot be identified"
+    ;;
+  *)
+    sh deploy/backup/target-guard.sh "$TARGET_DIR" "${DOCKER_DATA_ROOT:-/var/lib/docker}" \
+      || die "the backup target was refused (see the line above): attach the backup disk, or point BACKUP_TARGET_DIR at it"
+    ;;
+esac
+say "3/6  the backup target ($TARGET_DIR) is not the disk the data lives on"
+
+# --- 4. the pilot stack, named explicitly -----------------------------------------------------------------------
 compose up -d || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
-say "3/5  pilot stack up ($COMPOSE_FILE)"
+say "4/6  pilot stack up ($COMPOSE_FILE)"
 
 # --- 4. the trust store -----------------------------------------------------------------------------------------
-say "4/5  trusting the local root on this host"
+say "5/6  trusting the local root on this host"
 if ! deploy/local/trust-root.sh; then
   say ""
   say "The root is exported but not trusted. On Windows (the clinic's first platform) run, in an Administrator prompt:"
@@ -147,7 +171,7 @@ fi
 ROOT_IN_CONTAINER="/data/caddy/pki/authorities/local/root.crt"
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if compose exec -T web curl -fsS --cacert "$ROOT_IN_CONTAINER" --resolve "${NAME}:443:127.0.0.1" "https://${NAME}/health" >/dev/null 2>&1; then
-    say "5/5  https://${NAME}/health answered, certificate chained to Caddy's local root"
+    say "6/6  https://${NAME}/health answered, certificate chained to Caddy's local root"
     say ""
     say "The clinic is at https://${NAME}"
     exit 0
