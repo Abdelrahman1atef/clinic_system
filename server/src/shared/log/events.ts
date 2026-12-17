@@ -33,7 +33,7 @@ export const LOG_EVENTS = {
   'process.unhandled_rejection': { level: 'error', fields: [], errors: true, description: 'Unhandled promise rejection', alert: 'obs-error-spike' },
   // T039-01 (079 WP-05, §19.5 step 12): a recovered installation was activated - the record that travels in the log rather than in
   // `audit_logs`, because it has no tenant and no request context (docs/operations/recovery.md, "Where the activation record lives").
-  'installation_activated': { level: 'warn', fields: ['operator', 'reason', 'session_epoch', 'armed_at'], description: 'Recovered installation activated for writes' },
+  'installation.activated': { level: 'warn', fields: ['operator', 'reason', 'session_epoch', 'armed_at'], description: 'Recovered installation activated for writes' },
   // 055: development only — the dev clock was moved or reset.
   'dev.clock_changed': { level: 'warn', fields: ['offset_ms'], description: 'Development clock moved (DEV_TIME_TRAVEL)' },
   'process.started': { level: 'info', fields: ['node', 'pid', 'port'], description: 'Server started and listening' },

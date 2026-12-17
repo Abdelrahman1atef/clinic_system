@@ -40,7 +40,7 @@ const main = async () => {
   }
 
   const state = await activate({ operator, reason });
-  logEvent('installation_activated', {
+  logEvent('installation.activated', {
     operator,
     reason,
     session_epoch: state.session_epoch?.toISOString() ?? null,

@@ -63,7 +63,7 @@ docker compose -f deploy/compose.yaml --env-file deploy/.env run --rm --no-deps 
 ```
 
 It records `activated_at`, `activated_by` and `activation_reason` on the installation, moves the session epoch again — so every session
-opened while the installation was read-only is refused too — and writes `installation_activated` to the log. Then, and only then, does it
+opened while the installation was read-only is refused too — and writes `installation.activated` to the log. Then, and only then, does it
 serve writes.
 
 **Retire the old machine.** Unplug it, or wipe it, or take its disk out. Nothing in this procedure can check that you did, and an old host
@@ -72,7 +72,7 @@ that comes back up is a second writable clinic.
 ## Where the activation record lives
 
 **Decision (2026-12-17):** the record of who activated a recovered installation, when and why, lives in `installation_states`
-(`activated_at`, `activated_by`, `activation_reason`) and in the `installation_activated` log line — **not** in the clinic `audit_logs`
+(`activated_at`, `activated_by`, `activation_reason`) and in the `installation.activated` log line — **not** in the clinic `audit_logs`
 table.
 
 Why, so nobody goes looking for it in the wrong place:
