@@ -2781,6 +2781,7 @@ The following decisions remain open. Their existence must not delay unrelated pr
 | OD-28 | Pilot hardware and service levels | Measured acceptance thresholds | T051–055 |
 | OD-29 | Future Dental Shop integration | Independent limited procurement contract | Live integration |
 | OD-30 | Cross-organization reporting | Separate specification and privacy review | Any consolidation |
+| OD-31 | Recovery activation authority | Local procedure on the recovered machine, recorded on the installation with the operator's name and reason (owner decision, 2026-12-17: chosen for the prototype over holding activation until WP-09; protects against accident, not against an insider, and the old host is retired by hand) | T039-01 |
 
 No binding commercial policy is established by this register.
 

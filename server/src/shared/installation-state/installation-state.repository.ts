@@ -1,0 +1,140 @@
+import prisma from '../../config/db';
+import redis from '../../config/redis';
+import { logger } from '../../config/logger';
+import { LIVE, type InstallationState } from './installation-state.rules';
+
+/**
+ * T039-01 (079 WP-05): what a recovered installation is allowed to do, and which sessions survive a restore.
+ *
+ * Two rules, both pure so the negative cases are tested without a database (the shape `rls-expectations.ts` uses):
+ *
+ *  - a **recovered** installation serves reads and refuses every write until it is activated (spec §19.5 steps 11-12: fencing is not
+ *    available without the control plane, so the honest position is a read-only recovered copy rather than an implied hand-over);
+ *  - a token issued **before the session epoch** is refused, so a restore cannot leave a session minted on the old host working against
+ *    the new one (step 9).
+ *
+ * The state lives in `installation_states`, one row, and not in `platform_settings`: the application role holds no privilege there on purpose
+ * (`db-roles.ts`, PLATFORM_ONLY_TABLES), and the state has to travel in the dump. Raw SQL rather than the generated client so this module
+ * compiles and is reviewed without regenerating the client.
+ */
+
+// Re-exported so a caller imports one module. `allowedWhileRecovered` and `ALLOWED_WHILE_RECOVERED` belong here too: the global freeze
+// middleware imports them from this module, and leaving them out was a TS2305 that no test could see (ts-jest runs with isolatedModules).
+export { ALLOWED_WHILE_RECOVERED, allowedWhileRecovered, epochRefuses, isWrite, LIVE, recoveryRefusal } from './installation-state.rules';
+export type { InstallationMode, InstallationState } from './installation-state.rules';
+
+// A 30-second in-process cache: the state changes only when an operator arms or activates a recovery, and a per-request query on every
+// clinic request is a cost this does not need. The cost of the cache is that an activation takes up to 30 seconds to take effect on the
+// instance that cached the old value — for a read-only installation becoming writable, that delay is harmless; for the reverse it is 30
+// seconds of writes, which is why `recovery-arm` also invalidates the sessions.
+const CACHE_MS = 30_000;
+let cached: { at: number; state: InstallationState } | null = null;
+
+export const readState = async (): Promise<InstallationState> => {
+  if (cached !== null && Date.now() - cached.at < CACHE_MS) return cached.state;
+  try {
+    const rows = await prisma.$queryRaw<InstallationState[]>`
+      SELECT "mode", "armed_at", "session_epoch", "operator", "reason",
+             "activated_at", "activated_by", "activation_reason"
+      FROM "installation_states" WHERE "id" = 'installation'
+    `;
+    const state = rows[0] ?? LIVE;
+    cached = { at: Date.now(), state };
+    return state;
+  } catch (err) {
+    // The table is missing on an installation that has not migrated yet, and the database can be briefly unreachable. Failing the read
+    // open is the deliberate choice: the primary invalidation is deleting the session keys (below), the epoch is the second line, and a
+    // read-only clinic is worse than a writable one for a mistake in this query. The warning makes the state visible rather than silent.
+    // Cached too, so an installation with no database (or a test process without one) pays for one failed attempt per 30 seconds rather
+    // than one per request. The mode is `unknown`, not `live`: a guard that cannot read the state does not get to say that writing is fine.
+    // Reads are still served - a clinic that can read is worth more than one that cannot, and a write cannot succeed without the database.
+    cached = { at: Date.now(), state: { ...LIVE, mode: 'unknown' } };
+    logger.warn('Could not read installation_states; treating the installation as live', { error: (err as Error).message });
+    return { ...LIVE, mode: 'unknown' };
+  }
+};
+
+export const forgetCache = (): void => {
+  cached = null;
+};
+
+/** Every session key the application writes (auth.constants.ts): the refresh session and its user index (`refresh:*`), and the idle marker. */
+const SESSION_KEY_PATTERNS = ['refresh:*', 'auth:idle:*'];
+
+/**
+ * Deletes every session this installation holds in Redis. Redis is not part of a backup (audit C7-31), so a clean host starts with none —
+ * but a restore into a machine whose Redis survived, or a restore that reused the old host's `.env`, would leave them working.
+ */
+export const purgeSessions = async (): Promise<number> => {
+  let deleted = 0;
+  for (const pattern of SESSION_KEY_PATTERNS) {
+    let cursor = '0';
+    do {
+      const [next, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 200);
+      cursor = next;
+      if (keys.length > 0) deleted += await redis.del(...keys);
+    } while (cursor !== '0');
+  }
+  return deleted;
+};
+
+/**
+ * Arms a recovered installation: writes the state, moves the session epoch to `now`, and deletes the sessions. Called by
+ * `dist/cli/recovery-arm.js`, which `restore.sh --recovery` runs after the data load and before `verify-restore`.
+ */
+export const arm = async (input: { operator: string; reason: string }): Promise<InstallationState> => {
+  const now = new Date();
+  await prisma.$executeRaw`
+    INSERT INTO "installation_states" ("id", "mode", "armed_at", "session_epoch", "operator", "reason", "updated_at")
+    VALUES ('installation', 'recovered', ${now}, ${now}, ${input.operator}, ${input.reason}, ${now})
+    ON CONFLICT ("id") DO UPDATE
+      SET "mode" = 'recovered', "armed_at" = ${now}, "session_epoch" = ${now},
+          "operator" = ${input.operator}, "reason" = ${input.reason}, "updated_at" = ${now}
+  `;
+  // Best effort, and deliberately not fatal: the epoch written above is the durable fence (it travels in the dump and refuses every token
+  // minted before it), while the purge needs a Redis the restore container may not reach - on a clean host there is nothing to purge anyway.
+  try {
+    await purgeSessions();
+  } catch (err) {
+    logger.warn('recovery-arm could not purge Redis sessions; the session epoch still refuses every older token', {
+      error: (err as Error).message,
+    });
+  }
+  forgetCache();
+  return {
+    mode: 'recovered', armed_at: now, session_epoch: now, operator: input.operator, reason: input.reason,
+    activated_at: null, activated_by: null, activation_reason: null,
+  };
+};
+
+/**
+ * T039-01 step 12, the owner's decision of 2026-12-17: activation is a **local procedure** on the recovered machine, recorded here with the
+ * operator's name and reason. It is not a control — the row records a name it cannot verify, and anyone holding the disk and the key can
+ * produce a "recovered" installation that looks authorised. What it does is make the hand-over deliberate, dated and attributable, and it
+ * moves the session epoch again so every session minted while the installation was read-only is refused too.
+ */
+export const activate = async (input: { operator: string; reason: string }): Promise<InstallationState> => {
+  const current = await readState();
+  if (current.mode !== 'recovered') {
+    throw new Error('this installation is not in recovery mode — there is nothing to activate');
+  }
+  const now = new Date();
+  await prisma.$executeRaw`
+    UPDATE "installation_states"
+       SET "mode" = 'live', "session_epoch" = ${now}, "activated_at" = ${now},
+           "activated_by" = ${input.operator}, "activation_reason" = ${input.reason}, "updated_at" = ${now}
+     WHERE "id" = 'installation'
+  `;
+  try {
+    await purgeSessions();
+  } catch (err) {
+    logger.warn('recovery-activate could not purge Redis sessions; the new epoch still refuses every older token', {
+      error: (err as Error).message,
+    });
+  }
+  forgetCache();
+  return {
+    mode: 'live', armed_at: current.armed_at, session_epoch: now, operator: current.operator, reason: current.reason,
+    activated_at: now, activated_by: input.operator, activation_reason: input.reason,
+  };
+};

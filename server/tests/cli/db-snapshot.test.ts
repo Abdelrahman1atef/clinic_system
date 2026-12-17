@@ -73,6 +73,33 @@ it('refuses production before opening a database or file', async () => {
   }
 });
 
+it('refuses to import into a recovered installation, because un-freezing it is recovery-activate\'s job', async () => {
+  // T039-01: a recovered installation is read-only until `recovery-activate` records who did it and why. An import records nothing, so it must
+  // not be a way to un-freeze one - and it must not carry another installation's recovery state in over the top. The target holds one row of
+  // its own before the attempt, so "the refusal changed nothing" is a statement about data that exists, not about an empty database.
+  await freshTarget();
+  const kept = await target.organization.create({ data: { name: 'Kept across the refused import', slug: 'kept-across-refusal' } });
+  await target.$executeRawUnsafe(
+    `UPDATE installation_states SET mode = 'recovered', armed_at = now(), session_epoch = now(), operator = 'rehearsal', reason = 'test' WHERE id = 'installation'`,
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-recovered-'));
+  try {
+    const archive = path.join(dir, 'recovered.tar.gz');
+    await exportSnapshot({ ownerUrl: TEST_DATABASE_URL, out: archive });
+    await expect(importSnapshot({ ownerUrl: targetUrl.toString(), file: archive })).rejects.toThrow(/recovered installation/i);
+    // The refusal is what stopped it: the row that was there is untouched, the mode is untouched, and nothing else arrived.
+    expect(await target.organization.findUniqueOrThrow({ where: { id: kept.id } })).toMatchObject({ name: 'Kept across the refused import', slug: 'kept-across-refusal' });
+    expect(await target.organization.count()).toBe(1);
+    expect(await target.user.count()).toBe(0);
+    const state = await target.$queryRaw<{ mode: string }[]>`SELECT mode::text AS mode FROM installation_states WHERE id = 'installation'`;
+    expect(state[0]?.mode).toBe('recovered');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    // Leave the target exactly as the next case expects it: freshly migrated and live.
+    await freshTarget();
+  }
+});
+
 it('exports all tables and imports into a fresh migrated database with exact values, active triggers, cycles and files', async () => {
   const ctx = await seedOrgBranchAdmin();
   await prisma.organization.create({ data: { name: 'Second clinic', slug: 'snapshot-second' } });

@@ -191,10 +191,13 @@ expect_refusal() { # $1 = what, $2 = expected message part, rest = restore.sh ar
     failed "$what — failed for another reason: $(printf '%s' "$out" | tail -1)"
   fi
 }
+# T039-01: every restore now names an operator and a reason, so a refusal is about the guard under test rather than about a missing flag.
+RESTORE_ID=(--operator rehearsal)
+RESTORE_WHY=(--reason rehearsal-local.sh)
 expect_refusal "the live database, even with --force" "the database this server runs on" \
-  -e "DATABASE_MIGRATION_URL=$SRC_OWNER" -- "$DUMP" --key /keys/key.txt --target "$SRC_OWNER" --force
+  -e "DATABASE_MIGRATION_URL=$SRC_OWNER" -- "$DUMP" --key /keys/key.txt --target "$SRC_OWNER" --force "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}"
 expect_refusal "a non-empty target without --force" "is not empty" \
-  -- "$DUMP" --key /keys/key.txt --target "$SRC_OWNER"
+  -- "$DUMP" --key /keys/key.txt --target "$SRC_OWNER" "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}"
 
 step "6. restore into the brand-new cluster (BKP-02): documents copied back from files/, then restore.sh"
 # T071-01: the documents are encrypted in the target, so the rehearsal decrypts them the way a restore does.
@@ -202,18 +205,38 @@ in_image -v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-keys:/keys:ro" -v "$NAME
   sh /restore-documents.sh /backups/files /keys/key.txt /restored
 START_RESTORE=$(date +%s)
 if OUT=$(run_script /restore.sh "${REHEARSAL_RESTORE_SH:-}" "${RESTORE_OPTS[@]}" -e "DATABASE_MIGRATION_URL=$SRC_OWNER" \
-  -- "$DUMP" --key /keys/key.txt --target "$DST_OWNER" --files /restored 2>&1); then
+  -- "$DUMP" --key /keys/key.txt --target "$DST_OWNER" --files /restored "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}" 2>&1); then
   pass "restore.sh: restored, roles re-created, rls-check and verify-restore OK in $(( $(date +%s) - START_RESTORE ))s"
 else
   failed "restore.sh into the new cluster"
 fi
 printf '%s\n' "$OUT" | grep -vE 'NOTICE: Config file|^(Covered by|Without row-level)' | sed 's/^/    /'
 expect_refusal "the bypass role as the restoring role" "connect as the database owner" \
-  -- "$DUMP" --key /keys/key.txt --target "$DST_BYPASS" --force
+  -- "$DUMP" --key /keys/key.txt --target "$DST_BYPASS" --force "${RESTORE_ID[@]}" "${RESTORE_WHY[@]}"
 
 OWNERS=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
   "SELECT string_agg(DISTINCT tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")
 [ "$OWNERS" = "postgres" ] && pass "every restored table is owned by the restoring owner role" || failed "restored table owners: $OWNERS"
+
+REHEARSAL_LOG="$(mktemp)"
+step "7. the restored installation is a read-only recovered copy until it is activated (T039-01)"
+# The state is written into the restored database by restore.sh, so this asks the copy itself rather than the script's output.
+MODE=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
+  "SELECT mode FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
+[ "$MODE" = "recovered" ] && pass "installation_states says recovered: writes are refused until activation" \
+  || failed "installation_states after a restore: '$MODE' (expected recovered)"
+
+# Activation is the owner's local procedure: the same CLI a clinic runs, against the restored database.
+# The image's own COMMON_ENV carries the Redis this stack runs, so the session purge has somewhere to go; DATABASE_URL names the restored copy.
+if in_image -e "DATABASE_URL=$DST_OWNER" "$IMAGE" \
+  node /app/dist/cli/recovery-activate.js --operator rehearsal --reason "rehearsal-local.sh step 7" >"$REHEARSAL_LOG" 2>&1; then
+  ACTIVATED=$(docker exec "$NAME-dst" psql -U postgres -d "$TARGET_DB" -X -A -t -c \
+    "SELECT mode || '|' || coalesce(activated_by, '') FROM installation_states WHERE id = 'installation'" | tr -d '[:space:]')
+  [ "$ACTIVATED" = "live|rehearsal" ] && pass "recovery-activate turned it live and recorded who did it" \
+    || failed "installation_states after activation: '$ACTIVATED' (expected live|rehearsal)"
+else
+  failed "recovery-activate did not run: $(tail -1 "$REHEARSAL_LOG" 2>/dev/null)"
+fi
 
 echo
 if [ "$FAILED" = "0" ]; then

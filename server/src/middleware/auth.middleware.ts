@@ -9,6 +9,7 @@ import { tenantRefusal } from './tenant-status.middleware';
 import { supportRefusal } from './support-session.middleware';
 import * as supportSessionService from '../modules/support-session/support-session.service';
 import { resolveBranchAccess } from '../modules/branch/branch.service';
+import { epochRefuses, readState } from '../shared/installation-state/installation-state.repository';
 
 export interface AuthUser {
   id: string;
@@ -70,6 +71,14 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     // 028 (P48): a support token has no user session of its own to revoke - its session row is the authority (checked below).
     const revokedAt = user.sid ? null : await revokedBefore(user.id);
     if (revokedAt !== null && (user.iat_ms === undefined || user.iat_ms < revokedAt)) {
+      return errorResponse(res, 401, 'errors.session_revoked');
+    }
+    // T039-01 (§19.5 step 9): the installation's own watermark, read once per request from a 30-second cache. A token minted before a
+    // restore is refused - a session from the old host cannot follow the data onto the new one. The recovery state's write refusal is NOT
+    // here: it is mounted globally in app.ts (middleware/recovery.middleware.ts), so a write that never reaches an authenticated router is
+    // still refused.
+    const installation = await readState();
+    if (epochRefuses(user.iat_ms, installation.session_epoch)) {
       return errorResponse(res, 401, 'errors.session_revoked');
     }
     // SEC-05 (finish plan D1): a session idle for more than an hour is over. Only a request made within a minute of the person's own

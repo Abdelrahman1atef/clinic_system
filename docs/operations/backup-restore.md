@@ -116,6 +116,7 @@ dump's policies are `TO clinic_rls_bypass`) and runs it again after the data is 
 
 ```sh
 /restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> \
+  --operator "<who is restoring>" --reason "<why>" \
   [--manifest <path-or-remote>] [--files <documents-dir>] [--force]
 ```
 
@@ -183,10 +184,13 @@ key when it matters):
    `deploy/.env` whose `DATABASE_MIGRATION_URL` names it), and the `backup` image built from the release tag.
 2. Pick the newest backup: list `$BACKUP_REMOTE/hourly/`. Note its timestamp.
 3. Copy the documents back, decrypted: `sh /restore-documents.sh "$BACKUP_REMOTE/files/" /keys/<private key> /restored-uploads/`.
-4. Run `/restore.sh <that dump> --key /keys/<private key> --target "$DATABASE_MIGRATION_URL" --files /restored-uploads`.
+4. Run `/restore.sh <that dump> --key /keys/<private key> --target "$DATABASE_MIGRATION_URL" --files /restored-uploads --operator "<your name>" --reason "<why this restore was made>"` — it leaves the installation **read-only** and refuses without those two, so a restore cannot quietly become a writable clinic on replacement hardware.
 5. Confirm `Application role: clinic_app (superuser: false, bypassrls: false)` with no `PROBLEM` line, and
    `verify-restore: OK`; note the elapsed time (RTO target ≤ 4 h).
-6. Start the API against the restored database (with `/restored-uploads` as its uploads volume), sign in as a
+6. **Arm and activate it** (T039-01): `restore.sh` requires `--operator` and `--reason` and leaves the installation **read-only**, with
+   every session minted before the restore refused. Activating it is a local procedure on the recovered machine —
+   `docs/operations/recovery.md`, which also says what that procedure does not protect against.
+7. Start the API against the restored database (with `/restored-uploads` as its uploads volume), sign in as a
    synthetic test user and open a patient with documents.
 7. Record in the log below: the elapsed time from step 2 to step 6 (RTO) and the age of the newest row at the
    moment of the drill (RPO target ≤ 1 h) — also in the console's restore-drill list (*Health*).
