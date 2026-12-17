@@ -7546,7 +7546,12 @@
       "upload-manifest-daily": "تعذّر نسخ البيان إلى النسخ الاحتياطي اليومي",
       "upload-manifest-hourly": "تعذّر نسخ البيان إلى النسخ الاحتياطي الساعي"
     },
-    "backup_age_minutes": "قبل {{minutes}} دقيقة"
+    "backup_age_minutes_zero": "الآن",
+    "backup_age_minutes_one": "قبل دقيقة واحدة",
+    "backup_age_minutes_two": "قبل دقيقتين",
+    "backup_age_minutes_few": "قبل {{count}} دقائق",
+    "backup_age_minutes_many": "قبل {{count}} دقيقة",
+    "backup_age_minutes_other": "قبل {{count}} دقيقة"
   },
   "tenant_host": {
     "unknown_title": "العنوان غير مستخدم",

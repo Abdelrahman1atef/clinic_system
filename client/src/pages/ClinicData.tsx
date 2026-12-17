@@ -64,8 +64,6 @@ export default function ClinicData() {
         can('tenant_data', 'delete_confirm') ? lifecycleApi.getDeletion() : Promise.resolve(null),
       ]);
       setExports(list);
-      // A failure to read the backup record must not hide the export list, so it is its own request with its own error.
-      await backupApi.getStatus().then(setBackup, () => setBackupError(true));
       setDeletion(del);
     } catch (err) {
       setError(isApiError(err) ? err.message : t('errors.unexpected'));
@@ -75,6 +73,26 @@ export default function ClinicData() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // T071-02 review: the backup status is fetched on its own, never inside `load`. A readout about backups must not be able to delay, let alone
+  // stall, the export list or the deletion card - those are what an owner came to this page for. It also carries a deadline (`backupApi`), so a
+  // server that never answers ends in the "could not read" state instead of a skeleton that never resolves.
+  useEffect(() => {
+    let live = true;
+    backupApi.getStatus().then(
+      (status) => {
+        if (!live) return;
+        setBackup(status);
+        setBackupError(false);
+      },
+      () => {
+        if (live) setBackupError(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // While an export is being prepared, refresh its progress (not while the tab is hidden; a refresh never clears the
   // error of an action the Owner just took).
@@ -201,7 +219,7 @@ export default function ClinicData() {
                       {/* Minutes under the hour: a run that just finished read "0.0 hours ago", which looks like nothing happened. */}
                       <dd>
                         {backup.last_success.age_seconds < 3600
-                          ? t('clinic_data.backup_age_minutes', { minutes: Math.max(1, Math.round(backup.last_success.age_seconds / 60)) })
+                          ? t('clinic_data.backup_age_minutes', { count: Math.max(1, Math.round(backup.last_success.age_seconds / 60)) })
                           : t('clinic_data.backup_age_value', { hours: (backup.last_success.age_seconds / 3600).toFixed(1) })}
                       </dd>
                     </div>

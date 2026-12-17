@@ -15,4 +15,19 @@ export interface BackupStatus {
   stale_after_hours: number;
 }
 
-export const getStatus = async (): Promise<BackupStatus> => (await api.get<BackupStatus>('/backups/status')).data;
+/**
+ * A status readout must never hang the screen that shows it. Without a deadline, a request the server never answers leaves the card on a skeleton
+ * for as long as the tab is open - and an owner reads that as "still loading", not as "broken". Eight seconds is long enough for a cold API and
+ * short enough that they see the failure while they are still looking at it.
+ */
+export const STATUS_TIMEOUT_MS = 8000;
+
+export const getStatus = async (): Promise<BackupStatus> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), STATUS_TIMEOUT_MS);
+  try {
+    return (await api.get<BackupStatus>('/backups/status', { signal: controller.signal })).data;
+  } finally {
+    clearTimeout(timer);
+  }
+};

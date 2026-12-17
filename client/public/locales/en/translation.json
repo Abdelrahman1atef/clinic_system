@@ -7374,7 +7374,8 @@
       "upload-manifest-daily": "the manifest could not be copied to the daily backup",
       "upload-manifest-hourly": "the manifest could not be copied to the hourly backup"
     },
-    "backup_age_minutes": "{{minutes}} minutes ago"
+    "backup_age_minutes_one": "{{count}} minute ago",
+    "backup_age_minutes_other": "{{count}} minutes ago"
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

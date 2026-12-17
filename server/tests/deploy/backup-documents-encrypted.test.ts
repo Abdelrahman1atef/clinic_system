@@ -101,6 +101,20 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(r.stdout).toContain('2 documents encrypted');
   });
 
+  it('records the successful run and still cleans up: the other half of the trap', () => {
+    // T071-02 review: the cleanup and the record are asserted on the failure paths, and the trap is shared, so this is the success path through
+    // the same trap - a run that succeeded has to leave a `success` row and no work directory behind.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    const r = run('images/rehearsal/photo.png.age\nreport.pdf.age\n', { TMPDIR: posix(scratch) });
+    expect(r.status).toBe(0);
+    expect(fs.readdirSync(scratch)).toEqual([]);
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("'success'");
+    expect(insert[0]).toContain('NULLIF(\'\',\'\')');
+  });
+
   it('fails the run when the target holds anything that is not encrypted, and names the file', () => {
     // What an older run of the old script would have left there: the plaintext mirror. An operator can only fix a target they can name the
     // file in, so the alert carries the paths - this is the upgrade path for every installation that already backed documents up.
