@@ -32,21 +32,61 @@ Steps 1 to 8 are covered by the existing Linux harness, and the honest state of 
 
 Steps 9 and 10 are what WP-05 adds. **The prototype is therefore a local profile plus a complete, encrypted, restored backup on top of a harness that exists but has never run - not a new product, and not a finished proof either.**
 
+## 2b. Two tracks: web and desktop
+
+The owner decided on 2026-12-17 that the product is **web and desktop, both sold, chosen per customer** - the web is updated and deployed
+immediately, and the business model decides which a doctor gets. That is not a second product: the seam already exists as
+`DEPLOYMENT_PROFILE=hosted|local`, and every guard in `server/src/config/env.ts` is built on it. One codebase, two deployment shapes.
+
+**Both tracks share the code.** A feature that lands in the shared code is live on the web the same day; the desktop follows on a release.
+So each task below is marked with the track that owns its *acceptance*, not with a separate implementation:
+
+| Track | What it is | What it owns |
+|---|---|---|
+| **web** | `DEPLOYMENT_PROFILE=hosted`: Vercel and Render, a public certificate, a hosted backup target | the deployment path that exists today, the public CA and ACME (`deploy/modes/caddy.caddy`), and the hosted backup |
+| **desktop** | `DEPLOYMENT_PROFILE=local`: one machine, no internet, its own CA and its own backup media | the local profile and its guard set, trusted HTTPS on that machine, the encrypted dump, the documents mirror, the same-device guard, the restore rehearsal |
+| **both** | shared code, accepted on either shape | the clinical workflow itself (steps 1-8 of §2), the tenant-isolation checks, the recovery-point manifest |
+
+**The work in the path below is desktop-only, and the web track is not blocked by it.** That sentence matters more than the rest of this
+section: the ten days buy a clinic that runs offline and gets its data back. Nothing in it gates a web deployment, and nothing in it is
+waiting on the desktop.
+
+### What the web track owns that is currently unowned
+
+Named rather than left as a hole:
+
+- **A restore that has been performed on the hosted database.** T039-01 and T040-01 rehearse the local installation. Nobody has restored a
+  hosted backup, and the hosted target is deferred (#158). A hosted clinic's backup is therefore as unproven as the local one was before
+  this path - the rehearsal pattern transfers, the evidence does not.
+- **The hosted backup itself** is deferred with WP-11 (#158). Until it lands, a hosted clinic has no backup at all, which is a larger gap
+  than the local one this path closes.
+- **The same-device guard has no hosted counterpart, and does not need one**: on the web the dump and the database are different services.
+  The failure it prevents - a backup written to the disk it exists to survive - is a local-installation failure.
+- **The local CA has a hosted counterpart that already exists**: `deploy/modes/caddy.caddy` with ACME and on-demand issuance, and
+  `TLS_ASK_TOKEN`. It is unchanged by this path.
+
+### The desktop shell
+
+A Tauri shell around the same `https://clinic.local`, after the prototype, 3-4 days: WebView2 rather than Electron (megabytes, not 150 MB,
+and no store or edition dependency), no second connection path to the server, and the real cost in code signing, per-machine updates and
+installing the CA on first run. Filed as **#200** and kept out of the ten-day path. Whether the shell is the only way in or sits alongside
+the browser is an open question for the owner; the recommendation is alongside, same server.
+
 ## 3. The prototype path
 
 In order. Days are engineering days. Three rows are reduced from their register estimate and say so in the row: T017-01 is 4 in the register and 2 here, T038-01 is 6 and 2, T040-01 is 4 and 3. Four are the register's numbers. The eighth is a carve-out: T029 is one task for signed installation, trusted HTTPS and pairing, and only its HTTPS half is in the slice, because the guards refuse to start without it. It is carved out of **T029's scope**, not its estimate: WP-06 has no package documents yet, so there is no task-level estimate to take three days from.
 
-| Order | Task | What it delivers | Days |
-|---|---|---|---:|
-| 1 | WP-02 T016-01 | The deployment profile and the guard set, so a local installation satisfies the same safety intent as production without a network | 4 |
-| 2 | WP-02 T017-01, reduced from 4 | The cloud-only routes refused in a local profile: the admin console, signup, payment and provider webhooks, domain verification. Nine outbound targets become six plus three that are absent | 2 |
-| 3 | WP-06 T029-01, carved out of T029's scope | Local trusted HTTPS: a certificate authority on the clinic's own machine, a certificate for a real name, the edge serving it, and the machine trusting it. Without it nothing starts, because the guards refuse a non-`https` client address and `COOKIE_SECURE=false` | 3 |
-| 4 | WP-05 T036-01 | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
-| 5 | WP-05 T071-01 | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
-| 6 | WP-05 T038-01, reduced from 6 | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
-| 7 | WP-05 T039-01 | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
-| 8 | WP-05 T040-01, reduced from 4 | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
-| | **Total** | | **30** |
+| Order | Task | Track | What it delivers | Days |
+|---|---|---|---|---:|
+| 1 | WP-02 T016-01 | both | The deployment profile and the guard set, so a local installation satisfies the same safety intent as production without a network | 4 |
+| 2 | WP-02 T017-01, reduced from 4 | both | The cloud-only routes refused in a local profile: the admin console, signup, payment and provider webhooks, domain verification. Nine outbound targets become six plus three that are absent | 2 |
+| 3 | WP-06 T029-01, carved out of T029's scope | desktop | Local trusted HTTPS: a certificate authority on the clinic's own machine, a certificate for a real name, the edge serving it, and the machine trusting it. Without it nothing starts, because the guards refuse a non-`https` client address and `COOKIE_SECURE=false` | 3 |
+| 4 | WP-05 T036-01 | both | The recovery-point manifest: tables, documents with hashes, configuration, key references, application version, migrations | 5 |
+| 5 | WP-05 T071-01 | desktop | Local media target, encrypted dump, **encrypted documents mirror**, and the same-device guard | 6 |
+| 6 | WP-05 T038-01, reduced from 6 | desktop | One age key pair held off the host, with a documented recovery step. No hierarchy, no rotation | 2 |
+| 7 | WP-05 T039-01 | desktop | Clean-host restore, sessions invalidated, the restored installation read-only until rebinding is approved | 5 |
+| 8 | WP-05 T040-01, reduced from 4 | desktop | One recorded rehearsal: back up a clinic day, restore it, compare the numbers | 3 |
+| | **Total** | | | **30** |
 
 **One prerequisite is restated, and the restatement is the decision.** T036-01's register row needs WP-02 T019 and T118, and both are deferred (#144, #145). The manifest it delivers enumerates what exists — tables, documents with hashes, configuration, key references, application version, migration history, pending external operations — and needs neither T019's diagnostics surface nor T118's export classification. Its prerequisite is therefore WP-02 T016-01 (which fixes where configuration lives) and the backup script's file set. The alternative was to bring T019-01 (4 days) and T118-01 (3) into the slice to satisfy a prerequisite a manifest does not use, which is seven days for nothing. If that judgement is wrong, the cost of being wrong is those seven days, and it surfaces when the manifest cannot name something it needs.
 
@@ -59,7 +99,7 @@ What is reused rather than rebuilt: the compose topology, `GET /health/ready`, t
 
 ## 4. What is deferred, by package
 
-Thirty-five issues: thirty-three filed 2026-12-17 in the first pass, and two more the same night when the path was closed against the keep-list (T016-02 and T125-02, neither in the path and neither in a deferral).
+Thirty-six issues: thirty-three filed 2026-12-17 in the first pass, two more the same night when the path was closed against the keep-list (T016-02 and T125-02, neither in the path and neither in a deferral), and the desktop shell (#200) when the owner decided on 2026-12-17 that the product ships as web and desktop, both sold.
 
 | WP | Deferred | Why, in one line | Issue |
 |---|---|---|---|
@@ -97,6 +137,7 @@ Thirty-five issues: thirty-three filed 2026-12-17 in the first pass, and two mor
 | WP-25 | T142-T144 | Assumes a customer relationship that does not exist yet | #171 |
 | WP-26 | T135, T136 | There is no control plane | #172 |
 | WP-27 | T021, T022, T025 | A browser is enough; the shell decision follows a working product | #173 |
+| WP-27 | The desktop shell itself (Tauri, 3-4 days) | Decided 2026-12-17: web and desktop, both sold. It lands after the prototype, and §2b keeps it out of the ten-day path | #200 |
 | WP-28 | T044, T056-T060 | Future work, and §6.3 forbids a second authoritative clinical database | #174 |
 
 Kept and not deferred, task by task and not by package: WP-02 **T016-01** and **T017-01** (T016-02 is #182 and T125-02 is #183), plus a hosted smoke check; WP-02 T125-01, already delivered as `availability-matrix.md` in #139; WP-03 T061 (already delivered); WP-06 T029-01, the HTTPS half of T029; WP-05 T036-01, T038-01 reduced, T039-01, T040-01 reduced and T071-01; WP-23's register minimum; WP-21's tenant-isolation substance through the existing CI suite.
