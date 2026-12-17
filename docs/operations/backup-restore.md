@@ -29,16 +29,16 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   remote's own settings) and `BACKUP_HEARTBEAT_URL`. Log lines go to stdout/stderr. A restore that writes documents into a
   volume needs that volume writable by uid 1000 (or `--user root`).
 - **Redis is not backed up** (audit C7-31): invitation links, queued jobs (messages, audit entries not yet written), sessions and rate-limit counters live only there. After a restore everyone signs in again, pending invitations and reset links must be sent again, and jobs that were queued are lost - the database is the source of truth.
-- **Documents**, if `STORAGE_DRIVER=local`: every run also mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy
-  only — nothing is ever deleted there). On the S3 driver, rely on the bucket's own versioning/replication instead
-  (decision D9/D10) — `backup.sh` does not touch it.
+- **Documents**, if `STORAGE_DRIVER=local`: every run mirrors `UPLOAD_DIR` to `$BACKUP_REMOTE/files/` (copy only —
+  nothing is ever deleted there), and **each file is `age`-encrypted before it is uploaded**, to the same recipient as the
+  dump: `files/<path>.age`. The plaintext is never staged as a tree and never reaches the target, not even briefly.
+  On the S3 driver, rely on the bucket's own versioning/replication instead (decision D9/D10) — `backup.sh` does not
+  touch it.
 
-  > **Open item AUD-10** (`docs/audits/2026-10-19-project-audit.md`, owner decision): this mirror is **not
-  > encrypted** — patient documents sit in `$BACKUP_REMOTE/files/` as plain files, unlike the `age`-encrypted dumps.
-  > Until the owner chooses per-file `age` encryption or a mandatory rclone `crypt` remote, either use the S3 driver
-  > with server-side encryption (`S3_SERVER_SIDE_ENCRYPTION`) and its own versioning, or keep documents out of the
-  > backup remote (remove the `backup` service's read-only `uploads:/uploads` mount in `deploy/compose.yaml` — the
-  > run then skips the mirror — and back the documents up some other, encrypted way).
+  The run **scans the target** after the upload and fails with `{"event":"backup_failed","reason":"files-unencrypted"}`
+  if anything under `files/` is not a `.age` file. That scan is the point: an unencrypted document beside an encrypted
+  dump is worse than either alone, because it looks protected. (AUD-10 is closed by this; the open item's other
+  options — an rclone `crypt` remote or S3-side encryption — are no longer needed for the local driver.)
 - Retention (the `rclone delete --min-age` calls) only runs **after** that run's own upload succeeded, and only
   removes backups past the window — a failed upload never triggers a deletion. `daily/` not existing yet (true
   every hour except just after the first 02:00 UTC run) is logged as a warning, not a failure.
@@ -114,7 +114,8 @@ dump's policies are `TO clinic_rls_bypass`) and runs it again after the data is 
   server**, copy the documents back first and point `--files` at them:
 
   ```sh
-  rclone copy "$BACKUP_REMOTE/files/" /restored-uploads/   # then --files /restored-uploads
+  # T071-01: the documents are encrypted in the target; this decrypts them back to their original paths.
+  sh /restore-documents.sh "$BACKUP_REMOTE/files/" /keys/<private key> /restored-uploads/   # then --files /restored-uploads
   ```
 
   and give the API that folder as its `uploads` volume. With `STORAGE_DRIVER=s3` documents are checked in the bucket
@@ -151,7 +152,7 @@ key when it matters):
 1. Start an empty PostgreSQL 15 on the VM (e.g. `docker compose --profile local-services up -d postgres` with a fresh
    `deploy/.env` whose `DATABASE_MIGRATION_URL` names it), and the `backup` image built from the release tag.
 2. Pick the newest backup: list `$BACKUP_REMOTE/hourly/`. Note its timestamp.
-3. Copy the documents back: `rclone copy "$BACKUP_REMOTE/files/" /restored-uploads/`.
+3. Copy the documents back, decrypted: `sh /restore-documents.sh "$BACKUP_REMOTE/files/" /keys/<private key> /restored-uploads/`.
 4. Run `/restore.sh <that dump> --key /keys/<private key> --target "$DATABASE_MIGRATION_URL" --files /restored-uploads`.
 5. Confirm `Application role: clinic_app (superuser: false, bypassrls: false)` with no `PROBLEM` line, and
    `verify-restore: OK`; note the elapsed time (RTO target ≤ 4 h).
