@@ -21,7 +21,9 @@ const allTables = models.map(tableOf);
 const auditTables = ['audit_logs', 'platform_audit_logs'];
 const eventTables = ['site_events', 'lead_events'];
 // These catalogues are populated by migrations, even in a newly created database. No accounts/clinic data are allowed.
-const catalogues = new Set(['permissions', 'plans', 'body_regions', 'specialties', 'specialty_status_changes', 'feature_flags', 'platform_settings', 'einvoice_chains']);
+// T039-01 added `installation_state`: its single row is written by the migration itself, so a freshly migrated database is not empty there
+// and an import has to be able to clear it like the other migration-seeded catalogues.
+const catalogues = new Set(['permissions', 'plans', 'body_regions', 'specialties', 'specialty_status_changes', 'feature_flags', 'platform_settings', 'einvoice_chains', 'installation_state']);
 
 class SnapshotError extends Error {}
 function refuse(message: string): never { throw new SnapshotError(message); }
