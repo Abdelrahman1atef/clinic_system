@@ -47,6 +47,9 @@ So each task below is marked with the track that owns its *acceptance*, not with
 | **desktop** | `DEPLOYMENT_PROFILE=local`: one machine, no internet, its own CA and its own backup media | the local profile and its guard set, trusted HTTPS on that machine, the encrypted dump, the documents mirror, the same-device guard, the restore rehearsal |
 | **both** | shared code, accepted on either shape | the clinical workflow itself (steps 1-8 of §2), the tenant-isolation checks, the recovery-point manifest |
 
+The definition of the two tracks, and of the feature-and-container model behind them, is owned by
+[`docs/feature079.md`](../../docs/feature079.md) §6.1.1; this section keeps only what the path itself needs.
+
 **The work in the path below is desktop-only, and the web track is not blocked by it.** That sentence matters more than the rest of this
 section: the ten days buy a clinic that runs offline and gets its data back. Nothing in it gates a web deployment, and nothing in it is
 waiting on the desktop.
