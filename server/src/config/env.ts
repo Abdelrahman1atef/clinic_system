@@ -357,9 +357,11 @@ export const env = {
   /**
    * D3 P4: `caddy` (default) = Caddy ends TLS and asks the API before certifying a clinic address (TLS_ASK_TOKEN is then required in
    * production); `proxy` = a provider balancer / ingress / Cloudflare ends TLS in front of a plain-HTTP Caddy, which asks nothing.
-   * The web container reads the same variable (deploy/web-entrypoint.sh).
+   * T029-01: `local` = Caddy ends TLS for a disconnected clinic from its own local CA - no ACME, no on-demand issuance, no ask endpoint,
+   * so TLS_ASK_TOKEN is not required (and a token supplied anyway is simply unused). The web container reads the same variable
+   * (deploy/web-entrypoint.sh).
    */
-  EDGE_MODE: oneOf<'caddy' | 'proxy'>('EDGE_MODE', ['caddy', 'proxy'] as const, 'caddy'),
+  EDGE_MODE: oneOf<'caddy' | 'local' | 'proxy'>('EDGE_MODE', ['caddy', 'local', 'proxy'] as const, 'caddy'),
   /** The terms and privacy version a sign-up accepts (G21). */
   TERMS_VERSION: optional('TERMS_VERSION', '2026-10-19'),
   /** The consent text version recorded with public lead forms (G18). */
@@ -566,7 +568,17 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
       // an unparseable address hid the ADMIN_URL refusal behind a message about its shape (#178).
       if (!vars[name] || !vars[name].trim()) continue;
       const problem = placeholderOriginProblem(vars[name]);
-      if (problem) throw new Error(`${name} ${problem} — set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)`);
+      if (problem) {
+        // T029-01: on the clinic's own machine a loopback address is refused too - but the fix is a name that resolves there, not a
+        // public domain. Say which file to edit, because "points at a local host" alone sends an installer looking for a DNS provider.
+        const onItsOwnMachine = vars.DEPLOYMENT_PROFILE === 'local' && problem === 'points at a local host';
+        const instead = onItsOwnMachine
+          ? `${name} must be the clinic's own name, not a loopback address: add a line "127.0.0.1 <name>" to this machine's hosts file ` +
+            `(/etc/hosts on Linux, C:\\Windows\\System32\\drivers\\etc\\hosts on Windows, opened as administrator) and set ${name} to ` +
+            `https://<name> - Caddy's local certificate covers that name`
+          : `set the clinic's real https address (ALLOW_LOCAL_ORIGINS=true only on the e2e / staging stack, never with APP_ENV=production)`;
+        throw new Error(`${name} ${problem} — ${instead}`);
+      }
     }
   }
   // 079 (WP-02 T016-01): the console's secrets exist for a console that is mounted. A local installation without one
@@ -640,7 +652,7 @@ export const assertProductionSecretsAreSafe = (vars: typeof env = env): void => 
   // (custom domains ask too, and without a token anyone on the network could make the clinic request certificates).
   // D3 P4: only with EDGE_MODE=caddy - behind a balancer (proxy) no certificate is ever asked for, so there is nothing to protect.
   if (vars.EDGE_MODE === 'caddy' && (vars.TLS_ASK_TOKEN.length < 32 || isKnownExampleSecret(vars.TLS_ASK_TOKEN))) {
-    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy needs none)');
+    throw new Error('TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy and EDGE_MODE=local need none: neither ever asks for a certificate)');
   }
   // Audit MSG-04 / C7-26: a `log` channel provider reports messages as sent and delivers nothing.
   if (!vars.ALLOW_LOG_CHANNELS) {

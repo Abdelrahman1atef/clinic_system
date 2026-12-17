@@ -249,7 +249,7 @@
       "reason": "TLS_ASK_TOKEN required when EDGE_MODE=caddy",
       "class": "reachable",
       "measured": true,
-      "message": "TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy needs none)"
+      "message": "TLS_ASK_TOKEN is required in production (at least 32 random characters) — Caddy sends it to /internal/tls-ask (EDGE_MODE=proxy and EDGE_MODE=local need none: neither ever asks for a certificate)"
     },
     {
       "settings": [

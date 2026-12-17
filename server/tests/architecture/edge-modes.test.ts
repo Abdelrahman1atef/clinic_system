@@ -49,7 +49,9 @@ describe('edge modes (P4)', () => {
     const entry = read('web-entrypoint.sh');
     expect(entry).toMatch(/caddy\) EDGE_SCHEME="" ;;/);
     expect(entry).toMatch(/proxy\) EDGE_SCHEME="http:\/\/" ;;/);
-    expect(entry).toContain('EDGE_MODE must be caddy or proxy');
+    // T029-01: the third mode is the clinic's own machine; the refusal has to name every mode it accepts.
+    expect(entry).toMatch(/local\) EDGE_SCHEME="" ;;/);
+    expect(entry).toContain('EDGE_MODE must be caddy, local or proxy');
     expect(entry).toContain('exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile');
   });
 

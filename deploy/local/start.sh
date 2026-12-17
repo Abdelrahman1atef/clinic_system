@@ -1,0 +1,138 @@
+#!/bin/sh
+# T029-01 (079 WP-06): start the clinic installation on its own machine with HTTPS the machine trusts.
+#
+# Five steps, in this order, each one failing loudly instead of continuing into a half-working installation:
+#
+#   1. the clinic's name resolves on this machine - the API refuses a loopback CLIENT_URL, so the hosts entry is not optional
+#   2. EDGE_MODE=local is recorded in deploy/.env, so Caddy certifies every site from its own local CA (deploy/modes/local.caddy)
+#   3. the pilot stack comes up - `deploy/compose.yaml`, explicitly, because the repository root's docker-compose.yml is the
+#      development stack (Postgres and Redis only) and a bare `docker compose up` from the root starts that one instead
+#   4. the local root is trusted on this host (deploy/local/trust-root.sh - idempotent, and on Windows the two certutil commands)
+#   5. Caddy serves HTTPS with a certificate that chains to its own root, proven from inside the web container
+#
+# Usage:
+#   deploy/local/start.sh --init [clinic-name]   first run: create deploy/.env from deploy/env.local.example, generate its secrets,
+#                                                write the master key file, then run the five steps
+#   deploy/local/start.sh [clinic-name]          every run after that
+set -eu
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+ROOT="${CLINIC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+cd "$ROOT"
+
+ENV_FILE="deploy/.env"
+COMPOSE_FILE="deploy/compose.yaml"
+compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
+
+INIT=0
+if [ "${1:-}" = "--init" ]; then
+  INIT=1
+  shift
+fi
+
+# A value that is 48 hex characters from the kernel, without needing openssl (which a Windows Git Bash does not ship).
+random_hex() { LC_ALL=C tr -dc 'a-f0-9' </dev/urandom | head -c 48; }
+
+# --- 0. --init: the environment file, with real secrets ---------------------------------------------------------
+if [ "$INIT" = "1" ]; then
+  [ -f "$ENV_FILE" ] && die "$ENV_FILE already exists; --init never overwrites an installation's secrets. Delete it yourself if that is what you mean"
+  [ -f deploy/env.local.example ] || die "deploy/env.local.example is missing from this checkout"
+  umask 077
+  mkdir -p deploy/secrets
+  # One value per GENERATE_ME, so the database password in the URLs matches the one in DB_APP_PASSWORD.
+  DB_APP="$(random_hex)"; DB_BYPASS="$(random_hex)"; POSTGRES="$(random_hex)"
+  JWT="$(random_hex)"; CHALLENGE="$(random_hex)"; REDIS="$(random_hex)"
+  sed -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${POSTGRES}|" \
+      -e "s|^DB_APP_PASSWORD=.*|DB_APP_PASSWORD=${DB_APP}|" \
+      -e "s|^DB_BYPASS_PASSWORD=.*|DB_BYPASS_PASSWORD=${DB_BYPASS}|" \
+      -e "s|clinic_app:GENERATE_ME|clinic_app:${DB_APP}|" \
+      -e "s|clinic_bypass:GENERATE_ME|clinic_bypass:${DB_BYPASS}|" \
+      -e "s|postgres:GENERATE_ME|postgres:${POSTGRES}|" \
+      -e "s|^REDIS_PASSWORD=.*|REDIS_PASSWORD=${REDIS}|" \
+      -e "s|^JWT_SECRET=.*|JWT_SECRET=${JWT}|" \
+      -e "s|^PUBLIC_CHALLENGE_SECRET=.*|PUBLIC_CHALLENGE_SECRET=${CHALLENGE}|" \
+      deploy/env.local.example >"$ENV_FILE"
+  # Assignments only: this file's own header comment names the placeholder, so a plain grep found GENERATE_ME in the file it had just
+  # written, deleted a good installation and refused to continue.
+  if grep -qE '^[A-Z0-9_]+=.*GENERATE_ME' "$ENV_FILE"; then
+    rm -f "$ENV_FILE"
+    die "an assignment in $ENV_FILE still holds a GENERATE_ME placeholder and this script has no rule for it; refusing to write an installation with a placeholder secret"
+  fi
+  MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
+  printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
+  chmod 600 "$ENV_FILE"
+  # 644, not 600: the API runs as uid 1000 inside its container and a bind mount keeps the host file's owner, so 600 here is a file the API
+  # cannot read. The directory is 700 (the umask above), so no other local user reaches it through the path.
+  chmod 644 "$MASTER_KEY_FILE"
+  say "0/5  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to $MASTER_KEY_FILE"
+fi
+
+# --- 1. the name ------------------------------------------------------------------------------------------------
+NAME="${1:-}"
+if [ -z "$NAME" ]; then
+  [ -f "$ENV_FILE" ] || die "no $ENV_FILE: run 'deploy/local/start.sh --init' first, or copy deploy/env.local.example and fill it in"
+
+  # tr -d '\r': a .env saved by a Windows editor carries CRLF, and a name with a trailing ^M is refused as "already in the file".
+  NAME="$(sed -n 's/^CLIENT_URL=//p' "$ENV_FILE" | head -1 | tr -d '\r' | sed -e 's#^https\?://##' -e 's#[:/].*$##')"
+fi
+[ -n "$NAME" ] || die "could not read the clinic name from CLIENT_URL in $ENV_FILE: pass it as the first argument"
+case "$NAME" in
+  localhost | 127.* | ::1 | "[::1]") die "$NAME is a loopback address and the API refuses it: use the clinic's own name (for example clinic.local)" ;;
+esac
+
+# The hosts file is /etc/hosts on Linux and C:\Windows\System32\drivers\etc\hosts on Windows; the override is so a test can supply its
+# own file instead of depending on the machine it runs on.
+HOSTS_FILE="${CLINIC_HOSTS_FILE:-/etc/hosts}"
+if ! grep -qiE "^[^#]*[[:space:]]${NAME}([[:space:]]|$)" "$HOSTS_FILE" 2>/dev/null; then
+  say "The clinic's name does not resolve on this machine. Add this line to the hosts file and run this again:"
+  say ""
+  say "    127.0.0.1 ${NAME}"
+  say ""
+  say "  Linux:   /etc/hosts (root)"
+  say "  Windows: C:\\Windows\\System32\\drivers\\etc\\hosts (Notepad as administrator)"
+  say ""
+  say "The API refuses a loopback address on purpose: a cookie, a passkey and a certificate are all bound to the name, and"
+  say "localhost would silently give the clinic a different origin every time the port changes."
+  exit 1
+fi
+say "1/5  ${NAME} resolves on this machine"
+
+# --- 2. the edge mode, recorded in the installation's own file --------------------------------------------------
+[ -f "$ENV_FILE" ] || die "no $ENV_FILE: run 'deploy/local/start.sh --init' first, or copy deploy/env.local.example and fill it in"
+if grep -q '^EDGE_MODE=' "$ENV_FILE"; then
+  grep -q '^EDGE_MODE=local' "$ENV_FILE" || die "$ENV_FILE sets a different EDGE_MODE; this script starts the clinic's own machine (EDGE_MODE=local). Change it, or use the hosted start"
+  say "2/5  EDGE_MODE=local (from $ENV_FILE)"
+else
+  printf '\n# T029-01: the clinic\x27s own machine - Caddy serves HTTPS from its local CA.\nEDGE_MODE=local\n' >>"$ENV_FILE"
+  say "2/5  EDGE_MODE=local written to $ENV_FILE, so a later 'docker compose' keeps it"
+fi
+
+# --- 3. the pilot stack, named explicitly -----------------------------------------------------------------------
+compose up -d || die "the pilot stack did not come up: read the output above, then: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web"
+say "3/5  pilot stack up ($COMPOSE_FILE)"
+
+# --- 4. the trust store -----------------------------------------------------------------------------------------
+say "4/5  trusting the local root on this host"
+if ! deploy/local/trust-root.sh; then
+  say ""
+  say "The root is exported but not trusted. On Windows (the clinic's first platform) run, in an Administrator prompt:"
+  deploy/local/trust-root.sh --windows
+  die "the installation is serving HTTPS from a CA this machine does not trust yet"
+fi
+
+# --- 5. prove the certificate chains to the local root ----------------------------------------------------------
+# Inside the web container, with the root it created: this proves what Caddy serves, not what this host trusts. Host trust is the
+# step above and the browser check in the run sheet - a host-side curl on Windows reads a CA bundle certutil never touches.
+ROOT_IN_CONTAINER="/data/caddy/pki/authorities/local/root.crt"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+  if compose exec -T web curl -fsS --cacert "$ROOT_IN_CONTAINER" --resolve "${NAME}:443:127.0.0.1" "https://${NAME}/health" >/dev/null 2>&1; then
+    say "5/5  https://${NAME}/health answered, certificate chained to Caddy's local root"
+    say ""
+    say "The clinic is at https://${NAME}"
+    exit 0
+  fi
+  sleep 2
+done
+die "https://${NAME}/health did not answer from inside the web container. Check: docker compose -f $COMPOSE_FILE --env-file $ENV_FILE logs web api"

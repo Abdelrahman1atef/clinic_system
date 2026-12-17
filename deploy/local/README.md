@@ -1,0 +1,91 @@
+# Local trusted HTTPS (T029-01)
+
+The clinic's installation runs on its own machine, with no internet. It still needs HTTPS: `assertProductionSecretsAreSafe` refuses a
+non-`https` `CLIENT_URL` and requires `COOKIE_SECURE=true`, so without a certificate the API does not start at all. Nothing public can
+sign a certificate for a machine that is offline, so Caddy creates its own certificate authority, certifies every site from it, and the
+machine is told to trust that root.
+
+## Run it
+
+```sh
+sudo deploy/local/start.sh --init clinic.local   # first run: writes deploy/.env with generated secrets, then starts
+sudo deploy/local/start.sh clinic.local          # every run after that
+```
+
+`--init` copies `deploy/env.local.example` to `deploy/.env` and replaces every `GENERATE_ME` with a value from the kernel, then writes
+`deploy/secrets/platform_master_key.json`. It never overwrites an existing `deploy/.env`. **`deploy/.env` is where the pilot stack reads
+its configuration** (`docker compose -f deploy/compose.yaml --env-file deploy/.env`); a `.env` at the repository root is read by neither,
+and a bare `docker compose up` from the root starts `docker-compose.yml`, the development stack of Postgres and Redis only.
+
+**On Linux the script needs root**, because step 4 installs the root into the system trust store (`update-ca-certificates`). Run it with
+`sudo`; without it the trust step stops with the message that says so, after the stack has already started.
+
+**On Windows** run it from Git Bash (it ships with Git for Windows): steps 1-3 run, step 4 prints the two `certutil` commands and stops
+with "not trusted yet", because installing into the Windows Root store is a manual step this script will not pretend to do for you. Run
+those two commands in an Administrator prompt, then step 5 - the verification - on its own:
+
+```sh
+deploy/local/start.sh clinic.local   # Git Bash: name, mode, stack, then the certutil commands
+```
+
+Five steps, each failing loudly rather than continuing into a half-working installation:
+
+1. **The clinic's name resolves on this machine.** The API refuses a loopback address, so the hosts file is part of the installation,
+   not a workaround. The script prints the exact line to add and where, on both platforms.
+2. **`EDGE_MODE=local`** in `.env`, which selects `deploy/modes/local.caddy`. The script writes that line into `.env` when it is absent
+   and refuses a different value, because a mode exported for one run would leave the next plain `docker compose up` serving the
+   public-CA mode without anyone being told.
+3. **The pilot stack comes up**, by file: `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d`. The bare form
+   starts the development stack from the repository root.
+4. **The local root is trusted** (`deploy/local/trust-root.sh`, idempotent by fingerprint).
+5. **HTTPS answers on the clinic's name** with a certificate this host trusts (`curl https://<name>/health`).
+
+## What `EDGE_MODE=local` is, and what it deliberately is not
+
+`deploy/modes/local.caddy` sets `local_certs` as a global option and defines an empty `(edge_sites)` snippet. It carries:
+
+- **no ACME** - there is no certificate authority to reach, and a clinic whose internet is down must still serve HTTPS;
+- **no `on_demand_tls` and no `ask`** - on-demand issuance exists to certify clinic addresses the API approves for a hosted
+  installation; a disconnected one has none, and the ask endpoint would be a network surface with nothing behind it;
+- **no `tls <address>` and no email** - a public certificate cannot be obtained without a public CA.
+
+`server/tests/architecture/local-edge-mode.test.ts` asserts all of that against the Caddyfile with its comments stripped, because the
+prose in that file names every one of those directives on purpose. `TLS_ASK_TOKEN` is not required in this mode, and a token supplied
+anyway is simply unused.
+
+A certificate that cannot be issued is a start-up failure. There is no fall back to an untrusted certificate, because the failure mode
+that hides is a clinic that believes it is secure.
+
+## Trusting the root
+
+The root lives in the web container's data volume at `/data/caddy/pki/authorities/local/root.crt`. It is created on first start and
+replaced if the volume is ever recreated, so trusting it is an operation, not a file copy.
+
+```sh
+deploy/local/trust-root.sh              # Linux: /usr/local/share/ca-certificates + update-ca-certificates, idempotent
+deploy/local/trust-root.sh --windows    # the two certutil commands, for the clinic's Windows machine
+deploy/local/trust-root.sh --print-only # export the root and install nothing
+```
+
+**Windows** (the clinic's first platform) - in an Administrator command prompt, with the exported root beside you:
+
+```
+certutil -addstore -f Root clinic-local-ca.crt
+certutil -addstore -f Root clinic-local-ca.crt
+```
+
+The second command is the idempotency check, not a mistake: the Root store replaces a certificate by thumbprint, so running it twice
+changes nothing and prints the same success line. This script cannot run that for you from here, which is why it prints it instead of
+pretending the platform is handled.
+
+**Firefox** keeps its own certificate store on every platform: Settings, Privacy & Security, Certificates, View Certificates,
+Authorities, Import, tick "Trust this CA to identify websites". Chrome and Edge read the system store and need nothing more.
+
+## What "done" means for this task
+
+1. `deploy/modes/local.caddy` contains no `on_demand`, no `ask`, no ACME - asserted by a test, not by a comment.
+2. `EDGE_MODE=local` starts a production installation with no `TLS_ASK_TOKEN`, and a configuration that supplies one anyway still starts.
+3. The root is trusted idempotently on Linux, and the Windows path is written down as a requirement of the installer.
+4. The clinic's name is a line in the run script and in the acceptance: it must resolve on that machine, and the refusal says what to
+   type instead.
+5. A missing or unissuable certificate fails loudly. No silent fallback.
