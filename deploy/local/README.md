@@ -75,6 +75,10 @@ Desktop reports synthetic device numbers and the container cannot tell two host 
 touches the database. There it is fatal. On Docker Desktop it prints `backup_target_same_device_unenforceable` and continues, naming the
 PowerShell check as the one that counts.
 
+The directory itself must be writable by the container's user (uid 1000): a bind mount keeps the host directory's owner, and the backup
+image runs as `node`. On Windows Docker Desktop maps this for you; on Linux, `chown 1000:1000` the directory once, or the first upload fails
+with `mkdir /backups/hourly: permission denied`.
+
 `start.sh` runs one of them as **step 3 of 6**, before the stack comes up: the PowerShell check on Windows, `target-guard.sh` against the
 Docker data root on Linux - and that data root is **asked for** (`docker info --format '{{.DockerRootDir}}'`), not assumed to be
 `/var/lib/docker`, so rootless Docker or a moved data root does not produce a refusal that blames the backup disk for a check that never

@@ -138,6 +138,9 @@ if [ -z "$BACKUP_TARGET_HOST" ]; then
   exit 1
 fi
 mkdir -p "$BACKUP_TARGET_HOST"
+# The backup image runs as uid 1000 (`node`), and a bind mount keeps the host directory's owner, so a directory this script created as root
+# is one the container cannot write to - `mkdir /backups/hourly: permission denied`, which is the same requirement a clinic's disk has.
+chown 1000:1000 "$BACKUP_TARGET_HOST" 2>/dev/null || chmod 777 "$BACKUP_TARGET_HOST"
 [ "$(stat -c %d "$BACKUP_TARGET_HOST")" != "$(stat -c %d "$DOCKER_ROOT")" ] || {
   failed "REHEARSAL_BACKUP_TARGET_HOST=$BACKUP_TARGET_HOST is on the Docker data root's device; a rehearsal there proves nothing about a clinic's disk"
   exit 1
