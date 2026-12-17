@@ -70,6 +70,32 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   **missed** heartbeat is itself the alert; a failed run logs `{"event":"backup_failed","reason":"..."}` and exits
   non-zero without pinging it).
 
+## The recovery point (RPO), and the difference between "unready" and "a stale backup"
+
+T036-02 (079 WP-05). The product is built to a **one-hour recovery point**: the backup runs hourly, so a restore loses at most the last hour. That
+number is `RPO_TARGET_SECONDS = 3600` in `backup.service.ts` and it is reported, not described - `GET /api/v1/backups/status` returns
+`rpo_seconds` (how much data a restore right now would lose), `rpo_target_seconds` and `rpo_within_target`, and *Clinic data* says it in a sentence.
+
+Two cases have no number on purpose:
+
+- **nothing has succeeded yet** - there is nothing to measure, and `null` says so rather than `0`;
+- **the newest success is dated in the future** - that is a wrong clock, and zero seconds of loss is the one answer that would look best and be
+  false. `clock_skew: true` says so and the screen asks you to check the machine's clock.
+
+### Readiness is not freshness
+
+`GET /health/ready` reports `backup` beside its dependencies and **never as one of them**. The two words mean different things and different
+people act on them:
+
+| Word | Means | Who acts |
+| --- | --- | --- |
+| **unready** | the application cannot serve (database, Redis, storage) | the hosting monitor, immediately |
+| **a stale backup** | the application serves, and the last backup is older than twice the hourly interval | a person, soon |
+
+A backup that is behind is never a reason to take the clinic's app away from a dentist mid-patient. `backup.state` is `not-configured` on a hosted
+installation (which pings a URL instead of writing a file), `unreadable` when the configured file cannot be read, and `fresh` or `stale` from the
+file `backup.sh` writes.
+
 ## What each run records — and where the clinic sees it
 
 Every run, success or failed, writes one row to `backup_runs` (T071-02): when it started and finished, `success` or `failed`, the reason a

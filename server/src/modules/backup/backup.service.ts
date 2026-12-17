@@ -10,6 +10,15 @@ import * as repository from './backup.repository';
 export const EXPECTED_INTERVAL_HOURS = 1;
 export const STALE_AFTER_HOURS = EXPECTED_INTERVAL_HOURS * 2;
 
+/**
+ * T036-02 (079 WP-05): the recovery point objective the product is built to - the most data a restore may lose. The backup runs hourly, so an
+ * hour is the target; it is a documented number rather than a sentence so a report can quote it and a test can hold it.
+ */
+export const RPO_TARGET_SECONDS = EXPECTED_INTERVAL_HOURS * 3600;
+
+/** How far ahead of now a run's `finished_at` may be before the clock, not the backup, is what is wrong. */
+export const CLOCK_SKEW_TOLERANCE_SECONDS = 60;
+
 export type BackupHealth = 'ok' | 'late' | 'failing' | 'unknown';
 
 export interface BackupStatus {
@@ -21,6 +30,16 @@ export interface BackupStatus {
   runs_recorded: number;
   expected_interval_hours: number;
   stale_after_hours: number;
+  /**
+   * T036-02: the recovery point, as a number. `rpo_seconds` is how much data a restore right now would lose - the age of the newest successful
+   * run. `null` when there is no success to measure from, or when the newest one is dated in the future, because a clock that is wrong must not
+   * read as a perfect recovery point.
+   */
+  rpo_seconds: number | null;
+  rpo_target_seconds: number;
+  rpo_within_target: boolean | null;
+  /** True when the newest success is dated more than `CLOCK_SKEW_TOLERANCE_SECONDS` ahead of now. */
+  clock_skew: boolean;
 }
 
 const secondsBetween = (from: Date, to: Date) => Math.max(0, Math.round((to.getTime() - from.getTime()) / 1000));
@@ -50,6 +69,10 @@ export const status = async (now = new Date()): Promise<BackupStatus> => {
     return successView.age_seconds > STALE_AFTER_HOURS * 3600 ? 'late' : 'ok';
   })();
 
+  // T036-02: the recovery point. A run dated in the future is a wrong clock, not a perfect backup, so it yields no RPO at all rather than zero.
+  const skew = success ? (success.finished_at.getTime() - now.getTime()) / 1000 > CLOCK_SKEW_TOLERANCE_SECONDS : false;
+  const rpoSeconds = successView && !skew ? successView.age_seconds : null;
+
   return {
     health,
     last_success: successView,
@@ -57,5 +80,9 @@ export const status = async (now = new Date()): Promise<BackupStatus> => {
     runs_recorded: runs,
     expected_interval_hours: EXPECTED_INTERVAL_HOURS,
     stale_after_hours: STALE_AFTER_HOURS,
+    rpo_seconds: rpoSeconds,
+    rpo_target_seconds: RPO_TARGET_SECONDS,
+    rpo_within_target: rpoSeconds === null ? null : rpoSeconds <= RPO_TARGET_SECONDS,
+    clock_skew: skew,
   };
 };
