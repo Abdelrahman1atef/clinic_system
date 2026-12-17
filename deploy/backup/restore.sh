@@ -46,6 +46,10 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1; shift ;;
     --operator) OPERATOR="$2"; shift 2 ;;
     --reason) REASON="$2"; shift 2 ;;
+    # The `--flag=value` form as well: a caller that writes it the other way used to fall through to the dump reference and leave the flag
+    # empty, which read as "no operator given" instead of "parsed wrong". Accepting both costs two lines and removes the trap.
+    --operator=*) OPERATOR="${1#*=}"; shift ;;
+    --reason=*) REASON="${1#*=}"; shift ;;
     *) DUMP_REF="$1"; shift ;;
   esac
 done
@@ -56,7 +60,7 @@ refuse() {
 }
 
 if [ -z "$DUMP_REF" ] || [ -z "$KEY_FILE" ] || [ -z "$TARGET_URL" ]; then
-  echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> [--manifest <path-or-remote>] [--files <documents-dir>] [--force]" >&2
+  echo "usage: restore.sh <dump-path-or-remote> --key <private-key-file> --target <owner-database-url> --operator <name> --reason <why> [--manifest <path-or-remote>] [--files <documents-dir>] [--force]" >&2
   exit 1
 fi
 [ -n "$OPERATOR" ] || refuse "--operator is required: the recovered installation records who made it"

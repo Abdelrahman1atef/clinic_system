@@ -10,7 +10,15 @@ covers what was missing — steps 9, 11 and 12 — and it is written to be read 
 ## The shape of a restore
 
 A restore produces a **read-only recovered installation**. It serves reads and refuses every write, with a 503 that says what it is and when
-it was armed. It stays that way until someone activates it, on that machine, with their name and a reason. Nothing about the old host is
+it was armed. The refusal is mounted ahead of every router, so it covers the surfaces that never reach a signed-in clinic route as well: a
+public signup, a provider webhook and a platform-console write are all writes into a copy nobody has reconciled yet. Three requests are
+allowed through while it is frozen, and each one is on the list for a reason:
+
+| Allowed while recovered | Why |
+| --- | --- |
+| `POST /api/v1/auth/login` | an operator has to be able to sign in and read the recovered copy, including what it says about itself |
+| `POST /api/v1/auth/refresh` | the session that sign-in opened is refreshed the same way, and a refresh writes only Redis |
+| `POST /api/v1/auth/logout` | ending a session writes nothing a manifest compares, and refusing it would leave sessions alive on a frozen copy | It stays that way until someone activates it, on that machine, with their name and a reason. Nothing about the old host is
 trusted: every session minted before the restore is refused, and the old machine has to be retired by hand.
 
 One case worth knowing about: if the installation **cannot read its own state** — a missing migration, an unreachable database — it refuses

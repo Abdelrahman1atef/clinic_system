@@ -1,4 +1,4 @@
-import { epochRefuses, isWrite, recoveryRefusal, LIVE, type InstallationState } from '../../src/shared/installation-state/installation-state.rules';
+import { allowedWhileRecovered, epochRefuses, isWrite, recoveryRefusal, LIVE, type InstallationState } from '../../src/shared/installation-state/installation-state.rules';
 
 /**
  * T039-01 (079 WP-05, spec §19.5 steps 9, 11 and 12): a recovered installation serves reads and refuses writes, and a restore invalidates the
@@ -45,6 +45,27 @@ describe('recoveryRefusal: a recovered installation refuses writes, not reads', 
     expect(recoveryRefusal(unknown, 'POST')).toEqual({ status: 503, message: 'errors.recovery_state_unreadable' });
     expect(recoveryRefusal(unknown, 'DELETE')).not.toBeNull();
     expect(recoveryRefusal(unknown, 'GET')).toBeNull();
+  });
+});
+
+describe('allowedWhileRecovered: the three writes a frozen installation still answers', () => {
+  it('allows sign-in, refresh and sign-out, so an operator can read the recovered copy', () => {
+    for (const path of ['/api/v1/auth/login', '/api/v1/auth/refresh', '/api/v1/auth/logout']) {
+      expect(allowedWhileRecovered('POST', path)).toBe(true);
+    }
+  });
+
+  it('allows nothing else, including the surfaces that never reach a signed-in route', () => {
+    // A public signup or a provider webhook landing in a frozen copy is the finding this closes.
+    for (const [method, path] of [
+      ['POST', '/api/public/signup'],
+      ['POST', '/api/v1/webhooks/whatsapp'],
+      ['POST', '/api/v1/platform/admins'],
+      ['PATCH', '/api/v1/patients/1'],
+      ['POST', '/api/v1/auth/login/extra'],
+    ] as const) {
+      expect(allowedWhileRecovered(method, path)).toBe(false);
+    }
   });
 });
 

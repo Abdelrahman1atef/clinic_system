@@ -3,6 +3,7 @@ import { env } from './config/env'; // fail fast on a misconfigured environment 
 import i18next, { i18nMiddleware } from './config/i18n';
 import { auditLog } from './middleware/audit.middleware';
 import { accessLog } from './middleware/access-log.middleware';
+import { freezeRecoveredInstallation } from './middleware/recovery.middleware';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { requestContext } from './middleware/request-context.middleware';
 import { rateLimit } from './middleware/rate-limit.middleware';
@@ -136,11 +137,19 @@ app.use(
       }),
   }),
 );
+// 026 (R12, FR-010): the CORS allowlist — ahead of everything else so even a rejected/erroring request downstream
+// never carries a wider Access-Control-Allow-Origin than this.
+// T039-01: i18n moved above the public router so a refusal answered before the routers (the recovered-installation freeze) is translated
+// like every other answer. It still sits before body parsing, which is what the parse-error case needs.
+app.use(i18nMiddleware.handle(i18next));
+// T039-01 (079 WP-05, §19.5 steps 11-12): a recovered installation is frozen for writes, everywhere and before every router. Mounted here
+// rather than inside `authenticate`, because a public signup or a provider webhook that never reaches an authenticated router is still a
+// write into a copy nobody has reconciled yet.
+app.use(freezeRecoveredInstallation);
 app.use('/api/public', publicRouter);
 // 026 (R12, FR-010): the CORS allowlist — ahead of everything else so even a rejected/erroring request downstream
 // never carries a wider Access-Control-Allow-Origin than this.
 app.use(corsPolicy());
-app.use(i18nMiddleware.handle(i18next)); // before body parsing so parse errors are localised too
 // 023 (MVP v1.18 §13 rule 22, research R13): the WhatsApp webhook is signed over the exact bytes, so it reads its body raw
 // and is mounted before the JSON parser (and the audit middleware — delivery reports are not audited). Public.
 // 032 (MVP v1.27 §25 rule B5): the payment gateway's callbacks and the sandbox gateway's page — same reasons, own parsers.

@@ -52,3 +52,22 @@ export const epochRefuses = (iatMs: number | undefined, epoch: Date | null): boo
   if (iatMs === undefined || !Number.isFinite(iatMs)) return true;
   return iatMs < epoch.getTime();
 };
+
+/**
+ * The only writes a recovered installation still accepts, each for a stated reason. Everything else is frozen: a public signup or a provider
+ * webhook landing in a database that is supposed to be frozen is a write nobody's manifest comparison expects, and a freeze that stops the
+ * people who can see it while accepting rows from outside is not a freeze.
+ *
+ *   login   an operator has to be able to sign in and look at the recovered copy (and at what it says about itself)
+ *   refresh the session that sign-in opened is refreshed the same way, and a refresh writes only Redis
+ *   logout  ending a session writes nothing the manifest compares, and refusing it would leave sessions alive on a frozen copy
+ */
+export const ALLOWED_WHILE_RECOVERED: readonly { method: string; path: string }[] = [
+  { method: 'POST', path: '/api/v1/auth/login' },
+  { method: 'POST', path: '/api/v1/auth/refresh' },
+  { method: 'POST', path: '/api/v1/auth/logout' },
+];
+
+/** True when this request is one of the few a recovered installation still answers with a write. */
+export const allowedWhileRecovered = (method: string, requestPath: string): boolean =>
+  ALLOWED_WHILE_RECOVERED.some((a) => a.method === method.toUpperCase() && requestPath === a.path);
