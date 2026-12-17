@@ -1,0 +1,22 @@
+# T029-01 (079 WP-06) - EDGE_MODE=local: the clinic's own machine is the only TLS endpoint there is. Caddy certifies every site from its
+# own local certificate authority, which it creates on first start and keeps in the /data volume.
+#
+# What is deliberately absent, because this profile runs disconnected:
+#   - no ACME: there is no certificate authority to reach, and a clinic whose internet is down must still serve HTTPS;
+#   - no `on_demand_tls` and no `ask`: on-demand issuance exists to certify clinic host names the API approves for a hosted
+#     installation; a disconnected installation has no clinic addresses, and the ask endpoint is a network surface with nothing behind it;
+#   - no `tls <address>` / email: a public certificate cannot be obtained without a public CA.
+# `local_certs` is a global option, so every site in the Caddyfile is certified by the local CA without each block asking. A site that
+# cannot be certified is a start-up failure, never a silent fall back to an untrusted certificate.
+#
+# The root that makes this trusted on the machine is at /data/caddy/pki/authorities/local/root.crt in the web container's data volume;
+# deploy/local/trust-root.sh installs it into the host trust store (Linux now, Windows documented in the same script).
+
+(edge_global) {
+	local_certs
+}
+
+# No catch-all site: the clinic reaches the app on the address its own hosts file resolves (see the CLIENT_URL refusal message), and
+# every site that exists is in the Caddyfile already.
+(edge_sites) {
+}

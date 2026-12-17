@@ -9,9 +9,11 @@ if [ "$(id -u)" = "0" ]; then
 fi
 case "${EDGE_MODE:-caddy}" in
   caddy) EDGE_SCHEME="" ;;
+  # T029-01: the clinic's own machine - HTTPS from Caddy's local CA, so the scheme stays https like the default.
+  local) EDGE_SCHEME="" ;;
   proxy) EDGE_SCHEME="http://" ;;
   *)
-    echo "EDGE_MODE must be caddy or proxy (got \"${EDGE_MODE}\")" >&2
+    echo "EDGE_MODE must be caddy, local or proxy (got \"${EDGE_MODE}\")" >&2
     exit 1
     ;;
 esac
