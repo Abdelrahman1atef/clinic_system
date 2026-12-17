@@ -74,12 +74,16 @@ case "$cmd" in
       esac
     done
     # A listing that cannot read its directory fails with rclone's own status, so "unreadable" and "empty" are not the same answer here either.
+    # find's own status is captured before the pipeline, because a pipeline's status is its last command's and sort always succeeds.
     if [ "$dirs" = "1" ]; then
-      (cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\\./||; s|$|/|' | sort) || exit 6
+      LISTED="$(cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d)" || exit 6
+      printf '%s\\n' "$LISTED" | sed 's|^\\./||; s|$|/|' | sort
     elif [ "$rec" = "1" ]; then
-      (cd "$dir" && find . -type f | sed 's|^\\./||' | sort) || exit 6
+      LISTED="$(cd "$dir" && find . -type f)" || exit 6
+      printf '%s\\n' "$LISTED" | sed 's|^\\./||' | sort
     else
-      (cd "$dir" && find . -maxdepth 1 -type f | sed 's|^\\./||' | sort) || exit 6
+      LISTED="$(cd "$dir" && find . -maxdepth 1 -type f)" || exit 6
+      printf '%s\\n' "$LISTED" | sed 's|^\\./||' | sort
     fi
     ;;
   copyto) cp "$1" "$2" ;;
@@ -290,6 +294,32 @@ describe('check-key.sh proves a key before a restore', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('target-unreadable');
     expect(r.stdout).not.toContain('OK');
+  });
+
+  it('refuses when the parent directory cannot be listed either, instead of reading that as "no documents"', () => {
+    // Two consecutive listing failures is a stick pulled out mid-check, which is exactly when this runs. `grep -q` over an empty stream is
+    // false, so the earlier version read "the parent is unlistable" as "there is no files/ directory" and reported OK (#206, again).
+    const target = makeTarget();
+    fs.chmodSync(path.join(target, 'files'), 0o000);
+    // 0111: traversal still works, so hourly/ lists - listing the parent itself does not. That is the state the reviewer reproduced.
+    fs.chmodSync(target, 0o111);
+    const r = run(CHECK_KEY, [makeKey('k1'), target]);
+    fs.chmodSync(target, 0o755);
+    fs.chmodSync(path.join(target, 'files'), 0o755);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('target-unreadable');
+    expect(r.stderr).toContain('cannot be read at all');
+    expect(r.stdout).not.toContain('OK');
+  });
+
+  it('says the hourly directory could not be read rather than that it is empty', () => {
+    const target = makeTarget();
+    fs.chmodSync(path.join(target, 'hourly'), 0o000);
+    const r = run(CHECK_KEY, [makeKey('k1'), target]);
+    fs.chmodSync(path.join(target, 'hourly'), 0o755);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('target-unreadable');
+    expect(r.stderr).not.toContain('target-empty');
   });
 
   it('still passes a target that has never had a documents directory', () => {

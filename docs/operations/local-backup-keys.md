@@ -83,8 +83,9 @@ A failure names which of these it is, and the difference matters:
 | --- | --- | --- |
 | `key-missing` | no key file at the path given | plug the key media in, or you are holding the wrong stick |
 | `target-empty` | no `*.dump.age` under `<target>/hourly/` | the target is not the one backups are written to (wrong disk, or an unmounted mount point) |
-| `target-unreadable` | a file or the `files/` directory could not be read | check the media is mounted and readable; rclone's own message is carried through. An unreadable directory is refused rather than counted as empty — a target with no documents directory at all is still `OK` with `0 document(s)` |
+| `target-unreadable` | a directory could not be listed, or a file could not be fetched | check the media is mounted and readable; rclone's own message is carried through, and the line quoted is its error rather than its configuration notice. An unreadable directory is refused rather than counted as empty — a target that has never had a documents directory is still `OK` with `0 document(s)` |
 | `key-wrong` | the key does not match the recipient the backups were written to | **the backup is intact, the key is wrong.** Find the copy from `--init`; if no copy opens it, the backups are unreadable and that is stated below |
+| `decrypt-failed` | the file could not be decrypted at all | damaged or unreadable, which is **not** a key mismatch — check the media, then try the previous hour |
 | `not-a-dump` | the file decrypted but is not a `pg_dump` archive | the file is damaged; try the previous hour |
 | `manifest-missing` | the dump has no manifest beside it | the target is incomplete — `backup.sh` writes one with every dump. The dump may still restore, but nothing can verify it; find the run that lost it before trusting this target |
 | `manifest-unreadable` | the manifest decrypted but is not JSON | restore from an earlier dump; `verify-restore` cannot compare this one |
