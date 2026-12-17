@@ -61,6 +61,18 @@ describe('the backup target guard refuses a target that is not a backup', () => 
     expect(result.status).toBe(0);
   });
 
+  it('does not fail a WSL2 container on the same device number, and names the check that does enforce it', () => {
+    // Docker Desktop reports synthetic device numbers, so a same-device answer there is not evidence. The guard must say that rather than
+    // either failing every Windows backup or passing silently: the enforcing check is the host's, deploy/local/backup-target-check.ps1.
+    const text = fs.readFileSync(guard, 'utf8');
+    const wsl = text.slice(text.indexOf('if [ "$TARGET_DEV" = "$DATA_DEV" ]'));
+    expect(wsl).toContain('grep -qi microsoft /proc/version');
+    expect(wsl).toContain('backup_target_same_device_unenforceable');
+    expect(wsl).toContain('deploy/local/backup-target-check.ps1');
+    // The WSL2 branch exits 0; the real-kernel branch exits 3, which is the failure this script exists for.
+    expect(wsl).toContain('exit 3');
+  });
+
   it('passes an rclone remote, which has no local device to compare', () => {
     for (const remote of ['r2:clinic-backups', ':s3:bucket/path']) {
       const result = run([guard, remote, os.tmpdir()]);
