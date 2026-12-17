@@ -92,6 +92,10 @@ SELECT json_build_object(
   ),
   -- T036-01: the work that was still owed to the outside world at the moment of the snapshot. A restore that loses this
   -- cannot tell what it still has to send, and a restore that duplicates it sends twice.
+  -- The names below are the tables the migrations create, not the Prisma models: `messages`, because
+  -- `20261008100000_communication` creates `messages`, while the model is `Message`. Writing the model name here made
+  -- every real backup fail at this step with `relation "Message" does not exist`, and no unit test could see it -
+  -- `server/tests/architecture/backup-manifest.test.ts` now reads this SQL and requires every table it names to exist.
   'pending_external_operations', json_build_object(
     'messages_queued', (SELECT count(*) FROM messages WHERE status = 'queued'),
     'accounting_source_events_pending', (SELECT count(*) FROM accounting_source_events WHERE status = 'pending')
