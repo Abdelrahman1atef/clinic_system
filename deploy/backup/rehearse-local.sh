@@ -296,23 +296,11 @@ fi
 # says that instead of claiming zero.
 EINVOICE_ENVS=$(docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c \
   "SELECT coalesce(string_agg(DISTINCT environment::text, ','), 'none') FROM einvoice_units" 2>/dev/null | tr -d '[:space:]') || EINVOICE_ENVS="query failed"
-case "$EINVOICE_ENVS" in
-  none|sandbox)
-    # The row states the fact that was established - there is no live submission path - and not a count of duplicates, which is a different
-    # fact this rehearsal never observes. A reader must be able to tell "we looked and found none" from "there was nothing to find".
-    DUPES_MEASURED="no live submission path"; DUPES_VERDICT=PASS
-    DUPES_EVIDENCE="e_invoice_units in this build is '$EINVOICE_ENVS', so no provider is submitted to and no duplicate could arise; this row records the absence of a submission path, not a count of duplicates observed"
-    ;;
-  live|*live*)
-    DUPES_MEASURED=""; DUPES_VERDICT=FAIL
-    DUPES_EVIDENCE="einvoice_units is '$EINVOICE_ENVS', so submissions can happen and this rehearsal does not count duplicates"
-    ;;
-  *)
-    # Not the same failure as a live provider: nothing was learned about the configuration, so nothing is claimed about duplicates either.
-    DUPES_MEASURED=""; DUPES_VERDICT=FAIL
-    DUPES_EVIDENCE="the e-invoice configuration could not be read ('$EINVOICE_ENVS'), so this rehearsal does not measure duplicates"
-    ;;
-esac
+# The mapping lives in its own program so the four enum values and the two failure cases are pinned by tests rather than reasoned about here.
+DUPES_OUT=$(sh "$(dirname "$0")/einvoice-submission-basis.sh" "$EINVOICE_ENVS")
+DUPES_MEASURED=$(printf '%s\n' "$DUPES_OUT" | sed -n '1p')
+DUPES_VERDICT=$(printf '%s\n' "$DUPES_OUT" | sed -n '2p')
+DUPES_EVIDENCE=$(printf '%s\n' "$DUPES_OUT" | sed -n '3p')
 # Derived, not asserted: this row can only be as good as the verdicts above it, so it reads all of them rather than the rehearsal's exit flag
 # alone - a FAIL recorded by one row is an incorrect success only if another row still said PASS.
 if [ "$FAILED" = "0" ] && [ "$RPO_VERDICT" = "PASS" ] && [ "$RTO_VERDICT" = "PASS" ] && [ "$FILES_VERDICT" = "PASS" ] \
