@@ -15,6 +15,7 @@
 !deploy/backup/restore.sh
 !deploy/backup/crontab
 !deploy/backup/manifest.mjs
+!deploy/backup/target-guard.sh
 # Never a secret, even inside an allowed folder (last matching line wins).
 **/.env
 **/.env.*

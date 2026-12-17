@@ -34,13 +34,15 @@ COPY --from=build /app/dist ./dist
 
 COPY deploy/backup/backup.sh /backup.sh
 COPY deploy/backup/restore.sh /restore.sh
+# T071-01: the same-device guard, run by backup.sh before anything is dumped.
+COPY deploy/backup/target-guard.sh /target-guard.sh
 # T036-01: the recovery-point manifest's non-database half, run by backup.sh from `/` beside the scripts.
 COPY deploy/backup/manifest.mjs /manifest.mjs
 # D3 P7: runs as the image's non-root `node` user (uid 1000, the same as the API, so it reads the documents volume the API wrote).
 # BusyBox crond reads the crontab named after the user it runs as; the directories below are where a fresh named volume takes its owner
 # from (restore --files /restored, a local backup remote /backups, the private key folder a restore reads /keys).
 COPY deploy/backup/crontab /etc/crontabs/node
-RUN chmod +x /backup.sh /restore.sh && mkdir -p /uploads /restored /backups /keys && chown node:node /uploads /restored /backups /keys
+RUN chmod +x /backup.sh /restore.sh /target-guard.sh && mkdir -p /uploads /restored /backups /keys && chown node:node /uploads /restored /backups /keys
 USER node
 
 # D3 P6: named and labelled like the api and web images.

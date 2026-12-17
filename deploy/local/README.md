@@ -56,6 +56,36 @@ anyway is simply unused.
 A certificate that cannot be issued is a start-up failure. There is no fall back to an untrusted certificate, because the failure mode
 that hides is a clinic that believes it is secure.
 
+## The backup target is not the disk it protects
+
+The backup exists so that losing the machine does not lose the clinic, and a target on the same disk as the data fails that silently: the
+run reports success and the only copy sits on the disk that died. Two checks enforce it, one per side of the container boundary.
+
+**On Windows, on the host**, before the first backup and whenever the target changes:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\local\backup-target-check.ps1 -Target D:\clinic-backup
+```
+
+It compares the target's disk with the data's disk (`Get-Partition`, then the disk number) and exits 3 when they are the same, 2 when the
+target directory does not exist - which is what a detached USB disk looks like. This is the enforcing check on Windows, because Docker
+Desktop reports synthetic device numbers and the container cannot tell two host disks apart.
+
+**On a Linux host, inside the container**, the same rule is enforced by `deploy/backup/target-guard.sh`, which `backup.sh` runs before it
+touches the database. There it is fatal. On Docker Desktop it prints `backup_target_same_device_unenforceable` and continues, naming the
+PowerShell check as the one that counts.
+
+The directory itself must be writable by the container's user (uid 1000): a bind mount keeps the host directory's owner, and the backup
+image runs as `node`. On Windows Docker Desktop maps this for you; on Linux, `chown 1000:1000` the directory once, or the first upload fails
+with `mkdir /backups/hourly: permission denied`.
+
+`start.sh` runs one of them as **step 3 of 6**, before the stack comes up: the PowerShell check on Windows, `target-guard.sh` against the
+Docker data root on Linux - and that data root is **asked for** (`docker info --format '{{.DockerRootDir}}'`), not assumed to be
+`/var/lib/docker`, so rootless Docker or a moved data root does not produce a refusal that blames the backup disk for a check that never
+ran. A refusal stops the installation with the reason, and an empty or missing `BACKUP_TARGET_DIR` is refused there
+too - otherwise `create_host_path: false` would refuse later with a compose interpolation error instead of an instruction. Both cases are in
+the run sheet's acceptance, because a check nobody has watched refuse is not a check.
+
 ## Trusting the root
 
 The root lives in the web container's data volume at `/data/caddy/pki/authorities/local/root.crt`. It is created on first start and

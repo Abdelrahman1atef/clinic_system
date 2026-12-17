@@ -46,7 +46,11 @@ failed() { printf '  FAIL  %s\n' "$*"; FAILED=1; }
 
 remove_all() {
   docker rm -f "$NAME-src" "$NAME-dst" "$NAME-redis" "$NAME-writer" >/dev/null 2>&1 || true
-  docker volume rm "$NAME-uploads" "$NAME-backups" "$NAME-keys" "$NAME-restored" >/dev/null 2>&1 || true
+  docker volume rm "$NAME-uploads" "$NAME-keys" "$NAME-restored" >/dev/null 2>&1 || true
+  # Only the directory this script made: a target the operator pointed at a real disk is theirs to keep.
+  if [ "${BACKUP_TARGET_HOST_OURS:-0}" = "1" ] && [ -n "${BACKUP_TARGET_HOST:-}" ]; then
+    rm -rf "$BACKUP_TARGET_HOST" >/dev/null 2>&1 || true
+  fi
   docker network rm "$NET" >/dev/null 2>&1 || true
 }
 cleanup() {
@@ -106,10 +110,42 @@ for c in src dst; do
 done
 sleep 2
 docker volume create "$NAME-uploads" >/dev/null
-docker volume create "$NAME-backups" >/dev/null
 docker volume create "$NAME-keys" >/dev/null
 docker volume create "$NAME-restored" >/dev/null
-pass "containers ready"
+# T071-01: the backup target has to be a different filesystem from the data, the way a clinic's USB disk is. Two docker volumes are both
+# on the daemon's data root, so a rehearsal built from them tests the one layout the product refuses - and it passed that way for as long
+# as no guard existed to notice. `REHEARSAL_BACKUP_TARGET_HOST` overrides for a machine with a real second disk; otherwise a tmpfs, which
+# is a different device by construction. If neither is available the rehearsal FAILS: falling back to the data's own device would be a
+# green run that proves nothing, which is the failure this whole task exists to prevent.
+DOCKER_ROOT="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
+if [ -z "$DOCKER_ROOT" ] || [ ! -d "$DOCKER_ROOT" ]; then
+  failed "cannot ask Docker where its data lives (docker info), so the backup target cannot be shown to be a different filesystem"
+  exit 1
+fi
+BACKUP_TARGET_HOST="${REHEARSAL_BACKUP_TARGET_HOST:-}"
+if [ -z "$BACKUP_TARGET_HOST" ]; then
+  for candidate in /dev/shm /run; do
+    [ -d "$candidate" ] || continue
+    if [ "$(stat -c %d "$candidate")" != "$(stat -c %d "$DOCKER_ROOT")" ]; then
+      BACKUP_TARGET_HOST="$candidate/$NAME-backups"
+      BACKUP_TARGET_HOST_OURS=1
+      break
+    fi
+  done
+fi
+if [ -z "$BACKUP_TARGET_HOST" ]; then
+  failed "no second filesystem for the backup target: set REHEARSAL_BACKUP_TARGET_HOST to a directory on another disk. Refusing to rehearse a backup onto the data's own device - that is the layout the guard refuses and the one a clinic must never have"
+  exit 1
+fi
+mkdir -p "$BACKUP_TARGET_HOST"
+# The backup image runs as uid 1000 (`node`), and a bind mount keeps the host directory's owner, so a directory this script created as root
+# is one the container cannot write to - `mkdir /backups/hourly: permission denied`, which is the same requirement a clinic's disk has.
+chown 1000:1000 "$BACKUP_TARGET_HOST" 2>/dev/null || chmod 777 "$BACKUP_TARGET_HOST"
+[ "$(stat -c %d "$BACKUP_TARGET_HOST")" != "$(stat -c %d "$DOCKER_ROOT")" ] || {
+  failed "REHEARSAL_BACKUP_TARGET_HOST=$BACKUP_TARGET_HOST is on the Docker data root's device; a rehearsal there proves nothing about a clinic's disk"
+  exit 1
+}
+pass "containers ready (backup target: $BACKUP_TARGET_HOST, a different filesystem from $DOCKER_ROOT)"
 
 step "3. source: roles, migrations, demo clinic, one patient photo"
 in_image -e "DATABASE_MIGRATION_URL=$SRC_OWNER" -e "DATABASE_URL=$SRC_APP" "$IMAGE" \
@@ -130,7 +166,7 @@ docker run -d --name "$NAME-writer" --network "$NET" -e "PGPASSWORD=$PG_PW" -e "
   sh -c "while true; do psql -h $NAME-src -U postgres -d $DB -X -q -c \"\$WRITE_SQL\"; sleep 0.05; done" >/dev/null
 sleep 2
 RECIPIENT=$(in_image -v "$NAME-keys:/keys" "$IMAGE" sh -c 'age-keygen -o /keys/key.txt 2>/dev/null; age-keygen -y /keys/key.txt')
-if run_script /backup.sh "${REHEARSAL_BACKUP_SH:-}" -v "$NAME-uploads:/uploads:ro" -v "$NAME-backups:/backups" \
+if run_script /backup.sh "${REHEARSAL_BACKUP_SH:-}" -v "$NAME-uploads:/uploads:ro" -v "$BACKUP_TARGET_HOST:/backups" \
   -e "DATABASE_BYPASS_URL=$SRC_BYPASS" -e "BACKUP_AGE_RECIPIENT=$RECIPIENT" -e BACKUP_REMOTE=/backups; then
   pass "backup.sh finished"
 else
@@ -139,11 +175,11 @@ fi
 docker rm -f "$NAME-writer" >/dev/null
 WRITES=$(docker exec "$NAME-src" psql -U postgres -d "$DB" -X -A -t -c "SELECT count(*) FROM site_events WHERE name = 'rehearsal_write'")
 echo "  rows inserted while the backup ran: $WRITES"
-DUMP=$(in_image -v "$NAME-backups:/backups" "$IMAGE" sh -c 'ls /backups/hourly/*.dump.age | head -1')
+DUMP=$(in_image -v "$BACKUP_TARGET_HOST:/backups" "$IMAGE" sh -c 'ls /backups/hourly/*.dump.age | head -1')
 [ -n "$DUMP" ] && pass "encrypted dump $DUMP (+ manifest) in the backup remote" || failed "no dump in the backup remote"
 
 step "5. restore guards (C7-10, C1-06)"
-RESTORE_OPTS=(-v "$NAME-backups:/backups:ro" -v "$NAME-keys:/keys:ro" -v "$NAME-restored:/restored")
+RESTORE_OPTS=(-v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-keys:/keys:ro" -v "$NAME-restored:/restored")
 expect_refusal() { # $1 = what, $2 = expected message part, rest = restore.sh arguments and env options
   local what="$1" pattern="$2" out
   shift 2
@@ -161,7 +197,7 @@ expect_refusal "a non-empty target without --force" "is not empty" \
   -- "$DUMP" --key /keys/key.txt --target "$SRC_OWNER"
 
 step "6. restore into the brand-new cluster (BKP-02): documents copied back from files/, then restore.sh"
-in_image -v "$NAME-backups:/backups:ro" -v "$NAME-restored:/restored" "$IMAGE" rclone copy /backups/files/ /restored/ >/dev/null
+in_image -v "$BACKUP_TARGET_HOST:/backups:ro" -v "$NAME-restored:/restored" "$IMAGE" rclone copy /backups/files/ /restored/ >/dev/null
 START_RESTORE=$(date +%s)
 if OUT=$(run_script /restore.sh "${REHEARSAL_RESTORE_SH:-}" "${RESTORE_OPTS[@]}" -e "DATABASE_MIGRATION_URL=$SRC_OWNER" \
   -- "$DUMP" --key /keys/key.txt --target "$DST_OWNER" --files /restored 2>&1); then

@@ -31,7 +31,9 @@ esac
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT is required}"
 : "${BACKUP_REMOTE:?BACKUP_REMOTE is required}"
 STORAGE_DRIVER="${STORAGE_DRIVER:-local}"
-LOCAL_UPLOAD_DIR="/uploads" # fixed by deploy/compose.yaml's read-only mount — not $UPLOAD_DIR (that is the api container's own path)
+# Fixed by deploy/compose.yaml's read-only mount — not $UPLOAD_DIR (that is the api container's own path). The override exists so a test
+# can point the same-device guard at a directory it created.
+LOCAL_UPLOAD_DIR="${CLINIC_UPLOAD_DIR:-/uploads}"
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 WORK="$(mktemp -d)"
@@ -42,6 +44,12 @@ fail() {
   echo "{\"event\":\"backup_failed\",\"ts\":\"$TS\",\"reason\":\"$1\"}" >&2
   exit 1
 }
+
+# T071-01: before anything is dumped, the target has to be somewhere other than the data it protects. A detached disk leaves a mount
+# point on the primary disk, rclone writes into it and exits 0, and the run would report success with the only copy on the disk the backup
+# exists to survive. Refused here, before the database is touched, so the run fails instead of lying.
+TARGET_GUARD="${TARGET_GUARD:-/target-guard.sh}"
+sh "$TARGET_GUARD" "$BACKUP_REMOTE" "$LOCAL_UPLOAD_DIR" || fail "backup-target"
 
 # 043: libpq (pg_dump, psql) refuses Prisma's `?schema=public` ("invalid URI query parameter") — and
 # deploy/env.production.example writes it into every database URL, so every backup failed on a real server. Prisma-only
