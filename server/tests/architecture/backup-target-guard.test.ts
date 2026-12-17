@@ -92,10 +92,18 @@ describe('backup.sh consults the guard before it touches the database', () => {
     const bin = path.join(root, 'bin');
     fs.mkdirSync(bin);
     const log = path.join(root, 'called.log');
-    // Every tool the script would use after the guard is stubbed: if any of them runs, the guard did not stop the run.
-    for (const tool of ['psql', 'pg_dump', 'pg_restore', 'age', 'rclone', 'curl', 'node']) {
-      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\nprintf '%s\\n' "${tool}" >> '${log}'\nexit 0\n`, { mode: 0o755 });
+    // Every tool the script would use after the guard is stubbed, and each records the arguments it was called with: if a dumping, encrypting,
+    // uploading or pinging tool runs, the guard did not stop the run.
+    for (const tool of ['psql', 'pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) {
+      fs.writeFileSync(path.join(bin, tool), `#!/bin/sh\nprintf '%s %s\\n' "${tool}" "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
     }
+    // `node` answers the connection-string parse the script does before the guard. An empty answer would look like "no database to record into"
+    // and the row would be skipped for the wrong reason.
+    fs.writeFileSync(
+      path.join(bin, 'node'),
+      `#!/bin/sh\nprintf '%s %s\\n' node "$*" >> '${log}'\ncase "$*" in *connection_limit*) printf 'postgresql://clinic_bypass:x@postgres:5432/clinic_system\\n' ;; esac\nexit 0\n`,
+      { mode: 0o755 },
+    );
     const withStubs = (() => {
       try {
         return {
@@ -122,6 +130,15 @@ describe('backup.sh consults the guard before it touches the database', () => {
     expect(withStubs.status).toBe(1);
     expect(withStubs.stderr).toContain('"reason":"backup-target"');
     expect(withStubs.stderr).toContain('backup_target_same_device');
-    expect(fs.existsSync(log)).toBe(false);
+    const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+    // Nothing dumps, encrypts, uploads or pings: the guard stopped the run before any of it.
+    for (const tool of ['pg_dump', 'pg_restore', 'age', 'rclone', 'curl']) expect(calls.some((c) => c.startsWith(`${tool} `))).toBe(false);
+    // `node` parses the connection string (it does not connect) and the one database call is the record of the refusal - which is the point:
+    // a detached disk must leave a row rather than leave the clinic's screen showing the last success (T071-02 review).
+    expect(calls.filter((c) => c.startsWith('node '))).toHaveLength(1);
+    const psql = calls.filter((c) => c.startsWith('psql '));
+    expect(psql).toHaveLength(1);
+    expect(psql[0]).toContain('INSERT INTO backup_runs');
+    expect(psql[0]).toContain("'backup-target'");
   });
 });

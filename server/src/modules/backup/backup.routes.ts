@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as controller from './backup.controller';
+import { validateStatus } from './backup.validator';
 import { authenticate } from '../../middleware/auth.middleware';
 import { requireRoles } from '../../middleware/role.middleware';
 
@@ -12,6 +13,6 @@ import { requireRoles } from '../../middleware/role.middleware';
  * permission; if none does, the admin allowance is one line to drop. It is not wired anywhere today.
  */
 const router = Router({ caseSensitive: true });
-router.get('/status', authenticate, requireRoles(['owner', 'admin']), controller.status);
+router.get('/status', authenticate, requireRoles(['owner', 'admin']), ...validateStatus, controller.status);
 
 export default router;
