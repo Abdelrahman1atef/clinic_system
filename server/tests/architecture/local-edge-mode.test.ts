@@ -230,6 +230,33 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     expect(new Set([appPassword, value('DB_BYPASS_PASSWORD'), value('JWT_SECRET'), value('REDIS_PASSWORD')]).size).toBe(4);
   });
 
+  it('and the environment --init generates is one the API starts on', () => {
+    // The reviewer booted a generated deploy/.env through config/env.ts by hand and it started. This is that check in the suite, so a later
+    // edit to the example or to a replacement rule cannot leave an environment nobody ever starts until it is on the clinic's machine.
+    const tree = fakeTree({ init: true });
+    const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
+    expect(run.status).toBe(0);
+    const generated: Record<string, string> = {};
+    for (const line of fs.readFileSync(path.join(tree.root, 'deploy/.env'), 'utf8').split('\n')) {
+      if (!/^[A-Z0-9_]+=/.test(line)) continue;
+      const at = line.indexOf('=');
+      generated[line.slice(0, at)] = line.slice(at + 1);
+    }
+    expect(Object.keys(generated).length).toBeGreaterThan(40);
+    // Replace the environment for the duration rather than layering the generated values on the runner's: the point is that *this file*
+    // starts the API, whatever the runner happens to export. CI environments drift, and a key that leaked in from one would hide a key
+    // the file is missing.
+    const saved = { ...process.env };
+    try {
+      for (const key of Object.keys(process.env)) delete process.env[key];
+      Object.assign(process.env, generated);
+      jest.resetModules();
+      expect(() => require('../../src/config/env')).not.toThrow();
+    } finally {
+      process.env = saved;
+    }
+  });
+
   it('writes the master key at the one name the stack mounts, readable by the API user', () => {
     const tree = fakeTree({ init: true });
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init']);
