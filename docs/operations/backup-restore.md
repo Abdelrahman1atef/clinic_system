@@ -57,6 +57,11 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   Two refusals in the same block, both deliberate: a **symlink** under `UPLOAD_DIR` fails the run (`files-symlink`, with the paths)
   instead of being followed into the backup under a document's name or skipped in silence; and a scratch file whose first bytes are
   not an `age` header fails before upload (`encrypt-document-not-age`) rather than reaching the target with an `.age` name.
+
+  **If the run stops with `files-symlink`:** the old `rclone copy` skipped symlinks and exited 0, so that document has been quietly
+  missing from every backup already, and now it stops every run, database included, until it is gone. Replace the symlink with the
+  file it points to — copy the file in, delete the link — or remove it. Do that before the next backup window; working around the
+  check leaves the document out of the backup again.
 - Retention (the `rclone delete --min-age` calls) only runs **after** that run's own upload succeeded, and only
   removes backups past the window — a failed upload never triggers a deletion. `daily/` not existing yet (true
   every hour except just after the first 02:00 UTC run) is logged as a warning, not a failure.
