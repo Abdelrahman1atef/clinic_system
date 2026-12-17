@@ -144,13 +144,19 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     // instead of UTC is a product decision, filed separately.
     const id = await issueOne();
     setSandboxFailure('unauthorized');
-    const late = new Date(Date.UTC(2026, 0, 5, 23, 55, 0));
+    // 2026-01-06, deliberately not the 2026-01-05 the test above pins: the claim key carries the UTC day, so the same day
+    // would still be claimed for this unit and `NX` would refuse the notice, which is the opposite of what this case is
+    // here to show. Do not tidy the date back to match the test above it.
+    const late = new Date(Date.UTC(2026, 0, 6, 23, 55, 0));
     await prisma.eInvoiceDocument.updateMany({
       where: { organization_id: ctx.organizationId },
       data: { first_pending_at: late, next_attempt_at: late },
     });
     const owner = await prisma.user.findFirstOrThrow({ where: { organization_id: ctx.organizationId, user_roles: { some: { role: { slug: 'owner' } } } } });
     const notices = () => prisma.notification.count({ where: { user_id: owner.id, title_key: 'notification.einvoice_certificate_refused.title' } });
+    // Independent of the test above, which leaves its own notice and its own claim behind: the claim for this day is
+    // cleared by name so this case cannot pass or fail on another test's Redis state.
+    await redis.del(`einvoice:notice:${ctx.organizationId}:certificate_refused:${(await doc(id)).unit_id}:2026-01-06`);
     const before = await notices();
     await runReportTick(late);
     expect(await notices()).toBe(before + 1);
