@@ -5691,6 +5691,30 @@ model BackupRun {
   @@map("backup_runs")
 }
 
+/// T038-02 (079 WP-05): custody of the backup key, append-only, newest row current. `proven_*` is what this installation checked; `attested_*` is
+/// what the clinic says. The two are never merged into one status: the product cannot verify a drawer.
+model BackupKeyCustody {
+  id                          String    @id @default(uuid()) @db.Uuid
+  recorded_at                 DateTime  @default(now())
+  recorded_by                 String    @db.VarChar(120)
+  kind                        String    @db.VarChar(20)
+  recipient                   String    @db.VarChar(200)
+  previous_recipient          String?   @db.VarChar(200)
+  approver_one                String?   @db.VarChar(120)
+  approver_two                String?   @db.VarChar(120)
+  reason                      String?   @db.VarChar(400)
+  proven_recipient_matches_env Boolean?
+  proven_drill_at             DateTime?
+  attested_second_copy        Boolean?
+  attested_second_copy_place  String?   @db.VarChar(200)
+  attested_holder_primary     String?   @db.VarChar(120)
+  attested_holder_second      String?   @db.VarChar(120)
+  attested_checked_at         DateTime?
+
+  @@index([recorded_at(sort: Desc)])
+  @@map("backup_key_custody")
+}
+
 // ---- 038 (MVP v1.34 Â§27): dermatology module â€” the second specialty, in beta ----------------------------------------
 
 /// Â§27.2 â€” the British Association of Dermatologists' body-site classification (36 codes) as slugs.

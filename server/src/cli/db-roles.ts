@@ -135,6 +135,10 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // would show it if something did.
     `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$`,
     `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass; END IF; END $$`,
+    // T038-02 (079 WP-05): the custody record. Read by the clinic's screen, written only through the owner's authorized action in the service
+    // layer - so the application role keeps SELECT and loses the writes, the same shape as `backup_runs`. A record of who holds a key that the
+    // application could author is a record that proves nothing.
+    `DO $$ BEGIN IF to_regclass('public.backup_key_custody') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_key_custody FROM clinic_app; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
     // The audit trail is append-only for the application role (spec §17 rule 1).
