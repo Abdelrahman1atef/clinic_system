@@ -43,7 +43,22 @@ const fakeTree = (options: { init?: boolean } = {}) => {
   // so this suite asserts the script's behaviour on a refusal and on a pass, on a machine whose devices have nothing to do with the case.
   fs.mkdirSync(path.join(root, 'deploy/backup'), { recursive: true });
   fs.writeFileSync(path.join(root, 'deploy/backup/target-guard.sh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  fs.mkdirSync(path.join(root, 'backup-disk'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'backup-disk'), { recursive: true })
+  // T038-01: `--init` writes the backup private key to media that is not this machine's disk, and asks the disk (lsblk RM=1) rather than
+  // comparing paths. This suite is about the edge mode, so the media is a folder here and the two commands answer for it: the key's
+  // filesystem is a removable disk, the installation's is not.
+  const keyMedia = path.join(root, 'key-media');
+  fs.mkdirSync(keyMedia, { recursive: true });
+  fs.writeFileSync(
+    path.join(bin, 'df'),
+    `#!/bin/sh\ncase "$*" in *key-media*) printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/sdb1 1000 0 1000 0%% /media/key\\n' ;; *) printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/sda1 1000 0 1000 0%% /\\n' ;; esac\nexit 0\n`,
+    { mode: 0o755 },
+  );
+  fs.writeFileSync(
+    path.join(bin, 'lsblk'),
+    `#!/bin/sh\ncase "$*" in *PKNAME*) printf 'sdb\\n' ;; *RM*) printf '1\\n' ;; esac\nexit 0\n`,
+    { mode: 0o755 },
+  );
   if (!options.init) {
     fs.writeFileSync(
       path.join(root, 'deploy/.env'),
@@ -234,6 +249,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     const tree = fakeTree({ init: true });
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
       BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
+      AGE_KEY_OUT: path.join(tree.root, 'key-media/clinic-age.key'),
     });
     expect(run.stderr).toBe('');
     expect(run.status).toBe(0);
@@ -262,6 +278,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     const tree = fakeTree({ init: true });
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
       BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
+      AGE_KEY_OUT: path.join(tree.root, 'key-media/clinic-age.key'),
     });
     expect(run.status).toBe(0);
     const generated: Record<string, string> = {};
@@ -289,6 +306,7 @@ describe('the run script refuses to start a clinic the machine cannot reach by n
     const tree = fakeTree({ init: true });
     const run = tree.run(path.join(tree.root, 'deploy/local/start.sh'), ['--init'], {
       BACKUP_TARGET_DIR: path.join(tree.root, 'backup-disk'),
+      AGE_KEY_OUT: path.join(tree.root, 'key-media/clinic-age.key'),
     });
     expect(run.status).toBe(0);
     const keyFile = path.join(tree.root, 'deploy/secrets/platform-master-key.json');
