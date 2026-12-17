@@ -39,7 +39,12 @@ describe('the application roles read the installation state and never write it',
   });
 
   it('is written by the owner, which is the connection the two CLIs must use', async () => {
-    expect(await currentRole()).not.toMatch(/^clinic_(app|bypass)$/);
+    // `currentRole()` reports the connection it is running on, and in this process that is the application role - the connection both CLIs
+    // refuse. The writes below go through the owner client (`setup/db`'s `prisma`), which is what `recovery-arm` and `recovery-activate` have
+    // to be pointed at; the assertion above the writes is that the test's own two connections really are two different roles.
+    expect(await currentRole()).toMatch(/^clinic_(app|bypass)$/);
+    const [owner] = await prisma.$queryRaw<{ role: string }[]>`SELECT current_user::text AS role`;
+    expect(owner.role).not.toMatch(/^clinic_(app|bypass)$/);
     // Upsert rather than update: the test reset empties every table, so the migration's seed row may not be there.
     await prisma.$executeRawUnsafe(
       `INSERT INTO installation_states (id, mode, armed_at, session_epoch, operator, reason)
