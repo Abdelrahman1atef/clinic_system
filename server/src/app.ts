@@ -73,6 +73,7 @@ import communicationSettingsRoutes from './modules/communication/communication.r
 import planUsageRoutes from './modules/plan-usage/plan-usage.routes';
 import { clinicSpecialtyRoutes } from './modules/specialty/specialty.routes';
 import { clinicAnnouncementRoutes } from './modules/announcement/announcement.routes';
+import backupRoutes from './modules/backup/backup.routes';
 import supportAccessRoutes from './modules/support-access/support-access.routes';
 import messageRoutes, { patientMessageRoutes } from './modules/message/message.routes';
 import { patientConsentRoutes } from './modules/consent/consent.routes';
@@ -328,6 +329,9 @@ app.use('/api/v1/plan', planUsageRoutes);
 app.use('/api/v1/specialties', clinicSpecialtyRoutes);
 // 028 US14: dismissing an announcement (any signed-in user).
 app.use('/api/v1/announcements', clinicAnnouncementRoutes);
+
+// T071-02 (079 WP-05): the clinic's view of its own backups (owners and admins).
+app.use('/api/v1/backups', backupRoutes);
 // 028 US8 (§25 P46, P51): the Owner's Support access page - the setting, and approve / decline / end for support sessions.
 app.use('/api/v1/support-access', supportAccessRoutes);
 // 032 (MVP v1.27 §25 part 3): the Owner's subscription — plan, payment, card, invoices.
