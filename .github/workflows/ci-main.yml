@@ -46,6 +46,10 @@ on:
   pull_request:
     paths:
       - 'deploy/backup/**'
+      # The manifest query names tables the migrations create, so a migration that renames or drops one breaks the backup
+      # without touching a line of `deploy/backup`. `deploy/compose*.yaml` is deliberately absent: the rehearsal builds
+      # from `deploy/backup/Dockerfile` directly (`rehearse-local.sh`) and never reads compose.
+      - 'server/prisma/migrations/**'
 
 # A merge must never cancel the run before it: this is the verdict on the merged tree, so every run is its own group.
 concurrency:
