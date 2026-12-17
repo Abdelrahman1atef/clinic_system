@@ -198,7 +198,12 @@ export default function ClinicData() {
                   {backup.last_success && (
                     <div>
                       <dt className="text-text-secondary">{t('clinic_data.backup_age')}</dt>
-                      <dd>{t('clinic_data.backup_age_value', { hours: (backup.last_success.age_seconds / 3600).toFixed(1) })}</dd>
+                      {/* Minutes under the hour: a run that just finished read "0.0 hours ago", which looks like nothing happened. */}
+                      <dd>
+                        {backup.last_success.age_seconds < 3600
+                          ? t('clinic_data.backup_age_minutes', { minutes: Math.max(1, Math.round(backup.last_success.age_seconds / 60)) })
+                          : t('clinic_data.backup_age_value', { hours: (backup.last_success.age_seconds / 3600).toFixed(1) })}
+                      </dd>
                     </div>
                   )}
                   {backup.last_failure && (

@@ -307,7 +307,7 @@ files, scripts, `.env`) and registry access.
 | `api` | Service from `clinic-api`, `PROCESS_ROLE=api`, port 5000. Liveness `GET /health`, readiness `GET /health/ready`, stop grace ≥ 30 s. Any number of replicas. |
 | `worker` | Service from the same image, `PROCESS_ROLE=worker`, `WORKER_HEALTH_PORT=5001` (probe `GET /health`). Run the workers in ONE place — dedicated `worker` processes, never alongside `PROCESS_ROLE=all`; replicas of the worker are safe (the schedulers are idempotent). |
 | `web` | `clinic-web` with `EDGE_MODE=proxy`: plain HTTP on 80 behind the platform's load balancer or ingress, which ends TLS. Set `TRUSTED_PROXY_CIDRS` to the balancer's address range and `TRUST_PROXY` to the number of proxies in front of the API (balancer + this Caddy = 2), so rate limits, audit rows and `PLATFORM_ALLOWED_IPS` see the real client. Or skip `web` and serve the static builds from the platform's own static hosting and route `/api` to `api`. |
-| `backup` | Two scheduled jobs from `clinic-backup`: `0 * * * *` `/backup.sh` and `0 2 * * *` `/backup.sh --daily`; env = `DATABASE_BYPASS_URL`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, the rclone remote's settings, `BACKUP_HEARTBEAT_URL`. |
+| `backup` | Two scheduled jobs from `clinic-backup`: `0 * * * *` `/backup.sh` and `0 2 * * *` `/backup.sh --daily`; env = `DATABASE_BYPASS_URL`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, the rclone remote's settings, `BACKUP_HEARTBEAT_URL`, `BACKUP_HEARTBEAT_FILE` (the local profile's file switch; see `backup-restore.md`). |
 | Logs | Stdout JSON (`docs/operations/logging.md`); the platform's collector reads them. |
 
 **Clinic custom domains behind a balancer (`EDGE_MODE=proxy`).** There is no on-demand certificate in this mode — Caddy never sees

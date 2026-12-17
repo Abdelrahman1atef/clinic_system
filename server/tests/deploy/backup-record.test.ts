@@ -30,18 +30,19 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const run = (over: { statusFile?: string } = {}) => {
+const run = (over: { statusFile?: string; TMPDIR?: string } = {}) => {
   const bin = posix(path.join(tmp, 'bin'));
   const result = spawnSync('sh', [posix(SCRIPT)], {
     env: {
       ...process.env,
+      ...(over.TMPDIR ? { TMPDIR: over.TMPDIR } : {}),
       PATH: `${bin}:${process.env.PATH}`,
       FAKE_LOG: posix(log),
       FAKE_BYPASS_OK: 'f',
       DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
       BACKUP_AGE_RECIPIENT: 'age1fake',
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
-      BACKUP_STATUS_FILE: over.statusFile ?? posix(path.join(tmp, 'status.json')),
+      BACKUP_HEARTBEAT_FILE: over.statusFile ?? posix(path.join(tmp, 'status.json')),
       TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
     },
     encoding: 'utf8',
@@ -70,24 +71,42 @@ describe('backup.sh records what the run did (T071-02)', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('"event":"backup_failed"');
     expect(r.stderr).toContain('"event":"backup_record_failed"');
-    // And the trap's last word is a success status: it must not return the insert's failure to the shell.
+    // The trap sets the exit status explicitly after recording and cleaning up, so neither can leak into it.
     const script = fs.readFileSync(SCRIPT, 'utf8');
-    const trap = script.slice(script.indexOf('record_run() {'), script.indexOf('trap record_run EXIT'));
-    expect(trap.trimEnd().endsWith('return 0\n}')).toBe(true);
-    // Both writes are guarded, so neither can abort the trap before the other runs.
+    const trap = script.slice(script.indexOf('record_run() {'), script.indexOf('trap on_exit EXIT'));
+    expect(trap).toContain('RC=$?');
+    expect(trap).toContain('exit "$RC"');
+    // Both writes inside the record are guarded, so neither can abort the trap before the other runs.
     expect(trap).toContain('>/dev/null \\\n      || echo');
     expect(trap).toContain('2>/dev/null \\\n      || echo');
   });
 
-  it('records every exit path, not only the ones that call fail()', () => {
+  it('records every exit path, and every failure helper hands over its reason', () => {
     const script = fs.readFileSync(SCRIPT, 'utf8');
     // The record is a trap on EXIT, and it decides the outcome from the exit code.
-    expect(script).toMatch(/trap record_run EXIT/);
+    expect(script).toMatch(/trap on_exit EXIT/);
     expect(script).toMatch(/if \[ "\$RC" = "0" \]; then OUTCOME=success/);
-    // Both failure helpers hand the trap their reason, so the row and the alert line agree.
-    expect(script.match(/FAIL_REASON="\$1"/g)).toHaveLength(2);
     // One INSERT, shared by both outcomes - not a success-only path that a failure could skip.
     expect(script.match(/INSERT INTO backup_runs/g)).toHaveLength(1);
+    // Every helper that can end the run must hand the record its reason. Counting the assignments in the file would pass while one helper was
+    // missed (that is what happened: `fail_files` set its own `REASON`), so each function body is checked for its own assignment.
+    const body = (name: string) => {
+      const start = script.indexOf(`${name}() {`);
+      expect(start).toBeGreaterThan(-1);
+      return script.slice(start, script.indexOf('\n}', start));
+    };
+    for (const name of ['fail', 'fail_with_detail', 'fail_files']) expect(body(name)).toContain('FAIL_REASON="$1"');
+  });
+
+  it('still cleans up the work directory the run made', () => {
+    // The record was added as a second EXIT trap, and a second `trap ... EXIT` replaces the first - so the cleanup silently stopped running and
+    // one dump-sized directory leaked per hour into a container that is never recreated. `mktemp -d` honours TMPDIR, so the run's own temporary
+    // directory is the whole of this directory.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    const r = run({ TMPDIR: posix(scratch) });
+    expect(r.status).toBe(1);
+    expect(fs.readdirSync(scratch)).toEqual([]);
   });
 
   it('leaves the record readable by the application and writable only by the backup container', () => {

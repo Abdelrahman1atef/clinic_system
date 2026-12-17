@@ -130,6 +130,9 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // T071-02 (079 WP-05): what a backup run did. The application role reads it (the clinic's screen) and may not write it - a row the
     // application can author is a row the application can make say the backup succeeded. The backup container writes it through
     // `clinic_bypass`, so the bypass role keeps INSERT and loses UPDATE, DELETE and TRUNCATE: a record of runs is appended to, not rewritten.
+    // The limit of that guarantee, said plainly: `clinic_bypass` is also the application's audited bypass client, so this is a statement about
+    // `clinic_app` only. Code that reaches `bypassDb` could insert a success row; nothing in the application does, and the audit trail is what
+    // would show it if something did.
     `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$`,
     `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.

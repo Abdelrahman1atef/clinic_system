@@ -7350,7 +7350,31 @@
     "backup_never": "No backup has ever been recorded for this clinic",
     "backup_age": "That was",
     "backup_age_value": "{{hours}} hours ago",
-    "backup_last_failure": "Last failed attempt"
+    "backup_last_failure": "Last failed attempt",
+    "backup_reasons": {
+      "backup-target": "the backup target was refused (missing, or on the disk it should survive)",
+      "database-url": "the database connection string could not be read",
+      "documents-unlistable": "the clinic's documents could not be listed",
+      "dump-integrity": "the dump was written but does not read back as a valid archive",
+      "encrypt-document": "a document could not be encrypted",
+      "encrypt-document-not-age": "an encrypted document on the backup does not look like an age file",
+      "encrypt-dump": "the dump could not be encrypted",
+      "encrypt-manifest": "the manifest could not be encrypted",
+      "files-symlink": "the documents folder holds a link, which is not backed up",
+      "files-unencrypted": "the backup holds files that are not encrypted",
+      "files-unlistable": "the documents folder on the backup could not be listed",
+      "manifest": "the database counts and migration list could not be written",
+      "manifest-extended": "the documents, configuration and key list could not be written",
+      "rls-bypass-check": "the permission check before the dump could not run",
+      "rls-bypass-missing": "the database role does not bypass the clinic's row security, so the dump would have been empty",
+      "unexpected-exit": "the run stopped without naming a reason",
+      "upload-document": "a document could not be copied to the backup",
+      "upload-dump-daily": "the dump could not be copied to the daily backup",
+      "upload-dump-hourly": "the dump could not be copied to the hourly backup",
+      "upload-manifest-daily": "the manifest could not be copied to the daily backup",
+      "upload-manifest-hourly": "the manifest could not be copied to the hourly backup"
+    },
+    "backup_age_minutes": "{{minutes}} minutes ago"
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

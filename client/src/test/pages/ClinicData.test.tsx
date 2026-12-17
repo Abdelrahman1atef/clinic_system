@@ -145,6 +145,33 @@ describe('<ClinicData>', () => {
     expect(screen.getByText(/no space left on device/)).toBeInTheDocument();
   });
 
+  it('names a known failure reason in the clinic\'s words, not as a code', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'failing',
+      last_success: { finished_at: '2026-10-19T08:00:00.000Z', age_seconds: 90_000, target_kind: 'remote' },
+      last_failure: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 3_600, reason: 'files-unencrypted', detail: null },
+      runs_recorded: 12,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText(/the backup holds files that are not encrypted/i)).toBeInTheDocument();
+  });
+
+  it('says minutes for a backup that just ran, not "0.0 hours"', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'ok',
+      last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 240, target_kind: 'remote' },
+      last_failure: null,
+      runs_recorded: 3,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText('4 minutes ago')).toBeInTheDocument();
+    expect(screen.queryByText('0.0 hours ago')).not.toBeInTheDocument();
+  });
+
   it('keeps the export list when the backup record cannot be read', async () => {
     vi.mocked(backupApi.getStatus).mockRejectedValue(new Error('nope'));
     render();
