@@ -112,12 +112,13 @@ describe('clinic e-invoicing: the reporting run (063)', () => {
     setSandboxFailure('unauthorized');
     // Pinned, not the wall clock: the claim key for this notice is the UTC day of the tick
     // (`clinic-einvoice.report.ts:68`), so with `new Date()` a +10 minute tick that crosses UTC midnight is a new day and
-    // the second notice is the code being right. The rows `issueOne()` wrote carry the real time, so they move onto the
-    // pinned instant here and `+10`/`+30` below mean what the comments say at any hour the suite runs.
+    // the second notice is the code being right. Only `next_attempt_at` moves: `first_pending_at` is one of the columns
+    // `einvoice_documents_immutable()` refuses to change (migration 20261104100000), so making the documents due at the
+    // pinned instant is the only lever a test has. `+10` and `+30` below then mean what their comments say at any hour.
     const now = new Date(Date.UTC(2026, 0, 5, 9, 0, 0));
     await prisma.eInvoiceDocument.updateMany({
-      where: { organization_id: ctx.organizationId },
-      data: { first_pending_at: now, next_attempt_at: now },
+      where: { organization_id: ctx.organizationId, status: 'pending' },
+      data: { next_attempt_at: now },
     });
     const result = await runReportTick(now);
     expect(result.rejected).toBe(0);
