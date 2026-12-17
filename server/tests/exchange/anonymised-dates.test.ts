@@ -17,6 +17,26 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
   const exportOf = (query: string) => request(app).get(`/api/v1/patients/${patientId}/clinical-export?${query}`).set(bearer(ownerToken));
   const rowsOf = (body: unknown) => (Array.isArray(body) ? body : (body as { data: unknown[] }).data) as { diagnosed_at: string; tooth_fdi: number }[];
 
+  /**
+   * The one shift a file applied, read off its own dates: the two exported days minus the two seeded days, paired in order, must be the
+   * same number and it must not be zero. This is the property - "every date of a file moves by one random number of days, never by none" -
+   * asserted exactly, instead of searching the serialised payload for the seed strings. A substring search cannot tell an original date
+   * from a date that happens to read the same: the seeds are ten days apart and a -10 day shift reproduces one of them, which made this
+   * file fail about one run in ninety (#198).
+   */
+  const shiftOf = (dates: number[]): number => {
+    const seeded = [Date.parse(FIRST), Date.parse(SECOND)].sort((a, b) => a - b);
+    const out = [...dates].sort((a, b) => a - b);
+    expect(out).toHaveLength(2);
+    const shift = out[0] - seeded[0];
+    expect(out[1] - seeded[1]).toBe(shift);
+    expect(shift).not.toBe(0);
+    // The shift a file may apply is 1-180 days either way (anonymise.ts:49); the interval a clinician reads survives it.
+    expect(Math.abs(shift)).toBeLessThanOrEqual(180 * 86_400_000);
+    expect(out[1] - out[0]).toBe(seeded[1] - seeded[0]);
+    return shift;
+  };
+
   beforeAll(async () => {
     await resetDb();
     ctx = await seedOrgBranchAdmin();
@@ -42,25 +62,25 @@ describe('clinical-exchange: dates in an anonymised export (C4-20)', () => {
     expect(dates).toEqual([FIRST, SECOND]);
   });
 
-  it('an anonymised JSON file carries neither original date, and the ten days between the two conditions survive', async () => {
+  it('an anonymised JSON file moves both dates by the same non-zero shift, and the ten days between them survive', async () => {
     const res = await exportOf('format=json&parts=chart&anonymise=true');
     expect(res.status).toBe(200);
-    const text = JSON.stringify(res.body);
-    expect(text).not.toContain('2026-03-05');
-    expect(text).not.toContain('2026-03-15');
-    const by = Object.fromEntries(rowsOf(res.body).map((r) => [r.tooth_fdi, Date.parse(r.diagnosed_at)]));
-    expect(Object.keys(by)).toHaveLength(2);
-    const [a, b] = Object.values(by);
-    expect(Math.abs(a - b)).toBe(10 * 86_400_000);
+    shiftOf(rowsOf(res.body).map((r) => Date.parse(r.diagnosed_at)));
   });
 
-  it('an anonymised CSV file carries neither original date either', async () => {
+  it('an anonymised CSV file moves both dates by the same non-zero shift', async () => {
     const res = await exportOf('format=csv&parts=chart&anonymise=true');
     expect(res.status).toBe(200);
     const text = res.text ?? Buffer.from(res.body as Buffer).toString('utf8');
-    expect(text).not.toContain('2026-03-05');
-    expect(text).not.toContain('2026-03-15');
     expect(text).toMatch(/\d{4}-\d{2}-\d{2}T/); // dates are there, moved
+    // Same property as the JSON file, read out of the CSV's own last column: one shift, the same for both rows, never zero.
+    const csvDates = text
+      .replace(/^\ufeff/, '')
+      .trim()
+      .split('\n')
+      .slice(1)
+      .map((line) => Date.parse(line.split(',').pop() as string));
+    shiftOf(csvDates);
     // the download name carries no patient id either (C4-20 review); an identified file keeps naming its patient
     expect(res.headers['content-disposition']).not.toContain(patientId);
     const identified = await exportOf('format=csv&parts=chart&anonymise=false');
