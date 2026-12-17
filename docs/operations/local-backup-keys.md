@@ -74,7 +74,7 @@ checks the dump starts with the `pg_dump` magic, decrypts and parses that dump's
 mirror. It writes nothing outside a temp directory and touches no database. On success:
 
 ```
-check-key: OK — /keys/clinic-age.key opens 2026-12-17T02.00.00.dump.age, its manifest and 412 document(s) in /backups
+check-key: OK — /keys/clinic-age.key opens 20261217T020000Z.dump.age, its manifest and 412 document(s) in /backups
 ```
 
 A failure names which of these it is, and the difference matters:
@@ -83,7 +83,7 @@ A failure names which of these it is, and the difference matters:
 | --- | --- | --- |
 | `key-missing` | no key file at the path given | plug the key media in, or you are holding the wrong stick |
 | `target-empty` | no `*.dump.age` under `<target>/hourly/` | the target is not the one backups are written to (wrong disk, or an unmounted mount point) |
-| `target-unreadable` | a file could not be fetched | check the media is mounted and readable; rclone's own message is carried through |
+| `target-unreadable` | a file or the `files/` directory could not be read | check the media is mounted and readable; rclone's own message is carried through. An unreadable directory is refused rather than counted as empty — a target with no documents directory at all is still `OK` with `0 document(s)` |
 | `key-wrong` | the key does not match the recipient the backups were written to | **the backup is intact, the key is wrong.** Find the copy from `--init`; if no copy opens it, the backups are unreadable and that is stated below |
 | `not-a-dump` | the file decrypted but is not a `pg_dump` archive | the file is damaged; try the previous hour |
 | `manifest-missing` | the dump has no manifest beside it | the target is incomplete — `backup.sh` writes one with every dump. The dump may still restore, but nothing can verify it; find the run that lost it before trusting this target |

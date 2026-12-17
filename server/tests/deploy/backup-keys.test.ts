@@ -64,11 +64,23 @@ exit 0`,
     `cmd="$1"; shift
 case "$cmd" in
   lsf)
-    rec=0; dir=""
+    rec=0; dirs=0; dir=""
     for a in "$@"; do
-      case "$a" in -R) rec=1 ;; -*) ;; *) dir="$a" ;; esac
+      case "$a" in
+        -R) rec=1 ;;
+        --dirs-only) dirs=1 ;;
+        -*) ;;
+        *) dir="$a" ;;
+      esac
     done
-    if [ "$rec" = "1" ]; then (cd "$dir" 2>/dev/null && find . -type f | sed 's|^\\./||' | sort); else (cd "$dir" 2>/dev/null && find . -maxdepth 1 -type f | sed 's|^\\./||' | sort); fi
+    # A listing that cannot read its directory fails with rclone's own status, so "unreadable" and "empty" are not the same answer here either.
+    if [ "$dirs" = "1" ]; then
+      (cd "$dir" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\\./||; s|$|/|' | sort) || exit 6
+    elif [ "$rec" = "1" ]; then
+      (cd "$dir" && find . -type f | sed 's|^\\./||' | sort) || exit 6
+    else
+      (cd "$dir" && find . -maxdepth 1 -type f | sed 's|^\\./||' | sort) || exit 6
+    fi
     ;;
   copyto) cp "$1" "$2" ;;
 esac
@@ -194,6 +206,20 @@ exit 0`,
     expect(fs.existsSync(path.join(root, 'deploy/.env'))).toBe(false);
   });
 
+  it('refuses when df cannot name the filesystem, rather than comparing two empty strings', () => {
+    const root = makeRoot();
+    fakeLsblk('1');
+    fake('df', 'exit 1');
+    fs.mkdirSync(path.join(tmp, 'home', 'clinic'), { recursive: true });
+    const r = run(START, ['--init', 'clinic.local'], {
+      CLINIC_ROOT: root,
+      AGE_KEY_OUT: path.join(tmp, 'home/clinic/clinic-age.key'),
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('cannot resolve to a filesystem');
+    expect(fs.existsSync(path.join(root, 'deploy/.env'))).toBe(false);
+  });
+
   it('refuses a destination folder that does not exist, naming it', () => {
     const root = makeRoot();
     const missing = path.join(tmp, 'not-plugged-in/clinic-age.key');
@@ -252,6 +278,26 @@ describe('check-key.sh proves a key before a restore', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('manifest-missing');
     expect(r.stdout).not.toContain('OK');
+  });
+
+  it('refuses a documents directory it cannot read, instead of counting it as empty', () => {
+    // The real case: the image runs as uid 1000 and a `files/` written by a root-run copy is unlistable while the dump still reads. Reporting
+    // OK with 0 documents there is a failure and an absence reading the same (#206).
+    const target = makeTarget();
+    fs.chmodSync(path.join(target, 'files'), 0o000);
+    const r = run(CHECK_KEY, [makeKey('k1'), target]);
+    fs.chmodSync(path.join(target, 'files'), 0o755);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('target-unreadable');
+    expect(r.stdout).not.toContain('OK');
+  });
+
+  it('still passes a target that has never had a documents directory', () => {
+    const target = makeTarget({ document: null });
+    fs.rmSync(path.join(target, 'files'), { recursive: true, force: true });
+    const r = run(CHECK_KEY, [makeKey('k1'), target]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('0 document(s)');
   });
 
   it('refuses a manifest that is not JSON', () => {

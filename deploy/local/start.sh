@@ -75,7 +75,10 @@ if [ "$INIT" = "1" ]; then
     # to stop, so it says what it cannot see and the coarse check below still refuses the same drive.
     say "warning: no lsblk on this machine, so this script cannot prove $KEY_DIR is removable media. The run sheet's checklist line (C2) is the confirmation, and a key on the system disk is still refused below."
   fi
-  # The coarse check stays as a second refusal: same filesystem as the installation is never acceptable, removable or not.
+  # The coarse check stays as a second refusal: same filesystem as the installation is never acceptable, removable or not. And it refuses when
+  # `df` names nothing, because an empty value made the comparison false and let the run through — the same defect one line down from the
+  # warning that promises it will not.
+  [ -n "$KEY_FS" ] || die "AGE_KEY_OUT is on a path this script cannot resolve to a filesystem (df answered nothing for $KEY_DIR), so it cannot tell whether the key would land on this machine's own disk. That is a refusal, not a pass"
   if [ "$KEY_FS" = "$(df -P "$ROOT" 2>/dev/null | awk 'NR==2 {print $1}')" ]; then
     die "AGE_KEY_OUT is on the same filesystem as the installation ($KEY_FS, the one behind $ROOT). The private key has to live on removable media kept away from this machine"
   fi

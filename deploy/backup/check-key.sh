@@ -77,7 +77,16 @@ decrypt "$WORK/manifest.json.age" "$WORK/manifest.json" ||
 node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$WORK/manifest.json" 2>/dev/null ||
   refuse "manifest-unreadable: $MANIFEST decrypted but is not JSON — this backup cannot be verified, restore from an earlier one"
 
-DOCUMENTS="$(rclone lsf -R --files-only "$TARGET/files/" 2>/dev/null || true)"
+# An unreadable directory is not an empty one. `|| true` here read a permission failure (exit 6, the image runs as uid 1000 and a `files/`
+# written by a root-run copy is unlistable) as "no documents" and reported OK — the failure and the absence looked the same, which is #206.
+# A target that has never had a documents directory is still fine: it is absent from the parent listing, not unreadable.
+if DOCUMENTS="$(rclone lsf -R --files-only "$TARGET/files/" 2>"$WORK/rclone.err")"; then
+  :
+elif rclone lsf --dirs-only "$TARGET/" 2>/dev/null | grep -qxF 'files/'; then
+  refuse "target-unreadable: could not list $TARGET/files/ ($(head -1 "$WORK/rclone.err" 2>/dev/null)) — the directory is there and this run cannot read it, which is not the same as an empty one"
+else
+  DOCUMENTS=""
+fi
 PLAINTEXT="$(printf '%s\n' "$DOCUMENTS" | grep -v '\.age$' | grep -v '^$' || true)"
 if [ -n "$PLAINTEXT" ]; then
   refuse "files-unencrypted: $(printf '%s\n' "$PLAINTEXT" | grep -c .) file(s) under $TARGET/files/ are not .age — the target is not encrypted, so a key check proves nothing about them"
