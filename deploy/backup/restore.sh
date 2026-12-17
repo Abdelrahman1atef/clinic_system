@@ -96,11 +96,14 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 fetch() {
-  # $1 = reference (local path or rclone remote path), $2 = destination file
+  # $1 = reference (local path or rclone remote path), $2 = destination file. A fetch that cannot read its reference refuses with the
+  # reference and rclone's own message, rather than leaving `set -e` to exit with whatever the tool printed (#206: the failure has to name
+  # its subject).
   if [ -f "$1" ]; then
-    cp "$1" "$2"
+    cp "$1" "$2" || refuse "could not read $1"
   else
-    rclone copyto "$1" "$2"
+    rclone copyto "$1" "$2" 2>"$WORK/rclone.err" ||
+      refuse "could not fetch $1 ($(grep -vi 'notice' "$WORK/rclone.err" 2>/dev/null | grep -i 'error\|denied\|failed\|not found' | head -1 || head -1 "$WORK/rclone.err" 2>/dev/null || echo 'rclone gave no message'))"
   fi
 }
 

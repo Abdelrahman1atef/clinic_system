@@ -356,6 +356,20 @@ describe('check-key.sh proves a key before a restore', () => {
 describe('restore.sh names a wrong key instead of a damaged backup', () => {
   const RESTORE = path.resolve(__dirname, '../../../deploy/backup/restore.sh');
 
+  it('names the reference it could not fetch, instead of exiting on the tool\'s own message', () => {
+    // A remote that cannot be read used to exit through `set -e` with rclone's line and no reference in it. The failure has to name its
+    // subject (#206), and it must not reach the arming step: nothing was restored.
+    fake('rclone', 'echo "2026/12/17 15:00:00 ERROR : : error reading source root directory: directory not found" >&2\nexit 3');
+    const r = run(RESTORE, ['r2:clinic-backups/hourly/20261217T020000Z.dump.age', '--key', makeKey('k1'), '--target',
+      'postgres://owner:pw@db.example:5432/restored'], {
+      DB_APP_PASSWORD: 'app-pw',
+      DB_BYPASS_PASSWORD: 'bypass-pw',
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('could not fetch r2:clinic-backups/hourly/20261217T020000Z.dump.age');
+    expect(r.stderr).toContain('directory not found');
+  });
+
   it('refuses with the key named, before it touches the database', () => {
     const target = makeTarget();
     const dump = path.join(target, 'hourly/2026-12-17T02.00.00.dump.age');
