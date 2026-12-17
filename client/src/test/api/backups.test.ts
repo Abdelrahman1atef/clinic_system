@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import api from '../../api/client';
 import { getStatus, STATUS_TIMEOUT_MS } from '../../api/backups';
+import { routeCacheFor } from '../../api/cache/routes';
 
 /**
  * T071-02 review: the backup status must not be able to hang the screen that shows it. The page renders a "could not read" state when the request
  * fails, but a request the server never answers never fails - so the request carries its own deadline, and this is that deadline.
+ *
+ * Scope of these tests, stated so they are not read as covering more: `api.get` is mocked here, so they prove the **promise** half - that the
+ * deadline exists, fires, and is cleared. They cannot see the transport. That the abort reaches the network is axios's own `config.signal`
+ * handling; nothing in this file or in the app's cache adapter intercepts it today, and the test below is what keeps that true.
  */
 vi.mock('../../api/client', () => ({ default: { get: vi.fn() } }));
 
@@ -34,5 +39,14 @@ describe('backupApi.getStatus', () => {
     await expect(getStatus()).resolves.toEqual(status);
     // A leaked timer would fire here and abort a request that is already done; the assertion is that nothing throws and the count is zero.
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('the backup status is not cached by the API client', () => {
+  it('has no cache policy, so the deadline cannot be bypassed by a fallback', () => {
+    // The hazard this pins: a canceled request is an axios error with no response, and the cache layer reads exactly that shape as a connection
+    // failure. Give `/backups/status` a route policy with a fallback and a timeout would answer with a stale status, shown as fresh, with no
+    // failing test anywhere. Adding one now fails here, and the person adding it has to think about the deadline.
+    expect(routeCacheFor('/backups/status')).toBeNull();
   });
 });
