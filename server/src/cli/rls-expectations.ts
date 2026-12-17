@@ -17,7 +17,15 @@ export const NON_OWNER_ROLES = ['clinic_app', 'clinic_bypass', BYPASS_GROUP_ROLE
 /** Tables the application role holds nothing on (db-roles: REVOKE ALL) - the platform-only tables and the people (identities). */
 export const APP_ROLE_CLOSED_TABLES: readonly string[] = ['identities', ...PLATFORM_ONLY_TABLES];
 /** Tables the application role may read but never write (db-roles: REVOKE INSERT, UPDATE, DELETE, TRUNCATE). */
-export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = ['_prisma_migrations', 'permissions'];
+export const APP_ROLE_READ_ONLY_TABLES: readonly string[] = [
+  '_prisma_migrations',
+  'permissions',
+  // 079 T039-01 / T071-02 / T038-02: written by the installation, not by the running application - `db-roles.ts` revokes the writes from both
+  // application roles. Listed here so `rls-check` notices the day a revoke is dropped instead of the day something writes the row.
+  'installation_states',
+  'backup_runs',
+  'backup_key_custody_records',
+];
 /** Tables the application role may read and append to but never change or delete from (db-roles: REVOKE UPDATE, DELETE - spec §17 rule 1). */
 export const APP_ROLE_APPEND_ONLY_TABLES: readonly string[] = [...APPEND_ONLY_TABLES];
 /** Tables the application role reads, inserts into and updates (their bookkeeping columns change) but never deletes from - a signed e-invoice document is a tax record (db-roles: REVOKE DELETE). */

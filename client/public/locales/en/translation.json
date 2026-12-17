@@ -7375,7 +7375,30 @@
       "upload-manifest-hourly": "the manifest could not be copied to the hourly backup"
     },
     "backup_age_minutes_one": "{{count}} minute ago",
-    "backup_age_minutes_other": "{{count}} minutes ago"
+    "backup_age_minutes_other": "{{count}} minutes ago",
+    "custody_title": "Backup key custody",
+    "custody_help": "The key that opens this clinic's backups. This installation can check part of that story and only your clinic knows the rest, so the two are shown separately.",
+    "custody_unreadable": "The custody record could not be read just now. That says nothing about whether the key is where it should be.",
+    "custody_proven_title": "What this installation can prove",
+    "custody_proven_recipient": "The key these backups are encrypted to",
+    "custody_proven_matches": "Matches this installation's own configuration",
+    "custody_proven_recovery": "A recovery has been performed",
+    "custody_attested_title": "What your clinic is telling it",
+    "custody_attested_second_copy": "A second copy exists",
+    "custody_attested_place": "Held at",
+    "custody_attested_holder_primary": "First copy held by",
+    "custody_attested_holder_second": "Second copy held by",
+    "custody_attested_checked": "Last checked",
+    "custody_yes": "Yes",
+    "custody_no": "No",
+    "custody_not_checked": "Not checked",
+    "custody_not_said": "Not said",
+    "custody_never": "Never",
+    "custody_state": {
+      "held": "A recovery has been performed with this key, so the backups are known to open.",
+      "unverified": "No recovery has been performed with this key yet. The backups are encrypted, but nobody has proved they open.",
+      "lost": "Every copy of this key is recorded as lost. The backups on this installation cannot be opened, and nothing here can change that. Your last export is the newest data you can still read."
+    }
   },
   "tenant_host": {
     "unknown_title": "Address not in use",

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import ClinicData from '../../pages/ClinicData';
 import * as lifecycleApi from '../../api/lifecycle';
 import * as backupApi from '../../api/backups';
+import * as custodyApi from '../../api/backup-key';
 import * as navigationApi from '../../utils/navigateExternal';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
@@ -17,6 +18,8 @@ vi.mock('../../api/lifecycle', async (importOriginal) => {
 vi.mock('../../utils/navigateExternal', () => ({ navigateExternal: vi.fn() }));
 // T071-02: the backup card is its own request, so it is its own mock.
 vi.mock('../../api/backups', () => ({ getStatus: vi.fn() }));
+// T038-02: the custody record is its own request too.
+vi.mock('../../api/backup-key', () => ({ getCustody: vi.fn() }));
 
 const row = (over: Partial<lifecycleApi.TenantExport> = {}): lifecycleApi.TenantExport => ({
   id: 'e1', status: 'ready', progress: 100, size_bytes: 5_242_880, counts: {}, requested_by: 'owner',
@@ -35,6 +38,20 @@ describe('<ClinicData>', () => {
     vi.mocked(lifecycleApi.listExports).mockResolvedValue([row()]);
     vi.mocked(lifecycleApi.getDeletion).mockResolvedValue({ deletion: null, slug: 'smile', export_downloaded: false });
     vi.mocked(navigationApi.navigateExternal).mockReset();
+    vi.mocked(custodyApi.getCustody).mockResolvedValue({
+      state: 'held',
+      proven: { recipient: 'age1recipient', recipient_matches_backup_env: true, recovery_performed_at: '2026-10-20T07:00:00.000Z' },
+      attested: {
+        second_copy: true,
+        second_copy_place: 'the clinic safe',
+        holder_primary: 'Dr A',
+        holder_second: 'Dr B',
+        checked_at: '2026-10-20T07:00:00.000Z',
+      },
+      last_change_at: '2026-10-01T07:00:00.000Z',
+      last_drill_at: '2026-10-20T07:00:00.000Z',
+      lost_reason: null,
+    });
     vi.mocked(backupApi.getStatus).mockResolvedValue({
       health: 'ok',
       last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 3600, target_kind: 'remote' },
@@ -204,5 +221,47 @@ describe('<ClinicData>', () => {
     expect(await screen.findByText(/The backup record could not be read just now/)).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Export everything/ })).toBeInTheDocument();
     expect(vi.mocked(lifecycleApi.listExports)).toHaveBeenCalled();
+  });
+
+  /** T038-02: the two headings are the whole design, and a null must read as "not checked" or "not said", never as a no. */
+  it('keeps what the installation proves apart from what the clinic says', async () => {
+    vi.mocked(custodyApi.getCustody).mockResolvedValue({
+      state: 'unverified',
+      proven: { recipient: 'age1recipient', recipient_matches_backup_env: null, recovery_performed_at: null },
+      attested: { second_copy: null, second_copy_place: null, holder_primary: 'Dr A', holder_second: null, checked_at: null },
+      last_change_at: null,
+      last_drill_at: null,
+      lost_reason: null,
+    });
+    render();
+    expect(await screen.findByText('What this installation can prove')).toBeInTheDocument();
+    expect(screen.getByText('What your clinic is telling it')).toBeInTheDocument();
+    // Not checked is not a no, and not said is not a no.
+    expect(screen.getByText('Not checked')).toBeInTheDocument();
+    expect(screen.getAllByText('Not said').length).toBeGreaterThan(0);
+    expect(screen.queryByText('No')).not.toBeInTheDocument();
+    // The unverified state says the backups are encrypted but nobody has proved they open.
+    expect(screen.getByText(/No recovery has been performed with this key yet/)).toBeInTheDocument();
+  });
+
+  it('says plainly that a lost key means the backups cannot be opened', async () => {
+    vi.mocked(custodyApi.getCustody).mockResolvedValue({
+      state: 'lost',
+      proven: { recipient: 'age1recipient', recipient_matches_backup_env: true, recovery_performed_at: null },
+      attested: { second_copy: false, second_copy_place: null, holder_primary: null, holder_second: null, checked_at: null },
+      last_change_at: null,
+      last_drill_at: null,
+      lost_reason: 'both copies destroyed in a fire',
+    });
+    render();
+    expect(await screen.findByText(/Every copy of this key is recorded as lost/)).toBeInTheDocument();
+    expect(screen.getByText(/Your last export is the newest data you can still read/)).toBeInTheDocument();
+  });
+
+  it('renders the page when the custody record never answers', async () => {
+    vi.mocked(custodyApi.getCustody).mockReturnValue(new Promise(() => {}));
+    render();
+    expect(await screen.findByRole('button', { name: /Export everything/ })).toBeInTheDocument();
+    expect(screen.queryByText('What this installation can prove')).not.toBeInTheDocument();
   });
 });

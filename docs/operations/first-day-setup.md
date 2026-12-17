@@ -138,6 +138,27 @@ This is the same journey `e2e/critical-path.spec.ts` runs automatically in CI ag
 it by hand here, once, on the real clinic's set-up catches anything specific to this branch's hours, services or
 roles before day one.
 
+## 9. Record custody of the backup key
+
+Numbered because an installer follows this sheet, and a procedure that lives in a file they have to go and find is a procedure they will not
+perform. The full background is `docs/operations/local-backup-keys.md`; these are the steps to do now.
+
+1. Confirm the key media and the second copy exist, in two places, and that you know who holds each. Nothing on the machine can check this; you
+   are the one saying it.
+2. Run the recovery once, exactly as *The lost-key drill* describes: `check-key.sh` returns `OK`, `restore.sh` into a scratch database,
+   `verify-restore` prints `OK`, then destroy the scratch database and put the media back.
+3. Record the drill and the custody facts in one command:
+
+   ```sh
+   node dist/cli/custody-record.js --kind established --recipient "<the age recipient in deploy/.env>" --by "<your name>" \
+     --second-copy --second-copy-place "<where the second copy is>" --holder-primary "<name>" --holder-second "<name>" \
+     --checked-at "<today>" --drill-at "<when you ran step 2>"
+   ```
+
+4. Open *Clinic data* in the app and read **Backup key custody** back to the owner. Two headings: what this installation can prove, and what
+   your clinic is telling it. If a line says **not said**, that is a fact nobody has entered yet, not a no.
+5. Tick checklist line C2 with the date `check-key.sh` last returned `OK`.
+
 ## Reference
 
 Everything above feeds `docs/operations/go-live-checklist.md` section E. If something does not work as expected

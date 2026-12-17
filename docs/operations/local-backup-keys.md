@@ -49,6 +49,71 @@ AGE_KEY_OUT=E:/clinic-key/clinic-age.key deploy/local/start.sh --init
   protection there is physical custody: the stick in a locked drawer, the second copy in another building, and the backup disk somewhere
   else again. Do not read the `600` as a guarantee; on exFAT there is none.
 
+## How this was decided
+
+Recorded because the decision moved twice, and an operator reading this procedure should see that rather than only the outcome.
+
+1. **17 Dec** - the custody question was put to the owner and set aside at his instruction. The product then took the decision itself, with the
+   owner informed: the clinic holds the key, two copies in two places, a recovery performed once at installation, and two named people for any
+   change of custody.
+2. **17 Dec** - the owner said the encryption was not worth it for now, and the work was paused on that instruction.
+3. **17 Dec** - he reversed that as well: as long as it is built, finish it. The custody record, the two-approver rule and the lost-key drill are
+   being completed at his instruction.
+
+The encryption itself was never in question in any of the three steps: per-file encryption of documents, the key on removable media, and `--init`
+refusing to run without `AGE_KEY_OUT` all stay as they are.
+
+## Recording custody: what the installation proves, and what you tell it
+
+T038-02 (079 WP-05). The product cannot see a drawer, a safe, or a second building, so the record keeps the two kinds of fact apart and so does the
+screen (*Clinic data* → **Backup key custody**):
+
+| Heading on the screen | Where the fact comes from |
+| --- | --- |
+| **What this installation can prove** | The recipient this installation encrypts to, whether that matches its own configuration, and when a recovery was last performed with the key |
+| **What your clinic is telling it** | A second copy exists, where it is held, who holds each copy, and when it was last checked |
+
+A blank in either list reads **not checked** or **not said**. It never reads "no": the product not having checked is not the same answer as the
+clinic having none, and the difference is the point.
+
+Recording is an operator action, not a button in the app. That is deliberate: an application that could write a custody record could authorize a
+change of custody, and two named people are the whole safeguard. `cli/custody-record.ts` runs on the installation's owner connection, and the
+application role cannot write the table at all.
+
+```sh
+# At installation, once the key media exist and the drill below has been run:
+node dist/cli/custody-record.js --kind established --recipient "<the age recipient in deploy/.env>" --by "<your name>" \
+  --second-copy --second-copy-place "sealed envelope, off site" --holder-primary "<name>" --holder-second "<name>" \
+  --checked-at "<date you last verified both copies>" --drill-at "<date of the drill below>"
+
+# Changing custody (a new key, a rewrapped history, a destroyed copy) needs two named people who are not the same person:
+node dist/cli/custody-record.js --kind change --recipient "<new recipient>" --change-from "<old recipient>" \
+  --approver-one "<name>" --approver-two "<other name>" --reason "<why>" --by "<your name>"
+```
+
+The database refuses a change with one approver, the same approver twice, or no record of the key it replaced; the CLI refuses before that, with a
+code rather than a sentence.
+
+## The lost-key drill: performing the recovery once, and recording it
+
+A backup nobody has opened is a hope. The drill is the same restore as *Drill K1* in `docs/operations/backup-restore.md`, run on the clinic's own
+installation with the real key media, and it is what turns **unverified** into **held** on the screen:
+
+1. Take the newest hourly dump from the backup target and the key from its media.
+2. Restore it into a scratch database with `restore.sh --key <private key> --target <scratch url>`; `check-key.sh` must return `OK` first.
+3. `verify-restore` must print `OK` for every table, migration and storage key.
+4. Record it: `node dist/cli/custody-record.js --kind drill --recipient "<recipient>" --drill-at "<when>" --by "<your name>"`.
+5. Destroy the scratch database and put the key media back where it is kept.
+
+If every copy of the key is lost, say so rather than leaving the last good state on the screen:
+
+```sh
+node dist/cli/custody-record.js --kind lost --recipient "<recipient>" --reason "<what happened>" --by "<your name>"
+```
+
+The screen then says, in the owner's words, that the backups on this installation cannot be opened and that the last export is the newest data
+that can still be read. That is the truthful failure DR-05 asks for: not an empty screen, and not a green one.
+
 ## Custody: two copies, two places
 
 1. The key media from `--init` (a USB stick kept in the clinic's safe or with the owner).
