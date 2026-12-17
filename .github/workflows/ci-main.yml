@@ -374,7 +374,12 @@ jobs:
   # while the guarantee was broken, so it is replaced by a job that looks at what is in ghcr.
 
   publish-sweep:
-    if: github.event_name == 'schedule'
+    # 2026-12-16: `workflow_dispatch` as well as `schedule`, because a guard whose good branch has never run is a belief.
+    # The last scheduled run (49807732893, 13:27:45Z) was the inline shell sweep, which called docs-only commits and an
+    # in-flight publish "missing" - 57 of 60 - and exited before its closing sentence ever printed. #104 replaced it with
+    # server/scripts/publish-sweep.mjs at 15:20Z, and no scheduled run has happened since, so the script's good branch has
+    # never executed in Actions. This makes it runnable on demand; it changes no rule the sweep applies.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
