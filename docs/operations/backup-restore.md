@@ -70,6 +70,23 @@ The `backup` service in `deploy/compose.yaml` runs `backup.sh` on a cron schedul
   **missed** heartbeat is itself the alert; a failed run logs `{"event":"backup_failed","reason":"..."}` and exits
   non-zero without pinging it).
 
+## What each run records — and where the clinic sees it
+
+Every run, success or failed, writes one row to `backup_runs` (T071-02): when it started and finished, `success` or `failed`, the reason a
+failure carried (the same code the alert line used), the target kind, and the document count. The row is written from an EXIT trap, so a run
+that stopped before it could name a reason still records `unexpected-exit` instead of leaving a gap that looks exactly like a run that never
+started.
+
+- **The clinic reads it** on *Clinic data* (`/admin/clinic-data`, owners): the last success with its age, the last failure with its reason in
+  plain words, and a verdict: `ok`, `late` (older than twice the hourly interval), `failing` (a failure newer than the last success) or
+  `unknown` (no run has ever been recorded, which is not the same as a failed one). The API behind it is `GET /api/v1/backups/status`.
+- **When the database is the broken thing** the row cannot be written at all, so the same outcome also goes to `BACKUP_HEARTBEAT_FILE`, the
+  local profile's dead-man switch, which `compose.yaml` now passes into the backup container. Nothing reads that file yet; T036-02 makes
+  readiness read it and closes the loop.
+- The application role may **read** `backup_runs` and may not write it (`db-roles.ts`): a screen that shows "the backup succeeded" is not
+  something the application can author. `clinic_bypass` (the application's audited bypass client) keeps INSERT, so the guarantee is about
+  `clinic_app` only, and the audit trail is what would show anything that went around it.
+
 ## Keys — who holds what
 
 - `BACKUP_AGE_RECIPIENT` (the **public** key) lives in `deploy/.env` — the server can encrypt *to* it but never
@@ -107,7 +124,7 @@ folder (`/keys`) read-only for this one run only, on the restore machine — nev
 `docker compose -f deploy/compose.yaml run --rm -v /path/to/keys:/keys:ro -e DATABASE_MIGRATION_URL -e DB_APP_PASSWORD -e DB_BYPASS_PASSWORD backup /restore.sh …`:
 
 *D3 P10 (audit SEC-08):* the running `backup` service holds only what a scheduled backup needs (`DATABASE_BYPASS_URL`,
-`DB_BYPASS_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, `BACKUP_HEARTBEAT_URL`, `STORAGE_DRIVER`, plus the optional
+`DB_BYPASS_PASSWORD`, `BACKUP_AGE_RECIPIENT`, `BACKUP_REMOTE`, `BACKUP_HEARTBEAT_URL`, `BACKUP_HEARTBEAT_FILE`, `STORAGE_DRIVER`, plus the optional
 `deploy/.env.backup` for `RCLONE_CONFIG_*`) - not the API's secrets. A restore run passes the extra values it needs with `-e`
 (the owner URL of the target, the two role passwords, and `STORAGE_DRIVER` / `S3_*` when documents are verified on object
 storage); `restore.sh` runs `verify-restore` with the development defaults of `config/env`, so no production refusal and no JWT

@@ -127,6 +127,14 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // copy too. Read stays: the middleware's guard is a read. The two CLIs that do write it run as the owner. Guarded with to_regclass because
     // this CLI runs before the first migration on a fresh database.
     `DO $$ BEGIN IF to_regclass('public.installation_states') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.installation_states FROM clinic_app, clinic_bypass; END IF; END $$`,
+    // T071-02 (079 WP-05): what a backup run did. The application role reads it (the clinic's screen) and may not write it - a row the
+    // application can author is a row the application can make say the backup succeeded. The backup container writes it through
+    // `clinic_bypass`, so the bypass role keeps INSERT and loses UPDATE, DELETE and TRUNCATE: a record of runs is appended to, not rewritten.
+    // The limit of that guarantee, said plainly: `clinic_bypass` is also the application's audited bypass client, so this is a statement about
+    // `clinic_app` only. Code that reaches `bypassDb` could insert a success row; nothing in the application does, and the audit trail is what
+    // would show it if something did.
+    `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_app; END IF; END $$`,
+    `DO $$ BEGIN IF to_regclass('public.backup_runs') IS NOT NULL THEN REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass; END IF; END $$`,
     // The migration ledger is read (the readiness and billing checks look a migration up) and never written by the application role.
     `DO $$ BEGIN IF to_regclass('public._prisma_migrations') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public._prisma_migrations FROM clinic_app; END IF; END $$`,
     // The audit trail is append-only for the application role (spec §17 rule 1).

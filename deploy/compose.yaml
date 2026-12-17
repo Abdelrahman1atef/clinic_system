@@ -208,6 +208,9 @@ services:
       BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
       BACKUP_REMOTE: ${BACKUP_REMOTE:-}
       BACKUP_HEARTBEAT_URL: ${BACKUP_HEARTBEAT_URL:-}
+      # 079 T071-02: the local profile's dead-man switch is a file, and until now nothing in the container could see the path the API requires.
+      # `backup.sh` writes this run's outcome there, so it is the record that survives the database being the broken thing.
+      BACKUP_HEARTBEAT_FILE: ${BACKUP_HEARTBEAT_FILE:-}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
     env_file:
       - path: .env.backup

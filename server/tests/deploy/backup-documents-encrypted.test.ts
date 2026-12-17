@@ -36,7 +36,9 @@ beforeEach(() => {
   );
   fake('pg_dump', 'exit 0');
   fake('pg_restore', 'exit 0');
-  fake('node', 'exit 0');
+  // T071-02: `backup.sh` derives the connection string it records through with `node`, and the fake has to answer that one call - an empty
+  // answer would look like "no database to record into" and the row would be skipped for the wrong reason.
+  fake('node', `case "$*" in *connection_limit*) printf 'postgresql://clinic_bypass:pw@db.example:5432/clinic\\n' ;; esac\nexit 0`);
   // age: `-r RECIPIENT -o OUT IN` writes a marker; `-d -i KEY -o OUT IN` copies.
   // age's `-o` and `-i` take values, so the stub reads the flag it cares about instead of a fixed position.
   fake(
@@ -107,6 +109,36 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(r.stderr).toContain('"reason":"files-unencrypted"');
     expect(r.stderr).toContain('"count":1');
     expect(r.stderr).toContain('"files":["images/rehearsal/photo.png"]');
+    // T071-02: the row the clinic's screen reads carries the same reason and the same paths the alert named. `fail_files` has its own reason
+    // variable, and without handing it over the alert said `files-unencrypted` while the screen said `unexpected-exit`.
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("NULLIF('files-unencrypted','')");
+    expect(insert[0]).toContain('photo.png');
+  });
+
+  it('records the reason a symlink stopped the run, not `unexpected-exit`', () => {
+    // A document that is a link is refused, and the row the clinic reads must say so: `fail_files` carries its own reason, and before T071-02's
+    // review it did not hand it to the record.
+    fs.symlinkSync(path.join(tmp, 'uploads/report.pdf'), path.join(tmp, 'uploads/link.pdf'));
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"files-symlink"');
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("NULLIF('files-symlink','')");
+    expect(insert[0]).toContain('link.pdf');
+  });
+
+  it('records the reason a document that is not ciphertext stopped the run', () => {
+    // `age` here writes something that is not an age file: the run refuses rather than calling a plaintext file `.age` on the target.
+    fake('age', `echo "age $*" >> "$FAKE_LOG"\nout=""; prev=""\nfor a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done\nprintf 'not ciphertext' > "$out"\nexit 0`);
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"encrypt-document-not-age"');
+    const insert = r.calls.filter((c) => c.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("NULLIF('encrypt-document-not-age','')");
   });
 
   it('fails when the target cannot be listed, instead of passing a scan that saw nothing', () => {

@@ -5672,6 +5672,25 @@ model RestoreDrill {
   @@map("restore_drills")
 }
 
+/// T071-02 (079 WP-05): one row per backup run, success or failure, so the clinic can see the last success time and the last reason on a
+/// screen it opens. Installation-level, no tenant: written by the backup container through psql, read by the application (SELECT only).
+model BackupRun {
+  id              String   @id @default(uuid()) @db.Uuid
+  started_at      DateTime
+  finished_at     DateTime @default(now())
+  outcome         String   @db.VarChar(16)
+  reason          String?  @db.VarChar(64)
+  detail          String?  @db.VarChar(500)
+  target_kind     String   @default("local") @db.VarChar(16)
+  documents       Int      @default(0)
+  dump_bytes      BigInt?
+  manifest_digest String?  @db.VarChar(128)
+
+  @@index([finished_at(sort: Desc)])
+  @@index([outcome, finished_at(sort: Desc)])
+  @@map("backup_runs")
+}
+
 // ---- 038 (MVP v1.34 Â§27): dermatology module â€” the second specialty, in beta ----------------------------------------
 
 /// Â§27.2 â€” the British Association of Dermatologists' body-site classification (36 codes) as slugs.

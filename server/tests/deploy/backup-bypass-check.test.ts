@@ -55,7 +55,12 @@ describe('backup.sh refuses a bypass role that does not bypass (D3 P1)', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('"event":"backup_failed"');
     expect(r.stderr).toContain('"reason":"rls-bypass-missing"');
-    expect(r.calls.filter((c) => c.startsWith('psql'))).toHaveLength(1); // the role check, nothing else
+    // The role check, and then only the T071-02 record of the failed run: no snapshot session, no dump, no upload, no heartbeat. The record
+    // is written from the EXIT trap, which is exactly the path this test exercises.
+    const psql = r.calls.filter((c) => c.startsWith('psql'));
+    expect(psql).toHaveLength(2);
+    expect(psql[0]).toContain('rolbypassrls');
+    expect(psql[1]).toContain('INSERT INTO backup_runs');
     for (const tool of ['pg_dump', 'pg_restore', 'age ', 'rclone', 'curl']) expect(r.calls.some((c) => c.startsWith(tool))).toBe(false);
   });
 

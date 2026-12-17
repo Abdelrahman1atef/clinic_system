@@ -3,6 +3,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ClinicData from '../../pages/ClinicData';
 import * as lifecycleApi from '../../api/lifecycle';
+import * as backupApi from '../../api/backups';
 import * as navigationApi from '../../utils/navigateExternal';
 import { renderPage } from '../render';
 import { switchLanguage } from '../setup';
@@ -14,6 +15,8 @@ vi.mock('../../api/lifecycle', async (importOriginal) => {
   return { ...original, listExports: vi.fn(), requestExport: vi.fn(), downloadLink: vi.fn(), getDeletion: vi.fn(), confirmDeletion: vi.fn(), withdrawDeletion: vi.fn() };
 });
 vi.mock('../../utils/navigateExternal', () => ({ navigateExternal: vi.fn() }));
+// T071-02: the backup card is its own request, so it is its own mock.
+vi.mock('../../api/backups', () => ({ getStatus: vi.fn() }));
 
 const row = (over: Partial<lifecycleApi.TenantExport> = {}): lifecycleApi.TenantExport => ({
   id: 'e1', status: 'ready', progress: 100, size_bytes: 5_242_880, counts: {}, requested_by: 'owner',
@@ -32,6 +35,14 @@ describe('<ClinicData>', () => {
     vi.mocked(lifecycleApi.listExports).mockResolvedValue([row()]);
     vi.mocked(lifecycleApi.getDeletion).mockResolvedValue({ deletion: null, slug: 'smile', export_downloaded: false });
     vi.mocked(navigationApi.navigateExternal).mockReset();
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'ok',
+      last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 3600, target_kind: 'remote' },
+      last_failure: null,
+      runs_recorded: 12,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
   });
 
   it('is in the Administration menu for Owners only', () => {
@@ -104,5 +115,68 @@ describe('<ClinicData>', () => {
     await switchLanguage('ar');
     render();
     expect(await screen.findByRole('heading', { name: 'بيانات العيادة' })).toBeInTheDocument();
+  });
+
+  /** T071-02: "no backup has ever run" and "the last one failed" are different situations and the screen must not let an owner conflate them. */
+  it('says that no backup has ever run, and that this is not a failure', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'unknown', last_success: null, last_failure: null, runs_recorded: 0, expected_interval_hours: 1, stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText('No backup recorded')).toBeInTheDocument();
+    expect(screen.getByText(/No backup has ever run for this clinic\. This is not a failed backup/)).toBeInTheDocument();
+    expect(screen.getByText('No backup has ever been recorded for this clinic')).toBeInTheDocument();
+  });
+
+  it('names the reason the last attempt failed, and what that costs a restore', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'failing',
+      last_success: { finished_at: '2026-10-19T08:00:00.000Z', age_seconds: 90_000, target_kind: 'remote' },
+      last_failure: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 3_600, reason: 'target-full', detail: 'no space left on device' },
+      runs_recorded: 12,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText('Last attempt failed')).toBeInTheDocument();
+    expect(screen.getByText(/The last attempt failed\. The copy from before it/)).toBeInTheDocument();
+    // The reason code is translated when there is a translation, and the container's own message is kept beside it.
+    expect(screen.getByText(/target-full/)).toBeInTheDocument();
+    expect(screen.getByText(/no space left on device/)).toBeInTheDocument();
+  });
+
+  it('names a known failure reason in the clinic\'s words, not as a code', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'failing',
+      last_success: { finished_at: '2026-10-19T08:00:00.000Z', age_seconds: 90_000, target_kind: 'remote' },
+      last_failure: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 3_600, reason: 'files-unencrypted', detail: null },
+      runs_recorded: 12,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText(/the backup holds files that are not encrypted/i)).toBeInTheDocument();
+  });
+
+  it('says minutes for a backup that just ran, not "0.0 hours"', async () => {
+    vi.mocked(backupApi.getStatus).mockResolvedValue({
+      health: 'ok',
+      last_success: { finished_at: '2026-10-20T08:00:00.000Z', age_seconds: 240, target_kind: 'remote' },
+      last_failure: null,
+      runs_recorded: 3,
+      expected_interval_hours: 1,
+      stale_after_hours: 2,
+    });
+    render();
+    expect(await screen.findByText('4 minutes ago')).toBeInTheDocument();
+    expect(screen.queryByText('0.0 hours ago')).not.toBeInTheDocument();
+  });
+
+  it('keeps the export list when the backup record cannot be read', async () => {
+    vi.mocked(backupApi.getStatus).mockRejectedValue(new Error('nope'));
+    render();
+    expect(await screen.findByText(/The backup record could not be read just now/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Export everything/ })).toBeInTheDocument();
+    expect(vi.mocked(lifecycleApi.listExports)).toHaveBeenCalled();
   });
 });
