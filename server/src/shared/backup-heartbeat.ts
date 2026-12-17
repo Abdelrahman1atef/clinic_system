@@ -13,6 +13,18 @@
  */
 import fs from 'fs';
 
+/**
+ * How often a backup is expected, in one place. `backup.sh` runs hourly and keeps 48 hours of hourly copies; stale is twice that, because one
+ * missed run is a hiccup and two in a row is a pattern. The clinic's screen and this file both read these numbers rather than each holding their
+ * own copy - they were two constants joined by a comment, and changing the interval would have moved one side only.
+ */
+export const EXPECTED_INTERVAL_HOURS = 1;
+export const STALE_AFTER_HOURS = EXPECTED_INTERVAL_HOURS * 2;
+export const STALE_AFTER_SECONDS = STALE_AFTER_HOURS * 3600;
+
+/** How far ahead of now a run's timestamp may be before the clock, not the backup, is what is wrong. */
+export const CLOCK_SKEW_TOLERANCE_SECONDS = 60;
+
 export type BackupFreshnessState = 'not-configured' | 'unreadable' | 'fresh' | 'stale';
 
 export interface BackupFreshness {
@@ -24,29 +36,45 @@ export interface BackupFreshness {
   outcome: 'success' | 'failed' | null;
   /** Why the run failed, when it did. */
   reason: string | null;
+  /** The file is dated more than `CLOCK_SKEW_TOLERANCE_SECONDS` ahead of now, so its age cannot be trusted. */
+  clock_skew: boolean;
 }
 
-/** Twice the hourly interval, the same threshold the clinic's screen uses (`backup.service.ts`). */
-export const STALE_AFTER_SECONDS = 2 * 3600;
+/**
+ * A public probe answered from a short cache, like the readiness checks beside it: the file is read on every poll otherwise, and the answer only
+ * changes when a backup runs. Off under test, where a test writes the file and asks again.
+ */
+let cacheMs = process.env.NODE_ENV === 'test' ? 0 : 3000;
+let cached: { at: number; value: BackupFreshness } | null = null;
+export const setBackupFreshnessCacheMs = (ms: number): void => {
+  cacheMs = ms;
+  cached = null;
+};
 
-export const backupFreshness = (now = new Date(), path = process.env.BACKUP_HEARTBEAT_FILE): BackupFreshness => {
-  if (!path || !path.trim()) return { state: 'not-configured', at: null, age_seconds: null, outcome: null, reason: null };
+const read = (now: Date, path: string | undefined): BackupFreshness => {
+  if (!path || !path.trim()) return { state: 'not-configured', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false };
   let raw: string;
   try {
     raw = fs.readFileSync(path, 'utf8');
   } catch {
     // The path is configured and the file cannot be read: that is a fact worth reporting, and it is not the same as no file being configured.
-    return { state: 'unreadable', at: null, age_seconds: null, outcome: null, reason: null };
+    return { state: 'unreadable', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false };
   }
   let parsed: { finished_at?: unknown; outcome?: unknown; reason?: unknown };
   try {
     parsed = JSON.parse(raw) as typeof parsed;
   } catch {
-    return { state: 'unreadable', at: null, age_seconds: null, outcome: null, reason: null };
+    return { state: 'unreadable', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false };
   }
   const finishedAt = typeof parsed.finished_at === 'string' ? new Date(parsed.finished_at) : null;
   if (!finishedAt || Number.isNaN(finishedAt.getTime())) {
-    return { state: 'unreadable', at: null, age_seconds: null, outcome: null, reason: null };
+    return { state: 'unreadable', at: null, age_seconds: null, outcome: null, reason: null, clock_skew: false };
+  }
+  // A timestamp in the future is a wrong clock, not a perfectly fresh backup. The age is not clamped to zero and reported as fresh: that is the
+  // answer this refuses one file over for the RPO, and `/health/ready` is what a hosting monitor polls. The file cannot be trusted, so its state is
+  // `unreadable` and `clock_skew` says which kind of unreadable it is.
+  if ((finishedAt.getTime() - now.getTime()) / 1000 > CLOCK_SKEW_TOLERANCE_SECONDS) {
+    return { state: 'unreadable', at: finishedAt.toISOString(), age_seconds: null, outcome: null, reason: null, clock_skew: true };
   }
   const ageSeconds = Math.max(0, Math.round((now.getTime() - finishedAt.getTime()) / 1000));
   const outcome = parsed.outcome === 'success' || parsed.outcome === 'failed' ? parsed.outcome : null;
@@ -56,5 +84,14 @@ export const backupFreshness = (now = new Date(), path = process.env.BACKUP_HEAR
     age_seconds: ageSeconds,
     outcome,
     reason: typeof parsed.reason === 'string' && parsed.reason ? parsed.reason : null,
+    clock_skew: false,
   };
+};
+
+export const backupFreshness = (now = new Date(), path = process.env.BACKUP_HEARTBEAT_FILE): BackupFreshness => {
+  const at = now.getTime();
+  if (cacheMs > 0 && cached && at - cached.at < cacheMs) return cached.value;
+  const value = read(now, path);
+  if (cacheMs > 0) cached = { at, value };
+  return value;
 };

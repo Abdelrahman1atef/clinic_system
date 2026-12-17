@@ -249,7 +249,9 @@ export default function ClinicData() {
                       <dt className="text-text-secondary">{t('clinic_data.backup_age')}</dt>
                       {/* Minutes under the hour: a run that just finished read "0.0 hours ago", which looks like nothing happened. */}
                       <dd>
-                        {ageText(backup.last_success.age_seconds)}
+                        {/* T036-02: with a clock-skewed run the age is not an age - printing "1 minute ago" above a sentence saying the age cannot
+                            be trusted is the contradiction the sentence exists to avoid. */}
+                        {backup.clock_skew ? t('clinic_data.custody_not_checked') : ageText(backup.last_success.age_seconds)}
                       </dd>
                     </div>
                   )}

@@ -7,8 +7,10 @@ import * as repository from './backup.repository';
  * outside what the target is meant to hold. Stale is twice that, because one missed run is a hiccup and two in a row is a pattern - and a screen
  * that cried wolf after a single late run is a screen nobody reads.
  */
-export const EXPECTED_INTERVAL_HOURS = 1;
-export const STALE_AFTER_HOURS = EXPECTED_INTERVAL_HOURS * 2;
+// One source for the interval and the stale window: `shared/backup-heartbeat.ts` reads the same file for `/health/ready`, and two constants joined
+// by a comment would drift the day the interval changes.
+export { EXPECTED_INTERVAL_HOURS, STALE_AFTER_HOURS, CLOCK_SKEW_TOLERANCE_SECONDS } from '../../shared/backup-heartbeat';
+import { CLOCK_SKEW_TOLERANCE_SECONDS, EXPECTED_INTERVAL_HOURS, STALE_AFTER_HOURS } from '../../shared/backup-heartbeat';
 
 /**
  * T036-02 (079 WP-05): the recovery point objective the product is built to - the most data a restore may lose. The backup runs hourly, so an
@@ -16,8 +18,6 @@ export const STALE_AFTER_HOURS = EXPECTED_INTERVAL_HOURS * 2;
  */
 export const RPO_TARGET_SECONDS = EXPECTED_INTERVAL_HOURS * 3600;
 
-/** How far ahead of now a run's `finished_at` may be before the clock, not the backup, is what is wrong. */
-export const CLOCK_SKEW_TOLERANCE_SECONDS = 60;
 
 export type BackupHealth = 'ok' | 'late' | 'failing' | 'unknown';
 

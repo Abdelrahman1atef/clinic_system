@@ -1,3 +1,6 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import request from 'supertest';
 import app from '../../src/app';
 import { disconnectDb } from '../setup/db';
@@ -27,6 +30,34 @@ describe('GET /health/ready (FR-017)', () => {
     const res = await request(app).get('/health/ready');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'success', data: { status: 'ready' } });
+  });
+
+  // T036-02 (079 WP-05): the backup's freshness is reported beside the dependencies and never as one of them. A stale or unreadable backup must
+  // not turn the clinic's app into a 503 - these two cases are what pin that, so nobody can make a backup alert into an outage later.
+  it('reports a stale backup as a detail and still answers 200', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-heartbeat-'));
+    const file = path.join(dir, 'last-success');
+    fs.writeFileSync(file, JSON.stringify({ outcome: 'success', finished_at: new Date(Date.now() - 10 * 3600 * 1000).toISOString() }));
+    process.env.BACKUP_HEARTBEAT_FILE = file;
+    try {
+      const res = await request(app).get('/health/ready');
+      expect(res.status).toBe(200);
+      expect(res.body.data.backup).toMatchObject({ state: 'stale' });
+    } finally {
+      delete process.env.BACKUP_HEARTBEAT_FILE;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports an unreadable backup file as a detail and still answers 200', async () => {
+    process.env.BACKUP_HEARTBEAT_FILE = '/nonexistent/clinic/last-success';
+    try {
+      const res = await request(app).get('/health/ready');
+      expect(res.status).toBe(200);
+      expect(res.body.data.backup).toMatchObject({ state: 'unreadable' });
+    } finally {
+      delete process.env.BACKUP_HEARTBEAT_FILE;
+    }
   });
 
   // Finish plan B3 (audit C3-04): a public endpoint that pings three dependencies is answered from a short cache.

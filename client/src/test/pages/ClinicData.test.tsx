@@ -321,5 +321,7 @@ describe('<ClinicData>', () => {
     });
     render();
     expect(await screen.findByText(/dated in the future, so how old it is cannot be trusted/)).toBeInTheDocument();
+    // And the age line does not contradict it by printing a clamped "1 minute ago" above.
+    expect(screen.queryByText(/minutes ago/)).not.toBeInTheDocument();
   });
 });
