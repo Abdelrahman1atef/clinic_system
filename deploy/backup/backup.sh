@@ -170,7 +170,13 @@ if [ "$STORAGE_DRIVER" = "local" ] && [ -d "$LOCAL_UPLOAD_DIR" ]; then
   SYMLINKS="$(find "$LOCAL_UPLOAD_DIR" -type l 2>/dev/null || true)"
   [ -z "$SYMLINKS" ] || fail_files "files-symlink" "$SYMLINKS"
 
-  find "$LOCAL_UPLOAD_DIR" -type f > "$WORK/documents.list"
+  # Sorted, so the same target produces the same alert in the same order: an unsorted `find` is readdir order, and which file an alert names
+  # first then depends on the filesystem rather than on the data. But NOT as a pipeline: this is `#!/bin/sh` with `set -eu` and no pipefail, so
+  # `find | sort` would report sort's status, and a find that cannot read a subdirectory would quietly shorten the list - fewer documents
+  # encrypted, "N documents encrypted", heartbeat pinged, a green backup that omitted patient documents. The listing is written first, where a
+  # failing find still fails the run, and sorted in place afterwards with a fixed collation so the order is byte-stable across hosts.
+  find "$LOCAL_UPLOAD_DIR" -type f > "$WORK/documents.list" || fail_files "documents-unlistable" "$(cat "$WORK/documents.list" 2>/dev/null)"
+  LC_ALL=C sort -o "$WORK/documents.list" "$WORK/documents.list"
   DOCUMENTS=0
   while IFS= read -r SRC; do
     REL="${SRC#"$LOCAL_UPLOAD_DIR"/}"

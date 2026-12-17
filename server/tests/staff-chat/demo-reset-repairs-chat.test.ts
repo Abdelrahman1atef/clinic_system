@@ -77,10 +77,10 @@ describe('the reset path repairs an old demo and leaves another clinic alone (#1
     await prisma.user.updateMany({ where: { organization_id: demoOrgId }, data: { staff_chat_enabled: false } });
     expect(await prisma.user.count({ where: { organization_id: demoOrgId, staff_chat_enabled: true } })).toBe(0);
 
-    // The reset path, called the way the command calls it for an organisation that already exists. The command itself cannot get
-    // here: #108 records that `resetDemoContent` refuses a demo carrying the assignment history the seed itself writes, and that
-    // table is append-only, so a test cannot clear the way in either. The function under test is the one the reset path runs
-    // before any of that, which is where the staff-chat repair lives.
+    // The reset path's first step, called the way the command calls it for an organisation that already exists. #108 used to keep this
+    // from going through the command at all (the reset refused a demo carrying the seed's own assignment history); that is fixed - the
+    // reset clears the history and refuses outside the test database - but this test targets the repair inside `ensureOrganizationAndStaff`,
+    // so it calls the function directly rather than rebuilding the whole demo to reach it.
     await ensureOrganizationAndStaff(PASSWORD);
 
     expect((await prisma.organization.findUniqueOrThrow({ where: { id: demoOrgId }, select: { staff_chat_enabled: true } })).staff_chat_enabled).toBe(true);

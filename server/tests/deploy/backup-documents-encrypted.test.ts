@@ -127,6 +127,17 @@ describe('the documents mirror is encrypted, and the target is scanned', () => {
     expect(r.stderr.match(/leftover-\d+\.pdf/g)).toHaveLength(10);
   });
 
+  it('fails when the documents cannot be listed, instead of encrypting a shorter list and calling it a backup', () => {
+    // The listing is written first and sorted in place, never piped: this script is `#!/bin/sh` with `set -eu` and no pipefail, so `find | sort`
+    // would report sort's status, and a find that could not read a subdirectory would leave a shorter list, encrypt fewer documents, print
+    // "N documents encrypted" and ping the heartbeat - a green backup missing patient documents.
+    fake('find', 'exit 1');
+    const r = run('images/rehearsal/photo.png.age\n');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('"reason":"documents-unlistable"');
+    expect(r.stdout).not.toContain('documents encrypted to');
+  });
+
   it('refuses a scratch file that is not age output, before it is uploaded', () => {
     // A source document already named `something.age` was mirrored by the old code as `files/something.age`, which the scan reads as
     // ciphertext. The bytes are checked where they are made instead, so nothing reaches the target looking encrypted and not being it.

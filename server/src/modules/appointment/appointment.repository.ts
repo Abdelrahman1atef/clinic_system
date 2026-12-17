@@ -172,13 +172,14 @@ export const createLocked = (
   conflicts: (tx: Db) => Promise<string | null>,
   afterCreate?: (tx: Prisma.TransactionClient, created: { id: string }) => Promise<void>,
   responsibleReceptionistId: string | null = null,
+  recordAssignmentHistory = true,
 ) =>
   prisma.$transaction(async (tx) => {
     await lockSlot(tx, { provider_id: data.provider_id, date: data.date as string | Date, room_id: data.room_id });
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
-    await createInitialCareEpisode(tx, created.id, data, responsibleReceptionistId);
+    await createInitialCareEpisode(tx, created.id, data, responsibleReceptionistId, recordAssignmentHistory);
     if (afterCreate) await afterCreate(tx, created);
     return created;
   });
@@ -202,6 +203,7 @@ export const rescheduleLocked = (
     const clash = await conflicts(tx);
     if (clash) throw new BookingConflict(clash);
     const created = await tx.appointment.create({ data, include: APPOINTMENT_INCLUDE });
+    // A reschedule is a person's action, so its evidence is always written; only `createLocked` carries the seed flag (#108).
     await createInitialCareEpisode(tx, created.id, data, responsibleReceptionistId);
     const { count } = await tx.appointment.updateMany({ where: { id: oldId, status: { in: ['scheduled', 'confirmed'] } }, data: cancelData });
     if (count === 0) throw new AppError(409, 'errors.invalid_transition');
@@ -215,6 +217,10 @@ export const createInitialCareEpisode = async (
   appointmentId: string,
   data: Prisma.AppointmentUncheckedCreateInput,
   responsibleReceptionistId: string | null = null,
+  // #108: demo seed data only. A booking made by a person writes the initial-assignment evidence; a demo appointment, which nobody assigned,
+  // must not, because that evidence is append-only (BEFORE DELETE triggers, migration 20261208130000) and would make the demo unresetable.
+  // The trigger is untouched: this decides whether the app writes the row, not whether the row can be deleted.
+  recordAssignmentHistory = true,
 ) => {
   const result = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO care_episodes (
@@ -231,6 +237,7 @@ export const createInitialCareEpisode = async (
     RETURNING id`;
   const episode = result[0];
   if (!episode) throw new Error('Failed to establish care episode for appointment');
+  if (!recordAssignmentHistory) return;
   await tx.$executeRaw`
     INSERT INTO care_episode_assignment_history (
       id, organization_id, episode_id, mode, actor_id, receptionist_after_id,

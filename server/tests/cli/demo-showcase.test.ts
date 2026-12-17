@@ -168,17 +168,27 @@ describe('demo-clinic --showcase (033 T014)', () => {
     expect(JSON.parse(jsonLineOf(plain)).patient_id).toBeNull();
   });
 
-  it('--reset --showcase refuses to delete the immutable responsibility history', async () => {
-    await expect(runDemoClinic({ size: 'small', password: PASSWORD, reset: true, showcase: true }))
-      .rejects.toThrow('Demo clinic contains immutable visit responsibility history; refusing to reset it.');
-
-    const org_id = first.organization_id;
+  it('--reset --showcase rebuilds a demo the seed built (#108)', async () => {
+    // The seed's bookings are marked synthetic and write no initial-assignment evidence, so the append-only trigger has nothing to block and the
+    // reset rebuilds - showcase included. The reset does not clear history: a demo that carries it is refused, because only the audited tenant
+    // erasure may remove that evidence.
+    const reset = await runDemoClinic({ size: 'small', password: PASSWORD, reset: true, showcase: true });
+    const org_id = reset.organization_id;
     expect(await prisma.patient.count({ where: { organization_id: org_id } })).toBe(SIZE_PATIENTS.small + 1);
     expect(await prisma.patient.count({ where: { organization_id: org_id, first_name: SHOWCASE_PATIENT.first_name } })).toBe(1);
     expect(await prisma.insuranceCompany.count({ where: { organization_id: org_id } })).toBe(1);
     expect(await prisma.patientCoverage.count({ where: { organization_id: org_id } })).toBe(1);
     expect(await prisma.visitIntake.count({ where: { organization_id: org_id } })).toBe(1);
-    expect(await prisma.perioExam.count({ where: { id: showcase.perio_exam_id } })).toBe(1);
-    expect((await prisma.encounter.findUniqueOrThrow({ where: { id: showcase.open_encounter_id } })).status).toBe('in_progress');
+    // By id, not by organisation: the generic seed gives every fourth patient a periodontal exam of its own, so a count by organisation is three
+    // after a small build (two generic, one showcase) and says nothing about the showcase. The ids come from this build's result.
+    expect(reset.showcase?.perio_exam_id).toBeTruthy();
+    expect(await prisma.perioExam.count({ where: { id: reset.showcase!.perio_exam_id! } })).toBe(1);
+    // And the property the id alone cannot state: this patient has exactly one exam, so a rebuild that duplicated it would fail even if the id
+    // still existed. Scoped to the patient, not the organisation, so the generic seed's own exams are not counted.
+    expect(await prisma.perioExam.count({ where: { patient_id: reset.showcase!.patient_id } })).toBe(1);
+    expect(await prisma.encounter.count({ where: { id: reset.showcase!.open_encounter_id!, status: 'in_progress' } })).toBe(1);
+    // The showcase seed books its own appointment (showcase.ts), and that path must not write the initial-assignment evidence either: it is the
+    // one that made this suite red once, because the reset refused a demo the showcase itself had built (#108).
+    expect(await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: org_id } })).toBe(0);
   }, 180_000);
 });

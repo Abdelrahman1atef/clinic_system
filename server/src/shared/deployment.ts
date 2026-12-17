@@ -62,6 +62,44 @@ export const assertCleanupDatabase = (commandName: string): void => {
 };
 
 /**
+ * Owner decision, 2026-12-17 (issue #108): the automated sweep that deletes rows runs against the **test database only**. A database counts as
+ * one when its name ends in `_test`, the naming the harness already enforces (`tests/setup/env.ts` refuses any other), so the check follows the
+ * same fact the test environment does rather than a label a shell can forget to set.
+ */
+export const isTestDatabaseUrl = (url: string | undefined): boolean => {
+  if (!url) return false;
+  try {
+    const name = decodeURIComponent(new URL(url).pathname.replace(/^\//, '')).split('?')[0];
+    return name.endsWith('_test');
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * True when every database the tool's clients reach is a **local** test database - the bypass client too, since the delete paths write through
+ * it. A name ending in `_test` alone is not enough: `staging.example.com/clinic_staging_test` has that shape, and the harness that defines what a
+ * test database is enforces both facts (`tests/setup/env.ts`: a `_test` name AND the loopback test port).
+ */
+export const allDatabasesAreTestDatabases = (config: { DATABASE_URL?: string; DATABASE_BYPASS_URL?: string } = env): boolean =>
+  connectedDatabaseUrls(config).every((url) => isTestDatabaseUrl(url) && isLocalDatabaseUrl(url));
+
+/**
+ * The guard for every automated delete path: refuses, with the reason, unless every database it reaches is a test database. A warning is ignored
+ * on the evening someone is trying to get a demo working; a refusal that names the decision is the version that holds.
+ */
+export const assertTestDatabaseOnly = (commandName: string): void => {
+  if (allDatabasesAreTestDatabases()) return;
+  logger.error('Command refused: the automated delete path runs against the test database only', { command: commandName });
+  process.stderr.write(
+    `${commandName}: refused. This command deletes rows automatically, and the decision recorded on 2026-12-17 (issue #108) is that the\n` +
+      `${commandName}: automated sweep runs against the test database only - a database whose name ends in _test.\n` +
+      `${commandName}: Point DATABASE_URL (and DATABASE_BYPASS_URL, if set) at the test database, or run the command without its delete step.\n`,
+  );
+  process.exit(1);
+};
+
+/**
  * 026 (R10, FR-009): the first call of every development-only command (the seed script, the report-demo seed, the
  * performance-data generator, the demo-clinic CLI). Refuses — printing an operator-facing message and exiting the
  * process — when this is a production deployment; a no-op otherwise. `commandName` names the command in the

@@ -270,7 +270,16 @@ export const createAppointment = async (
   body: Record<string, unknown>,
   actor: Actor,
   meta: RequestMeta = NO_META,
-  opts: { rescheduledFrom?: string; cancelOld?: Prisma.AppointmentUncheckedUpdateInput; previous?: AppointmentEventPrevious } = {}
+  opts: {
+    rescheduledFrom?: string;
+    cancelOld?: Prisma.AppointmentUncheckedUpdateInput;
+    previous?: AppointmentEventPrevious;
+    /**
+     * #108: the demo seed books appointments nobody assigned, so its care episodes are created without the initial-assignment evidence. That
+     * row is append-only, and a demo that carries it cannot be rebuilt. Never set by a request: the controller does not pass `opts`.
+     */
+    synthetic?: boolean;
+  } = {}
 ) => {
   const data = pick(body, APPOINTMENT_CREATE_FIELDS) as Record<string, unknown>;
   const branch_id = (data.branch_id as string | undefined) ?? actor.branch_id;
@@ -333,6 +342,7 @@ export const createAppointment = async (
           }
         : undefined,
       actor.roles?.includes('receptionist') ? actor.id : null,
+      opts.synthetic !== true,
     );
     if (waitlistEntry) {
       await auditService.record({

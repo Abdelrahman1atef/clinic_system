@@ -71,27 +71,50 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
     expect(await prisma.organization.count()).toBe(before);
   }, 60_000);
 
-  it('--reset refuses to remove demo visits after responsibility history becomes immutable', async () => {
+  it('--reset rebuilds a demo whose responsibility history is immutable, and touches no other organisation', async () => {
     // An unrelated organisation sits alongside the demo one — --reset must never touch it.
     const other = await prisma.organization.create({ data: { name: 'Someone Else’s Clinic' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B1', country: 'SA' } });
 
     const first = await runDemoClinic({ size: 'small', password: PASSWORD });
     const firstPatientIds = (await prisma.patient.findMany({ where: { organization_id: first.organization_id }, select: { id: true } })).map((p) => p.id);
-    await expect(runDemoClinic({ size: 'small', password: PASSWORD, reset: true }))
-      .rejects.toThrow('Demo clinic contains immutable visit responsibility history; refusing to reset it.');
 
-    // Reset refuses before deleting any visit, patient, or unrelated-tenant data because visit history is append-only.
+    // #108: the seed used to write the initial-assignment evidence for every appointment it booked, and that evidence is append-only, so the
+    // reset could never run on a demo the seed itself built. The fix is upstream: the seed's bookings are marked synthetic and write no such
+    // row, so there is nothing for the trigger to block and the reset rebuilds. The reset itself still refuses a demo that carries history.
+    const second = await runDemoClinic({ size: 'small', password: PASSWORD, reset: true });
+    expect(second.organization_id).toBe(first.organization_id);
+
     const secondPatientIds = (await prisma.patient.findMany({ where: { organization_id: first.organization_id }, select: { id: true } })).map((p) => p.id);
-    expect(secondPatientIds.sort()).toEqual(firstPatientIds.sort());
-    expect(await prisma.organization.findUnique({ where: { id: first.organization_id } })).not.toBeNull();
+    expect(secondPatientIds.sort()).not.toEqual(firstPatientIds.sort());
     expect(await prisma.patient.count({ where: { organization_id: first.organization_id } })).toBe(SIZE_PATIENTS.small);
+    // The seed's bookings are synthetic, so no initial-assignment row is written - which is what makes the rebuild possible. The append-only
+    // trigger is untouched; the app simply does not create the row. The cost, recorded where the seed sets it: every demo episode sits at
+    // revision 1 with an empty timeline, and after a trainee's first transfer it starts at revision 2.
+    expect(await prisma.careEpisodeAssignmentHistory.count({ where: { organization_id: first.organization_id } })).toBe(0);
 
     // The unrelated organisation is untouched.
     expect(await prisma.organization.findUnique({ where: { id: other.id } })).not.toBeNull();
     expect(await prisma.branch.findUnique({ where: { id: otherBranch.id } })).not.toBeNull();
     await prisma.branch.delete({ where: { id: otherBranch.id } });
     await prisma.organization.delete({ where: { id: other.id } });
+  }, 90_000);
+
+  it('still refuses a demo that carries responsibility evidence, which is append-only', async () => {
+    // The seed no longer writes this row, but a demo built before that fix - or one where a person transferred a visit - still has it, and a
+    // demo command may not erase it: only the audited tenant erasure can. This pins the refusal that is the schema's guarantee (#108).
+    const demo = await runDemoClinic({ size: 'small', password: PASSWORD });
+    const episode = await prisma.careEpisode.findFirstOrThrow({ where: { organization_id: demo.organization_id }, select: { id: true } });
+    // `actor_id` is required for every mode except `historical_backfill` (the actor_mode_check constraint), which is the shape a person's
+    // transfer has - that is the row this test is standing in for.
+    const actor = await prisma.user.findFirstOrThrow({ where: { organization_id: demo.organization_id }, select: { id: true } });
+    await prisma.$executeRawUnsafe(
+      `INSERT INTO care_episode_assignment_history (id, organization_id, episode_id, mode, actor_id, responsibility_revision)
+       VALUES (gen_random_uuid(), $1::uuid, $2::uuid, 'initial_assignment', $3::uuid, 1)`,
+      demo.organization_id, episode.id, actor.id,
+    );
+    await expect(runDemoClinic({ size: 'small', password: PASSWORD, reset: true }))
+      .rejects.toThrow(/immutable visit responsibility history/);
   }, 90_000);
 
   it('every message the demo sends goes out on the log channel', async () => {
