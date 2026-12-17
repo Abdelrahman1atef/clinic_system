@@ -92,3 +92,18 @@ describe('epochRefuses: a token minted before the restore is over', () => {
     expect(epochRefuses(undefined, null)).toBe(false);
   });
 });
+
+// The repository module opens the database and Redis clients on import; this test is about what it exports, not what it connects to.
+jest.mock('../../src/config/db', () => ({ __esModule: true, default: { $queryRaw: jest.fn(), $executeRaw: jest.fn() } }));
+jest.mock('../../src/config/redis', () => ({ __esModule: true, default: { scan: jest.fn(), del: jest.fn() } }));
+
+describe('the module the middleware imports from really exports what it uses', () => {
+  it('re-exports every rule the global freeze and the auth middleware import', async () => {
+    // ts-jest runs with isolatedModules, so a named import that does not exist is `undefined` at runtime rather than a compile error - and the
+    // first time that showed up was TS2305 in CI, with the feature missing from the build. This asks the module the middleware imports from.
+    const repo = await import('../../src/shared/installation-state/installation-state.repository');
+    for (const name of ['allowedWhileRecovered', 'ALLOWED_WHILE_RECOVERED', 'recoveryRefusal', 'epochRefuses', 'readState'] as const) {
+      expect(typeof (repo as Record<string, unknown>)[name]).not.toBe('undefined');
+    }
+  });
+});

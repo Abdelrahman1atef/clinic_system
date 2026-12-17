@@ -18,7 +18,9 @@ import { LIVE, type InstallationState } from './installation-state.rules';
  * compiles and is reviewed without regenerating the client.
  */
 
-export { epochRefuses, isWrite, LIVE, recoveryRefusal } from './installation-state.rules';
+// Re-exported so a caller imports one module. `allowedWhileRecovered` and `ALLOWED_WHILE_RECOVERED` belong here too: the global freeze
+// middleware imports them from this module, and leaving them out was a TS2305 that no test could see (ts-jest runs with isolatedModules).
+export { ALLOWED_WHILE_RECOVERED, allowedWhileRecovered, epochRefuses, isWrite, LIVE, recoveryRefusal } from './installation-state.rules';
 export type { InstallationMode, InstallationState } from './installation-state.rules';
 
 // A 30-second in-process cache: the state changes only when an operator arms or activates a recovery, and a per-request query on every

@@ -54,13 +54,17 @@ export const epochRefuses = (iatMs: number | undefined, epoch: Date | null): boo
 };
 
 /**
- * The only writes a recovered installation still accepts, each for a stated reason. Everything else is frozen: a public signup or a provider
- * webhook landing in a database that is supposed to be frozen is a write nobody's manifest comparison expects, and a freeze that stops the
- * people who can see it while accepting rows from outside is not a freeze.
+ * The only writes a recovered installation still accepts, each with the reason it has to, and what it actually writes - a list that claims
+ * "reads only" about a row that lands in `audit_logs` is worse than no list, because the operator trusts it.
  *
- *   login   an operator has to be able to sign in and look at the recovered copy (and at what it says about itself)
- *   refresh the session that sign-in opened is refreshed the same way, and a refresh writes only Redis
- *   logout  ending a session writes nothing the manifest compares, and refusing it would leave sessions alive on a frozen copy
+ *   login   nothing can be read without a session, so this has to work. It writes: `users.last_login_at` and the membership's login stamp,
+ *           and a `login` row in `audit_logs`.
+ *   refresh the session sign-in opened is refreshed the same way. It writes Redis only - no table, no audit row.
+ *   logout  refusing it would leave sessions alive on a frozen copy. It writes: a `logout` row in `audit_logs`.
+ *
+ * The two `audit_logs` rows are append-only and are part of the record of who looked at the recovered copy, which is why they are accepted
+ * rather than treated as a hole in the freeze. Every other write - a public signup, a provider webhook, a platform-console change - is
+ * refused: a freeze that stops the people who can see it while accepting rows from outside is not a freeze.
  */
 export const ALLOWED_WHILE_RECOVERED: readonly { method: string; path: string }[] = [
   { method: 'POST', path: '/api/v1/auth/login' },
