@@ -18,6 +18,12 @@ set -eu
 
 SERVICE="${CADDY_SERVICE:-web}"
 CONTAINER_PATH="/data/caddy/pki/authorities/local/root.crt"
+# The pilot stack is `deploy/compose.yaml` with `deploy/.env`, named explicitly: the repository root's docker-compose.yml is the
+# development stack, and a bare `docker compose` here would read that one and find no web service at all.
+ROOT="${CLINIC_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+COMPOSE_FILE="${CADDY_COMPOSE_FILE:-$ROOT/deploy/compose.yaml}"
+ENV_FILE="${CADDY_ENV_FILE:-$ROOT/deploy/.env}"
+compose() { docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"; }
 NAME="clinic-local-ca"
 STORE="/usr/local/share/ca-certificates/${NAME}.crt"
 
@@ -64,14 +70,14 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 2
 fi
 
-if ! docker compose ps --status running --services 2>/dev/null | grep -qx "$SERVICE"; then
-  echo "the ${SERVICE} service is not running: start the stack first (docker compose up -d), so Caddy can create its CA." >&2
+if ! compose ps --status running --services 2>/dev/null | grep -qx "$SERVICE"; then
+  echo "the ${SERVICE} service is not running: start the pilot stack first (deploy/local/start.sh), so Caddy can create its CA." >&2
   exit 1
 fi
 
 OUT="$(pwd)/${NAME}.crt"
-if ! docker compose cp "${SERVICE}:${CONTAINER_PATH}" "$OUT" >/dev/null 2>&1; then
-  echo "could not read ${CONTAINER_PATH} from ${SERVICE} - the local CA is created on first start; check: docker compose logs ${SERVICE}" >&2
+if ! compose cp "${SERVICE}:${CONTAINER_PATH}" "$OUT" >/dev/null 2>&1; then
+  echo "could not read ${CONTAINER_PATH} from ${SERVICE} - the local CA is created on first start; check: docker compose -f ${COMPOSE_FILE} --env-file ${ENV_FILE} logs ${SERVICE}" >&2
   exit 1
 fi
 

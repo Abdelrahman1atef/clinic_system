@@ -8,9 +8,14 @@ machine is told to trust that root.
 ## Run it
 
 ```sh
-cp deploy/env.production.example .env   # then set CLIENT_URL=https://<name>
-sudo deploy/local/start.sh clinic.local # the name defaults to CLIENT_URL's host in .env
+sudo deploy/local/start.sh --init clinic.local   # first run: writes deploy/.env with generated secrets, then starts
+sudo deploy/local/start.sh clinic.local          # every run after that
 ```
+
+`--init` copies `deploy/env.local.example` to `deploy/.env` and replaces every `GENERATE_ME` with a value from the kernel, then writes
+`deploy/secrets/platform_master_key.json`. It never overwrites an existing `deploy/.env`. **`deploy/.env` is where the pilot stack reads
+its configuration** (`docker compose -f deploy/compose.yaml --env-file deploy/.env`); a `.env` at the repository root is read by neither,
+and a bare `docker compose up` from the root starts `docker-compose.yml`, the development stack of Postgres and Redis only.
 
 **On Linux the script needs root**, because step 4 installs the root into the system trust store (`update-ca-certificates`). Run it with
 `sudo`; without it the trust step stops with the message that says so, after the stack has already started.
@@ -30,7 +35,8 @@ Five steps, each failing loudly rather than continuing into a half-working insta
 2. **`EDGE_MODE=local`** in `.env`, which selects `deploy/modes/local.caddy`. The script writes that line into `.env` when it is absent
    and refuses a different value, because a mode exported for one run would leave the next plain `docker compose up` serving the
    public-CA mode without anyone being told.
-3. **The stack comes up** (`docker compose up -d`).
+3. **The pilot stack comes up**, by file: `docker compose -f deploy/compose.yaml --env-file deploy/.env up -d`. The bare form
+   starts the development stack from the repository root.
 4. **The local root is trusted** (`deploy/local/trust-root.sh`, idempotent by fingerprint).
 5. **HTTPS answers on the clinic's name** with a certificate this host trusts (`curl https://<name>/health`).
 
