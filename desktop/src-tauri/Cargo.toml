@@ -11,6 +11,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# Hands a link that is not the clinic's address to the system browser, so a clinic clicking a lab's portal gets a browser tab rather than nothing.
+tauri-plugin-opener = "2"
 
 [features]
 # The custom protocol Tauri uses to serve the embedded placeholder page; kept off the default feature set on purpose, because the shell loads the
