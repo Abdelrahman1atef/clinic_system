@@ -15,6 +15,7 @@ const rel = (file: string) => path.relative(srcDir, file).replace(/\\/g, '/');
 /** Files allowed to touch Prisma directly (constitution VI, FR-012/FR-013). */
 const PRISMA_ALLOWED = [
   /^config\/db(-bypass)?\.ts$/, // 028: the application client and the audited bypass client
+  /^config\/session-store-db\.ts$/, // 079: the session and rate-limit stores' own connection - a second, narrower client (the `app_session_store` role), never the application one
   /^server\.ts$/, // bootstrap: $connect()
   /^modules\/[^/]+\/[^/]+\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.constants\.ts$/, // enum value arrays

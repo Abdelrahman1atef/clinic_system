@@ -152,6 +152,35 @@ export const roleStatements = (passwords: RolePasswords, context: RoleContext = 
     // a guarded statement was made to read another table during review. PG15+ removes this from PUBLIC; naming the roles makes it explicit and survives an
     // older server.
     `REVOKE CREATE ON SCHEMA public FROM PUBLIC, clinic_app, clinic_bypass, ${STORE_ROLE}`,
+    // 079: `EXECUTE` on a function is granted to `PUBLIC` by default, so a `SECURITY DEFINER` function is callable by every role the moment it exists - including
+    // one that reads a table the caller cannot see. The default is revoked for future functions, and `PUBLIC` loses it on the existing ones.
+    'REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC',
+    `REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM clinic_app, clinic_bypass, ${STORE_ROLE}`,
+    // Measured on PG 16.2: the schema-scoped spelling (`... IN SCHEMA public ...`) is a silent no-op for functions - it writes no `pg_default_acl` row and a
+    // function created afterwards is still executable by `PUBLIC`. The global spelling does write the row, so it is the one used here.
+    'ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC',
+    // ...and then granted back by what actually needs it: a trigger function's `EXECUTE` is checked against the role running the DML, so the runtime roles need it
+    // on every function attached to a trigger. The immutability and accounting guards are trigger functions - without this, every guarded write fails.
+    `DO $$ DECLARE fn record; BEGIN
+       FOR fn IN SELECT DISTINCT p.oid::regprocedure AS signature
+                 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+                 JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = 'public' AND NOT t.tgisinternal LOOP
+         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO clinic_app, clinic_bypass', fn.signature);
+         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', fn.signature, current_user);
+       END LOOP;
+     END $$`,
+    // The store role gets `EXECUTE` only on a trigger function attached to its own two tables, and on nothing else. If they carry none - which is the position we
+    // want - it holds no `EXECUTE` in the schema at all.
+    `DO $$ DECLARE fn record; BEGIN
+       FOR fn IN SELECT DISTINCT p.oid::regprocedure AS signature
+                 FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+                 JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+                 WHERE n.nspname = 'public' AND NOT t.tgisinternal
+                   AND c.relname IN (${STORE_TABLES.map((table) => `'${table}'`).join(', ')}) LOOP
+         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO ${STORE_ROLE}', fn.signature);
+       END LOOP;
+     END $$`,
     'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO clinic_app, clinic_bypass',
     'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO clinic_app, clinic_bypass',
     'ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO clinic_app, clinic_bypass',

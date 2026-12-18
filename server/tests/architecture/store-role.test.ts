@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { roleStatements, STORE_ROLE, STORE_TABLES, roleAttributes } from '../../src/cli/db-roles';
-import { TEST_DATABASE_URL, TEST_STORE_DATABASE_URL } from '../setup/env';
+import { TEST_APP_DATABASE_URL, TEST_DATABASE_URL, TEST_STORE_DATABASE_URL } from '../setup/env';
 
 /**
  * 079: the session and rate-limit stores connect as their own role, and **that grant is the enforcement**. Six review rounds went into a test that inspects SQL,
@@ -58,6 +58,74 @@ describe('the store role can reach its two tables and nothing else', () => {
       await expect(store.$executeRawUnsafe('CREATE OPERATOR public.## (LEFTARG = int, RIGHTARG = int, FUNCTION = abs)')).rejects.toThrow(/permission denied/i);
     } finally {
       await store.$disconnect();
+    }
+  });
+
+  it('revokes PUBLIC EXECUTE on the existing functions and by default, and grants it back only to trigger functions', () => {
+    expect(joined).toMatch(/REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC/);
+    expect(joined).toMatch(new RegExp(`REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM clinic_app, clinic_bypass, ${STORE_ROLE}`));
+    // The default has to be the global spelling: `... IN SCHEMA public ...` writes no `pg_default_acl` row on PG 16 and leaves new functions executable by PUBLIC.
+    expect(joined).toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC/);
+    expect(joined).not.toMatch(/ALTER DEFAULT PRIVILEGES FOR ROLE CURRENT_USER IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS/);
+    // Granted back from `pg_trigger`, not from a list: a new guard function is covered the day it is created.
+    expect(joined).toMatch(/FROM pg_trigger t JOIN pg_proc p ON p\.oid = t\.tgfoid/);
+  });
+
+  it('cannot execute a single function in the schema, including the SECURITY DEFINER one', async () => {
+    const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+    try {
+      // The provisioning run revokes `EXECUTE` from PUBLIC on every existing function. `users_identity_fill` is the one `SECURITY DEFINER` function in the schema
+      // today and it is a trigger, so it is granted back to the runtime roles and to nobody else.
+      const rows = await owner.$queryRawUnsafe<{ proname: string; executable: boolean }[]>(
+        `SELECT p.proname, has_function_privilege($1, p.oid, 'EXECUTE') AS executable
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'`,
+        STORE_ROLE,
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.filter((row) => row.executable).map((row) => row.proname)).toEqual([]);
+      expect(rows.some((row) => row.proname === 'users_identity_fill')).toBe(true);
+    } finally {
+      await owner.$disconnect();
+    }
+  });
+
+  it('a SECURITY DEFINER function created by the owner is not callable by the store role', async () => {
+    // The attack the default privilege closes: a later migration adds a `SECURITY DEFINER` function, and every role that exists can call it the moment it lands,
+    // whether or not it was granted anything. This creates one exactly as a migration would and asks the store role to call it.
+    const owner = new PrismaClient({ datasources: { db: { url: TEST_DATABASE_URL } } });
+    const store = new PrismaClient({ datasources: { db: { url: TEST_STORE_DATABASE_URL } } });
+    try {
+      await owner.$executeRawUnsafe(
+        'CREATE OR REPLACE FUNCTION public.leak_patients() RETURNS bigint LANGUAGE sql SECURITY DEFINER AS $$ SELECT count(*) FROM patients $$',
+      );
+      const [privilege] = await owner.$queryRawUnsafe<{ public_can: boolean; store_can: boolean }[]>(
+        `SELECT has_function_privilege('public', 'public.leak_patients()', 'EXECUTE') AS public_can,
+                has_function_privilege($1, 'public.leak_patients()', 'EXECUTE') AS store_can`,
+        STORE_ROLE,
+      );
+      expect(privilege).toEqual({ public_can: false, store_can: false });
+      await expect(store.$queryRawUnsafe('SELECT public.leak_patients()')).rejects.toThrow(/permission denied for function/i);
+    } finally {
+      await owner.$executeRawUnsafe('DROP FUNCTION IF EXISTS public.leak_patients()');
+      await store.$disconnect();
+      await owner.$disconnect();
+    }
+  });
+
+  it('leaves the trigger paths working for the application role', async () => {
+    const app = new PrismaClient({ datasources: { db: { url: TEST_APP_DATABASE_URL } } });
+    try {
+      // Calling a trigger function directly is refused by its own body, but the *permission* is checked first - so "permission denied for function" is the
+      // failure this case is about, and anything else means the grant landed.
+      const [fn] = await app.$queryRawUnsafe<{ name: string }[]>(
+        `SELECT p.oid::regprocedure::text AS name FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid
+         JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND NOT t.tgisinternal LIMIT 1`,
+      );
+      expect(fn?.name).toBeDefined();
+      await expect(app.$queryRawUnsafe(`SELECT ${fn.name}()`)).rejects.not.toThrow(/permission denied for function/i);
+    } finally {
+      await app.$disconnect();
     }
   });
 
