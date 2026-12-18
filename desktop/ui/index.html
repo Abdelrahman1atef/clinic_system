@@ -66,7 +66,11 @@
         font-size: 14px;
         direction: ltr;
         unicode-bidi: isolate;
-        /* A file name or a command is one token: inside an Arabic sentence it was breaking after `clinic-local-`, which reads as two words. */
+      }
+      /* A file name or a command inside a sentence is one token: it was breaking after `clinic-local-`, which reads as two words. Scoped to
+         sentences on purpose - the fingerprint is not one of them, and it has to wrap rather than run off the edge of the window. */
+      p code,
+      li code {
         white-space: nowrap;
       }
       .fingerprint {
@@ -77,6 +81,8 @@
         background: rgba(127, 127, 127, 0.06);
         margin: 6px 0 10px;
         text-align: left;
+        /* Two lines rather than a sideways scroll: a fingerprint someone transcribes has to be readable where it lies. */
+        white-space: normal;
         word-break: break-all;
         user-select: all;
       }

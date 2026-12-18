@@ -43,3 +43,18 @@ test('the only way to an install is the button', () => {
   // The page loads by asking what the state is, never by changing it.
   assert.match(page, /\n\s+call\('ca_report'\);\n\s+<\/script>/);
 });
+
+test('the fingerprint wraps inside its box instead of running off the window', () => {
+  // The fingerprint is the page's whole security control, so the thing to compare has to be visible where it lies. A `nowrap` that reaches it -
+  // through the shared `code` rule, which is how it got there once - pushes its tail past the right edge at the window's minimum width, and a
+  // fingerprint someone transcribes from a sideways scroll is a fingerprint they get wrong.
+  const rule = (selector) =>
+    [...page.matchAll(/([^{}]+)\{([^}]*)\}/g)].find(([, found]) => found.trim() === selector)?.[2] ?? '';
+  const fingerprint = rule('.fingerprint');
+  assert.match(fingerprint, /white-space:\s*normal/);
+  assert.match(fingerprint, /word-break:\s*break-all/);
+  // And the nowrap that inline code does need stays where it belongs: a file name in a sentence, and a command block.
+  assert.doesNotMatch(rule('code,\n      .fingerprint'), /white-space:\s*nowrap/);
+  assert.match(page, /p code,\n      li code \{\n        white-space: nowrap;/);
+  assert.match(page, /code\.block \{[\s\S]*?white-space: nowrap;/);
+});
