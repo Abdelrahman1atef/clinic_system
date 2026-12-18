@@ -11,7 +11,9 @@ const source = fs.readFileSync(path.resolve(__dirname, '../../src/cli/demo-clini
 
 describe('the demo seed takes its day from the clinic, not from UTC', () => {
   it('derives its day through storyDays with the organisation timezone', () => {
-    expect(source).toMatch(/storyDays\(\s*new Date\(\),\s*timezone\s*\)/);
+    // `now()` is the seed's own clock (the command's `new Date()`, a test's pinned instant); the day still comes from
+    // `storyDays` with the organisation's zone, which is what this guards. A revert to the UTC computation fails it.
+    expect(source).toMatch(/storyDays\(\s*(?:new Date\(\)|now\(\))\s*,\s*timezone\s*\)/);
     expect(source).toMatch(/select:\s*\{\s*timezone:\s*true\s*\}/);
   });
 
