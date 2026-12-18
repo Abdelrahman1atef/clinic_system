@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -20,6 +20,44 @@ let log: string;
 
 const fake = (name: string, body: string) => fs.writeFileSync(path.join(tmp, 'bin', name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 
+// #222: the runs that get signalled need the real phases to be slow, so each test fakes the one tool its phase calls. Every fake below is a tool the
+// script runs; nothing here stubs the script itself.
+//
+// A dump session that finishes: it leaves the marker the script checks, and the manifest file at the path it was handed.
+const dumpCompletes = () => fake('psql', `echo "psql $*" >> "$FAKE_LOG"
+case "$*" in
+  *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;;
+  *-o*) OUT=""; PREV=""; for A in "$@"; do [ "$PREV" = "-o" ] && OUT="$A"; PREV="$A"; done; : > "$(dirname "$OUT")/dump.ok"; : > "$OUT" ;;
+esac
+exit 0`);
+
+// A dump session that never finishes: the run is genuinely in the middle when the signal arrives.
+const dumpHangs = () => fake('psql', `echo "psql $*" >> "$FAKE_LOG"
+case "$*" in
+  *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;;
+  *-o*) sleep 60 ;;
+esac
+exit 0`);
+
+// `age` writes a ciphertext header, because the script checks the bytes before calling a document encrypted.
+const ageWritesCiphertext = () => fake('age', `echo "age $*" >> "$FAKE_LOG"
+OUT=""; PREV=""; for A in "$@"; do [ "$PREV" = "-o" ] && OUT="$A"; PREV="$A"; done
+[ -n "$OUT" ] && printf 'age-encryption.org/v1\\n' > "$OUT"
+exit 0`);
+
+// The remote, with the upload phase optionally slow - the phase the reviewer measured the handler arriving 4 s late in.
+const remoteCompletes = (copytoSleepSeconds = 0) => fake('rclone', `echo "rclone $*" >> "$FAKE_LOG"
+case "$*" in
+  *"lsf -R --files-only"*) printf 'a.age\\nb.age\\n' ;;
+  lsf*) : ;;
+  copyto*) ${copytoSleepSeconds ? `sleep ${copytoSleepSeconds}` : ':'} ;;
+esac
+exit 0`);
+
+// `/manifest.mjs` is an absolute path inside the image, so the only way to let the run pass that step is a `node` that answers for it and defers to
+// the real one for the `-e` script `libpq_url` runs.
+const nodeDefers = () => fake('node', `case "$1" in -e) exec "${posix(process.execPath)}" "$@" ;; *) exit 0 ;; esac`);
+
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-record-'));
   fs.mkdirSync(path.join(tmp, 'bin'));
@@ -31,7 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-const run = (over: { statusFile?: string; TMPDIR?: string } = {}) => {
+const run = (over: { statusFile?: string; TMPDIR?: string; extraEnv?: Record<string, string> } = {}) => {
   const bin = posix(path.join(tmp, 'bin'));
   const result = spawnSync('sh', [posix(SCRIPT)], {
     env: {
@@ -45,11 +83,64 @@ const run = (over: { statusFile?: string; TMPDIR?: string } = {}) => {
       BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
       BACKUP_HEARTBEAT_FILE: over.statusFile ?? posix(path.join(tmp, 'status.json')),
       TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
+      ...over.extraEnv,
     },
     encoding: 'utf8',
   });
   return { status: result.status, stderr: result.stderr, calls: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) };
 };
+
+// #222: a signalled run is spawned detached and killed as a group afterwards. A phase left running would keep this process's pipe open, which is how
+// this file failed to exit once: the fake dump was still sleeping when the test ended.
+const spawnRun = (extraEnv: Record<string, string> = {}) => {
+  const bin = posix(path.join(tmp, 'bin'));
+  const child = spawn('sh', [posix(SCRIPT)], {
+    detached: true,
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      FAKE_LOG: posix(log),
+      // The bypass check passes, so the run reaches the phase under test rather than failing before it.
+      FAKE_BYPASS_OK: 't',
+      DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
+      BACKUP_AGE_RECIPIENT: 'age1fake',
+      BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
+      BACKUP_HEARTBEAT_FILE: posix(path.join(tmp, 'status.json')),
+      TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
+      ...extraEnv,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout?.resume();
+  child.stderr?.resume();
+  // Bounded, so a run that somehow ignores the signal fails with a sentence instead of jest's opaque timeout.
+  const exited = Promise.race([
+    new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code))),
+    new Promise<number | null>((_resolve, reject) => setTimeout(() => reject(new Error('the run did not exit after SIGTERM')), 15_000).unref()),
+  ]);
+  const killGroup = () => {
+    try {
+      process.kill(-(child.pid as number), 'SIGKILL');
+    } catch {
+      // The group is already gone; nothing to clean up.
+    }
+  };
+  return { child, exited, killGroup };
+};
+
+const waitForCall = async (needle: string) => {
+  for (let i = 0; i < 200 && !fs.readFileSync(log, 'utf8').includes(needle); i += 1) await new Promise((r) => setTimeout(r, 50));
+  expect(fs.readFileSync(log, 'utf8')).toContain(needle);
+};
+
+const waitForCount = async (needle: string, count: number) => {
+  const hits = () => fs.readFileSync(log, 'utf8').split('\n').filter((line) => line.includes(needle)).length;
+  for (let i = 0; i < 200 && hits() < count; i += 1) await new Promise((r) => setTimeout(r, 50));
+  expect(hits()).toBeGreaterThanOrEqual(count);
+};
+
+const inserts = () => fs.readFileSync(log, 'utf8').split('\n').filter((line) => line.includes('INSERT INTO backup_runs'));
+const status = () => JSON.parse(fs.readFileSync(path.join(tmp, 'status.json'), 'utf8'));
 
 describe('backup.sh records what the run did (T071-02)', () => {
   it('records the failed run with the reason the alert carried', () => {
@@ -90,13 +181,17 @@ describe('backup.sh records what the run did (T071-02)', () => {
     // One INSERT, shared by both outcomes - not a success-only path that a failure could skip.
     expect(script.match(/INSERT INTO backup_runs/g)).toHaveLength(1);
     // Every helper that can end the run must hand the record its reason. Counting the assignments in the file would pass while one helper was
-    // missed (that is what happened: `fail_files` set its own `REASON`), so each function body is checked for its own assignment.
+    // missed (that is what happened: `fail_files` set its own `REASON`), so each function body is checked for its own assignment. The reason also
+    // goes to the run's state file, because the body is a background job now and the trap cannot read its variables.
     const body = (name: string) => {
       const start = script.indexOf(`${name}() {`);
       expect(start).toBeGreaterThan(-1);
       return script.slice(start, script.indexOf('\n}', start));
     };
-    for (const name of ['fail', 'fail_with_detail', 'fail_files']) expect(body(name)).toContain('FAIL_REASON="$1"');
+    for (const name of ['fail', 'fail_with_detail', 'fail_files']) {
+      expect(body(name)).toContain('FAIL_REASON="$1"');
+      expect(body(name)).toContain('state_set reason');
+    }
   });
 
   it('still cleans up the work directory the run made', () => {
@@ -121,6 +216,141 @@ describe('backup.sh records what the run did (T071-02)', () => {
     expect(statements).toContain('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
     expect(statements).not.toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
   });
+
+  it('records a completed run with the document count it actually mirrored', () => {
+    // The body is a background job, so the count reaches the trap through the file the body writes, not through a variable. This is the test that
+    // the file is written and read: with the variable alone the row would say 0 documents for a run that mirrored two.
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    fs.writeFileSync(path.join(uploads, 'scan-1.pdf'), 'x');
+    fs.writeFileSync(path.join(uploads, 'scan-2.pdf'), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteCompletes();
+    nodeDefers();
+    const r = run({ extraEnv: { CLINIC_UPLOAD_DIR: posix(uploads), FAKE_BYPASS_OK: 't' } });
+    expect(r.status).toBe(0);
+    const insert = inserts();
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("'success'");
+    expect(insert[0]).toMatch(/, 2\)$/);
+    expect(status()).toMatchObject({ outcome: 'success', documents: 2 });
+    expect(r.calls.filter((c) => c.includes('files/scan-1.pdf.age'))).toHaveLength(1);
+    expect(r.calls.filter((c) => c.includes('files/scan-2.pdf.age'))).toHaveLength(1);
+  });
+
+  it('records a run stopped in the middle of the dump, and still cleans up after it', async () => {
+    // #222: `docker compose stop` sends SIGTERM, and an EXIT trap does not run for a signal - so a run stopped in the middle left no row, no status
+    // file and its work directory behind, which on the screen looks exactly like a run that never started.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    dumpHangs();
+    const { child, exited, killGroup } = spawnRun({ TMPDIR: posix(scratch) });
+    try {
+      await waitForCall(' -o ');
+      child.kill('SIGTERM');
+      expect(await exited).toBe(143);
+      const insert = inserts();
+      expect(insert).toHaveLength(1);
+      expect(insert[0]).toContain("'failed'");
+      expect(insert[0]).toContain("'stopped-by-signal'");
+      expect(status().reason).toBe('stopped-by-signal');
+      expect(fs.readdirSync(scratch)).toEqual([]);
+    } finally {
+      killGroup();
+    }
+  }, 20_000);
+
+  it('handles a stop during a slow upload at once, not when the upload finishes', async () => {
+    // The review finding this test exists for: backgrounding the dump alone left every later phase holding the signal - `pg_restore --list`, `age`,
+    // one `rclone` per document - and those are the slow phases in production. Measured rather than asserted on the text: the fake upload sleeps 4 s,
+    // and the record has to land long before it would have finished.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    dumpCompletes();
+    ageWritesCiphertext();
+    remoteCompletes(4);
+    nodeDefers();
+    const { child, exited, killGroup } = spawnRun({ TMPDIR: posix(scratch) });
+    try {
+      await waitForCall('rclone copyto');
+      const sent = Date.now();
+      child.kill('SIGTERM');
+      expect(await exited).toBe(143);
+      expect(Date.now() - sent).toBeLessThan(2500);
+      const insert = inserts();
+      expect(insert).toHaveLength(1);
+      expect(insert[0]).toContain("'stopped-by-signal'");
+      expect(status().reason).toBe('stopped-by-signal');
+      expect(fs.readdirSync(scratch)).toEqual([]);
+    } finally {
+      killGroup();
+    }
+  }, 20_000);
+
+  it('records the documents it had mirrored when a stop lands mid-mirror', async () => {
+    // The count is the one fact rewritten on every iteration, so it is the one that could be read empty or as 0 - which is why it is written to a
+    // temporary name and renamed. Three documents, the second upload slow, and the stop lands during it: the row has to say one, not zero and not two.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    const uploads = path.join(tmp, 'uploads');
+    fs.mkdirSync(uploads);
+    for (const name of ['scan-1.pdf', 'scan-2.pdf', 'scan-3.pdf']) fs.writeFileSync(path.join(uploads, name), 'x');
+    dumpCompletes();
+    ageWritesCiphertext();
+    nodeDefers();
+    fake('rclone', `echo "rclone $*" >> "$FAKE_LOG"
+case "$*" in
+  *"lsf -R --files-only"*) printf 'a.age\\nb.age\\nc.age\\n' ;;
+  lsf*) : ;;
+  copyto*)
+    case "$*" in
+      *"/files/"*) N=$(cat "$FAKE_DOCS" 2>/dev/null || echo 0); N=$((N + 1)); echo "$N" > "$FAKE_DOCS"; [ "$N" -ge 2 ] && sleep 4 ;;
+    esac ;;
+esac
+exit 0`);
+    const { child, exited, killGroup } = spawnRun({ TMPDIR: posix(scratch), CLINIC_UPLOAD_DIR: posix(uploads), FAKE_DOCS: posix(path.join(tmp, 'docs.count')) });
+    try {
+      await waitForCount('remote/files/', 2);
+      child.kill('SIGTERM');
+      expect(await exited).toBe(143);
+      const insert = inserts();
+      expect(insert).toHaveLength(1);
+      expect(insert[0]).toContain("'stopped-by-signal'");
+      expect(insert[0]).toMatch(/, 1\)$/);
+      expect(status().documents).toBe(1);
+    } finally {
+      killGroup();
+    }
+  }, 20_000);
+
+  it('still writes the record when a second signal arrives while it is being written', async () => {
+    // A stop is a SIGTERM, and the runtime sends another before SIGKILL. A handler that re-enters itself loses the record on the second one - so the
+    // handler ignores both signals from the first one on, and the outcome no longer depends on the shell's trap re-entry rules (dash here, ash in the
+    // image). The fake INSERT takes 1 s so the second signal genuinely lands inside the record.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    fake('psql', `echo "psql $*" >> "$FAKE_LOG"
+case "$*" in
+  *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;;
+  *INSERT*) sleep 1 ;;
+  *-o*) sleep 60 ;;
+esac
+exit 0`);
+    const { child, exited, killGroup } = spawnRun({ TMPDIR: posix(scratch) });
+    try {
+      await waitForCall(' -o ');
+      child.kill('SIGTERM');
+      await new Promise((r) => setTimeout(r, 150));
+      child.kill('SIGTERM');
+      expect(await exited).toBe(143);
+      expect(status().reason).toBe('stopped-by-signal');
+      expect(inserts()).toHaveLength(1);
+      expect(fs.readdirSync(scratch)).toEqual([]);
+    } finally {
+      killGroup();
+    }
+  }, 20_000);
 
   it('runs retention after this run\'s hourly copy exists, and no longer behind the rest of the run', () => {
     const script = fs.readFileSync(SCRIPT, 'utf8');

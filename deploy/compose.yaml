@@ -218,6 +218,11 @@ services:
     volumes:
       - uploads:/uploads:ro
     restart: unless-stopped
+    # 079 T071-02 (#222): a stop sends SIGTERM, and the run's record is written from the trap after the signal - so the service needs time to write it.
+    # `backup.sh` runs its work as a background job and waits on it, so the trap fires at once whatever phase is running; what this budget covers is the
+    # record itself (one INSERT and one status file), not the dump or an upload. Docker's default is 10 s, and before this the backup service had no
+    # stop window of its own at all.
+    stop_grace_period: 30s
 
   # ---- local-services profile: a self-contained Postgres + Redis for a VM without managed services ------------
   postgres:
