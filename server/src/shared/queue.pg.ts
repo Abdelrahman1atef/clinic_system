@@ -107,11 +107,23 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
         ORDER BY created_on ASC LIMIT ${Math.max(0, end - start + 1)}`;
       return rows.map((row) => asJob<T>(name, row));
     },
-    retryFailed: async (job, fresh) => {
+    retryFailed: async (job) => {
+      // pg-boss cannot requeue in place: the dead-letter row is re-sent to the live queue and then deleted. `retryLimit` is what is left of the job's attempts, so
+      // a console retry does not hand a job a fresh budget it was never given.
       const instance = await ensureQueue(name, DEFAULT_RETRY_LIMIT);
       const [row] = await bypassDb.$queryRaw<{ data: T }[]>`SELECT data FROM pgboss.job WHERE id = ${job.id}::uuid`;
       if (!row) return;
-      await instance.send(name, row.data as object, { retryLimit: fresh ? (job.opts.attempts ?? DEFAULT_RETRY_LIMIT) - 1 : undefined });
+      const left = Math.max(0, (job.opts.attempts ?? DEFAULT_RETRY_LIMIT) - job.attemptsMade);
+      await instance.send(name, row.data as object, { retryLimit: left });
+      await bypassDb.$executeRaw`DELETE FROM pgboss.job WHERE id = ${job.id}::uuid`;
+    },
+    retryFailedFresh: async (job, transform) => {
+      const instance = await ensureQueue(name, DEFAULT_RETRY_LIMIT);
+      const [row] = await bypassDb.$queryRaw<{ data: T }[]>`SELECT data FROM pgboss.job WHERE id = ${job.id}::uuid`;
+      if (!row) return;
+      // The transformed payload goes out in the send itself, then the dead-letter row is removed - so "back in the queue" and "rounds + 1" are one write, and a
+      // crash between the two leaves the job either not requeued or requeued with the count already raised, never the other way round.
+      await instance.send(name, (transform ? transform(row.data) : row.data) as object, { retryLimit: (job.opts.attempts ?? DEFAULT_RETRY_LIMIT) - 1 });
       await bypassDb.$executeRaw`DELETE FROM pgboss.job WHERE id = ${job.id}::uuid`;
     },
     waitUntilReady: async () => {

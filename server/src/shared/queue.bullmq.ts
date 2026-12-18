@@ -51,9 +51,17 @@ export const bullQueue = <T>(name: string, defaultJobOptions: JobOptions = {}): 
       return out;
     },
     getFailed: async (start, end) => (await handle().getFailed(start, end)).map(asJob),
-    retryFailed: async (job, fresh) => {
+    retryFailed: async (job) => {
       const found = await handle().getJob(job.id);
-      await found?.retry('failed', fresh ? { resetAttemptsMade: true } : undefined);
+      await found?.retry('failed');
+    },
+    retryFailedFresh: async (job, transform) => {
+      const found = await handle().getJob(job.id);
+      if (!found) return;
+      // The payload is rewritten **before** the retry, so the count and the requeue are one write: a crash between them cannot leave a job back in the queue with
+      // its old count.
+      if (transform) await found.updateData(transform(found.data));
+      await found.retry('failed', { resetAttemptsMade: true });
     },
     waitUntilReady: async () => {
       await handle().waitUntilReady();

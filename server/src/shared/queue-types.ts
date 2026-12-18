@@ -52,8 +52,25 @@ export interface AppQueue<T> {
   upsertJobScheduler(name: string, pattern: string, options?: { attempts?: number }): Promise<void>;
   getJobCounts(...states: (keyof QueueCounts)[]): Promise<QueueCounts>;
   getFailed(start: number, end: number): Promise<QueueJob<T>[]>;
-  /** Puts a failed job back in the queue; `fresh` restarts its attempt count (the audit reconcile loop). */
-  retryFailed(job: QueueJob<T>, fresh?: boolean): Promise<void>;
+  /**
+   * Puts a failed job back in the queue **without** touching its attempt count - the console's retry, which means "try this one again now".
+   *
+   * Kept separate from `retryFailedFresh` on purpose: they are different operations with different meanings, and a single `retry(job, fresh?)` would let a caller
+   * pick the wrong one without noticing. The audit reconciler needs the fresh one; nothing else does.
+   */
+  retryFailed(job: QueueJob<T>): Promise<void>;
+  /**
+   * Puts a failed job back with a fresh set of attempts - the audit reconciler's retry, which means "this round failed, give it another full set".
+   *
+   * Its caller must not depend on the backend's attempt counter surviving this: pg-boss resets `retrycount` on requeue and BullMQ only does when asked, so a guard
+   * written on it changes meaning with the backend. Instead the requeue **writes the payload the caller hands it**, in the same write that puts the job back:
+   * `transform` is where a caller that counts rounds increments its own field. Doing it in the worker instead would leave every path that requeues without the
+   * worker - this one, a drain and re-add - moving the job back without moving the count, which is a poison job behind a guard that reads zero.
+   *
+   * The field belongs to the caller's job type, not to the queue: the audit reconciler caps its rounds at five, and the console's retry has no cap, so a single
+   * queue-wide counter would give the console a limit it never had.
+   */
+  retryFailedFresh(job: QueueJob<T>, transform?: (data: T) => T): Promise<void>;
   waitUntilReady(): Promise<void>;
   /** Drops every waiting job (test isolation). */
   drain(): Promise<void>;

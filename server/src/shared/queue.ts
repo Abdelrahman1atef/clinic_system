@@ -28,7 +28,10 @@ export const queueCounts = async (): Promise<Record<string, QueueCounts>> => {
     const queue = createQueue(base);
     try {
       out[base] = await queue.getJobCounts();
-    } catch {
+    } catch (error) {
+      // Redis profile: an unreadable queue is the same outage as a dead Redis, and the console has always shown zeros for it. Postgres profile: the queue is the
+      // database the application is already talking to, so a failure here is a real fault - it reaches the health screen rather than rendering as an empty queue.
+      if (queueDriver() === 'postgres') throw error;
       out[base] = { waiting: 0, active: 0, delayed: 0, failed: 0 };
     } finally {
       await queue.close().catch(() => undefined);
