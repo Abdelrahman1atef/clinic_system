@@ -36,6 +36,10 @@ export const ALLOWED: RegExp[] = [
   /^modules\/billing-webhook\/billing-webhook\.repository\.ts$/,
   /^modules\/[^/]+\/[^/]+\.queue\.ts$/,
   /^shared\/(jobs|bypass)\.ts$/,
+  // 079 (#269): the database queue driver reads `pgboss.job` - the counts a health screen shows, and the dead-letter set - through the bypass client, because one
+  // worker drains every clinic's jobs and there is no tenant to scope the queue to. The module header states that connection and the guard that keeps it inside
+  // the `pgboss` schema; #279 is the end state that makes this entry unnecessary, a dedicated `app_queue` role with DML on `pgboss.*` and nothing else.
+  /^shared\/queue\.pg\.ts$/,
   /^config\//,
   /^cli\//,
   /^server\.ts$/,
