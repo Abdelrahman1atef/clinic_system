@@ -30,6 +30,18 @@ Use a pull request for every integration. The body must state the problem in two
 ### 8. Review and merge
 Never merge before required CI is green, applicable independent review is complete and the owner approves the exact head SHA. A changed head invalidates approval; a changed base requires scope, compatibility and CI revalidation and renewed approval where affected. Use `gh pr merge --match-head-commit <approved-sha>` or an equivalent SHA-conditional PR merge. Do not bypass checks, auto-merge or directly push master. Delete the merged feature branch after successful integration only when no dependent work needs it. Merge authority is not deployment authority; identify automatic deployment effects before integration.
 
+**Verifying the merge itself.** The merge is a gate too (rule 3), so the merge is checked rather than trusted. Read the pull request's state and head SHA in the same operation that merges, pass that SHA as the condition, then verify the result against the merge commit:
+
+1. **The first parent is the master it merged into.** A merge whose first parent is the head, or a squashed or rebased history, means the approved diff was not integrated as approved.
+2. **What the merge introduced is the approved diff.** The diff of the merge commit against its first parent must be the approved diff: same files, same lines, same patch. Compare the patch itself, not only a file count.
+3. **Nothing else came with it.** The merge commit against the approved head must differ by nothing, or only by the diffs of other merges that were already approved and landed in between.
+
+The simplest form of 2 and 3 is **tree equality**: the merge commit's tree identical to the approved head's tree. It is the default, because it is one comparison and it admits no interpretation.
+
+It holds only while master has not moved between approval and merge. When master did move and the approved branch was integrated without a rebase, the trees legitimately differ, and the answer is not to waive the check. Use the stricter property instead: `git diff <merge> <first-parent>` byte-identical to `git diff <base-at-approval> <approved-head>`, and `git diff <approved-head> <merge>` containing only already-approved diffs. That is the same guarantee stated in the form that survives a moving master.
+
+Rebasing first remains the cleaner path when nothing is waiting on the approval: it restores tree equality, at the price of a new head and therefore a new approval. Treat the substitution as the fallback for when the verdict is already in hand and a re-review would be spent on nothing - not as a convenience for skipping the rebase. State in the report which of the two was used, and delete the branch in a separate step after the merge returns success, then confirm the ref is gone.
+
 ### 9. Verification before claiming done
 Run applicable lint, TypeScript, tests, production builds, migration/contract checks and regressions locally in the approved isolated environment. Report exact passed, failed and skipped counts, commands, revision and environment. Explain not-applicable or unrun checks. Do not claim completion from expectations, local component tests alone or a different revision. CI and acceptance gates remain mandatory.
 
