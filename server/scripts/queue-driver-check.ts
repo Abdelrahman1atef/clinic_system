@@ -26,13 +26,27 @@ let checks = 0;
 
 // Every check belongs to a section, and every section declares how many it should produce. A section that stops running - an early return, a block deleted, a
 // loop that never enters - otherwise leaves the run green with fewer checks and a `N/N` that has no expected N to be measured against.
+//
+// **The sizes live here, not at the call sites.** Declaring them inside their blocks meant a deleted block deleted its own expectation with it, and the reviewer
+// removed every section body to get `0/0 checks passed`, exit 0. With the table outside, a block that stops running leaves its entry at `0 of N checks ran`.
+const SECTIONS: Record<string, number> = {
+  'counts and completion': 2,
+  'the options a job reports back': 1,
+  attempts: 2,
+  'failed set and requeue': 4,
+  deferral: 4,
+  'permanent failure': 1,
+  // Two when the disappearance wait runs, one when the job skips it: the column check always runs, so a flat 1 would leave the wait itself unpinned.
+  retention: process.env.QUEUE_CHECK_RETENTION === '1' ? 2 : 1,
+  'provider limit across two processes': 3,
+};
+
 const perSection = new Map<string, number>();
-const expectedBySection = new Map<string, number>();
 let currentSection = 'start';
-const section = (name: string, expected: number) => {
+const section = (name: string) => {
+  if (!(name in SECTIONS)) throw new Error(`section "${name}" is not declared in SECTIONS`);
   console.log(name);
   currentSection = name;
-  expectedBySection.set(name, expected);
   perSection.set(name, perSection.get(name) ?? 0);
 };
 
@@ -96,7 +110,7 @@ const run = async () => {
   // 1. the counts a console reads, and the run itself
   {
     const base = unique();
-    section('counts and completion', 2);
+    section('counts and completion');
     const queue = openQueue<{ n: number }>(base);
     const ran: number[] = [];
     // Counted before the worker exists, so the assertion is about the queue rather than about how fast a worker drains it.
@@ -115,7 +129,7 @@ const run = async () => {
   // 1b. the options a job was queued with, read back from the row rather than remembered by the caller
   {
     const base = unique();
-    section('the options a job reports back', 1);
+    section('the options a job reports back');
     const queue = openQueue<{ n: number }>(base, { attempts: 3 });
     const id = await queue.add('j', { n: 1 }, { jobId: `key-${base}`, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
     const job = await queue.getJob(id as string);
@@ -130,7 +144,7 @@ const run = async () => {
   // 2. the attempts a job gets and the attempt number it sees
   {
     const base = unique();
-    section('attempts', 2);
+    section('attempts');
     const queue = openQueue<{ n: number }>(base, { attempts: 3 });
     const seen: { attemptsMade: number; attempts?: number }[] = [];
     startWorker<{ n: number }>(base, async (job) => {
@@ -151,7 +165,7 @@ const run = async () => {
   // 3. a job that used up its attempts, and the requeue that carries a new payload
   {
     const base = unique();
-    section('failed set and requeue', 4);
+    section('failed set and requeue');
     const queue = openQueue<{ n: number; rounds?: number }>(base, { attempts: 1 });
     startWorker<{ n: number; rounds?: number }>(base, async () => {
       throw new Error('always');
@@ -178,7 +192,7 @@ const run = async () => {
   // 4. a deferred job waits for its window without using an attempt
   {
     const base = unique();
-    section('deferral', 4);
+    section('deferral');
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });
     const ran: number[] = [];
     let first = true;
@@ -208,7 +222,7 @@ const run = async () => {
   // 5. a permanent failure is not retried
   {
     const base = unique();
-    section('permanent failure', 1);
+    section('permanent failure');
     const queue = openQueue<{ n: number }>(base, { attempts: 3 });
     let attempts = 0;
     startWorker<{ n: number }>(base, async () => {
@@ -225,7 +239,7 @@ const run = async () => {
   // 6. retention: the setting reaches the queue, and - when asked - the row actually goes
   {
     const base = unique();
-    section('retention', 1);
+    section('retention');
     const queue = openQueue<{ n: number }>(base, { attempts: 1, removeOnFail: { age: 60_000 } });
     startWorker<{ n: number }>(base, async () => {
       throw new Error('retention');
@@ -260,7 +274,7 @@ const run = async () => {
   // reason, which is exactly what the first version of this did (mutation: sleep-then-proceed gave `worst: 40` once the concurrency was raised).
   {
     const base = unique();
-    section('provider limit across two processes', 3);
+    section('provider limit across two processes');
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });
     const logFile = path.join(os.tmpdir(), `provider-limit-${base}.log`);
     fs.writeFileSync(logFile, '');
@@ -317,7 +331,7 @@ const run = async () => {
     await cleanup();
   }
 
-  for (const [name, expected] of expectedBySection) {
+  for (const [name, expected] of Object.entries(SECTIONS)) {
     const ran = perSection.get(name) ?? 0;
     checks += 1;
     if (ran >= expected) {
