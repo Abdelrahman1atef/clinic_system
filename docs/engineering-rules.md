@@ -117,6 +117,14 @@ The failure mode is always the same shape: the check's view of its subject is a 
 
 Ask, before trusting a check: what does this read, and is that the same thing as the question? If the answer is a list, a schema or a cached client, read the rows instead.
 
+### 30. A test that justifies a bypass must carry a positive control
+
+When a comment, allow-list entry or review note justifies a privileged path by citing a test, that test has to be worth citing. It asserts the **shape** of what is permitted, not the absence of a few banned strings, and it carries a positive control: the statement or call that does the forbidden thing, written the way a reviewer would write it, asserted to be **rejected**. The control is mutation-verified - remove the guard and watch the test go red - before the bypass is cited anywhere.
+
+The failure mode is a guard that reads as a guarantee and is a decoration. #268's first version of `session-store-sql.test.ts` banned `LIKE` and `organization_id`, and passed `WHERE key = 'x' OR TRUE` and `UNION ALL SELECT` - both of which read every clinic's sessions on a connection that ignores row-level security, while the allow-list comment pointed at that test as the reason the entry was safe.
+
+Ask, before citing a test as the reason something is safe: what would I write to get past it, and does the test reject that?
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
