@@ -17,6 +17,8 @@ instead. That is the whole reason, and it is the reason to keep it until somethi
 a **verified value bound to the installation identity at pairing** rather than a compiled constant. When that lands, the constant goes and the
 README paragraph above becomes history - until then, do not harden the constant as though it were permanent.
 
+Where the address requirement came from, everything that depends on it, and what changing it would cost: [`address.md`](address.md).
+
 ## What is here
 
 | Path | What it is |
