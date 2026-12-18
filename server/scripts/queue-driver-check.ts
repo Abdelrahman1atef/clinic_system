@@ -266,10 +266,17 @@ const run = async () => {
         stdio: ['ignore', 'ignore', 'inherit'],
       }),
     );
+    // A child that dies is the answer, not a slow run: without this the wait below spends its whole deadline polling for a file nobody is writing, and says only
+    // `timedOut`. The exit is recorded, and the poll fails the moment one of them is gone.
+    const exits: (number | null)[] = [null, null];
+    children.forEach((child, index) => child.on('exit', (code) => { exits[index] = code; }));
+    const stampsSeen = () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).length;
     try {
-      // 180 s, not 90: two `tsx` children, their connections and pg-boss's poll are all slower on a CI runner, and 90 s expired on run 50374765449 while the
-      // jobs were still finishing - the measurement after it then passed, which is the worst shape a deadline can have.
-      await until('every job to be attempted', async () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).length >= JOBS, 180_000);
+      await until('every job to be attempted', async () => {
+        const gone = exits.map((code, index) => (code === null ? undefined : `child ${index} exited ${code}`)).filter(Boolean);
+        if (gone.length > 0) throw new Error(gone.join('; '));
+        return stampsSeen() >= JOBS;
+      }, 180_000);
     } finally {
       for (const child of children) child.kill('SIGTERM');
     }
@@ -286,6 +293,9 @@ const run = async () => {
       perSecond.set(second, (perSecond.get(second) ?? 0) + 1);
     }
     const worst = Math.max(...perSecond.values());
+    // The count first: the rate assertion below passes on a partial log - fewer calls can only look calmer - so a run where the children never finished would
+    // have reported the limit as proven. This line is what stops that (it is how run 50378123542 reported `worst <= 20` while the wait above had timed out).
+    check(`all ${JOBS} provider calls were counted, not fewer`, stamps.length === JOBS, { stamps: stamps.length, worst });
     check(`${JOBS} provider calls never exceeded ${PER_SECOND} in any second across two processes`, worst <= PER_SECOND, {
       worst,
       seconds: [...perSecond.entries()].map(([second, count]) => `${second}:${count}`),
