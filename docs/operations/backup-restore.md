@@ -212,6 +212,34 @@ against a database you restored another way) compares:
 It prints one line (`verify-restore: OK — …` or `verify-restore: FAILED` with the specifics) and exits non-zero on
 any mismatch.
 
+### Which installation this backup came from (079 WP-02 T016-02)
+
+The manifest records the `INSTALLATION_ID` the backup was written under, and `verify-restore` prints it before the
+verdict:
+
+```
+verify-restore: this recovery point was written by installation clinic-4f2a9c1e
+```
+
+That line is the only record of it. A restore brings the database and not the `.env`, so the installation on the
+replacement machine can carry a different id - the one the operator re-entered, or a freshly generated one - and the
+difference matters for one thing: **every queue name carries the id**, so queued work from the old installation is in
+a namespace nothing on the new machine will read.
+
+When the two ids differ, after the restore and with the API and the workers **stopped**:
+
+```
+docker compose run --rm --entrypoint node backup dist/cli/queue-namespace-drain.js --from <id in the manifest>          # dry run
+docker compose run --rm --entrypoint node backup dist/cli/queue-namespace-drain.js --from <id in the manifest> --apply  # move it
+```
+
+It refuses to run while a job is in flight in the old namespace, and it refuses a queue it cannot read rather than
+reporting zero. Failed jobs are counted and left where they are unless `--failed` is given, because moving one means
+re-queueing it as fresh work and losing the reason it failed - that is the operator's decision, and the dry run names
+how many there are.
+
+Nothing moves on its own: a namespace difference is a step a person takes, not a background repair.
+
 ## Local rehearsal — after any change to the backup path
 
 `bash deploy/backup/rehearse-local.sh` (043) runs the whole path on disposable containers from the repository root with

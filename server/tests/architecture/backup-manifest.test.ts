@@ -38,6 +38,8 @@ const env = (overrides: Record<string, string> = {}) => ({
   DEPLOYMENT_PROFILE: 'local',
   STORAGE_DRIVER: 'local',
   APP_VERSION: '1.2.3',
+  // 079 (WP-02 T016-02): a local installation must name itself, and this env is the one the backup container runs with.
+  INSTALLATION_ID: 'clinic-test',
   GIT_SHA: 'abc123',
   BACKUP_AGE_RECIPIENT: 'age1testrecipient',
   BACKUP_HEARTBEAT_FILE: '/var/lib/clinic/backup/last-success',
@@ -68,6 +70,14 @@ describe('the recovery-point manifest', () => {
     expect(manifest.documents.error).toBeNull();
   });
 
+  it('records the installation id the backup was written under', () => {
+    // The one fact a replacement host cannot otherwise recover: the manifest is what an operator reads to know which installation's queued work is
+    // in the dump, and therefore which namespace the drain has to move from.
+    const paths = tree();
+    expect(run(paths, { INSTALLATION_ID: 'clinic-4f2a9c1e' }).status).toBe(0);
+    expect(JSON.parse(fs.readFileSync(paths.out, 'utf8')).application.installation_id).toBe('clinic-4f2a9c1e');
+  });
+
   it('carries the database half through untouched, including what was still pending', () => {
     const paths = tree();
     expect(run(paths).status).toBe(0);
@@ -84,7 +94,9 @@ describe('the recovery-point manifest', () => {
     const paths = tree();
     expect(run(paths).status).toBe(0);
     const manifest = JSON.parse(fs.readFileSync(paths.out, 'utf8'));
-    expect(manifest.application).toEqual({ version: '1.2.3', git_sha: 'abc123', profile: 'local' });
+    // 079 (WP-02 T016-02): the installation the recovery point came from is part of the application half, because a restore brings the database
+    // and not the `.env` - this is the only place that says which installation's queued work is inside the dump.
+    expect(manifest.application).toEqual({ version: '1.2.3', git_sha: 'abc123', profile: 'local', installation_id: 'clinic-test' });
     expect(manifest.configuration).toMatchObject({ DEPLOYMENT_PROFILE: 'local', STORAGE_DRIVER: 'local' });
     expect(manifest.keys).toEqual({
       age_recipient: 'age1testrecipient',

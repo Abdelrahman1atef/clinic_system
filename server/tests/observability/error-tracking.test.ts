@@ -1,3 +1,7 @@
+// A module, not a script: without an import or export TypeScript treats this file as a script and its top-level `const`s become globals,
+// which collide with the same names in any other script-shaped test file - `load` here once resolved to another file's function.
+export {};
+
 /**
  * 026 (D7, FR-020): `shared/error-tracking.ts` imports `@sentry/node` lazily — only when `ERROR_TRACKING_DSN` is
  * configured — and scrubs request data and personal fields from everything it forwards (`beforeSend`).

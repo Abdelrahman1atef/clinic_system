@@ -268,6 +268,13 @@ export const env = {
    */
   LOCAL_CONSOLE_ENABLED: flag('LOCAL_CONSOLE_ENABLED', false),
   /**
+   * 079 (WP-02 T016-02): which installation this is, for the queue namespace. Two installations sharing one Redis must not be
+   * able to take each other's jobs, and NODE_ENV cannot say which installation a process belongs to - it says how strict the
+   * run is, which is a different question. Required for a local installation, where `deploy/local/start.sh --init` generates
+   * one and writes it into `.env`; unset everywhere else, where it resolves to the environment name (see `installationId`).
+   */
+  INSTALLATION_ID: optional('INSTALLATION_ID', ''),
+  /**
    * Local profile: the file the backup writes on success and readiness reads, in place of the external monitor's URL.
    * A disconnected clinic has no monitor to ping and the alert still has to exist (WP-05 T036-01, T071-01).
    */
@@ -474,6 +481,35 @@ if (env.STORAGE_DRIVER === 's3') {
   const hasSecret = Boolean(process.env.S3_SECRET_ACCESS_KEY?.trim());
   if (hasId !== hasSecret) throw new Error('STORAGE_DRIVER=s3 requires S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY together (or neither, to use the SDK default credential chain)');
 }
+
+/**
+ * 079 (WP-02 T016-02): the key every queue name carries. An installation names itself, because two clinics restored from one image
+ * would otherwise share a namespace and take each other's jobs - the failure the NODE_ENV suffix could not prevent, since it says how
+ * strict a run is rather than which installation it belongs to.
+ *
+ * Where no id is set (hosted, and every test and development run) it resolves to the environment name, which is the value those queue
+ * names already carry. That is deliberate and it is what makes this change rename nothing that exists: a deployment that does not set
+ * an id keeps the queue names it has, and a local installation gets an id because it is refused without one. A restore brings the
+ * database and not the `.env`, so the manifest records the id the backup was written under (WP-05 T036-01) and the drain is the step an
+ * operator runs when the id on the machine is not the one in the manifest.
+ */
+export const installationId: string = (() => {
+  const declared = env.INSTALLATION_ID;
+  if (declared) {
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(declared)) {
+      throw new Error('INSTALLATION_ID must be lowercase letters, digits and dashes only, at most 32 characters - it becomes part of every queue name');
+    }
+    return declared;
+  }
+  if (env.DEPLOYMENT_PROFILE === 'local') {
+    throw new Error(
+      'INSTALLATION_ID is required for a local installation, because it names every queue in Redis and two installations without one would share a namespace. ' +
+        'Add INSTALLATION_ID=<id> to .env (lowercase letters, digits and dashes), or run deploy/local/start.sh, which generates one and writes it into the file you already have - ' +
+        'not --init, which replaces the installation\'s secrets. A restored copy should carry the id the backup manifest records (docs/operations/backup-restore.md).',
+    );
+  }
+  return env.NODE_ENV;
+})();
 
 export const isDevelopment = env.NODE_ENV === 'development';
 export const isTest = env.NODE_ENV === 'test';

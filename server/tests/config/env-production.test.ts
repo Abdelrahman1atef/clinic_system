@@ -1,3 +1,7 @@
+// A module, not a script: without an import or export TypeScript treats this file as a script and its top-level `const`s become globals,
+// which collide with the same names in any other script-shaped test file - `load` here once resolved to another file's function.
+export {};
+
 /**
  * 026 (FR-034, R10): a production environment must refuse to start with a missing/weak/placeholder secret.
  * `APP_ENV=staging` is exempt from these checks (a staging copy reuses looser values on purpose).

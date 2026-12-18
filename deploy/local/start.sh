@@ -143,6 +143,14 @@ if [ "$INIT" = "1" ]; then
   if [ -n "${BACKUP_TARGET_DIR:-}" ]; then
     sed -e "s|^BACKUP_TARGET_DIR=.*|BACKUP_TARGET_DIR=${BACKUP_TARGET_DIR}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
   fi
+  # 079 (WP-02 T016-02): this installation's identity, generated once and kept in the file. It names every queue in Redis, so two clinics
+  # restored from one image must not share it. It is not a secret and it is not derivable: a restore onto new hardware brings the database and
+  # not this file, which is why the backup manifest records the id the backup was written under and the run sheet says what to do when they differ.
+  if ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
+    INSTALLATION_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${INSTALLATION_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+    say "0/6  installation id ${INSTALLATION_ID} written to $ENV_FILE (it names this installation's queue namespace)"
+  fi
   MASTER_KEY_FILE="deploy/secrets/platform-master-key.json"
   printf '{"keys":{"k1":"%s"}}\n' "$(head -c 32 /dev/urandom | base64 | tr -d '\n')" >"$MASTER_KEY_FILE"
   chmod 600 "$ENV_FILE"
@@ -150,6 +158,22 @@ if [ "$INIT" = "1" ]; then
   # cannot read. The directory is 700 (the umask above), so no other local user reaches it through the path.
   chmod 644 "$MASTER_KEY_FILE"
   say "0/6  $ENV_FILE created from deploy/env.local.example, secrets generated, master key written to $MASTER_KEY_FILE"
+fi
+
+# --- 0b. an installation from before the queue namespace had an identity -----------------------------------------
+# 079 (WP-02 T016-02): INSTALLATION_ID names every queue in Redis, and a local installation is refused without one. An installation created before
+# this change has none - and `--init` is not the answer for it, because that rewrites the file with fresh secrets while the database volume keeps the
+# old password. So the id is generated here, once, into the file the installation already has. A restored copy is a different case and is not handled
+# here: it should carry the id the backup manifest records, and docs/operations/backup-restore.md says so.
+if [ -f "$ENV_FILE" ] && ! grep -q '^INSTALLATION_ID=..*' "$ENV_FILE"; then
+  NEW_ID="clinic-$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+  if grep -q '^INSTALLATION_ID=' "$ENV_FILE"; then
+    sed -e "s|^INSTALLATION_ID=.*|INSTALLATION_ID=${NEW_ID}|" -i.bak "$ENV_FILE" && rm -f "$ENV_FILE.bak"
+  else
+    printf 'INSTALLATION_ID=%s\n' "$NEW_ID" >>"$ENV_FILE"
+  fi
+  say "0/6  INSTALLATION_ID was not set: added ${NEW_ID} to $ENV_FILE (it names this installation's queue namespace)."
+  say "      If this machine is a restore, use the id the backup manifest records instead - docs/operations/backup-restore.md."
 fi
 
 # --- 1. the name ------------------------------------------------------------------------------------------------
