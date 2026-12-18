@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { classify, HOSTILE, type PredicateRules } from './sql-predicate';
+import { prisma } from '../setup/db';
+import { classify, planFacts, planIsNarrow, type PredicateRules } from './sql-predicate';
 
 /**
  * 079: the rate limiter's Postgres store runs on the bypass client, which ignores row-level security. This keeps the file inside the one shape that is safe for a
@@ -30,6 +31,34 @@ describe('the rate limiter cannot be used for anything broader than one key', ()
     expect(statements().length).toBeGreaterThan(2);
   });
 
+  it('plans every statement against its own table and nothing else', async () => {
+    const offenders: string[] = [];
+    for (const statement of statements()) {
+      const verdict = planIsNarrow(await planFacts(prisma, statement), RULES.table);
+      if (!verdict.ok) offenders.push(`${verdict.reason}: ${statement}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('rejects the shapes that name a second relation, by plan', async () => {
+    const controls = [
+      'SELECT w.key FROM rate_limit_windows w, patients p WHERE w.key = p.id',
+      'UPDATE rate_limit_windows w SET count = 1 FROM patients p WHERE w.key = p.id',
+      'DELETE FROM rate_limit_windows w USING patients p WHERE w.key = p.id',
+      'SELECT w.key FROM rate_limit_windows w CROSS JOIN patients p',
+    ];
+    for (const statement of controls) {
+      // A statement that will not plan at all is a rejection too.
+      let ok: boolean;
+      try {
+        ok = planIsNarrow(await planFacts(prisma, statement), RULES.table).ok;
+      } catch {
+        ok = false;
+      }
+      expect({ statement, ok }).toMatchObject({ ok: false });
+    }
+  });
+
   it('narrows every statement to its key', () => {
     const offenders = statements()
       .map((statement) => ({ statement, verdict: classify(statement, RULES) }))
@@ -51,10 +80,18 @@ describe('the rate limiter cannot be used for anything broader than one key', ()
     expect(sweep[0]).toMatch(/LIMIT/);
   });
 
-  /** The same control the session store's test carries, run against this file's rules: if `classify` stops rejecting these, the bypass comment is a lie. */
+  /** The same controls the session store's test carries, run against this file's rules. */
   it('rejects the statements a reviewer would write to read everything', () => {
-    for (const template of HOSTILE) {
-      const statement = template.replace(/\{table\}/g, RULES.table);
+    const hostile = [
+      "SELECT count FROM rate_limit_windows WHERE key = 'x' OR TRUE",
+      'SELECT count FROM rate_limit_windows UNION ALL SELECT count FROM rate_limit_windows',
+      'SELECT s.count FROM rate_limit_windows s JOIN rate_limit_windows t ON true',
+      'SELECT count FROM rate_limit_windows WHERE key IN (SELECT key FROM rate_limit_windows)',
+      'DELETE FROM rate_limit_windows',
+      "SELECT (SELECT string_agg(key, ',') FROM rate_limit_windows) AS every_row FROM rate_limit_windows WHERE key = 'x'",
+      'WITH everything AS (SELECT key FROM rate_limit_windows) SELECT key FROM everything',
+    ];
+    for (const statement of hostile) {
       expect({ statement, ...classify(statement, RULES) }).toMatchObject({ ok: false });
     }
   });
