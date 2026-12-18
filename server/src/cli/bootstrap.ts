@@ -98,6 +98,7 @@ export const runBootstrap = async (args: BootstrapArgs, password: string) => {
       name_ar: args.orgNameAr ?? null,
       timezone: args.timezone,
       currency: args.currency,
+      country: args.country,
     }));
 
   // 028: from here on everything is that organisation's own data, written under its policies.

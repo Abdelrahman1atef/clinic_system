@@ -180,7 +180,7 @@ export const buildShowcase = async (ctx: ShowcaseContext, moves: ShowcaseMoves):
     return found;
   };
 
-  // The organisation's own day (Asia/Riyadh), as the day board reads it — not the UTC day.
+  // The organisation's own day (Africa/Cairo), as the day board reads it — not the UTC day.
   const today = await invoiceService.organizationToday(ctx.organizationId);
   const bookingDay = addDays(today, 1);
   const book = (body: Record<string, unknown>) =>

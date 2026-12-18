@@ -3,26 +3,28 @@
  * (picked by index, not `Math.random()`) so the same `--size` always produces the same roster.
  */
 
+// #250: the demo clinic is Egyptian, because the market being sold to is Egyptian and the walkthrough screenshots were showing Saudi names, Saudi numbers and
+// riyals to the owner of an Egyptian product. Same determinism, same rule that no name is a real person's.
 export const FIRST_NAMES_EN = [
-  'Sara', 'Omar', 'Lama', 'Yousef', 'Noura', 'Khalid', 'Reem', 'Faisal', 'Hind', 'Abdullah', 'Maha', 'Saad', 'Dana',
-  'Fahad', 'Lina', 'Turki', 'Jana', 'Rayan', 'Amal', 'Nasser', 'Rana', 'Hamad', 'Alia', 'Bandar', 'Shatha', 'Majed',
-  'Nada', 'Sultan', 'Wejdan', 'Ziyad',
+  'Sara', 'Omar', 'Mariam', 'Yousef', 'Nour', 'Khaled', 'Reem', 'Fady', 'Hoda', 'Ahmed', 'Maha', 'Sherif', 'Dina',
+  'Mostafa', 'Layla', 'Tarek', 'Gana', 'Ramy', 'Amal', 'Hany', 'Rana', 'Hassan', 'Aya', 'Mina', 'Shaimaa', 'Hazem',
+  'Nada', 'Karim', 'Salma', 'Ziad',
 ] as const;
 
 export const FIRST_NAMES_AR = [
-  'سارة', 'عمر', 'لمى', 'يوسف', 'نورة', 'خالد', 'ريم', 'فيصل', 'هند', 'عبدالله', 'مها', 'سعد', 'دانة',
-  'فهد', 'لينا', 'تركي', 'جنى', 'ريان', 'أمل', 'ناصر', 'رنا', 'حمد', 'عالية', 'بندر', 'شذى', 'ماجد',
-  'ندى', 'سلطان', 'وجدان', 'زياد',
+  'سارة', 'عمر', 'مريم', 'يوسف', 'نور', 'خالد', 'ريم', 'فادي', 'هدى', 'أحمد', 'مها', 'شريف', 'دينا',
+  'مصطفى', 'ليلى', 'طارق', 'جنى', 'رامي', 'أمل', 'هاني', 'رنا', 'حسن', 'آية', 'مينا', 'شيماء', 'حازم',
+  'ندى', 'كريم', 'سلمى', 'زياد',
 ] as const;
 
 export const LAST_NAMES_EN = [
-  'Al-Fahad', 'Al-Harbi', 'Al-Dossari', 'Al-Zahrani', 'Al-Qahtani', 'Al-Shamrani', 'Al-Mutairi', 'Al-Subaie',
-  'Al-Rashid', 'Al-Amri', 'Al-Ghamdi', 'Al-Otaibi',
+  'El-Sayed', 'Abdelrahman', 'Fahmy', 'Zaki', 'Shoukry', 'El-Masry', 'Hegazy', 'Mansour',
+  'Rashad', 'Abdelaziz', 'El-Sharkawy', 'Nassar',
 ] as const;
 
 export const LAST_NAMES_AR = [
-  'الفهد', 'الحربي', 'الدوسري', 'الزهراني', 'القحطاني', 'الشمراني', 'المطيري', 'السبيعي',
-  'الرشيد', 'العمري', 'الغامدي', 'العتيبي',
+  'السيد', 'عبدالرحمن', 'فهمي', 'زكي', 'شكري', 'المصري', 'حجازي', 'منصور',
+  'رشاد', 'عبدالعزيز', 'الشرقاوي', 'نصار',
 ] as const;
 
 /** Deterministic pick — `index` is the patient's (or staff member's) 1-based position. */
@@ -32,5 +34,5 @@ export const nameOf = (index: number): { first: string; first_ar: string; last: 
   return { first: FIRST_NAMES_EN[fi], first_ar: FIRST_NAMES_AR[fi], last: LAST_NAMES_EN[li], last_ar: LAST_NAMES_AR[li] };
 };
 
-/** `+9665000xxxxx` — a reserved test range (R30), never a real subscriber number. */
-export const demoPhone = (index: number): string => `+9665000${String(index).padStart(5, '0')}`;
+/** `+2010000xxxxx` — an Egyptian mobile prefix with a reserved test range (R30), never a real subscriber number. */
+export const demoPhone = (index: number): string => `+2010000${String(index).padStart(5, '0')}`;
