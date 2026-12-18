@@ -87,7 +87,10 @@ describe('compose hardening', () => {
     // fails under both exemptions. What stays here is the wiring the behaviour depends on: the job runs the script, and it
     // hands it the suppression list and the bound rather than letting either be hardcoded in the script.
     expect(ci).toContain('run: node server/scripts/publish-sweep.mjs');
-    expect(ci).toMatch(/KNOWN_MISSING: "[0-9a-f]{40}/);
+    // The suppression list is **wired**, not necessarily populated: the sweep reports an entry that has left the window and asks for it to be deleted, so an empty
+    // list is the healthy state and a pattern that demands a sha turns housekeeping into a red build. What this asserts is that the variable reaches the script
+    // from the workflow rather than being hardcoded in it.
+    expect(ci).toMatch(/KNOWN_MISSING: "/);
     expect(ci).toMatch(/STUCK_HOURS: '\d+'/);
     // #86 review: the sweep must not be able to pass on a listing it never got. The script fails an empty window rather
     // than reporting a clean sweep over nothing, and that case is one of its tests.
