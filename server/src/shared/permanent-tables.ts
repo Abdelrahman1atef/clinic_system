@@ -22,6 +22,14 @@ export const PERMANENT_TABLES = [
   'platform_audit_logs',
   'care_episode_assignment_history',
   'einvoice_documents',
+  // #244: the database already treats these as permanent - their BEFORE INSERT OR UPDATE OR DELETE triggers raise on every delete, with no exemption
+  // (`20261204138000_patient_advance_applications`, `20261204140000_insurer_adjudications`). The list says what the schema enforces, so a cleanup path
+  // refuses by name instead of aborting mid-transaction on a Postgres error.
+  'patient_advance_applications',
+  'insurer_adjudications',
+  // Exempt from its guard only while `accounting_tenant_is_being_deleted(...)` is true - a running `tenant_deletions` row with the owner confirmed and the
+  // organisation cancelled. So it is deletable inside the audited erasure and nowhere else, which is what this list means.
+  'treatment_plan_allocations',
 ] as const;
 
 export type PermanentTable = (typeof PERMANENT_TABLES)[number];
@@ -36,6 +44,9 @@ export const PERMANENT_MODEL_TABLES: Readonly<Record<string, PermanentTable>> = 
   PlatformAuditLog: 'platform_audit_logs',
   CareEpisodeAssignmentHistory: 'care_episode_assignment_history',
   EInvoiceDocument: 'einvoice_documents',
+  PatientAdvanceApplication: 'patient_advance_applications',
+  InsurerAdjudication: 'insurer_adjudications',
+  TreatmentPlanAllocation: 'treatment_plan_allocations',
 };
 
 const tableOf = (name: string): string => PERMANENT_MODEL_TABLES[name] ?? name;

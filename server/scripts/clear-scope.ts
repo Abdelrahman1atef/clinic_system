@@ -12,8 +12,8 @@ export const CLEAR_MODELS: string[] = [
   'Invoice', 'InvoiceItem', 'Payment', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation',
   'ProcedureReturnRequest', 'InvoiceSettlement', 'InvoiceDiscountRequest', 'PatientCreditApplication', 'CashCount',
   // 079 #218: the signed e-invoice documents are NOT here. They are on the permanent list, and a cleanup that removed them would be deleting the record of
-  // what was issued - so the cleanup leaves them in place and nulls their invoice link instead (`outsideLinks()` treats an optional link that way, and
-  // `EInvoiceDocument.invoice_id` is optional). The guard in the tool fires only if a permanent table is added back to this list.
+  // what was issued. They cannot be deleted or detached either - the immutable-content trigger, the RESTRICT foreign key and the source check all forbid
+  // it - so a clinic holding one is refused by name in the tool, before anything runs (#244).
   'EInvoiceAttempt',
   // Patient records (the patients themselves stay): charts, perio, skin, microbiology, imported chart data, documents and images
   'DentalChart', 'ToothRecord', 'ToothCondition', 'PerioExam', 'PerioToothReading', 'PerioSite', 'PerioAssessment',

@@ -49,7 +49,15 @@ async function main() {
   // clinic always holds them - the cleanup does not touch them, so counting them here would refuse every clinic for a reason that is not about them.
   // Read on the owner connection, not the application one: under row-level security the app role sees nothing for an organisation it has not been scoped
   // to, so the same query returns "no permanent records" and the run walks into the foreign-key error instead of refusing (#218 review, measured).
-  const held = await permanentRecordsHeld(bypassDb, clinic.id, ['einvoice_documents', 'care_episode_assignment_history']);
+  // The four the database will not let this tool delete: the signed e-invoice document (immutable, RESTRICT, source check), the advance application and the
+  // insurer adjudication (triggers that raise on every delete), and the allocation plus its lines (exempt only inside the audited tenant erasure). #244.
+  const held = await permanentRecordsHeld(bypassDb, clinic.id, [
+    'einvoice_documents',
+    'care_episode_assignment_history',
+    'patient_advance_applications',
+    'insurer_adjudications',
+    'treatment_plan_allocations',
+  ]);
   const heldRefusal = permanentRecordsRefusal(held);
   if (heldRefusal) throw new Error(heldRefusal);
 
