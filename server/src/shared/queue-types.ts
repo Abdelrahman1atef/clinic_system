@@ -24,13 +24,35 @@ export interface JobOptions {
   priority?: number;
 }
 
+/**
+ * What a stored job reports about the options it was queued with, as the backend holds them *now* rather than as the caller sent them.
+ *
+ * Narrower than `JobOptions` on purpose: these are the four both backends can answer for a job that already exists. Listing the rest would invite a caller to read
+ * `delay` or `removeOnFail` back and get `undefined` from the database driver, which is the same class of bug as the one this interface was widened to fix: a job's
+ * idempotency key and its backoff used to be dropped on the way out and read back as `undefined` from the hosted profile.
+ */
+export interface JobOptionsSeen {
+  /** The idempotency key the job was sent with: BullMQ's `jobId`, pg-boss's `singletonKey`. */
+  jobId?: string;
+  /** Total attempts, this one included, read from the job itself - a module may give one job more attempts than its queue's default. */
+  attempts?: number;
+  /**
+   * The retry delay the backend will actually use, in milliseconds. Two differences a caller has to be able to see rather than discover: pg-boss keeps whole
+   * seconds with a floor of one, so a backoff shorter than a second comes back as 1000, and a job sent with no backoff at all still comes back with that one-second
+   * minimum, because it is the delay the database driver will use. The type stays the seam's own two names: pg-boss's `retryBackoff` is a boolean, so those are the
+   * only two the seam can write, and a name BullMQ would accept from outside the seam is reported as `fixed` with its delay intact.
+   */
+  backoff?: { type: 'exponential' | 'fixed'; delay: number };
+  priority?: number;
+}
+
 export interface QueueJob<T> {
   id: string;
   name: string;
   data: T;
   /** Attempts made so far, this one included once it is running. */
   attemptsMade: number;
-  opts: { attempts?: number; priority?: number };
+  opts: JobOptionsSeen;
 }
 
 /** The states a job can be asked about. `waiting` and `delayed` are the same row in the database driver, split by `start_after`. */

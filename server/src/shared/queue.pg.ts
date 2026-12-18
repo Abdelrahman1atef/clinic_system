@@ -108,7 +108,10 @@ const ensureQueue = async (name: string, settings: QueueSettings): Promise<PgBos
   return instance;
 };
 
-const asJob = <T>(queue: string, row: Pick<JobWithMetadata<T>, 'id' | 'name' | 'data' | 'retryCount' | 'retryLimit'> & { priority?: number }): QueueJob<T> => ({
+const asJob = <T>(
+  queue: string,
+  row: Pick<JobWithMetadata<T>, 'id' | 'name' | 'data' | 'retryCount' | 'retryLimit' | 'singletonKey' | 'retryDelay' | 'retryBackoff'> & { priority?: number },
+): QueueJob<T> => ({
   id: row.id,
   name: row.name ?? queue,
   data: row.data,
@@ -116,7 +119,14 @@ const asJob = <T>(queue: string, row: Pick<JobWithMetadata<T>, 'id' | 'name' | '
   // `attemptsMade` is this plus one, and the job's own limit is `retryLimit + 1` - read from the job, not from the queue's default, because a module may give one
   // job more attempts than its queue's default (the message queue gives four).
   attemptsMade: row.retryCount + 1,
-  opts: { attempts: row.retryLimit + 1, priority: row.priority },
+  // The job's own options as the row holds them: `singletonKey` is the idempotency key the caller sent as `jobId`, and `retryDelay` is in whole seconds with a
+  // floor of one, so a backoff under a second reads back as 1000 and a job sent with none reads back with that floor - it is the delay this driver will use.
+  opts: {
+    jobId: row.singletonKey ?? undefined,
+    attempts: row.retryLimit + 1,
+    backoff: row.retryDelay > 0 ? { type: row.retryBackoff ? 'exponential' : 'fixed', delay: row.retryDelay * 1000 } : undefined,
+    priority: row.priority,
+  },
 });
 
 const sendOptions = (options: JobOptions = {}, attempts: number): SendOptions => {

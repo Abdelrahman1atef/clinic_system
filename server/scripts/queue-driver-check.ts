@@ -93,6 +93,21 @@ const run = async () => {
     await cleanup();
   }
 
+  // 1b. the options a job was queued with, read back from the row rather than remembered by the caller
+  {
+    const base = unique();
+    console.log('the options a job reports back');
+    const queue = openQueue<{ n: number }>(base, { attempts: 3 });
+    const id = await queue.add('j', { n: 1 }, { jobId: `key-${base}`, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
+    const job = await queue.getJob(id as string);
+    check(
+      'the idempotency key, the attempt limit and the backoff come back, not only the count',
+      JSON.stringify(job?.opts) === JSON.stringify({ jobId: `key-${base}`, attempts: 4, backoff: { type: 'exponential', delay: 60_000 }, priority: 0 }),
+      job?.opts,
+    );
+    await cleanup();
+  }
+
   // 2. the attempts a job gets and the attempt number it sees
   {
     const base = unique();

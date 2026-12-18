@@ -1,7 +1,7 @@
 import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { queueConnection } from './queue-connection';
 import { JobDeferred } from './queue-errors';
-import type { AppQueue, AppWorker, JobOptions, QueueCounts, QueueJob, QueueJobInput, WorkerOptions, JobProcessor } from './queue-types';
+import type { AppQueue, AppWorker, JobOptions, JobOptionsSeen, QueueCounts, QueueJob, QueueJobInput, WorkerOptions, JobProcessor } from './queue-types';
 
 /**
  * 079 (#269): the hosted profile's queue, unchanged in behaviour - BullMQ over Redis, moved behind the seam so the local profile can run the database instead.
@@ -10,12 +10,24 @@ import type { AppQueue, AppWorker, JobOptions, QueueCounts, QueueJob, QueueJobIn
  * translation, and it is one-directional: an `UnrecoverableError` is BullMQ's own class extended, so it passes through untouched; a `JobDeferred` becomes the
  * `moveToDelayed` + `DelayedError` pair BullMQ requires, which is the only way its delayed set can be reached.
  */
+/**
+ * BullMQ's backoff is either a bare number (a fixed delay) or a named strategy; the seam reports the pair. A strategy name the seam cannot write - BullMQ accepts any
+ * string there, and only a job queued outside the seam could carry one - comes back as `fixed`, which keeps the delay it will actually wait.
+ */
+const asBackoff = (backoff: number | { type: string; delay?: number } | undefined): JobOptionsSeen['backoff'] => {
+  if (backoff === undefined) return undefined;
+  if (typeof backoff === 'number') return { type: 'fixed', delay: backoff };
+  return { type: backoff.type === 'exponential' ? 'exponential' : 'fixed', delay: backoff.delay ?? 0 };
+};
+
 const asJob = <T>(job: Job<T>): QueueJob<T> => ({
   id: String(job.id),
   name: job.name,
   data: job.data,
   attemptsMade: job.attemptsMade,
-  opts: { attempts: job.opts.attempts, priority: job.opts.priority },
+  // Everything the caller set is already on `job.opts`. This used to copy only `attempts` and `priority`, so a job's idempotency key and its backoff came back as
+  // `undefined` from the hosted profile while the database driver was about to report both - the divergence that `tests/communication/worker.test.ts` catches.
+  opts: { jobId: job.opts.jobId, attempts: job.opts.attempts, backoff: asBackoff(job.opts.backoff), priority: job.opts.priority },
 });
 
 const asBullOptions = (options: JobOptions = {}): Record<string, unknown> => {
