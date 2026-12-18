@@ -67,7 +67,11 @@ export const classify = (statement: string, rules: PredicateRules): Verdict => {
   }
 
   // Every function call must be a builtin from the list. `\((?!\s*\))` would skip `count(*)`'s argument, so the pattern reads the name before the paren only.
-  const calls = [...statement.matchAll(/\b([a-z_][a-z0-9_]*)\s*\(/g)].map((match) => match[1]).filter((name) => !/^(as|interval|values|in|select|where|and|or|not|case|when|then|else|end|on|conflict|do|update|set|delete|from|into|insert|limit|returning|order|by|asc|desc|union|join|using)$/.test(name));
+  // `AS w (` is a table alias and `rate_limit_windows (key, ...)` is an INSERT's column list; neither is a call, so both are removed before the scan.
+  const withoutAliases = statement
+    .replace(/\bINSERT INTO\s+[a-z_][a-z0-9_]*(\s+AS\s+[a-z_][a-z0-9_]*)?\s*\([^)]*\)/gi, 'INSERT INTO t')
+    .replace(/\bAS\s+[a-z_][a-z0-9_]*/gi, '');
+  const calls = [...withoutAliases.matchAll(/\b([a-z_][a-z0-9_]*)\s*\(/g)].map((match) => match[1]).filter((name) => !/^(as|interval|values|in|select|where|and|or|not|case|when|then|else|end|on|conflict|do|update|set|delete|from|into|insert|limit|returning|order|by|asc|desc|union|join|using)$/.test(name));
   const unknown = calls.filter((name) => !BUILTINS.includes(name));
   if (unknown.length > 0) return { ok: false, reason: `calls ${unknown.join(', ')}` };
 
