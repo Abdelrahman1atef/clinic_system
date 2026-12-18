@@ -297,7 +297,10 @@ jobs:
       - name: Garnet, the candidate
         # The image reference is the one line this job can be wrong about before it ever runs. A failure here fails the job and says "the candidate did not
         # start" - it must never become a table of divergences, because for a purchase decision "never ran" and "incompatible" are different answers.
-        run: docker run -d --name compat-garnet -p 6380:6379 ghcr.io/microsoft/garnet:latest
+        # `--lua` because the first run of this job measured Garnet with its defaults and every case that used `EVAL` failed with "This instance has Lua scripting
+        # support disabled" - a configuration, not a capability. Measuring the default and calling the server incompatible would have been the same mistake as
+        # measuring a server that never started.
+        run: docker run -d --name compat-garnet -p 6380:6379 ghcr.io/microsoft/garnet:latest --lua
       - name: Both must be running and answering before any case runs
         # `docker run -d` exits 0 even when the container starts and dies, so the exit code proves nothing. This asks the container and then asks the server,
         # and fails with the reason rather than letting seven failed cases stand in for a server that was never there.
@@ -329,6 +332,12 @@ jobs:
         run: |
           set -euo pipefail
           node desktop/scripts/redis-compat.mjs redis://127.0.0.1:6379 "redis 7" | tee compat-redis.json
+      - name: What Garnet's defaults do, recorded before the candidate is judged
+        # The first run measured this and it is a finding in its own right: a clinic's install cannot depend on a flag nobody set.
+        run: |
+          set -uo pipefail
+          docker run --rm --network host redis:7-alpine redis-cli -h 127.0.0.1 -p 6380 eval "return 1" 0 > compat-garnet-default-eval.txt 2>&1 || true
+          cat compat-garnet-default-eval.txt
       - name: The candidate
         # Not `continue-on-error` any more: the servers are proven to be up above, so a non-zero exit here means every case failed - a real compatibility
         # result, and one the summary must show rather than hide. The job still succeeds, because divergence is what is being measured.
