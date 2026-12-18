@@ -11,7 +11,7 @@ import { classify, planFacts, planIsNarrow, toPositional, type PredicateRules } 
  * the plan check, and a textual pre-filter.
  *
  * Three rounds of review went into this guard, and each round the fix was another rule on the text - until the point where the rules kept losing to SQL's own
- * grammar: a comma join, `USING`, `FROM` in an `UPDATE`, a CTE, a subquery in the select list. The lesson is in `docs/engineering-rules.md` (rules 30, 32, 33):
+ * grammar: a comma join, `USING`, `FROM` in an `UPDATE`, a CTE, a subquery in the select list. The lesson is in the engineering rules (30, 32, 33):
  * when a check keeps failing on the same class, change the artifact it inspects.
  *
  * So the **plan** decides now. Every statement is `PREPARE`d and `EXPLAIN (FORMAT JSON)`ed, and every `Relation Name` in the plan must be the one permitted table.
