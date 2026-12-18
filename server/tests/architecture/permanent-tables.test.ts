@@ -1,10 +1,10 @@
-import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { clearOrder } from '../../scripts/clear-scope';
+import { clearOrder, outsideLinks } from '../../scripts/clear-scope';
 import {
   PERMANENT_MODEL_TABLES,
   PERMANENT_TABLES,
+  assertNoPermanentTables,
   permanentTableRefusal,
 } from '../../src/shared/permanent-tables';
 
@@ -82,23 +82,30 @@ describe('every delete path that can reach one of them (#218)', () => {
     }
   };
 
-  it('clear-patient-records refuses to run at all, because its order reaches a permanent table', () => {
-    // Run, not read. The guard is the tool's fourth statement, before anything touches the database, so the process can be spawned with no database
-    // at all and it must still refuse: that is the property the owner asked for - the tool stops the person running it, not the test.
-    const result = spawnSync('npx', ['tsx', path.resolve(__dirname, '../../scripts/clear-patient-records.ts')], {
-      cwd: path.resolve(__dirname, '../..'),
-      env: { ...process.env, APP_ENV: 'development', NODE_ENV: 'development', DATABASE_URL: 'postgresql://clinic_app:pw@127.0.0.1:5432/clinic_dev' },
-      encoding: 'utf8',
-      timeout: 60_000,
-    });
-    const output = `${result.stdout}${result.stderr}`;
-    expect(result.status).not.toBe(0);
-    expect(output).toMatch(/refused/);
-    expect(output).toContain('einvoice_documents');
-    // And it says where the rule comes from, because a refusal that does not is argued with instead of obeyed.
-    expect(output).toContain('permanent-tables.ts');
-    expect(permanentTableRefusal(clearOrder())).toContain('einvoice_documents');
-  }, 90_000);
+  it('the cleanup list carries no permanent table, so the tool does its job and leaves them in place', () => {
+    // 079 #218 review: the first version of this change left `EInvoiceDocument` in the cleanup's list, so the guard refused for every organisation on
+    // every database - including one with no invoices. The fix is to narrow the list, not to soften the guard: the cleanup clears patient records and
+    // leaves the signed e-invoice documents, and the guard fires only if someone adds a permanent table back.
+    expect(permanentTableRefusal(clearOrder())).toBeNull();
+    for (const table of PERMANENT_TABLES) {
+      expect(clearOrder().map((model) => model)).not.toContain(table);
+    }
+    // And the link that made the old version fail is optional, so leaving the document does not block deleting its invoice: `outsideLinks()` reports it
+    // as an optional link, which the cleanup nulls before deleting the invoice.
+    expect(clearOrder()).toContain('Invoice');
+    expect(clearOrder()).not.toContain('EInvoiceDocument');
+    expect(outsideLinks().optional).toContainEqual({ model: 'EInvoiceDocument', columns: ['invoice_id'] });
+  });
+
+  it('still refuses when a permanent table is put back into a delete path', () => {
+    // The property the owner asked for, proven on the real list rather than on a paraphrase: put a permanent table back and the tool's own guard - the
+    // fourth statement in `clear-patient-records.ts`, before anything touches the database - refuses by name.
+    const widened = [...clearOrder(), 'EInvoiceDocument'];
+    const refusal = permanentTableRefusal(widened);
+    expect(refusal).toContain('einvoice_documents');
+    expect(refusal).toContain('permanent-tables.ts');
+    expect(() => assertNoPermanentTables(widened)).toThrow(/refused/);
+  });
 
   it('orphan-files refuses a production deployment before it removes a file', () => {
     guarded('server/src/cli/orphan-files.ts', "assertNotProduction('orphan-files --delete');", ['store.remove(']);

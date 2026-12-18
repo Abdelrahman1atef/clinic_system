@@ -1,6 +1,6 @@
 import { deletionOrder, modelInfo, organisationModels } from '../src/shared/tenant-tables';
 
-/** Records removed by the Render cleanup. Patients, staff, setup, catalogues and the immutable audit history stay. */
+/** Records removed by the Render cleanup. Patients, staff, setup, catalogues, the immutable audit history and the signed e-invoice documents stay. */
 export const CLEAR_MODELS: string[] = [
   // Visits
   'Appointment', 'WaitlistEntry', 'Encounter', 'Diagnosis', 'Procedure', 'ToothProcedure', 'VisitIntake',
@@ -11,7 +11,10 @@ export const CLEAR_MODELS: string[] = [
   // Money
   'Invoice', 'InvoiceItem', 'Payment', 'CreditNote', 'InsurerPayment', 'InsurerPaymentAllocation',
   'ProcedureReturnRequest', 'InvoiceSettlement', 'InvoiceDiscountRequest', 'PatientCreditApplication', 'CashCount',
-  'EInvoiceDocument', 'EInvoiceAttempt',
+  // 079 #218: the signed e-invoice documents are NOT here. They are on the permanent list, and a cleanup that removed them would be deleting the record of
+  // what was issued - so the cleanup leaves them in place and nulls their invoice link instead (`outsideLinks()` treats an optional link that way, and
+  // `EInvoiceDocument.invoice_id` is optional). The guard in the tool fires only if a permanent table is added back to this list.
+  'EInvoiceAttempt',
   // Patient records (the patients themselves stay): charts, perio, skin, microbiology, imported chart data, documents and images
   'DentalChart', 'ToothRecord', 'ToothCondition', 'PerioExam', 'PerioToothReading', 'PerioSite', 'PerioAssessment',
   'MicrobiologySample', 'DermLesion', 'DermLesionObservation', 'DermLesionPhoto', 'DermBiopsy', 'DermPhotoConsent',
