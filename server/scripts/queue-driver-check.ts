@@ -222,10 +222,12 @@ const run = async () => {
 
     // The setting has to reach the queue, not just the driver: pg-boss reads `deleteAfterSeconds` off the dead-letter queue's own row, and its maintenance pass
     // (60 s here) is what acts on it. Reading the row is the check that the number arrived; `QUEUE_CHECK_RETENTION=1` also waits for the row to go.
-    const [row] = await bypassDb.$queryRaw<{ deletion_seconds: number }[]>`
-      SELECT deletion_seconds FROM pgboss.queue WHERE name = ${`${base}.dead`}`;
-    const deletionSeconds = row?.deletion_seconds;
-    check('the dead-letter queue carries the retention the job asked for', Number(deletionSeconds) === 60, { deletionSeconds });
+    // `retention_seconds`, not `deletion_seconds`: a dead-letter copy is a queued row with `completed_on` NULL, so its `keep_until` comes from the queue's
+    // retention and `deleteAfterSeconds` never touches it. Asserting the column that does not govern it is how the first version of this check passed while
+    // nothing was ever deleted.
+    const [row] = await bypassDb.$queryRaw<{ retention_seconds: number; deletion_seconds: number }[]>`
+      SELECT retention_seconds, deletion_seconds FROM pgboss.queue WHERE name = ${`${base}.dead`}`;
+    check('the dead-letter queue carries the retention the job asked for', Number(row?.retention_seconds) === 60, row);
 
     if (process.env.QUEUE_CHECK_RETENTION === '1') {
       // Deliberately longer than the maintenance interval plus the window: the row can only go on a pass that runs after both.
@@ -265,7 +267,9 @@ const run = async () => {
       }),
     );
     try {
-      await until('every job to be attempted', async () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).length >= JOBS, 90_000);
+      // 180 s, not 90: two `tsx` children, their connections and pg-boss's poll are all slower on a CI runner, and 90 s expired on run 50374765449 while the
+      // jobs were still finishing - the measurement after it then passed, which is the worst shape a deadline can have.
+      await until('every job to be attempted', async () => fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).length >= JOBS, 180_000);
     } finally {
       for (const child of children) child.kill('SIGTERM');
     }

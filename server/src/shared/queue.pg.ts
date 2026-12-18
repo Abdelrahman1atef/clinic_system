@@ -96,7 +96,21 @@ const deadLetterOf = (name: string) => `${name}.dead`;
 const ensureQueue = async (name: string, settings: QueueSettings): Promise<PgBoss> => {
   const instance = await client();
   if (!created.has(name)) {
-    await instance.createQueue(deadLetterOf(name), { expireInSeconds: QUEUE_EXPIRY_SECONDS, deleteAfterSeconds: settings.deadLetterSeconds });
+    // **`retentionSeconds` is the one that expires a dead-letter row.** A dead-lettered job is a *queued* row in the dead-letter queue - pg-boss inserts it in
+    // `created` with `completed_on` NULL (`insertDeadLetterJob`) - and its `keep_until` comes from the queue's `retentionSeconds`, while `deleteAfterSeconds`
+    // only ever measures `completed_on + deletion_seconds`. Setting only `deleteAfterSeconds`, which is what this did, left every dead-letter row to the 24-hour
+    // default: the retention the caller asked for reached the queue row and nothing acted on it, which is what the driver check found in CI (2026-12-18). Both
+    // are set now - `retentionSeconds` for the queued copy, `deleteAfterSeconds` for anything that finishes inside this queue.
+    const deadLetter = {
+      expireInSeconds: QUEUE_EXPIRY_SECONDS,
+      retentionSeconds: settings.deadLetterSeconds,
+      deleteAfterSeconds: settings.deadLetterSeconds,
+    };
+    await instance.createQueue(deadLetterOf(name), deadLetter);
+    // `createQueue` ignores a queue that already exists - pg-boss creates it once and never redefines it - so an installation that already has this dead-letter
+    // queue would keep whatever window it was made with (pg-boss's 14-day default) for every row it writes from now on. Updating it makes the retention the
+    // caller asked for true on a database that predates this line, not only on a fresh one.
+    await instance.updateQueue(deadLetterOf(name), deadLetter);
     await instance.createQueue(name, {
       expireInSeconds: QUEUE_EXPIRY_SECONDS,
       retryLimit: Math.max(0, settings.attempts - 1),
