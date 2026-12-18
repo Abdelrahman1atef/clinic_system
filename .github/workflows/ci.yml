@@ -245,7 +245,7 @@ jobs:
           node-version-file: .nvmrc
       - name: The address rules, which the Rust build calls
         working-directory: desktop
-        run: node --test tests/address.test.mjs
+        run: node --test tests/*.test.mjs
       # Tauri on Linux needs WebKitGTK and libsoup at build time; `cargo check` is enough to prove the crate compiles, and it is what the shell's
       # own code needs before anything is packaged.
       - name: WebKitGTK for the Tauri crate
