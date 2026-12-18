@@ -4,7 +4,10 @@ import { logger } from '../config/logger';
 import { logEvent } from '../shared/log/events';
 import { clientIp } from '../shared/request-meta';
 import { AppError } from '../shared/errors';
-import { hitWindow, peekWindow, releaseWindow, type WindowResult } from '../shared/rate-limit';
+import { hitWindow, peekWindow, releaseWindow } from '../shared/rate-limit';
+// The type lives with the implementations, not with the facade: importing it from `shared/rate-limit` worked only while the facade re-exported it, and a type that
+// moves between modules should move in one place.
+import type { WindowResult } from '../shared/rate-limit-types';
 
 export interface RateLimitOptions {
   /** Named only for the key prefix and for a test-only override (`setLimitOverride`). */
