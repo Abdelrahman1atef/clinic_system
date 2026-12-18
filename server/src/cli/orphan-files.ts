@@ -6,6 +6,7 @@
  */
 import { bypassDb } from '../config/db-bypass';
 import { storage } from '../shared/storage';
+import { assertNotProduction } from '../shared/deployment';
 import { findOrphans } from '../shared/orphan-files';
 
 /** Every storage key a record points to, across organisations (the audited bypass client - this tool spans clinics by nature). */
@@ -29,6 +30,12 @@ const main = async () => {
   if (!store.list) throw new Error('this storage driver cannot list its files');
   const report = await findOrphans(store.list(), await referencedKeys(), { now: new Date(), olderThanDays });
   const remove = args.includes('--delete');
+  // #218: deleting storage objects had no environment check at all - a dry run by default, and then `--delete` removed files wherever it was pointed.
+  // The permanent-table list does not apply to files (an orphan is by definition unreferenced, so no permanent row names it), but the host does: a
+  // production deployment is refused, and the message says which command refused.
+  // It holds inside the image without anyone remembering to set anything: `config/env.ts` derives APP_ENV from NODE_ENV and defaults it to production
+  // when NODE_ENV=production, which is how the deployed container runs - so the refusal is in force there even though the deployment never names APP_ENV.
+  if (remove) assertNotProduction('orphan-files --delete');
   if (remove) for (const file of report.orphans) await store.remove(file.key);
   if (args.includes('--json')) console.log(JSON.stringify({ ...report, orphans: report.orphans.map((f) => f.key), deleted: remove }));
   else {

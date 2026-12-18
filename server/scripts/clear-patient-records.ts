@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import { assertCleanupDatabase, assertNotProduction } from '../src/shared/deployment';
+import { assertNoPermanentTables } from '../src/shared/permanent-tables';
 import prisma from '../src/config/db';
 import { env } from '../src/config/env';
 import { keyBelongsTo, storage } from '../src/shared/storage';
@@ -11,6 +12,10 @@ import { KEPT_COUNTERS, clearOrder, outsideLinks } from './clear-scope';
 // Render cleanup requires the controller's explicit opt-in and a Render-hosted database URL.
 assertNotProduction('clear-patient-records');
 assertCleanupDatabase('clear-patient-records');
+// #218: the one permanent table this cleanup means to touch is the signed e-invoice document - a tax record that waits for the clinic's own deletion,
+// which is what this is. The audit trails and the care-episode history are not patient records, and a cleanup that removed one would be deleting the
+// record of what it did; anything else on the list is refused here, by name.
+assertNoPermanentTables(clearOrder(), ['EInvoiceDocument']);
 
 type Delegate = { deleteMany(args: object): Promise<{ count: number }>; updateMany(args: object): Promise<{ count: number }> };
 const delegate = (model: string): Delegate => {
