@@ -34,6 +34,28 @@ export const setLimitOverride = (bucket: string, limit: number | undefined): voi
 
 const minutesOf = (seconds: number): number => Math.max(1, Math.ceil(seconds / 60));
 
+/**
+ * #257: the bucket that keeps a limit while Redis is unreachable - in-process, per instance, coarse by design. It exists so a Redis hiccup cannot lock a clinic
+ * out of its own system while a guess is still slowed down. It is not a replacement for the shared counter, and every use says so in the log (`source: 'fallback'`).
+ */
+export const fallbackBucket = {
+  counts: new Map<string, { count: number; resetAt: number }>(),
+  consume(key: string, limit: number, windowSeconds: number, now = Date.now()): { allowed: boolean; resetSeconds: number } {
+    const entry = this.counts.get(key);
+    if (!entry || entry.resetAt <= now) {
+      const resetAt = now + windowSeconds * 1000;
+      this.counts.set(key, { count: 1, resetAt });
+      return { allowed: 1 <= limit, resetSeconds: windowSeconds };
+    }
+    entry.count += 1;
+    const resetSeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    return { allowed: entry.count <= limit, resetSeconds };
+  },
+  reset(): void {
+    this.counts.clear();
+  },
+};
+
 const refuse = (req: Request, res: Response, result: WindowResult, bucket: string) => {
   res.setHeader('Retry-After', String(result.resetSeconds));
   logEvent('rate_limit.hit', { bucket, ip: clientIp(req) ?? 'unknown' });
@@ -54,16 +76,28 @@ export const rateLimit = (options: RateLimitOptions) => async (req: Request, res
     if (!result.allowed) return refuse(req, res, result, options.bucket);
     return next();
   } catch (err) {
+    // #257: a limiter that cannot reach Redis must not lock the clinic out. `logger.warn` alone is not enough - the level has to be one the tests see, or this
+    // stays invisible until a clinic cannot sign in.
     logger.warn('Rate limit check failed', { bucket: options.bucket, error: (err as Error).message });
     if (options.failOpen) return next();
-    return errorResponse(res, 503, 'errors.service_unavailable');
+    // The credential buckets fail closed on the *decision*, not on the door: a coarse per-instance bucket keeps a limit while Redis is down, so a guess is still
+    // slowed, and a clinic can still sign in. Without this a Redis hiccup was a login outage.
+    const fallback = fallbackBucket.consume(redisKey, limit, options.windowSeconds);
+    if (!fallback.allowed) {
+      res.setHeader('Retry-After', String(fallback.resetSeconds));
+      logEvent('rate_limit.hit', { bucket: options.bucket, ip: clientIp(req) ?? 'unknown', source: 'fallback' });
+      // A distinct code, because this refusal is not the normal limit: the limiter is running on its degraded path and the reader (and the logs) should see that.
+      return errorResponse(res, 429, 'errors.rate_limit_unavailable', { retry_after_seconds: fallback.resetSeconds }, { minutes: minutesOf(fallback.resetSeconds) });
+    }
+    return next();
   }
 };
 
 /**
  * Audit 2026-10-19 (AUD-22): a guess takes its slot in a `countOnly` bucket *before* it is checked — the middleware only
  * peeks, so every request of a parallel burst used to pass it and be checked before any failure was counted. Over the
- * limit: 429 `errors.too_many_attempts`, the guess never checked; Redis down: 503 (the auth buckets fail closed). A guess
+ * limit: 429 `errors.too_many_attempts`, the guess never checked; Redis unreachable: the per-instance fallback bucket decides, and refuses with
+ * `errors.rate_limit_unavailable` - never "service unavailable", which was a login outage wearing a rate limit's clothes (#257). A guess
  * that turns out right gives its slot back with `releaseSlot` (successful sign-ins never count).
  */
 export const takeSlot = async (bucket: string, subject: string, windowSeconds: number, limit: number): Promise<void> => {
@@ -71,8 +105,12 @@ export const takeSlot = async (bucket: string, subject: string, windowSeconds: n
   try {
     result = await hitWindow(`rl:${bucket}:${subject}`, overrides.get(bucket) ?? limit, windowSeconds);
   } catch (err) {
+    // #257: the same rule as the middleware - a sign-in must not become impossible because the cache hiccupped. The fallback counts it locally and refuses only
+    // when the coarse per-instance limit is genuinely reached.
     logger.warn('Rate limit slot could not be taken', { bucket, error: (err as Error).message });
-    throw new AppError(503, 'errors.service_unavailable');
+    const fallback = fallbackBucket.consume(`rl:${bucket}:${subject}`, overrides.get(bucket) ?? limit, windowSeconds);
+    if (!fallback.allowed) throw new AppError(429, 'errors.rate_limit_unavailable');
+    return;
   }
   if (result.allowed) return;
   logEvent('rate_limit.hit', { bucket, ip: subject });

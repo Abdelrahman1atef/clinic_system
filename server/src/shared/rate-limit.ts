@@ -13,12 +13,22 @@ export interface RateLimitResult {
  * one). Keys are chosen by the caller, e.g. `rl:msg:user:<id>:<minute>` (30 / 60 s) and
  * `rl:msg:patient:<id>:<local date>` (10 / day). Every hit counts, refused ones included.
  */
+/**
+ * #257: the counter and its window in one round trip, in Lua rather than `MULTI ... EXPIRE key 60 NX`.
+ *
+ * `EXPIRE key 60 NX` is Redis 7.0+ syntax: on 6.2 the queued command is a syntax error, `EXEC` aborts, this module throws, and the middleware answered 503 for
+ * every request in that bucket - a login outage caused by a cache version. The script does the same thing with commands 6.x has had for years, and keeps the
+ * property `NX` was there for: the TTL is set on the first hit only, so the window is fixed and later hits cannot push it forward. A plain `EXPIRE` on every hit
+ * would make the window sliding, which is why that shortcut is not taken.
+ */
+const INCR_WITH_WINDOW = `local n = redis.call('incr', KEYS[1])
+if n == 1 then redis.call('expire', KEYS[1], ARGV[1]) end
+return {n, redis.call('ttl', KEYS[1])}`;
+
 export const hit = async (key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> => {
-  const results = await redis.multi().incr(key).expire(key, windowSeconds, 'NX').exec();
-  const [error, value] = results?.[0] ?? [new Error('rate limit transaction aborted'), null];
-  if (error) throw error;
-  const count = Number(value);
-  return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
+  const [count] = (await redis.eval(INCR_WITH_WINDOW, 1, key, windowSeconds)) as [number, number];
+  const hits = Number(count);
+  return { allowed: hits <= limit, remaining: Math.max(0, limit - hits) };
 };
 
 export interface WindowResult extends RateLimitResult {
@@ -31,13 +41,10 @@ export interface WindowResult extends RateLimitResult {
  * needs (`error.retry_after_seconds`, `Retry-After` header, the bilingual "try again in N minutes" message).
  */
 export const hitWindow = async (key: string, limit: number, windowSeconds: number): Promise<WindowResult> => {
-  const results = await redis.multi().incr(key).expire(key, windowSeconds, 'NX').ttl(key).exec();
-  const [incrError, incrValue] = results?.[0] ?? [new Error('rate limit transaction aborted'), null];
-  if (incrError) throw incrError;
-  const [, ttlValue] = results?.[2] ?? [null, -1];
-  const count = Number(incrValue);
-  const resetSeconds = Number(ttlValue) > 0 ? Number(ttlValue) : windowSeconds;
-  return { allowed: count <= limit, remaining: Math.max(0, limit - count), resetSeconds };
+  const [count, ttl] = (await redis.eval(INCR_WITH_WINDOW, 1, key, windowSeconds)) as [number, number];
+  const hits = Number(count);
+  const resetSeconds = Number(ttl) > 0 ? Number(ttl) : windowSeconds;
+  return { allowed: hits <= limit, remaining: Math.max(0, limit - hits), resetSeconds };
 };
 
 /**

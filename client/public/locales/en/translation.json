@@ -552,7 +552,8 @@
     "network": "Cannot reach the server. Check your connection.",
     "service_unavailable": "The service is temporarily unavailable — please try again shortly.",
     "validation_failed": "Please correct the highlighted fields.",
-    "technical_details": "Technical details"
+    "technical_details": "Technical details",
+    "rate_limit_unavailable": "Too many attempts while the clinic's cache is unavailable. Try again in a minute."
   },
   "connection": {
     "offline": "No connection — check your internet. Nothing is lost; this bar disappears once you are back online.",
