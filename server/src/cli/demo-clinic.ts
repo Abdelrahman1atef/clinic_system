@@ -66,6 +66,14 @@ import { runCampaignTick } from '../modules/campaign/campaign.runner';
 import { nameOf, demoPhone } from './demo/names';
 import { buildShowcase, type BackdateIds, type ShowcaseResult } from './demo/showcase';
 
+/**
+ * #260: the demo clinic is one place. Its organisation and its branch must agree on the country, and the branch phone must be a number of that country - the state
+ * this file produced after two merges (Egyptian organisation, Saudi branch) is one the product cannot reach, and it was in the thing the owner looks at.
+ */
+export const DEMO_COUNTRY = 'EG';
+/** `+20` and a national number beginning `0`, the same shape `demoPhone` uses: no such subscriber number exists to ring. */
+export const DEMO_BRANCH_PHONE = '+200223456789';
+
 export const ORG_NAME = 'Demo Dental Clinic';
 export const ORG_NAME_AR = 'عيادة الأسنان التجريبية';
 export const DEMO_DOMAIN = 'demo.clinic.test';
@@ -455,9 +463,9 @@ export const ensureOrganizationAndStaff = async (password: string): Promise<{ or
     await enableStaffChat(existing.id);
     return { organizationId: existing.id, branchId: branch.id, staff };
   }
-  const organization = await organizationService.createOrganization({ name: ORG_NAME, name_ar: ORG_NAME_AR, timezone: 'Africa/Cairo', currency: 'EGP', country: 'EG' });
+  const organization = await organizationService.createOrganization({ name: ORG_NAME, name_ar: ORG_NAME_AR, timezone: 'Africa/Cairo', currency: 'EGP', country: DEMO_COUNTRY });
   return runAsOrganization(organization.id, async () => {
-    const branch = await branchService.createBranch({ name: 'Main Branch', name_ar: 'الفرع الرئيسي', code: 'MAIN', country: 'SA' }, organization.id);
+    const branch = await branchService.createBranch({ name: 'Main Branch', name_ar: 'الفرع الرئيسي', code: 'MAIN', country: DEMO_COUNTRY }, organization.id);
     const staff = await createStaff(organization.id, branch.id, password);
     await enableStaffChat(organization.id);
     return { organizationId: organization.id, branchId: branch.id, staff };
@@ -470,7 +478,7 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
 
   // Final walk 2026-10-23: a consultation fee and a branch phone, so the demo shows *Check in and pay* (037 — with every
   // fee 0 there was nothing to collect) and a message template can be sent (an empty {{branch_phone}} blocked sending).
-  await branchService.updateBranch(branchId, { phone: '+966112345678' }, organizationId);
+  await branchService.updateBranch(branchId, { phone: DEMO_BRANCH_PHONE }, organizationId);
   await billingSettingsService.updateSettings({ default_new_consultation_fee: 150, default_follow_up_fee: 0 }, ownerActor, { ip_address: null, user_agent: null });
 
   const room = await roomService.createRoom(branchId, { name: 'Room 1', type: 'general' }, organizationId);
@@ -489,7 +497,7 @@ const populateContent = async (organizationId: string, branchId: string, staff: 
 
   // The clinic's own day, never UTC's. Everything downstream compares the booked date with the day the clinic is
   // living in: `appointmentService.transition` and `invoiceService.checkInPaymentDue` both ask
-  // `nowInZone(<clinic zone>)`. A UTC day and the clinic's day differ between 21:00Z and midnight in Riyadh, and in
+  // `nowInZone(<clinic zone>)`. A UTC day and the clinic's day differ between 21:00Z and midnight in Cairo, and in
   // that window "tomorrow" in UTC is the clinic's today, so the check-in takes the pay-first path, the appointment is
   // left in `awaiting_payment`, and the visit opened on it is refused with `errors.appointment_not_ready`. That is the
   // route-sweep seeding failure: it appears in every run that starts after 21:00Z and in none before it.
