@@ -308,7 +308,9 @@ const run = async () => {
       for (const child of children) child.kill('SIGTERM');
     }
 
-    const lines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((line) => line.split(' ').map(Number));
+    const raw = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean);
+    // Only `<pid> <stamp>` lines are provider calls; the children also write `start`/`ready`/`claimed` markers, which is how a zero-stamp run says where it stopped.
+    const lines = raw.map((line) => line.split(' ')).filter((parts) => parts.length === 2 && parts.every((part) => Number.isFinite(Number(part)))).map(([pid, stamp]) => [Number(pid), Number(stamp)]);
     const pids = [...new Set(lines.map(([pid]) => pid))].sort((a, b) => a - b);
     const stamps = lines.map(([, stamp]) => stamp).sort((a, b) => a - b);
     const perSecond = new Map<number, number>();
@@ -319,7 +321,7 @@ const run = async () => {
     const worst = Math.max(...perSecond.values());
     // The count first: the rate assertion below passes on a partial log - fewer calls can only look calmer - so a run where the children never finished would
     // have reported the limit as proven. This line is what stops that (it is how run 50378123542 reported `worst <= 20` while the wait above had timed out).
-    check(`all ${JOBS} provider calls were counted, not fewer`, stamps.length === JOBS, { stamps: stamps.length, worst });
+    check(`all ${JOBS} provider calls were counted, not fewer`, stamps.length === JOBS, { stamps: stamps.length, worst, markers: raw.filter((line) => !/^\d+ \d+$/.test(line)).slice(0, 12) });
     // **Two processes, not one process twice.** A child that registers a worker and consumes nothing leaves the other one to write all sixty lines, and every
     // assertion above still passes - on one process's own bucket, which is the per-process limiter this section exists to rule out. The pids are the evidence
     // that both children contributed; a mutation that makes one child's processor a no-op reds this line and nothing else.

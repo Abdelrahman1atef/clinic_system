@@ -13,9 +13,14 @@ const name = process.env.QUEUE_NAME as string;
 const logFile = process.env.LOG_FILE as string;
 
 (async () => {
+  // `start <pid>` first, then a line per provider call. The parent counts only the two-number lines, so these are markers: when a run reaches zero stamps with
+  // both children alive - which is what CI reported on 2026-12-18, `stamps: 0, pids: []` - the file now says whether a child got as far as a registered worker.
+  fs.appendFileSync(logFile, `start ${process.pid}\n`);
   const queue = pgQueue<{ n: number }>(name, { attempts: 1 });
   await queue.waitUntilReady();
+  fs.appendFileSync(logFile, `ready ${process.pid}\n`);
   const worker = pgWorker<{ n: number }>(name, async () => {
+    fs.appendFileSync(logFile, `claimed ${process.pid}\n`);
     // One line per provider call: the pid and the time. The parent buckets the times by second and asserts the rate, and it needs the pids because a rate
     // measured on one process's own bucket is exactly what this section exists to rule out - sixty lines from one child would look the same as thirty from each.
     fs.appendFileSync(logFile, `${process.pid} ${Date.now()}\n`);

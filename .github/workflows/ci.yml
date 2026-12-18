@@ -256,9 +256,21 @@ jobs:
           npm run db:roles
           npx prisma migrate deploy
         working-directory: server
+      # The output is the diagnosis, so the job keeps it whether it passes or fails. Without `tee` a red here is a bare exit code: the check-run output is empty
+      # and there is no artifact, which is how a six-minute failure on 2026-12-18 reached the reviewer with nothing in it (`stamps: 0, pids: []` was in the log
+      # the whole time and nobody could read it). `pipefail` keeps the step's own exit status, which `tee` would otherwise replace with its own.
       - name: the queue driver's semantics, against the database
-        run: npx tsx scripts/queue-driver-check.ts
+        run: |
+          set -o pipefail
+          npx tsx scripts/queue-driver-check.ts 2>&1 | tee queue-driver.log
         working-directory: server
+      - name: keep the driver check's output
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: queue-driver-log
+          path: server/queue-driver.log
+          if-no-files-found: warn
 
   # 027 + C7-29: every web suite in one job. A clinic run wants eight jobs against a twenty-job account ceiling, so the
   # shared kit, the four client shards, the operator console and the public site run in sequence in one runner instead of
