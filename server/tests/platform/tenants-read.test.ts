@@ -100,7 +100,7 @@ describe('GET /overview', () => {
 
   it('is cached for a minute and refreshed when the platform clears its reads', async () => {
     const before = (await get(viewer, '/overview')).body.data.created_30d;
-    await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Fresh', slug: 'fresh-one' } });
+    await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Fresh', slug: 'fresh-one' } });
     expect((await get(viewer, '/overview')).body.data.created_30d).toBe(before);
     await invalidateReads();
     expect((await get(viewer, '/overview')).body.data.created_30d).toBe(before + 1);

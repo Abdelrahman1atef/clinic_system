@@ -14,7 +14,7 @@ describe('a clinic channel whose credentials stop working (audit A11a-3)', () =>
 
   beforeEach(async () => {
     await resetDb();
-    orgId = (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Clinic' } })).id;
+    orgId = (await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Clinic' } })).id;
     await prisma.tenantChannelSetting.create({ data: { organization_id: orgId, channel: 'whatsapp', provider: 'meta', status: 'connected', whatsapp_phone_number_id: 'PN-1' } });
   });
   afterAll(disconnectDb);

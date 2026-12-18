@@ -110,7 +110,7 @@ describe('campaigns — following and stopping', () => {
       await fixedCampaign('Stopped offer', 'cancelled', new Date('2026-09-03T08:00:00.000Z'), { cancelled_at: new Date('2026-09-03T08:30:00.000Z'), cancel_reason: 'user', cancelled_by: ctx.userId })
     ).id;
 
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other-track@test.clinic', phone: '+966500000078' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other-track@test.clinic', phone: '+966500000078' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTHER' } });
     const otherOwner = await prisma.user.create({
       data: { organization_id: other.id, branch_id: otherBranch.id, email: 'owner-other-track@test.clinic', password_hash: 'x', first_name: 'Other', last_name: 'Owner' },

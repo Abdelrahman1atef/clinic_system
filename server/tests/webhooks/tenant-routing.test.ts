@@ -83,7 +83,7 @@ describe('webhook routing per organisation (D-1, D-2)', () => {
     await resetDb();
     const a = await seedOrgBranchAdmin();
     orgA = a.organizationId;
-    const b = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Clinic B' } });
+    const b = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Clinic B' } });
     orgB = b.id;
     const branchB = await prisma.branch.create({ data: { organization_id: orgB, name: 'B main', code: 'BMAIN', is_main: true } });
     patientA = await patientIn(a.branchId, 'A');

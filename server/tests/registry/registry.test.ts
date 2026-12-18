@@ -41,7 +41,7 @@ beforeAll(async () => {
   setLimitOverride('platform-signin', 10_000);
   await resetDb();
   ctx = await seedOrgBranchAdmin();
-  otherOrganizationId = (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic', email: 'other@registry.test', phone: '+966500000003' } })).id;
+  otherOrganizationId = (await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic', email: 'other@registry.test', phone: '+966500000003' } })).id;
   dentistryId = (await prisma.specialty.findUniqueOrThrow({ where: { slug: 'dentistry' } })).id;
   [owner, support, viewer] = [await sessionFor('platform_owner'), await sessionFor('platform_support'), await sessionFor('platform_viewer')];
 });

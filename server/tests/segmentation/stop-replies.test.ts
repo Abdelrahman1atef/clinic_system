@@ -130,7 +130,7 @@ describe('WhatsApp stop replies (US7)', () => {
     byPhoneBlank = await newPatient(ctx.branchId, { phone: '0500001111', phone_normalized: E164, whatsapp_number: '' });
     otherWhatsApp = await newPatient(ctx.branchId, { phone: '0500001111', phone_normalized: E164, whatsapp_number: '+966500002222', whatsapp_normalized: '+966500002222' });
     noRecord = await newPatient(ctx.branchId, { phone: '+966500008888', phone_normalized: '+966500008888', whatsapp_number: E164, whatsapp_normalized: E164 });
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH' } });
     await prisma.message.create({
       data: {

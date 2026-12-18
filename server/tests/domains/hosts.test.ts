@@ -88,7 +88,7 @@ describe('clinic hosts', () => {
   });
 
   it('never takes the main address for a clinic, whatever a clinic is named', async () => {
-    const appClinic = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'App Clinic', slug: 'app' } });
+    const appClinic = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'App Clinic', slug: 'app' } });
     mutableEnv.CLIENT_URL = 'http://app.localhost:5173';
     await invalidateHosts();
     try {

@@ -26,7 +26,7 @@ beforeAll(async () => {
   const ctx = await seedOrgBranchAdmin();
   firstId = ctx.organizationId;
   for (let i = 0; i < 49; i += 1) {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: `Perf Clinic ${i}`, slug: `perf-clinic-${i}` } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: `Perf Clinic ${i}`, slug: `perf-clinic-${i}` } });
     await prisma.branch.create({ data: { organization_id: org.id, name: 'Main', code: 'MAIN', is_main: true } });
   }
   owner = await platformSignIn(app, await createAdmin({ role: 'platform_owner' }));

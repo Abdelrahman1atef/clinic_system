@@ -56,7 +56,7 @@ describe('051: services linked to a diagnosis (MVP v1.49 §9 rule 26)', () => {
   /** A second clinic with its own doctor, patient and diagnosis — its id must never be linkable from the first. */
   const seedForeignDiagnosis = async () => {
     const email = 'owner-051@isolation.test';
-    const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic 051', email, phone: '+966500000051', ...setUpBilling() } });
+    const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic 051', email, phone: '+966500000051', ...setUpBilling() } });
     const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main 051', code: 'M-051', is_main: true } });
     const roles = await provisionRoles(organization.id);
     await prisma.user.create({

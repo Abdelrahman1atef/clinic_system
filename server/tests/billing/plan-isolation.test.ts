@@ -26,7 +26,7 @@ describe('plan agreement, sessions and classification: two-clinic isolation (056
     await resetDb();
     ctx = await seedCycleContext(app);
     const email = 'owner-b@isolation.test';
-    const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Isolation B', email, phone: '+966500000002', ...setUpBilling() } });
+    const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Isolation B', email, phone: '+966500000002', ...setUpBilling() } });
     const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main B', code: 'M-B', is_main: true } });
     const roles = await provisionRoles(organization.id);
     await prisma.user.create({

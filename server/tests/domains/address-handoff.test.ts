@@ -26,7 +26,7 @@ beforeAll(async () => {
   ctx = await seedOrgBranchAdmin();
   Object.assign(mutableEnv, { TENANT_SUBDOMAINS: true, APP_BASE_DOMAIN: 'localhost', CLIENT_URL: 'http://localhost:5173' });
   await prisma.organization.update({ where: { id: ctx.organizationId }, data: { slug: 'smile', name: 'Smile Dental', name_ar: 'سمايل' } });
-  otherOrgId = (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Bright Clinic', slug: 'bright' } })).id;
+  otherOrgId = (await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Bright Clinic', slug: 'bright' } })).id;
   await invalidateHosts();
   ownerToken = await loginAs(app);
   adminToken = (await createUserWithRoles(app, ctx, ['admin'])).token;

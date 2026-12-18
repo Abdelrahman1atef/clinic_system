@@ -214,7 +214,7 @@ describe('GET /reports/outstanding', () => {
   });
 
   it('refuses a foreign branch (404) and a malformed minimum (422)', async () => {
-    const foreign = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere', email: 'else-out@test.clinic', phone: '+966500000778' } });
+    const foreign = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere', email: 'else-out@test.clinic', phone: '+966500000778' } });
     const branch = await prisma.branch.create({ data: { organization_id: foreign.id, name: 'Far', code: 'FAR' } });
     expect((await get(ctx.ownerToken, `branch_id=${branch.id}`)).status).toBe(404);
     expect((await get(ctx.ownerToken, 'min_balance=-1')).status).toBe(422);

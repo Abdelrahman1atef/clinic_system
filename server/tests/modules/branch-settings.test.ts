@@ -73,7 +73,7 @@ describe('branch settings', () => {
     });
 
     it('hides rooms of other organisations', async () => {
-      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other' } });
+      const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'B', code: 'B' } });
       const room = await prisma.room.create({ data: { branch_id: branch.id, name: 'Foreign' } });
       expect((await request(app).get(`/api/v1/branches/${branch.id}/rooms`).set(bearer(token))).status).toBe(404);
@@ -281,7 +281,7 @@ describe('branch settings', () => {
       expect(await auditCount({ entity_type: 'holiday', description: `copy:${source}` }, 2)).toBe(2);
 
       expect((await request(app).post(`/api/v1/branches/${target}/holidays/copy`).set(bearer(token)).send({ source_branch_id: target })).status).toBe(422);
-      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere' } });
+      const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere' } });
       const foreign = await prisma.branch.create({ data: { organization_id: other.id, name: 'F', code: 'F' } });
       expect((await request(app).post(`/api/v1/branches/${target}/holidays/copy`).set(bearer(token)).send({ source_branch_id: foreign.id })).status).toBe(404);
       expect((await request(app).post(`/api/v1/branches/${foreign.id}/holidays/copy`).set(bearer(token)).send({ source_branch_id: source })).status).toBe(404);

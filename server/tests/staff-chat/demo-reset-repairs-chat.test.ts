@@ -30,7 +30,7 @@ describe('the reset path repairs an old demo and leaves another clinic alone (#1
 
     // A second clinic, with one member of its own and chat left off - the default a real clinic starts from.
     const other = await prisma.organization.create({
-      data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'owner@other.test', phone: '+966500000003', ...setUpBilling() },
+      data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'owner@other.test', phone: '+966500000003', ...setUpBilling() },
     });
     otherOrgId = other.id;
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'M-O', is_main: true } });

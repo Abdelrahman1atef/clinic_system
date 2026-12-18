@@ -159,7 +159,7 @@ describe('an administrator resets another member', () => {
   });
 
   it('cannot reach another clinic\'s user', async () => {
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Clinic B', email: 'b@test.clinic', phone: '+966500000001' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Clinic B', email: 'b@test.clinic', phone: '+966500000001' } });
     const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Main', code: 'MAINB', is_main: true } });
     const roles = await provisionRoles(other.id);
     const userB = await prisma.user.create({

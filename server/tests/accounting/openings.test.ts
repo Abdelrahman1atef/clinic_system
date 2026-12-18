@@ -13,7 +13,7 @@ beforeAll(seedReferenceRows);
 afterAll(disconnectDb);
 
 async function draftBook(name: string) {
-  const { id: organizationId } = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name } });
+  const { id: organizationId } = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name } });
   const scope = { organization_id: organizationId };
   const { id: branchId } = await prisma.branch.create({ data: { ...scope, name: 'Main', code: 'MAIN' } });
   const { id: actorId } = await prisma.user.create({

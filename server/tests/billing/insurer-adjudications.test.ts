@@ -288,7 +288,7 @@ describe('billing: insurer denial adjudication', () => {
     await prisma.rolePermission.create({ data: { role_id: role.id, permission_id: permission.id, scope: 'all' } });
     await prisma.userRole.create({ data: { user_id: clerk.userId, role_id: role.id } });
     expect((await adjudicate(clerk.token, branchInvoice, 'transfer_to_patient', '10.00', `adj-branch-${crypto.randomUUID()}`)).status).toBe(404);
-    const otherOrganization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG',
+    const otherOrganization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA',
       name: 'Other adjudication clinic', email: 'other-adjudication@test.clinic', phone: '+966500026997', ...setUpBilling(),
     } });
     const otherBranch = await prisma.branch.create({ data: {

@@ -52,7 +52,7 @@ describe('message templates', () => {
         data: { branch_id: ctx.branchId, patient_number: 'P-TPL', first_name: 'Sara', last_name: 'Ahmed', phone: '+966500001111', gender: 'female', date_of_birth: new Date('1990-01-01') },
       })
     ).id;
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@test.clinic', phone: '+966500000077' } });
     foreignTemplateId = (
       await prisma.messageTemplate.create({ data: { organization_id: other.id, name: 'Foreign', type: 'general', channel: 'sms', language: 'en', body: 'Hi {{patient_name}}' } })
     ).id;

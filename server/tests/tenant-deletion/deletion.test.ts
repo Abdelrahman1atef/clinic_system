@@ -79,7 +79,7 @@ beforeAll(async () => {
       requester_grants: [], expected_episode_revision: 1, idempotency_key: 'tenant-delete-request', reason: 'Clinic lifecycle erasure fixture',
       expires_at: new Date(Date.now() + DAY) },
   });
-  const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', slug: 'other-clinic' } });
+  const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', slug: 'other-clinic' } });
   otherOrgId = other.id;
   const otherBranch = await prisma.branch.create({ data: { organization_id: otherOrgId, name: 'B', code: 'B1' } });
   await prisma.patient.create({ data: { organization_id: otherOrgId, branch_id: otherBranch.id, first_name: 'Foreign', last_name: 'Patient', patient_number: 'P-0001', phone: '+966500000002' } as never });
@@ -152,7 +152,7 @@ describe('reminders', () => {
   });
 
   it('catches up a missed reminder (a day without a run, or a date less than 30 days away), once', async () => {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Soon Clinic', slug: 'soon-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Soon Clinic', slug: 'soon-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
     const branch = await prisma.branch.create({ data: { organization_id: org.id, name: 'S', code: 'S1' } });
     const roles = await provisionRoles(org.id);
     await prisma.user.create({ data: { organization_id: org.id, branch_id: branch.id, email: 'owner@soon.test', password_hash: '!', first_name: 'Soon', last_name: 'Owner', user_roles: { create: [{ role_id: roles.owner }] } } });
@@ -171,7 +171,7 @@ describe('reminders', () => {
 
 describe('reactivation', () => {
   it('cancels an open deletion when the clinic comes back', async () => {
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Back Clinic', slug: 'back-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Back Clinic', slug: 'back-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
     await deletionService.schedule(other.id, { scheduled_for: isoDay(today()), reason: 'Contract ended' }, adminId, meta);
     expect(await moveStatus(other.id, 'cancelled', 'active', 'Came back', null)).toBe(true);
     const rows = await prisma.tenantDeletion.findMany({ where: { organization_id: other.id } });
@@ -182,7 +182,7 @@ describe('reactivation', () => {
 
 describe('while a deletion runs', () => {
   const cancelledClinic = async (name: string, slug: string) => {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name, slug, status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name, slug, status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
     const row = await deletionService.schedule(org.id, { scheduled_for: isoDay(today()), reason: 'Contract ended' }, adminId, meta);
     return { org, row: row! };
   };
@@ -237,7 +237,7 @@ describe('while a deletion runs', () => {
 
 describe('execution', () => {
   it('does not run an unconfirmed deletion', async () => {
-    const pending = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Pending Clinic', slug: 'pending-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const pending = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Pending Clinic', slug: 'pending-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
     const row = await deletionService.schedule(pending.id, { scheduled_for: isoDay(today()), reason: 'Contract ended' }, adminId, meta);
     expect(await deletionService.execute(row!.id, pending.id, new Date())).toBeNull();
     expect((await prisma.tenantDeletion.findFirstOrThrow({ where: { organization_id: pending.id } })).status).toBe('scheduled');
@@ -280,7 +280,7 @@ describe('execution', () => {
   });
 
   it('resumes a run that stopped part way', async () => {
-    const half = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Half Clinic', slug: 'half-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
+    const half = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Half Clinic', slug: 'half-clinic', status: 'cancelled', status_changed_at: new Date(Date.now() - 100 * DAY) } });
     const branch = await prisma.branch.create({ data: { organization_id: half.id, name: 'H', code: 'H1' } });
     await prisma.patient.create({ data: { organization_id: half.id, branch_id: branch.id, first_name: 'Left', last_name: 'Over', patient_number: 'P-0001', phone: '+966500000003' } as never });
     const scheduled = await deletionService.schedule(half.id, { scheduled_for: isoDay(today()), reason: 'Contract ended' }, adminId, meta);

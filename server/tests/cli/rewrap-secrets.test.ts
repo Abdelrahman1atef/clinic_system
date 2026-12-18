@@ -30,7 +30,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await resetDb();
-  orgId = (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Keys' } })).id;
+  orgId = (await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Keys' } })).id;
 });
 afterAll(async () => {
   mutable.PLATFORM_MASTER_KEY_FILE = saved.file;

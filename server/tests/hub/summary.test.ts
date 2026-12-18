@@ -89,7 +89,7 @@ describe('GET /patients/:id/summary', () => {
     });
     patientId = patient.id;
     inactiveId = (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-HUB-2', first_name: 'Gone', last_name: 'Away', phone: '+966500003002', status: 'inactive' } })).id;
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'E', code: 'E' } });
     foreignId = (await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'X-HUB-1', first_name: 'S', last_name: 'T', phone: '+966500003003' } })).id;
 

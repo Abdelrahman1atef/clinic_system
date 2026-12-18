@@ -38,7 +38,7 @@ describe('clinical catalogue: search', () => {
     await add(ctx.organizationId, { kind: 'sign', name: '50% relief_test', name_ar: 'تخفيف' });
     await add(ctx.organizationId, { code: 'K04.02', name: 'Irreversible pulpitis old', name_ar: 'التهاب لب قديم', is_active: false });
     for (let i = 1; i <= 25; i += 1) await add(ctx.organizationId, { kind: 'symptom', name: `Bulk entry ${i}`, name_ar: `بند ${i}` });
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic' } });
     await add(other.id, { code: 'K04.03', name: 'Pulpitis of another clinic', name_ar: 'التهاب لب عيادة أخرى' });
   });
   afterAll(disconnectDb);

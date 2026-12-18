@@ -27,26 +27,26 @@ const statuses = async (organization_id: string) =>
 
 describe('promoteEnvChannels', () => {
   it('creates the three rows and promotes only channels whose env provider is configured', async () => {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Legacy' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Legacy' } });
     const result = await channelService.promoteEnvChannels(org.id);
     expect(result).toEqual({ created: 3, promoted: 2 });
     expect(await statuses(org.id)).toEqual({ whatsapp: 'platform_default', sms: 'not_connected', email: 'platform_default' });
   });
 
   it('leaves a clinic from self-service sign-up not connected, like one created in the console (audit A11a-2)', async () => {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Signed up', signup_at: new Date() } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Signed up', signup_at: new Date() } });
     expect(await channelService.promoteEnvChannels(org.id)).toEqual({ created: 3, promoted: 0 });
     expect(await statuses(org.id)).toEqual({ whatsapp: 'not_connected', sms: 'not_connected', email: 'not_connected' });
   });
 
   it('is insert-only: a second run changes nothing', async () => {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Legacy' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Legacy' } });
     await channelService.promoteEnvChannels(org.id);
     expect(await channelService.promoteEnvChannels(org.id)).toEqual({ created: 0, promoted: 0 });
   });
 
   it('never touches a setting an operator has changed', async () => {
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Operated' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Operated' } });
     await channelService.promoteEnvChannels(org.id);
     await prisma.tenantChannelSetting.updateMany({
       where: { organization_id: org.id, channel: 'whatsapp' },
@@ -57,8 +57,8 @@ describe('promoteEnvChannels', () => {
   });
 
   it('runs for every organisation from provisionAllOrganizations', async () => {
-    const a = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'A' } });
-    const b = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'B' } });
+    const a = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'A' } });
+    const b = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'B' } });
     await provisionAllOrganizations();
     expect((await statuses(a.id)).whatsapp).toBe('platform_default');
     expect((await statuses(b.id)).email).toBe('platform_default');

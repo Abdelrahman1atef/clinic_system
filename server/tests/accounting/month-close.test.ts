@@ -195,7 +195,7 @@ describe('accounting period publication', () => {
   });
 
   it('does not resolve a foreign or nonexistent branch filter in an accounting report', async () => {
-    const foreignOrganization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Foreign reporting clinic', email: `foreign-${randomUUID()}@example.test`, phone: '+966500000009' } });
+    const foreignOrganization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Foreign reporting clinic', email: `foreign-${randomUUID()}@example.test`, phone: '+966500000009' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrganization.id, name: 'Foreign branch', code: 'FOREIGN', is_main: true } });
     await request(app).get(`/api/v1/accounting/reports/trial_balance?through=2026-05-31&branch_id=${foreignBranch.id}`)
       .set(bearer(ctx.ownerToken)).expect(404);

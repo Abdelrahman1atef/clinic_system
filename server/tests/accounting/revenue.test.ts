@@ -104,7 +104,7 @@ describe('accounting revenue postings', () => {
   });
 
   it('captures a performed procedure with its source commit and records later corrections as versioned deltas', async () => {
-    const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Revenue source clinic' } });
+    const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Revenue source clinic' } });
     const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN' } });
     const actor = await prisma.user.create({ data: { organization_id: organization.id, branch_id: branch.id,
       email: `revenue-accounting-${organization.id}@example.test`, password_hash: 'unused', first_name: 'Revenue', last_name: 'Actor' } });

@@ -108,7 +108,7 @@ describe('treatment-plans: plans', () => {
     expect(res.status).toBe(409);
     expect(res.body.message).toBe(msg('errors.patient_inactive'));
 
-    const foreignOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Foreign Clinic' } });
+    const foreignOrg = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Foreign Clinic' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const foreign = await prisma.patient.create({ data: { branch_id: foreignBranch.id, patient_number: 'P-FOREIGN-1', first_name: 'Foreign', last_name: 'P', phone: '+966500004000' } });
     const foreignRes = await request(app).post('/api/v1/treatment-plans').set(bearer(token)).send({ patient_id: foreign.id, title: 'Foreign' });
@@ -116,7 +116,7 @@ describe('treatment-plans: plans', () => {
   });
 
   it('404s a plan of another organisation opened by id', async () => {
-    const foreignOrg = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Foreign Clinic 2' } });
+    const foreignOrg = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Foreign Clinic 2' } });
     const foreignBranch = await prisma.branch.create({ data: { organization_id: foreignOrg.id, name: 'Main', code: 'MAIN', is_main: true } });
     const foreignPatient = await prisma.patient.create({ data: { branch_id: foreignBranch.id, patient_number: 'P-FOREIGN-2', first_name: 'F', last_name: 'O', phone: '+966500004100' } });
     const foreignPlan = await prisma.treatmentPlan.create({

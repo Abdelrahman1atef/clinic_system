@@ -227,7 +227,7 @@ describe('GET /follow-ups', () => {
     });
 
     it('keeps other organisations\' rows out', async () => {
-      const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Foreign Clinic' } });
+      const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Foreign Clinic' } });
       const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Foreign', code: 'FOR', is_main: true } });
       const patient = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'P-FU-FOREIGN', first_name: 'Foreign', last_name: 'Patient', phone: '+966500003030' } });
       const role = await prisma.role.create({ data: { organization_id: organization.id, name: 'Doctor', slug: 'doctor', is_system: true } });

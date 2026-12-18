@@ -88,7 +88,7 @@ beforeAll(async () => {
   receptionist = await createUserWithRoles(app, ctx, ['receptionist']);
   patientId = (await prisma.patient.create({ data: { branch_id: ctx.branchId, patient_number: 'P-SUP-1', first_name: 'Nour', last_name: 'Own', phone: '+966500002001', phone_normalized: '+966500002001' } })).id;
 
-  const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'other@clinic.test', phone: '+966500000009' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'other@clinic.test', phone: '+966500000009' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Other', code: 'OTH', is_main: true } });
   const roles = await provisionRoles(organization.id);
   const user = await prisma.user.create({

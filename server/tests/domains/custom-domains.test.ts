@@ -43,7 +43,7 @@ beforeAll(async () => {
   ctx = await seedOrgBranchAdmin();
   Object.assign(mutableEnv, { TENANT_SUBDOMAINS: true, APP_BASE_DOMAIN: 'clinics.test', TLS_ASK_TOKEN: '' });
   await prisma.organization.update({ where: { id: ctx.organizationId }, data: { slug: 'smile' } });
-  otherOrgId = (await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Bright', slug: 'bright' } })).id;
+  otherOrgId = (await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Bright', slug: 'bright' } })).id;
   setTxtResolver(async (name) => {
     const found = txt.get(name);
     if (!found) throw Object.assign(new Error('not found'), { code: 'ENOTFOUND' });

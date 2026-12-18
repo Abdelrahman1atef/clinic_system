@@ -12,7 +12,7 @@ import { availabilityPrefixes, appointmentsTodayKey, dashboardPrefix, patientPro
  * answer; every write path clears only its own organisation's keys.
  */
 const seedOrg = async (email: string): Promise<SeededContext> => {
-  const organization = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: `Tenancy ${email}`, email, phone: '+966500000001' } });
+  const organization = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: `Tenancy ${email}`, email, phone: '+966500000001' } });
   const branch = await prisma.branch.create({ data: { organization_id: organization.id, name: 'Main', code: 'MAIN', is_main: true } });
   const roles = await provisionRoles(organization.id);
   const user = await prisma.user.create({

@@ -51,7 +51,7 @@ beforeAll(async () => {
   setLimitOverride('platform-signin', 10_000);
   await resetDb();
   ctx = await seedOrgBranchAdmin();
-  const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic', email: 'other@flags.test', phone: '+966500000002' } });
+  const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic', email: 'other@flags.test', phone: '+966500000002' } });
   otherOrganizationId = other.id;
   [owner, support, viewer] = [await sessionFor('platform_owner'), await sessionFor('platform_support'), await sessionFor('platform_viewer')];
 });

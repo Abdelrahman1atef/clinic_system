@@ -78,7 +78,7 @@ it('refuses to import into a recovered installation, because un-freezing it is r
   // not be a way to un-freeze one - and it must not carry another installation's recovery state in over the top. The target holds one row of
   // its own before the attempt, so "the refusal changed nothing" is a statement about data that exists, not about an empty database.
   await freshTarget();
-  const kept = await target.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Kept across the refused import', slug: 'kept-across-refusal' } });
+  const kept = await target.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Kept across the refused import', slug: 'kept-across-refusal' } });
   await target.$executeRawUnsafe(
     `UPDATE installation_states SET mode = 'recovered', armed_at = now(), session_epoch = now(), operator = 'rehearsal', reason = 'test' WHERE id = 'installation'`,
   );
@@ -102,7 +102,7 @@ it('refuses to import into a recovered installation, because un-freezing it is r
 
 it('exports all tables and imports into a fresh migrated database with exact values, active triggers, cycles and files', async () => {
   const ctx = await seedOrgBranchAdmin();
-  await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Second clinic', slug: 'snapshot-second' } });
+  await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Second clinic', slug: 'snapshot-second' } });
   await prisma.$executeRaw`INSERT INTO identities (id, email, updated_at)
     SELECT gen_random_uuid(), 'bulk-' || n || '@snapshot.test', now() FROM generate_series(1, 501) AS n`;
   await prisma.$executeRaw`INSERT INTO platform_settings (key, value) VALUES ('snapshot-precision',

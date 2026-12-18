@@ -350,7 +350,7 @@ describe('erasure and anonymisation', () => {
     const quiet = (await create(owner, { contact: { name: 'Quiet', email: 'quiet@example.test' } })).body.data.lead.id as string;
     const fresh = (await create(owner, { contact: { name: 'Fresh', email: 'fresh@example.test' } })).body.data.lead.id as string;
     const converted = (await create(owner, { contact: { name: 'Client', email: 'client@example.test' } })).body.data.lead.id as string;
-    const org = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Linked clinic', email: 'linked@example.test', phone: '+966500000009' } });
+    const org = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Linked clinic', email: 'linked@example.test', phone: '+966500000009' } });
     const old = ago(24 * 31);
     await prisma.lead.update({ where: { id: quiet }, data: { last_activity_at: old } });
     await prisma.lead.update({ where: { id: converted }, data: { last_activity_at: old, organization_id: org.id } });

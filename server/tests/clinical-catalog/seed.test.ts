@@ -47,12 +47,12 @@ describe('clinical catalogue: seeding', () => {
   });
 
   it('seeds a new organisation at creation (organizationService.createOrganization)', async () => {
-    const created = await createOrganization({ name: 'Second Clinic', currency: 'EGP', country: 'EG' });
+    const created = await createOrganization({ name: 'Second Clinic', currency: 'SAR', country: 'SA' });
     expect(await count(created.id)).toBe(CLINICAL_CATALOG_SEED.length);
   });
 
   it('boot provisioning seeds an existing organisation that has no catalogue', async () => {
-    const legacy = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Legacy Clinic' } });
+    const legacy = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Legacy Clinic' } });
     expect(await count(legacy.id)).toBe(0);
     await provisionAllOrganizations();
     expect(await count(legacy.id)).toBe(CLINICAL_CATALOG_SEED.length);

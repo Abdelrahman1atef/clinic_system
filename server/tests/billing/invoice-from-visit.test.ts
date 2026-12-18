@@ -462,7 +462,7 @@ describe('billing: invoice from a visit', () => {
 
     it('refuses an assistant and another organisation', async () => {
       expect((await request(app).get('/api/v1/invoices').set(bearer(assistant.token))).status).toBe(403);
-      const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other Clinic', email: 'o@test.clinic', phone: '+966500000079' } });
+      const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other Clinic', email: 'o@test.clinic', phone: '+966500000079' } });
       const branch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTX' } });
       const patient = await prisma.patient.create({ data: { branch_id: branch.id, patient_number: 'P-OTHER-1', first_name: 'O', last_name: 'P', phone: '+966500000080' } });
       const foreign = await prisma.invoice.create({ data: { organization_id: other.id, branch_id: branch.id, patient_id: patient.id, invoice_date: new Date(), created_by: await staffOf(other.id, branch.id) } });

@@ -122,7 +122,7 @@ describe('the patient list filters by tag without regard to case (tester note 20
   });
 
   it('never matches another clinic\'s tags (the spellings are read under the clinic\'s row-level security)', async () => {
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Other clinic' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Other clinic' } });
     const otherBranch = await prisma.branch.create({ data: { organization_id: other.id, name: 'Other', code: 'OTH', is_main: true } });
     await prisma.patient.create({ data: { branch_id: otherBranch.id, patient_number: 'OTH-1', first_name: 'Stranger', last_name: 'Tag', phone: '+966500099001', tags: ['Secret Club'] } });
     expect(await search({ tags: ['secret club'] })).toEqual([]);

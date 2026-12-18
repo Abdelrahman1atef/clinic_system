@@ -67,7 +67,7 @@ describe('audit entries with an impersonator', () => {
   });
 
   it('never leaks an impersonator entry of another organisation', async () => {
-    const other = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Elsewhere' } });
+    const other = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Elsewhere' } });
     await prisma.auditLog.create({
       data: { organization_id: other.id, user_id: null, impersonator_id: supportId, action: 'update', entity_type: 'user', entity_id: ctx.userId, description: 'foreign support' },
     });

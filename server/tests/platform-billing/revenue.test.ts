@@ -28,7 +28,7 @@ beforeAll(async () => {
   setLimitOverride('platform-signin', 10_000);
   await resetDb();
   a = await seedOrgBranchAdmin();
-  const b = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Second Clinic', status: 'active' } });
+  const b = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Second Clinic', status: 'active' } });
   const plan = await prisma.plan.create({ data: { code: 'clinic', name: 'Clinic', name_ar: 'العيادة', price_monthly: '299.00', price_yearly: '2990.00', is_public: true, limits: {}, module_keys: [] } });
   const subA = await prisma.subscription.create({ data: { organization_id: a.organizationId, plan_id: plan.id, cycle: 'monthly', method: 'card', status: 'active' } });
   const subB = await prisma.subscription.create({ data: { organization_id: b.id, plan_id: plan.id, cycle: 'monthly', method: 'card', status: 'active' } });

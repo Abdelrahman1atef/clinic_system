@@ -71,7 +71,7 @@ describe('text suggestion starter set', () => {
   });
 
   it('runs when a clinic is created (createOrganization)', async () => {
-    const created = await createOrganization({ name: 'Seeded Suggestions Clinic', currency: 'EGP', country: 'EG' });
+    const created = await createOrganization({ name: 'Seeded Suggestions Clinic', currency: 'SAR', country: 'SA' });
     expect(await seededOf(created.id)).toHaveLength(TEXT_SUGGESTION_SEED.length);
   });
 
@@ -90,7 +90,7 @@ describe('text suggestion starter set', () => {
   });
 
   it('gives every existing clinic the starter set at boot (provisionAllOrganizations)', async () => {
-    const existing = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Before 040', email: 'before040@test.clinic', phone: '+966500000056' } });
+    const existing = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Before 040', email: 'before040@test.clinic', phone: '+966500000056' } });
     expect(await prisma.textSuggestion.count({ where: { organization_id: existing.id } })).toBe(0);
     await provisionAllOrganizations();
     expect(await seededOf(existing.id)).toHaveLength(TEXT_SUGGESTION_SEED.length);

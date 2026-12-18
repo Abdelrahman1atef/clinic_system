@@ -60,7 +60,7 @@ describe('migration clinical_findings: permission data step', () => {
   beforeAll(async () => {
     await resetDb();
     one = await seedOrgBranchAdmin();
-    const two = await prisma.organization.create({ data: { currency: 'EGP', country: 'EG', name: 'Second Clinic' } });
+    const two = await prisma.organization.create({ data: { currency: 'SAR', country: 'SA', name: 'Second Clinic' } });
     // A second organisation whose system roles predate the pairs: same roles, no grants of the new pairs.
     const secondRole = await prisma.role.create({ data: { organization_id: two.id, name: 'Doctor', slug: 'doctor', is_system: true } });
     void secondRole;
