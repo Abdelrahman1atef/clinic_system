@@ -15,12 +15,18 @@ const logFile = process.env.LOG_FILE as string;
 (async () => {
   // `start <pid>` first, then a line per provider call. The parent counts only the two-number lines, so these are markers: when a run reaches zero stamps with
   // both children alive - which is what CI reported on 2026-12-18, `stamps: 0, pids: []` - the file now says whether a child got as far as a registered worker.
-  fs.appendFileSync(logFile, `start ${process.pid}\n`);
+  // The environment is written down rather than assumed: the limiter is the request path's, and in the postgres profile it connects as the store role, so a child
+  // without `LIMITER_STORE` and `DATABASE_SESSION_STORE_URL` has a worker that cannot make a provider call at all.
+  const store = process.env.DATABASE_SESSION_STORE_URL ?? '';
+  fs.appendFileSync(logFile, `start ${process.pid} limiter=${process.env.LIMITER_STORE ?? 'unset'} store=${store ? 'set' : 'unset'} user=${(/:\/\/([^:]+):/.exec(store) ?? [, 'none'])[1]}\n`);
   const queue = pgQueue<{ n: number }>(name, { attempts: 1 });
   await queue.waitUntilReady();
   fs.appendFileSync(logFile, `ready ${process.pid}\n`);
   const worker = pgWorker<{ n: number }>(name, async () => {
+    // A marker on each side of the provider call: `calling` then the plain stamp. A run with `calling` and no stamp means the call itself threw; a run with
+    // `ready` and neither means the worker never claimed a job.
     fs.appendFileSync(logFile, `claimed ${process.pid}\n`);
+    fs.appendFileSync(logFile, `calling ${process.pid} ${Date.now()}\n`);
     // One line per provider call: the pid and the time. The parent buckets the times by second and asserts the rate, and it needs the pids because a rate
     // measured on one process's own bucket is exactly what this section exists to rule out - sixty lines from one child would look the same as thirty from each.
     fs.appendFileSync(logFile, `${process.pid} ${Date.now()}\n`);
