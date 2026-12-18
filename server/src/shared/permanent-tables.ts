@@ -1,13 +1,18 @@
 /**
  * The rows the system treats as permanent, in one place, for every path that deletes without a person naming what it deletes (#218).
  *
- * The rule is the second half of the owner's answer to #108, and it is deliberately not "these tables can never be deleted from": the clinic's own
- * deletion removes an e-invoice document through the audited client, the demo reset clears the care histories in the test database, and both are
- * deliberate. What the rule forbids is a delete path touching one of these **by accident** - the sweep that clears "every content row", the script
- * that clears "the patient's records", a new tool written next year by someone who never read this list.
+ * The rule is the second half of the owner's answer to #108, and the owner strengthened it on 2026-12-18: the refusal lives in the operator tools
+ * themselves, so it stops the person typing the command and not only a test. What it forbids is any unreviewed delete path touching one of these - the
+ * sweep that clears "every content row", the script that clears "the patient's records", a new tool written next year by someone who never read this
+ * list.
  *
- * So a path declares what it means to touch, and anything it did not declare is refused with the table named. A declaration is a sentence in the
- * caller, next to the guard, saying why that table is being deleted - which is the thing a reviewer can check.
+ * The consequence, stated here because it is a behaviour change and not a detail: `scripts/clear-patient-records.ts` used to delete signed e-invoice
+ * documents as part of clearing an organisation, and it now refuses when the organisation has any, because an invoice cannot be deleted while one of
+ * those rows references it (`ON DELETE RESTRICT`). A clinic that ends its agreement retires its data through the audited tenant erasure instead, which
+ * is the path that keeps the record of what it did.
+ *
+ * So a path that would touch one is refused, in the tool itself and not only in a test, with the table named and the list named. There is no flag and
+ * no per-caller declaration: the only way past this is a reviewed change to the list in this file.
  */
 
 /** Tables whose rows are records: an audit trail, a history, a signed tax document. */
@@ -34,21 +39,29 @@ export const PERMANENT_MODEL_TABLES: Readonly<Record<string, PermanentTable>> = 
 
 const tableOf = (name: string): string => PERMANENT_MODEL_TABLES[name] ?? name;
 
-/** The refusal, or null when every permanent table the path would touch was declared. Pure, so the negative cases are tested without a database. */
-export const permanentTableRefusal = (targets: readonly string[], declared: readonly string[] = []): string | null => {
-  const allowed = new Set(declared.map(tableOf));
+/**
+ * The refusal, or null when the path touches none of them. Pure, so the cases are tested without a database.
+ *
+ * There is no "declared" argument, and that is the decision (#218, 2026-12-18): an override - a flag, or a list a caller passes - restores exactly the
+ * "protected until someone needs it" reading this guard exists to reject, and the person who reaches for it at 2am is the person it is for. A path
+ * that genuinely must delete one of these rows is a reviewed change to `PERMANENT_TABLES` in this file, with the reasoning in the pull request.
+ */
+export const permanentTableRefusal = (targets: readonly string[]): string | null => {
   const hit = [...new Set(targets.map(tableOf))]
-    .filter((table) => (PERMANENT_TABLES as readonly string[]).includes(table) && !allowed.has(table))
+    .filter((table) => (PERMANENT_TABLES as readonly string[]).includes(table))
     .sort();
   if (hit.length === 0) return null;
+  const which = hit.length === 1 ? 'holds' : 'hold';
   return (
-    `refused: ${hit.join(', ')} ${hit.length === 1 ? 'holds permanent records' : 'hold permanent records'} and this path did not declare it. ` +
-    'A delete path that means to touch one names it beside this check and says why (#218).'
+    `refused: ${hit.join(', ')} ${which} permanent records, and no delete path may touch ${hit.length === 1 ? 'one' : 'them'}. ` +
+    `The list that declares ${hit.length === 1 ? 'it' : 'them'} permanent is PERMANENT_TABLES in server/src/shared/permanent-tables.ts (#218). ` +
+    'There is no flag: a path that must delete these rows is a reviewed change to that list, and a clinic ending its agreement retires its data through ' +
+    'the audited tenant erasure (docs/operations/recovery.md), which keeps the record of what it did.'
   );
 };
 
 /** The refusal as an exception, for a script that should stop rather than continue. */
-export const assertNoPermanentTables = (targets: readonly string[], declared: readonly string[] = []): void => {
-  const refusal = permanentTableRefusal(targets, declared);
+export const assertNoPermanentTables = (targets: readonly string[]): void => {
+  const refusal = permanentTableRefusal(targets);
   if (refusal) throw new Error(refusal);
 };

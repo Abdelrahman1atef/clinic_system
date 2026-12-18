@@ -1,5 +1,7 @@
+import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { clearOrder } from '../../scripts/clear-scope';
 import {
   PERMANENT_MODEL_TABLES,
   PERMANENT_TABLES,
@@ -26,13 +28,16 @@ describe('permanentTableRefusal (#218)', () => {
     expect(permanentTableRefusal(['einvoice_documents', 'audit_logs'])).toMatch(/audit_logs, einvoice_documents/);
   });
 
-  it('passes a path that declared what it means to touch, in either naming', () => {
-    expect(permanentTableRefusal(['patients', 'einvoice_documents'], ['einvoice_documents'])).toBeNull();
-    // A caller working in Prisma models declares the model and is understood the same way.
-    expect(permanentTableRefusal(['EInvoiceDocument', 'patients'], ['EInvoiceDocument'])).toBeNull();
-    expect(permanentTableRefusal(['AuditLog'], ['audit_logs'])).toBeNull();
-    // Declaring one does not declare the others.
-    expect(permanentTableRefusal(['einvoice_documents', 'audit_logs'], ['EInvoiceDocument'])).toContain('audit_logs');
+  it('refuses in both namings, and there is no declaration that gets past it', () => {
+    // 079 #218, decided 2026-12-18: the owner removed the per-caller declaration. A path working in Prisma models is refused exactly as a path working
+    // in table names, and passing a second argument changes nothing - that argument no longer exists, which the type system enforces.
+    expect(permanentTableRefusal(['EInvoiceDocument', 'patients'])).toContain('einvoice_documents');
+    expect(permanentTableRefusal(['AuditLog'])).toContain('audit_logs');
+    expect(permanentTableRefusal(['einvoice_documents', 'audit_logs'])).toMatch(/audit_logs, einvoice_documents/);
+    // The refusal has to say where the rule comes from, or it gets argued with instead of obeyed.
+    expect(permanentTableRefusal(['audit_logs'])).toContain('PERMANENT_TABLES');
+    expect(permanentTableRefusal(['audit_logs'])).toContain('server/src/shared/permanent-tables.ts');
+    expect(permanentTableRefusal(['audit_logs'])).toMatch(/audited tenant erasure/);
   });
 
   it('is quiet about a path that touches none of them', () => {
@@ -77,9 +82,23 @@ describe('every delete path that can reach one of them (#218)', () => {
     }
   };
 
-  it('clear-patient-records refuses a permanent table it did not declare, before it deletes anything', () => {
-    guarded('server/scripts/clear-patient-records.ts', "assertNoPermanentTables(clearOrder(), ['EInvoiceDocument']);", ['deleteMany']);
-  });
+  it('clear-patient-records refuses to run at all, because its order reaches a permanent table', () => {
+    // Run, not read. The guard is the tool's fourth statement, before anything touches the database, so the process can be spawned with no database
+    // at all and it must still refuse: that is the property the owner asked for - the tool stops the person running it, not the test.
+    const result = spawnSync('npx', ['tsx', path.resolve(__dirname, '../../scripts/clear-patient-records.ts')], {
+      cwd: path.resolve(__dirname, '../..'),
+      env: { ...process.env, APP_ENV: 'development', NODE_ENV: 'development', DATABASE_URL: 'postgresql://clinic_app:pw@127.0.0.1:5432/clinic_dev' },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    const output = `${result.stdout}${result.stderr}`;
+    expect(result.status).not.toBe(0);
+    expect(output).toMatch(/refused/);
+    expect(output).toContain('einvoice_documents');
+    // And it says where the rule comes from, because a refusal that does not is argued with instead of obeyed.
+    expect(output).toContain('permanent-tables.ts');
+    expect(permanentTableRefusal(clearOrder())).toContain('einvoice_documents');
+  }, 90_000);
 
   it('orphan-files refuses a production deployment before it removes a file', () => {
     guarded('server/src/cli/orphan-files.ts', "assertNotProduction('orphan-files --delete');", ['store.remove(']);
