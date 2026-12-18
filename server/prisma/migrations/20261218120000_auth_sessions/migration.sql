@@ -2,8 +2,8 @@
 --
 -- **A stale local database keeps both tables.** This migration was renamed in place, and its body *creates* the table rather than renaming it, so a database that
 -- applied the earlier head has `auth_session_store` and `auth_sessions` side by side, with a ledger row for each; `rls.test.ts` then fails on the leftover, which is
--- the test doing its job. Fresh installs and CI are unaffected. The fix on a stale local database is to drop the old table (`DROP TABLE auth_session_store`) and
--- delete its `_prisma_migrations` row.
+-- the test doing its job. Fresh installs and CI are unaffected. The fix on a stale local database is to drop the old table by hand and delete its
+-- `_prisma_migrations` row; nothing in this migration drops anything.
 --
 -- 079 (the Postgres-only install). Sessions were the last thing a clinic's own machine needed a second service for, and this is the shape they take when the
 -- database is the store. It is a **store**, not a model: the keys are the same strings `auth.constants.ts` already builds (`refresh:<sha256>`,

@@ -119,13 +119,20 @@ export const pingDatabase = async (): Promise<boolean> => {
  * matching delegate (there is none today) is skipped rather than failing the whole manifest.
  */
 export const tableRowCounts = async (): Promise<Record<string, number>> => {
+  // Every base table in `public`, which is the set `deploy/backup/backup.sh` counts into the manifest - not every Prisma model. The session and rate-limit stores
+  // are tables with no model by design (079), so a model-based list reported a restored `auth_sessions` as "missing" in the restore drill while the manifest had
+  // counted it. Counting the catalogue also means a table that loses its model is still verified.
+  const tables = await bypassDb.$queryRaw<{ table_name: string }[]>`
+    SELECT table_name FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name <> '_prisma_migrations'
+    ORDER BY table_name`;
   const counts: Record<string, number> = {};
-  for (const model of Prisma.dmmf.datamodel.models) {
-    const delegateName = model.name.charAt(0).toLowerCase() + model.name.slice(1);
-    const delegate = (bypassDb as unknown as Record<string, { count?: () => Promise<number> }>)[delegateName];
-    if (!delegate || typeof delegate.count !== 'function') continue;
-    const tableName = model.dbName ?? model.name;
-    counts[tableName] = await delegate.count();
+  for (const { table_name } of tables) {
+    // The identifier is not user input: it comes from `information_schema` in the statement above, and every `"` in it is doubled. It has to be an identifier -
+    // there is no parameter that can stand where a table name goes - and the statement is still a `Prisma.sql` tagged template, so the SQL guard can read it.
+    const identifier = Prisma.raw(`"${table_name.replace(/"/g, '""')}"`);
+    const [row] = await bypassDb.$queryRaw<{ n: bigint }[]>(Prisma.sql`SELECT count(*) AS n FROM ${identifier}`);
+    counts[table_name] = Number(row.n);
   }
   return counts;
 };
