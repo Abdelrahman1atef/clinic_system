@@ -10,11 +10,14 @@ import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, QueueJ
  *
  * **This connection is deliberately the widest one in the codebase, and it is not scoped the way the stores are.** It connects with
  * `DATABASE_BYPASS_URL ?? DATABASE_URL` because the queue is cross-tenant by nature: one worker drains every clinic's jobs, and a job's own module reads its
- * organisation through the bypass client and then runs as it. Tenant scoping here is the row-level-security path *inside* the job, not the connection. What keeps
- * this connection from being a hole rather than a necessity is the second half of the sentence: **every statement is pinned to the `pgboss` schema** - the driver
- * issues none of its own (it goes through pg-boss's API, which is given `schema: 'pgboss'` here), so the widest connection in the application reaches exactly the
- * queue's own tables and no clinic table at all. `tests/architecture/queue-schema-pin.test.ts` reads the catalog and the driver's source to keep that true, and
- * #279 records the end state this is not yet: a dedicated `app_queue` role with DML on `pgboss.*` only.
+ * organisation through the bypass client and then runs as it. Tenant scoping here is the row-level-security path *inside* the job, not the connection.
+ *
+ * **The driver issues no statement of its own.** Every statement comes from pg-boss, which is constructed with `schema: 'pgboss'` and therefore works inside its
+ * own schema and nothing else - counts, failed jobs, retries, drains and deletes all go through its API. That is the whole of the protection today, and it is
+ * stated that way on purpose: this connection *could* reach a clinic table, because the role it uses is the bypass role. What is true is that nothing in this
+ * module asks it to. `tests/architecture/queue-statement-source.test.ts` asserts exactly that sentence - no raw SQL in this file, pg-boss the only statement
+ * source - and #279 records the end state this is not yet: a dedicated `app_queue` role with DML on `pgboss.*` only, which is what would make the connection
+ * itself narrow rather than merely unused.
  *
  * Four things are not a rename from BullMQ, and each is written down where it happens:
  *
@@ -30,8 +33,16 @@ import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, QueueJ
  */
 const QUEUE_EXPIRY_SECONDS = 15 * 60;
 const DEFAULT_ATTEMPTS = 3;
-/** BullMQ's `removeOnFail: 1000` is a count; pg-boss has no count, so a failed job is kept for a week instead. */
+/**
+ * BullMQ's `removeOnFail: 1000` is a count and pg-boss has no count, so a failed job is kept for a time instead - a week on the low-volume queues, a day on the
+ * high-volume ones, where a week of failures on a busy installation would be hundreds of thousands of rows in the database the clinic is also working in. The
+ * count itself is restored by {@link trimDeadLetter}, which the daily cleanup runs.
+ */
 const DEFAULT_DEAD_LETTER_SECONDS = 7 * 24 * 3600;
+const BUSY_DEAD_LETTER_SECONDS = 24 * 3600;
+/** The queues that fail in bulk when something is wrong: a campaign's sends, the minute tick, an import's rows. */
+const BUSY_QUEUES = ['messages', 'communication', 'campaigns', 'patient-imports'];
+const deadLetterSecondsFor = (name: string) => (BUSY_QUEUES.some((base) => name.startsWith(base)) ? BUSY_DEAD_LETTER_SECONDS : DEFAULT_DEAD_LETTER_SECONDS);
 /** pg-boss's own minimum for a dead-letter row is 60 seconds; anything shorter would delete a job before an operator could see it. */
 const MIN_RETENTION_SECONDS = 60;
 
@@ -44,11 +55,11 @@ interface QueueSettings {
 let boss: PgBoss | null = null;
 const created = new Set<string>();
 
-const settingsOf = (defaults: JobOptions = {}): QueueSettings => {
+const settingsOf = (name: string, defaults: JobOptions = {}): QueueSettings => {
   const retention = defaults.removeOnFail;
   return {
     attempts: defaults.attempts ?? DEFAULT_ATTEMPTS,
-    deadLetterSeconds: typeof retention === 'object' && retention ? Math.max(MIN_RETENTION_SECONDS, Math.round(retention.age / 1000)) : DEFAULT_DEAD_LETTER_SECONDS,
+    deadLetterSeconds: typeof retention === 'object' && retention ? Math.max(MIN_RETENTION_SECONDS, Math.round(retention.age / 1000)) : deadLetterSecondsFor(name),
   };
 };
 
@@ -113,7 +124,7 @@ const sendOptions = (options: JobOptions = {}, attempts: number): SendOptions =>
 };
 
 export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T> => {
-  const settings = settingsOf(defaults);
+  const settings = settingsOf(name, defaults);
   const attemptsOf = (options?: JobOptions) => options?.attempts ?? settings.attempts;
   const dead = deadLetterOf(name);
 
@@ -202,7 +213,7 @@ export const pgQueue = <T>(name: string, defaults: JobOptions = {}): AppQueue<T>
 };
 
 export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: WorkerOptions = {}): AppWorker<T> => {
-  const settings = settingsOf(options.queueDefaults);
+  const settings = settingsOf(name, options.queueDefaults);
   const listeners: { event: 'active' | 'failed' | 'completed' | 'error'; fn: (job: QueueJob<T> | undefined, error?: Error) => void }[] = [];
   let stopped = false;
 
@@ -277,5 +288,15 @@ export const pgWorker = <T>(name: string, processor: JobProcessor<T>, options: W
   return handle;
 };
 
-/** Test and acceptance support: the queue counts a console would read, in the shape the seam promises. */
-export type { QueueResult };
+/**
+ * Deletes the dead-letter rows beyond the newest `keep` of a queue, oldest first - the count bound BullMQ had (`removeOnFail: 1000`) and pg-boss cannot express.
+ * Runs from the daily cleanup; a failure is the caller's to log, never a reason to fail the cleanup.
+ */
+export const trimDeadLetter = async (name: string, keep = 1000): Promise<number> => {
+  const instance = await client();
+  const rows = await instance.findJobs(deadLetterOf(name), { where: { state: 'failed' }, orderBy: { createdOn: 'asc' }, limit: 100_000 });
+  const excess = rows.slice(0, Math.max(0, rows.length - keep));
+  if (excess.length === 0) return 0;
+  await instance.deleteJob(deadLetterOf(name), excess.map((row) => row.id));
+  return excess.length;
+};

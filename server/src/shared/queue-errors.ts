@@ -8,6 +8,9 @@ import { UnrecoverableError as BullUnrecoverableError } from 'bullmq';
  * exactly what the seam exists to prevent. Extending it costs one import of a class (no connection, no client) and buys three things: the hosted driver does
  * nothing at all and lets BullMQ recognise its own class; the database driver catches it and completes the job instead of letting it retry; and a module's `catch`
  * or `instanceof` sees one class whichever driver is behind it.
+ *
+ * The import is a **class only**: no client, no connection, no Redis. It is here rather than in the hosted driver because the class a module throws has to be the
+ * one BullMQ recognises, and a module cannot know which driver is behind the seam.
  */
 export class UnrecoverableError extends BullUnrecoverableError {}
 

@@ -1,5 +1,6 @@
 import { env } from '../config/env';
 import { bullQueue, bullWorker } from './queue.bullmq';
+import { queueName } from './queue-connection';
 import { pgQueue, pgWorker } from './queue.pg';
 import type { AppQueue, AppWorker, JobOptions, JobProcessor, QueueCounts, WorkerOptions } from './queue-types';
 
@@ -40,6 +41,17 @@ export const queueCounts = async (): Promise<Record<string, QueueCounts>> => {
     }
   }
   return out;
+};
+
+/**
+ * Deletes the dead-letter rows beyond the newest `keep` of a queue (079 #269). BullMQ bounds failed jobs by count itself; pg-boss keeps them for a time, so the
+ * count is restored here and run from the daily cleanup. A no-op on the hosted profile, where `removeOnFail` already bounds the set.
+ */
+export const trimDeadLetter = async (base: string, keep = 1000): Promise<number> => {
+  if (!(REGISTERED_QUEUES as readonly string[]).includes(base)) return 0;
+  if (queueDriver() !== 'postgres') return 0;
+  const { trimDeadLetter: trim } = await import('./queue.pg');
+  return trim(queueName(base), keep);
 };
 
 /** 027: the names of every queue the console may inspect or retry. */
