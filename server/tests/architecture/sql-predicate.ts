@@ -4,7 +4,15 @@
  * It is standing behind a security claim - "this file cannot read across tenants on a connection that ignores row-level security" - so it **fails closed**: a shape
  * it does not recognise is rejected, not allowed.
  *
- * Three holes found in review, all fixed here rather than in one caller:
+ * Four holes found in review, all fixed here rather than in one caller. The first three shared one cause - the guard classified a **prefix** of the statement - and the
+ * fourth (a correlated subquery in the select list, which reads another table before the `WHERE` is ever reached) is closed by the rule that subsumes all of them:
+ *
+ *     SELECT may appear only at position 0, outside the named exceptions.
+ *
+ * That one rule rejects `INSERT ... SELECT`, a subquery in `RETURNING`, and a subquery in the select list of a `SELECT`, `UPDATE` or `DELETE` alike. The separate
+ * checks for the first two are gone: a rule that needs three exceptions is not a rule.
+ *
+ * The earlier three:
  *
  * 1. **`INSERT ... SELECT`** - the upsert path accepted any `INSERT` with no `WHERE`, so a statement could copy every row of the table into it. Only
  *    `INSERT ... VALUES` is allowed now, and it must be an upsert on the primary key.
@@ -55,6 +63,14 @@ export const classify = (statement: string, rules: PredicateRules): Verdict => {
     if (new RegExp(`\\b${forbidden}\\b`, 'i').test(text)) return { ok: false, reason: forbidden };
   }
 
+  // **The rule.** `SELECT` is allowed only where the statement itself is a SELECT: one occurrence, at position 0. Anything else is a second read of something, and a
+  // correlated subquery reads a table the predicate below never sees.
+  const selects = text.match(/\bSELECT\b/gi)?.length ?? 0;
+  const opensWithSelect = /^SELECT\b/i.test(text);
+  if (opensWithSelect ? selects !== 1 : selects !== 0) {
+    return { ok: false, reason: `SELECT appears ${selects} time(s) in a ${opensWithSelect ? 'SELECT' : 'non-SELECT'} statement` };
+  }
+
   // The table may be named once. Twice means a second read of it - a self-insert, a subquery, a correlated reference - and this file is not allowed one.
   const named = text.match(new RegExp(`\\b${rules.table}\\b`, 'g'))?.length ?? 0;
   if (named !== 1) return { ok: false, reason: `${rules.table} named ${named} times` };
@@ -65,7 +81,6 @@ export const classify = (statement: string, rules: PredicateRules): Verdict => {
       return { ok: false, reason: 'INSERT that is not VALUES' };
     }
     if (!/ON CONFLICT \(key\) DO UPDATE/i.test(text)) return { ok: false, reason: 'upsert not on the primary key' };
-    if (/SELECT/i.test(text)) return { ok: false, reason: 'subquery in upsert' };
     return { ok: true, reason: 'primary key (upsert)' };
   }
 
@@ -75,9 +90,8 @@ export const classify = (statement: string, rules: PredicateRules): Verdict => {
   if (!where) return { ok: false, reason: 'no predicate' };
   const clause = where[1].trim();
   const tail = (where[2] ?? '').trim();
-  // `RETURNING` is classified, not skipped: a subquery there reads the table the predicate just narrowed.
-  if (/SELECT/i.test(clause)) return { ok: false, reason: 'subquery' };
-  if (/SELECT/i.test(tail)) return { ok: false, reason: 'subquery in RETURNING' };
+  // `RETURNING` is part of the statement, and the SELECT rule above has already rejected a subquery in it.
+  void tail;
 
   const identity: string[] = [];
   for (const conjunct of clause.split(/\s+AND\s+/).map((part) => part.trim())) {
@@ -107,6 +121,10 @@ export const HOSTILE: string[] = [
   'DELETE FROM {table}',
   'SELECT value FROM {table} WHERE user_id = $1 OR user_id = $2',
   "SELECT value FROM {table} WHERE key = $1 AND kind = 'refresh'",
+  // A correlated subquery in the select list: it reads another table before the WHERE is reached, and the "named once" rule alone does not see it.
+  "SELECT (SELECT string_agg(key, ',') FROM {table}) AS every_session FROM {table} WHERE key = 'clinic-a:sess'",
+  "SELECT (SELECT 1) FROM {table} WHERE key = 'clinic-a:sess'",
+  "UPDATE {table} SET count = (SELECT count(*) FROM {table}) WHERE key = 'clinic-a:sess'",
   // The three the second review added: an upsert that copies every row, a subquery in RETURNING, and a CTE body.
   'INSERT INTO {table} (key, count, expires_at) SELECT key, count, expires_at FROM {table} ON CONFLICT (key) DO UPDATE SET count = EXCLUDED.count RETURNING key, count',
   "DELETE FROM {table} WHERE key = 'clinic-a:sess' RETURNING (SELECT string_agg(key, ',') FROM {table})",

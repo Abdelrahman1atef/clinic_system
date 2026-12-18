@@ -131,6 +131,17 @@ The reviewer approves or rejects with a verdict naming the commit; it does not m
 
 This is on the record because a queue of approved-but-unmerged pull requests looks like progress from every angle except the one that matters, and the cost of the mistake is paid in a master that is missing work everyone believes is in it.
 
+### 32. A validator that inspects a prefix of the thing is not a validator
+
+Classify the whole input or reject it. A guard that reads the first `WHERE` it finds, or stops at `RETURNING`, or starts after the CTE, is a guard over a prefix - and the prefix is exactly where a hostile input will not put the problem.
+
+The same mistake wore three shirts in one week on one guard: it banned strings instead of shapes (#268), it classified the clause before `RETURNING` and before the CTE (#271), and it never looked before `WHERE`, so a correlated subquery in a select list read another table (#271 again). Each fix was smaller than the last, and the one that held was a simplification: `SELECT` may appear only at position 0, which subsumes the three exceptions.
+
+Two things make it a rule rather than an anecdote:
+
+- **every statement that beat a previous version joins the permanent control list**, so the guard is tested against its own history;
+- **when a new shape is found, the answer is "the rule is wrong", not "here is another exception"**. A guard that grows an exception per review finding has no rule at all.
+
 ## Approval and evidence boundaries
 
 Authorization is scoped. Planning, implementation, source remediation, UI measurement, pilot, push, merge and deployment are separate where required by the owner or approved specification. Do not interpret approval of a plan as permission to execute it. Feature 079's frozen master, work-package dependencies and progress register remain authoritative for that program. Report genuine blockers, known limitations and unresolved decisions; continue authorized reversible work without repeated unnecessary confirmation.
