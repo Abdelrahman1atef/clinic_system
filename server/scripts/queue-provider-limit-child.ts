@@ -16,8 +16,9 @@ const logFile = process.env.LOG_FILE as string;
   const queue = pgQueue<{ n: number }>(name, { attempts: 1 });
   await queue.waitUntilReady();
   const worker = pgWorker<{ n: number }>(name, async () => {
-    // One line per provider call: the parent buckets these by second and asserts the total. Append, so the two processes share one file without a lock.
-    fs.appendFileSync(logFile, `${Date.now()}\n`);
+    // One line per provider call: the pid and the time. The parent buckets the times by second and asserts the rate, and it needs the pids because a rate
+    // measured on one process's own bucket is exactly what this section exists to rule out - sixty lines from one child would look the same as thirty from each.
+    fs.appendFileSync(logFile, `${process.pid} ${Date.now()}\n`);
   }, { concurrency: 30, limiter: { max: 20, duration: 1000 }, queueDefaults: { attempts: 1 } });
   // Stay alive until the parent kills the process.
   setInterval(() => undefined, 1000);

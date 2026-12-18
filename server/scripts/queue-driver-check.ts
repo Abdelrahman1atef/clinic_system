@@ -24,8 +24,21 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const failures: string[] = [];
 let checks = 0;
 
+// Every check belongs to a section, and every section declares how many it should produce. A section that stops running - an early return, a block deleted, a
+// loop that never enters - otherwise leaves the run green with fewer checks and a `N/N` that has no expected N to be measured against.
+const perSection = new Map<string, number>();
+const expectedBySection = new Map<string, number>();
+let currentSection = 'start';
+const section = (name: string, expected: number) => {
+  console.log(name);
+  currentSection = name;
+  expectedBySection.set(name, expected);
+  perSection.set(name, perSection.get(name) ?? 0);
+};
+
 const check = (what: string, ok: boolean, detail?: unknown) => {
   checks += 1;
+  perSection.set(currentSection, (perSection.get(currentSection) ?? 0) + 1);
   if (ok) {
     console.log(`  ok  ${what}`);
     return;
@@ -83,7 +96,7 @@ const run = async () => {
   // 1. the counts a console reads, and the run itself
   {
     const base = unique();
-    console.log('counts and completion');
+    section('counts and completion', 2);
     const queue = openQueue<{ n: number }>(base);
     const ran: number[] = [];
     // Counted before the worker exists, so the assertion is about the queue rather than about how fast a worker drains it.
@@ -102,7 +115,7 @@ const run = async () => {
   // 1b. the options a job was queued with, read back from the row rather than remembered by the caller
   {
     const base = unique();
-    console.log('the options a job reports back');
+    section('the options a job reports back', 1);
     const queue = openQueue<{ n: number }>(base, { attempts: 3 });
     const id = await queue.add('j', { n: 1 }, { jobId: `key-${base}`, attempts: 4, backoff: { type: 'exponential', delay: 60_000 } });
     const job = await queue.getJob(id as string);
@@ -117,7 +130,7 @@ const run = async () => {
   // 2. the attempts a job gets and the attempt number it sees
   {
     const base = unique();
-    console.log('attempts');
+    section('attempts', 2);
     const queue = openQueue<{ n: number }>(base, { attempts: 3 });
     const seen: { attemptsMade: number; attempts?: number }[] = [];
     startWorker<{ n: number }>(base, async (job) => {
@@ -138,7 +151,7 @@ const run = async () => {
   // 3. a job that used up its attempts, and the requeue that carries a new payload
   {
     const base = unique();
-    console.log('failed set and requeue');
+    section('failed set and requeue', 4);
     const queue = openQueue<{ n: number; rounds?: number }>(base, { attempts: 1 });
     startWorker<{ n: number; rounds?: number }>(base, async () => {
       throw new Error('always');
@@ -165,7 +178,7 @@ const run = async () => {
   // 4. a deferred job waits for its window without using an attempt
   {
     const base = unique();
-    console.log('deferral');
+    section('deferral', 4);
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });
     const ran: number[] = [];
     let first = true;
@@ -195,7 +208,7 @@ const run = async () => {
   // 5. a permanent failure is not retried
   {
     const base = unique();
-    console.log('permanent failure');
+    section('permanent failure', 1);
     const queue = openQueue<{ n: number }>(base, { attempts: 3 });
     let attempts = 0;
     startWorker<{ n: number }>(base, async () => {
@@ -212,7 +225,7 @@ const run = async () => {
   // 6. retention: the setting reaches the queue, and - when asked - the row actually goes
   {
     const base = unique();
-    console.log('retention');
+    section('retention', 1);
     const queue = openQueue<{ n: number }>(base, { attempts: 1, removeOnFail: { age: 60_000 } });
     startWorker<{ n: number }>(base, async () => {
       throw new Error('retention');
@@ -247,7 +260,7 @@ const run = async () => {
   // reason, which is exactly what the first version of this did (mutation: sleep-then-proceed gave `worst: 40` once the concurrency was raised).
   {
     const base = unique();
-    console.log('provider limit across two processes');
+    section('provider limit across two processes', 3);
     const queue = openQueue<{ n: number }>(base, { attempts: 1 });
     const logFile = path.join(os.tmpdir(), `provider-limit-${base}.log`);
     fs.writeFileSync(logFile, '');
@@ -281,12 +294,9 @@ const run = async () => {
       for (const child of children) child.kill('SIGTERM');
     }
 
-    const stamps = fs
-      .readFileSync(logFile, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map(Number)
-      .sort((a, b) => a - b);
+    const lines = fs.readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((line) => line.split(' ').map(Number));
+    const pids = [...new Set(lines.map(([pid]) => pid))].sort((a, b) => a - b);
+    const stamps = lines.map(([, stamp]) => stamp).sort((a, b) => a - b);
     const perSecond = new Map<number, number>();
     for (const stamp of stamps) {
       const second = Math.floor(stamp / 1000);
@@ -296,11 +306,26 @@ const run = async () => {
     // The count first: the rate assertion below passes on a partial log - fewer calls can only look calmer - so a run where the children never finished would
     // have reported the limit as proven. This line is what stops that (it is how run 50378123542 reported `worst <= 20` while the wait above had timed out).
     check(`all ${JOBS} provider calls were counted, not fewer`, stamps.length === JOBS, { stamps: stamps.length, worst });
+    // **Two processes, not one process twice.** A child that registers a worker and consumes nothing leaves the other one to write all sixty lines, and every
+    // assertion above still passes - on one process's own bucket, which is the per-process limiter this section exists to rule out. The pids are the evidence
+    // that both children contributed; a mutation that makes one child's processor a no-op reds this line and nothing else.
+    check('both children contributed, not one child sixty times', pids.length === 2, { pids });
     check(`${JOBS} provider calls never exceeded ${PER_SECOND} in any second across two processes`, worst <= PER_SECOND, {
       worst,
       seconds: [...perSecond.entries()].map(([second, count]) => `${second}:${count}`),
     });
     await cleanup();
+  }
+
+  for (const [name, expected] of expectedBySection) {
+    const ran = perSection.get(name) ?? 0;
+    checks += 1;
+    if (ran >= expected) {
+      console.log(`  ok  ${name}: all ${expected} checks ran`);
+    } else {
+      failures.push(`${name}: ${ran} of ${expected} checks ran`);
+      console.log(`  FAIL ${name}: ${ran} of ${expected} checks ran`);
+    }
   }
 
   console.log(`\n${checks - failures.length}/${checks} checks passed`);
