@@ -10,6 +10,35 @@ import {
 
 const PASSWORD = 'Dem0-Clinic-Strong!';
 
+/**
+ * The clinic's midnight, in the clinic's own zone (`Africa/Cairo`, UTC+2 in December): 2026-12-18T22:00:00Z.
+ *
+ * A seed reads its `today` once and books every story on the next day, but the services it calls compare that booked date with
+ * the clinic's day **at the moment they run**. On 2026-12-18 a `server-test` shard started seeding at 21:42Z and was still
+ * seeding at 22:00:00Z: every story it booked after that second was dated the clinic's 19th, which was by then the clinic's
+ * today, so the check-in took the pay-first path, the appointment was parked in `awaiting_payment` and the visit opened on it
+ * was refused with `errors.appointment_not_ready` — three failed tests, on a branch that had not touched the seed.
+ *
+ * These two runs pin both sides of that second. The clock is faked to the clinic's 19th (the services' view) and the seed is
+ * given the 18th (its own read) for the crossing, which is the run that failed; the second starts the seed after midnight too.
+ */
+const JUST_AFTER = new Date('2026-12-18T22:00:01Z');
+const JUST_BEFORE = new Date('2026-12-18T21:59:58Z');
+
+/** Nothing may be left waiting at the desk, and every story patient must have had their visit. */
+const expectEveryStorySeeded = async (organizationId: string) => {
+  expect(await prisma.appointment.count({ where: { organization_id: organizationId, status: 'awaiting_payment' } })).toBe(0);
+  expect(await prisma.encounter.count({ where: { organization_id: organizationId, status: 'completed' } })).toBeGreaterThan(0);
+};
+
+/** Fake `Date` only: the database, Redis and every timer stay real, so the seed runs exactly as it does in CI. */
+const freezeClinicClock = (at: Date) =>
+  jest.useFakeTimers({
+    now: at,
+    doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'hrtime', 'performance'],
+  });
+
+
 /** 026 (R30, D18, FR-053): the demo clinic CLI — `--size small` is what this suite runs (fast); `full` is the
  * real ≈ 300-patient training dataset, built and smoke-tested manually (quickstart §11), not here. */
 describe('demo-clinic CLI (R30, D18, FR-053)', () => {
@@ -146,47 +175,13 @@ describe('demo-clinic CLI (R30, D18, FR-053)', () => {
     expect(parseArgs(['--reset'])).toEqual({ size: undefined, reset: true });
     expect(() => parseArgs(['--size', 'medium'])).toThrow(DemoClinicRefusal);
   });
-});
 
-/**
- * The clinic's midnight, in the clinic's own zone (`Africa/Cairo`, UTC+2 in December): 2026-12-18T22:00:00Z.
- *
- * A seed reads its `today` once and books every story on the next day, but the services it calls compare that booked date with
- * the clinic's day **at the moment they run**. On 2026-12-18 a `server-test` shard started seeding at 21:42Z and was still
- * seeding at 22:00:00Z: every story it booked after that second was dated the clinic's 19th, which was by then the clinic's
- * today, so the check-in took the pay-first path, the appointment was parked in `awaiting_payment` and the visit opened on it
- * was refused with `errors.appointment_not_ready` — three failed tests, on a branch that had not touched the seed.
- *
- * These two runs pin both sides of that second. The clock is faked to the clinic's 19th (the services' view) and the seed is
- * given the 18th (its own read) for the crossing, which is the run that failed; the second starts the seed after midnight too.
- */
-const JUST_AFTER = new Date('2026-12-18T22:00:01Z');
-const JUST_BEFORE = new Date('2026-12-18T21:59:58Z');
-
-/** Fake `Date` only: the database, Redis and every timer stay real, so the seed runs exactly as it does in CI. */
-const freezeClinicClock = (at: Date) =>
-  jest.useFakeTimers({
-    now: at,
-    doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'hrtime', 'performance'],
-  });
-
-describe('demo-clinic seeding across the clinic\'s own midnight', () => {
-  beforeEach(async () => {
-    await resetDb();
-    await startAudit();
-  });
-  afterEach(() => jest.useRealTimers());
-  afterAll(disconnectDb);
-
-  /** Nothing may be left waiting at the desk, and every story patient must have had their visit. */
-  const expectEveryStorySeeded = async (organizationId: string) => {
-    expect(await prisma.appointment.count({ where: { organization_id: organizationId, status: 'awaiting_payment' } })).toBe(0);
-    expect(await prisma.encounter.count({ where: { organization_id: organizationId, status: 'completed' } })).toBeGreaterThan(0);
-  };
-
+  // Both cases run inside this describe so they share its `resetDb` and its single `disconnectDb`: a second describe's
+  // `afterAll` closes the Redis client while these cases still need it.
   it('seeds every story when the clinic\'s midnight passes between reading its today and the check-in', async () => {
     freezeClinicClock(JUST_AFTER);
     const result = await runDemoClinic({ size: 'small', password: PASSWORD, now: () => JUST_BEFORE });
+    jest.useRealTimers();
     expect(result.patients).toBe(SIZE_PATIENTS.small);
     await expectEveryStorySeeded(result.organization_id);
   }, 120_000);
@@ -194,6 +189,7 @@ describe('demo-clinic seeding across the clinic\'s own midnight', () => {
   it('seeds every story when it starts and finishes after the clinic\'s midnight', async () => {
     freezeClinicClock(JUST_AFTER);
     const result = await runDemoClinic({ size: 'small', password: PASSWORD });
+    jest.useRealTimers();
     expect(result.patients).toBe(SIZE_PATIENTS.small);
     await expectEveryStorySeeded(result.organization_id);
   }, 120_000);
