@@ -243,9 +243,13 @@ jobs:
         working-directory: server
       # A migrated database, not an empty one: the queue shares the database a clinic already runs, and the check must run
       # where every other table exists. The roles come first because the migrations create policies for them.
+      # `PGPASSWORD` and `-w` together: the service container's postgres wants a password, and without one `createdb` prompts -
+      # on a runner with no terminal that is an endless `Password:` loop, which is how this step spent twenty minutes and the
+      # retention check never ran on any head (2026-12-18). `-w` turns the same mistake into an immediate failure.
       - name: the roles, then the migrations
+        timeout-minutes: 5
         run: |
-          createdb -h 127.0.0.1 -p 5434 -U postgres clinic_078_accounting_queue_test
+          PGPASSWORD=clinic_ci_owner_password createdb -w -h 127.0.0.1 -p 5434 -U postgres clinic_078_accounting_queue_test
           npm run db:roles
           npx prisma migrate deploy
         working-directory: server
