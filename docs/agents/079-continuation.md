@@ -55,7 +55,7 @@ Every real problem your work turns up becomes an issue with its evidence inside 
 
 - **Windows 10 and 11, any edition.** Home is supported for the application, and the gaps are disclosed rather than hidden. The old "Pro or above" requirement was withdrawn by the owner.
 - **Redis stays.** Checked path by path: accounting and messages both sweep from Postgres after a restart (`accounting.queue.ts:21`, `message.queue.ts:101`), so a crash between commit and enqueue delays rather than loses. The one real window is `audit.service.ts:149-166`, and the fix is an outbox row in that module, not a queue replacement. The 25-day removal is dropped. **Do not write the Redis change record**: the owner was asked to confirm the position and had not answered when this file was written.
-- **OD-34 governs the edition decision** (`master-plan-r3.md:3008`). T126 on Home cannot close without it or without a master amendment.
+- **OD-34 is closed** (`master-plan-r3.md:3008`), decided 2026-12-18: Home is a supported edition and the product requires no volume-encryption state. The owner set the minimum protection himself, at a level that does not include encryption at rest on the disk, so **§19.6 is superseded for the disk rather than satisfied** and the frozen master needs an amendment - recorded as an open item, not as done (`work-packages/wp-05/storage-protection.md` §6). The condition is in the clinic's own sentence, §5. Incident authority, the other half of OD-34, is not addressed.
 - **The accounting book must be activated at setup** (#129), or nothing posts.
 - **The seller-identity gap is a known defect** (#177): `EINVOICE_PROVIDER` accepts exactly one value, `sandbox` (`env.ts:361`), `:556` makes `ALLOW_SANDBOX_EINVOICING=true` mandatory for any production start, and that flag skips the whole seller block (`:544-553`). So a hosted clinic prints tax documents with a placeholder seller name, VAT and CR and nothing objects. Do not "fix" it by relaxing anything; the recommended fix is to move the seller block outside the flag.
 - **Three refusals cannot fire** (#178): `CORS_ORIGINS` (`:505`) never, `ADMIN_URL is required` (`:518`) only in a state a start-up cannot produce, and the seven seller messages only where the process refuses to start anyway. The baseline fixture records them as known-unreachable rather than omitting them.
@@ -110,10 +110,10 @@ If the ancestor check fails, rebase onto the current master and re-run all three
 ## 9. Uncertainties, stated rather than smoothed
 
 - The Redis position is recommended and not yet confirmed by the owner. Do not write the change record until he answers.
-- T126 cannot close without OD-34 or a master amendment.
+- T126's qualification question was settled by OD-34 (2026-12-18) by superseding §19.6 for the disk, which leaves a master amendment open; what remains unrun is the removed-media test, which needs a physical host.
 - #91 and #104 belong to the CI agent. #108 is not ours to settle.
 - "Runs on Windows 10 and 11 in any edition" is the product's commitment, not a measurement: one machine, Windows 11 Home, has been measured.
-- The prototype is not distributable, not licensed, does not encrypt live data at rest, has no cloud backup, no native notifications, and is not performance-qualified. Those sentences are issues with numbers, not caveats to soften.
+- The prototype is not distributable, not licensed, has no cloud backup, no native notifications, and is not performance-qualified. Its live data at rest is not encrypted by the installation, which is now a decided configuration (OD-34) rather than an open gap - the sentence stays in the support statement, with the clinic told it can enable encryption itself.
 
 ## 10. First hour
 

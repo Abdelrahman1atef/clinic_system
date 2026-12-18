@@ -58,6 +58,16 @@ Owner decisions, owner chat 2026-12-16: Windows is the baseline for customers an
 
 The frozen master is unchanged by this record and keeps its fingerprint in the [WP-23 plan](work-packages/wp-23/plan.md).
 
+## Edition protection decision
+
+Owner decision, 2026-12-18: **OD-34 is closed.** Windows Home is a supported edition and the product does not require a volume-encryption state - a clinic may run on any Windows, encrypted or not. Enabling device encryption or BitLocker is a step the clinic may take on its own, not a requirement of the installation and not something the application reads or checks.
+
+- **What it settles, and what it does not.** `master-plan-r3.md:1819` allows two outcomes where full-volume encryption is unavailable: qualify an approved equivalent, or exclude the configuration. The owner chose neither - he set the minimum protection himself, at a level that does not include encryption at rest on the disk. §19.6's requirement is therefore superseded for the disk by this decision rather than satisfied, and the frozen master is out of step with it. **Open item: a master amendment adding that third outcome and recording OD-34 as the decision that chose it.** Until it lands, no document may describe a supported edition as qualified against §19.6.
+- **What it does not touch.** The backup encryption stays exactly as built: every dump, manifest and document is age-encrypted to the clinic's key before it reaches the target, and the private key is not on the host. "Without encryption" was about the disk, not the backup, and no document may read as though the encrypted backup were optional.
+- **What the clinic is told.** The condition is written in the clinic's own sentence in [WP-05 storage-protection.md](work-packages/wp-05/storage-protection.md) §5, including that a disk taken out of an unencrypted machine is readable.
+- **What remains open in OD-34.** Incident authority is not addressed by this record or by WP-05.
+- **Evidence.** The matrix and the removed-media test specification are in the same document; the test measures what an unencrypted machine exposes rather than gating a qualification, and it is recorded as unrun.
+
 ## Coordination records
 
 Append a scoped row when a lead is assigned or an authorized change is proposed. Link records to the child and run tables below. Preserve superseded entries.
@@ -80,7 +90,7 @@ The owner decides. WP-23 records decisions and preserves contributors from the p
 | WP-02 | OD-32, OD-41 |
 | WP-03 | OD-16, OD-17, OD-35 |
 | WP-04 | OD-33, OD-42 |
-| WP-05 | OD-13, OD-34 |
+| WP-05 | OD-13 decided and implemented (T038-02); OD-34 decided 2026-12-18 (edition protection), incident authority still open |
 | WP-06 | OD-15, OD-18 |
 | WP-07 | OD-01, OD-02, OD-03, OD-04, OD-07, OD-08, OD-09, OD-10, OD-31, OD-37 |
 | WP-08 | OD-05, OD-06 |

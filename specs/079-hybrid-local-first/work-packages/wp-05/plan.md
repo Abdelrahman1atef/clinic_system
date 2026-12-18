@@ -12,7 +12,7 @@ Read the edition evidence from WP-03 `builds.md` and answer per edition: what pr
 
 Do not solve Home by pretending it is Pro. The deliverable is the truth per edition plus what the clinic is told.
 
-**And do not close SEC-06 on Home without a decision.** Master `master-plan-r3.md:1819` allows two outcomes where full-volume encryption is unavailable: qualify an approved equivalent, or exclude the configuration. "Support Home and disclose the gap" is a third, and the frozen text does not contain it. So the child either records an approved equivalent under OD-34 or raises the amendment, and it does not report a Home configuration as qualified while neither exists.
+**SEC-06 on Home was settled by OD-34 on 2026-12-18, by superseding the requirement rather than meeting it.** Master `master-plan-r3.md:1819` allows two outcomes where full-volume encryption is unavailable: qualify an approved equivalent, or exclude the configuration. The owner chose neither - he set the minimum protection himself, at a level that does not include encryption at rest on the disk - so §19.6 is superseded for the disk and the frozen master needs an amendment, recorded as an open item rather than as done. The deliverable writes the condition in the clinic's own sentence and keeps the encrypted backup unchanged.
 
 ## T036-01: the recovery point
 
@@ -44,7 +44,7 @@ T040-01 then rehearses against the §19.4 numbers: one hour of data loss at most
 
 **OD-13, recovery-key custody.** Recommend: the age private key is held by the clinic in a form the product never stores, with a second copy in a separate physical location, and a documented recovery procedure the clinic has performed once during installation. The alternative, product-held keys, makes the vendor a custodian of patient data and turns a lost key into a support ticket instead of a clinic procedure. I would change this recommendation only if the owner accepts that a lost key means the data is gone, because that is what customer-controlled custody means.
 
-**OD-34, minimum protection by edition.** Recommend: state the achievable protection per edition, require the strongest available on each, and disclose the Home gap in the same sentence as the support commitment. Nothing here invents a compliance claim.
+**OD-34, minimum protection by edition.** Decided 2026-12-18: Home is supported, the product requires no volume-encryption state, the disk may be unencrypted, and enabling encryption is a step the clinic may take on its own. The encrypted backup is unchanged and is the layer the product guarantees. The recommendation this line used to carry - require the strongest protection available per edition - was not taken, and the record says so rather than reading as if it had been.
 
 ## Risks
 

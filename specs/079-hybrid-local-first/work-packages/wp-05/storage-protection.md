@@ -6,7 +6,7 @@ Draft deliverable for T126-01, 2026-12-18. Written against master `04730850`. Pa
 
 T126 must answer, per supported edition, what protects the clinic's data at rest on that machine and what does not: database files, WAL, Redis persistence, attachments, temporary exports, caches, logs and crash artifacts (§19.6). The owner decided on 2026-12-16 that the product runs on Windows 10 and 11 in any edition, Home included, so Home is in scope and its gap is part of the answer rather than an edge case.
 
-This document does not close SEC-06. It states the gap and raises the decision that would close it (§6). It also does not run the removed-media test it specifies (§7): that needs a physical machine and a disk that can be taken out of it, and neither is here.
+OD-34 was decided on 2026-12-18: Home is supported, the product requires no volume-encryption state, and the disk may be unencrypted. That **supersedes §19.6's encryption-at-rest requirement for the disk** rather than satisfying it, which leaves a master amendment open (§6). What this document still does not do is run the removed-media test it specifies (§7): that needs a physical machine and a disk that can be taken out of it, and neither is here.
 
 ## 2. The surfaces, as they exist in the tree
 
@@ -50,60 +50,57 @@ And the limits that apply to every edition, because they are properties of volum
 
 ## 4. The matrix
 
-"Protected" means the bytes are unreadable when the disk is removed and read outside the installation, which is the SEC-06 test. "Depends" means the protection exists on the edition but a stated condition has to hold. Nothing in this table is marked protected on the strength of a document; the column states what the mechanism covers, and §7 is how it gets proven.
+**The product requires no encryption state of the disk.** OD-34 was decided on 2026-12-18: Windows Home is a supported edition, the application does not read whether the volume is encrypted, and a clinic may run on an unencrypted disk. So this table no longer asks whether an edition qualifies - the decision settled that by superseding the requirement rather than by meeting it - and answers the question that remains: what protects each surface on each edition, and what protects nothing.
 
-Nothing in the table below is verified by the product today: no code reads the volume's encryption state, so "depends" means the mechanism covers the bytes when the stated condition holds, not that this installation has confirmed it does.
+Two things protect the data in every configuration and neither is the disk: physical custody of the machine, and the backup, which is encrypted with a key the clinic holds before it ever leaves the host. The disk encryption, where it is on, is a third layer that costs the clinic nothing to enable and that this product neither requires nor can see.
 
-| Surface | Home | Pro and above | What makes it "depends" |
+| Surface | Home | Pro and above | Why |
 |---|---|---|---|
-| Database files (`postgres_data`) | Depends | Depends | Covered when the volume holding Docker's data root is encrypted and the volume is not suspended |
-| WAL and crash state (`pg_wal`) | Depends | Depends | Same volume as the database files, so the same answer |
-| Redis persistence (`redis_data`) | Depends | Depends | Same volume; `appendonly yes` means the queue state is on disk, not only in memory |
-| Attachments (`uploads`) | Depends | Depends | Same volume, unless an operator bind-mounts a host directory on another disk - then that disk's protection applies |
-| Temporary exports (`/tmp` in the API container) | Depends | Depends | Container writable layer, inside Docker's data root. Live only while an export is being built; a crashed export leaves the file until the sweep removes it |
-| Caches (Redis) | Depends | Depends | Same volume as Redis persistence. The cache holds no clinical record the database does not |
-| Logs (`json-file`) | Depends | Depends | Docker's data root. Capped at 5 × 50 MB per service, so the exposure is bounded but real: log lines can carry patient identifiers |
-| Crash artifacts | Depends | Depends | Inside `PGDATA` and the container layer, so as covered as the volume - and no more |
-| The backup target | Protected by the product | Protected by the product | age encryption in `backup.sh`, independent of edition. The media itself may also carry its own encryption (BitLocker To Go on Pro and above, Device Encryption on Home only when it is the OS volume) |
+| Database files (`postgres_data`) | Encrypted only if the volume is encrypted | Encrypted only if the volume is encrypted | Inside Docker's data root, so it inherits that volume's state. The product does not check it |
+| WAL and crash state (`pg_wal`) | As the database files | As the database files | Same volume |
+| Redis persistence (`redis_data`) | As the database files | As the database files | Same volume; `appendonly yes` means queue state is on disk, not only in memory |
+| Attachments (`uploads`) | As the database files | As the database files | Same volume, unless an operator bind-mounts a host directory on another disk - then that disk's state applies |
+| Temporary exports (`/tmp` in the API container) | As the database files | As the database files | Container writable layer, inside Docker's data root. Live only while an export is being built; a crashed export leaves the file until the sweep removes it |
+| Caches (Redis) | As the database files | As the database files | Same volume. The cache holds no clinical record the database does not |
+| Logs (`json-file`) | As the database files | As the database files | Docker's data root. Capped at 5 x 50 MB per service, so the exposure is bounded but real: log lines can carry patient identifiers |
+| Crash artifacts | As the database files | As the database files | Inside `PGDATA` and the container layer |
+| The backup target | Encrypted by the product | Encrypted by the product | age encryption in `backup.sh`, independent of edition and of the disk. This is the one layer the product itself guarantees |
+
+The removed-media consequence, stated once so it is not a surprise later: on a machine whose disk is not encrypted, a disk taken out of the machine and attached elsewhere is readable, and §7's test would record exactly that. That is the accepted configuration, not a defect - which is why the test now measures what is true rather than gating a qualification.
 
 ## 5. What the clinic is told, per edition
 
-The matrix above is for us. This is the sentence a clinic reads, and it is the sentence that gets read back at a sales call, so it says what is true rather than what is reassuring.
+The matrix above is for us. This is the sentence a clinic reads, and it is the sentence that gets read back at a sales call, so it says what is true rather than what is reassuring - including that the disk is not encrypted unless they turn it on.
 
-**Windows 11 Pro, Enterprise or Education:**
+**Any edition, the disk:**
 
-> Your clinic's data is stored on this machine's disk. On this edition Windows encrypts that disk, and the recovery key belongs to your clinic - so a disk taken out of the machine cannot be read, as long as the disk is encrypted and encryption has not been switched off. Nothing in the application checks that for you: confirm it once when the clinic is installed, in Settings under Privacy and security, and note where the recovery key is kept on your installation sheet. Your backups are encrypted separately with your clinic's own key, and that key is never stored on this machine.
+> Your clinic's data is stored on this machine's disk. This machine's disk is not encrypted by the clinic's installation, so anyone who takes the disk out and connects it to another computer can read the data on it. You can turn on Windows encryption yourself - Settings, Privacy and security, Device encryption, or BitLocker on Pro and above - and we recommend it for a machine that leaves the building; the application does not need it and does not check it. On Home the recovery key for that encryption is held by your Microsoft account; on Pro and above it is held by your clinic.
 
-**Windows 11 Home:**
+**Any edition, the backup:**
 
-> Your clinic's data is stored on this machine's disk. On this edition Windows encrypts that disk with Device Encryption where the machine supports it, and the recovery key belongs to your Microsoft account rather than to your clinic - so a disk taken out of the machine cannot be read, as long as the disk is encrypted and encryption has not been switched off, but if you lose that account and the disk fails, nobody can recover the data, including us. Confirm encryption once when the clinic is installed, in Settings under Privacy and security. Your backups are encrypted separately with your clinic's own key, and that key is never stored on this machine. If you need a recovery key your clinic holds itself, Windows Pro provides it.
+> Your backups are encrypted with your clinic's own key before they leave this machine, and that key is never stored on this machine. A backup disk that is lost or stolen cannot be read without that key, on any edition of Windows, whatever the state of the machine's own disk. Losing the key means the backups cannot be opened - that is what clinic-controlled custody means, and it is why the installation has you store it somewhere other than this machine.
 
 **Any edition, more than one disk:**
 
-> Encryption covers the disk Windows is installed on. If the clinic's data or its Docker storage is moved to a second disk, that disk needs its own encryption - the first disk's protection does not follow it.
+> Encryption covers the disk it is turned on for. If the clinic's data or its Docker storage is moved to a second disk, that disk needs its own encryption - the first disk's protection does not follow it.
 
-**Any edition, the backup disk:**
+These sentences are the deliverable's product surface. They belong in the support statement and in the installation runbook (WP-06). The first one carries the fact that matters and is the one a support call will be about: on this product, at this decision, the disk may well be unencrypted, and the sentence says so before the clinic has to ask.
 
-> The backup disk is encrypted with your clinic's key, not with the machine's. Losing that key means the backups cannot be opened - that is what clinic-controlled custody means, and it is why the installation has you store the key somewhere other than this machine.
+## 6. SEC-06: what the decision says, and the amendment it needs
 
-These sentences are the deliverable's product surface. They belong in the support statement and in the installation runbook (WP-06). Each carries its own condition, because the condition is the part that decides whether the sentence is true on a given machine: every surface in §4 is "depends" on the volume holding Docker's data root being encrypted and not suspended, and **nothing in the product verifies that today** - no code reads the volume's encryption state, and the installer step that would is WP-06's. A sentence that drops the condition is worse than no sentence, because the clinic would then believe a protection nobody checked.
+**OD-34 set the minimum protection itself.** The owner decided on 2026-12-18 that Windows Home is a supported edition and that the product requires no volume-encryption state: the clinic may run on any Windows, encrypted or not. That is **not an approved equivalent protection** and this document does not claim one - §19.6 says in as many words that backup encryption alone is insufficient, and the encrypted backup is the only protection line the product guarantees here. What the decision does is set the protection floor at a level that does not include encryption at rest on the disk.
 
-## 6. SEC-06 and Home: the gap, and the decision it needs
+So the honest record is: **`master-plan-r3.md` §19.6 is superseded for the disk by OD-34, and the frozen master is out of step with the decision.** §19.6 requires verified encryption at rest and allows two ways to satisfy it where full-volume encryption is unavailable - an approved equivalent, or excluding the configuration. The owner chose a third: no encryption at rest on the disk, disclosed in the clinic's own sentence. The frozen text does not contain that outcome, so the decision needs a master amendment, and it is recorded here as an open item rather than counted as done. Until the amendment lands, no document may describe a supported edition as "qualified against §19.6" - that would be relabelling a decision the master does not yet carry.
 
-**Home is not qualified, and this document does not qualify it.** The frozen master (`master-plan-r3.md:1819`) allows exactly two outcomes where full-volume encryption with administrator-controlled recovery is unavailable: **qualify an approved equivalent**, or **exclude the configuration**. Home has volume encryption but not the recovery half, and the owner's decision puts Home in the supported set. "Support Home and disclose the gap" is a third outcome that the frozen text does not contain, so recording Home as satisfied while neither condition holds would be the one thing this child must not do.
+**The open item, on its own line.** Amend `master-plan-r3.md` §19.6 and the T126 line at `:1819` to add the third outcome - a supported configuration whose disk is not encrypted, disclosed - and to record OD-34 as the decision that chose it. Owner: whoever holds change control for the frozen master. Until it lands, SEC-06 reads: decided by the owner, not yet reflected in the frozen master.
 
-Two routes close it, and both are the owner's to choose:
+What this does not change, and must not be read as changing: **the backup encryption stays exactly as it is.** Every dump, manifest and document is age-encrypted to the clinic's key before it reaches the target (WP-05 T071-01), the private key is not on the host (T038-01), and nothing in this decision makes any of that optional. "Without encryption" was about the disk.
 
-1. **OD-34 records an approved equivalent.** The candidate is already true on Home and needs no code: the *backup* is encrypted with a key the clinic holds, independently of the machine, so a clinic whose disk is lost loses the machine and not the clinic. That is a real protection and it is not the same protection - it does not cover the live data on a stolen disk - so the question OD-34 has to answer is whether "the disk cannot be read without the Microsoft account, and the clinic's own encrypted backup is independent of the disk" counts as the approved equivalent for Home, with the account-loss case disclosed in the words above.
-2. **A master amendment adds the third outcome**, making "supported with a disclosed and stated gap" a legitimate record for a configuration whose encryption lacks administrator-controlled recovery.
-
-Until one of those exists, SEC-06 reads: *Pro and above - the mechanism is documented here, its evidence is pending the removed-media test in §7, so it is not a qualified edition either; Home - not qualified, gap stated, decision OD-34 open.* That is the honest row for both, and it is more useful to a clinic than a green tick it cannot rely on.
-
-What this does **not** need: a product change. Nothing in the matrix asks the application to do anything it does not already do, and the one thing that would help Home - a recovery key the clinic holds - is an operating-system capability Home does not have.
+One honest consequence for the support statement: a clinic whose disk is stolen can be read, and a clinic that loses the machine without a backup has lost its data. The sentence in §5 says both, which is the point of writing it down.
 
 ## 7. The removed-media test, specified and unrun
 
-The test SEC-06 asks for is physical: remove the disk, attach it to another machine, and try to read the database files, the Redis AOF, the documents and the logs. It proves the volume encryption covers the bytes we think it covers, which is exactly the assumption §2 flags.
+The test SEC-06 asks for is physical: remove the disk, attach it to another machine, and try to read the database files, the Redis AOF, the documents and the logs. Since OD-34 it measures rather than gates - on a machine with encryption off it records "readable", which is the accepted configuration - but it is still the only thing that can say which surfaces an operator would actually be exposing, and §2's assumption about Docker's data root is still unproven without it.
 
 What it would take, per edition:
 
@@ -119,7 +116,7 @@ The same test also settles the one assumption the matrix rests on: whether Docke
 ## 8. What this does not decide
 
 - Which edition a clinic runs. That is the clinic's choice within the supported set (`builds.md` §8).
-- Whether Home satisfies SEC-06. OD-34, above.
+- Whether Home satisfies SEC-06. Not the question any more: OD-34 set the minimum protection itself, so §19.6 is superseded for the disk rather than satisfied, and the master amendment in §6 is what records it. The condition the clinic is told is in §5.
 - ARM64. T063 owns it; the encryption surface would be the same, and nothing here may be read as qualifying it.
 - The key hierarchy and custody (T038-01, T038-02), which this document feeds. It says what the platform can protect; it does not design the keys.
 - Anything about the optional cloud backup (WP-11) or the installer (WP-06), which are separate packages.
