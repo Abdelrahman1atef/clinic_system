@@ -56,6 +56,19 @@ describe('<ConnectionBanner>', () => {
     expect(screen.queryByText(/did not answer/i)).toBeNull();
   });
 
+  it('says the same thing in Arabic, which is what the person at reception reads (#249)', async () => {
+    // The English case above cannot catch an Arabic string softened back into reassurance: without this, restoring "your changes are safe" in
+    // `connection.saved_data` in `ar/translation.json` left the file 6/6 green. Arabic is the language the clinic actually reads.
+    await switchLanguage('ar');
+    render(<ConnectionBanner />);
+    act(() => setServingSavedData());
+    expect(screen.getByText(/لم تستجب/)).toBeInTheDocument();
+    expect(screen.getByText(/قد لا يكون قد حُفظ/)).toBeInTheDocument();
+    expect(screen.queryByText(/غير متاحة مؤقتًا/)).toBeNull();
+    act(() => setServiceOk());
+    expect(screen.queryByText(/لم تستجب/)).toBeNull();
+  });
+
   it('prefers "No connection" over "Service temporarily unavailable" when both are true at once', () => {
     render(<ConnectionBanner />);
     act(() => {
