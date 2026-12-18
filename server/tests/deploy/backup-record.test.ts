@@ -1,4 +1,4 @@
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -121,6 +121,48 @@ describe('backup.sh records what the run did (T071-02)', () => {
     expect(statements).toContain('REVOKE UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
     expect(statements).not.toContain('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE public.backup_runs FROM clinic_bypass');
   });
+
+  it('records a run stopped by a signal, and still cleans up after it', async () => {
+    // #222: `docker compose stop` sends SIGTERM, and an EXIT trap does not run for a signal - so a run stopped in the middle left no row, no status
+    // file and its work directory behind, which on the screen looks exactly like a run that never started. The script turns the signal into an exit,
+    // which the one trap does handle, and names the reason instead of `unexpected-exit`.
+    const scratch = path.join(tmp, 'scratch');
+    fs.mkdirSync(scratch);
+    const statusFile = posix(path.join(tmp, 'status.json'));
+    const bin = posix(path.join(tmp, 'bin'));
+    // The dump session never finishes on its own, so the run is genuinely in the middle when the signal arrives. The script runs it in the
+    // background and waits on it, which is what lets the trap fire while it is still running.
+    fake('psql', `echo "psql $*" >> "$FAKE_LOG"\ncase "$*" in *rolbypassrls*) printf '%s\\n' "$FAKE_BYPASS_OK" ;; *-o*) while :; do sleep 1; done ;; esac\nexit 0`);
+    const child = spawn('sh', [posix(SCRIPT)], {
+      env: {
+        ...process.env,
+        TMPDIR: posix(scratch),
+        PATH: `${bin}:${process.env.PATH}`,
+        FAKE_LOG: posix(log),
+        // The bypass check passes, so the run reaches the dump and is genuinely in the middle when the signal arrives.
+        FAKE_BYPASS_OK: 't',
+        DATABASE_BYPASS_URL: 'postgresql://clinic_bypass:pw@db.example:5432/clinic?schema=public',
+        BACKUP_AGE_RECIPIENT: 'age1fake',
+        BACKUP_REMOTE: posix(path.join(tmp, 'remote')),
+        BACKUP_HEARTBEAT_FILE: statusFile,
+        TARGET_GUARD: posix(path.join(tmp, 'target-guard.sh')),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const exited = new Promise<number | null>((resolve) => child.on('exit', (code) => resolve(code)));
+    // The dump session is the `-o` invocation; wait until it has started before signalling, so the run is in the middle rather than before it.
+    for (let i = 0; i < 100 && !fs.readFileSync(log, 'utf8').includes(' -o '); i += 1) await new Promise((r) => setTimeout(r, 50));
+    expect(fs.readFileSync(log, 'utf8')).toContain(' -o ');
+    child.kill('SIGTERM');
+    expect(await exited).toBe(143);
+    const calls = fs.readFileSync(log, 'utf8');
+    const insert = calls.split('\n').filter((line) => line.includes('INSERT INTO backup_runs'));
+    expect(insert).toHaveLength(1);
+    expect(insert[0]).toContain("'failed'");
+    expect(insert[0]).toContain("'stopped-by-signal'");
+    expect(JSON.parse(fs.readFileSync(statusFile, 'utf8')).reason).toBe('stopped-by-signal');
+    expect(fs.readdirSync(scratch)).toEqual([]);
+  }, 20_000);
 
   it('runs retention after this run\'s hourly copy exists, and no longer behind the rest of the run', () => {
     const script = fs.readFileSync(SCRIPT, 'utf8');

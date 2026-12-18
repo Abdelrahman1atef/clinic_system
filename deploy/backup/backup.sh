@@ -103,6 +103,18 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# T071-02 (#222): a signal is the one end that does not run the EXIT trap. `docker compose stop`, a container restart and an OOM kill all end the
+# process that way, and an EXIT trap does not fire for a signal - so a run stopped in the middle left no row, no status file and its `$WORK` behind,
+# which on the clinic's screen looks exactly like a run that never started. The handler turns the signal into an exit, which the EXIT trap does
+# handle, and names the reason so the record says what happened rather than `unexpected-exit`. SIGKILL cannot be caught by anything: a run killed
+# that way is the row the next run's gap makes visible, and `stop_grace_period` is what gives this handler its time.
+on_signal() {
+  FAIL_REASON="stopped-by-signal"
+  exit "$1"
+}
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+
 fail_files() {
   REASON="$1"
   LIST="$2"
@@ -154,7 +166,12 @@ export DUMP_URL WORK
 # query — exact, not the planner's reltuples estimate) and the migrations Prisma has recorded as applied.
 # T036-01: this half is the database's; `manifest.mjs` adds the documents, the configuration, the version and the key
 # references, and writes the one manifest the restore verifies against.
-psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' || fail "manifest"
+# #222: in the background and waited on, because a shell defers a trapped signal until the foreground command finishes - so a plain `psql` here
+# would hold the SIGTERM until the dump was over, and the record the run owes would arrive after `docker compose stop` had already given up and sent
+# SIGKILL. `wait` is interrupted by the trap, so the signal is handled while the dump is still running; the trap's cleanup removes the work
+# directory under it, and the container's own stop kills the orphan.
+psql "$DUMP_URL" -X -q -A -t -v ON_ERROR_STOP=1 -o "$WORK/db-manifest.json" <<'SQL' &
+
 BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY;
 SELECT pg_export_snapshot() AS snapshot \gset
 \setenv BACKUP_SNAPSHOT :snapshot
@@ -187,6 +204,8 @@ SELECT json_build_object(
 ) AS manifest;
 COMMIT;
 SQL
+MANIFEST_PID=$!
+wait "$MANIFEST_PID" || fail "manifest"
 [ -f "$WORK/dump.ok" ] || fail "pg_dump"
 
 # D2 (audit C7-31): a dump that pg_restore cannot even list is not a backup - found now, not on the day it is needed.
