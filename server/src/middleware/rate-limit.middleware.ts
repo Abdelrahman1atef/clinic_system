@@ -40,7 +40,10 @@ const minutesOf = (seconds: number): number => Math.max(1, Math.ceil(seconds / 6
  */
 export const fallbackBucket = {
   counts: new Map<string, { count: number; resetAt: number }>(),
+  /** Bounded on purpose: this map lives in the path that protects sign-in, and an unbounded map there is a slow outage of its own. */
+  maxEntries: 10_000,
   consume(key: string, limit: number, windowSeconds: number, now = Date.now()): { allowed: boolean; resetSeconds: number } {
+    if (this.counts.size >= this.maxEntries) this.evict(now);
     const entry = this.counts.get(key);
     if (!entry || entry.resetAt <= now) {
       const resetAt = now + windowSeconds * 1000;
@@ -51,8 +54,17 @@ export const fallbackBucket = {
     const resetSeconds = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
     return { allowed: entry.count <= limit, resetSeconds };
   },
+  /** Expired entries first; if the map is still full of live ones, the oldest go - a coarse bucket that forgets an address is better than one that grows. */
+  evict(now = Date.now()): void {
+    for (const [key, entry] of this.counts) if (entry.resetAt <= now) this.counts.delete(key);
+    for (const key of this.counts.keys()) {
+      if (this.counts.size < this.maxEntries) break;
+      this.counts.delete(key);
+    }
+  },
   reset(): void {
     this.counts.clear();
+    this.maxEntries = 10_000;
   },
 };
 

@@ -83,7 +83,8 @@
     "bank_match_direction_invalid": "The bank line direction does not match the journal movement.",
     "bank_match_candidate_exhausted": "The journal line is already fully matched.",
     "bank_match_exceeds_statement_line": "The matches exceed the statement line amount.",
-    "bank_transaction_already_imported": "This bank transaction has already been imported.",    "cash_disbursement_account_invalid": "Choose an expense or supplier/payroll payable account.",
+    "bank_transaction_already_imported": "This bank transaction has already been imported.",
+    "cash_disbursement_account_invalid": "Choose an expense or supplier/payroll payable account.",
     "cash_disbursement_not_found": "Cash disbursement not found.",
     "cash_disbursement_not_approved": "Cash disbursement approval is missing.",
     "period_not_open": "The disbursement date is in a closed accounting period. Reopen the period before releasing cash."
@@ -119,7 +120,6 @@
     "care_episode_transfer_unavailable": "This visit cannot be transferred in its current state.",
     "care_episode_transfer_not_found": "Transfer request not found.",
     "care_episode_transfer_not_for_you": "This transfer request is not assigned to you.",
-    "care_episode_transfer_required": "Provider changes require the responsibility transfer workflow.",
     "stale_write": "This record was changed by someone else - reload it and try again",
     "patient_not_found": "Patient not found",
     "user_not_found": "User not found",
@@ -478,7 +478,8 @@
     "record_missing_complaint": "Write the chief complaint before adding a service",
     "record_missing_signs_symptoms": "Record a sign or symptom before adding a service (or \"No signs or symptoms\" if there is none)",
     "record_missing_diagnosis": "Record a diagnosis before adding a service",
-    "not_in_this_profile": "This part of the platform is not in this installation. A clinic installation runs without the operator console, the public site and provider callbacks."
+    "not_in_this_profile": "This part of the platform is not in this installation. A clinic installation runs without the operator console, the public site and provider callbacks.",
+    "rate_limit_unavailable": "Too many attempts while the clinic's cache is unavailable. Try again in a minute."
   },
   "messages": {
     "care_episode_taken_over": "Visit responsibility transferred successfully.",
@@ -1536,7 +1537,10 @@
     "retry_conflict": "This message was already sent with different text."
   },
   "notification": {
-    "unpaid_admission": {"title": "Admitted before payment", "body": "{{patient}} was admitted by {{user}} before consultation payment on {{date}} at {{time}}. Reason: {{reason}}"},
+    "unpaid_admission": {
+      "title": "Admitted before payment",
+      "body": "{{patient}} was admitted by {{user}} before consultation payment on {{date}} at {{time}}. Reason: {{reason}}"
+    },
     "activity": {
       "scheduled": "Appointment returned to scheduled",
       "confirmed": "Appointment confirmed",
@@ -1773,9 +1777,18 @@
       "title": "The e-invoicing certificate expires soon",
       "body": "The clinic certificate expires in {{days}} day(s). Renew it in E-invoicing before it stops signing invoices."
     },
-    "invoice_discount_requested": {"title":"Invoice discount awaiting approval","body":"Review the discount request in Billing."},
-    "invoice_discount_approved": {"title":"Invoice discount approved","body":"The approved discount is recorded on the invoice."},
-    "invoice_discount_declined": {"title":"Invoice discount declined","body":"Review the discount request in Billing."},
+    "invoice_discount_requested": {
+      "title": "Invoice discount awaiting approval",
+      "body": "Review the discount request in Billing."
+    },
+    "invoice_discount_approved": {
+      "title": "Invoice discount approved",
+      "body": "The approved discount is recorded on the invoice."
+    },
+    "invoice_discount_declined": {
+      "title": "Invoice discount declined",
+      "body": "Review the discount request in Billing."
+    },
     "procedure_return_requested": {
       "title": "A billed service is waiting to be taken back",
       "body": "{{user}} asks to return {{service}} for {{patient}} (invoice {{number}})"

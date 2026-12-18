@@ -60,4 +60,24 @@ describe('the credential buckets while Redis is unreachable (#257)', () => {
     const third = fallbackBucket.consume('rl:signin:a', 2, 60);
     expect([first.allowed, other.allowed, second.allowed, third.allowed]).toEqual([true, true, true, false]);
   });
+
+  it('evicts, so a long-running instance cannot grow the map without bound', () => {
+    fallbackBucket.maxEntries = 5;
+    for (let i = 0; i < 50; i += 1) fallbackBucket.consume(`rl:signin:address-${i}`, 2, 60);
+    expect(fallbackBucket.counts.size).toBeLessThanOrEqual(5);
+    // The newest address still counts from one, and an evicted one starts over rather than being refused for ever.
+    expect(fallbackBucket.consume('rl:signin:address-49', 2, 60).allowed).toBe(true);
+    expect(fallbackBucket.consume('rl:signin:address-0', 2, 60).allowed).toBe(true);
+  });
+
+  it('drops entries whose window has passed before it drops live ones', () => {
+    fallbackBucket.maxEntries = 2;
+    const longAgo = Date.now() - 3600_000;
+    fallbackBucket.consume('rl:signin:stale', 2, 60, longAgo);
+    fallbackBucket.consume('rl:signin:live-a', 2, 60);
+    fallbackBucket.consume('rl:signin:live-b', 2, 60);
+    fallbackBucket.evict();
+    expect(fallbackBucket.counts.has('rl:signin:stale')).toBe(false);
+    expect(fallbackBucket.counts.has('rl:signin:live-b')).toBe(true);
+  });
 });

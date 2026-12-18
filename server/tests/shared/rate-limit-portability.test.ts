@@ -1,61 +1,63 @@
 export {};
 
+import redis from '../../src/config/redis';
+import { hit, hitWindow } from '../../src/shared/rate-limit';
+
 /**
- * #257: the limiter runs on Redis 6.2 as well as 7.
+ * #257: the limiter runs on Redis 6.2 as well as 7, and the script itself is what is tested.
  *
  * The defect this pins: `MULTI ... EXPIRE key 60 NX` is 7.0+ syntax. On 6.2 the queued command is a syntax error, `EXEC` aborts, `hitWindow` throws, and the
  * middleware answered 503 for every request in that bucket - a login outage caused by a cache version, with CI green because it pins `redis:7-alpine`.
  *
- * The stub below is a 6.2-shaped client: `eval` works (Lua is what the module uses now) and `multi` throws, exactly as an old server would if the old command were
- * sent. A limiter that regresses to `MULTI` fails here, and the counts are asserted so a limiter that keeps running but counts wrong fails too.
+ * **These cases run the real script against a real Redis.** A stub that implements `eval` in JavaScript proves only that the stub works: with one, changing the
+ * script to an unconditional `expire` - a sliding window - left every case green. So the subject here is the script, and the script is executed.
  */
-const store = new Map<string, { count: number; expiresAt: number | null }>();
+describe('the rate limiter on a real Redis (#257)', () => {
+  const key = (name: string) => `rl:portability:${name}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 
-const evalStub = async (_script: string, _numKeys: number, key: string, windowSeconds: number) => {
-  const now = Date.now();
-  const entry = store.get(key) ?? { count: 0, expiresAt: null };
-  entry.count += 1;
-  if (entry.expiresAt === null) entry.expiresAt = now + Number(windowSeconds) * 1000;
-  store.set(key, entry);
-  const ttl = entry.expiresAt === null ? -1 : Math.max(1, Math.ceil((entry.expiresAt - now) / 1000));
-  return [entry.count, ttl];
-};
-
-jest.mock('../../src/config/redis', () => ({
-  __esModule: true,
-  default: {
-    eval: (script: string, numKeys: number, key: string, windowSeconds: number) => evalStub(script, numKeys, key, windowSeconds),
-    // A 6.2 server: any MULTI transaction is a syntax error, which is what the old code produced.
-    multi: () => {
-      throw new Error('ERR syntax error: EXPIRE key 60 NX is Redis 7.0+');
-    },
-  },
-}));
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { hit, hitWindow } = require('../../src/shared/rate-limit') as typeof import('../../src/shared/rate-limit');
-
-describe('the rate limiter on a Redis without the 7.0 syntax (#257)', () => {
-  beforeEach(() => store.clear());
-
-  it('counts hits and refuses at the limit, without a MULTI transaction', async () => {
-    expect(await hit('rl:test:a', 2, 60)).toEqual({ allowed: true, remaining: 1 });
-    expect(await hit('rl:test:a', 2, 60)).toEqual({ allowed: true, remaining: 0 });
-    expect(await hit('rl:test:a', 2, 60)).toEqual({ allowed: false, remaining: 0 });
+  afterAll(async () => {
+    await redis.quit();
   });
 
-  it('reports the window and keeps it fixed rather than sliding', async () => {
-    const first = await hitWindow('rl:test:b', 5, 60);
+  it('counts hits and refuses at the limit', async () => {
+    const k = key('count');
+    expect(await hit(k, 2, 60)).toEqual({ allowed: true, remaining: 1 });
+    expect(await hit(k, 2, 60)).toEqual({ allowed: true, remaining: 0 });
+    expect(await hit(k, 2, 60)).toEqual({ allowed: false, remaining: 0 });
+    await redis.del(k);
+  });
+
+  it('keeps the window fixed: a later hit does not push the reset forward', async () => {
+    const k = key('window');
+    const first = await hitWindow(k, 5, 60);
     expect(first.resetSeconds).toBeGreaterThan(55);
-    // A later hit inside the window must not push the reset forward - that is what `EXPIRE ... NX` was for, and the Lua script keeps it.
-    const later = await hitWindow('rl:test:b', 5, 60);
-    expect(later.resetSeconds).toBeLessThanOrEqual(first.resetSeconds);
+    // This is the property `EXPIRE ... NX` existed for. An unconditional `expire` in the script makes this fail, because every hit would reset the clock.
+    await new Promise((resolve) => setTimeout(resolve, 2100));
+    const later = await hitWindow(k, 5, 60);
+    // Strictly less, by at least the two seconds that passed: an unconditional `expire` would put the TTL back to 60 and the window would never close.
+    expect(later.resetSeconds).toBeLessThanOrEqual(first.resetSeconds - 2);
     expect(later.remaining).toBe(3);
+    await redis.del(k);
+  }, 20000);
+
+  it('leaves the counter with a TTL on the first hit, so it cannot live for ever', async () => {
+    const k = key('ttl');
+    await hit(k, 5, 60);
+    const ttl = await redis.ttl(k);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(60);
+    await redis.del(k);
   });
 
-  it('never calls a MULTI transaction, which a 6.2 server rejects', async () => {
-    const redis = (await import('../../src/config/redis')).default as unknown as { multi: () => unknown };
-    expect(() => redis.multi()).toThrow(/syntax error/);
-    await expect(hit('rl:test:c', 1, 60)).resolves.toEqual({ allowed: true, remaining: 0 });
+  it('uses no MULTI transaction, which a 6.2 server would reject the old command in', async () => {
+    // The old code path: if it comes back, this fails here rather than in a clinic's login.
+    const multi = redis.multi.bind(redis);
+    const spy = jest.spyOn(redis, 'multi');
+    const k = key('nomb');
+    await hit(k, 1, 60);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    await redis.del(k);
+    expect(typeof multi).toBe('function');
   });
 });
