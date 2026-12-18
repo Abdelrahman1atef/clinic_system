@@ -112,6 +112,17 @@ describe('verify-restore (R20, FR-027)', () => {
 });
 
 describe('loadManifest', () => {
+  it('reads the installation the recovery point came from', () => {
+    // 079 (WP-02 T016-02): the manifest is the only record of which installation's queued work is inside a dump, so the reader has to hand it over.
+    const fs = require('fs') as typeof import('fs');
+    const os = require('os') as typeof import('os');
+    const path = require('path') as typeof import('path');
+    const file = path.join(os.tmpdir(), `installation-manifest-${Date.now()}.json`);
+    fs.writeFileSync(file, JSON.stringify({ tables: { organizations: 1 }, migrations: ['0_init'], application: { installation_id: 'clinic-4f2a9c1e' } }));
+    expect(loadManifest(file).installationId).toBe('clinic-4f2a9c1e');
+    fs.unlinkSync(file);
+  });
+
   it('refuses a file that is not a valid manifest shape', () => {
     const fs = require('fs') as typeof import('fs');
     const os = require('os') as typeof import('os');
@@ -122,14 +133,15 @@ describe('loadManifest', () => {
     fs.unlinkSync(file);
   });
 
-  it('reads back a well-formed manifest unchanged', () => {
+  it('reads back a well-formed manifest unchanged, and an older one without an installation', () => {
     const fs = require('fs') as typeof import('fs');
     const os = require('os') as typeof import('os');
     const path = require('path') as typeof import('path');
     const file = path.join(os.tmpdir(), `good-manifest-${Date.now()}.json`);
+    // A manifest written before 079 WP-02 T016-02 carries no installation, and a restore must still accept it: the id is read, never enforced.
     const manifest: RestoreManifest = { tables: { organizations: 1 }, migrations: ['0_init'] };
     fs.writeFileSync(file, JSON.stringify(manifest));
-    expect(loadManifest(file)).toEqual(manifest);
+    expect(loadManifest(file)).toEqual({ ...manifest, installationId: null });
     fs.unlinkSync(file);
   });
 });
