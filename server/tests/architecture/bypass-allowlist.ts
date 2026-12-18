@@ -20,6 +20,10 @@ export const ALLOWED: RegExp[] = [
   /^modules\/support-session\//,
   /^modules\/limit\//,
   /^modules\/auth\/auth\.repository\.ts$/,
+  // 079: the local profile keeps sessions in the database, and a session is resolved before any clinic is known - the same reason the sign-in look-ups are here.
+  // Scoped to statements, not to the file: `session-store-sql.test.ts` fails if any statement in it is narrowed by anything other than the primary key or
+  // `user_id`, so a future query on this connection cannot quietly read across clinics.
+  /^modules\/auth\/session-store\.pg\.ts$/,
   // 035 (research R3/R13): a person's sign-in spans clinics and is read before any clinic is known.
   /^modules\/identity\/identity\.repository\.ts$/,
   // The development-only quick sign-in looks accounts up before any clinic is known, as the typed sign-in does.
