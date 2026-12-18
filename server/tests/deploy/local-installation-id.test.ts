@@ -67,6 +67,9 @@ describe('an installation that predates the queue namespace (WP-02 T016-02)', ()
     const root = makeRoot(`${LOCAL_ENV}\nINSTALLATION_ID=\n`);
     runStart(root);
     const first = idIn(root);
+    // Without this the test compares `undefined` with `undefined` and passes while nothing was ever written - the difference between "kept" and
+    // "never existed", which is the whole point of the case.
+    expect(first).toMatch(/^clinic-[0-9a-f]{8}$/);
     runStart(root);
     runStart(root);
     expect(idIn(root)).toBe(first);

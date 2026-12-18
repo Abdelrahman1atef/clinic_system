@@ -1,3 +1,7 @@
+// A module, not a script: a script-shaped test file's top-level declarations become globals and collide with the same names in any other
+// script-shaped file. This one has none today; the export is what keeps it that way.
+export {};
+
 /**
  * FR: the server refuses to start without JWT_SECRET (constitution VII — no fallback secrets).
  */

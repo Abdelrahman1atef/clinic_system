@@ -1,3 +1,7 @@
+// A module, not a script: without an import or export TypeScript treats this file as a script and its top-level `const`s become globals,
+// which collide with the same names in any other script-shaped test file - `load` here once resolved to another file's function.
+export {};
+
 /**
  * 079 (WP-02 T016-02): the queue namespace is decided by the installation, not by NODE_ENV.
  *
