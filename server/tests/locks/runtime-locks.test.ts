@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { TEST_STORE_DATABASE_URL, TEST_DB_ROLE_PASSWORD } from '../setup/env';
 import { disconnectDb } from '../setup/db';
-import { postgresLocks, withLock } from '../../src/shared/lock';
+import { postgresLocks, sweepExpired, withLock } from '../../src/shared/lock';
 
 /**
  * 079 (#270): the claims and cross-process locks, on the database.
@@ -111,6 +111,21 @@ describe('the lock store on the database (#270)', () => {
     expect(await locksA.claimOnce(key, 30_000)).toBeNull();
     const [row] = await a.$queryRawUnsafe<{ owner: string }[]>(`SELECT "owner" FROM runtime_locks WHERE "key" = $1`, key);
     expect(row.owner).toBe('attempted-long-ago'); // untouched: nothing took it over
+  });
+
+  it('sweeps an expired claim row (so a new claim can be made) and leaves a live one alone', async () => {
+    const expired = keyOf('sweep-expired');
+    const live = keyOf('sweep-live');
+    await a.$executeRawUnsafe(
+      `INSERT INTO runtime_locks ("key", "owner", "expires_at") VALUES ($1, 'attempted-long-ago', now() - interval '1 day')`,
+      expired,
+    );
+    expect(await locksA.claimOnce(live, 60_000)).not.toBeNull(); // a live claim: retention has not passed
+    expect(await sweepExpired()).toBeGreaterThanOrEqual(1);
+    const remaining = await a.$queryRawUnsafe<{ key: string }[]>(
+      `SELECT "key" FROM runtime_locks WHERE "key" IN ($1, $2) ORDER BY "key"`, expired, live);
+    expect(remaining.map((r) => r.key)).toEqual([live]); // the expired claim is gone, the live one is untouched
+    expect(await locksA.claimOnce(expired, 30_000)).not.toBeNull(); // and a genuinely new claim can be made now
   });
 
   it('fails closed: an unreachable store refuses the operation instead of running unprotected', async () => {

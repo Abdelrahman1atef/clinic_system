@@ -13,6 +13,7 @@ import * as branchService from '../branch/branch.service';
 import * as entitlementService from '../entitlement/entitlement.service';
 import { enqueueQuietly, recoverQueued } from '../message/message.queue';
 import { trimDeadLetter } from '../../shared/queue';
+import { sweepExpired } from '../../shared/lock';
 import { asOrganization, organizationsForJob } from '../../shared/jobs';
 import * as communicationRepository from './communication.repository';
 import {
@@ -400,6 +401,8 @@ export const runTick = async (now: Date = new Date()): Promise<TickResult> => {
 export interface CleanupResult {
   /** Read notifications deleted (rule 23). */
   notifications: number;
+  /** 079 (#270): claim and lock rows whose retention had passed, deleted (the claims among them are what a new claim needs). */
+  swept: number;
 }
 
 /**
@@ -417,7 +420,13 @@ export const runCleanup = async (now: Date = new Date()): Promise<CleanupResult>
   for (const base of TRIMMED_QUEUES) {
     await trimDeadLetter(base).catch((err: unknown) => logger.warn('Dead-letter trim failed', { queue: base, error: (err as Error).message }));
   }
-  return { notifications };
+  // 079 (#270): the claims and locks whose retention has passed. An expired lock row is harmless (it is taken over anyway); an expired claim row is the reason the
+  // sweep exists - a claim is never taken over, so deleting the row is the only thing that lets a genuinely new claim be made after its retention window.
+  const swept = await sweepExpired().catch((err: unknown) => {
+    logger.warn('Lock and claim sweep failed', { error: (err as Error).message });
+    return 0;
+  });
+  return { notifications, swept };
 };
 
 /** The queues whose dead-letter set is trimmed daily (the ones that fail in bulk when something is wrong). */

@@ -12,6 +12,7 @@ import app from './app';
 import prisma, { assertApplicationRoleIsSafe } from './config/db';
 import { bypassDb } from './config/db-bypass';
 import redisClient from './config/redis';
+import { sweepExpired } from './shared/lock';
 import { runsApi, runsWorkers } from './shared/process-role';
 import { startWorkerHealthServer } from './shared/worker-health';
 import { isDevClockEnabled } from './modules/dev/dev.constants';
@@ -104,6 +105,10 @@ const startServer = async () => {
     // for. What still reads Redis is the cache, the claim keys and the locks (#272, #270); those degrade at their call sites rather than at boot, and the ping comes
     // back with them if the local profile ever needs Redis to be required again. `checkEvictionPolicy` went with it for the same reason: it is advice about a
     // service this process no longer requires in order to run its queue.
+
+    // 079 (#270): claim and lock rows whose retention passed while this installation was down go now, not at the next daily cleanup - a claim is never taken over,
+    // so a stale row would keep refusing a new claim until then. A failure here is logged and does not stop the process: the rows are infrastructure, not boot.
+    await sweepExpired().catch((err: unknown) => logger.warn('Lock and claim sweep at boot failed', { error: (err as Error).message }));
 
     // 055: the development clock shift, restored from Redis before any queue or scheduler reads the time.
     if (isDevClockEnabled({ NODE_ENV: process.env.NODE_ENV, DEV_TIME_TRAVEL: env.DEV_TIME_TRAVEL })) {

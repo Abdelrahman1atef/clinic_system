@@ -110,6 +110,21 @@ export const claimOnce = (key: string, ttlMs: number): Promise<string | null> =>
 export const releaseClaim = (key: string, token: string): Promise<boolean> => locks().releaseClaim(key, token);
 
 /**
+ * Deletes every row whose retention has passed. The daily cleanup runs it, and so does a process at boot - an installation that was stopped for a while should not
+ * carry stale rows until the next daily run.
+ *
+ * What the sweep means differs by kind, and that is the whole reason the two kinds are one table but two decisions:
+ *
+ *   * an expired **lock** row is harmless either way - a lock is taken over when its lease has passed, so the sweep only tidies it up;
+ *   * an expired **claim** row is the point of the sweep. Deleting it is what allows a genuinely new claim after the retention window, which is the only thing
+ *     that ever ends a claim: a claim is never taken over, so without this the row would refuse a new claim forever.
+ *
+ * Until the sweep runs, a claim whose retention has passed still refuses a second taker - the row is still there, and that is deliberate.
+ */
+export const sweepExpired = (): Promise<number> =>
+  storeDb().$executeRaw`DELETE FROM runtime_locks WHERE "expires_at" < now()`;
+
+/**
  * Audit 2026-10-19 (AUD-11): runs `fn` while holding `key`, always released afterwards; `{ held: false }` when someone else holds it (the caller skips or
  * refuses). Not reentrant - take it at an entry point, never in a helper it calls.
  *
